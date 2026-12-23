@@ -1,7 +1,9 @@
 //! Where the app's secrets live: the StarOrg Tools sign-in token (addendum §5, one per
 //! environment), the user's UEX API token, the telemetry relay's client token and room
-//! password or invite (crate::relay), and the game's telemetry passphrase when the user turned
-//! on "Remember passphrase on this PC" (crate::telemetry_dial::remember). The OS keyring (Windows Credential Manager,
+//! password or invite (crate::relay), the game's telemetry passphrase when the user turned
+//! on "Remember passphrase on this PC" (crate::telemetry_dial::remember), and OBS's WebSocket
+//! password when the user ticked "Remember the password on this PC" (crate::overlay::obs).
+//! The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
@@ -31,6 +33,9 @@ pub enum Slot {
     /// LAN view's master secret (32 random bytes, hex): every paired device's key is derived
     /// from it (crate::lan::devices). "Remove all" replaces it.
     LanMaster,
+    /// The password of OBS's WebSocket server, when the user ticked "Remember the password on
+    /// this PC" on the stream overlay's Add to OBS (opt-in; crate::overlay::obs).
+    ObsWebSocket,
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -50,6 +55,7 @@ impl Slot {
             Self::RelayDoor => "relay-room",
             Self::TelemetryPassphrase => "telemetry-passphrase",
             Self::LanMaster => "lan-master",
+            Self::ObsWebSocket => "obs-websocket",
         }
     }
 
@@ -61,6 +67,7 @@ impl Slot {
             Self::RelayDoor => "relay-room".into(),
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),
             Self::LanMaster => "lan-master".into(),
+            Self::ObsWebSocket => "obs-websocket".into(),
         }
     }
 }

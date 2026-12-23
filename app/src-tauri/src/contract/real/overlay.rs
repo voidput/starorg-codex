@@ -54,4 +54,8 @@ impl OverlayBackend for RealBackend {
     fn overlay_has_channel(&self) -> bool {
         crate::contract::telemetry::has_stream_channel(self)
     }
+
+    fn overlay_tokens(&self) -> Option<std::sync::Arc<dyn crate::tokens::TokenStore>> {
+        Some(self.telemetry_tokens())
+    }
 }

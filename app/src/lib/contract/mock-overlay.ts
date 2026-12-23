@@ -39,6 +39,9 @@ const UNAVAILABLE: T.OverlayStatus = {
 /** As `Privacy::sensitive_on`: `own_handle` is not listed while nothing serves a handle. */
 const SENSITIVE: readonly (keyof T.OverlayPrivacy)[] = ['location', 'ship_name', 'crime_stat', 'other_names', 'shard'];
 
+/** The Browser Source's name in OBS (`crate::overlay::obs::SOURCE_NAME`). */
+export const OBS_SOURCE_NAME = 'StarOrg Codex overlay';
+
 /** The refusal `views::apply` gives (app/src-tauri/src/overlay/views.rs). */
 export const OVERLAY_SETTING_REFUSED = 'That overlay setting is not one the app knows, or a value is out of range.';
 
@@ -62,6 +65,8 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
       v.sensitive = SENSITIVE.filter((k) => v.privacy[k]);
     };
     const view = (id: string) => st.views.find((v) => v.id === id) ?? fail('not-found', 'No such overlay.');
+    let obs: T.OverlayObsInfo = { port: 4455, password_saved: false, password_store: null, source_name: OBS_SOURCE_NAME };
+    let added = false;
     return {
       handlers: {
         overlay_status: now,
@@ -83,6 +88,7 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
           if (r.privacy) v.privacy = { ...v.privacy, ...r.privacy };
           if (r.widgets) v.widgets = { ...v.widgets, ...r.widgets };
           if (r.alerts) v.alerts = { ...v.alerts, ...r.alerts };
+          if (r.sound) v.sound = { ...v.sound, ...r.sound };
           derive(v);
           v.changed = true;
           return now();
@@ -105,6 +111,22 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
           return now();
         },
         overlay_test_alert: () => now(),
+        overlay_obs_info: () => ({ ...obs }),
+        overlay_obs_add: (a?: { req?: T.OverlayObsAddRequest }) => {
+          const r = a?.req;
+          const v = view(r?.id ?? '');
+          // No OBS in the browser: the demo answers as OBS would on its first add, then updates.
+          if (!r || r.port < 1 || r.port > 65535) fail('invalid', "OBS's WebSocket port is a number from 1 to 65535.");
+          obs = { ...obs, port: r.port, password_saved: r.remember && (obs.password_saved || !!r.password), password_store: r.remember && (obs.password_saved || !!r.password) ? 'keyring' : null };
+          const created = !added;
+          added = true;
+          const message = created ? `Added "${obs.source_name}" to the scene "Scene" in OBS.` : `Updated the "${obs.source_name}" source in OBS to show ${v.name}.`;
+          return { created, scene: created ? 'Scene' : null, message: st.enabled ? message : `${message} Turn on Stream overlay above so it shows something.`, info: { ...obs } };
+        },
+        overlay_obs_forget: () => {
+          obs = { ...obs, password_saved: false, password_store: null };
+          return { ...obs };
+        },
       },
     };
   }
@@ -121,6 +143,9 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
       overlay_url: refuse,
       overlay_sample: refuse,
       overlay_test_alert: refuse,
+      overlay_obs_info: refuse,
+      overlay_obs_add: refuse,
+      overlay_obs_forget: refuse,
     },
   };
 }

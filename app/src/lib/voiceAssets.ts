@@ -1,8 +1,9 @@
 /**
  * The bundled voice pack lines as URLs (Vite emits each `.ogg` as an asset of the entry that
- * imports this: the app's windows and the paired page, so LAN view serves them by exact route
- * from the build manifest like its other files). Imported by `main.ts` and `remote.ts` only:
- * node tests never load it (import.meta.glob is Vite's).
+ * imports this: the app's windows, the paired page and the stream overlay page, so LAN view
+ * and the overlay serve them by exact route from the build manifest like their other files).
+ * Imported by `main.ts`, `remote.ts` and `overlay.ts` only: node tests never load it
+ * (import.meta.glob is Vite's).
  */
 import { setVoiceUrl } from './alertSound.ts';
 

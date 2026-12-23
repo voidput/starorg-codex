@@ -123,6 +123,8 @@ pub fn media_type(path: &str, guess: &str) -> String {
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "json" => "application/json",
+        // Voice pack lines (LAN view and the stream overlay play them).
+        "ogg" => "audio/ogg",
         _ => guess,
     }
     .to_owned()

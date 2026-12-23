@@ -16,7 +16,7 @@
 
 use super::types::*;
 use super::{BackendState, run};
-use crate::overlay::views::{self, AlertFilter, Cosmetics, Privacy, Widgets};
+use crate::overlay::views::{self, AlertFilter, Cosmetics, Privacy, Sound, Widgets};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -59,6 +59,8 @@ pub struct OverlayViewInfo {
     pub cosmetics: Cosmetics,
     pub privacy: Privacy,
     pub alerts: AlertFilter,
+    /// "Play alert sounds in the overlay" (off by default; plays only with the alerts widget).
+    pub sound: Sound,
     /// `http://127.0.0.1:<port>/o/<id>` (the default copy).
     pub url: String,
     /// The same with every cosmetic key written out.
@@ -150,6 +152,8 @@ pub struct OverlayViewUpdate {
     pub privacy: Option<Value>,
     #[serde(default)]
     pub alerts: Option<Value>,
+    #[serde(default)]
+    pub sound: Option<Value>,
 }
 
 /// `overlay_view_duplicate`: copy a preset into a free custom slot.
@@ -183,6 +187,57 @@ pub struct OverlaySampleRequest {
 pub struct OverlayTestAlertRequest {
     #[serde(default)]
     pub id: Option<String>,
+}
+
+/// "Add to OBS": OBS's WebSocket port (on 127.0.0.1, never another host) and whether a
+/// password is remembered. The password itself never comes back to the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OverlayObsInfo {
+    /// OBS's WebSocket server port (`[overlay] obs_port`, 4455 unless changed).
+    pub port: u16,
+    /// A password is kept in the app's secret store ("Remember the password on this PC").
+    pub password_saved: bool,
+    /// Where it is kept, when it is.
+    pub password_store: Option<TokenStoreKind>,
+    /// The Browser Source's name in OBS.
+    pub source_name: String,
+}
+
+/// `overlay_obs_add`: create (or update) the Browser Source of overlay `id` in OBS. `password`:
+/// as typed for this one call (`None` or empty: the remembered one, if any, else none).
+/// `remember`: keep the typed password in the app's secret store after OBS took it (`false`:
+/// forget any kept one). Never logged or echoed (`Debug` is redacted).
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+pub struct OverlayObsAddRequest {
+    pub id: String,
+    pub port: u16,
+    #[serde(default)]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub remember: bool,
+}
+
+impl std::fmt::Debug for OverlayObsAddRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OverlayObsAddRequest")
+            .field("id", &self.id)
+            .field("port", &self.port)
+            .field("password", &self.password.as_ref().map(|_| ".."))
+            .field("remember", &self.remember)
+            .finish()
+    }
+}
+
+/// What "Add to OBS" did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OverlayObsAdded {
+    /// A new source (`false`: the existing one of that name was updated).
+    pub created: bool,
+    /// The scene the new source went into.
+    pub scene: Option<String>,
+    /// One sentence for the card.
+    pub message: String,
+    pub info: OverlayObsInfo,
 }
 
 fn invalid(msg: impl Into<String>) -> AppError {
@@ -295,7 +350,7 @@ pub trait OverlayBackend {
         Ok(self.overlay_status()?.views)
     }
 
-    /// Change one overlay's widgets, cosmetics, privacy switches or alert filter. Unknown keys
+    /// Change one overlay's widgets, cosmetics, privacy switches, alert filter or alert sounds. Unknown keys
     /// and values out of range are refused; only differences from the preset are stored.
     fn overlay_view_update(&self, req: OverlayViewUpdate) -> CmdResult<OverlayStatus> {
         if !self.overlay_host().available() {
@@ -309,6 +364,7 @@ pub trait OverlayBackend {
             ("cosmetics", &req.cosmetics),
             ("privacy", &req.privacy),
             ("alerts", &req.alerts),
+            ("sound", &req.sound),
         ] {
             if let Some(g) = g {
                 if !g.is_object() {
@@ -386,6 +442,126 @@ pub trait OverlayBackend {
         self.overlay_status()
     }
 
+    /// Where secrets go (the app's token store), for "Remember the password on this PC" of
+    /// Add to OBS. `None`: nothing can be remembered (the card offers no Remember).
+    fn overlay_tokens(&self) -> Option<std::sync::Arc<dyn crate::tokens::TokenStore>> {
+        None
+    }
+
+    /// OBS's WebSocket port and whether its password is remembered (one read of the secret
+    /// store; the value never leaves the backend).
+    fn overlay_obs_info(&self) -> CmdResult<OverlayObsInfo> {
+        if !self.overlay_host().available() {
+            return Err(crate::overlay::not_available());
+        }
+        let store = self
+            .overlay_tokens()
+            .and_then(|t| t.get(crate::tokens::Slot::ObsWebSocket).ok().flatten())
+            .filter(|(v, _)| !v.is_empty())
+            .map(|(_, k)| k);
+        Ok(OverlayObsInfo {
+            port: self.overlay_prefs().obs_port,
+            password_saved: store.is_some(),
+            password_store: store,
+            source_name: crate::overlay::obs::SOURCE_NAME.to_owned(),
+        })
+    }
+
+    /// Forget the remembered OBS password.
+    fn overlay_obs_forget(&self) -> CmdResult<OverlayObsInfo> {
+        if !self.overlay_host().available() {
+            return Err(crate::overlay::not_available());
+        }
+        if let Some(t) = self.overlay_tokens() {
+            t.delete(crate::tokens::Slot::ObsWebSocket)
+                .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
+        }
+        self.overlay_obs_info()
+    }
+
+    /// "Add to OBS": the overlay's Browser Source created in OBS's current scene, or the one
+    /// named [`crate::overlay::obs::SOURCE_NAME`] updated, over OBS's WebSocket server on
+    /// 127.0.0.1 only ([`crate::overlay::obs::add_source`]). The address and size are the
+    /// overlay's; "Control audio via OBS" is ticked while it plays alert sounds. The port is
+    /// saved for next time; the password only when `remember` (else any kept one is forgotten).
+    fn overlay_obs_add(&self, req: OverlayObsAddRequest) -> CmdResult<OverlayObsAdded> {
+        use crate::overlay::obs::{self, Added, ObsPassword};
+        use crate::tokens::Slot;
+        if !self.overlay_host().available() {
+            return Err(crate::overlay::not_available());
+        }
+        if req.port == 0 {
+            return Err(invalid("OBS's WebSocket port is a number from 1 to 65535."));
+        }
+        let mut prefs = self.overlay_prefs();
+        let v = views::find(&prefs.views, &req.id).ok_or_else(unknown_view)?;
+        let spec = obs::SourceSpec {
+            url: views::url(prefs.port, &v.id, &v.config, false),
+            width: u32::from(v.config.cosmetics.w),
+            height: u32::from(v.config.cosmetics.h),
+            audio: v.config.plays_sound(),
+        };
+        let tokens = self.overlay_tokens();
+        let typed = req.password.as_deref().and_then(ObsPassword::new);
+        let kept = || {
+            tokens
+                .as_ref()
+                .and_then(|t| t.get(Slot::ObsWebSocket).ok().flatten())
+                .and_then(|(v, _)| ObsPassword::new(&v))
+        };
+        let password = typed
+            .clone()
+            .or_else(|| if req.remember { kept() } else { None });
+        let addr = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, req.port));
+        let added = obs::add_source(addr, password.as_ref(), &spec)
+            .map_err(|e| AppError::new(ErrorCode::Invalid, e.to_string()))?;
+        if prefs.obs_port != req.port {
+            prefs.obs_port = req.port;
+            self.overlay_save(&prefs)?;
+        }
+        let mut note = String::new();
+        if let Some(t) = &tokens {
+            if !req.remember {
+                if t.delete(Slot::ObsWebSocket).is_err() {
+                    note = " The remembered password could not be removed.".into();
+                }
+            } else if let Some(p) = &typed
+                && t.set(Slot::ObsWebSocket, p.reveal_for_secret_store())
+                    .is_err()
+            {
+                note = " The password could not be remembered.".into();
+            }
+        }
+        let (created, scene, mut message) = match added {
+            Added::Created { scene } => {
+                let m = format!(
+                    "Added \"{}\" to the scene \"{scene}\" in OBS.",
+                    obs::SOURCE_NAME
+                );
+                (true, Some(scene), m)
+            }
+            Added::Updated => (
+                false,
+                None,
+                format!(
+                    "Updated the \"{}\" source in OBS to show {}.",
+                    obs::SOURCE_NAME,
+                    v.name
+                ),
+            ),
+        };
+        if !prefs.enabled {
+            message.push_str(" Turn on Stream overlay above so it shows something.");
+        }
+        message.push_str(&note);
+        Ok(OverlayObsAdded {
+            created,
+            scene,
+            message,
+            info: self.overlay_obs_info()?,
+        })
+    }
+
     /// One sample alert card for one overlay (or every overlay showing alerts). Display only.
     fn overlay_test_alert(&self, req: OverlayTestAlertRequest) -> CmdResult<OverlayStatus> {
         if !self.overlay_host().available() {
@@ -425,6 +601,9 @@ overlay_commands! {
     overlay_url(req: OverlayUrlRequest) -> String;
     overlay_sample(req: OverlaySampleRequest) -> OverlayStatus;
     overlay_test_alert(req: OverlayTestAlertRequest) -> OverlayStatus;
+    overlay_obs_info() -> OverlayObsInfo;
+    overlay_obs_add(req: OverlayObsAddRequest) -> OverlayObsAdded;
+    overlay_obs_forget() -> OverlayObsInfo;
 }
 
 /// Command names, in handler order (the TS side's `OVERLAY_COMMANDS` matches).
@@ -438,4 +617,7 @@ pub const OVERLAY_COMMAND_NAMES: &[&str] = &[
     "overlay_url",
     "overlay_sample",
     "overlay_test_alert",
+    "overlay_obs_info",
+    "overlay_obs_add",
+    "overlay_obs_forget",
 ];

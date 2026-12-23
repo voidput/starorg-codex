@@ -6,6 +6,7 @@
 use super::mock::MockBackend;
 use super::overlay::*;
 use super::tests::{app_src, names, ts_union};
+use super::types::ErrorCode;
 use serde_json::{Value, json};
 
 /// A mock with the overlay available whatever the build, and Live telemetry on.
@@ -58,6 +59,29 @@ pub(super) fn overlay_samples() -> Vec<(&'static str, Value)> {
         ("overlay_status", json!(listening)),
         ("overlay_status_no_page", json!(no_page)),
         ("overlay_status_port_in_use", json!(in_use)),
+        (
+            "overlay_obs_info",
+            json!(
+                MockBackend::default()
+                    .with_overlay_available(true)
+                    .overlay_obs_info()
+                    .unwrap()
+            ),
+        ),
+        (
+            "overlay_obs_added",
+            json!(OverlayObsAdded {
+                created: true,
+                scene: Some("Scene".into()),
+                message: "Added \"StarOrg Codex overlay\" to the scene \"Scene\" in OBS.".into(),
+                info: OverlayObsInfo {
+                    port: 4455,
+                    password_saved: true,
+                    password_store: Some(crate::contract::types::TokenStoreKind::Keyring),
+                    source_name: crate::overlay::obs::SOURCE_NAME.into(),
+                },
+            }),
+        ),
     ]
 }
 
@@ -232,6 +256,7 @@ fn views_update_duplicate_reset_and_url() {
             cosmetics: None,
             privacy: Some(privacy),
             alerts: None,
+            sound: None,
         })
     };
     let s = up("ship-bar", json!({"location": true})).unwrap();
@@ -248,6 +273,7 @@ fn views_update_duplicate_reset_and_url() {
             cosmetics: None,
             privacy: None,
             alerts: None,
+            sound: None,
         })
         .unwrap_err();
     assert!(e.message.contains("widget"), "{e:?}");
@@ -288,6 +314,44 @@ fn views_update_duplicate_reset_and_url() {
         b.overlay_prefs().views.is_empty(),
         "defaults are not stored"
     );
+}
+
+#[test]
+fn alert_sounds_are_off_by_default_saved_per_overlay_and_never_in_a_url() {
+    let b = MockBackend::default().with_overlay_available(true);
+    let s = b.overlay_status().unwrap();
+    assert!(s.views.iter().all(|v| !v.sound.play), "off on every preset");
+    let sound = |id: &str, v: Value| {
+        b.overlay_view_update(OverlayViewUpdate {
+            id: id.into(),
+            widgets: None,
+            cosmetics: None,
+            privacy: None,
+            alerts: None,
+            sound: Some(v),
+        })
+    };
+    let s = sound("alerts", json!({"play": true})).unwrap();
+    let v = s.views.iter().find(|v| v.id == "alerts").unwrap();
+    assert!(v.sound.play && v.changed);
+    assert!(v.shows.iter().any(|x| x == "alert sounds"), "{:?}", v.shows);
+    assert_eq!(
+        b.overlay_prefs().views["alerts"]["sound"]["play"].as_bool(),
+        Some(true)
+    );
+    // An overlay without the alerts widget keeps the switch but plays nothing.
+    let s = sound("ship-bar", json!({"play": true})).unwrap();
+    assert!(!s.views[0].shows.iter().any(|x| x == "alert sounds"));
+    assert!(sound("alerts", json!({"volume": 3})).is_err());
+    for with_options in [false, true] {
+        let u = b
+            .overlay_url(OverlayUrlRequest {
+                id: "alerts".into(),
+                with_options,
+            })
+            .unwrap();
+        assert!(!u.contains("sound") && !u.contains("play"), "{u}");
+    }
 }
 
 #[test]
@@ -644,4 +708,154 @@ fn nothing_overlay_related_in_the_cli_or_mcp_server() {
         .expect("a default feature list");
     assert!(default.contains("\"overlay\""), "{default}");
     assert!(!default.contains("relay"), "{default}");
+}
+
+#[test]
+fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
+    use crate::overlay::obs::tests::{PW, answer, expected_auth, fake, hello, identified, scene};
+    use crate::tokens::Slot;
+    let b = MockBackend::default().with_overlay_available(true);
+    let info = b.overlay_obs_info().unwrap();
+    assert_eq!(info.port, 4455);
+    assert!(!info.password_saved);
+    assert_eq!(info.source_name, "StarOrg Codex overlay");
+    // Sounds on for the alerts overlay: "Control audio via OBS" is ticked.
+    b.overlay_view_update(OverlayViewUpdate {
+        id: "alerts".into(),
+        widgets: None,
+        cosmetics: None,
+        privacy: None,
+        alerts: None,
+        sound: Some(json!({"play": true})),
+    })
+    .unwrap();
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, true);
+        let id = identified(&mut ws);
+        scene(&mut ws);
+        let create = answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+        (id, create)
+    });
+    let req = OverlayObsAddRequest {
+        id: "alerts".into(),
+        port: addr.port(),
+        password: Some(PW.into()),
+        remember: true,
+    };
+    assert!(!format!("{req:?}").contains(PW), "redacted");
+    let r = b.overlay_obs_add(req).unwrap();
+    assert!(r.created && r.scene.as_deref() == Some("Flying"), "{r:?}");
+    assert!(
+        r.message
+            .contains("Added \"StarOrg Codex overlay\" to the scene \"Flying\"")
+    );
+    assert!(r.info.password_saved && r.info.port == addr.port());
+    assert!(!format!("{r:?}").contains(PW));
+    let (id, create) = h.join().unwrap();
+    assert_eq!(id["authentication"], expected_auth());
+    assert_eq!(
+        create["inputSettings"]["url"],
+        "http://127.0.0.1:8768/o/alerts"
+    );
+    assert_eq!(create["inputSettings"]["width"], 480);
+    assert_eq!(create["inputSettings"]["reroute_audio"], true);
+    assert_eq!(b.overlay_prefs().obs_port, addr.port(), "the port is kept");
+    let saved = b.overlay_tokens().unwrap().get(Slot::ObsWebSocket).unwrap();
+    assert_eq!(saved.map(|(v, _)| v).as_deref(), Some(PW));
+    // The settings file never holds it.
+    let prefs = format!("{:?}", b.overlay_prefs());
+    assert!(!prefs.contains(PW), "{prefs}");
+
+    // Again with nothing typed: the remembered password, and the existing source updated.
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, true);
+        let id = identified(&mut ws);
+        scene(&mut ws);
+        answer(&mut ws, "CreateInput", false, 601, "", json!({}));
+        answer(
+            &mut ws,
+            "GetInputSettings",
+            true,
+            100,
+            "",
+            json!({"inputKind": "browser_source"}),
+        );
+        let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
+        (id, set)
+    });
+    let r = b
+        .overlay_obs_add(OverlayObsAddRequest {
+            id: "ship-bar".into(),
+            port: addr.port(),
+            password: None,
+            remember: true,
+        })
+        .unwrap();
+    assert!(!r.created && r.message.contains("Ship status bar"), "{r:?}");
+    let (id, set) = h.join().unwrap();
+    assert_eq!(id["authentication"], expected_auth());
+    assert_eq!(
+        set["inputSettings"]["url"],
+        "http://127.0.0.1:8768/o/ship-bar"
+    );
+    assert_eq!(set["inputSettings"]["reroute_audio"], false);
+
+    // Remember unticked: the kept password is forgotten (OBS without a password here).
+    let (addr, _h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+    });
+    let r = b
+        .overlay_obs_add(OverlayObsAddRequest {
+            id: "alerts".into(),
+            port: addr.port(),
+            password: None,
+            remember: false,
+        })
+        .unwrap();
+    assert!(!r.info.password_saved);
+    assert!(
+        b.overlay_tokens()
+            .unwrap()
+            .get(Slot::ObsWebSocket)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn add_to_obs_refuses_plainly_and_never_echoes_the_password() {
+    let b = MockBackend::default().with_overlay_available(true);
+    let add = |id: &str, port: u16| {
+        b.overlay_obs_add(OverlayObsAddRequest {
+            id: id.into(),
+            port,
+            password: Some("fake-typed-value".into()),
+            remember: false,
+        })
+    };
+    assert_eq!(add("alerts", 0).unwrap_err().code, ErrorCode::Invalid);
+    assert_eq!(add("nope", 4455).unwrap_err().code, ErrorCode::NotFound);
+    let free = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let e = add("alerts", free).unwrap_err();
+    assert!(
+        e.message.contains("Tools > WebSocket Server Settings"),
+        "{e:?}"
+    );
+    assert!(!e.message.contains("fake-typed-value"));
+    // A failed call saves nothing.
+    assert_eq!(b.overlay_prefs().obs_port, 4455);
+    // Forget with nothing kept is fine.
+    assert!(!b.overlay_obs_forget().unwrap().password_saved);
+    let off = MockBackend::default().with_overlay_available(false);
+    assert_eq!(
+        off.overlay_obs_info().unwrap_err().code,
+        ErrorCode::NotImplemented
+    );
 }

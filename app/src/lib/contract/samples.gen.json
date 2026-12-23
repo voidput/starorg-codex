@@ -22522,6 +22522,23 @@
     "sample": false,
     "streams": 2
   },
+  "overlay_obs_added": {
+    "created": true,
+    "info": {
+      "password_saved": true,
+      "password_store": "keyring",
+      "port": 4455,
+      "source_name": "StarOrg Codex overlay"
+    },
+    "message": "Added \"StarOrg Codex overlay\" to the scene \"Scene\" in OBS.",
+    "scene": "Scene"
+  },
+  "overlay_obs_info": {
+    "password_saved": false,
+    "password_store": null,
+    "port": 4455,
+    "source_name": "StarOrg Codex overlay"
+  },
   "overlay_status": {
     "available": true,
     "enabled": true,
@@ -22581,6 +22598,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -22638,6 +22658,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -22695,6 +22718,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -22752,6 +22778,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -22809,6 +22838,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -22866,6 +22898,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -22924,6 +22959,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -22982,6 +23020,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -23044,6 +23085,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {
@@ -23117,6 +23161,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -23174,6 +23221,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -23231,6 +23281,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -23288,6 +23341,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -23345,6 +23401,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -23402,6 +23461,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -23460,6 +23522,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -23518,6 +23583,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -23580,6 +23648,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {
@@ -23653,6 +23724,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -23710,6 +23784,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -23767,6 +23844,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -23824,6 +23904,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -23881,6 +23964,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -23938,6 +24024,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -23996,6 +24085,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -24054,6 +24146,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -24116,6 +24211,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {
@@ -24204,6 +24302,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -24261,6 +24362,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -24318,6 +24422,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -24375,6 +24482,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -24432,6 +24542,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -24489,6 +24602,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -24547,6 +24663,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -24605,6 +24724,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -24667,6 +24789,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {

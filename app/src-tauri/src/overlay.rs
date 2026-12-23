@@ -297,6 +297,7 @@ fn config_json(v: &View) -> Value {
         "id": v.id,
         "widgets": v.config.widgets.names(),
         "cosmetics": v.config.cosmetics,
+        "sound": v.config.plays_sound(),
     })
 }
 
@@ -551,7 +552,14 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>, mut seen_alert: u64, mut seen_hu
                     if only.as_deref().is_some_and(|o| o != c.id) || a.id <= c.since_alert {
                         continue;
                     }
-                    if let Some(x) = project::overlay_alert(a, &cfg.alerts, &cfg.privacy) {
+                    if let Some(mut x) = project::overlay_alert(a, &cfg.alerts, &cfg.privacy) {
+                        // Its sound only on an overlay that plays them, and only with the card:
+                        // an alert this overlay does not show is never heard either.
+                        if cfg.plays_sound()
+                            && let Some(snd) = a.plan.as_ref().and_then(project::overlay_sound)
+                        {
+                            x["sound"] = snd;
+                        }
                         out.push(SseEvent::named("alert", &x.to_string()));
                     }
                 }
@@ -903,7 +911,9 @@ impl OverlayHost {
     }
 
     /// One sample alert card for the pages of `id` (every overlay showing alerts: `None`).
-    /// Display only: no sound, nothing in the app's own alert list.
+    /// Nothing in the app's own alert list. An overlay that plays alert sounds plays the hull
+    /// alert's sound as the PC's choices give it ([`test_plan`]), so the streamer can check
+    /// that OBS mixes the page's audio.
     /// Nothing happens while no page is connected (no queue for a later page).
     pub fn test_alert(&self, id: Option<&str>) {
         if self.open_streams() == 0 {
@@ -924,6 +934,7 @@ impl OverlayHost {
             test: true,
             boot: String::new(),
             supersedes: Vec::new(),
+            plan: Some(test_plan(self.core.backend().as_deref())),
         };
         let mut q = lock(&self.core.tests);
         if q.len() < TEST_ALERTS_QUEUED {
@@ -978,6 +989,34 @@ impl OverlayHost {
     }
 }
 
+/// What a test card plays on an overlay with alert sounds: the hull alert's sound as the PC's
+/// choices give it (a test plays even with Notifications off or silent, as the alert sounds
+/// settings' Test does), else the critical tone.
+fn test_plan(
+    b: Option<&(dyn TelemetryBackend + Send + Sync)>,
+) -> starorg_telemetry::alerts::SoundPlan {
+    use starorg_telemetry::alerts::{Notifications, SoundPlan};
+    let critical = || SoundPlan {
+        tone: Some("critical".into()),
+        speech: None,
+        file: None,
+        fallback_tone: "critical".into(),
+        voice: None,
+    };
+    let Some(b) = b else {
+        return critical();
+    };
+    let Ok(view) = b.telemetry_alerts() else {
+        return critical();
+    };
+    let mut settings = view.settings;
+    settings.notifications = Notifications::InAppSound;
+    crate::telemetry::alert_test(&settings, "hull_critical")
+        .ok()
+        .and_then(|a| a.plan)
+        .unwrap_or_else(critical)
+}
+
 /// One overlay as the app's card lists it.
 pub fn view_info(v: &View, port: u16, connected: u32) -> OverlayViewInfo {
     let c = &v.config;
@@ -991,6 +1030,7 @@ pub fn view_info(v: &View, port: u16, connected: u32) -> OverlayViewInfo {
         cosmetics: c.cosmetics,
         privacy: c.privacy,
         alerts: c.alerts,
+        sound: c.sound,
         url: views::url(port, &v.id, c, false),
         url_with_options: views::url(port, &v.id, c, true),
         size: format!("{} x {}", c.cosmetics.w, c.cosmetics.h),

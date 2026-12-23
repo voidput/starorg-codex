@@ -305,8 +305,21 @@ export async function playVoice(pack: string, rule: string, gain: number, notBef
 
 // ---- Speech ---------------------------------------------------------------------------------
 
+/** Whether this page may speak at all (the stream overlay never does: `allowSpeech(false)`). */
+let speechAllowed = true;
+
+/**
+ * Turn this computer's speech off for this page (the stream overlay: the words can be an alert's
+ * free text, and OBS's browser usually has no voice anyway). Spoken steps then play their voice
+ * pack line, else their stand-in tone, as where no voice exists.
+ */
+export function allowSpeech(on: boolean): void {
+  speechAllowed = on;
+}
+
 /** A voice of this computer (never an online one), or null. */
 function localVoice(): SpeechSynthesisVoice | null {
+  if (!speechAllowed) return null;
   try {
     const voices = globalThis.speechSynthesis?.getVoices() ?? [];
     const local = voices.filter((v) => v.localService);

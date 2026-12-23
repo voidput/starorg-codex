@@ -748,6 +748,9 @@ macro_rules! contract_handler {
             $crate::contract::overlay::overlay_url,
             $crate::contract::overlay::overlay_sample,
             $crate::contract::overlay::overlay_test_alert,
+            $crate::contract::overlay::overlay_obs_info,
+            $crate::contract::overlay::overlay_obs_add,
+            $crate::contract::overlay::overlay_obs_forget,
         ]
     };
 }
@@ -992,6 +995,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "overlay_url",
     "overlay_sample",
     "overlay_test_alert",
+    "overlay_obs_info",
+    "overlay_obs_add",
+    "overlay_obs_forget",
 ];
 
 #[cfg(test)]

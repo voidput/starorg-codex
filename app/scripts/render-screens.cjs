@@ -441,6 +441,21 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&telemetry=on&overlay=on'],
+  // The overlay's alert sound switch with its notes, and Add to OBS with the by-hand steps open.
+  ['cockpit-sharing-overlay-obs', 'tele-sharing', async (p) => {
+    const card = p.locator('#stream-overlay');
+    await card.getByRole('button', { name: /Alert pop-ups/ }).first().click();
+    const sound = card.getByRole('switch', { name: 'Play alert sounds in the overlay' });
+    await sound.waitFor();
+    await sound.click();
+    await card.locator('[data-overlay-sound-notes]').waitFor();
+    await card.getByText('Or add it by hand').click();
+    const obs = card.getByRole('region', { name: /to OBS$/ });
+    await obs.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&overlay=on'],
   ['cockpit-sharing-lan', 'tele-sharing', async (p) => {
     const card = p.getByRole('region', { name: 'LAN view', exact: true });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();

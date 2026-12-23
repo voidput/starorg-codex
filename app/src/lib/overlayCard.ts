@@ -187,3 +187,11 @@ export class PendingNumbers {
     for (const k of [...this.sent.keys()]) if (k.startsWith(`${id}\u0000`)) this.sent.delete(k);
   }
 }
+
+/** OBS's WebSocket port as typed on Add to OBS: a whole number 1-65535, else null (nothing is sent). */
+export function obsPortValue(raw: string): number | null {
+  const t = raw.trim();
+  if (!/^\d{1,5}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= 65535 ? n : null;
+}
