@@ -162,6 +162,14 @@ tracked **per character**, never merged.
   `hook postexit` re-applies with the character that just played.
 - Channels: logs are per channel folder (LIVE, PTU, HOTFIX); same geid across channels is the
   same character (PTU copies) but PTU progress is not LIVE progress: keep sets per channel.
+  **Except HOTFIX** (owner, 2026-12-22: "hotfix BP should attribute to live"): HOTFIX is a
+  hotfix build of LIVE, the same universe and account, so it uses LIVE's store
+  (`blueprints::store_channel`, one map used by the store folder, the blueprint lock and the
+  log scan). A scan of either reads both channels' logs (HOTFIX's keyed `HOTFIX/<file>`). The
+  store older versions kept in `HOTFIX/blueprints/` is merged into LIVE's once (union per
+  character, earliest time per source, backup first, old files left with a
+  `merged-into-live.json` marker; merged again if they change). Each channel keeps its own
+  active-character setting. See `crates/starorg-core/src/blueprints/shared.rs`.
 - Privacy: geid/accountId/handles are personal data. Never upload them, redact them in
   `doctor` diagnostics, and use synthetic names in test fixtures (no real handles in the repo).
 
@@ -1957,7 +1965,8 @@ last free slot. Code: `starorg_core::blueprints::finder` (catalogue + merge), th
 `[Owned]` on apply reads only that channel's selection. The owner's data (read only, counts
 only): LIVE has 2 non-empty sets (271 and 260 entries; 4 characters known), PTU and HOTFIX
 none. Same geid on two channels = the same character with two separate sets. The finder only
-reads; **no storage semantics changed**, nothing is merged or moved between channels.
+reads; **no storage semantics changed**, nothing is merged or moved between channels. (Since
+2026-12-22 HOTFIX shares LIVE's store, see §3 "Channels".)
 
 **Catalogue.** Every named blueprint of the channel's build (`GameData.blueprints` named
 through the stock `global.ini`, as `GameDataCatalog`), classified without new extraction:

@@ -519,6 +519,17 @@ each layer comes from.
     (`owned-blueprints.json`) into the character you choose.
   - **StarOrg Tools** (optional, off by default, needs sign-in): pull your owned list into one
     character, push the characters you tick ([privacy](privacy.md#starorg-tools)).
+- **HOTFIX counts for LIVE:** HOTFIX is a hotfix build of LIVE (the same universe and the same
+  account), so it has no blueprint list of its own: what you learn on HOTFIX is owned on LIVE,
+  and the other way round. Both channels read the logs of both, both show the same characters
+  and blueprints, and HOTFIX's Blueprints screen says it shares LIVE's. A blueprint learned on
+  HOTFIX makes LIVE's applied text out of date (*owned blueprints*) until you re-apply. PTU,
+  EPTU and Tech Preview are separate universes and keep their own. After updating from a
+  version that kept HOTFIX apart, the first time the app (or the CLI) reads your blueprints it
+  adds HOTFIX's old list to LIVE's, per character, keeping the earliest date (a copy of LIVE's
+  goes to `blueprints/backups/` first, and Activity says so). The old HOTFIX files stay where
+  they were, untouched, so an older version still finds them. Each channel keeps its own
+  *Character for [Owned] tags* setting.
 - **Character for [Owned] tags:** *Newest session* (the character of the newest session in this
   channel's logs), *One character*, or *Any of my characters*. The CLI equivalent is
   `starorg-codex blueprints use`, or `apply --character` for one apply.
