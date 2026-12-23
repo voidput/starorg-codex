@@ -1420,8 +1420,9 @@ checked only while the Live telemetry screen is open and reading.
   the stream started or lines without a time.
 - **Play sounds in the display window**: while the display window is open, it plays the
   sounds and the main window stays silent; closed, the main window plays them. Never both.
-  Toasts stay in the main window. Until the display has been tapped once (browsers start
-  sound only after a tap), its bar shows **Tap to turn on sound** in place of Mute.
+  Toasts stay in the main window. If the display's sound has not started (it was opened with
+  the game and never tapped, or the system paused it), the main window plays the sounds until
+  it has, and the display's bar shows **Tap to turn on sound** in place of Mute.
 
 All of these are saved in `config.toml` (`[experimental]`, `telemetry_sound_*`; a value at
 its default is not written). The rules (after sc-telemetry): boost low and
@@ -1814,7 +1815,7 @@ when the game starts** is on and the game is already running.
   missing). Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
-  plays the sounds and has not been tapped yet.
+  should play the sounds and its sound has not started (the main window plays them meanwhile).
 - **Alert edge.** When an alert fires, a 5 px border round the whole window blinks in its
   colour (red critical, amber warning, violet info) a few times (4, 2 and 1 blinks, never more
   than 3 a second, even when alerts come in a burst), then stays a little dimmer until it goes
@@ -2599,6 +2600,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | No `[Owned]` markers, or a character twice | Blueprints -> Character for [Owned] tags and Fix owned blueprints; then apply |
 | Update check says it can't see releases | [updates](updates.md) |
 | Developer mode or MCP refuses a dataset (memory) | Settings -> Advanced -> Memory limit ([mcp: memory limit](mcp.md#memory-limit)) |
+| Alert sounds stop now and then, or the first one after start is silent | Sound starts again on its own when a window gets focus, is shown again, or the headset changes; a click or key in the app also starts it. With the display window playing, the main window takes over while the display's sound has not started. Still silent: check Mute, Critical alerts only and the volumes, then Test a rule |
 
 Still stuck: the [Discord server](https://discord.gg/GCkYhbFYNq) or an
 [issue](https://github.com/voidput/starorg-codex/issues), with the diagnostics report attached.
