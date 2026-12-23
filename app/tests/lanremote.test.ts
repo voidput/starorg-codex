@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { hex, hmacSha256, utf8 } from '../src/lib/remote/hmac.ts';
 import { authorization, sessionKey } from '../src/lib/remote/protocol.ts';
 import { REMOTE_SERVED, STATUS_FIRST_MS, createRemoteTransport, parseSse, unpairedTransport } from '../src/lib/remote/transport.ts';
-import { BANNERS_MAX, BANNER_MS, LAN_NOTES, NAME_MAX, PairFailure, RECONNECT_MS, STOPPED_ON_DEVICE, cleanDeviceName, lanNoteOf, pairFailText, pairFailureOf, pairRefusal, reconnectDelay, remoteHero, takeBanners, type PairReason } from '../src/lib/remote/view.ts';
+import { BANNERS_MAX, BANNER_MS, FULLSCREEN_REFUSED, LAN_NOTES, fullscreenButton, NAME_MAX, PairFailure, RECONNECT_MS, STOPPED_ON_DEVICE, cleanDeviceName, lanNoteOf, pairFailText, pairFailureOf, pairRefusal, reconnectDelay, remoteHero, takeBanners, type PairReason } from '../src/lib/remote/view.ts';
 import { demoActionsApi, parseReady, pressFeedback, readyText, showActionsTab, type ActionsReady } from '../src/lib/remote/actions.ts';
 import type { TelemetryAlert } from '../src/lib/contract/telemetry.ts';
 import { passphraseHelp } from '../src/lib/telemetry.ts';
@@ -405,4 +405,14 @@ test('a QR link opened again in the open tab is read (fragment change, no reload
   assert.match(app, /removeEventListener\('hashchange', onHash\)/);
   const pair = readFileSync(new URL('../src/components/remote/RemotePair.svelte', import.meta.url), 'utf8');
   assert.match(pair, /error = pairFailText\(pairFailureOf\(err\), via\)/);
+});
+
+test('remote view: the full screen button only where the browser has the Fullscreen API', () => {
+  // iPhone Safari: no `document.fullscreenEnabled` at all; a browser that forbids it: false.
+  for (const e of [undefined, false, null, 'true', 1]) assert.equal(fullscreenButton(e, false).show, false, String(e));
+  assert.deepEqual(fullscreenButton(true, false), { show: true, label: 'Full screen', pressed: false });
+  assert.deepEqual(fullscreenButton(true, true), { show: true, label: 'Exit full screen', pressed: true });
+  // Not a window control's word (the render checks the paired page has none of those).
+  for (const a of [false, true]) assert.doesNotMatch(fullscreenButton(true, a).label, /Fullscreen/);
+  assert.ok(FULLSCREEN_REFUSED.length < 40);
 });

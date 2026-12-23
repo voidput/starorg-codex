@@ -199,6 +199,26 @@ export function cleanDeviceName(raw: string): string {
   return out.join('').trim();
 }
 
+/** The full screen button of the paired page's bar (RemoteBar.svelte). */
+export interface FullscreenButton {
+  show: boolean;
+  label: string;
+  pressed: boolean;
+}
+
+/**
+ * The bar's full screen button: shown only where this browser can go full screen
+ * (`document.fullscreenEnabled` true; iPhone Safari has no Fullscreen API, so none there), its
+ * words and `aria-pressed` by whether the page is full screen now (`fullscreenchange`).
+ */
+export function fullscreenButton(enabled: unknown, active: boolean): FullscreenButton {
+  if (enabled !== true) return { show: false, label: 'Full screen', pressed: false };
+  return active ? { show: true, label: 'Exit full screen', pressed: true } : { show: true, label: 'Full screen', pressed: false };
+}
+
+/** The short note when the browser refused full screen (a failed request is never thrown on). */
+export const FULLSCREEN_REFUSED = 'Full screen did not open here.';
+
 /** How long an alert banner stays (the PC's toast times). */
 export const BANNER_MS = { info: 5000, warn: 8000, critical: 12_000 } as const;
 /** Banners shown at once (the newest). */
