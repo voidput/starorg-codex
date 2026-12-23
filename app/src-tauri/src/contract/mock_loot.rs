@@ -2,9 +2,10 @@
 //! catalogue's items ([`super::mock_dev::CATALOGUE`], so an item links to a record the mock
 //! Explorer can open) plus generated armour sets and rations, run through the real index
 //! code ([`starorg_mcp::loot::LootScreen`]), with a few actor tables so the areas list has
-//! NPC bodies, and synthetic NPC loadouts (worn gear), with elite foes of two made-up gangs
-//! whose record names say they carry an access token (named carries). No CIG data. `mock-loot.gen.json` (written by
-//! the contract tests) carries the same answers for the TS mock.
+//! NPC bodies, and synthetic NPC loadouts (worn gear), with elite combatants of two made-up
+//! gangs whose loadouts put an access token in their backpack. No CIG data.
+//! `mock-loot.gen.json` (written by the contract tests) carries the same answers for the TS
+//! mock.
 
 use super::mock_dev::{CATALOGUE, catalogue_guid, catalogue_name};
 use super::types::*;
@@ -96,7 +97,7 @@ pub fn mock_loot_items() -> Vec<ItemTags> {
             });
         }
     }
-    // Access tokens: no loot tag; one lies loose, elite foes carry them by their name.
+    // Access tokens: no loot tag; one lies loose, elite foes carry them in their backpack.
     for (i, tier) in TOKEN_TIERS.iter().enumerate() {
         out.push(ItemTags {
             name: format!("Access Token ({})", title(tier)),
@@ -151,12 +152,6 @@ fn loot_data() -> LootData {
             ]),
             actor("V3LootTable_Actor_SOO_MendoRen", vec![v3slot("Ammo", 10.0, "Mock/Attachment"), v3slot("Armour", 1.0, "Mock/Armour")]),
             actor("V3LootTable_Actor_TEMPLATE", vec![v3slot("Ammo", 1.0, "Mock/Attachment")]),
-            // Rolls the access tokens; no NPC uses it (the foes carry them by their name).
-            actor("V3LootTable_Actor_Elite_AccessToken", vec![
-                v3slot("Ammo", 3.0, "Mock/Attachment"),
-                json!({"name": "Token", "weight": 1, "archetype": {"lootArchetypeRecord": "v3lootarchetype_accesstoken"},
-                       "optionalData": [{"priorityCount": 1}]}),
-            ]),
         ],
         "archetypes": [
             arch("LootArchetype_Actor_AcePilot_Rations", vec![entry("Mock/Consumable", 1.0)]),
@@ -164,10 +159,6 @@ fn loot_data() -> LootData {
             arch("Mock_Arch_Armour", vec![entry("Mock/Armour", 1.0)]),
             arch("Mock_Arch_Mixed", vec![entry("Mock/FPSWeapon", 1.0), entry("Mock/Armour", 2.0), entry("Mock/Consumable", 2.0)]),
             arch("Mock_Arch_Ship", vec![entry("Mock/ShipPart", 1.0)]),
-            {"name": "V3LootArchetype_AccessToken", "entries": [
-                {"name": "Access token low tier", "weight": 50, "selector": {"entityClasses": {"entityClasses": ["syn_access_token_low"]}}},
-                {"name": "Access token mid tier", "weight": 35, "selector": {"entityClasses": {"entityClasses": ["syn_access_token_mid"]}}},
-                {"name": "Access token high tier", "weight": 15, "selector": {"entityClasses": {"entityClasses": ["syn_access_token_high"]}}}]},
         ],
         "filters": [],
         "secondaryChoices": []
@@ -433,13 +424,17 @@ fn mock_gear(items: &[ItemTags]) -> NpcLoadouts {
     };
     let mut jacket = it("syn_nt_jacket_01", "Clothing", 1.0, &[]);
     jacket.name = Some("Nine Tails Jacket".into());
-    let foe = |class: &str, name: &str| {
+    // Combatants whose loadout puts an access token in their backpack, by gang.
+    let foe = |class: &str, name: &str, tier: &str| {
         actor(
             class,
             name,
             "genericcivilians",
             Some("v3loottable_actor_grunt"),
-            vec![it(&piece("core", "storm"), "Torso", 1.0, &[])],
+            vec![
+                it(&piece("core", "storm"), "Torso", 1.0, &[]),
+                it(&format!("syn_access_token_{tier}"), "Carried", 1.0, &[]),
+            ],
         )
     };
     let civilian = |n: &str, colour: &str| {
@@ -491,16 +486,19 @@ fn mock_gear(items: &[ItemTags]) -> NpcLoadouts {
                 ],
             ),
             foe(
-                "PU_Human_Enemy_Elite_AccessToken_ZebraClub",
-                "Elite enemy access token",
+                "V2_Combatant_Criminal_Heavy_Elite_ZebraClub",
+                "Heavy elite",
+                "low",
             ),
             foe(
-                "PU_Human_Enemy_Elite_AccessToken_ZebraClub_HighTier",
-                "Elite enemy access token high tier",
+                "V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
+                "Heavy elite high tier",
+                "high",
             ),
             foe(
-                "PU_Human_Enemy_Elite_AccessToken_OrchidRing",
-                "Elite enemy access token",
+                "V2_Combatant_Lawful_Light_Elite_OrchidRing",
+                "Light elite",
+                "mid",
             ),
             civilian("01", "desert"),
             civilian("02", "crimson"),

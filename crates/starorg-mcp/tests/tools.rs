@@ -761,11 +761,11 @@ fn loot_screen_reads_only_cached_data() {
     assert_eq!(fs9.record.as_ref().unwrap().guid, "id-fs9");
     assert_eq!(fs9.rows().next().unwrap().name, "Caves");
     assert_eq!(fs9.groups[0].label, "Caves");
-    // The tool did not read the NPC loadouts either: no `carriedBy` yet.
+    // The tool did not read the NPC loadouts either: `carriedBy` says they are not read.
+    let by = &ok(&s, "where_found", json!({"item": "FS-9 LMG"}))["results"][0]["carriedBy"];
     assert!(
-        ok(&s, "where_found", json!({"item": "FS-9 LMG"}))["results"][0]
-            .get("carriedBy")
-            .is_none()
+        by["unavailable"].as_str().unwrap().contains("not read"),
+        "{by}"
     );
     // Reading the lists again extracts nothing more; the worn gear is not read yet.
     assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
@@ -1844,6 +1844,59 @@ fn obtain_hints_keep_what_did_not_fail() {
     assert_eq!(c.warnings.len(), 2, "{:?}", c.warnings);
     // An unknown channel is an error.
     assert!(t.obtain_hints("NOPE").is_err());
+}
+
+/// The NPC loadouts are read by "Read game data", not an apply: hints built without them
+/// are complete (a note, not a warning), so they are stored and the background job does
+/// not build them again after every game exit; once the loadouts appear they are built
+/// again with the carried-by lines.
+#[test]
+fn obtain_hints_without_npc_loadouts_are_kept_and_rebuilt_when_they_appear() {
+    use std::sync::atomic::AtomicBool;
+    struct NoGear(Arc<FakeExtractor>, Arc<AtomicBool>);
+    impl Extractor for NoGear {
+        fn extract(&self, p4k: &Path, d: &str, out: &Path) -> Result<Measurement, String> {
+            if d == "game-npc-loadouts" && !self.1.load(Ordering::SeqCst) {
+                return Err("not this time".into());
+            }
+            self.0.extract(p4k, d, out)
+        }
+    }
+    let w = World::new();
+    let allow = Arc::new(AtomicBool::new(false));
+    let cfg = || {
+        let mut c = w.config();
+        c.extractor = Arc::new(NoGear(w.fake.clone(), allow.clone()));
+        c
+    };
+    let t = starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(cfg()));
+    let b = t.obtain_hints("LIVE").unwrap();
+    assert!(b.warnings.is_empty(), "{:?}", b.warnings);
+    assert_eq!(b.notes.len(), 1, "{:?}", b.notes);
+    assert!(b.notes[0].starts_with("carried-by lines left out"));
+    assert!(b.hints.items.values().all(|o| o.carried.is_empty()));
+    // Stored: a restart reads it, nothing is built again.
+    assert!(t.stored_obtain_hints("LIVE").is_some());
+    let fresh = starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(cfg()));
+    let runs = w.fake.runs.load(Ordering::SeqCst);
+    assert_eq!(
+        fresh.obtain_hints_with("LIVE", false).unwrap().notes.len(),
+        1
+    );
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
+    // "Read game data" reads the loadouts: the same tools build the hints again, now with
+    // the carried-by lines, and drop the note.
+    allow.store(true, Ordering::SeqCst);
+    t.warm_npc_gear("LIVE").unwrap();
+    let again = t.obtain_hints_with("LIVE", false).unwrap();
+    assert!(again.notes.is_empty(), "{:?}", again.notes);
+    assert!(again.warnings.is_empty(), "{:?}", again.warnings);
+    assert!(
+        again.hints.items.values().any(|o| !o.carried.is_empty()),
+        "no carried line"
+    );
+    // A restart reads the new answer from disk.
+    assert!(fresh.stored_obtain_hints("LIVE").unwrap().notes.is_empty());
 }
 
 /// The launch hooks' budget: one deadline for every dataset of the obtain hints, not one

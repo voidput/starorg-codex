@@ -4371,17 +4371,21 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
             loot("Footlocker", "Common", "Distribution centres", 0.01),
         ],
         loot_total: 6,
-        // NPC groups (synthetic gangs) whose bodies can carry it, two of four listed.
+        // NPC groups (synthetic gangs, outlaws first) whose bodies can carry it, two of four
+        // listed.
         carried: vec![
             CarrierHint {
                 who: "Zebra Club".into(),
                 odds: Some(0.25),
                 npcs: 12,
+                ..Default::default()
             },
             CarrierHint {
                 who: "Orchid Ring".into(),
                 odds: Some(0.1),
                 npcs: 4,
+                tag: Some("security".into()),
+                ..Default::default()
             },
         ],
         carried_total: 4,

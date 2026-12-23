@@ -49,14 +49,17 @@ export function groupsOf(rows: readonly LootSummary[] | null | undefined): { gro
   return out.sort((a, b) => Number(a.group === 'Other') - Number(b.group === 'Other') || a.group.localeCompare(b.group));
 }
 
-/** How the item is there, beside the container: a rack always holds it, an NPC can spawn wearing it (a loot roll or a loose spot, whose container says "Lying loose", needs no word; a named carry's container and note say it). */
-export const KIND_LABEL: Record<LootDropKind, string> = { loot: '', fixed: 'always in it', loose: '', worn: 'can spawn wearing', carried: '' };
+/** How the item is there, beside the container: a rack always holds it, an NPC can spawn wearing it (a loot roll or a loose spot, whose container says "Lying loose", needs no word). */
+export const KIND_LABEL: Record<LootDropKind, string> = { loot: '', fixed: 'always in it', loose: '', worn: 'can spawn wearing' };
+
+/** The worn-gear slot of what a loadout puts in an NPC's inventory (`slot_of` in npc_loadouts.rs): carried, not worn. */
+export const CARRIED_SLOT = 'Carried';
 
 /** The Loot screen's source switches, in order, with their labels and hints. */
 export const LOOT_SOURCES: readonly { id: LootSource; label: string; hint: string }[] = [
   { id: 'containers', label: 'Containers', hint: 'Crates, boxes and racks in loot areas' },
   { id: 'loose', label: 'Loose', hint: 'Items lying loose in loot areas' },
-  { id: 'npcs', label: 'NPCs', hint: 'NPC bodies: what they carry, wear, or carry by their name (enemy drops)' },
+  { id: 'npcs', label: 'NPCs', hint: 'NPC bodies: what they carry and wear (enemy drops)' },
 ];
 const ALL_SOURCES: readonly LootSource[] = LOOT_SOURCES.map((s) => s.id);
 const SOURCES_KEY = 'starorg.loot.sources';
@@ -73,7 +76,8 @@ export function parseSources(raw: string | null): LootSource[] {
   try {
     const v: unknown = raw === null ? null : JSON.parse(raw);
     if (!Array.isArray(v)) return [...ALL_SOURCES];
-    return ALL_SOURCES.filter((s) => v.includes(s));
+    const on = ALL_SOURCES.filter((s) => v.includes(s));
+    return on.length ? on : [...ALL_SOURCES];
   } catch {
     return [...ALL_SOURCES];
   }
@@ -99,8 +103,11 @@ export function saveSources(sources: readonly LootSource[], storage?: Pick<Stora
   }
 }
 
-/** One source switched on or off, the rest kept, in order. */
-export const toggledSource = (sources: readonly LootSource[], s: LootSource): LootSource[] => ALL_SOURCES.filter((x) => (x === s ? !sources.includes(x) : sources.includes(x)));
+/** One source switched on or off, the rest kept, in order; the last one on stays on (no switch on would list nothing while the detail showed everything). */
+export function toggledSource(sources: readonly LootSource[], s: LootSource): LootSource[] {
+  const next = ALL_SOURCES.filter((x) => (x === s ? !sources.includes(x) : sources.includes(x)));
+  return next.length ? next : ALL_SOURCES.filter((x) => sources.includes(x));
+}
 
 /** Where a drop comes from (as `LootScreen::detail` sorts them): an NPC row (body loot or worn gear, the entry in the areas view, the drop in the items view), a loose spot, else a container. */
 export function dropSource(view: LootView, entryId: string, d: Pick<LootDrop, 'id' | 'kind'>): LootSource {
@@ -118,12 +125,10 @@ export function rowHasSource(r: Pick<LootSummary, 'id' | 'count' | 'npcs'> & { w
   return (sources.includes('containers') && boxes > 0) || (sources.includes('loose') && loose > 0) || (sources.includes('npcs') && npcs > 0);
 }
 
-/** The line on a worn-gear row that has named carries: where they come from. */
-export const CARRIED_NOTE = 'Items under "Carried (by its name)" are inferred: the NPC record names a body-loot set (an access card, say) that no loot table gives it, so the odds come from that set. No data says where these NPCs spawn.';
-
-/** The container line of a drop: `Large weapons crate · Rare · always in it`, `Helmet · can spawn wearing · if AI/NpcClass/Heavy`. */
+/** The container line of a drop: `Large weapons crate · Rare · always in it`, `Helmet · can spawn wearing · if AI/NpcClass/Heavy`, `Carried · can spawn carrying`. */
 export function dropWhere(d: Pick<LootDrop, 'container' | 'rarity' | 'kind'> & { note?: string | null }): string {
-  return [d.container, d.rarity, KIND_LABEL[d.kind], d.note].filter(Boolean).join(' · ');
+  const how = d.kind === 'worn' && d.container === CARRIED_SLOT ? 'can spawn carrying' : KIND_LABEL[d.kind];
+  return [d.container, d.rarity, how, d.note].filter(Boolean).join(' · ');
 }
 
 /** The id still listed, else null (a pick hidden by the filter or gone after a refresh). */

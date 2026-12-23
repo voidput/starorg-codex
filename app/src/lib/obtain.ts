@@ -120,11 +120,12 @@ export function obtainPreview(p: Profile, stats: Stats): PreviewItem[] {
     ['Footlocker', 'Common', 'Distribution centres', 1],
   ];
   const loot = on('loot') ? boxes.map(([c, r, at, o]) => `${c} (${r}) at ${at}${detailed ? ` · ${o}%` : ''}`) : [];
-  const gangs: [string, number][] = [
-    ['Zebra Club', 25],
-    ['Orchid Ring', 10],
+  // Outlaw gangs first; a security company is marked in Detailed.
+  const gangs: [string, string, number][] = [
+    ['Zebra Club', '', 25],
+    ['Orchid Ring', ' (security)', 10],
   ];
-  const carried = on('carried') ? gangs.map(([who, o]) => `${who}${detailed ? ` · ${o}%` : ''}`) : [];
+  const carried = on('carried') ? gangs.map(([who, tag, o]) => (detailed ? `${who}${tag} · ${o}%` : who)) : [];
   const craft = on('craft');
   const rewards = on('rewards') ? ['Synthetic Recovery [BP]'] : [];
   const parts: string[] = [];

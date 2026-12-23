@@ -93,6 +93,6 @@ pub mod validate;
 /// (`rep_affinity`; a contract that gains no standing keeps its tag from the affinity). Both
 /// off: the text of 18.
 /// 20 = WHERE TO GET `Carried by:` line (`obtain.carried`, on wherever WHERE TO GET is): the
-/// NPC groups whose bodies can hold the item (worn, body loot, or by the record's name),
-/// odds per body in Detailed.
+/// NPC groups whose bodies can hold the item (loadout or body loot), odds per body in
+/// Detailed.
 pub const OUTPUT_VERSION: u32 = 20;

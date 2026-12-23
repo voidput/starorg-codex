@@ -81,7 +81,7 @@ fn from_sources(b: &MockBackend, view: LootView, id: &str, sources: &[LootSource
 }
 
 #[test]
-fn loot_tokens_carried_by_named_foes_and_lying_loose() {
+fn loot_tokens_carried_by_gang_foes_and_lying_loose() {
     let b = MockBackend::default();
     read_live(&b);
     let low = detail(&b, LootView::Items, "syn_access_token_low");
@@ -95,21 +95,18 @@ fn loot_tokens_carried_by_named_foes_and_lying_loose() {
     );
     let carried: Vec<&LootDrop> = rows(&low)
         .into_iter()
-        .filter(|r| r.kind == LootDropKind::Carried)
+        .filter(|r| r.kind == LootDropKind::Worn && r.container == "Carried")
         .collect();
-    // ZebraClub (base) and OrchidRing; the HighTier foe carries the high token only.
-    assert_eq!(carried.len(), 2, "{kinds:?}");
-    assert!(carried.iter().all(|r| (r.odds - 0.5).abs() < 1e-9));
+    // ZebraClub's base foe only: the HighTier one carries the high token, OrchidRing's
+    // the mid one.
+    assert_eq!(carried.len(), 1, "{kinds:?}");
+    assert!(carried.iter().all(|r| (r.odds - 1.0).abs() < 1e-9));
     // The gang sits in the tree (two rows) or, alone, in the row's name.
     let at = |r: &&&LootDrop, gang: &str| r.group.contains(gang) || r.name.contains(gang);
     assert!(carried.iter().any(|r| at(&r, "Zebra Club Syndicate")));
-    assert!(carried.iter().any(|r| at(&r, "Orchid Ring")));
-    let high = detail(&b, LootView::Items, "syn_access_token_high");
-    assert!(
-        rows(&high)
-            .iter()
-            .any(|r| r.kind == LootDropKind::Carried && (r.odds - 1.0).abs() < 1e-9)
-    );
+    let mid = detail(&b, LootView::Items, "syn_access_token_mid");
+    assert!(rows(&mid).iter().any(|r| r.container == "Carried"
+        && (r.group.contains("Orchid Ring") || r.name.contains("Orchid Ring"))));
     // The source switches split them.
     let npcs = from_sources(
         &b,
@@ -117,7 +114,7 @@ fn loot_tokens_carried_by_named_foes_and_lying_loose() {
         "syn_access_token_low",
         &[LootSource::Npcs],
     );
-    assert_eq!(npcs.total, 2);
+    assert_eq!(npcs.total, 1);
     let loose = from_sources(
         &b,
         LootView::Items,
@@ -134,12 +131,9 @@ fn loot_tokens_carried_by_named_foes_and_lying_loose() {
         .find(|r| r.id == "syn_access_token_low")
         .unwrap();
     assert_eq!(row.loose, loose.total);
-    // The foe's row lists what it carries by its name.
+    // The foe's row lists what its loadout carries.
     let foe = items_of_foe(&b);
-    assert!(
-        foe.iter().any(|r| r.kind == LootDropKind::Carried),
-        "{foe:?}"
-    );
+    assert!(foe.iter().any(|r| r.container == "Carried"), "{foe:?}");
 }
 
 fn is_gear_row(r: &LootSummary) -> bool {
@@ -226,15 +220,15 @@ fn loot_worn_gear_rows_by_faction_with_links() {
     assert_eq!(
         gear,
         [
-            "NPCs (worn gear) > Elite enemy access token (Orchid Ring)",
             "NPCs (worn gear) > Grunt 02 (Nine Tails)",
+            "NPCs (worn gear) > Light elite (Orchid Ring)",
             "NPCs (worn gear) > Civilians > Levski 01",
             "NPCs (worn gear) > Civilians > Levski 02",
             "NPCs (worn gear) > Criminals > Ace pilot",
             "NPCs (worn gear) > Criminals > Grunt 01",
-            // Named carries sit under the gang their name says (from the string table).
-            "NPCs (worn gear) > Zebra Club Syndicate > Elite enemy access token",
-            "NPCs (worn gear) > Zebra Club Syndicate > Elite enemy access token high tier",
+            // Combatants sit under the gang their record's name says (from the string table).
+            "NPCs (worn gear) > Zebra Club Syndicate > Heavy elite",
+            "NPCs (worn gear) > Zebra Club Syndicate > Heavy elite high tier",
         ],
         "{gear:?}"
     );
@@ -366,7 +360,6 @@ fn loot_npc_bodies_are_areas_and_item_sources() {
             "NPCs (body loot) > Ace pilot",
             "NPCs (body loot) > Mendo Ren",
             // An actor table no NPC uses still lists what it rolls.
-            "NPCs (body loot) > Ground combat > Elite access token",
             "NPCs (body loot) > Ground combat > Grunt",
             "NPCs (body loot) > Ground combat > Soldier",
             "NPCs (body loot) > Ground combat > Soldier (with council scrip)",
@@ -566,7 +559,6 @@ fn loot_unions_match_types_ts() {
                 LootDropKind::Fixed,
                 LootDropKind::Loose,
                 LootDropKind::Worn,
-                LootDropKind::Carried,
             ]),
         ),
         (

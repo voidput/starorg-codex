@@ -186,7 +186,7 @@ test('worn-gear rows sit under their own kind by faction, no level with a single
   assert.ok(gear && gear.kind === 'branch');
   if (gear?.kind !== 'branch') return;
   // Factions (or the gang a named carrier's record says) of two rows each; one alone names its own.
-  assert.deepEqual(labels(gear.children), ['[Civilians]', '[Criminals]', '[Zebra Club Syndicate]', 'Elite enemy access token (Orchid Ring)', 'Grunt 02 (Nine Tails)']);
+  assert.deepEqual(labels(gear.children), ['[Civilians]', '[Criminals]', '[Zebra Club Syndicate]', 'Grunt 02 (Nine Tails)', 'Light elite (Orchid Ring)']);
   const walk = (nodes: LootNode[]) => {
     for (const n of nodes) {
       if (n.kind !== 'branch') continue;

@@ -165,8 +165,15 @@ pub struct CarrierHint {
     /// The best chance one body holds the item, 0 to 1 (an estimate; shown only in
     /// Detailed).
     pub odds: Option<f64>,
-    /// NPC records in the group.
+    /// NPC records in the group that carry it.
     pub npcs: usize,
+    /// A short word on which side they are (`security`), shown in Detailed: `Covalex
+    /// (security)`.
+    pub tag: Option<String>,
+    /// Not every record of the group carries it: Detailed says `some Civilians`.
+    pub some: bool,
+    /// The records that carry it do so at different chances: Detailed says `up to 50%`.
+    pub up_to: bool,
 }
 
 /// A place the resource is mined.
@@ -258,6 +265,7 @@ mod tests {
             who: "Zebra Club".into(),
             odds: Some(0.5),
             npcs: 3,
+            ..Default::default()
         });
         assert!(!c.is_empty());
         assert_eq!(c.carried_count(), 1);

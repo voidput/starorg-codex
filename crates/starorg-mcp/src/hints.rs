@@ -33,6 +33,9 @@ pub struct BuiltHints {
     /// One line per dataset group that failed (memory gate, extraction error): the lines it
     /// feeds are left out, the rest is kept.
     pub warnings: Vec<String>,
+    /// Lines left out for want of a dataset no apply needs (the NPC loadouts): said, but
+    /// the answer is still complete and kept; it is built again once that dataset appears.
+    pub notes: Vec<String>,
     /// Items and resources with at least one source.
     pub items: usize,
     /// How the UEX commodity names matched the build's resources, when the commodity prices

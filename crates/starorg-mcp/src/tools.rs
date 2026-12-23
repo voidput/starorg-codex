@@ -856,6 +856,20 @@ impl<'a> Ctx<'a> {
         self.npc_gear_with(self.extract)
     }
 
+    /// [`Self::npc_gear`] unless the deadline passed (`Err`): extracting the loadouts and
+    /// the string table takes a while.
+    fn npc_gear_until(
+        &self,
+    ) -> Result<Option<starorg_gamedata::domains::npc_loadouts::NpcLoadouts>, ()> {
+        if self
+            .deadline
+            .is_some_and(|d| std::time::Instant::now() >= d)
+        {
+            return Err(());
+        }
+        Ok(self.npc_gear())
+    }
+
     /// [`Self::npc_gear`], extracting it only with `extract`.
     fn npc_gear_with(
         &self,
@@ -871,33 +885,43 @@ impl<'a> Ctx<'a> {
 
     /// Every item's NPC carriers ([`crate::carried::Carriers`]) from `gear`, the corpus'
     /// loot data and the string table's organization names (left to the words of the
-    /// record's name when the string table is not there).
+    /// record's name when the string table is not there; extracted only with `extract`).
     fn carriers_of(
         &self,
         gear: &starorg_gamedata::domains::npc_loadouts::NpcLoadouts,
-        c: &Corpus,
         bulk: &starorg_gamedata::query::obtain::BulkObtain<'_>,
         items: &[&ItemTags],
+        extract: bool,
     ) -> crate::carried::Carriers {
-        let strings = self.json(starorg_gamedata::strings::NAME).ok();
+        let strings = self
+            .store
+            .json_in(self.ch, &self.dir, starorg_gamedata::strings::NAME, extract)
+            .ok();
         let orgs = crate::carried::org_names(strings.as_deref());
-        crate::carried::Carriers::build(gear, c.index.as_ref(), Some((bulk, items)), &orgs)
+        crate::carried::Carriers::build(gear, Some((bulk, items)), &orgs)
     }
 
-    /// [`Self::carriers_of`] for the build, kept per build (built again when the NPC
-    /// loadouts appear); `None` while they are not there. Never extracts the loadouts (as
-    /// the Loot screen, a tool answer leaves that to "Read game data" or an apply).
+    /// [`Self::carriers_of`] for the build, kept per build and built again when the NPC
+    /// loadouts or the string table appear or change; `None` while the loadouts are not
+    /// there. Never extracts either (as the Loot screen, a tool answer leaves that to "Read
+    /// game data" or an apply).
     fn carriers(&self) -> Option<Arc<crate::carried::Carriers>> {
         self.store
-            .typed_files(&self.dir, "carriers", &[crate::loot::GEAR_DATASET], || {
-                let gear = self
-                    .npc_gear_with(false)
-                    .ok_or_else(|| ToolError(format!("{} not read", crate::loot::GEAR_DATASET)))?;
-                let c = self.corpus(true, false)?;
-                let bulk = starorg_gamedata::query::obtain::BulkObtain::new(&c.d, c.index.as_ref());
-                let list: Vec<&ItemTags> = c.d.items.iter().filter(|i| !i.template()).collect();
-                Ok(self.carriers_of(&gear, &c, &bulk, &list))
-            })
+            .typed_files(
+                &self.dir,
+                "carriers",
+                &[crate::loot::GEAR_DATASET, starorg_gamedata::strings::NAME],
+                || {
+                    let gear = self.npc_gear_with(false).ok_or_else(|| {
+                        ToolError(format!("{} not read", crate::loot::GEAR_DATASET))
+                    })?;
+                    let c = self.corpus(true, false)?;
+                    let bulk =
+                        starorg_gamedata::query::obtain::BulkObtain::new(&c.d, c.index.as_ref());
+                    let list: Vec<&ItemTags> = c.d.items.iter().filter(|i| !i.template()).collect();
+                    Ok(self.carriers_of(&gear, &bulk, &list, false))
+                },
+            )
             .ok()
     }
 
@@ -1677,13 +1701,17 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
 const MAX_CARRIER_GROUPS: usize = 12;
 
 /// `carriedBy` on an item's answer: the NPC groups whose bodies can hold it (capped,
-/// counted, with what the chances assume); left out when no NPC carries it or the NPC
-/// loadouts are not there.
+/// counted, with what the chances assume); left out when no NPC carries it, and
+/// `{"unavailable": ...}` while the NPC loadouts are not read for the build.
 fn add_carried(ctx: &Ctx<'_>, class: &str, v: Option<&mut Value>) {
-    if let (Some(v), Some(c)) = (v, ctx.carriers())
-        && let Some(a) = c.answer(class, MAX_CARRIER_GROUPS)
-    {
-        v["carriedBy"] = a;
+    let Some(v) = v else { return };
+    match ctx.carriers() {
+        Some(c) => {
+            if let Some(a) = c.answer(class, MAX_CARRIER_GROUPS) {
+                v["carriedBy"] = a;
+            }
+        }
+        None => v["carriedBy"] = json!({"unavailable": crate::carried::UNAVAILABLE}),
     }
 }
 
@@ -2792,12 +2820,13 @@ impl Tools {
     fn loot_screen(&self, channel: Option<&str>) -> Option<Arc<crate::loot::LootScreen>> {
         let ctx = self.cached_ctx(channel)?;
         let _one = self.loot.lock().unwrap_or_else(|e| e.into_inner());
-        // Built again once the NPC gear dataset appears ("Read game data" adds it).
+        // Built again once the NPC gear dataset or the string table appears ("Read game
+        // data" adds them).
         ctx.store
             .typed_files(
                 &ctx.dir,
                 "loot-screen",
-                &[crate::loot::GEAR_DATASET],
+                &[crate::loot::GEAR_DATASET, starorg_gamedata::strings::NAME],
                 || {
                     let c = ctx.corpus(true, false)?;
                     let label = format!(
@@ -3088,22 +3117,29 @@ impl Tools {
         ctx.extract = extract;
         ctx.deadline = deadline;
         let mut partial = None;
-        let r = ctx.store.typed_uex(&ctx.dir, "obtain-hints", || {
-            // A complete answer is kept on disk too, so a restart does not build it again.
-            let tag = hints_tag(&ctx);
-            if let Some(b) = read_hints(&ctx.dir, &tag) {
-                return Ok(b);
-            }
-            let b = build_hints(&ctx);
-            if b.warnings.is_empty() {
-                // Tagged as the folder is now: building may have extracted datasets.
-                write_hints(&ctx.dir, &hints_tag(&ctx), &b);
-                Ok(b)
-            } else {
-                partial = Some(b);
-                tool_err("partial")
-            }
-        });
+        // The NPC loadouts are read by "Read game data", not by an apply: hints built
+        // without them are complete (a note says so), and built again once they appear.
+        let r = ctx.store.typed_uex_files(
+            &ctx.dir,
+            "obtain-hints",
+            &[crate::loot::GEAR_DATASET],
+            || {
+                // A complete answer is kept on disk too, so a restart does not build it again.
+                let tag = hints_tag(&ctx);
+                if let Some(b) = read_hints(&ctx.dir, &tag) {
+                    return Ok(b);
+                }
+                let b = build_hints(&ctx);
+                if b.warnings.is_empty() {
+                    // Tagged as the folder is now: building may have extracted datasets.
+                    write_hints(&ctx.dir, &hints_tag(&ctx), &b);
+                    Ok(b)
+                } else {
+                    partial = Some(b);
+                    tool_err("partial")
+                }
+            },
+        );
         match (r, partial) {
             (_, Some(p)) => Ok(Arc::new(p)),
             (r, None) => r,
@@ -3219,11 +3255,18 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
             out.items = out.hints.items.len();
             return out;
         };
-        // NPCs that carry it (worn, body loot, named): needs the NPC loadouts.
-        let carriers = match ctx.npc_gear() {
-            Some(g) => Some(ctx.carriers_of(&g, c, &bulk, &list)),
-            None => {
-                out.warnings.push(format!(
+        // NPCs that carry it (loadout or body loot): needs the NPC loadouts, read by "Read
+        // game data". Without them the answer is still complete: a note, not a warning, so
+        // it is kept (and built again once they appear: the folder's stamps change).
+        let carriers = match ctx.npc_gear_until() {
+            Err(()) => {
+                out.warnings
+                    .push("carried-by lines left out: out of time; left for the next run".into());
+                None
+            }
+            Ok(Some(g)) => Some(ctx.carriers_of(&g, &bulk, &list, ctx.extract)),
+            Ok(None) => {
+                out.notes.push(format!(
                     "carried-by lines left out: {} not read",
                     crate::loot::GEAR_DATASET
                 ));

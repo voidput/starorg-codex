@@ -6559,7 +6559,7 @@
       "key": "item_DescSYN_Rifle",
       "label": "Weapon (where to get)",
       "original": "A synthetic laser rifle used for testing.",
-      "result": "A synthetic laser rifle used for testing.\\n\\n--- STATS ---\\nDamage: 18 energy  |  DPS: 150\\nFire rate: 500 rpm\\nMagazine: 45\\n\\n<EM3>WHERE TO GET</EM3>\\n<EM4>Buy:</EM4> Center Mass (Area18, Stanton)  |  Skutters (GrimHEX, Stanton)\\n<EM4>Loot:</EM4> Weapons rack (Rare) at Bunkers · 21%  |  Weapon crate (Uncommon) at Derelict outposts · 6%  |  Locker (Common) at Caves · 2%  |  +3\\n<EM4>Carried by:</EM4> Zebra Club · 25%  |  Orchid Ring · 10%  |  +2\\n<EM4>Craft:</EM4> from blueprint\\n<EM4>Reward:</EM4> Synthetic Recovery [BP]"
+      "result": "A synthetic laser rifle used for testing.\\n\\n--- STATS ---\\nDamage: 18 energy  |  DPS: 150\\nFire rate: 500 rpm\\nMagazine: 45\\n\\n<EM3>WHERE TO GET</EM3>\\n<EM4>Buy:</EM4> Center Mass (Area18, Stanton)  |  Skutters (GrimHEX, Stanton)\\n<EM4>Loot:</EM4> Weapons rack (Rare) at Bunkers · 21%  |  Weapon crate (Uncommon) at Derelict outposts · 6%  |  Locker (Common) at Caves · 2%  |  +3\\n<EM4>Carried by:</EM4> Zebra Club · 25%  |  Orchid Ring (security) · 10%  |  +2\\n<EM4>Craft:</EM4> from blueprint\\n<EM4>Reward:</EM4> Synthetic Recovery [BP]"
     },
     {
       "category": "obtain-hints",
@@ -20316,10 +20316,10 @@
     "view": "areas"
   },
   "loot_detail_item": {
-    "all": 3,
+    "all": 1,
     "entry": {
       "best": 1.0,
-      "count": 3,
+      "count": 1,
       "group": "Other",
       "id": "syn_access_token_high",
       "loose": 0,
@@ -20329,44 +20329,24 @@
         "Other",
         "Miscellaneous"
       ],
-      "worn": 3
+      "worn": 1
     },
     "group_by": "place",
     "groups": [
       {
         "best": 1.0,
-        "count": 3,
+        "count": 1,
         "key": "NPCs (worn gear)",
         "label": "NPCs (worn gear)",
         "rows": [
           {
-            "container": "Carried (by its name)",
+            "container": "Carried",
             "group": "NPCs (worn gear) › Zebra Club Syndicate",
-            "id": "gear:PU_Human_Enemy_Elite_AccessToken_ZebraClub_HighTier",
-            "kind": "carried",
-            "name": "Elite enemy access token high tier",
-            "note": "inferred from the NPC record's name",
+            "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
+            "kind": "worn",
+            "name": "Heavy elite high tier",
+            "note": null,
             "odds": 1.0,
-            "rarity": null
-          },
-          {
-            "container": "Carried (by its name)",
-            "group": "NPCs (worn gear) › Zebra Club Syndicate",
-            "id": "gear:PU_Human_Enemy_Elite_AccessToken_ZebraClub",
-            "kind": "carried",
-            "name": "Elite enemy access token",
-            "note": "inferred from the NPC record's name",
-            "odds": 0.15,
-            "rarity": null
-          },
-          {
-            "container": "Carried (by its name)",
-            "group": "NPCs (worn gear)",
-            "id": "gear:PU_Human_Enemy_Elite_AccessToken_OrchidRing",
-            "kind": "carried",
-            "name": "Elite enemy access token (Orchid Ring)",
-            "note": "inferred from the NPC record's name",
-            "odds": 0.15,
             "rarity": null
           }
         ]
@@ -20378,7 +20358,7 @@
       "guid": "57000000-0000-4000-8000-000000000002"
     },
     "state": "ready",
-    "total": 3,
+    "total": 1,
     "view": "items"
   },
   "loot_list": {
@@ -20562,20 +20542,6 @@
         "worn": 0
       },
       {
-        "best": 0.3333333333333333,
-        "count": 3,
-        "group": "NPCs (body loot)",
-        "id": "npc:V3LootTable_Actor_Elite_AccessToken",
-        "loose": 0,
-        "name": "Elite access token",
-        "npcs": 0,
-        "path": [
-          "NPCs (body loot)",
-          "Ground combat"
-        ],
-        "worn": 0
-      },
-      {
         "best": 0.30303030303030304,
         "count": 12,
         "group": "NPCs (body loot)",
@@ -20619,11 +20585,11 @@
       },
       {
         "best": 1.0,
-        "count": 4,
+        "count": 3,
         "group": "NPCs (worn gear)",
-        "id": "gear:PU_Human_Enemy_Elite_AccessToken_OrchidRing",
+        "id": "gear:PU_Human-NineTails-Grunt-Male-Grunt_02",
         "loose": 0,
-        "name": "Elite enemy access token (Orchid Ring)",
+        "name": "Grunt 02 (Nine Tails)",
         "npcs": 0,
         "path": [
           "NPCs (worn gear)"
@@ -20632,11 +20598,11 @@
       },
       {
         "best": 1.0,
-        "count": 3,
+        "count": 2,
         "group": "NPCs (worn gear)",
-        "id": "gear:PU_Human-NineTails-Grunt-Male-Grunt_02",
+        "id": "gear:V2_Combatant_Lawful_Light_Elite_OrchidRing",
         "loose": 0,
-        "name": "Grunt 02 (Nine Tails)",
+        "name": "Light elite (Orchid Ring)",
         "npcs": 0,
         "path": [
           "NPCs (worn gear)"
@@ -20701,11 +20667,11 @@
       },
       {
         "best": 1.0,
-        "count": 4,
+        "count": 2,
         "group": "NPCs (worn gear)",
-        "id": "gear:PU_Human_Enemy_Elite_AccessToken_ZebraClub",
+        "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub",
         "loose": 0,
-        "name": "Elite enemy access token",
+        "name": "Heavy elite",
         "npcs": 0,
         "path": [
           "NPCs (worn gear)",
@@ -20717,9 +20683,9 @@
         "best": 1.0,
         "count": 2,
         "group": "NPCs (worn gear)",
-        "id": "gear:PU_Human_Enemy_Elite_AccessToken_ZebraClub_HighTier",
+        "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
         "loose": 0,
-        "name": "Elite enemy access token high tier",
+        "name": "Heavy elite high tier",
         "npcs": 0,
         "path": [
           "NPCs (worn gear)",

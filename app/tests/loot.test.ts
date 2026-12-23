@@ -147,7 +147,7 @@ test('NPC bodies: rows of their own kind, per body, grouped by table slot, and d
   assert.deepEqual(
     npcs.filter((r) => r.path[1] === 'Ground combat').map((r) => r.name),
     // The elite token table no NPC uses still lists what it rolls.
-    ['Elite access token', 'Grunt', 'Soldier', 'Soldier (with council scrip)'],
+    ['Grunt', 'Soldier', 'Soldier (with council scrip)'],
   );
   assert.ok(groupsOf(npcs).some((g) => g.group === NPC_KIND));
   // An NPC's drops group by the slot of its table, likeliest first.
@@ -244,6 +244,9 @@ test('source switches: remembered, all-on means no filter, and they cut rows and
   assert.deepEqual(sourcesParam([]), []);
   assert.deepEqual(toggledSource(['containers', 'loose', 'npcs'], 'loose'), ['containers', 'npcs']);
   assert.deepEqual(toggledSource(['npcs'], 'containers'), ['containers', 'npcs']);
+  // The last one on stays on: list and detail never disagree over "none".
+  assert.deepEqual(toggledSource(['npcs'], 'npcs'), ['npcs']);
+  assert.deepEqual(parseSources('[]'), ['containers', 'loose', 'npcs']);
   // Remembered as JSON; junk or nothing: all on; blocked storage never throws.
   assert.deepEqual(parseSources(null), ['containers', 'loose', 'npcs']);
   assert.deepEqual(parseSources('nope'), ['containers', 'loose', 'npcs']);
@@ -277,12 +280,12 @@ test('source switches: remembered, all-on means no filter, and they cut rows and
   const both = { id: 'tok', count: 3, npcs: 0, worn: 2, loose: 1 };
   assert.ok(rowHasSource(both, ['loose']) && rowHasSource(both, ['npcs']) && !rowHasSource(both, ['containers']));
   // Drops: by the NPC row on either side.
-  assert.equal(dropSource('items', 'tok', { id: 'gear:Foe', kind: 'carried' }), 'npcs');
+  assert.equal(dropSource('items', 'tok', { id: 'gear:Foe', kind: 'worn' }), 'npcs');
   assert.equal(dropSource('areas', 'npc:T', { id: 'tok', kind: 'loot' }), 'npcs');
   assert.equal(dropSource('items', 'tok', { id: 'caves/x', kind: 'loose' }), 'loose');
   assert.equal(dropSource('items', 'tok', { id: 'caves/x', kind: 'fixed' }), 'containers');
 
-  // On the mock: NPCs off hides every NPC row; the token's NPC drops alone are the carried ones.
+  // On the mock: NPCs off hides every NPC row; the token's NPC drops are in the foes' backpacks.
   const areas = mockLootList(data, true, 'areas').rows;
   const npcRows = areas.filter((r) => isNpc(r.id) || isGear(r.id)).length;
   assert.ok(npcRows > 0);
@@ -297,12 +300,12 @@ test('source switches: remembered, all-on means no filter, and they cut rows and
   const loose = mockLootDetail(data, true, 'items', tok, null, 'none', null, ['loose']);
   assert.ok(npcs.total > 0 && loose.total > 0);
   assert.equal(npcs.total + loose.total, all.total);
-  assert.ok(npcs.groups[0]!.rows!.every((d) => d.kind === 'carried' && isGear(d.id)));
+  assert.ok(npcs.groups[0]!.rows!.every((d) => d.kind === 'worn' && d.container === 'Carried' && isGear(d.id)));
   assert.equal(mockLootDetail(data, true, 'items', tok, null, 'none', null, ['containers']).total, 0);
   // The token's summary counts its loose spots; a carried drop says how it is there.
   const items = mockLootList(data, true, 'items').rows;
   const t = items.find((r) => r.id === tok)!;
   assert.equal(t.loose, loose.total);
   const d = npcs.groups[0]!.rows![0]!;
-  assert.match(dropWhere(d), /^Carried \(by its name\) · inferred from the NPC record's name$/);
+  assert.equal(dropWhere(d), 'Carried · can spawn carrying');
 });

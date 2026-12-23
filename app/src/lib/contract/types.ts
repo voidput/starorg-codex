@@ -471,10 +471,10 @@ export type LootDataState = 'ready' | 'missing' | 'outdated';
 /** Which Loot list: loot areas, or items that drop in one. */
 export type LootView = 'areas' | 'items';
 
-/** How the item is there: rolled by a loot table, held by a rack, lying loose, worn or wielded by an NPC (its loadout), or carried by an NPC as its record's name says (inferred). */
-export type LootDropKind = 'loot' | 'fixed' | 'loose' | 'worn' | 'carried';
+/** How the item is there: rolled by a loot table, held by a rack, lying loose, or worn, wielded or carried by an NPC (its loadout). */
+export type LootDropKind = 'loot' | 'fixed' | 'loose' | 'worn';
 
-/** Where a drop comes from, for the Loot screen's source switches: a container (crate, rack), a loose spot, or an NPC body (pockets, worn gear, what its name says it carries). */
+/** Where a drop comes from, for the Loot screen's source switches: a container (crate, rack), a loose spot, or an NPC body (its pockets, its loadout). */
 export type LootSource = 'containers' | 'loose' | 'npcs';
 
 /** How a detail's drops are grouped: by container ("Where in it"), by the top level of the other list's tree (an area's kind of place, an item's category), or one flat group. */

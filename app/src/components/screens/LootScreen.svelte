@@ -35,7 +35,6 @@
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { LootDetail, LootDrop, LootGroupBy, LootList, LootSource, LootSummary, LootView } from '@/lib/contract/types';
   import {
-    CARRIED_NOTE,
     GEAR_KIND,
     GEAR_NOTE,
     LOOT_SOURCES,
@@ -54,6 +53,7 @@
     npcBranch,
     oddsText,
     placesText,
+    rowHasSource,
     rowPer,
     saveSources,
     sourcesParam,
@@ -169,8 +169,16 @@
 
   const tree = $derived(visibleTree(list?.rows, query, group, open[view], closedInSearch, sourcesParam(sources)));
   const groups = $derived([{ id: '', label: view === 'areas' ? 'All places' : 'All categories' }, ...groupsOf(list?.rows).map((g) => ({ id: g.group, label: `${g.group} (${g.count})` }))]);
-  // The picked row while it is listed (a refresh can drop it).
-  const current = $derived(listed(Array.isArray(list?.rows) ? list.rows : [], picked[view]));
+  // The picked row while it is listed (a refresh can drop it) and its source is switched on
+  // (a row the switches hide closes its detail).
+  const current = $derived.by(() => {
+    const rows = Array.isArray(list?.rows) ? list.rows : [];
+    const id = listed(rows, picked[view]);
+    const only = sourcesParam(sources);
+    if (id === null || only === null) return id;
+    const row = rows.find((r) => r.id === id);
+    return row && !rowHasSource(row, only) ? null : id;
+  });
   const currentRow = $derived<LootSummary | null>(current === null ? null : (list?.rows.find((r) => r.id === current) ?? null));
   // The row that takes Tab into the tree: the focused one, else the pick, else the first.
   const tabId = $derived.by(() => {
@@ -294,8 +302,6 @@
   const emptyAnswer = $derived(!!shownDetail && (shownDetail.state !== 'ready' || shownDetail.entry === null));
   const flat = $derived(shownDetail?.group_by === 'none');
   const drawn = $derived<DropRow[]>(shownDetail ? dropRows(shownDetail.groups, openGroups, groupRows, flat) : []);
-  // A worn-gear row with named carries (inferred from its record's name) says so.
-  const hasCarried = $derived(drawn.some((r) => r.kind === 'drop' && r.drop.kind === 'carried'));
   // Names more than one loaded row carries: those rows show their id (class name) too.
   const dups = $derived(dupNames(drawn.flatMap((r) => (r.kind === 'drop' ? [r.drop] : []))));
   // Ungrouped: the one group's rows sent and its size (the footer says when it is capped).
@@ -522,7 +528,7 @@
           <div class="flex flex-wrap items-center gap-1.5 text-[12px]" role="group" aria-label="Sources to show">
             <span class="text-muted-foreground" aria-hidden="true">Show</span>
             {#each LOOT_SOURCES as src (src.id)}
-              <FilterChip pressed={sources.includes(src.id)} label={src.label} title={src.hint} onclick={() => toggleSource(src.id)} />
+              <FilterChip pressed={sources.includes(src.id)} mark label={src.label} title={`${src.hint}: ${sources.includes(src.id) ? 'shown' : 'hidden'}`} onclick={() => toggleSource(src.id)} />
             {/each}
           </div>
         </div>
@@ -623,7 +629,7 @@
                 {@const npc = shownDetail?.npc ?? null}
                 <p class="text-muted-foreground flex items-start gap-1.5 pt-1 text-[12px]" role="note">
                   <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{isGear(currentRow.id) ? GEAR_NOTE : NPC_NOTE}{#if hasCarried}{' '}{CARRIED_NOTE}{/if}</span>
+                  <span>{isGear(currentRow.id) ? GEAR_NOTE : NPC_NOTE}</span>
                 </p>
                 {#if npc}
                   <div class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[12px]">

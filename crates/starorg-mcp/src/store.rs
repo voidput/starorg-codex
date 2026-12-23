@@ -1704,6 +1704,32 @@ impl Store {
         Ok(v)
     }
 
+    /// [`Self::typed_uex`] that is also built again once any of `datasets` appeared, went or
+    /// changed in `dir` since (as [`Self::typed_files`]): obtain hints, which a dataset
+    /// extracted later (the NPC loadouts) adds lines to.
+    pub fn typed_uex_files<T: Any + Send + Sync>(
+        &self,
+        dir: &Path,
+        name: &'static str,
+        datasets: &[&str],
+        build: impl FnOnce() -> ToolResult<T>,
+    ) -> ToolResult<Arc<T>> {
+        let stamp: Vec<FileStamp> = datasets
+            .iter()
+            .map(|d| file_stamp(&dir.join(format!("{d}.json"))))
+            .collect();
+        let key = (dir.to_path_buf(), name);
+        let current = lock(&self.mem).typed_files.get(&key) == Some(&stamp);
+        if !current {
+            let mut m = lock(&self.mem);
+            m.typed.remove(&key);
+            m.typed_files.remove(&key);
+        }
+        let v = self.typed_uex(dir, name, build)?;
+        lock(&self.mem).typed_files.insert(key, stamp);
+        Ok(v)
+    }
+
     /// Optional UEX file ([`UEX_FILES`]), never fetched here. The app may replace it while
     /// this store runs (Settings -> "Download UEX market prices"), so a file whose modified
     /// time or size changed is read again.

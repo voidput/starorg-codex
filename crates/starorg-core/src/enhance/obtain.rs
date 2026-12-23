@@ -358,11 +358,25 @@ fn loot(l: &LootHint, detailed: bool) -> String {
 }
 
 /// `First Legion`, in Detailed with the best odds per body: `First Legion · 35%`.
+/// One group: its name; in Detailed also `some ` when not all its records carry it, its
+/// side's tag and the chance (`up to ` when its records differ): `some Covalex (security) ·
+/// up to 50%`.
 fn carrier(c: &CarrierHint, detailed: bool) -> String {
     let who = clean(&c.who);
-    match c.odds.filter(|o| detailed && o.is_finite() && *o > 0.0) {
-        Some(o) if !who.is_empty() => format!("{who} · {}", odds(o.min(1.0))),
-        _ => who,
+    if !detailed || who.is_empty() {
+        return who;
+    }
+    let mut s = if c.some { format!("some {who}") } else { who };
+    if let Some(t) = c.tag.as_deref().map(clean).filter(|t| !t.is_empty()) {
+        s = format!("{s} ({t})");
+    }
+    match c.odds.filter(|o| o.is_finite() && *o > 0.0) {
+        Some(o) => format!(
+            "{s} · {}{}",
+            if c.up_to { "up to " } else { "" },
+            odds(o.min(1.0))
+        ),
+        None => s,
     }
 }
 
@@ -991,6 +1005,7 @@ mod tests {
             who: name.into(),
             odds: Some(odds),
             npcs,
+            ..Default::default()
         }
     }
 
@@ -1005,8 +1020,15 @@ mod tests {
             }],
             carried: vec![
                 who("Zebra Club", 1.0, 15),
-                who("Orchid Ring", 1.0, 15),
-                who("Velvet Hand", 0.35, 5),
+                CarrierHint {
+                    tag: Some("security".into()),
+                    some: true,
+                    ..who("Orchid Ring", 1.0, 15)
+                },
+                CarrierHint {
+                    up_to: true,
+                    ..who("Velvet Hand", 0.35, 5)
+                },
                 who("Quiet Order", 0.35, 5),
             ],
             carried_total: 5,
@@ -1034,7 +1056,7 @@ mod tests {
             Some(
                 "<EM3>WHERE TO GET</EM3>\\n\
                  <EM4>Loot:</EM4> Lying loose at Glass mines / Fern Hollow · 7%\\n\
-                 <EM4>Carried by:</EM4> Zebra Club · 100%  |  Orchid Ring · 100%  |  Velvet Hand · 35%  |  +2"
+                 <EM4>Carried by:</EM4> Zebra Club · 100%  |  some Orchid Ring (security) · 100%  |  Velvet Hand · up to 35%  |  +2"
             )
         );
         for mode in [ObtainMode::Short, ObtainMode::Normal, ObtainMode::Detailed] {

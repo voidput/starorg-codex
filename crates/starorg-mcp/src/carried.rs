@@ -2,29 +2,36 @@
 //! WHERE TO GET `Carried by:` line ([`crate::hints`]), the `how_to_obtain` and `where_found`
 //! answers and the Loot screen.
 //!
-//! Three ways an NPC's body holds an item, all from the build's datasets:
+//! Two ways an NPC's body holds an item, both from the build's datasets:
 //!
-//! - **worn**: its loadout (`game-npc-loadouts` `items`, the chance it spawns with it; even
-//!   picks assumed, the dataset's `_assumptions`);
+//! - **worn**: its loadout (`game-npc-loadouts` `items`: what it wears and wields, and what
+//!   its inventory holds, such as a security pass in the backpack; the chance it spawns with
+//!   it, even picks assumed: the dataset's `_assumptions`);
 //! - **body**: its own loot table (the pockets: [`BulkObtain::bodies_all`], one roll per
-//!   body, an estimate);
-//! - **named**: a body-loot archetype its record's name spells
-//!   ([`starorg_gamedata::query::carried`]; inferred, not stated by the data).
+//!   body, an estimate).
 //!
 //! Only lootable actors count, test and template records aside
 //! ([`crate::loot_tree::gear_hidden`]). Hundreds of near-identical actor records collapse
-//! into a few groups: who the actor is by its name when the name says it (the gang or
-//! company after a named archetype: `First Legion`, through the string table's organization
-//! names, else split into words), else its faction ([`crate::loot_tree::faction_label`]).
-//! A group's chance is the best of its actors. Where an NPC spawns is not in the data, so
-//! no group names a place; and an actor record is no proof the NPC spawns in the live game.
+//! into a few groups: a combatant's gang or company by its record's name
+//! ([`starorg_gamedata::query::npc_who`]: `First Legion`, `Covalex`, `Outlaws`,
+//! `Security`), else its faction ([`crate::loot_tree::faction_label`]), else what it does
+//! ([`crate::loot_tree::npc_role`]). Town NPCs (civilians, populace, shop staff, workers,
+//! mission givers outside any gang: [`is_town`]) count in their group, but the in-game line
+//! reads only the group's other records ([`CarrierGroup::outside`]), so a city civilian's
+//! shirt gets no line. A group's chance is the best of its records; `of` and `up_to` say how
+//! many of its records carry the item and whether they differ. Where an NPC spawns is not in the
+//! data, so no group names a place; and an actor record is no proof the NPC spawns in the
+//! live game.
 
-use crate::loot_tree::{faction_label, gear_hidden};
+use crate::loot_tree::{
+    ROLE_CIVILIANS, ROLE_ENGINEERS, ROLE_GUARDS, ROLE_MISSIONS, ROLE_OTHER, ROLE_SHOPS,
+    faction_label, gear_hidden, npc_role,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starorg_gamedata::domains::npc_loadouts::NpcLoadouts;
-use starorg_gamedata::query::carried::{NAMED_ASSUMPTION, named_by_actor, who_name};
-use starorg_gamedata::query::obtain::{BulkObtain, LootIndex};
+use starorg_gamedata::query::npc_who::{Side, combatant_gangs, gang_name};
+use starorg_gamedata::query::obtain::BulkObtain;
 use starorg_gamedata::query::types::ItemTags;
 use std::collections::{BTreeSet, HashMap};
 
@@ -32,31 +39,59 @@ use std::collections::{BTreeSet, HashMap};
 pub const MAX_GROUPS: usize = 12;
 /// Actor classes kept per group, as examples.
 pub const MAX_CLASSES: usize = 5;
+/// The in-game line leaves out a group whose best chance is under this.
+pub const HINT_FLOOR: f64 = 0.01;
 
 /// What the chances assume, for answers that show them.
-pub const ASSUMPTION: &str = "chances are estimates per body: worn gear assumes an even pick among a loadout group's options; body loot assumes one roll of the NPC's loot table; named carries are inferred from the NPC record's name. An NPC record is no proof it spawns in the live game, and the data does not say where NPCs spawn.";
+pub const ASSUMPTION: &str = "chances are estimates per body: worn gear assumes an even pick among a loadout group's options; body loot assumes one roll of the NPC's loot table. A group's chance is the best of its records that carry the item (`npcs` of `of`); `outsideTown` is the same without town NPCs (civilians, staff, workers by their record's words), which the in-game line leaves out (`town`: only they carry it). An NPC record is no proof it spawns in the live game, and the data does not say where NPCs spawn.";
+
+/// What a caller says when the NPC loadouts are not read for the build.
+pub const UNAVAILABLE: &str =
+    "the NPC loadouts are not read for this build yet: Read game data (or an apply) reads them";
+
+/// The civilian factions' label ([`faction_label`]).
+const CIVILIANS: &str = "Civilians";
 
 /// How the body holds the item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Via {
-    /// Worn or wielded: its loadout.
+    /// Its loadout: worn, wielded or in its inventory.
     Worn,
     /// Its own loot table.
     Body,
-    /// A body-loot archetype its record's name spells (inferred).
-    Named,
+}
+
+/// How some of a group's records carry an item: the best chance, whether they differ, how
+/// many carry it and how many there are.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Spread {
+    pub best: f64,
+    pub up_to: bool,
+    pub npcs: usize,
+    pub of: usize,
 }
 
 /// One group of NPCs that can carry an item.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CarrierGroup {
-    /// Who they are (`First Legion`, `Criminals`).
+    /// Who they are (`First Legion`, `Security`, `Criminals`).
     pub who: String,
+    /// `outlaw` or `security` for a combatant gang; `None` otherwise.
+    pub side: Option<String>,
+    /// Every record that carries it is a town NPC ([`is_town`]).
+    pub town: bool,
+    /// The same over the group's records that are not town NPCs (`None`: only town NPCs
+    /// carry it): what the in-game line reads.
+    pub outside: Option<Spread>,
     /// The best estimated chance one body holds the item, 0 to 1.
     pub best: f64,
-    /// Actor records in the group.
+    /// Whether the records that carry it do so at different chances.
+    pub up_to: bool,
+    /// Records in the group that carry the item.
     pub npcs: usize,
+    /// Records in the group in all.
+    pub of: usize,
     /// How their bodies hold it, in [`Via`] order.
     pub via: Vec<Via>,
     /// Up to [`MAX_CLASSES`] actor classes, likeliest first.
@@ -72,7 +107,7 @@ pub struct Carriers {
 /// Organization display names from the string table (`game-strings-english`): keys ending
 /// in the organization suffix, lower case.
 pub fn org_names(strings: Option<&Value>) -> HashMap<String, String> {
-    let suffix = starorg_gamedata::query::carried::ORG_NAME_SUFFIX.to_ascii_lowercase();
+    let suffix = starorg_gamedata::query::npc_who::ORG_NAME_SUFFIX.to_ascii_lowercase();
     strings
         .and_then(|s| s.get("strings"))
         .and_then(Value::as_object)
@@ -83,6 +118,71 @@ pub fn org_names(strings: Option<&Value>) -> HashMap<String, String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Who an actor is: its group (name and side) and whether it is a town NPC.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Who {
+    pub name: String,
+    pub side: Option<Side>,
+    pub town: bool,
+}
+
+/// A town NPC: no combatant gang, and by its record's words a civilian, member of the
+/// populace, shop or bar staff, worker or mission giver, a city archetype that does not fight
+/// (`NPC_Archetypes-...-Guards-...`, a surgeon; not `..._Outlaw_Heavy`) or a civilian by
+/// wealth (`V2_Male_LowWealth_...`). The data does not say where an NPC is, so its record's
+/// words stand in.
+pub fn is_town(class: &str) -> bool {
+    let role = npc_role(class);
+    let lower = class.to_ascii_lowercase();
+    [ROLE_CIVILIANS, ROLE_SHOPS, ROLE_ENGINEERS, ROLE_MISSIONS].contains(&role)
+        || lower.contains("populace")
+        || lower.contains("wealth_")
+        || (lower.starts_with("npc_archetype") && [ROLE_GUARDS, ROLE_OTHER].contains(&role))
+}
+
+/// Who every actor of `npcs` is (lower-case class -> [`Who`]), by the rule in the module
+/// docs; `orgs` is [`org_names`].
+pub fn who_of_actors(npcs: &NpcLoadouts, orgs: &HashMap<String, String>) -> HashMap<String, Who> {
+    let gangs = combatant_gangs(npcs.actors.iter().map(|a| a.class.as_str()));
+    npcs.actors
+        .iter()
+        .map(|a| {
+            let k = a.class.to_ascii_lowercase();
+            let who = match gangs.get(&k) {
+                Some(g) => Who {
+                    name: gang_name(g, |key| orgs.get(&key.to_ascii_lowercase()).cloned()),
+                    side: Some(g.side),
+                    town: false,
+                },
+                None => {
+                    let role = npc_role(&a.class);
+                    let town = is_town(&a.class);
+                    // The civilian factions hold enemies too (security forces, raiders):
+                    // only a town NPC of theirs is a civilian; the rest go by what they do.
+                    let faction = a
+                        .faction
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|f| !f.is_empty())
+                        .map(|f| faction_label(Some(f)))
+                        .filter(|f| town || f != CIVILIANS);
+                    let name = match faction {
+                        Some(f) => f,
+                        None if role == ROLE_OTHER => "Other NPCs".to_string(),
+                        None => role.to_string(),
+                    };
+                    Who {
+                        name,
+                        side: None,
+                        town,
+                    }
+                }
+            };
+            (k, who)
+        })
+        .collect()
 }
 
 /// One (actor, item) way.
@@ -97,26 +197,26 @@ impl Carriers {
     /// no loot data, body loot left out); `orgs` is [`org_names`].
     pub fn build(
         npcs: &NpcLoadouts,
-        index: Option<&LootIndex>,
         bulk: Option<(&BulkObtain<'_>, &[&ItemTags])>,
         orgs: &HashMap<String, String>,
     ) -> Self {
-        let named = index.map(|i| named_by_actor(i, npcs)).unwrap_or_default();
+        let whos = who_of_actors(npcs, orgs);
         let actors: Vec<_> = npcs
             .actors
             .iter()
             .filter(|a| a.lootable && !gear_hidden(&a.class))
             .collect();
-        let who: Vec<String> = actors
+        let who: Vec<Who> = actors
             .iter()
-            .map(|a| {
-                named
-                    .get(&a.class.to_ascii_lowercase())
-                    .and_then(|c| c.who.as_deref())
-                    .map(|w| who_name(w, |k| orgs.get(&k.to_ascii_lowercase()).cloned()))
-                    .unwrap_or_else(|| faction_label(a.faction.as_deref()))
-            })
+            .map(|a| whos[&a.class.to_ascii_lowercase()].clone())
             .collect();
+        // Per group: its records, and those not town NPCs.
+        let mut sizes: HashMap<(&str, Option<Side>), (usize, usize)> = HashMap::new();
+        for w in &who {
+            let e = sizes.entry((w.name.as_str(), w.side)).or_default();
+            e.0 += 1;
+            e.1 += usize::from(!w.town);
+        }
         let mut hits: HashMap<String, Vec<Hit>> = HashMap::new();
         let mut add = |item: &str, actor: usize, odds: f64, via: Via| {
             if odds > 0.0 && odds.is_finite() {
@@ -128,11 +228,6 @@ impl Carriers {
         for (ai, a) in actors.iter().enumerate() {
             for it in &a.items {
                 add(&it.item, ai, it.chance, Via::Worn);
-            }
-            if let Some(c) = named.get(&a.class.to_ascii_lowercase()) {
-                for it in &c.items {
-                    add(&it.item, ai, it.chance, Via::Named);
-                }
             }
         }
         if let Some((bulk, items)) = bulk {
@@ -162,7 +257,7 @@ impl Carriers {
         }
         let by_item = hits
             .into_iter()
-            .map(|(item, hs)| (item, group(&hs, &actors, &who)))
+            .map(|(item, hs)| (item, group(&hs, &actors, &who, &sizes)))
             .collect();
         Self { by_item }
     }
@@ -193,22 +288,28 @@ impl Carriers {
             .map(|c| {
                 serde_json::json!({
                     "who": c.who,
+                    "side": c.side,
+                    "town": c.town,
+                    "outsideTown": c.outside.map(|o| serde_json::json!({
+                        "chance": round3(o.best),
+                        "upTo": o.up_to,
+                        "npcs": o.npcs,
+                        "of": o.of,
+                    })),
                     "chance": round3(c.best),
+                    "upTo": c.up_to,
                     "npcs": c.npcs,
+                    "of": c.of,
                     "via": c.via,
                     "classes": c.classes,
                 })
             })
             .collect();
-        let mut assumes = vec![ASSUMPTION];
-        if g.iter().any(|c| c.via.contains(&Via::Named)) {
-            assumes.push(NAMED_ASSUMPTION);
-        }
         Some(serde_json::json!({
             "groups": rows,
             "total": g.len(),
             "where": "not in the game data: no NPC is tied to a place or mission",
-            "assumptions": assumes,
+            "assumptions": [ASSUMPTION],
         }))
     }
 }
@@ -217,12 +318,20 @@ fn round3(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
 
-/// One item's hits as groups: by who, the best chance, distinct actors, best first (then
-/// more actors, then by name).
+fn side_word(s: Side) -> &'static str {
+    match s {
+        Side::Outlaw => "outlaw",
+        Side::Security => "security",
+    }
+}
+
+/// One item's hits as groups: by who, the best chance, distinct actors; outlaws and every
+/// other group before security ones, then best first, more actors, by name.
 fn group(
     hits: &[Hit],
     actors: &[&starorg_gamedata::domains::npc_loadouts::NpcActor],
-    who: &[String],
+    who: &[Who],
+    sizes: &HashMap<(&str, Option<Side>), (usize, usize)>,
 ) -> Vec<CarrierGroup> {
     // Per actor, its best way.
     let mut best: HashMap<usize, (f64, BTreeSet<Via>)> = HashMap::new();
@@ -231,32 +340,52 @@ fn group(
         e.0 = e.0.max(h.odds);
         e.1.insert(h.via);
     }
-    // (who, best odds, (odds, actor) of each NPC, ways)
-    type Acc = (String, f64, Vec<(f64, usize)>, BTreeSet<Via>);
-    let mut groups: Vec<Acc> = Vec::new();
-    let mut at: HashMap<&str, usize> = HashMap::new();
+    // (group, (odds, actor) of each NPC, ways)
+    type Key<'w> = (&'w str, Option<Side>);
+    type Acc<'w> = (Key<'w>, Vec<(f64, usize)>, BTreeSet<Via>);
+    let mut groups: Vec<Acc<'_>> = Vec::new();
+    let mut at: HashMap<Key<'_>, usize> = HashMap::new();
     for (&ai, (odds, via)) in &best {
-        let w = who[ai].as_str();
-        let gi = *at.entry(w).or_insert_with(|| {
-            groups.push((w.to_string(), 0.0, Vec::new(), BTreeSet::new()));
+        let w = &who[ai];
+        let key = (w.name.as_str(), w.side);
+        let gi = *at.entry(key).or_insert_with(|| {
+            groups.push((key, Vec::new(), BTreeSet::new()));
             groups.len() - 1
         });
         let g = &mut groups[gi];
-        g.1 = g.1.max(*odds);
-        g.2.push((*odds, ai));
-        g.3.extend(via.iter().copied());
+        g.1.push((*odds, ai));
+        g.2.extend(via.iter().copied());
     }
+    let spread = |members: &[&(f64, usize)], of: usize| -> Option<Spread> {
+        let top = members.first()?.0;
+        let low = members.last()?.0;
+        Some(Spread {
+            best: top,
+            up_to: (top - low).abs() > 1e-9,
+            npcs: members.len(),
+            of: of.max(members.len()),
+        })
+    };
     let mut out: Vec<CarrierGroup> = groups
         .into_iter()
-        .map(|(who, best, mut members, via)| {
+        .map(|(key, mut members, via)| {
             members.sort_by(|a, b| {
                 b.0.total_cmp(&a.0)
                     .then_with(|| actors[a.1].class.cmp(&actors[b.1].class))
             });
+            let (of, outside_of) = sizes.get(&key).copied().unwrap_or_default();
+            let all: Vec<&(f64, usize)> = members.iter().collect();
+            let away: Vec<&(f64, usize)> = members.iter().filter(|m| !who[m.1].town).collect();
+            let s = spread(&all, of).expect("a group has a member");
             CarrierGroup {
-                who,
-                best,
-                npcs: members.len(),
+                who: key.0.to_string(),
+                side: key.1.map(|s| side_word(s).to_string()),
+                town: away.is_empty(),
+                outside: spread(&away, outside_of),
+                best: s.best,
+                up_to: s.up_to,
+                npcs: s.npcs,
+                of: s.of,
                 via: via.into_iter().collect(),
                 classes: members
                     .iter()
@@ -266,31 +395,59 @@ fn group(
             }
         })
         .collect();
+    let security = |g: &CarrierGroup| g.side.as_deref() == Some("security");
     out.sort_by(|a, b| {
-        b.best
-            .total_cmp(&a.best)
+        security(a)
+            .cmp(&security(b))
+            .then_with(|| b.best.total_cmp(&a.best))
             .then_with(|| b.npcs.cmp(&a.npcs))
             .then_with(|| a.who.cmp(&b.who))
     });
     out
 }
 
-/// The item's groups as WHERE TO GET hints: the first `max` and how many in all.
+/// The groups the in-game line shows, with what it says of each: the group's records that
+/// are not town NPCs ([`CarrierGroup::outside`]), at least [`HINT_FLOOR`]; outlaws and other
+/// groups before security ones, then best first.
+pub fn in_game(groups: &[CarrierGroup]) -> Vec<(&CarrierGroup, Spread)> {
+    let mut out: Vec<(&CarrierGroup, Spread)> = groups
+        .iter()
+        .filter_map(|g| Some((g, g.outside?)))
+        .filter(|(_, s)| s.best >= HINT_FLOOR)
+        .collect();
+    let security = |g: &CarrierGroup| g.side.as_deref() == Some("security");
+    out.sort_by(|a, b| {
+        security(a.0)
+            .cmp(&security(b.0))
+            .then_with(|| b.1.best.total_cmp(&a.1.best))
+            .then_with(|| b.1.npcs.cmp(&a.1.npcs))
+            .then_with(|| a.0.who.cmp(&b.0.who))
+    });
+    out
+}
+
+/// The item's groups as WHERE TO GET hints ([`in_game`]): the first `max` and how many in
+/// all. A security gang is tagged `security` (not the generic `Security` group itself).
 pub fn carrier_hints(
     groups: &[CarrierGroup],
     max: usize,
 ) -> (Vec<starorg_core::model::CarrierHint>, usize) {
+    let shown = in_game(groups);
     (
-        groups
+        shown
             .iter()
             .take(max)
-            .map(|g| starorg_core::model::CarrierHint {
+            .map(|(g, s)| starorg_core::model::CarrierHint {
                 who: g.who.clone(),
-                odds: Some(g.best),
-                npcs: g.npcs,
+                odds: Some(s.best),
+                npcs: s.npcs,
+                tag: (g.side.as_deref() == Some("security") && g.who != Side::Security.label())
+                    .then(|| "security".to_string()),
+                some: s.npcs < s.of,
+                up_to: s.up_to,
             })
             .collect(),
-        groups.len(),
+        shown.len(),
     )
 }
 
@@ -300,25 +457,14 @@ mod tests {
     use starorg_gamedata::domains::npc_loadouts::{GearItem, NpcActor};
     use starorg_gamedata::query::obtain::{Datasets, LootData, build_loot_index};
 
-    // Synthetic only: made-up gangs, items, tables and archetypes.
+    // Synthetic only: made-up gangs, items, tables and classes.
     fn loot() -> LootData {
         serde_json::from_value(serde_json::json!({
-            "archetypes": [
-                {"name": "V3LootArchetype_GlowToken", "entries": [
-                    {"name": "Token dim grade", "weight": 50, "selector": {"entityClasses": {"entityClasses": ["zz_token_dim"]}}},
-                    {"name": "Token bright grade", "weight": 35, "selector": {"entityClasses": {"entityClasses": ["zz_token_bright"]}}},
-                    {"name": "Token blazing grade", "weight": 15, "selector": {"entityClasses": {"entityClasses": ["zz_token_blazing"]}}}
-                ]}
-            ],
             "tables": [
                 {"name": "V3LootTable_Actor_Plain", "version": "v3", "lootArchetypes": [
                     {"name": "Snack", "weight": 1, "archetype": {"entries": [
                         {"name": "Snack", "weight": 1, "selector": {"entityClasses": {"entityClasses": ["zz_snack"]}}}
                     ]}, "optionalData": [{"priorityCount": 1}, {"chanceToExist": 0.5}]}
-                ]},
-                {"name": "V3LootTable_Actor_Elite_Token", "version": "v3", "lootArchetypes": [
-                    {"name": "Token", "weight": 1, "archetype": {"lootArchetypeRecord": "v3lootarchetype_glowtoken"},
-                     "optionalData": [{"priorityCount": 1}]}
                 ]}
             ]
         }))
@@ -335,18 +481,18 @@ mod tests {
         }
     }
 
-    fn actor(class: &str, faction: &str, items: &[(&str, f64)]) -> NpcActor {
+    fn actor(class: &str, faction: Option<&str>, items: &[(&str, &str, f64)]) -> NpcActor {
         NpcActor {
             class: class.into(),
             name: class.into(),
-            faction: Some(faction.into()),
+            faction: faction.map(str::to_string),
             loot_table: Some("v3loottable_actor_plain".into()),
             lootable: true,
             items: items
                 .iter()
-                .map(|(i, c)| GearItem {
+                .map(|(i, slot, c)| GearItem {
                     item: (*i).into(),
-                    slot: "Primary weapon".into(),
+                    slot: (*slot).into(),
                     chance: *c,
                     ..Default::default()
                 })
@@ -355,28 +501,69 @@ mod tests {
         }
     }
 
+    /// Two outlaw gangs and one security company, each with plain records and token records
+    /// whose backpack holds a token by level; a grunt, a town civilian, a test dummy.
     fn npcs() -> NpcLoadouts {
         let mut actors = Vec::new();
-        for gang in ["ZebraClub", "OrchidRing"] {
-            for role in ["Heavy", "Light"] {
-                for level in ["", "_BrightGrade", "_BlazingGrade"] {
+        for (side, gang) in [
+            ("Criminal", "ZebraClub"),
+            ("Criminal", "GenericOutlaws"),
+            ("Lawful", "OrchidRing"),
+        ] {
+            for role in ["Heavy_Elite", "Light_Elite"] {
+                actors.push(actor(
+                    &format!("V2_Combatant_{side}_{role}_{gang}"),
+                    Some("fakecivilians"),
+                    &[("zz_rifle", "Primary weapon", 0.25)],
+                ));
+                for (level, token) in [("", "zz_token_dim"), ("_BrightGrade", "zz_token_bright")] {
                     actors.push(actor(
-                        &format!("Foe_{role}_Elite_GlowToken_{gang}{level}"),
-                        "fakecivilians",
-                        &[("zz_rifle", 0.25)],
+                        &format!("V2_Combatant_{side}_{role}_TokenRun_{gang}{level}"),
+                        Some("fakecivilians"),
+                        &[
+                            ("zz_rifle", "Primary weapon", 0.25),
+                            (token, "Carried", 1.0),
+                        ],
                     ));
                 }
             }
         }
         actors.push(actor(
-            "Foe_Grunt_01",
-            "genericcriminal",
-            &[("zz_rifle", 0.5)],
+            "PU_Human_Enemy_GroundCombat_Grunt_01",
+            Some("genericcriminal"),
+            &[("zz_rifle", "Primary weapon", 0.5)],
+        ));
+        actors.push(actor(
+            "PU_Human_Enemy_GroundCombat_Grunt_02",
+            None,
+            &[("zz_rifle", "Primary weapon", 0.004)],
+        ));
+        actors.push(actor(
+            "NPC_Archetypes-Male-Human-Civilians-Town-Civilian_01",
+            Some("genericcivilians"),
+            &[("zz_hat", "Clothing", 1.0)],
+        ));
+        // An enemy of a civilian faction goes by what it does.
+        actors.push(actor(
+            "PU_Human_Enemy_GroundCombat_NPC_Raider_01",
+            Some("genericcivilians"),
+            &[("zz_hat", "Clothing", 0.25)],
+        ));
+        // A criminal shopkeeper (town) and a criminal grunt (not) wear the same coat.
+        actors.push(actor(
+            "PU_Human-Criminal-Shopkeeper-Male_01",
+            Some("genericcriminal"),
+            &[("zz_coat", "Clothing", 1.0)],
+        ));
+        actors.push(actor(
+            "PU_Human_Enemy_GroundCombat_Grunt_03",
+            Some("genericcriminal"),
+            &[("zz_coat", "Clothing", 0.5)],
         ));
         actors.push(actor(
             "Foe_Grunt_TestDummy",
-            "genericcriminal",
-            &[("zz_rifle", 1.0)],
+            Some("genericcriminal"),
+            &[("zz_rifle", "Primary weapon", 1.0)],
         ));
         NpcLoadouts {
             actors,
@@ -387,13 +574,7 @@ mod tests {
     fn build() -> Carriers {
         let l = loot();
         let index = build_loot_index(&l);
-        let items = vec![
-            item("zz_token_dim"),
-            item("zz_token_bright"),
-            item("zz_token_blazing"),
-            item("zz_rifle"),
-            item("zz_snack"),
-        ];
+        let items = vec![item("zz_rifle"), item("zz_snack")];
         let d = Datasets {
             items: items.clone(),
             loot: Some(l),
@@ -405,7 +586,7 @@ mod tests {
             "orchidring_repui_name".to_string(),
             "The Orchid Ring".to_string(),
         )]);
-        Carriers::build(&npcs(), Some(&index), Some((&bulk, &refs)), &orgs)
+        Carriers::build(&npcs(), Some((&bulk, &refs)), &orgs)
     }
 
     fn close(a: f64, b: f64) -> bool {
@@ -413,40 +594,83 @@ mod tests {
     }
 
     #[test]
-    fn named_variants_map_to_the_right_item_and_group_by_gang() {
+    fn inventory_tokens_group_by_gang_outlaws_first() {
         let c = build();
-        // Dim grade: only the base variants (no level word), 50% each; two gangs.
         let dim = c.of("ZZ_Token_Dim");
-        let who: Vec<&str> = dim.iter().map(|g| g.who.as_str()).collect();
-        // Same odds and size: by name; the string table names one gang.
-        assert_eq!(who, ["The Orchid Ring", "Zebra Club"]);
-        assert!(dim.iter().all(|g| close(g.best, 0.5) && g.npcs == 2));
-        assert_eq!(dim[0].via, [Via::Named]);
-        // Bright grade: the base variants at 35% and the BrightGrade ones for sure.
-        let bright = c.of("zz_token_bright");
-        assert!(bright.iter().all(|g| close(g.best, 1.0) && g.npcs == 4));
+        let who: Vec<(&str, Option<&str>)> = dim
+            .iter()
+            .map(|g| (g.who.as_str(), g.side.as_deref()))
+            .collect();
+        // Same odds and size: outlaws by name, the security company last; a Generic gang is
+        // its side's label; the string table names one.
         assert_eq!(
-            bright[1].classes[..2],
+            who,
             [
-                "Foe_Heavy_Elite_GlowToken_ZebraClub_BrightGrade".to_string(),
-                "Foe_Light_Elite_GlowToken_ZebraClub_BrightGrade".to_string(),
+                ("Outlaws", Some("outlaw")),
+                ("Zebra Club", Some("outlaw")),
+                ("The Orchid Ring", Some("security"))
             ]
         );
-        let blazing = c.of("zz_token_blazing");
-        assert!(blazing.iter().all(|g| close(g.best, 1.0) && g.npcs == 4));
+        // Two of each gang's six records carry the dim token, all for sure.
+        assert!(
+            dim.iter()
+                .all(|g| close(g.best, 1.0) && g.npcs == 2 && g.of == 6 && !g.up_to)
+        );
+        assert_eq!(dim[0].via, [Via::Worn]);
+        let bright = c.of("zz_token_bright");
+        assert_eq!(
+            bright[1].classes,
+            [
+                "V2_Combatant_Criminal_Heavy_Elite_TokenRun_ZebraClub_BrightGrade",
+                "V2_Combatant_Criminal_Light_Elite_TokenRun_ZebraClub_BrightGrade"
+            ]
+        );
+        // Hints: tagged, "some", the generic security group untagged.
+        let (h, total) = carrier_hints(dim, 12);
+        assert_eq!(total, 3);
+        assert_eq!(h[2].tag.as_deref(), Some("security"));
+        assert!(h.iter().all(|x| x.some && !x.up_to));
+        assert_eq!(h[0].tag, None);
     }
 
     #[test]
-    fn worn_gear_and_body_loot_group_with_test_records_left_out() {
+    fn floors_town_npcs_and_body_loot() {
         let c = build();
         let rifle = c.of("zz_rifle");
-        // The grunt's own faction; the elites by gang; the test dummy is left out.
+        // The grunt's faction at 50%; a record with no faction goes by its role, never "No
+        // faction"; the test dummy is left out.
         assert_eq!(rifle[0].who, "Criminals");
         assert!(close(rifle[0].best, 0.5));
-        assert_eq!(rifle[0].npcs, 1);
-        assert_eq!(rifle.len(), 3);
-        assert_eq!(rifle.iter().map(|g| g.npcs).sum::<usize>(), 13);
-        assert!(rifle.iter().all(|g| g.via == [Via::Worn]));
+        let combat = rifle.iter().find(|g| g.who == "Ground combat").unwrap();
+        assert!(combat.best < HINT_FLOOR);
+        assert!(rifle.iter().all(|g| g.who != crate::loot_tree::NO_FACTION));
+        // Under the floor: left out of the hints, kept in the answer.
+        let (h, total) = carrier_hints(rifle, 12);
+        assert!(h.iter().all(|x| x.who != "Ground combat"));
+        assert_eq!(total, rifle.len() - 1);
+        // The town civilian's hat: in the answer, never in game.
+        let hat = c.of("zz_hat");
+        let civ = hat.iter().find(|g| g.who == "Civilians").unwrap();
+        assert!(civ.town && civ.outside.is_none());
+        let (h, total) = carrier_hints(hat, 12);
+        assert_eq!(total, 1);
+        assert_eq!(h[0].who, "Ground combat");
+        assert!(is_town("PU_Human-Populace-Guard-Male_01"));
+        assert!(is_town(
+            "NPC_Archetypes-Male-Human-Guards-Glasstown-Guard_01"
+        ));
+        assert!(is_town("V2_Male_LowWealth_Farming_ZebraClub"));
+        assert!(!is_town(
+            "NPC_Archetypes-Male-Human-Pirate-Glasstown_Outlaw_Heavy_01"
+        ));
+        assert!(!is_town("PU_Human_Enemy_GroundCombat_Grunt_01"));
+        // A group with town and other records: one group; the line reads the others only.
+        let coat = c.of("zz_coat");
+        assert_eq!(coat.len(), 1);
+        assert!(!coat[0].town && coat[0].npcs == 2 && close(coat[0].best, 1.0) && coat[0].up_to);
+        let (h, _) = carrier_hints(coat, 12);
+        assert_eq!(h[0].who, "Criminals");
+        assert!(close(h[0].odds.unwrap(), 0.5) && h[0].npcs == 1 && !h[0].up_to && h[0].some);
         // Body loot: the plain table's snack slot, always filled, there half the time.
         let snack = c.of("zz_snack");
         assert!(
@@ -454,18 +678,17 @@ mod tests {
                 .iter()
                 .all(|g| close(g.best, 0.5) && g.via == [Via::Body])
         );
-        assert_eq!(snack.iter().map(|g| g.npcs).sum::<usize>(), 13);
-        // Answers and hints are capped and counted.
+        // Answers are capped and counted.
         let a = c.answer("zz_rifle", 1).unwrap();
         assert_eq!(a["groups"].as_array().unwrap().len(), 1);
-        assert_eq!(a["total"], 3);
+        assert_eq!(a["total"], rifle.len());
         assert_eq!(a["groups"][0]["via"][0], "worn");
+        // The criminals: the grunt, the shopkeeper and the coat grunt; one wears the rifle.
+        assert_eq!(a["groups"][0]["npcs"], 1);
+        assert_eq!(a["groups"][0]["of"], 3);
+        assert_eq!(a["groups"][0]["outsideTown"]["of"], 2);
         assert!(c.answer("zz_nothing", 5).is_none());
-        let named = c.answer("zz_token_dim", 5).unwrap();
-        assert_eq!(named["assumptions"].as_array().unwrap().len(), 2);
-        let (h, total) = carrier_hints(c.of("zz_rifle"), 2);
-        assert_eq!((h.len(), total), (2, 3));
-        assert_eq!(h[0].who, "Criminals");
+        assert_eq!(a["assumptions"].as_array().unwrap().len(), 1);
     }
 
     #[test]
