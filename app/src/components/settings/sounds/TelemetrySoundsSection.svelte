@@ -164,7 +164,7 @@
           void save({ ...s, voice: e.currentTarget.value });
         }}
       >
-        <option value={SYSTEM_VOICE}>This computer's voice</option>
+        <option value={SYSTEM_VOICE}>This computer's voice{SYSTEM_VOICE === DEFAULT_VOICE ? ' (default)' : ''}</option>
         {#each groups as g (g.category)}
           <optgroup label={g.label}>
             {#each g.packs as p (p.id)}

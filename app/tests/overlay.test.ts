@@ -451,7 +451,7 @@ test('the overlay entry is in the Vite build', () => {
   assert.match(readFileSync(new URL('../overlay.html', import.meta.url), 'utf8'), /src="\/src\/overlay\.ts"/);
 });
 
-test('bundle budget: the overlay closure is at most 120 KB gzip, fonts excluded', (t) => {
+test('bundle budget: the overlay closure is at most 120 KB gzip, fonts excluded, and holds no voice line', (t) => {
   const dist = new URL('../dist/', import.meta.url);
   const man = new URL('remote-manifest.json', dist);
   const manPath = existsSync(man) ? man : new URL('.vite/remote-manifest.json', dist);
@@ -460,13 +460,15 @@ test('bundle budget: the overlay closure is at most 120 KB gzip, fonts excluded'
     assert.ok(!process.env.OVERLAY_BUDGET, 'no build to measure');
     return t.skip('no build (npm run build, or npm run test:budget)');
   }
-  const m = JSON.parse(readFileSync(manPath, 'utf8')) as Record<string, { file: string; css?: string[]; imports?: string[] }>;
+  const m = JSON.parse(readFileSync(manPath, 'utf8')) as Record<string, { file: string; css?: string[]; imports?: string[]; assets?: string[] }>;
   const files = new Set<string>();
+  const assets: string[] = [];
   const walk = (k: string) => {
     const e = m[k];
     if (!e || files.has(e.file)) return;
     files.add(e.file);
     for (const c of e.css ?? []) files.add(c);
+    assets.push(...(e.assets ?? []));
     for (const i of e.imports ?? []) walk(i);
   };
   walk('overlay.html');
@@ -474,6 +476,8 @@ test('bundle budget: the overlay closure is at most 120 KB gzip, fonts excluded'
   let total = 0;
   for (const f of files) total += gzipSync(readFileSync(new URL(f, dist))).length;
   assert.ok(total <= 120 * 1024, `overlay closure ${Math.round(total / 1024)} KB gzip`);
+  // The overlay plays no sound: no voice pack line rides along (docs/plans/specs/alert-sounds.md).
+  assert.deepEqual(assets.filter((a) => a.endsWith('.ogg')), []);
 });
 
 test('the card waits for an OBS page while listening with none (the stream runs only while one is open)', () => {

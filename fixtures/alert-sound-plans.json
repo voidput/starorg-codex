@@ -193,9 +193,30 @@
       "plan": null
     },
     {
-      "name": "default voice pack with a line: the recorded line, words kept",
+      "name": "default voice (this computer's): no line, the words are spoken",
       "sounds": {
         "speech": true
+      },
+      "rule": [
+        "missile_incoming",
+        "critical",
+        true,
+        "Missile inbound",
+        "Missile inbound"
+      ],
+      "plan": {
+        "tone": "critical",
+        "speech": "Missile inbound",
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": null
+      }
+    },
+    {
+      "name": "a chosen pack with a line: the recorded line, words kept",
+      "sounds": {
+        "speech": true,
+        "voice": "sedona"
       },
       "rule": [
         "missile_incoming",
@@ -302,7 +323,7 @@
       }
     },
     {
-      "name": "a pack no longer bundled reads as the default",
+      "name": "a pack no longer bundled reads as the default (this computer's voice)",
       "sounds": {
         "speech": true,
         "voice": "gone_pack"
@@ -319,10 +340,7 @@
         "speech": "Taking hits",
         "file": null,
         "fallback_tone": "warn",
-        "voice": {
-          "pack": "sedona",
-          "rule": "hit_warning"
-        }
+        "voice": null
       }
     }
   ]

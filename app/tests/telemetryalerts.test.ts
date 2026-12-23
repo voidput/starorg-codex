@@ -112,6 +112,26 @@ test('a higher missile stage cuts in ahead of an older alert of its severity tha
   assert.equal(q2.next(200)?.alert.rule, 'hull_critical');
 });
 
+test('missile inbound cuts off a critical line that plays and jumps the queue; other criticals still wait', () => {
+  const q = new AlertAudioQueue(2000, 6, 10_000);
+  q.submit(alert('hull_critical', 'critical'), 0);
+  assert.equal(q.next(0)?.alert.rule, 'hull_critical');
+  q.submit(alert('oxygen_low', 'critical'), 100);
+  assert.equal(q.next(100), null, 'a critical waits behind a critical that plays');
+  q.submit(alert('missile_incoming', 'critical'), 200);
+  const m = q.next(200);
+  assert.equal(m?.alert.rule, 'missile_incoming', 'ahead of the older critical that waits');
+  assert.equal(m?.preempt, true, 'cuts off the line playing');
+  assert.equal(q.next(300), null, 'the other critical still waits');
+  assert.equal(q.next(9000)?.alert.rule, 'oxygen_low');
+  // Right after a start (the gap) it still starts at once.
+  const g = new AlertAudioQueue(2000, 6, 10_000);
+  g.submit(alert('hull_critical', 'critical'), 0);
+  g.played(g.next(0)!.alert, 0, 100);
+  g.submit(alert('missile_incoming', 'critical'), 500);
+  assert.equal(g.next(500)?.alert.rule, 'missile_incoming', 'no gap');
+});
+
 test('the player (the LAN view page): one alert at a time, a critical cuts in and stops the one playing', async () => {
   let now = 0;
   const played: string[] = [];

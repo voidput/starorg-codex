@@ -29,7 +29,8 @@ with In app + sound):
    the master). **Mute** (also a quick button on the Live telemetry page and the display
    window bar) and **Critical alerts only**. Both silence sound only: toasts and the Alerts
    panel are unchanged. Output runs through a limiter (a WebAudio compressor in front of the
-   speakers) so nothing clips; one alert plays at a time and a critical one cuts in. The queue
+   speakers) so nothing clips; one alert plays at a time and a critical one cuts in; `missile_incoming` cuts off anything,
+   a critical too, and goes first (`CUTS_IN`). The queue
    holds the next alert back for the sound's real length (an own file's decoded length, not a
    guess), and `stopAll` (Mute, a critical cutting in) stops every source still sounding, a
    file still loading or decoding (it never starts) and a callout still waiting for its turn.
@@ -114,7 +115,7 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   folder in; `--legacy` renames an older pack's files from its own alert ids to Codex rule ids
   (`LEGACY_IDS` in the script, the only id table) and leaves out lines with no true Codex rule.
 - **Bundled packs.** Ten, all Ogg Vorbis 48 kHz mono, generated with ElevenLabs voices.
-  Sedona (female; the default), The Butler, Pirate Captain and Surfer Dude (funny), by the
+  Sedona (female), The Butler, Pirate Captain and Surfer Dude (funny), by the
   owner: ten lines each, 1.34 MB together. Lines: `missile_locked`, `missile_incoming`,
   `hull_critical`, `health_low`, `shield_emitters_lost`, `hit_warning`, `oxygen_low`,
   `proximity_warning`, `hydrogen_low`, `qt_arrived`. Their older `pull_up`, `heart_rate_high`
@@ -140,7 +141,8 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   the same **Spoken callouts** volume. A new pack meets the same target.
 - **Default.** `DEFAULT_VOICE` (`starorg-core/src/telemetry/voice.rs`, mirrored in
   `app/src/lib/voicePacks.ts`; a test keeps them equal) for new installs and everyone with no
-  saved voice. The setting is `Option`: `None` follows the constant, a pick (even of the same
+  saved voice: *This computer's voice* (`system`), so nobody's callouts change on update and
+  every pack is opt-in (owner decision for 1.13.0). The setting is `Option`: `None` follows the constant, a pick (even of the same
   pack, or of *This computer's voice*) is saved and never overridden. An explicit pack is never
   the default (tested) and never chosen for the user. A saved pack that is no longer bundled
   reads as the default.

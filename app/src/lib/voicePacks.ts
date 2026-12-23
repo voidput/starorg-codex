@@ -10,8 +10,8 @@ import index from '../assets/voice/index.json' with { type: 'json' };
 /** This computer's own speech voice: no pack. */
 export const SYSTEM_VOICE = 'system';
 
-/** The voice of everyone who never picked one (mirrors `starorg_core::telemetry::voice::DEFAULT_VOICE`; a test keeps them equal). */
-export const DEFAULT_VOICE = 'sedona';
+/** The voice of everyone who never picked one: this computer's, every pack is opt-in (mirrors `starorg_core::telemetry::voice::DEFAULT_VOICE`; a test keeps them equal). */
+export const DEFAULT_VOICE: string = SYSTEM_VOICE;
 
 export type VoiceCategory = 'male' | 'female' | 'funny' | 'rude';
 

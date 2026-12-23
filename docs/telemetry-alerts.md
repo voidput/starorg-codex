@@ -133,7 +133,8 @@ Notes on the table:
   steady, is not a new lock); stage 3 fires on every entry into MAJOR_FLASHING. Each stage has
   its own cooldown, so stage 1's 10 s never silences stage 2, and stage 3 supersedes the other
   two. Stage 3's cooldown is 2 s, so a second missile fired right after the first is called out. Stage 2 is a warning and stage 3 critical, so stage 3 cuts in over a stage 2 still
-  sounding; a lower stage still waiting to play is dropped when a higher one arrives. These
+  sounding; stage 3 also cuts off any other alert still sounding, a critical one too, and goes
+  ahead of everything waiting (a voice pack line can run 4-5.5 s); a lower stage still waiting to play is dropped when a higher one arrives. These
   replace `missile_warning` (lamp -> any MAJOR, critical) of 1.12: a saved change to it (on or
   off, cooldown, its own sound) is read as the same change to `missile_locked` and
   `missile_incoming`. With "Critical alerts only", stage 2 no longer sounds (stage 3 does).

@@ -42,6 +42,12 @@ export function estDuration(a: TelemetryAlert): number {
  */
 export const ESCALATIONS: readonly (readonly string[])[] = [['missile_lock', 'missile_locked', 'missile_incoming']];
 
+/**
+ * Rules that cut off whatever is playing and start at once, ahead of everything waiting: a fired
+ * missile (voice pack lines run 4-5.5 s, so it must never wait behind another critical).
+ */
+export const CUTS_IN: ReadonlySet<string> = new Set(['missile_incoming']);
+
 /** Whether rule `a` is a higher stage than rule `b` of the same escalation. */
 export function escalates(a: string, b: string): boolean {
   for (const ladder of ESCALATIONS) {
@@ -63,7 +69,8 @@ export interface Queued {
  * last. Highest severity first, then oldest, except that a higher stage of an escalation
  * (`ESCALATIONS`) of the alert playing (or last played) goes before others of its severity. A
  * critical alert cuts off a lower one that is still playing and skips the gap unless the last
- * one was critical too; a higher stage cuts off and skips the gap for its lower stage too. At most `max` wait; anything
+ * one was critical too; a higher stage cuts off and skips the gap for its lower stage too. A
+ * `CUTS_IN` rule goes first and cuts off anything, with no gap. At most `max` wait; anything
  * older than `ttlMs` is dropped, and a newer alert of the same rule replaces a waiting one.
  */
 export class AlertAudioQueue {
@@ -120,15 +127,18 @@ export class AlertAudioQueue {
       const up = this.queue.find((q) => escalates(q.alert.rule, playing) && RANK[q.alert.severity] >= RANK[top.alert.severity]);
       if (up) top = up;
     }
+    const cut = this.queue.find((q) => CUTS_IN.has(q.alert.rule));
+    if (cut) top = cut;
+    const cutsIn = CUTS_IN.has(top.alert.rule);
     const sev = RANK[top.alert.severity];
     const busy = this.playing && now < this.playing.until ? RANK[this.playing.severity] : null;
     const lastSev = this.playing ? RANK[this.playing.severity] : -1;
     const higherStage = !!this.playing && escalates(top.alert.rule, this.playing.alert.rule);
     let preempt = false;
     if (busy !== null) {
-      if (!higherStage && (sev <= busy || sev < RANK.critical)) return null;
+      if (!higherStage && !cutsIn && (sev <= busy || sev < RANK.critical)) return null;
       preempt = true;
-    } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev) && !higherStage) return null;
+    } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev) && !higherStage && !cutsIn) return null;
     this.queue = this.queue.filter((q) => q !== top);
     this.lastStart = now;
     this.playing = { alert: top.alert, severity: top.alert.severity, until: now + estDuration(top.alert) };

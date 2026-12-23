@@ -307,6 +307,12 @@ def speech_bounds(samples, rate: int = SAMPLE_RATE) -> tuple[float, float]:
     return max(0.0, first / rate - TRIM_BEFORE_S), min(n / rate, (last + 1) / rate + TRIM_AFTER_S)
 
 
+def inside(path: Path, folder: Path) -> bool:
+    """Whether `path` is `folder` or inside it, links resolved."""
+    p, f = path.resolve(), folder.resolve()
+    return p == f or f in p.parents
+
+
 def need_ffmpeg() -> None:
     missing = [t for t in ("ffmpeg", "ffprobe") if shutil.which(t) is None]
     if missing:
@@ -374,6 +380,8 @@ def cmd_build(a: argparse.Namespace) -> None:
         sys.exit("bad pack id: 1-32 of a-z, 0-9, _ (not 'system')")
     if not src.is_dir():
         sys.exit(f"{src}: not a folder")
+    if inside(src, VOICE / pid):
+        sys.exit(f"{src}: the recordings are inside {rel(VOICE / pid)}, which build replaces; keep them elsewhere")
     lines = read_source_lines(src)
     plan = plan_clips([p.name for p in src.iterdir() if p.is_file()], speaking_rule_ids(), lines)
     if plan["no_rule"] or plan["duplicate"]:

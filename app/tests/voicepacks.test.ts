@@ -13,7 +13,9 @@ test('the default matches Rust, is bundled and is never an explicit pack', () =>
   const rs = readFileSync(new URL('../../crates/starorg-core/src/telemetry/voice.rs', import.meta.url), 'utf8');
   assert.equal(rs.match(/pub const DEFAULT_VOICE: &str = "([a-z0-9_]+)";/)?.[1], DEFAULT_VOICE);
   assert.equal(rs.match(/pub const SYSTEM_VOICE: &str = "([a-z0-9_]+)";/)?.[1], SYSTEM_VOICE);
-  assert.ok(voicePack(DEFAULT_VOICE) && !voicePack(DEFAULT_VOICE)!.explicit);
+  // This computer's voice: nobody's callouts change on update, every pack is opt-in.
+  assert.equal(DEFAULT_VOICE, SYSTEM_VOICE);
+  assert.ok(!voicePack(DEFAULT_VOICE)?.explicit);
   assert.equal(effectiveVoice(null), DEFAULT_VOICE);
   assert.equal(effectiveVoice('gone'), DEFAULT_VOICE);
   assert.equal(effectiveVoice(SYSTEM_VOICE), SYSTEM_VOICE);
@@ -52,10 +54,13 @@ test('the picker: groups in order, the Test line is one the pack has', () => {
 });
 
 test('a pack line rides the speech step at the spoken-callouts volume; no line: plain speech', () => {
-  const s = { ...migratedSounds(true), speech_volume: 50 };
+  const s = { ...migratedSounds(true), speech_volume: 50, voice: 'sedona' };
   const withLine = planRule(s, 'missile_incoming', 'critical', true, 'Missile inbound', 'Missile inbound')!;
   const { steps } = playbackSteps(withLine, 'critical', { ...DEFAULT_PREFS, speech_volume: 50 });
-  assert.deepEqual(steps[1], { kind: 'speech', text: 'Missile inbound', volume: 0.5, voice: { pack: DEFAULT_VOICE, rule: 'missile_incoming' } });
+  assert.deepEqual(steps[1], { kind: 'speech', text: 'Missile inbound', volume: 0.5, voice: { pack: 'sedona', rule: 'missile_incoming' } });
+  // The default (this computer's voice) has no lines: the words are spoken.
+  const plain = planRule({ ...s, voice: null }, 'missile_incoming', 'critical', true, 'Missile inbound', 'Missile inbound')!;
+  assert.equal(plain.voice, null);
   const noLine = planRule(s, 'missile_lock', 'warn', true, 'Lock warning', 'Lock warning')!;
   assert.deepEqual(playbackSteps(noLine, 'warn', DEFAULT_PREFS).steps[1], { kind: 'speech', text: 'Lock warning', volume: 1 });
   // Spoken callouts at 0: neither the line nor the words.

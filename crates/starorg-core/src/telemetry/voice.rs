@@ -15,10 +15,10 @@ use std::sync::OnceLock;
 /// This computer's own speech voice (the Web Speech API, local voices only): no pack.
 pub const SYSTEM_VOICE: &str = "system";
 
-/// The callout voice of a new install and of everyone who never picked one (a saved choice,
-/// including "This computer's voice", always wins). One constant so the owner can flip it; never
-/// an explicit pack (a test checks).
-pub const DEFAULT_VOICE: &str = "sedona";
+/// The callout voice of a new install and of everyone who never picked one (a saved choice
+/// always wins): this computer's voice, so nobody's callouts change on update and every pack is
+/// opt-in. One constant so the owner can flip it; never an explicit pack (a test checks).
+pub const DEFAULT_VOICE: &str = "system";
 
 /// Pack categories, in the picker's order.
 pub const CATEGORIES: [&str; 4] = ["male", "female", "funny", "rude"];
@@ -79,9 +79,9 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn the_default_is_a_bundled_pack_and_never_explicit() {
-        let d = pack(DEFAULT_VOICE).expect("the default voice is bundled");
-        assert!(!d.explicit);
+    fn the_default_is_valid_and_never_explicit() {
+        assert!(valid_voice(DEFAULT_VOICE));
+        assert!(pack(DEFAULT_VOICE).is_none_or(|d| !d.explicit));
         assert!(valid_voice(SYSTEM_VOICE) && !valid_voice("nope") && !valid_voice(""));
     }
 

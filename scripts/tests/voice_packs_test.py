@@ -62,6 +62,28 @@ class Ids(unittest.TestCase):
         self.assertNotIn("corpse", ids)  # a rule with no callout takes no line
 
 
+class Force(unittest.TestCase):
+    def test_build_refuses_recordings_inside_the_pack_it_replaces(self):
+        with tempfile.TemporaryDirectory() as d:
+            voice = Path(d) / "voice"
+            pack = voice / "mine"
+            (pack / "raw").mkdir(parents=True)
+            (pack / "raw" / "qt_arrived.wav").write_bytes(b"")
+            (pack / "keep.txt").write_text("x")
+            old = vp.VOICE, vp.INDEX
+            vp.VOICE, vp.INDEX = voice, voice / "index.json"
+            try:
+                for src in (pack, pack / "raw", Path(d) / "voice" / "." / "mine" / "raw"):
+                    with self.assertRaises(SystemExit) as e:
+                        vp.cmd_build(argparse.Namespace(src=src, id="mine", name="M", category="funny", author="t", voice=None, explicit=False, force=True))
+                    self.assertIn("inside", str(e.exception))
+            finally:
+                vp.VOICE, vp.INDEX = old
+            self.assertTrue((pack / "keep.txt").exists() and (pack / "raw" / "qt_arrived.wav").exists(), "nothing deleted")
+        self.assertTrue(vp.inside(Path("/a/b/c"), Path("/a/b")) and vp.inside(Path("/a/b"), Path("/a/b")))
+        self.assertFalse(vp.inside(Path("/a/bc"), Path("/a/b")) or vp.inside(Path("/a"), Path("/a/b")))
+
+
 class Audio(unittest.TestCase):
     def test_bounds_pad_and_clamp(self):
         rate = 1000

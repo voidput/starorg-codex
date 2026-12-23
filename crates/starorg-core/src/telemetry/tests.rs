@@ -581,8 +581,8 @@ fn the_old_sound_choice_migrates_to_equivalent_defaults() {
             let mut now = a
                 .sounds
                 .plan_rule(id, sev, tone.is_some(), callout, "toast text");
-            // The same tone and words; with speech, the default voice pack's recorded line says
-            // them where it has one (1.13.0), and this computer's voice everywhere else.
+            // The same tone and words; with speech, the default voice's recorded line says them
+            // where it has one (none while the default is this computer's voice).
             let line = now.as_mut().and_then(|p| p.voice.take());
             assert_eq!(now, before(tone, callout), "{id} speech={speech}");
             let has = voice::has_line(voice::DEFAULT_VOICE, id);

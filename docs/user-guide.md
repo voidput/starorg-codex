@@ -1344,11 +1344,12 @@ checked only while the Live telemetry screen is open and reading.
   change, the same alerts made the same sounds: an old **Spoken callouts** switch became *tone
   then spoken* on each severity.
 - **Callout voice**: who speaks the alerts set to *Spoken callout* or a tone then the callout.
-  **This computer's voice** uses your system's own speech voices only (the part says so when it
-  finds none); the voice packs are recorded lines that come with the app, grouped as
-  **Normal male**, **Normal female**, **Funny** and **Rude**: *Vincent* (male), *Jessica* and
-  *Sedona* (female; Sedona is the default), *The Butler*, *Narrator*, *Panicky Gremlin*,
-  *Pirate Captain*, *Santa* and *Surfer Dude* (funny) and *Angry Al* (rude). A pack in
+  **This computer's voice** (the default) uses your system's own speech voices only (the part
+  says so when it finds none); the voice packs, which you pick yourself, are recorded lines
+  that come with the app, grouped as **Normal male**, **Normal female**, **Funny** and
+  **Rude**: *Vincent* (male), *Jessica* and *Sedona* (female), *The Butler*, *Narrator*,
+  *Panicky Gremlin*, *Pirate Captain*, *Santa* and *Surfer Dude* (funny) and *Angry Al*
+  (rude). A pack in
   **Rude** uses strong language: it says *explicit language* in the list, and the app never
   picks one for you. Vincent, Jessica, Narrator, Panicky Gremlin, Santa and Angry Al have a
   line for every alert that speaks except *Quantum available* (low boost and hydrogen say so
@@ -1362,7 +1363,8 @@ checked only while the Live telemetry screen is open and reading.
   **Mute** (also a **Mute sounds** / **Unmute sounds** button on the Live telemetry page and
   the display window's bar; either one mutes both windows at once) and **Critical alerts
   only** silence sound only; toasts and the Alerts panel still show. One alert plays at a
-  time, for as long as it really lasts; a critical one cuts in, and Mute stops at once
+  time, for as long as it really lasts; a critical one cuts in, *Missile inbound* cuts off
+  anything, and Mute stops at once
   whatever is playing or about to be spoken.
 - **Your sounds**: **Add a sound file…** takes a WAV, Ogg or MP3 of up to 2 MB and 10 seconds
   (32 at most; when full, the part says so). The app copies it into its own data folder

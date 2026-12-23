@@ -582,7 +582,7 @@ mod tests {
         }
     }
 
-    /// No key: the default pack (and it follows the constant); a pick, even of the default or
+    /// No key: the default voice (it follows the constant); a pick, even of the default or
     /// of this computer's voice, is saved as it is; a pack no longer bundled reads as no pick.
     #[test]
     fn the_callout_voice_defaults_and_keeps_a_pick() {
