@@ -2059,11 +2059,15 @@ game install found nothing is listed.
 
 Two copies of the app (say the installed release, which the launch hooks run, and a test
 build) share one cache folder by default. Each dataset there is stamped with the code that
-wrote it, and each copy only uses its own: so each one keeps asking to read game data again
-(the screens say "Game data of LIVE needs reading again for this version", and Activity says
-which dataset and why), and each one's tidying removes what the other wrote ("made by other
-code"). **Read game data** in the copy you are using fixes it for that copy. To stop the two
-from undoing each other, start the second copy with its own cache folder instead:
+wrote it and each copy only uses its own; copies whose code for a dataset is the same share
+it. Since the version after 1.12.0 each copy keeps its own files beside the other's (and its own
+WHERE TO GET lines), so after each has read game data once both stay ready; another copy's
+files go once that copy has not used them for 7 days. A copy of 1.12.0 or earlier still keeps
+one file per dataset: two such copies keep reading game data again for each other ("Game data
+of LIVE needs reading again for this version", Activity says which dataset and why, and
+"made by other code" when one removes the other's). **Read game data** in the copy you are
+using fixes it for that copy. To keep them apart entirely, start the second copy with its own
+cache folder:
 
 ```sh
 STARORG_CACHE_DIR="$HOME/.cache/starorg-codex-test" ./starorg-codex-app   # Linux
@@ -2117,7 +2121,7 @@ once per game build. Each dataset is extracted from `Data.p4k` on this computer 
 worker, and stamped with the code that wrote it. After an app update only the datasets whose
 extraction code changed are read again; the rest stay. The cache keeps the current build and
 the previous one per channel (for Developer mode's Diff), and removes older builds and copies
-written by older app code by itself; channels no longer installed go with **Clean up old game
+written by other app versions once they go unused by itself; channels no longer installed go with **Clean up old game
 data caches**. Activity says what it removed ([Storage](#storage)). When a screen says "Game
 data of LIVE needs reading again for this version", the data is cached but another version of
 StarOrg Codex read it (see [Running two versions side by side](#running-two-versions-side-by-side));

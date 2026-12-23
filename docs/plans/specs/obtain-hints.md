@@ -190,7 +190,10 @@ all means no block.
   folder, tagged with `HINTS_CODE` (`starorg-mcp/build.rs`: a hash of the gamedata, data, mcp
   and core sources), the digest of the folder's dataset stamps and the UEX stamp; a restart
   reads it instead of building again. A
-  partial answer (a dataset group failed) is never written.
+  partial answer (a dataset group failed) is never written. Since 2026-12-22 it is
+  `by-code/obtain-hints.<key>.json`, one per version of the code, and the digest covers only
+  that version's stamps: app versions sharing the cache made each other's hints stale
+  ([mcp](../../mcp.md), "One file per version of the code").
 - The dataset cache keys each dataset on its own code key (stamps, [mcp](../../mcp.md)), not
   the app version (it keyed the whole folder on `DATASET_CODE` before 2026-11-25).
 - Debug builds optimise dependencies and the extraction and hints crates (`opt-level = 2`).
