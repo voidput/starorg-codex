@@ -454,6 +454,12 @@ pub fn overlay_mission(m: Option<&MissionIn>, p: &Privacy, places: Option<&[Stri
     Value::Object(o)
 }
 
+/// Whether any source gives the overlay the player's handle. None does in this version (the hub
+/// drops People; [`session_in`] always leaves [`SessionIn::handle`] `None`), so the "Your
+/// handle" switch is not offered in the app and is not listed in what an overlay shows
+/// ([`super::views::shows`], [`Privacy::sensitive_on`]). Its saved value is kept as it is.
+pub const HANDLE_SERVED: bool = false;
+
 /// The session as the overlay reads it ([`session_in`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionIn {

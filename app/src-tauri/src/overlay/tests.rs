@@ -483,6 +483,27 @@ fn mission_in_reads_the_tracked_row_and_never_the_giver() {
     assert!(!m.known, "a shared contract counts as a player's");
 }
 
+/// Nothing serves a handle (decision 21): with the saved switch on, neither "Shows" nor the
+/// warning line claims the overlay shows it, and the session from real sources carries none.
+#[test]
+fn own_handle_is_not_claimed_while_nothing_serves_it() {
+    const { assert!(!HANDLE_SERVED) };
+    let view = MissionsState::default().view();
+    assert!(session_in(Some(&view), None).handle.is_none());
+    let (_, mut c) = preset("full").unwrap();
+    c.privacy.own_handle = true;
+    assert!(
+        !shows(&c).iter().any(|s| s.contains("handle")),
+        "{:?}",
+        shows(&c)
+    );
+    assert!(c.privacy.sensitive_on().is_empty());
+    // The other sensitive switches are still listed.
+    c.privacy.shard = true;
+    assert_eq!(c.privacy.sensitive_on(), ["shard"]);
+    assert!(shows(&c).iter().any(|s| s == "shard"));
+}
+
 #[test]
 fn session_in_and_out() {
     let mut log = GameLog::new(false).view("game_log", true, 0);
