@@ -1,6 +1,6 @@
 /**
- * The cockpit's "lowest altitude for quantum travel" readout (docs/telemetry-qt-floor.md;
- * docs/plans/specs/telemetry-xeon-port.md, "Quantum floor"). Pure: the frame's altitude, the
+ * The cockpit's "lowest altitude for quantum travel" readout (docs/telemetry-qt-floor.md, and
+ * the "Quantum floor and jump speed" section of the live telemetry port spec). Pure: the frame's altitude, the
  * body's floor (`frame.qt_floor`, from the streamed build's game data), the master mode and the
  * quantum drive in, what the Altitude cell and the Quantum card show out. Tests:
  * tests/qtfloor.test.ts.
@@ -9,8 +9,10 @@
  * terrain offset move the real limit), so every text carries "est." and a title says why.
  * - SCM: a quiet grey "QT min 3.2 km est." under the altitude, nothing else.
  * - NAV (or the quantum operator mode): below the floor an amber "↑ 1.4 km to QT est." and the
- *   Quantum card's "Too low" phase with a bar filling as you climb; spooling below the floor
- *   reads "Blocked by atmosphere (est.)"; above it a green "QT clear est.".
+ *   Quantum card's "Too low" phase with a bar filling as you climb (only with a quantum drive
+ *   in the frame); spooling below the floor reads "Blocked by atmosphere (est.)" where the
+ *   body's air sets the floor, else "Too low for quantum (est.)"; above it a green
+ *   "QT clear est.".
  * - Hidden: no ship (on foot), not a spaceship, no body or no data (`floor` null), no altitude
  *   (deep space), a seat without the pilot's instruments, and while a jump aligns or travels.
  * - No data read for the build (`noData`) near a body: no line, only `hint`, one sentence for the
@@ -54,7 +56,8 @@ export const NO_DATA_HINT = 'Quantum floor not known yet: press Read game data (
 /** A height as the cockpit shows it: whole metres below 1 km, km with one decimal from 1 km. */
 export function heightText(m: number): string {
   const a = Math.max(0, m);
-  if (a < 1000) return `${Math.round(a)} m`;
+  // 999.6 m rounds to 1000: that is "1.0 km", never "1000 m".
+  if (Math.round(a) < 1000) return `${Math.round(a)} m`;
   return `${(a / 1000).toFixed(1)} km`;
 }
 
@@ -87,10 +90,16 @@ export function qtFloorView(i: QtFloorInput): QtFloorView {
   if (gap <= 0) return { cell: { text: 'QT clear est.', tone: 'success', title }, low: null };
   const climb = heightText(gap);
   const blocked = (i.quantum?.spool ?? 0) > 0;
+  const cell = { text: `↑ ${climb} to QT est.`, tone: 'warning' as const, title };
+  // No quantum drive in the frame: nothing to be too low for.
+  if (!i.quantum) return { cell, low: null };
+  // The air sets this floor only where its figure is above the build's minimum.
+  const byAir = f.air_m !== null && f.air_m > (f.min_m ?? 0);
+  const blockedText = byAir ? 'Blocked by atmosphere (est.)' : 'Too low for quantum (est.)';
   return {
-    cell: { text: `↑ ${climb} to QT est.`, tone: 'warning', title },
+    cell,
     low: {
-      text: blocked ? 'Blocked by atmosphere (est.)' : `Too low: climb ${climb}`,
+      text: blocked ? blockedText : `Too low: climb ${climb}`,
       climb,
       fill: Math.min(1, Math.max(0, alt / f.floor_m)),
       blocked,

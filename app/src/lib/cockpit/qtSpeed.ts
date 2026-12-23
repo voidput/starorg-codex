@@ -7,6 +7,10 @@
  *   frames' arrival times in the last `WINDOW_MS` (a slope over the window, so a late, missing
  *   or repeated frame moves it little), never negative;
  * - else, before two samples are in, `remaining_distance_m / eta_seconds` (est.).
+ * Points older than `WINDOW_MS` before the current frame go even when the frame brings no new
+ * distance, so the number fades out instead of freezing. An implausible value (above light
+ * speed, or more than `JUMP_FACTOR` times off the previous estimate) is not shown: the meter
+ * falls back to distance over ETA, else shows nothing.
  * Starts over when the drive leaves `traveling`, the destination changes, the distance grows
  * (a new route) or no frame came for `GAP_MS`. Pure apart from its own samples; tests:
  * tests/qtspeed.test.ts. UNVERIFIED: no real frame has carried the distance or the ETA yet.
@@ -21,6 +25,10 @@ export const WINDOW_MS = 2_000;
 export const MIN_SPAN_MS = 300;
 /** A pause longer than this starts the window over. */
 export const GAP_MS = 3_000;
+/** Light speed, m/s: nothing travels faster. */
+export const C_MPS = 299_792_458;
+/** Consecutive estimates further apart than this factor: the newer one is a glitch. */
+export const JUMP_FACTOR = 10;
 
 export interface QtSpeedSample {
   /** When the frame arrived, ms. */
@@ -42,17 +50,23 @@ export interface QtSpeed {
 
 const ok = (x: number | null | undefined): x is number => typeof x === 'number' && Number.isFinite(x);
 
+/** Two estimates more than `JUMP_FACTOR` apart (0 compares with nothing). */
+const jumped = (a: number, b: number): boolean => a > 0 && b > 0 && (b > a * JUMP_FACTOR || b < a / JUMP_FACTOR);
+
 export class QtSpeedMeter {
   private pts: { t: number; d: number }[] = [];
   private seq: number | null = null;
   private dest: string | null = null;
   private last: QtSpeed | null = null;
+  /** The previous frame's estimate before the plausibility check. */
+  private prevRaw: QtSpeed | null = null;
 
   reset(): void {
     this.pts = [];
     this.seq = null;
     this.dest = null;
     this.last = null;
+    this.prevRaw = null;
   }
 
   /** The jump's speed after this frame; null outside a jump or before anything is known. */
@@ -68,14 +82,21 @@ export class QtSpeedMeter {
     if (dest !== this.dest) {
       this.pts = [];
       this.dest = dest;
+      this.prevRaw = null;
     }
-    if (ok(s.speed) && s.speed > READ_MIN_MPS) {
-      this.last = { mps: s.speed, est: false };
-      this.track(s);
-      return this.last;
+    // The window follows the frames' clock, distance or not.
+    if (ok(s.t_ms)) {
+      const from = s.t_ms - WINDOW_MS;
+      this.pts = this.pts.filter((p) => p.t >= from && p.t <= s.t_ms);
     }
     this.track(s);
-    this.last = this.slope() ?? this.byEta(s);
+    const read: QtSpeed | null = ok(s.speed) && s.speed > READ_MIN_MPS ? { mps: s.speed, est: false } : null;
+    const primary = read ?? this.slope();
+    const eta = this.byEta(s);
+    const prev = this.prevRaw;
+    this.prevRaw = primary ?? eta;
+    const fine = (v: QtSpeed | null): v is QtSpeed => v !== null && v.mps <= C_MPS && !(prev && jumped(prev.mps, v.mps));
+    this.last = fine(primary) ? primary : fine(eta) ? eta : null;
     return this.last;
   }
 
@@ -86,8 +107,6 @@ export class QtSpeedMeter {
     const p = this.pts.at(-1);
     if (p && s.t_ms === p.t) return;
     this.pts.push({ t: s.t_ms, d: s.distance_m });
-    const from = s.t_ms - WINDOW_MS;
-    while (this.pts.length > 2 && this.pts[0]!.t < from) this.pts.shift();
   }
 
   /** Least-squares slope of distance over time across the window. */

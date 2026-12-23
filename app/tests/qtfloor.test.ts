@@ -11,6 +11,8 @@ test('heights: whole metres below 1 km, one decimal in km from 1 km', () => {
   assert.equal(heightText(1000), '1.0 km');
   assert.equal(heightText(3249), '3.2 km');
   assert.equal(heightText(-5), '0 m');
+  assert.equal(heightText(999.4), '999 m');
+  assert.equal(heightText(999.6), '1.0 km');
 });
 
 test('SCM: a quiet grey minimum only', () => {
@@ -35,6 +37,29 @@ test('NAV spooling below the floor: blocked by atmosphere', () => {
   assert.equal(v.low?.blocked, true);
   assert.equal(v.low?.text, 'Blocked by atmosphere (est.)');
   assert.equal(v.cell?.text, '↑ 300 m to QT est.');
+});
+
+test('NAV spooling below a floor the air does not set: too low, not atmosphere', () => {
+  // Airless, or air thinning out under the minimum: the minimum sets the floor.
+  for (const air_m of [null, 0, 1500]) {
+    const f = { body: 'Bare Rock', floor_m: 2000, air_m, min_m: 2000 };
+    const v = qtFloorView({ altitude: 1500, floor: f, master: 'NAV', quantum: { state: 'idle', spool: 0.4 } });
+    assert.equal(v.low?.text, 'Too low for quantum (est.)', String(air_m));
+  }
+  // No minimum in the data and some air: the air.
+  const v = qtFloorView({
+    altitude: 1500,
+    floor: { body: 'X', floor_m: 2000, air_m: 2000, min_m: null },
+    master: 'NAV',
+    quantum: { state: 'idle', spool: 0.4 },
+  });
+  assert.equal(v.low?.text, 'Blocked by atmosphere (est.)');
+});
+
+test('no quantum drive in the frame: the climb line, but no Too low card', () => {
+  const v = qtFloorView({ altitude: 1800, floor, master: 'NAVIGATION', quantum: null });
+  assert.equal(v.cell?.text, '↑ 1.4 km to QT est.');
+  assert.equal(v.low, null);
 });
 
 test('NAV at or above the floor: green clear, no card', () => {

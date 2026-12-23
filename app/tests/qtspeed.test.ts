@@ -69,3 +69,29 @@ test('the text: K km/s, km/s, m/s', () => {
   assert.deepEqual(qtSpeedText(850), { value: '850', unit: 'm/s' });
   assert.deepEqual(qtSpeedText(-3), { value: '0', unit: 'm/s' });
 });
+
+test('no new distance: old points expire against the frame clock, the number does not freeze', () => {
+  const m = new QtSpeedMeter();
+  let out = null;
+  for (let i = 0; i < 20; i++) out = m.push(at(i, i * 100, 1e12 - i * 2e7));
+  assert.ok(out && out.mps > 0);
+  // Frames keep coming without a distance: gone once the window has passed.
+  for (let i = 20; i < 45; i++) out = m.push(at(i, i * 100, null));
+  assert.equal(out, null);
+});
+
+test('implausible values are not shown: above light speed, or a 10x jump', () => {
+  // A remaining distance falling faster than light: nothing (no ETA to fall back on).
+  const m = new QtSpeedMeter();
+  let out = null;
+  for (let i = 0; i < 10; i++) out = m.push(at(i, i * 100, 1e13 - i * 1e8));
+  assert.equal(out, null);
+  // A read speed above light speed: not shown either.
+  assert.equal(new QtSpeedMeter().push(at(1, 0, null, { speed: 4e8 })), null);
+  // A steady 2e7 m/s, then one glitched distance: that frame falls back to distance / ETA.
+  const g = new QtSpeedMeter();
+  for (let i = 0; i < 20; i++) out = g.push(at(i, i * 100, 1e12 - i * 2e6, { eta_s: (1e12 - i * 2e6) / 2e7 }));
+  assert.ok(Math.abs(out!.mps - 2e7) / 2e7 < 1e-6);
+  out = g.push(at(20, 2000, 1e12 - 19 * 2e6 - 2e9, { eta_s: (1e12 - 40e6) / 2e7 }));
+  assert.ok(out && Math.abs(out.mps - 2e7) / 2e7 < 0.05, String(out?.mps));
+});
