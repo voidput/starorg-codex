@@ -8,7 +8,11 @@ the third-party software listed below, each under its own license. This file is 
 
 The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice lines generated with ElevenLabs voices by the StarOrg Codex owner:
 - The Butler: ElevenLabs voice "James - English Butler"
+- Jessica: ElevenLabs voice "Jessica Anne Bogart - A VO Professional; now cloned!"
+- Panicky Gremlin: ElevenLabs voice "Grimblewood Thornwhisker - Snarky Gnome & Magical Maintainer"
+- Vincent: ElevenLabs voice "Michael C. Vincent - Confident, Expressive"
 - Pirate Captain: ElevenLabs voice "Matthew Schmitz - Old Pirate Captain"
+- Angry Al: ElevenLabs voice "Poe - Angry and Irritable Villain"
 - Sedona: ElevenLabs voice "Sedona"
 - Surfer Dude: ElevenLabs voice "Jerry B - California Surfer Dude"
 
