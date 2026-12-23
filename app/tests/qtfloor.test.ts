@@ -2,7 +2,7 @@
 // Synthetic floors: the numbers are made up, not the game's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { floorTitle, heightText, qtFloorView } from '../src/lib/cockpit/qtFloor.ts';
+import { floorTitle, heightText, NO_DATA_HINT, qtFloorView } from '../src/lib/cockpit/qtFloor.ts';
 
 const floor = { body: 'Mock Moon', floor_m: 3200, air_m: 3200, min_m: 2000 };
 
@@ -60,4 +60,21 @@ test('the title says it is an estimate and where the number comes from', () => {
   assert.match(t, /minimum of 2\.0 km/);
   assert.match(t, /never checked in flight/);
   assert.doesNotMatch(floorTitle({ ...floor, air_m: 0, floor_m: 2000 }), /air/);
+});
+
+test('data not read: only a hint for the Altitude tooltip, in a ship near a body', () => {
+  const v = qtFloorView({ altitude: 1800, floor: null, master: 'NAVIGATION', vehicleType: 'ship', noData: true });
+  assert.deepEqual(v, { cell: null, low: null, hint: NO_DATA_HINT });
+  assert.match(NO_DATA_HINT, /Read game data/);
+  // Deep space (no altitude), on foot or another seat: nothing.
+  for (const i of [
+    { altitude: null, floor: null, master: 'NAVIGATION', noData: true },
+    { altitude: 1800, floor: null, master: 'NAVIGATION', vehicleType: 'ground', noData: true },
+    { altitude: 1800, floor: null, master: 'NAVIGATION', blind: true, noData: true },
+  ]) {
+    assert.equal(qtFloorView(i).hint ?? null, null);
+  }
+  // Data read: a floor wins; no floor (a gas giant, deep space) says nothing.
+  assert.equal(qtFloorView({ altitude: 1800, floor, master: 'SCM', noData: false }).hint ?? null, null);
+  assert.equal(qtFloorView({ altitude: 1800, floor: null, master: 'SCM', noData: false }).hint ?? null, null);
 });

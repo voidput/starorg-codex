@@ -124,6 +124,7 @@ fn to_frame(seq: u64, msg: &DynamicMessage) -> Frame {
         snapshot: Snapshot::from_json(&raw),
         raw,
         qt_floor: None,
+        qt_no_data: false,
     }
 }
 

@@ -1098,7 +1098,9 @@ Each tab lists its own **Not active** rows. What the panels show:
     checked in flight, the game measures altitude from a datum the model does not apply, and
     weather and terrain can move the real limit by a few km on some bodies. The line's tooltip
     says where the number comes from. Hidden on foot, in deep space, at a place that is not a
-    planet or moon, in another seat and while a jump aligns or travels. With Notifications on,
+    planet or moon (gas giants such as Crusader and their stations included), in another seat
+    and while a jump aligns or travels. Before this build's game data is read, the Altitude
+    tooltip says so and points to **Read game data**. With Notifications on,
     the **Quantum available** alert (info, a soft chime with In app + sound) sounds once when
     you climb past the floor in NAV; it waits until you drop 250 m below it (and a minute)
     before it can sound again, and Mute and Critical only silence it as any other;

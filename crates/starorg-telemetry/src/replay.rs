@@ -89,6 +89,7 @@ pub trait ReplaySource: Send {
             snapshot: Snapshot::from_json(&raw),
             raw,
             qt_floor: None,
+            qt_no_data: false,
         })
     }
 }

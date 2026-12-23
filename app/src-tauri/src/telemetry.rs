@@ -821,6 +821,7 @@ pub fn mock_frame(schema: &Schema, seq: u64, t: f64, state: &mock::MockState) ->
         snapshot: Snapshot::from_json(&raw),
         raw,
         qt_floor: None,
+        qt_no_data: false,
     }
 }
 
@@ -1379,7 +1380,9 @@ impl TelemetryHost {
     /// recording, and through the alerts (none while Notifications is Off).
     fn forward(&self, session: u64, mut ev: LiveEvent) -> bool {
         if let LiveEvent::Frame(f) = &mut ev {
-            f.qt_floor = self.qt_floors().and_then(|q| q.floor_of(&f.raw));
+            let floors = self.qt_floors();
+            f.qt_no_data = floors.is_none();
+            f.qt_floor = floors.and_then(|q| q.floor_of(&f.raw));
         }
         let meta = {
             let mut r = lock(&self.state);
@@ -2357,8 +2360,10 @@ impl TelemetryHost {
             return false;
         }
         // A recording keeps no floor: the current build's game data gives it.
-        if let (Some(f), Some(q)) = (&mut frame, self.qt_floors()) {
-            f.qt_floor = q.floor_of(&f.raw);
+        if let Some(f) = &mut frame {
+            let floors = self.qt_floors();
+            f.qt_no_data = floors.is_none();
+            f.qt_floor = floors.and_then(|q| q.floor_of(&f.raw));
         }
         // The bridge serves a replay as the source does (`replay <name>`, streaming).
         if let Some(f) = &frame {
@@ -3509,6 +3514,7 @@ mod tests {
                 snapshot: Snapshot::from_json(&raw),
                 raw,
                 qt_floor: None,
+                qt_no_data: false,
             }))
         };
         let host = TelemetryHost::default();
@@ -3567,6 +3573,7 @@ mod tests {
             snapshot: Snapshot::from_json(&raw),
             raw,
             qt_floor: None,
+            qt_no_data: false,
         }))
     }
 
@@ -3786,6 +3793,7 @@ mod tests {
             snapshot: Snapshot::from_json(&raw),
             raw,
             qt_floor: None,
+            qt_no_data: false,
         }
     }
 
@@ -4072,6 +4080,7 @@ mod tests {
                 snapshot: Snapshot::from_json(&raw),
                 raw,
                 qt_floor: None,
+                qt_no_data: false,
             }))
         };
         // No game data read: no floor.
@@ -4082,7 +4091,12 @@ mod tests {
         assert!(host.forward(session, at(2, "MockPlanet")));
         let got = got.lock().unwrap();
         let floor = |i: usize| got[i].frame.as_ref().and_then(|f| f.qt_floor.clone());
+        let no_data = |i: usize| got[i].frame.as_ref().is_some_and(|f| f.qt_no_data);
         assert_eq!(floor(0), None);
+        assert!(
+            no_data(0) && !no_data(1),
+            "the hint only while nothing is read"
+        );
         let f = floor(1).expect("the mock body has a floor");
         assert_eq!((f.body.as_str(), f.floor_m), ("Mock Planet", 3200.0));
     }

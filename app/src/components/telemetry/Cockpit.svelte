@@ -189,6 +189,7 @@
       vehicleType: ship?.vehicle_type ?? null,
       quantum: ship?.quantum ?? null,
       blind: seen.blind,
+      noData: frame?.qt_no_data === true,
     }),
   );
   const qfTone = { muted: 'text-muted-foreground', warning: 'text-warning', success: 'text-success' } as const;
@@ -319,9 +320,9 @@
 {/snippet}
 
 {#snippet altReadout(tall: boolean)}
-  <div class="ck-cell relative min-w-0">
+  <div class="ck-cell relative min-w-0" title={qf.hint ?? undefined}>
     <div class="ck-lab text-muted-foreground text-[11.5px]">Altitude</div>
-    <div class={cn('ck-rv mono text-[16px] font-semibold break-words', tall && cn('flex items-center', valH))}>{altText}</div>
+    <div class={cn('ck-rv mono text-[16px] font-semibold break-words', tall && cn('flex items-center', valH))}>{altText}{#if qf.hint}<span class="sr-only">{' '}{qf.hint}</span>{/if}</div>
     {#if qf.cell}
       <div class={cn('ck-qt text-[11px] leading-tight font-medium break-words', qfTone[qf.cell.tone])} title={qf.cell.title}>{qf.cell.text}<span class="sr-only">{' '}{qf.cell.title}</span></div>
     {/if}

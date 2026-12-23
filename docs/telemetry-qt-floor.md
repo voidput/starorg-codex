@@ -58,6 +58,11 @@ of frames carry it), names no body (deep space, a Lagrange point, a belt), names
 does not know, or the dataset is not read yet. A body named only by a translated display name
 and an unknown id would not match.
 
+When the host has no floors at all for the build (`game-bodies` not read), every frame carries
+`qt_no_data: true` (the LAN projection passes it on). The cockpit then shows no line but adds
+one sentence to the Altitude cell's tooltip and screen-reader text, pointing to **Read game
+data**, only in a ship with an altitude (near a body) and a seat with the pilot's instruments.
+
 ## Which altitude
 
 The floor is compared with the cockpit's altitude: the frame's `altitude`, else

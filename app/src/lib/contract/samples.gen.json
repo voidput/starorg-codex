@@ -41342,6 +41342,7 @@
     },
     "frame": {
       "qt_floor": null,
+      "qt_no_data": false,
       "raw": {
         "actor": {
           "state": {
@@ -41719,6 +41720,7 @@
     },
     "frame": {
       "qt_floor": null,
+      "qt_no_data": false,
       "raw": {
         "actor": {
           "state": {

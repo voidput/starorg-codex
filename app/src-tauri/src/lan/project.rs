@@ -242,6 +242,7 @@ pub fn remote_event(e: &TelemetryEvent, maker_auto: bool) -> Value {
             "snapshot": f.get("snapshot").cloned().unwrap_or(Value::Null),
             "raw": remote_raw(f.get("raw").unwrap_or(&Value::Null)),
             "qt_floor": f.get("qt_floor").cloned().unwrap_or(Value::Null),
+            "qt_no_data": f.get("qt_no_data").cloned().unwrap_or(Value::Bool(false)),
         })
     });
     json!({

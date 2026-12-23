@@ -66,6 +66,7 @@ fn secret_events() -> (Vec<TelemetryEvent>, Vec<String>) {
         snapshot: Default::default(),
         raw: secret_frame(),
         qt_floor: None,
+        qt_no_data: false,
     };
     let ev = TelemetryEvent::of(
         3,
@@ -1038,6 +1039,7 @@ fn plain_frame(seq: u64) -> TelemetryEvent {
             snapshot: Default::default(),
             raw,
             qt_floor: None,
+            qt_no_data: false,
         })),
     )
 }

@@ -508,6 +508,8 @@ export interface TelemetryFrame {
   raw: { [k: string]: TelemetryJson };
   /** The quantum floor of the body the player is at, from the streamed build's game data (an estimate); null or absent: no body, or that data is not read. */
   qt_floor?: TelemetryQtFloor | null;
+  /** The streamed build's planet and moon data (`game-bodies`) is not read yet: no floor can be known ("Read game data"). */
+  qt_no_data?: boolean;
 }
 
 /** Mirrors `starorg_telemetry::qtfloor::QtFloor`: the lowest altitude a quantum drive may engage at on one planet or moon (an estimate from game data, never checked in flight). */
