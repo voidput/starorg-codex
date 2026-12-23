@@ -123,6 +123,7 @@ fn to_frame(seq: u64, msg: &DynamicMessage) -> Frame {
         received_ms: now_ms(),
         snapshot: Snapshot::from_json(&raw),
         raw,
+        qt_floor: None,
     }
 }
 

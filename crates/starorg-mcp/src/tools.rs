@@ -2604,6 +2604,12 @@ impl Tools {
         }
     }
 
+    /// `game-bodies` of the channel's current build, cached data only (never an extraction;
+    /// `None` while it is not read): the Live cockpit's quantum floor per planet and moon.
+    pub fn cached_bodies(&self, channel: &str) -> Option<Arc<Value>> {
+        self.cached_ctx(Some(channel))?.json("game-bodies").ok()
+    }
+
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
     /// `game-mining` (rock physics), `game-weapons` (mining laser power) and `game-bodies`
     /// (each place's radius, gravity and air). Each runs in the extraction worker under the

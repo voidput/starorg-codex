@@ -615,6 +615,8 @@ impl TelemetryBackend for MockBackend {
         self.telemetry.set_record(rec);
         let alerts = self.tele().alerts.clone();
         self.telemetry.set_alerts(&alerts);
+        self.telemetry
+            .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
         // The stream already running for the telemetry bridge: the screen takes it over.
         if !self.telemetry.attach(&req, sink.clone()) {
             self.telemetry.start_mock(req, sink);
@@ -919,5 +921,19 @@ impl TelemetryBackend for MockBackend {
             mime: f.format.mime().into(),
             data: starorg_core::assetcache::base64(bytes),
         })
+    }
+}
+
+/// The mock stream's body ("Mock Planet") with a made-up quantum floor of 3,200 m, above the
+/// mock ship's altitude: the cockpit's "Too low" state in a mock build.
+pub fn mock_qt_floors() -> starorg_telemetry::qtfloor::QtFloors {
+    starorg_telemetry::qtfloor::QtFloors {
+        min_m: Some(2000.0),
+        bodies: vec![starorg_telemetry::qtfloor::QtBody {
+            id: "mockplanet".into(),
+            name: Some("mock planet".into()),
+            label: "Mock Planet".into(),
+            air_m: Some(3200.0),
+        }],
     }
 }

@@ -77,6 +77,24 @@ fn displayinfo_warning(channel: &str, c: &gate::CfgChange) -> Option<String> {
 }
 
 impl RealBackend {
+    /// The quantum floors of `target`'s build: its cached `game-bodies` (never an extraction;
+    /// "Read game data" reads it), `None` while it is not read.
+    fn qt_floors_of(
+        &self,
+        target: &ChannelRef,
+    ) -> Option<Arc<starorg_telemetry::qtfloor::QtFloors>> {
+        let (tools, ch) = self.shop_tools(Some(target));
+        let doc = tools.cached_bodies(ch.as_deref()?)?;
+        starorg_telemetry::qtfloor::QtFloors::from_game_bodies(&doc).map(Arc::new)
+    }
+
+    /// The streamed channel's quantum floors again (after "Read game data").
+    pub(super) fn telemetry_qt_floors_refresh(&self) {
+        if let Some(t) = self.telemetry.target() {
+            self.telemetry.set_qt_floors(self.qt_floors_of(&t));
+        }
+    }
+
     /// The owned blueprints as Apply picks them for `data` (the channel's character setting
     /// over the stored sets; read only, no log scan), read again at most every
     /// [`MISSION_OWNED_TTL`]. `None`: no set stored or it cannot be read.
@@ -598,6 +616,7 @@ impl TelemetryBackend for RealBackend {
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
+        self.telemetry.set_qt_floors(self.qt_floors_of(&req));
         // Loopback only, always (the dialer refuses any other host too).
         LoopbackAddr::from_socket_addr(gate::endpoint(s.port))
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
