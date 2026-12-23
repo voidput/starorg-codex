@@ -92,6 +92,15 @@ fn round(v: Option<f64>, places: i32) -> Value {
         .map_or(Value::Null, |x| json!((x * p).round() / p))
 }
 
+/// A 0..1 progress value cut (not rounded) to whole percent, so it reaches `1.0` only when the
+/// game says it is done (`0.996` is `0.99`). The epsilon keeps `0.29` at `0.29` (it is
+/// 28.999... percent in floating point). The page's `pctDownValue` does the same.
+pub fn progress(v: Option<f64>) -> Value {
+    v.filter(|x| x.is_finite()).map_or(Value::Null, |x| {
+        json!(((x.clamp(0.0, 1.0) * 100.0 + 1e-9).floor() / 100.0).min(1.0))
+    })
+}
+
 /// The ship bar: speed, G, hull, shields, fuel, quantum travel and the class; health and
 /// oxygen for on foot. Values are rounded to what the page draws, so an unchanged picture is
 /// an unchanged JSON value (the host sends a `bar` only when it changes).
@@ -180,10 +189,8 @@ pub fn overlay_frame(
         "shield_off".into(),
         json!(ship.is_some_and(|s| s.power_off.iter().any(|k| k == "shield_emitters"))),
     );
-    m.insert(
-        "qt_spool".into(),
-        round(q.map(|q| q.spool.clamp(0.0, 1.0)), 2),
-    );
+    // Progress, cut not rounded: a full quantum ring only once the spool is done.
+    m.insert("qt_spool".into(), progress(q.map(|q| q.spool)));
     let mut sys = Map::new();
     for l in ship.map(|s| s.lamps.as_slice()).unwrap_or_default() {
         if SYSTEM_KEYS.contains(&l.key.as_str()) {
@@ -511,7 +518,8 @@ fn played_shown(x: f64) -> u64 {
 }
 
 /// Session stats: play time, deaths, ships lost, missions; earnings with Earnings, shard with
-/// Shard, the handle with Own handle. Never the wallet balance (not even an input).
+/// Shard, the handle with Own handle once [`HANDLE_SERVED`]. Never the wallet balance (not even
+/// an input).
 pub fn overlay_session(s: &SessionIn, p: &Privacy) -> Value {
     let mut o = Map::new();
     let opt = |v: Option<u32>| v.map_or(Value::Null, |n| json!(n));
@@ -539,7 +547,9 @@ pub fn overlay_session(s: &SessionIn, p: &Privacy) -> Value {
             o.insert("shard_count".into(), json!(n));
         }
     }
-    if p.own_handle
+    // Only once a source exists (and with it the switch, Shows and the warning line).
+    if HANDLE_SERVED
+        && p.own_handle
         && let Some(h) = &s.handle
     {
         o.insert("handle".into(), json!(h));
