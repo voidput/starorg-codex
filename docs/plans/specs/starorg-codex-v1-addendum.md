@@ -2148,7 +2148,8 @@ slider for details on model". Code: `components/assets/ModelViewer.svelte` (load
   `ArrayBuffer` in the webview), 8 MiB per call, read from the cache file by record and LOD (the
   webview never sends a path); the webview fills one buffer and parses it with
   `GLTFLoader.parse` in memory: no base64, no URL, no blob, no asset protocol, so the CSP is
-  unchanged (`connect-src ipc: http://ipc.localhost` already covers IPC).
+  unchanged (`connect-src` already covers IPC; it is `'self' ipc: http://ipc.localhost` since
+  1.13.0, when the bundled voice pack lines are fetched from the app's own origin).
 - **Viewer.** three.js 0.187 (MIT, in THIRD_PARTY_NOTICES), its own chunk (656 kB, 166 kB
   gzip) fetched when the tab first opens; the main bundle grows 3 kB. Orbit, zoom, pan
   (OrbitControls), Wireframe, Reset view, Export .glb; auto-fit from the bounding sphere, kept

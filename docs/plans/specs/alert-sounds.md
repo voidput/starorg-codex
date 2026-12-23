@@ -2,7 +2,7 @@
 title: "Alert sounds: per-alert choice, volumes, own files and Game.log event sounds"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Alert sounds: per-alert choice, volumes, own files and Game.log event sounds
@@ -29,7 +29,8 @@ with In app + sound):
    the master). **Mute** (also a quick button on the Live telemetry page and the display
    window bar) and **Critical alerts only**. Both silence sound only: toasts and the Alerts
    panel are unchanged. Output runs through a limiter (a WebAudio compressor in front of the
-   speakers) so nothing clips; one alert plays at a time and a critical one cuts in. The queue
+   speakers) so nothing clips; one alert plays at a time and a critical one cuts in; `missile_incoming` cuts off anything,
+   a critical too, and goes first (`CUTS_IN`). The queue
    holds the next alert back for the sound's real length (an own file's decoded length, not a
    guess), and `stopAll` (Mute, a critical cutting in) stops every source still sounding, a
    file still loading or decoding (it never starts) and a callout still waiting for its turn.
@@ -47,7 +48,8 @@ with In app + sound):
 
 `starorg-core/src/telemetry/sounds.rs` holds `SoundChoice`, `SoundSettings` and the resolution:
 `plan_rule(id, severity, has_tone, callout, text)` and `plan_event(kind, text)` return a
-`SoundPlan { tone, speech, file, fallback_tone }`. The app's alert hub puts that plan on each
+`SoundPlan { tone, speech, file, fallback_tone, voice }` (`voice`: a voice pack's recorded line,
+below). The app's alert hub puts that plan on each
 alert it delivers (`Alert.plan`); `sound`/`speech` mirror it for older readers.
 
 - No choice of its own: the severity default. A rule the rules file gives no tone
@@ -68,7 +70,7 @@ being the narrow command below.
 
 ### Built-in tones
 
-Ten, all generated in code (no audio file): `info`, `warn`, `critical` (the three that were
+Ten, all generated in code (no audio file; the voice packs are the only bundled audio): `info`, `warn`, `critical` (the three that were
 there, unchanged), `chime`, `ping`, `rise`, `fall`, `pulse`, `knock`, `siren`. Each is under
 0.8 s; no two share a shape (a test checks).
 
@@ -87,11 +89,115 @@ rule). The next save writes the new keys only where they differ from the default
 | `telemetry_sound_info` / `_warn` / `_critical` | `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>` | `tone:<severity>` |
 | `telemetry_sound_volume` / `_tone_volume` / `_speech_volume` | 0-100 | 100 |
 | `telemetry_sound_muted`, `telemetry_sound_critical_only`, `telemetry_sound_display` | bool | false |
+| `telemetry_sound_voice` | `system` or a voice pack id | none: `DEFAULT_VOICE` |
 | `[experimental.telemetry_rule_sounds]` | rule id = choice | none |
 | `[experimental.telemetry_event_sounds]` | event kind = choice (silent is no entry) | none |
 
 Unknown rule ids, event kinds, tones, file ids not in the library, and volumes above 100 are
 refused whole on save. A rule removed from the rules file keeps its key harmlessly.
+
+## Voice packs (1.13.0)
+
+Owner request: recorded callouts instead of the computer's speech voice. A **Callout voice**
+picker (Sounds part, and one select in the Live telemetry page's quick settings): *This
+computer's voice* on top, then the bundled packs grouped by category (**Normal male**,
+**Normal female**, **Funny**, **Rude**), each pack marked *explicit language* when it is, and a
+**Test** that plays a line the chosen pack really has (its missile stage 3 when it has one).
+
+- **Format (one in the repo).** `app/src/assets/voice/<id>/`: `pack.json` (`name`, `author`,
+  `kind: "voice"`, `category`: male | female | funny | rude, `explicit` (default false),
+  optional `voice`: the voice's own name for the credits), `LINES.md` (a table of rule id and
+  spoken line) and one `<rule id>.ogg` per **Codex alert rule id** it covers. A pack may cover
+  only some rules. `scripts/voice_packs.py index` writes `index.json` from the folders (both the
+  webview and Rust read it; `voice::tests::the_index_matches_the_pack_folders` fails when it is
+  stale, and `scripts/voice_packs.py index --check` says the same). Adding a pack: drop the
+  folder in, run `index`, commit. `import SRC ID --category C [--explicit] [--legacy]` copies a
+  folder in; `--legacy` renames an older pack's files from its own alert ids to Codex rule ids
+  (`LEGACY_IDS` in the script, the only id table) and leaves out lines with no true Codex rule.
+- **Bundled packs.** Ten, all Ogg Vorbis 48 kHz mono, generated with ElevenLabs voices.
+  Sedona (female), The Butler, Pirate Captain and Surfer Dude (funny), by the
+  owner: ten lines each, 1.34 MB together. Lines: `missile_locked`, `missile_incoming`,
+  `hull_critical`, `health_low`, `shield_emitters_lost`, `hit_warning`, `oxygen_low`,
+  `proximity_warning`, `hydrogen_low`, `qt_arrived`. Their older `pull_up`, `heart_rate_high`
+  and `qt_ready` lines have no Codex rule and are not shipped. Vincent (male), Jessica
+  (female), Panicky Gremlin (funny) and Angry Al (rude, explicit): a line for each of the 43
+  rules with a spoken callout, 4.99 MB together. Vincent and Jessica share one plain cockpit
+  script (1.0-2.5 s a line); the gremlin and Al have their own (at most about 5 s), the key
+  word (hull, oxygen, missile) first. `boost_low` and `hydrogen_low` speak a percentage in the
+  system voice; their lines are fixed ("Boost low.", "Hydrogen low.") with no number.
+  Santa (funny), by the owner: a line for each of the same 43 rules, 1.51 MB, 1.9-4.1 s a
+  line, Christmas jokes around the alert ("Ho ho no! Missile lock!"). Its `boost_low` and
+  `hydrogen_low` are fixed lines with no number too. Santa is a plain pack: it is not tied to
+  a season and is never picked for you. Narrator (funny), by the owner: the same 43 rules as
+  movie-trailer narration about "him" ("Little did he know, he had been locked."), 1.77 MB,
+  2.6-4.8 s a line and 5.5 s for `missile_incoming`; `boost_low` and `hydrogen_low` are fixed
+  lines with no number. None of the six full packs has a line for `qt_available` (the 44th
+  rule with a callout, added after they were recorded): it is spoken by this computer's voice
+  until a pack records it.
+- **Loudness.** Every bundled line is trimmed (about 40 ms before, 120 ms after the words) and
+  normalised to integrated -14 LUFS with true peak at or below -1 dBFS (gain, a 4x-oversampled
+  limiter, then Vorbis q5, measured again after encoding). The four older packs were
+  re-encoded once from their files to the same target, so no pack is quieter than another at
+  the same **Spoken callouts** volume. A new pack meets the same target.
+- **Default.** `DEFAULT_VOICE` (`starorg-core/src/telemetry/voice.rs`, mirrored in
+  `app/src/lib/voicePacks.ts`; a test keeps them equal) for new installs and everyone with no
+  saved voice: *This computer's voice* (`system`), so nobody's callouts change on update and
+  every pack is opt-in (owner decision for 1.13.0). The setting is `Option`: `None` follows the constant, a pick (even of the same
+  pack, or of *This computer's voice*) is saved and never overridden. An explicit pack is never
+  the default (tested) and never chosen for the user. A saved pack that is no longer bundled
+  reads as the default.
+- **Resolution (Rust).** `plan_rule`: when the plan speaks and the voice is a pack with a line
+  for the rule, `plan.voice = { pack, rule }`; `speech` stays filled. **No line in the pack:**
+  this computer's voice speaks the words, exactly as without packs (the tone part of a "tone
+  then spoken" choice is unchanged). Chosen over "play the severity tone" so that no alert loses
+  its words; a pack that covers the common alerts in a recorded voice and the rest in the
+  system voice is still better than tones alone. Game.log event sounds have no lines: system
+  voice.
+- **Playback.** The speech step carries the line; `alertSound.ts` fetches the bundled file
+  (`voiceAssets.ts`: `import.meta.glob` URLs, set with `setVoiceUrl`), decodes it into the same
+  small cache as own files, plays it through the limiter at `VOICE_GAIN` x the **Spoken
+  callouts** volume, after the tone, never past `MAX_FILE_MS`; `stopAll` stops it like any
+  source. A line that cannot load or decode is spoken by this computer's voice instead. The
+  queue holds the next alert back for the line's real end (`Played.voiceEndMs`).
+- **Where it plays.** The main window and the display window (same bundle). The LAN view page
+  imports `voiceAssets.ts` too, so the `.ogg` files are assets of the remote entry in Vite's
+  manifest and LAN view serves them by exact route like its other files; its page plays the
+  line the PC's plan names. The overlay plays no sound. The app's CSP allows `connect-src
+  'self'` for this (its own bundled files only).
+- **Licence.** Origin only: "Voice lines generated with ElevenLabs voices (...)" in About ->
+  Credits and in THIRD_PARTY_NOTICES.md (`scripts/gen-notices.sh`). The owner generated the
+  lines on a paid ElevenLabs plan and cleared them for shipping in 1.13.0.
+
+### Adding a voice pack
+
+Packs are bundled with the app only (the index is compiled into both the Rust side and the
+webview); a user cannot add one at run time.
+
+1. **Write the lines.** One per rule id in `crates/starorg-telemetry/data/alerts.default.json`
+   that has a `speech` (the rules without one never speak). Short: an alert callout, ideally
+   under 4 s, `check` flags over 5 s; the key word (missile, hull, oxygen) early. Cover the three
+   missile stages (`missile_lock` someone is locking, `missile_locked` locked, `missile_incoming`
+   fired) with lines that say which stage. Never a number or other live value: a rule whose
+   callout carries one (`boost_low`, `hydrogen_low`: `{pct_words}`) gets a fixed line ("Boost
+   low."). A rule left out is spoken by this computer's voice.
+2. **Record** one file per line, named `<rule id>.mp3|wav|ogg|flac`, in a folder with the words
+   in `LINES.md` (the table of the bundled packs) or `lines.tsv` (`rule id<TAB>line`).
+3. **Build:** `python3 scripts/voice_packs.py build SRC ID --name "Name" --category
+   male|female|funny|rude --author "..." --voice "..." [--explicit]`. It stops on a file with no
+   rule, lists rules without a line, trims, normalises to -14 LUFS with true peak at or below
+   -1 dBFS, encodes Ogg Vorbis q5 48 kHz mono, writes `pack.json` and `LINES.md` and runs
+   `index`. Needs ffmpeg.
+4. **Check:** `python3 scripts/voice_packs.py check ID` (duration, loudness and peak per clip),
+   then listen to every clip.
+5. **Credit and ship:** `scripts/gen-notices.sh` (the voice goes into THIRD_PARTY_NOTICES.md and
+   About -> Credits from `pack.json`), add the pack to the lists in this section and the user
+   guide, update `app/tests/voicepacks.test.ts` (the picker's group order), run the gates and
+   commit the folder with `index.json`.
+
+Rules: only voices whose licence allows shipping the recordings in the app, with `--author`
+and `--voice` naming who made them and with what; `--explicit` for any strong language (the
+pack is marked in the picker, is never the default and is never picked for the user); a new
+pack never becomes `DEFAULT_VOICE` without the owner's decision.
 
 ## Own sound library
 

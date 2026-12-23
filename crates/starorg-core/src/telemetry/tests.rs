@@ -480,6 +480,43 @@ fn alert_settings_default_off_and_round_trip() {
     assert!(!toml::to_string(&back).unwrap().contains("telemetry_alerts"));
 }
 
+/// A saved change to `missile_warning` (replaced by the missile stages 2 and 3 in 1.13.0) reads
+/// as the same change to both new rules, unless one has its own; saving writes the new ids only.
+#[test]
+fn a_replaced_rule_id_carries_its_settings_to_the_new_rules() {
+    let cfg: Config = toml::from_str(
+        "[experimental]\ntelemetry_notifications = \"in_app_sound\"\n\
+         [experimental.telemetry_alerts]\nmissile_warning = { enabled = false, cooldown_s = 12 }\n\
+         missile_incoming = { cooldown_s = 2 }\n\
+         [experimental.telemetry_rule_sounds]\nmissile_warning = \"tone_speech:siren\"\n",
+    )
+    .unwrap();
+    let a = alert_settings(&cfg);
+    assert!(!a.overrides.contains_key("missile_warning"));
+    assert_eq!(
+        a.overrides["missile_locked"],
+        RuleOverride {
+            enabled: Some(false),
+            cooldown_s: Some(12.0),
+            ..RuleOverride::default()
+        }
+    );
+    // Its own entry wins.
+    assert_eq!(a.overrides["missile_incoming"].cooldown_s, Some(2.0));
+    assert_eq!(a.overrides["missile_incoming"].enabled, None);
+    let siren = sounds::SoundChoice::ToneSpeech {
+        tone: "siren".into(),
+    };
+    assert!(!a.sounds.rules.contains_key("missile_warning"));
+    assert_eq!(a.sounds.rules["missile_locked"], siren);
+    assert_eq!(a.sounds.rules["missile_incoming"], siren);
+    let mut cfg = cfg;
+    set_alert_settings(&mut cfg, &a);
+    let text = toml::to_string(&cfg).unwrap();
+    assert!(!text.contains("missile_warning"), "{text}");
+    assert_eq!(alert_settings(&toml::from_str(&text).unwrap()), a);
+}
+
 #[test]
 fn bad_alert_values_read_as_defaults() {
     let cfg: Config = toml::from_str(
@@ -526,6 +563,7 @@ fn the_old_sound_choice_migrates_to_equivalent_defaults() {
                 speech: callout.filter(|_| speech).map(str::to_string),
                 file: None,
                 fallback_tone: t.into(),
+                voice: None,
             })
         };
         for (id, sev, tone, callout) in [
@@ -540,10 +578,15 @@ fn the_old_sound_choice_migrates_to_equivalent_defaults() {
             ("session_dropped", "warn", Some("warn"), None),
             ("session_join", "info", None, None),
         ] {
-            let now = a
+            let mut now = a
                 .sounds
                 .plan_rule(id, sev, tone.is_some(), callout, "toast text");
+            // The same tone and words; with speech, the default voice's recorded line says them
+            // where it has one (none while the default is this computer's voice).
+            let line = now.as_mut().and_then(|p| p.voice.take());
             assert_eq!(now, before(tone, callout), "{id} speech={speech}");
+            let has = voice::has_line(voice::DEFAULT_VOICE, id);
+            assert_eq!(line.is_some(), speech && callout.is_some() && has, "{id}");
         }
         assert!(a.sounds.events.is_empty(), "Game.log events stay silent");
         // Saved once: the old key goes, the severity keys say the same.

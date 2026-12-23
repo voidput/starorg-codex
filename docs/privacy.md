@@ -301,8 +301,11 @@ PC. Nothing leaves this PC."
   sound file, nothing from the game). Spoken callouts (a sound choice, never the default
   unless you had turned the old switch on) use only voices installed on this computer: a
   voice that would send the text to an online speech service is never used, so with no local
-  voice nothing is spoken. The choice, your rule changes and your sound settings are saved in
-  `config.toml`.
+  voice nothing is spoken. A **voice pack** (Callout voice) plays recorded lines that are files
+  inside the app itself (generated in advance with ElevenLabs voices by the app's owner; your
+  alerts and words are never sent to ElevenLabs or anyone else, and nothing is downloaded); on
+  a paired LAN view device the page loads those same files from this PC. The choice, your rule
+  changes and your sound settings are saved in `config.toml`.
 - **Your alert sounds** (Settings, Sounds, Add a sound file…): the file you pick is copied into
   the app's data folder (`telemetry/sounds/`, with a small index of name, format, size, length
   and checksum) and only that copy is played; the app never plays game files. They stay on

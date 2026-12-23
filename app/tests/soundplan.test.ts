@@ -18,6 +18,7 @@ test('the shared cases resolve as on the Rust side', () => {
     for (const sev of ['info', 'warn', 'critical'] as const) if (c.sounds[sev]) s[sev] = parseChoiceKey(c.sounds[sev])!;
     for (const [k, v] of Object.entries(c.sounds.rules ?? {})) s.rules[k] = parseChoiceKey(v as string)!;
     for (const [k, v] of Object.entries(c.sounds.events ?? {})) s.events[k] = parseChoiceKey(v as string)!;
+    if (c.sounds.voice) s.voice = c.sounds.voice;
     const got = c.rule ? planRule(s, c.rule[0], c.rule[1], c.rule[2], c.rule[3], c.rule[4]) : planEvent(s, c.event[0], c.event[1]);
     assert.deepEqual(got, c.plan, c.name);
   }
@@ -56,7 +57,7 @@ test('choices: select keys round-trip, labels read plainly, settings patch clean
   assert.deepEqual(withEventChoice(ev, 'qt_route', { kind: 'silent' }).events, {}, 'silent is no entry');
 });
 
-const plan = (p: Partial<SoundPlan>): SoundPlan => ({ tone: null, speech: null, file: null, fallback_tone: 'warn', ...p });
+const plan = (p: Partial<SoundPlan>): SoundPlan => ({ tone: null, speech: null, file: null, fallback_tone: 'warn', voice: null, ...p });
 
 test('playback: volumes scale, mute and critical-only silence the sound only, files fall back', () => {
   const s = migratedSounds(false);
@@ -120,11 +121,11 @@ test('the store follows the owner rule, the settings event and the mute-only com
 
 test('the Rust samples carry plans: a rule, an event sound, the library', () => {
   const t = samples.telemetry_alert_test as TelemetryAlert;
-  assert.deepEqual(t.plan, { tone: 'warn', speech: null, file: null, fallback_tone: 'warn' });
+  assert.deepEqual(t.plan, { tone: 'warn', speech: null, file: null, fallback_tone: 'warn', voice: null });
   const e = samples.telemetry_alert_test_event as TelemetryAlert;
   assert.equal(e.sound_only, true);
   assert.equal(e.rule, 'event:qt_route');
-  assert.deepEqual(e.plan, { tone: 'rise', speech: null, file: null, fallback_tone: 'info' });
+  assert.deepEqual(e.plan, { tone: 'rise', speech: null, file: null, fallback_tone: 'info', voice: null });
   const on = samples.telemetry_alerts_configure as TelemetryAlerts;
   assert.equal(on.settings.sounds.critical.kind, 'file');
   assert.equal(on.settings.sounds.volume, 80);

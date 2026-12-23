@@ -659,7 +659,9 @@ export function annunciators(s: TelemetrySnapshot, raw: Obj, mode: ContextMode |
   for (const l of lamps) {
     if (!lit(l)) continue;
     const name = LAMP_LABEL[l.key] ?? l.key;
-    out.push({ id: `lamp-${l.key}`, label: l.flashing ? `${name} (flashing)` : name, tone: l.level === 'major' ? 'destructive' : 'warning' });
+    const stage = l.key === 'misl' ? missileStage(l) : null;
+    const label = stage ? MISSILE_STAGE[stage].label : l.flashing ? `${name} (flashing)` : name;
+    out.push({ id: `lamp-${l.key}`, label, tone: l.level === 'major' ? 'destructive' : 'warning' });
   }
   const shieldLamp = lamps.some((l) => l.key === 'shld' && lit(l));
   const v = s.vitals;
@@ -699,10 +701,35 @@ const LAMP_WORD: Record<TelemetryLampLevel, { word: string; tone: LampView['tone
   unknown: { word: 'UNKNOWN', tone: 'muted' },
 };
 
-/** The lamps the frame has, in cockpit order, with their words. */
+/**
+ * The missile lamp's three stages (the alert rules `missile_lock`, `missile_locked`,
+ * `missile_incoming`): MINOR = being locked (a guess: never seen in a recording), MAJOR steady =
+ * locked with a missile, MAJOR flashing = missile fired. The two combat recordings go
+ * NOMINAL -> MAJOR_ON -> MAJOR_FLASHING; what each state means is inferred from that order.
+ */
+export type MissileStage = 'lock' | 'locked' | 'inbound';
+
+export const MISSILE_STAGE: Record<MissileStage, { word: string; label: string }> = {
+  lock: { word: 'LOCK', label: 'Lock warning' },
+  locked: { word: 'LOCKED', label: 'Missile locked' },
+  inbound: { word: 'INBOUND', label: 'Missile inbound' },
+};
+
+/** The missile stage a lit MISL lamp shows, or null (off, nominal, unknown). */
+export function missileStage(l: Pick<TelemetryLamp, 'level' | 'flashing'>): MissileStage | null {
+  if (l.level === 'minor') return 'lock';
+  if (l.level === 'major') return l.flashing ? 'inbound' : 'locked';
+  return null;
+}
+
+/** The lamps the frame has, in cockpit order, with their words (MISL: its missile stage). */
 export function lampViews(lamps: readonly TelemetryLamp[] | null | undefined): LampView[] {
   if (!Array.isArray(lamps)) return [];
-  return (lamps as readonly TelemetryLamp[]).map((l) => ({ key: l.key, label: LAMP_LABEL[l.key] ?? l.key, ...(LAMP_WORD[l.level] ?? LAMP_WORD.unknown), flashing: l.flashing }));
+  return (lamps as readonly TelemetryLamp[]).map((l) => {
+    const base = LAMP_WORD[l.level] ?? LAMP_WORD.unknown;
+    const stage = l.key === 'misl' ? missileStage(l) : null;
+    return { key: l.key, label: LAMP_LABEL[l.key] ?? l.key, ...base, ...(stage ? { word: MISSILE_STAGE[stage].word } : {}), flashing: l.flashing };
+  });
 }
 
 /** The power switches' names, for the "Off:" list. */

@@ -1161,7 +1161,9 @@ Each tab lists its own **Not active** rows. What the panels show:
   - the game's ten cockpit lamps (power, weapons, thrusters, shields, coolers, quantum drive,
     radar, proximity, hit, missile), each with its state in words (OK, OFF, CAUTION, WARNING,
     and *flashing*, drawn as a still striped band, never a blink), so colour is never the only
-    signal;
+    signal. The missile lamp says its stage instead: **LOCK** (being locked), **LOCKED** (locked
+    with a missile) and **INBOUND** (missile fired); those meanings are read from the order the
+    lamp goes through in recorded fights, not confirmed by the game;
   - a quantum strip while the drive aligns, travels, cools down or spools: spool and
     calibration bars, and the destination, time to arrival and distance when the frame sends
     them. In NAV mode below the quantum floor (below), with a quantum drive, it opens with an
@@ -1365,15 +1367,31 @@ checked only while the Live telemetry screen is open and reading.
 - **What plays.** Each severity (Info, Warning, Critical) has a sound: *Silent*, one of ten
   tones the app makes itself, *Spoken callout*, a tone then the callout, or one of **your
   sounds**. A rule can have its own (its **Sound** under **Rules**); **Default** on the rule
-  goes back to the severity's. **Test** plays exactly what the alert would. Spoken callouts use
-  your computer's own voices only, and the part says so when it finds none. Before this
+  goes back to the severity's. **Test** plays exactly what the alert would. Before this
   change, the same alerts made the same sounds: an old **Spoken callouts** switch became *tone
   then spoken* on each severity.
+- **Callout voice**: who speaks the alerts set to *Spoken callout* or a tone then the callout.
+  **This computer's voice** (the default) uses your system's own speech voices only (the part
+  says so when it finds none); the voice packs, which you pick yourself, are recorded lines
+  that come with the app, grouped as **Normal male**, **Normal female**, **Funny** and
+  **Rude**: *Vincent* (male), *Jessica* and *Sedona* (female), *The Butler*, *Narrator*,
+  *Panicky Gremlin*, *Pirate Captain*, *Santa* and *Surfer Dude* (funny) and *Angry Al*
+  (rude). A pack in
+  **Rude** uses strong language: it says *explicit language* in the list, and the app never
+  picks one for you. Vincent, Jessica, Narrator, Panicky Gremlin, Santa and Angry Al have a
+  line for every alert that speaks except *Quantum available* (low boost and hydrogen say so
+  without the number); Sedona, The Butler, Pirate Captain and Surfer Dude have lines for some
+  alerts only (missile lock and inbound, hull, shields, health, oxygen, fuel, hits, proximity
+  and quantum arrival). An alert a pack has no line for is spoken by this computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
+  **Spoken callouts** volume, are files inside the app (nothing is downloaded) and also play
+  on a paired LAN view device with its sound on. The voice is also on the Live telemetry
+  page's quick settings. Lines generated with ElevenLabs voices (credits under About).
 - **Volume on this PC**: Volume, then Tones and own sounds and Spoken callouts as a share of it.
   **Mute** (also a **Mute sounds** / **Unmute sounds** button on the Live telemetry page and
   the display window's bar; either one mutes both windows at once) and **Critical alerts
   only** silence sound only; toasts and the Alerts panel still show. One alert plays at a
-  time, for as long as it really lasts; a critical one cuts in, and Mute stops at once
+  time, for as long as it really lasts; a critical one cuts in, *Missile inbound* cuts off
+  anything, and Mute stops at once
   whatever is playing or about to be spoken.
 - **Your sounds**: **Add a sound file…** takes a WAV, Ogg or MP3 of up to 2 MB and 10 seconds
   (32 at most; when full, the part says so). The app copies it into its own data folder
@@ -1397,7 +1415,8 @@ All of these are saved in `config.toml` (`[experimental]`, `telemetry_sound_*`; 
 its default is not written). The rules (after sc-telemetry): boost low and
 empty, hydrogen low and critical (only with engines on), quantum fuel low, shields low, a
 shield face down (a face you tuned away does not count), shield emitters lost, hull at 50 % and
-25 %, missile, hit and proximity warnings, oxygen and health low, radiation, unbreathable air
+25 %, the missile stages (lock warning, missile locked, missile inbound; see
+[telemetry-alerts](telemetry-alerts.md)), hit and proximity warnings, oxygen and health low, radiation, unbreathable air
 on foot, gear down at speed, and high G with G-safe off. Each fires once when its condition
 starts, never on what already holds when the stream starts or a ship appears, then waits out
 its cooldown, and arms again only past its re-arm point (boost low fires at 25 % and again only

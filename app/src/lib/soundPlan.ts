@@ -13,8 +13,9 @@
  *    only" belong to the device that plays (the PC's config.toml here, the browser on a paired
  *    device later). Mute never touches toasts or the Alerts panel: only this step.
  */
-import type { AlertSeverity, TelemetryAlert, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings } from './contract/telemetry';
+import type { AlertSeverity, TelemetryAlert, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings, TelemetryVoiceLine } from './contract/telemetry';
 import { TONE_LABELS } from './alertTones.ts';
+import { effectiveVoice, hasLine } from './voicePacks.ts';
 
 export type { TelemetrySoundChoice as SoundChoice, TelemetrySoundPlan as SoundPlan, TelemetrySoundSettings as SoundSettings };
 
@@ -29,7 +30,7 @@ export function severityToneId(s: string): string {
 /** The defaults: each severity its tone, plus speech when the old "Spoken callouts" was on. */
 export function migratedSounds(speech: boolean): TelemetrySoundSettings {
   const d = (s: string): TelemetrySoundChoice => (speech ? { kind: 'tone_speech', tone: severityToneId(s) } : { kind: 'tone', tone: severityToneId(s) });
-  return { info: d('info'), warn: d('warn'), critical: d('critical'), rules: {}, events: {}, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false };
+  return { info: d('info'), warn: d('warn'), critical: d('critical'), rules: {}, events: {}, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false, voice: null };
 }
 
 export function severityChoice(s: TelemetrySoundSettings, severity: string): TelemetrySoundChoice {
@@ -43,16 +44,16 @@ function planOf(choice: TelemetrySoundChoice, severity: string, words: (alone: b
     case 'silent':
       return null;
     case 'tone':
-      p = { tone: choice.tone, speech: null, file: null, fallback_tone };
+      p = { tone: choice.tone, speech: null, file: null, fallback_tone, voice: null };
       break;
     case 'speech':
-      p = { tone: null, speech: words(true), file: null, fallback_tone };
+      p = { tone: null, speech: words(true), file: null, fallback_tone, voice: null };
       break;
     case 'tone_speech':
-      p = { tone: choice.tone, speech: words(false), file: null, fallback_tone };
+      p = { tone: choice.tone, speech: words(false), file: null, fallback_tone, voice: null };
       break;
     case 'file':
-      p = { tone: null, speech: null, file: choice.file, fallback_tone };
+      p = { tone: null, speech: null, file: choice.file, fallback_tone, voice: null };
       break;
   }
   return p.tone || p.speech || p.file ? p : null;
@@ -64,12 +65,17 @@ const nonEmpty = (s: string | null | undefined): string | null => (s && s.trim()
  * An alert of rule `id`: its own choice, else its severity's (only when the rules file gives the
  * rule a tone, `hasTone`). A choice with speech and no callout says the toast `text` only when it
  * was picked for this rule or is "Spoken" alone (so the migrated defaults speak what they spoke).
+ * With speech and a voice pack that has a line for the rule, `voice` names that line (it plays
+ * instead of the words; the words stay the fallback). No line: this computer's voice speaks.
  */
 export function planRule(s: TelemetrySoundSettings, id: string, severity: string, hasTone: boolean, speech: string | null, text: string): TelemetrySoundPlan | null {
   const own = s.rules[id];
   const choice = own ?? (hasTone ? severityChoice(s, severity) : null);
   if (!choice) return null;
-  return planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null));
+  const p = planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null));
+  const v = effectiveVoice(s.voice);
+  if (p?.speech && hasLine(v, id)) p.voice = { pack: v, rule: id };
+  return p;
 }
 
 /** A Game.log event of `kind`: silent unless chosen; speech says `text`. */
@@ -163,13 +169,15 @@ export function prefsOf(s: TelemetrySoundSettings): PlaybackPrefs {
 export const TONE_GAIN = 0.18;
 /** An own file's gain at 100 % (below full scale; the limiter catches the rest). */
 export const FILE_GAIN = 0.7;
+/** A voice pack line's gain at 100 % of the spoken callouts' volume (as an own file). */
+export const VOICE_GAIN = 0.7;
 
 export type SoundStep =
   | { kind: 'tone'; tone: string; gain: number }
   /** An own file; `fallback` plays instead when it cannot be read or decoded. */
   | { kind: 'file'; file: string; gain: number; fallback: string }
-  /** `volume` 0..1 (SpeechSynthesisUtterance). */
-  | { kind: 'speech'; text: string; volume: number };
+  /** `volume` 0..1 (SpeechSynthesisUtterance, and a voice pack's line); `voice`: that line, played instead of speaking `text`. */
+  | { kind: 'speech'; text: string; volume: number; voice?: TelemetryVoiceLine };
 
 /** Why nothing plays, for the settings' note; null when something does. */
 export type Silence = 'no-plan' | 'muted' | 'critical-only' | 'volume';
@@ -189,7 +197,7 @@ export function playbackSteps(plan: TelemetrySoundPlan | null, severity: AlertSe
   const steps: SoundStep[] = [];
   if (plan.file && toneGain > 0) steps.push({ kind: 'file', file: plan.file, gain: FILE_GAIN * master * pct(prefs.tone_volume), fallback: plan.fallback_tone });
   else if (plan.tone && toneGain > 0) steps.push({ kind: 'tone', tone: plan.tone, gain: toneGain });
-  if (plan.speech && speechVol > 0) steps.push({ kind: 'speech', text: plan.speech, volume: speechVol });
+  if (plan.speech && speechVol > 0) steps.push({ kind: 'speech', text: plan.speech, volume: speechVol, ...(plan.voice ? { voice: plan.voice } : {}) });
   return { steps, silence: steps.length ? null : 'volume' };
 }
 
@@ -202,7 +210,7 @@ export function hasSound(a: Pick<TelemetryAlert, 'plan' | 'sound' | 'speech'>): 
 export function planOfAlert(a: Pick<TelemetryAlert, 'plan' | 'sound' | 'speech' | 'severity'>): TelemetrySoundPlan | null {
   if (a.plan) return a.plan;
   if (!a.sound && !a.speech) return null;
-  return { tone: a.sound, speech: a.speech, file: null, fallback_tone: severityToneId(a.severity) };
+  return { tone: a.sound, speech: a.speech, file: null, fallback_tone: severityToneId(a.severity), voice: null };
 }
 
 /**

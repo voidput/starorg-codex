@@ -235,6 +235,11 @@ jobs:
           persist-credentials: false
       - name: Asset guard fixtures
         run: scripts/tests/check-release-assets.test.sh
+      - name: Voice pack tool
+        run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null || true
+          python3 scripts/tests/voice_packs_test.py
+          python3 scripts/voice_packs.py index --check
       - name: Installer embeds the updater public key
         run: |
           key="$(tr -d '\n\r ' < app/src-tauri/updater-public-key.txt)"

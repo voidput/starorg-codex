@@ -34,6 +34,30 @@ export function estDuration(a: TelemetryAlert): number {
   return (a.plan?.file ? 3000 : 600) + speechMs(a);
 }
 
+/**
+ * Rules that escalate one another, lowest stage first: the missile stages (lock, locked,
+ * inbound; docs/telemetry-alerts.md). A higher stage drops a lower one still waiting and cuts
+ * in over one still sounding, whatever their severities, so a callout never plays out of order
+ * and the highest stage is never held back by a lower one.
+ */
+export const ESCALATIONS: readonly (readonly string[])[] = [['missile_lock', 'missile_locked', 'missile_incoming']];
+
+/**
+ * Rules that cut off whatever is playing and start at once, ahead of everything waiting: a fired
+ * missile (voice pack lines run 4-5.5 s, so it must never wait behind another critical).
+ */
+export const CUTS_IN: ReadonlySet<string> = new Set(['missile_incoming']);
+
+/** Whether rule `a` is a higher stage than rule `b` of the same escalation. */
+export function escalates(a: string, b: string): boolean {
+  for (const ladder of ESCALATIONS) {
+    const i = ladder.indexOf(a);
+    const j = ladder.indexOf(b);
+    if (i >= 0 && j >= 0) return i > j;
+  }
+  return false;
+}
+
 export interface Queued {
   alert: TelemetryAlert;
   /** When it was queued (ms, the queue's clock). */
@@ -42,8 +66,11 @@ export interface Queued {
 
 /**
  * sc-telemetry's AudioScheduler: one alert plays at a time and starts at least `gapMs` after the
- * last. Highest severity first, then oldest. A critical alert cuts off a lower one that is still
- * playing and skips the gap unless the last one was critical too. At most `max` wait; anything
+ * last. Highest severity first, then oldest, except that a higher stage of an escalation
+ * (`ESCALATIONS`) of the alert playing (or last played) goes before others of its severity. A
+ * critical alert cuts off a lower one that is still playing and skips the gap unless the last
+ * one was critical too; a higher stage cuts off and skips the gap for its lower stage too. A
+ * `CUTS_IN` rule goes first and cuts off anything, with no gap. At most `max` wait; anything
  * older than `ttlMs` is dropped, and a newer alert of the same rule replaces a waiting one.
  */
 export class AlertAudioQueue {
@@ -67,7 +94,8 @@ export class AlertAudioQueue {
 
   submit(alert: TelemetryAlert, now: number): void {
     if (!hasSound(alert)) return;
-    this.queue = this.queue.filter((q) => q.alert.rule !== alert.rule);
+    // A newer alert of the same rule replaces a waiting one; a higher stage drops lower ones.
+    this.queue = this.queue.filter((q) => q.alert.rule !== alert.rule && !escalates(alert.rule, q.alert.rule));
     this.queue.push({ alert, t: now });
     while (this.queue.length > this.max) {
       // Drop the least important, oldest first.
@@ -93,14 +121,24 @@ export class AlertAudioQueue {
     for (const q of this.queue) {
       if (RANK[q.alert.severity] > RANK[top.alert.severity] || (RANK[q.alert.severity] === RANK[top.alert.severity] && q.t < top.t)) top = q;
     }
+    // A higher stage of what is (or was last) playing goes first, unless something more severe waits.
+    if (this.playing) {
+      const playing = this.playing.alert.rule;
+      const up = this.queue.find((q) => escalates(q.alert.rule, playing) && RANK[q.alert.severity] >= RANK[top.alert.severity]);
+      if (up) top = up;
+    }
+    const cut = this.queue.find((q) => CUTS_IN.has(q.alert.rule));
+    if (cut) top = cut;
+    const cutsIn = CUTS_IN.has(top.alert.rule);
     const sev = RANK[top.alert.severity];
     const busy = this.playing && now < this.playing.until ? RANK[this.playing.severity] : null;
     const lastSev = this.playing ? RANK[this.playing.severity] : -1;
+    const higherStage = !!this.playing && escalates(top.alert.rule, this.playing.alert.rule);
     let preempt = false;
     if (busy !== null) {
-      if (sev <= busy || sev < RANK.critical) return null;
+      if (!higherStage && !cutsIn && (sev <= busy || sev < RANK.critical)) return null;
       preempt = true;
-    } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev)) return null;
+    } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev) && !higherStage && !cutsIn) return null;
     this.queue = this.queue.filter((q) => q !== top);
     this.lastStart = now;
     this.playing = { alert: top.alert, severity: top.alert.severity, until: now + estDuration(top.alert) };
@@ -109,12 +147,13 @@ export class AlertAudioQueue {
 
   /**
    * How long `alert`, started at `startedAt`, really plays (`ms` of tone or file; its callout is
-   * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. Ignored
+   * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. A voice
+   * pack line's real end (`voiceEndMs`, from the start) replaces the callout's guess. Ignored
    * when another alert has started since.
    */
-  played(alert: TelemetryAlert, startedAt: number, ms: number): void {
+  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null): void {
     if (this.playing?.alert !== alert) return;
-    this.playing.until = startedAt + ms + speechMs(alert);
+    this.playing.until = startedAt + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : ms + speechMs(alert));
   }
 
   /** When `next` may have something again (ms), or null when nothing waits. */
@@ -207,4 +246,68 @@ export function heldRules(view: { rules: readonly TelemetryAlertRule[]; active: 
     .filter((r): r is TelemetryAlertRule => !!r)
     .map((r) => ({ id: r.id, text: r.description.split(' (')[0]!.trim() || r.description, description: r.description, severity: r.severity }))
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}
+
+/** What the player needs from its host: the steps of an alert, and the audio itself (alertSound.ts). */
+export interface PlayerHost {
+  /** The steps this device plays for an alert (soundPlan.ts `playbackSteps`); empty: nothing. */
+  steps(alert: TelemetryAlert): import('./soundPlan.ts').SoundStep[];
+  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null }>;
+  stopAll(): void;
+  now?: () => number;
+}
+
+/**
+ * The queue with its timer (`AlertAudioQueue` driven): what a page that plays alert sounds
+ * runs, so one alert plays at a time, critical alerts and higher stages cut in (`stopAll`
+ * first) and the next waits for the real length. The LAN view page uses it.
+ */
+export class AlertPlayer {
+  readonly queue = new AlertAudioQueue();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly host: PlayerHost;
+
+  constructor(host: PlayerHost) {
+    this.host = host;
+  }
+
+  private now(): number {
+    return this.host.now?.() ?? Date.now();
+  }
+
+  submit(list: readonly TelemetryAlert[]): void {
+    for (const a of list) this.queue.submit(a, this.now());
+    this.pump();
+  }
+
+  /** Stop everything and forget what waits (sound turned off). */
+  stop(): void {
+    this.queue.clear();
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.host.stopAll();
+  }
+
+  pump(): void {
+    const now = this.now();
+    const n = this.queue.next(now);
+    if (n) {
+      const steps = this.host.steps(n.alert);
+      if (steps.length) {
+        if (n.preempt) this.host.stopAll();
+        void this.host.play(steps, n.alert.severity).then((p) => {
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs);
+          this.schedule();
+        });
+      }
+    }
+    this.schedule();
+  }
+
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const at = this.queue.wakeAt(this.now());
+    if (at !== null) this.timer = setTimeout(() => this.pump(), Math.max(50, at - this.now()));
+  }
 }

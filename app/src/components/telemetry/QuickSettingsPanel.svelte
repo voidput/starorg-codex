@@ -6,7 +6,8 @@
    * Live telemetry (telemetryAlerts, bridge), with the same warnings and toasts.
    * - Notifications: Off / In app / In app + sound.
    * - With sound: Mute (the strip's Mute button's call), Critical alerts only, the master volume
-   *   (shown while dragging, saved on release), and a link to every alert sound in Settings.
+   *   (shown while dragging, saved on release), the callout voice (one select; its Test is in
+   *   Settings), and a link to every alert sound in Settings.
    * - LAN view (only in a build with it, `lan.available`): the switch, one status line, the
    *   paired devices, "Pair a device" (opens the page's pairing drawer, PairDrawer.svelte, which
    *   closes this one: one drawer at a time) and a link to the LAN view card in Settings.
@@ -24,6 +25,7 @@
    * its overlays and privacy switches stay on their cards too.
    */
   import { untrack } from 'svelte';
+  import { effectiveVoice, SYSTEM_VOICE, voiceGroups } from '@/lib/voicePacks';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
@@ -178,6 +180,26 @@
             }}
           />
           <span class="mono text-right" aria-hidden="true">{volume}%</span>
+        </div>
+        <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 pointer-coarse:min-h-11">
+          <label for="{uid}-voice" class="font-medium">Callout voice</label>
+          <select
+            id="{uid}-voice"
+            class="border-input bg-background text-foreground focus-visible:ring-ring h-8 max-w-full min-w-0 rounded-md border px-2 text-[12px] focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+            value={effectiveVoice(sounds.voice)}
+            disabled={busy}
+            onchange={(e) => {
+              const v = e.currentTarget.value;
+              void saveAlerts(() => telemetryAlerts.saveSounds({ ...sounds, voice: v }));
+            }}
+          >
+            <option value={SYSTEM_VOICE}>This computer's voice</option>
+            {#each voiceGroups() as g (g.category)}
+              <optgroup label={g.label}>
+                {#each g.packs as p (p.id)}<option value={p.id}>{p.name}{p.explicit ? ' (explicit language)' : ''}</option>{/each}
+              </optgroup>
+            {/each}
+          </select>
         </div>
         <button type="button" class={LINK} onclick={() => openSettings('tele-sounds-h')}>Alert sounds, per alert and per event <ArrowRight class="size-3" aria-hidden="true" /></button>
       {/if}

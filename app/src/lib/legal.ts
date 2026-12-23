@@ -2,6 +2,8 @@
  * Legal texts shown in Footer -> About (AboutDialog.svelte). The same wording is in the root
  * README.md and docs/store-listing.md; keep them in step.
  */
+import { voiceCredits } from './voicePacks.ts';
+
 export const REPO_URL = 'https://github.com/voidput/starorg-codex';
 
 /** Fan content disclaimer (RSI/CIG fan content policy). */
@@ -18,4 +20,5 @@ export const LOCAL_FILES_NOTE =
 /** Credits for what others worked out (About -> Credits; docs/user-guide.md names them too). */
 export const CREDITS: readonly string[] = [
   "Ship maker themes (each maker's HUD colour, border shape and weight, Drake's amber glass): pulled from the game by AdobeWan AVS.",
+  `Voice callouts (Settings -> Live telemetry -> Sounds): voice lines generated with ElevenLabs voices (${voiceCredits()}) by the StarOrg Codex owner.`,
 ];

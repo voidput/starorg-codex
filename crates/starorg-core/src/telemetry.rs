@@ -266,6 +266,26 @@ pub fn valid_rule_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
+/// Alert rules that were replaced, and the rules that took their place: a saved change to the
+/// old id (enabled, cooldown, threshold, its own sound) is read as the same change to each new
+/// one that has none of its own, so nothing a user set is lost; the next save writes the new ids
+/// only. `missile_warning` (the missile lamp going MAJOR) became the missile stages 2 and 3
+/// (`missile_locked`, `missile_incoming`) in 1.13.0.
+pub const RENAMED_RULES: [(&str, &[&str]); 1] =
+    [("missile_warning", &["missile_locked", "missile_incoming"])];
+
+/// `map` (by rule id) with every [`RENAMED_RULES`] entry moved to its new ids; an entry the new
+/// id already has wins.
+pub fn migrate_rule_ids<T: Clone>(map: &mut std::collections::BTreeMap<String, T>) {
+    for (old, new) in RENAMED_RULES {
+        if let Some(v) = map.remove(old) {
+            for id in new {
+                map.entry((*id).to_owned()).or_insert_with(|| v.clone());
+            }
+        }
+    }
+}
+
 /// How alerts reach the user: their own choice, separate from Metrics and actions, so turning
 /// Metrics on never turns on toasts or sounds. `telemetry_notifications` in `[experimental]`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -366,6 +386,7 @@ pub fn alert_settings(cfg: &Config) -> AlertSettings {
             a.overrides.insert(id.clone(), o);
         }
     }
+    migrate_rule_ids(&mut a.overrides);
     a
 }
 
@@ -956,6 +977,7 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
 
 pub mod sound_library;
 pub mod sounds;
+pub mod voice;
 
 #[cfg(test)]
 mod tests;

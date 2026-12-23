@@ -7,6 +7,7 @@
 import './app.css';
 import { mount } from 'svelte';
 import { applyTheme } from './lib/theme';
+import './lib/voiceAssets';
 import RemoteApp from './RemoteApp.svelte';
 
 applyTheme();

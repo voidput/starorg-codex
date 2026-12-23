@@ -106,7 +106,8 @@ accepted, and the handle is never kept.
 has ten keys; the missile one is `misl`, a single `AnnunciatorState` (off, nominal, minor or
 major, on or flashing). There is no separate "missile lock" and "incoming missile" field.
 `frames.rs` `LAMP_KEYS` already reads `misl`, `LampStrip` shows it as **Missile**, and the
-default rule `missile_warning` fires on it going major. Nothing dropped; no change.
+default rule `missile_warning` fires on it going major (since 1.13.0 the stages `missile_locked`
+and `missile_incoming`, see [telemetry-alerts.md](../../telemetry-alerts.md)). Nothing dropped; no change.
 
 **(b) Quantum fuel.** The frame carries `vehicle.state.flight.instruments.quantum_fuel`;
 `frames.rs` reads it into `Ship.quantum_fuel` and the cockpit shows it as the **Quantum**
