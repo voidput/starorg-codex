@@ -86,6 +86,29 @@ fn app_update_alone_is_not_stale_but_an_output_version_bump_is() {
     let st = status_json(&f, "LIVE");
     assert_eq!(st["state"], "stale", "{st}");
     assert_eq!(st["reasons"], serde_json::json!(["enhancer update"]));
+    // What changed, for the words: the text versions and what is new since.
+    assert_eq!(
+        st["stale"]["output_version_was"],
+        starorg_core::OUTPUT_VERSION - 1
+    );
+    let notes = starorg_core::output_notes(
+        starorg_core::OUTPUT_VERSION - 1,
+        starorg_core::OUTPUT_VERSION,
+    );
+    assert_eq!(st["stale"]["whats_new"], serde_json::json!(notes), "{st}");
+    // The plain status says it in words, and not as "your changes".
+    let o = f.run(&["status", "--channel", "LIVE"]);
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(
+        text.contains("Re-apply: this version writes new text"),
+        "{text}"
+    );
+    assert!(
+        text.contains("- This app version writes different text"),
+        "{text}"
+    );
+    assert!(text.contains(&format!("* {}", notes[0])), "{text}");
+    assert!(!text.contains("your changes"), "{text}");
     let (code, v) = f.json(&["apply", "--channel", "LIVE", "--if-stale"]);
     assert_eq!((code, &v["channels"][0]["result"]), (0, &"applied".into()));
     assert_eq!(f.status_of("LIVE"), "applied");

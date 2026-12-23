@@ -42,7 +42,7 @@ pub mod validate;
 
 /// Version of the generated text. `applied.json` records it; status reports
 /// `Stale (enhancer update)` when the recorded one differs, so users re-apply after an
-/// update that changes what is written.
+/// update that changes what is written. A bump needs an [`OUTPUT_NOTES`] entry.
 ///
 /// **Bump only when the generated text changes for the same inputs** (same game data,
 /// settings, patches, overrides, owned blueprints, ship names): a new or changed enhancement,
@@ -103,3 +103,120 @@ pub mod validate;
 /// differ show the groups all of them share, so the shared WHERE TO GET block is written again
 /// (it was left stock as contested). A `<-=MISSING=->` description gets no stat block.
 pub const OUTPUT_VERSION: u32 = 20;
+
+/// What is new in the generated text, per [`OUTPUT_VERSION`], in words for players: status
+/// shows them under the `enhancer update` reason ([`output_notes`]). Every version above 1
+/// needs an entry; a bump without one fails `output_notes_cover_every_version`. Say only what
+/// the history above supports.
+pub const OUTPUT_NOTES: &[(u32, &[&str])] = &[
+    (2, &["No stat blocks on shared placeholder text"]),
+    (
+        3,
+        &["[Owned] and [BP Owned] count each blueprint when several share a name"],
+    ),
+    (4, &["[Owned] is coloured (the game's blue) by default"]),
+    (5, &["Quest items say which missions use them (Used in:)"]),
+    (6, &["WHERE TO GET blocks on items (on in Recommended)"]),
+    (
+        7,
+        &["Names for items the game leaves unnamed; no raw @keys or placeholders"],
+    ),
+    (
+        8,
+        &["WHERE TO GET sell prices for commodities (on in Everything)"],
+    ),
+    (
+        9,
+        &["Descriptions for items the game leaves without one, taken from a sibling item"],
+    ),
+    (
+        10,
+        &["WHERE TO GET ore quality for Aluminum and Stileron ore"],
+    ),
+    (
+        11,
+        &["MISSION DETAILS: values per difficulty, rank, standing and system"],
+    ),
+    (12, &["SPAWNS: the ships a contract spawns"]),
+    (
+        13,
+        &[
+            "WHERE TO GET on ship components, ship weapons and missiles without colour tags (the loadout screen printed them)",
+        ],
+    ),
+    (
+        14,
+        &["MISSION DETAILS: reputation needed, CrimeStat range, cooldown and respawn times"],
+    ),
+    (
+        15,
+        &["Self-repair time in component and ship weapon stat blocks"],
+    ),
+    (16, &["The Self-repair line is on in Recommended"]),
+    (
+        17,
+        &["Contract text the game fills in while playing is left as stock (no blank Local titles)"],
+    ),
+    (
+        18,
+        &["MISSION DETAILS: every faction's reputation, losses and failures"],
+    ),
+    (
+        19,
+        &["[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"],
+    ),
+    (
+        20,
+        &[
+            "[BP Owned] on contract titles when you own every blueprint",
+            "Carried by: which enemies carry an item",
+            "Item and contract names no longer carry stat blocks or tags",
+        ],
+    ),
+];
+
+/// The [`OUTPUT_NOTES`] lines of the versions in `(from, to]`, newest version first.
+pub fn output_notes(from: u32, to: u32) -> Vec<&'static str> {
+    OUTPUT_NOTES
+        .iter()
+        .rev()
+        .filter(|(v, _)| *v > from && *v <= to)
+        .flat_map(|(_, lines)| lines.iter().copied())
+        .collect()
+}
+
+#[cfg(test)]
+mod output_notes_tests {
+    use super::*;
+
+    /// Bumping [`OUTPUT_VERSION`] needs a line in [`OUTPUT_NOTES`] saying what is new.
+    #[test]
+    fn output_notes_cover_every_version() {
+        let versions: Vec<u32> = OUTPUT_NOTES.iter().map(|(v, _)| *v).collect();
+        assert_eq!(
+            versions,
+            (2..=OUTPUT_VERSION).collect::<Vec<_>>(),
+            "one OUTPUT_NOTES entry per OUTPUT_VERSION above 1, in order"
+        );
+        for (v, lines) in OUTPUT_NOTES {
+            assert!(!lines.is_empty(), "version {v} has no notes");
+            for l in *lines {
+                assert!(!l.trim().is_empty() && l.len() <= 120, "{v}: {l:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn output_notes_take_the_versions_after_the_recorded_one() {
+        assert!(output_notes(OUTPUT_VERSION, OUTPUT_VERSION).is_empty());
+        let one = output_notes(19, 20);
+        assert_eq!(one.len(), 3);
+        assert_eq!(
+            one[0],
+            "[BP Owned] on contract titles when you own every blueprint"
+        );
+        let two = output_notes(18, 20);
+        assert_eq!(two.len(), 4);
+        assert_eq!(two[3], OUTPUT_NOTES[17].1[0], "newest first");
+    }
+}

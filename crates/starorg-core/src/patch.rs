@@ -864,6 +864,73 @@ impl PatchSet {
         parts.sort();
         fsutil::sha256_hex(parts.join("\n").as_bytes())
     }
+
+    /// The patches an apply on `build` runs (on, and inside their build range), by qid: the
+    /// content hash, the place in the order and the options that are on. What the output is
+    /// made of and nothing else: a repo pin that moved with no file of it changing, a patch
+    /// for another build, a switched-off patch or a file that does not read leave it as it
+    /// is. `applied.json` records it so status can say how many patches changed.
+    pub fn applied_versions(
+        &self,
+        build: Option<&BuildInfo>,
+    ) -> std::collections::BTreeMap<String, String> {
+        self.patches
+            .iter()
+            .filter(|p| p.enabled && in_range(&p.file.builds, build).0)
+            .map(|p| {
+                let mut v = format!("{}:{}", p.sha256, p.rank);
+                if !p.file.options.is_empty() {
+                    let on: Vec<&str> = p
+                        .file
+                        .options
+                        .iter()
+                        .filter(|o| p.option_on(&o.id))
+                        .map(|o| o.id.as_str())
+                        .collect();
+                    v.push_str(&format!(":options={}", on.join(",")));
+                }
+                (p.qid.clone(), v)
+            })
+            .collect()
+    }
+
+    /// Hash of [`Self::applied_versions`]: the `patch_set_hash` an apply records and status
+    /// compares (it also accepts [`Self::hash`], what earlier versions recorded).
+    pub fn output_hash(&self, build: Option<&BuildInfo>) -> String {
+        output_hash_of(&self.applied_versions(build))
+    }
+}
+
+/// [`PatchSet::output_hash`] of recorded [`PatchSet::applied_versions`].
+pub fn output_hash_of(v: &std::collections::BTreeMap<String, String>) -> String {
+    let lines: Vec<String> = v.iter().map(|(q, s)| format!("{q}={s}")).collect();
+    fsutil::sha256_hex(format!("applied-patches\n{}", lines.join("\n")).as_bytes())
+}
+
+/// How the patches an apply runs changed between two [`PatchSet::applied_versions`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchChanges {
+    pub added: u32,
+    pub changed: u32,
+    pub removed: u32,
+}
+
+impl PatchChanges {
+    pub fn between(
+        was: &std::collections::BTreeMap<String, String>,
+        now: &std::collections::BTreeMap<String, String>,
+    ) -> Self {
+        let mut c = Self::default();
+        for (q, v) in now {
+            match was.get(q) {
+                None => c.added += 1,
+                Some(w) if w != v => c.changed += 1,
+                Some(_) => {}
+            }
+        }
+        c.removed = was.keys().filter(|q| !now.contains_key(*q)).count() as u32;
+        c
+    }
 }
 
 /// Outcome of one entry (spec 4.5).
@@ -2629,6 +2696,75 @@ mod tests {
             commit: "d".repeat(40),
         };
         assert_ne!(a.hash(), b.hash());
+    }
+
+    /// What status compares: only the patches an apply runs. A repo pin moving with no file
+    /// changed, a patch for another build, a switched-off patch or an unreadable file leave the
+    /// output as it was, so they leave this hash too; content, order, a switch and an option do
+    /// not.
+    #[test]
+    fn output_hash_follows_only_what_an_apply_runs() {
+        let build = BuildInfo::from_json(
+            br#"{"Data":{"Branch":"sc-alpha-4.10.0","RequestedP4ChangeNum":"1"}}"#,
+        )
+        .unwrap();
+        let b = Some(&build);
+        let base = PatchSet {
+            patches: vec![
+                ranked(&set_name("x", "A", ""), RANK_BUILTIN, "x"),
+                ranked(&set_name("y", "B", ""), RANK_OFFICIAL, "official/y"),
+                ranked(
+                    &set_name("z", "C", "[builds]\ngame_min = \"5.0\"\n"),
+                    RANK_OFFICIAL,
+                    "official/z",
+                ),
+            ],
+            errors: vec![],
+        };
+        let h = base.output_hash(b);
+        assert_eq!(
+            base.applied_versions(b).keys().collect::<Vec<_>>(),
+            ["official/y", "x"]
+        );
+        // The official pin moved (a commit that changed no file of ours): same text.
+        let mut moved = base.clone();
+        for p in &mut moved.patches {
+            if let PatchOrigin::Repo { commit, .. } = &mut p.origin {
+                *commit = "d".repeat(40);
+            }
+        }
+        assert_ne!(moved.hash(), base.hash(), "the full hash names the commit");
+        assert_eq!(moved.output_hash(b), h);
+        // A patch for 5.0 changed: not run on 4.10.
+        let mut other_build = base.clone();
+        other_build.patches[2] = ranked(
+            &set_name("z", "D", "[builds]\ngame_min = \"5.0\"\n"),
+            RANK_OFFICIAL,
+            "official/z",
+        );
+        assert_eq!(other_build.output_hash(b), h);
+        // A switched-off patch that changed; a file that does not read.
+        let mut off = base.clone();
+        off.patches[1].enabled = false;
+        let h_off = off.output_hash(b);
+        assert_ne!(h_off, h, "switching a patch off changes the text");
+        off.patches[1] = ranked(&set_name("y", "E", ""), RANK_OFFICIAL, "official/y");
+        off.patches[1].enabled = false;
+        off.errors.push(PatchFileError::new("bad.patch.toml", "x"));
+        assert_eq!(off.output_hash(b), h_off);
+        // Content and order count.
+        let mut changed = base.clone();
+        changed.patches[0] = ranked(&set_name("x", "Z", ""), RANK_BUILTIN, "x");
+        assert_ne!(changed.output_hash(b), h);
+        let mut reordered = base.clone();
+        reordered.patches[1].rank = RANK_ADDED;
+        assert_ne!(reordered.output_hash(b), h);
+        // The changes between two records.
+        let c = PatchChanges::between(&base.applied_versions(b), &changed.applied_versions(b));
+        assert_eq!((c.added, c.changed, c.removed), (0, 1, 0));
+        let c = PatchChanges::between(&base.applied_versions(b), &off.applied_versions(b));
+        assert_eq!((c.added, c.changed, c.removed), (0, 0, 1));
+        assert_eq!(output_hash_of(&base.applied_versions(b)), h);
     }
 
     #[test]

@@ -188,11 +188,21 @@ pub struct Applied {
     pub fingerprint: FpRecord,
     pub cache_key: String,
     pub profile_hash: String,
+    /// [`PatchSet::output_hash`] (records before 1.13 hold [`PatchSet::hash`], which status
+    /// also accepts).
     pub patch_set_hash: String,
+    /// [`PatchSet::applied_versions`] of the apply, so status can count the patches that
+    /// changed since. Older records lack it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patches: Option<std::collections::BTreeMap<String, String>>,
     pub overrides_hash: String,
     /// Hash of the owned-blueprint names used (empty when none; older records lack it).
     #[serde(default)]
     pub owned_hash: String,
+    /// How many owned blueprints the apply marked (status: "now N, M at the last apply").
+    /// Older records lack it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owned_count: Option<u32>,
     /// Hash of the effective ship-name settings (addendum §6.4); empty when off. Older
     /// records lack it and read as empty, so nobody goes stale on upgrade.
     #[serde(default)]
@@ -244,6 +254,10 @@ pub struct Inputs {
     /// The `profile_hash` 0.1.0 recorded for this profile (status accepts either).
     pub profile_legacy_hash: String,
     pub patches: PatchSet,
+    /// [`PatchSet::applied_versions`] for the channel's build, and their hash: what status
+    /// compares and an apply records.
+    pub patch_versions: std::collections::BTreeMap<String, String>,
+    pub patches_hash: String,
     pub overrides_bytes: Vec<u8>,
     pub overrides: Vec<state::Override>,
     pub overrides_bad: Vec<String>,
@@ -301,7 +315,10 @@ pub fn current_inputs(
         None => blueprints::select_setting(&data, choice.as_deref())?,
     };
     let ship_names = crate::fleet::store::effective(&ctx.dirs, &profile);
+    let patch_versions = patches.applied_versions(t.build());
     Ok(Inputs {
+        patches_hash: patch::output_hash_of(&patch_versions),
+        patch_versions,
         ship_names_hash: ship_names.hash(),
         ship_names_legacy_hash: ship_names.legacy_hash(),
         ship_names,
@@ -421,16 +438,26 @@ pub struct Status {
     pub set_up: bool,
     #[serde(flatten)]
     pub state: State,
+    /// With a stale state: what changed, for [`explain_stale`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale: Option<StaleDetail>,
     pub file: Option<IniTarget>,
     pub sha256: Option<String>,
     pub interrupted_apply: bool,
     pub applied: Option<Applied>,
 }
 
+/// Whether the channel's settings show owned blueprints anywhere; an invalid profile counts
+/// as yes (status must not hide a change it cannot rule out).
+fn uses_owned(inp: &Inputs) -> bool {
+    inp.profile.enhance().map_or(true, |p| p.uses_owned())
+}
+
 /// Why a channel whose game file is ours needs re-applying (empty = up to date). Reasons:
 /// `build`, `game data`, `profile`, `patches`, `overrides`, `owned blueprints`,
 /// `ship names`, `enhancer update`, `where to get` ([`STALE_OBTAIN`]). The app version is not one: a release that leaves the
 /// output alone must not ask for a re-apply ([`crate::OUTPUT_VERSION`] covers the rest).
+/// Each one is a change in what the text is made of; [`explain_stale`] says it in words.
 fn stale_reasons(a: &Applied, inp: &Inputs) -> Vec<String> {
     let mut r = Vec::new();
     match &inp.fingerprint {
@@ -441,13 +468,17 @@ fn stale_reasons(a: &Applied, inp: &Inputs) -> Vec<String> {
     if inp.profile_hash != a.profile_hash && inp.profile_legacy_hash != a.profile_hash {
         r.push("profile".into());
     }
-    if inp.patches.hash() != a.patch_set_hash {
+    // Only the patches an apply runs (`patches_hash`); a record from before 1.13 holds the
+    // full set hash, accepted while that set is unchanged.
+    if inp.patches_hash != a.patch_set_hash && inp.patches.hash() != a.patch_set_hash {
         r.push("patches".into());
     }
     if inp.overrides_hash != a.overrides_hash {
         r.push("overrides".into());
     }
-    if inp.owned.hash != a.owned_hash {
+    // A new owned set changes text only where a marker shows it (`Profile::uses_owned`):
+    // with every marker off, or missions off, the same text would be written.
+    if inp.owned.hash != a.owned_hash && uses_owned(inp) {
         r.push("owned blueprints".into());
     }
     if inp.ship_names_hash != a.ship_names_hash && inp.ship_names_legacy_hash != a.ship_names_hash {
@@ -484,9 +515,13 @@ pub fn change_key(inp: &Inputs) -> String {
     let parts = [
         fp,
         inp.profile_hash.clone(),
-        inp.patches.hash(),
+        inp.patches_hash.clone(),
         inp.overrides_hash.clone(),
-        inp.owned.hash.clone(),
+        if uses_owned(inp) {
+            inp.owned.hash.clone()
+        } else {
+            String::new()
+        },
         inp.ship_names_hash.clone(),
         crate::OUTPUT_VERSION.to_string(),
     ]
@@ -501,6 +536,227 @@ pub fn change_key(inp: &Inputs) -> String {
 pub const OBTAIN_LATER: &str = "left for the next run";
 /// The stale reason of an output whose WHERE TO GET lines were left for later.
 pub const STALE_OBTAIN: &str = "where to get";
+
+/// The stale reason of a file of ours that is not the last apply's output (a restored backup).
+pub const STALE_OLD_OUTPUT: &str = "not the last recorded output";
+
+/// How many [`crate::OUTPUT_NOTES`] lines status carries; the rest are counted.
+pub const WHATS_NEW_MAX: usize = 5;
+
+/// What status can say about its stale reasons beyond their names (all from `applied.json`
+/// and the current inputs; nothing is read for it). [`explain_stale`] puts it in words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaleDetail {
+    /// Build change numbers and game versions (the `Data.Version` when the branch has none)
+    /// of the last apply and now.
+    pub build_was: Option<u64>,
+    pub build_now: Option<u64>,
+    pub game_was: Option<String>,
+    pub game_now: Option<String>,
+    /// `game data`: the game files could not be read at all (rather than changed).
+    pub game_files_unread: bool,
+    /// [`crate::OUTPUT_VERSION`] of the last apply and of this app.
+    pub output_version_was: u32,
+    pub output_version_now: u32,
+    /// What is new in the text since the recorded version ([`crate::output_notes`]), newest
+    /// first, at most [`WHATS_NEW_MAX`]; `whats_new_more` counts the rest.
+    pub whats_new: Vec<String>,
+    pub whats_new_more: u32,
+    /// Patches added, changed and removed since the last apply (`None`: the record is older
+    /// than the list).
+    pub patches: Option<patch::PatchChanges>,
+    /// Owned blueprints at the last apply (`None`: an older record) and now.
+    pub owned_was: Option<u32>,
+    pub owned_now: u32,
+}
+
+/// [`StaleDetail`] of a record and the current inputs.
+pub fn stale_detail(a: &Applied, inp: &Inputs, build: Option<&BuildInfo>) -> StaleDetail {
+    let notes = crate::output_notes(a.output_version, crate::OUTPUT_VERSION);
+    StaleDetail {
+        build_was: a.change,
+        build_now: build
+            .and_then(|b| b.change)
+            .or(inp.fingerprint.as_ref().and_then(|f| f.change)),
+        game_was: a.game_version.clone().or_else(|| a.version.clone()),
+        game_now: build.and_then(|b| {
+            b.game_version
+                .map(|v| v.to_string())
+                .or_else(|| (!b.version.is_empty()).then(|| b.version.clone()))
+        }),
+        game_files_unread: inp.fingerprint.is_none(),
+        output_version_was: a.output_version,
+        output_version_now: crate::OUTPUT_VERSION,
+        whats_new_more: notes.len().saturating_sub(WHATS_NEW_MAX) as u32,
+        whats_new: notes
+            .into_iter()
+            .take(WHATS_NEW_MAX)
+            .map(str::to_string)
+            .collect(),
+        patches: a
+            .patches
+            .as_ref()
+            .map(|was| patch::PatchChanges::between(was, &inp.patch_versions)),
+        owned_was: a.owned_count,
+        owned_now: inp.owned.count as u32,
+    }
+}
+
+/// One stale reason in words: what changed and why the text needs making again, with lines
+/// under it (what is new in the text).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StaleLine {
+    pub reason: String,
+    pub text: String,
+    pub notes: Vec<String>,
+}
+
+/// A stale status in words: a title, one line per reason, and a closing sentence. The app
+/// says the same (`app/src/lib/messages.ts` `staleExplain`; a test keeps the two equal).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StaleText {
+    pub title: String,
+    pub lines: Vec<StaleLine>,
+    pub closing: String,
+}
+
+/// Reasons that are something the player did (settings, edits, ship names).
+pub const OWN_REASONS: [&str; 3] = ["profile", "overrides", "ship names"];
+
+fn build_words(game: Option<&str>, change: Option<u64>) -> Option<String> {
+    match (game, change) {
+        (Some(v), Some(c)) => Some(format!("{v} (build {c})")),
+        (Some(v), None) => Some(v.to_string()),
+        (None, Some(c)) => Some(format!("build {c}")),
+        (None, None) => None,
+    }
+}
+
+fn reason_line(reason: &str, d: &StaleDetail) -> StaleLine {
+    let mut notes = Vec::new();
+    let text = match reason {
+        "build" => {
+            let now = build_words(d.game_now.as_deref(), d.build_now);
+            let was = build_words(d.game_was.as_deref(), d.build_was)
+                .unwrap_or_else(|| "an older version".into());
+            match now {
+                Some(now) => format!(
+                    "The game updated to {now}; your text was made for {was}, so what the update added or changed shows stock text."
+                ),
+                None => format!(
+                    "The game updated; your text was made for {was}, so what the update added or changed shows stock text."
+                ),
+            }
+        }
+        "game data" | "cache" if d.game_files_unread => {
+            "The game files could not be read, so it is not known whether your text still matches them.".into()
+        }
+        "game data" | "cache" => {
+            "The game files changed on disk with the same build number (the launcher repaired, verified or downloaded them again).".into()
+        }
+        "profile" => "You changed your enhancement settings.".into(),
+        "overrides" => "You changed your own text edits.".into(),
+        "ship names" => "Your ship names changed (the Ships screen, or ships a fleet import added).".into(),
+        "patches" => match d.patches {
+            Some(c) if c != patch::PatchChanges::default() => {
+                let mut parts = Vec::new();
+                for (n, w) in [(c.added, "added"), (c.changed, "updated"), (c.removed, "removed")] {
+                    if n > 0 {
+                        parts.push(format!("{n} {w}"));
+                    }
+                }
+                format!("The text fixes (patches) changed: {}.", parts.join(", "))
+            }
+            _ => "The text fixes (patches) changed: updated, added, removed or switched on or off.".into(),
+        },
+        "owned blueprints" | "owned" | "blueprints" => {
+            let count = match d.owned_was {
+                Some(w) if w == d.owned_now => {
+                    format!("{} now, the same count as before but not the same ones", d.owned_now)
+                }
+                Some(w) => format!("{} now, {w} at the last apply", d.owned_now),
+                None => format!("{} now", d.owned_now),
+            };
+            format!("Your owned blueprints changed ({count}), so the [Owned] and [BP Owned] tags change.")
+        }
+        "enhancer update" => {
+            notes = d.whats_new.clone();
+            if d.whats_new_more > 0 {
+                notes.push(format!("and {} more", d.whats_new_more));
+            }
+            if d.output_version_was > d.output_version_now {
+                format!(
+                    "This app version writes different text (text version {}; yours is version {}, from a newer app).",
+                    d.output_version_now, d.output_version_was
+                )
+            } else if notes.is_empty() {
+                format!(
+                    "This app version writes different text (text version {}; yours is version {}).",
+                    d.output_version_now, d.output_version_was
+                )
+            } else {
+                format!(
+                    "This app version writes different text (text version {}; yours is version {}). New since then:",
+                    d.output_version_now, d.output_version_was
+                )
+            }
+        }
+        STALE_OBTAIN => "The WHERE TO GET lines were not ready at the last apply (the game data was still being read).".into(),
+        STALE_OLD_OUTPUT => "The game has an older text file from this app in place, not the one it applied last (a backup was restored or the file was copied back).".into(),
+        other => format!("Changed since the last apply: {other}."),
+    };
+    StaleLine {
+        reason: reason.to_string(),
+        text,
+        notes,
+    }
+}
+
+/// A stale status in words ([`StaleText`]). The title says "your changes" only when one of the
+/// reasons is the player's own ([`OWN_REASONS`]); otherwise it names what did change.
+pub fn explain_stale(reasons: &[String], d: &StaleDetail) -> StaleText {
+    let has = |r: &str| reasons.iter().any(|x| x == r);
+    let mut lines: Vec<StaleLine> = Vec::new();
+    for r in reasons {
+        let l = reason_line(r, d);
+        if !lines.iter().any(|x| x.text == l.text) {
+            lines.push(l);
+        }
+    }
+    let only_obtain = !reasons.is_empty() && reasons.iter().all(|r| r == STALE_OBTAIN);
+    let title = if OWN_REASONS.iter().any(|r| has(r)) {
+        "Re-apply to use your changes".to_string()
+    } else if has("build") {
+        match d.build_now {
+            Some(c) => format!("Re-apply: the game updated to build {c}"),
+            None => "Re-apply: the game updated".into(),
+        }
+    } else if has("game data") || has("cache") {
+        "Re-apply: the game files changed".into()
+    } else if has("enhancer update") {
+        "Re-apply: this version writes new text".into()
+    } else if has("patches") {
+        "Re-apply: text fixes changed".into()
+    } else if has("owned blueprints") || has("owned") || has("blueprints") {
+        "Re-apply: your owned blueprints changed".into()
+    } else if has(STALE_OBTAIN) {
+        "Re-apply to add the WHERE TO GET lines".into()
+    } else if has(STALE_OLD_OUTPUT) {
+        "Re-apply: an older text file is in place".into()
+    } else {
+        "Re-apply to update the game text".into()
+    };
+    let closing = if only_obtain {
+        "The rest of your text is in place; re-apply to add them."
+    } else {
+        "The game shows the old text until you re-apply."
+    };
+    StaleText {
+        title,
+        lines,
+        closing: closing.into(),
+    }
+}
 
 /// Status of a channel. Needs no extraction: hashes one file and reads small state files.
 pub fn status(ctx: &Ctx, t: &Target<'_>, inputs: &Inputs) -> Result<Status, String> {
@@ -518,6 +774,7 @@ pub fn status(ctx: &Ctx, t: &Target<'_>, inputs: &Inputs) -> Result<Status, Stri
             channel: t.channel.name.clone(),
             set_up,
             state: State::NotApplied,
+            stale: None,
             file: Some(ini),
             sha256: None,
             interrupted_apply,
@@ -537,7 +794,7 @@ pub fn status(ctx: &Ctx, t: &Target<'_>, inputs: &Inputs) -> Result<Status, Stri
             }
         }
         _ if outputs.contains(&sha) => State::Stale {
-            reasons: vec!["not the last recorded output".into()],
+            reasons: vec![STALE_OLD_OUTPUT.into()],
         },
         _ => {
             // Only a file we did not write is read whole (to name the tool).
@@ -548,10 +805,15 @@ pub fn status(ctx: &Ctx, t: &Target<'_>, inputs: &Inputs) -> Result<Status, Stri
             }
         }
     };
+    let stale = match (&state, &applied) {
+        (State::Stale { .. }, Some(a)) => Some(stale_detail(a, inputs, t.build())),
+        _ => None,
+    };
     Ok(Status {
         channel: t.channel.name.clone(),
         set_up,
         state,
+        stale,
         file: Some(ini),
         sha256: Some(sha),
         interrupted_apply,
@@ -1504,8 +1766,10 @@ pub fn apply(ctx: &Ctx, t: &Target<'_>, opts: &ApplyOpts, source: &dyn GameSourc
         cache_key: key_inputs.as_ref().map(KeyInputs::key).unwrap_or_default(),
         profile_hash: inputs.profile_hash.clone(),
         owned_hash: inputs.owned.hash.clone(),
+        owned_count: Some(inputs.owned.count as u32),
         ship_names_hash: inputs.ship_names_hash.clone(),
-        patch_set_hash: inputs.patches.hash(),
+        patch_set_hash: inputs.patches_hash.clone(),
+        patches: Some(inputs.patch_versions.clone()),
         overrides_hash: inputs.overrides_hash.clone(),
         app_version: ctx.app_version.clone(),
         output_version: crate::OUTPUT_VERSION,
@@ -2058,12 +2322,10 @@ mod tests {
         assert!(w[0].detail.contains("no description keys"), "{w:?}");
     }
 
-    #[test]
-    fn change_key_follows_the_game_files_and_the_settings_only() {
-        use super::{Inputs, change_key};
+    fn inputs() -> super::Inputs {
         use crate::discovery::Fingerprint;
         use crate::fleet::store::{Effective, Scope};
-        let inp = Inputs {
+        super::Inputs {
             fingerprint: Some(Fingerprint {
                 change: Some(10),
                 p4k_size: 100,
@@ -2073,6 +2335,8 @@ mod tests {
             profile_hash: "p1".into(),
             profile_legacy_hash: "legacy".into(),
             patches: Default::default(),
+            patch_versions: Default::default(),
+            patches_hash: crate::patch::output_hash_of(&Default::default()),
             overrides_bytes: Vec::new(),
             overrides: Vec::new(),
             overrides_bad: Vec::new(),
@@ -2088,7 +2352,204 @@ mod tests {
             },
             ship_names_hash: "s1".into(),
             ship_names_legacy_hash: String::new(),
+        }
+    }
+
+    /// The record an apply of `inp` would write (output and time aside).
+    fn applied_of(inp: &super::Inputs) -> super::Applied {
+        super::Applied {
+            branch: None,
+            game_version: Some("4.10.0".into()),
+            change: inp.fingerprint.as_ref().and_then(|f| f.change),
+            version: None,
+            fingerprint: inp.fingerprint.as_ref().unwrap().into(),
+            cache_key: String::new(),
+            profile_hash: inp.profile_hash.clone(),
+            patch_set_hash: inp.patches_hash.clone(),
+            patches: Some(inp.patch_versions.clone()),
+            overrides_hash: inp.overrides_hash.clone(),
+            owned_hash: inp.owned.hash.clone(),
+            owned_count: Some(inp.owned.count as u32),
+            ship_names_hash: inp.ship_names_hash.clone(),
+            app_version: "1.12.0".into(),
+            output_version: crate::OUTPUT_VERSION,
+            output_sha256: "x".into(),
+            time: "2026-12-01T00:00:00Z".into(),
+            backup: None,
+            warnings: Vec::new(),
+            real_target: Default::default(),
+            user_cfg_changed: false,
+            owned_choice: None,
+            owned_setting: None,
+        }
+    }
+
+    #[test]
+    fn up_to_date_when_nothing_changed() {
+        let inp = inputs();
+        assert!(super::stale_reasons(&applied_of(&inp), &inp).is_empty());
+    }
+
+    /// A new owned set is a reason only where the settings show it: Minimal (missions off) or
+    /// every marker off writes the same text, so no re-apply is asked for.
+    #[test]
+    fn owned_blueprints_are_a_reason_only_when_a_marker_shows_them() {
+        let mut inp = inputs();
+        let a = applied_of(&inp);
+        inp.owned.hash = "new set".into();
+        inp.owned.count = 3;
+        assert_eq!(super::stale_reasons(&a, &inp), ["owned blueprints"]);
+        inp.profile = crate::state::Profile::preset("minimal").unwrap();
+        inp.profile_hash = a.profile_hash.clone();
+        assert!(
+            super::stale_reasons(&a, &inp).is_empty(),
+            "Minimal shows no [Owned]"
+        );
+        let mut off = crate::state::Profile::preset("recommended").unwrap();
+        off.table.insert(
+            "enhance".into(),
+            toml::toml! { [mission]
+                owned_marker = false
+                missing_marker = false
+                title_owned = false
+            }
+            .into(),
+        );
+        inp.profile = off;
+        assert!(
+            super::stale_reasons(&a, &inp).is_empty(),
+            "every marker off"
+        );
+        // The change key follows: the same apply would be made.
+        let mut before = inp.clone();
+        before.owned.hash = a.owned_hash.clone();
+        assert_eq!(super::change_key(&before), super::change_key(&inp));
+    }
+
+    /// Patches: the hash of what an apply runs. A record from before it (the full set hash)
+    /// still reads as up to date while that set is unchanged.
+    #[test]
+    fn patches_compare_what_an_apply_runs_and_accept_the_older_record() {
+        let inp = inputs();
+        let mut a = applied_of(&inp);
+        a.patch_set_hash = inp.patches.hash();
+        a.patches = None;
+        assert!(super::stale_reasons(&a, &inp).is_empty());
+        a.patch_set_hash = "something else".into();
+        assert_eq!(super::stale_reasons(&a, &inp), ["patches"]);
+        let d = super::stale_detail(&a, &inp, None);
+        assert_eq!(d.patches, None, "an older record cannot count them");
+    }
+
+    #[test]
+    fn stale_detail_carries_builds_versions_counts_and_notes() {
+        let mut inp = inputs();
+        let mut a = applied_of(&inp);
+        a.change = Some(9);
+        a.output_version = 1;
+        a.owned_count = Some(2);
+        inp.owned.count = 5;
+        let mut was = std::collections::BTreeMap::new();
+        was.insert("gone".to_string(), "h:0".to_string());
+        a.patches = Some(was);
+        inp.patch_versions
+            .insert("new".to_string(), "h:0".to_string());
+        let d = super::stale_detail(&a, &inp, None);
+        assert_eq!((d.build_was, d.build_now), (Some(9), Some(10)));
+        assert_eq!(d.game_was.as_deref(), Some("4.10.0"));
+        assert_eq!((d.owned_was, d.owned_now), (Some(2), 5));
+        let c = d.patches.unwrap();
+        assert_eq!((c.added, c.changed, c.removed), (1, 0, 1));
+        assert_eq!(d.output_version_was, 1);
+        assert_eq!(d.whats_new.len(), super::WHATS_NEW_MAX);
+        assert_eq!(
+            d.whats_new.len() + d.whats_new_more as usize,
+            crate::output_notes(1, crate::OUTPUT_VERSION).len()
+        );
+        assert_eq!(
+            d.whats_new[0],
+            crate::output_notes(19, 20)[0],
+            "newest first"
+        );
+        assert!(!d.game_files_unread);
+    }
+
+    #[test]
+    fn explain_stale_titles_name_what_changed() {
+        use super::{StaleDetail, explain_stale};
+        let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let d = StaleDetail {
+            build_was: Some(9),
+            build_now: Some(10),
+            game_was: Some("4.10.0".into()),
+            game_now: Some("4.10.1".into()),
+            output_version_was: 18,
+            output_version_now: 20,
+            whats_new: crate::output_notes(18, 20)
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            patches: Some(crate::patch::PatchChanges {
+                added: 2,
+                changed: 1,
+                removed: 0,
+            }),
+            owned_was: Some(3),
+            owned_now: 5,
+            ..Default::default()
         };
+        // An app update alone: not "your changes".
+        let t = explain_stale(&r(&["enhancer update"]), &d);
+        assert_eq!(t.title, "Re-apply: this version writes new text");
+        assert_eq!(
+            t.lines[0].text,
+            "This app version writes different text (text version 20; yours is version 18). New since then:"
+        );
+        assert_eq!(t.lines[0].notes.len(), 4);
+        assert_eq!(t.closing, "The game shows the old text until you re-apply.");
+        // A game update.
+        let t = explain_stale(&r(&["build", "enhancer update"]), &d);
+        assert_eq!(t.title, "Re-apply: the game updated to build 10");
+        assert_eq!(
+            t.lines[0].text,
+            "The game updated to 4.10.1 (build 10); your text was made for 4.10.0 (build 9), so what the update added or changed shows stock text."
+        );
+        // The player's own change among others.
+        let t = explain_stale(&r(&["build", "profile", "patches", "owned blueprints"]), &d);
+        assert_eq!(t.title, "Re-apply to use your changes");
+        let texts: Vec<&str> = t.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(
+            texts[1..],
+            [
+                "You changed your enhancement settings.",
+                "The text fixes (patches) changed: 2 added, 1 updated.",
+                "Your owned blueprints changed (5 now, 3 at the last apply), so the [Owned] and [BP Owned] tags change.",
+            ]
+        );
+        // WHERE TO GET alone.
+        let t = explain_stale(&r(&[super::STALE_OBTAIN]), &d);
+        assert_eq!(t.title, "Re-apply to add the WHERE TO GET lines");
+        assert_eq!(
+            t.closing,
+            "The rest of your text is in place; re-apply to add them."
+        );
+        // Capped notes.
+        let many = StaleDetail {
+            whats_new: vec!["a".into(); 5],
+            whats_new_more: 7,
+            output_version_was: 1,
+            output_version_now: 20,
+            ..Default::default()
+        };
+        let t = explain_stale(&r(&["enhancer update"]), &many);
+        assert_eq!(t.lines[0].notes.last().unwrap(), "and 7 more");
+        assert_eq!(t.lines[0].notes.len(), 6);
+    }
+
+    #[test]
+    fn change_key_follows_the_game_files_and_the_settings_only() {
+        use super::change_key;
+        let inp = inputs();
         let k = change_key(&inp);
         assert_eq!(k.len(), 16);
         assert_eq!(k, change_key(&inp.clone()), "same inputs, same key");

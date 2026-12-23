@@ -445,6 +445,16 @@ impl Profile {
         Ok(())
     }
 
+    /// Does the owned-blueprint set change any text? Only the mission generator reads it:
+    /// `[Owned]` / `[Missing]` on blueprint bullets and `[BP Owned]` on titles. With all of them
+    /// off (or missions off, as in Minimal) a new owned set writes the same text.
+    pub fn uses_owned(&self) -> bool {
+        let m = &self.mission;
+        self.missions
+            && ((m.blueprints && (m.owned_marker || m.missing_marker))
+                || (m.title_blueprint && m.title_owned))
+    }
+
     /// Is a stat line on?
     pub fn line_on(&self, category: &str, line: &str) -> bool {
         !self.lines_off.contains(&format!("{category}.{line}"))
