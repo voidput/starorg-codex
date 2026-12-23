@@ -63,6 +63,32 @@ window): **Other channels**, each with its state, build and last apply plus **Re
 channel or on all of them, in plain words; open a line for its detail and one action, or
 **All activity** for the full log.
 
+### Why it asks to re-apply
+
+When the text in the game is no longer what StarOrg Codex would write now, Home's box lists
+each thing that changed since the last apply, one line each, and its title names the cause.
+**Re-apply to use your changes** appears only when you changed something yourself; otherwise
+the title says what did (**Re-apply: the game updated to build ...**, **Re-apply: this version
+writes new text**, **Re-apply: text fixes changed**, ...). The game keeps showing the old text
+until you re-apply. `starorg-codex status` prints the same lines.
+
+| Line | What changed |
+|---|---|
+| The game updated to *new build*; your text was made for *old build* | A game patch: what it added or changed shows stock text |
+| The game files changed on disk with the same build number | The launcher repaired, verified or downloaded the game again |
+| This app version writes different text (text version *N*; yours is *M*). New since then: ... | An app update that changes the generated text; the lines under it say what is new (the latest five, then "and N more") |
+| You changed your enhancement settings / your own text edits | Enhancements or Strings |
+| Your ship names changed | The Ships screen, or ships a fleet import added |
+| The text fixes (patches) changed: *2 added, 1 updated* | A text-fix update (the official repository updates by itself), a repository you added, or a fix switched on or off |
+| Your owned blueprints changed (*14 now, 12 at the last apply*) | New blueprints from Game.log or StarOrg Tools, or another character picked: the `[Owned]` and `[BP Owned]` tags change |
+| The WHERE TO GET lines were not ready at the last apply | The game data was still being read (a quick apply before launch); the rest is in place |
+
+An app update that leaves the generated text as it was asks for nothing. Text fixes count only
+when what an apply runs changes: a repository update that changes no fix for your build, a fix
+for another game version, or a switched-off fix changing leaves the channel **Applied**. A new
+owned blueprint counts only while a marker shows it (`[Owned]`, `[Missing]` or `[BP Owned]`,
+with mission details on): in Minimal, or with all three off, it changes nothing.
+
 **Older channels are hidden.** A channel other than LIVE whose game version is older than
 LIVE's (an old PTU or TECH-PREVIEW install left behind after LIVE moved on; the build number
 decides when the versions are equal) is left out of the channel switcher, Home's other

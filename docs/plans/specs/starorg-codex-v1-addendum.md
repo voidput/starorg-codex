@@ -2,7 +2,7 @@
 title: StarOrg Codex v1 — addendum (user requests 2026-11-14)
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # StarOrg Codex v1 — addendum (user requests 2026-11-14)
@@ -2797,3 +2797,57 @@ broker mission with a plain title. Loot-table and shop sources ("where to find")
 the MCP server until 2026-11-21: they are now in descriptions as a WHERE TO GET block (loot,
 craft, rewards, mining, ore quality, and shop names from the user's own UEX files), see
 [obtain hints](obtain-hints.md). Quest hints stay as they are; the block goes after them.
+
+## 14. Why a re-apply is needed, in words (branch `feat/reapply-reasons`, 2026-12-23)
+
+User report: the banner said "Re-apply to use your changes / Changed since the last apply:
+improved enhancements" when the user had changed nothing, and users "always" had to re-apply.
+
+- **Words.** `apply::explain_stale(reasons, detail)` gives a title, one line per reason and a
+  closing sentence; the CLI's `status` prints them under the state line, and the app's
+  `messages.ts` `staleExplain` says the same (Home's stale box shows the lines as a list,
+  `ActionBox` `data-testid="stale-reasons"`). `app/src/lib/contract/stale.gen.json` (written by
+  the app crate test `stale_words_match_the_committed_file` from the core function) holds every
+  case; `app/tests/stale.test.ts` checks the TS words against it. The title is **Re-apply to use
+  your changes** only with `profile`, `overrides` or `ship names` among the reasons
+  (`OWN_REASONS`); otherwise it names the first of: game update (with the build), game files,
+  this version writes new text, text fixes changed, owned blueprints changed, WHERE TO GET lines,
+  an older text file. The closing sentence stays "The game shows the old text until you
+  re-apply." (WHERE TO GET alone: "The rest of your text is in place; re-apply to add them.").
+- **Detail** (`apply::StaleDetail`, `Status.stale`, contract `ChannelSummary.stale_detail`,
+  `null` when not stale or from an older backend): builds and game versions then and now, the
+  game files unreadable, the output versions, what is new (`whats_new`, at most 5, newest first,
+  `whats_new_more` counting the rest), patches added/updated/removed (`patches`, from the new
+  `applied.json` `patches` list; `null` for older records) and owned blueprints then and now
+  (`owned_count`, new in `applied.json`).
+- **What is new.** `starorg_core::OUTPUT_NOTES` (next to `OUTPUT_VERSION`): short player
+  sentences per output version, only what the history comment supports; `output_notes(from, to)`
+  gives the lines of `(from, to]`. The test `output_notes_cover_every_version` fails when
+  `OUTPUT_VERSION` is bumped without an entry. `OUTPUT_VERSION` did not change here.
+- **False positives fixed ("always").**
+  - *Patches.* The patch-set hash held each repo patch's pinned commit, and the official
+    repository is pinned automatically on every new commit, so any commit to it (a README, a fix
+    for another build) made every applied channel stale; so did a change to a switched-off fix,
+    an out-of-range fix or a load error's wording. Now `patch_set_hash` is
+    `PatchSet::output_hash(build)`: the patches an apply runs (on, inside their build range), by
+    qid with content hash, rank and options on. Status still accepts the old `PatchSet::hash`
+    from records before this change, so nobody is prompted once more for it.
+  - *Owned blueprints.* Only the mission generator reads the owned set (`[Owned]`/`[Missing]`
+    bullets with `mission.blueprints`, `[BP Owned]` with `title_blueprint`), so with missions
+    off (Minimal) or all three markers off a new owned set wrote the same text but still
+    asked. `Profile::uses_owned` now gates the reason and the change key.
+- **Checked, not false positives.** Profile and ship-names hashes are build-stable
+  (difference from defaults; §11). A fleet import's merge only appends hulls, so a repeated
+  StarOrg pull leaves the ship-names hash alone. HOTFIX shares LIVE's blueprint store (#138): a
+  LIVE pull changes HOTFIX's owned set too, which is a real text change there. `enhancer
+  update` fires once per app update that bumps `OUTPUT_VERSION` (20 bumps so far), now with
+  what is new. `game data` follows `Data.p4k` size and modification time; whether a launcher
+  verify touches them without new content was not measured.
+- **Tests.** Core: `output_notes_*`, `patch::output_hash_follows_only_what_an_apply_runs`,
+  `apply::tests::{owned_blueprints_are_a_reason_only_when_a_marker_shows_them,
+  patches_compare_what_an_apply_runs_and_accept_the_older_record,
+  stale_detail_carries_builds_versions_counts_and_notes, explain_stale_titles_name_what_changed}`;
+  CLI `apply.rs` (`status --json` detail, plain `status` lines); app crate
+  `stale_words_match_the_committed_file`, `stale_detail_mirrors_the_core`; TS `stale.test.ts`,
+  `home.test.ts`. Renders: `render-screens.cjs` `home-stale-app|game|settings` (mock
+  `&stale=app|game|settings`).
