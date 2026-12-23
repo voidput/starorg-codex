@@ -3,7 +3,8 @@
    * The Live screen's cockpit (docs/user-guide.md#live-telemetry): one block that is there in
    * every state, so nothing below it remounts when the state changes. Three bodies:
    * - standby (`hero` set, no frame): what the screen waits for, one button at most, and the
-   *   three setup steps (USER.cfg line, game running, spawned);
+   *   three setup steps (USER.cfg line, game running, spawned); on the display window and a
+   *   paired device a small PC app to game diagram under the sentence (`diagram`, LinkDiagram);
    * - on foot: warnings, then Health and Oxygen large, heart rate, body temperature, gravity,
    *   and with the buttons on the on-foot controls under them (FootPad: Mobiglas, Flashlight,
    *   Helmet, Starmap, Visor wipe, Inventory, as equal lenses);
@@ -69,6 +70,8 @@
   import { Button } from '@/components/ui/button';
   import DialNotes from '@/components/telemetry/DialNotes.svelte';
   import AwayCard from '@/components/telemetry/AwayCard.svelte';
+  import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
+  import type { LinkDiagramView } from '@/lib/linkDiagram';
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
   import LampStrip from '@/components/telemetry/LampStrip.svelte';
   import QuantumStrip from '@/components/telemetry/QuantumStrip.svelte';
@@ -104,6 +107,7 @@
     buttons = false,
     replay = false,
     stale = false,
+    diagram = null,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -131,6 +135,8 @@
     replay?: boolean;
     /** No new frame for 3 s (or the phone lost its PC): figures muted, nothing presses. */
     stale?: boolean;
+    /** The standby's link diagram (the display window and a paired device; lib/linkDiagram.ts). */
+    diagram?: LinkDiagramView | null;
     class?: string;
   } = $props();
 
@@ -441,6 +447,7 @@
         {#if HeroIcon}<HeroIcon class={cn('size-7', heroTone[hero.tone], hero.tone === 'info' && 'motion-safe:animate-spin')} aria-hidden="true" />{/if}
         <h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold">{hero.title}</h2>
         {#if hero.detail}<p class="text-muted-foreground max-w-prose text-[13px]">{hero.detail}</p>{/if}
+        {#if diagram}<LinkDiagram view={diagram} class="my-1" />{/if}
         {#if hero.action === 'start'}
           <Button class="mt-1" onclick={onstart} disabled={!canStart || starting}>
             <Play aria-hidden="true" />{starting ? 'Starting…' : 'Start'}

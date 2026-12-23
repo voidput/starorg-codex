@@ -41,6 +41,9 @@
    * - `buttons`: the cockpit's elements press their game actions (the display window: "Cockpit
    *   buttons"; a paired device: while the PC lets it press). `lost`: the page lost its PC (a
    *   paired device): the cockpit reads as stale, as it does with no new frame for 3 s.
+   * - The cockpit's standby draws the PC app to game link (lib/linkDiagram.ts) by the page phase;
+   *   on a paired device (`canStart` false) also by the PC's `lanNote`; none while `lost` (the
+   *   page's reconnect banner draws it then).
    */
   import { untrack, type Snippet } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
@@ -52,6 +55,7 @@
   import DisplayPages from '@/components/telemetry/display/DisplayPages.svelte';
   import { DISPLAY_PAGES, displayStartStep, joinStep, telemetryToggle, type DisplayPage } from '@/lib/display';
   import { placeText, type StatusHero } from '@/lib/telemetry';
+  import { linkDiagram } from '@/lib/linkDiagram';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
@@ -72,6 +76,7 @@
     pages = DISPLAY_PAGES,
     buttons = false,
     lost = false,
+    lanNote = null,
   }: {
     page: DisplayPage;
     onpage: (p: DisplayPage) => void;
@@ -88,6 +93,8 @@
     pages?: readonly DisplayPage[];
     buttons?: boolean;
     lost?: boolean;
+    /** The PC's reason for not streaming to a paired device (`lan_note`). */
+    lanNote?: string | null;
   } = $props();
 
   const v = createTelemetryView({ autoStart: false, missionsPollMs: () => (page === 'session' ? 2000 : 5000) });
@@ -152,6 +159,9 @@
   /** The figures are old: the PC is gone, the link dropped, or no new frame for 3 s. */
   const stale = $derived(!v.replay && !!frame && (lost || telemetry.link.state !== 'connected' || telemetry.frameStale || !!controls.states?.stale));
 
+  // Lost (a paired device): the reconnect banner draws the link, not the standby again.
+  const diagram = $derived(lost ? null : linkDiagram({ phase: v.phase, device: !canStart, note: lanNote }));
+
   const offLine = $derived(
     !v.gamelogOn
       ? `Read Game.log events is off. Turn it on, then Missions, ${where}: Settings > Live telemetry > Data and recording.`
@@ -165,7 +175,7 @@
 
 {#snippet cockpitPage()}
   {#if v.replay}<p class="text-info mb-2 text-[13px]">Replaying a recording from this computer. The game is not read.</p>{/if}
-  <Cockpit layout="strip" {buttons} replay={!!v.replay} {stale} {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} dialNotes={canStart} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
+  <Cockpit layout="strip" {buttons} replay={!!v.replay} {stale} {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} dialNotes={canStart} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} {diagram} />
 {/snippet}
 
 {#snippet missionsPage()}
