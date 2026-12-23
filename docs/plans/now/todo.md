@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Now
@@ -65,9 +65,9 @@ Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-wind
 - [ ] Windowed / Borderless / Fullscreen modes and borderless resize edges (owner ask 2026-12-21); owner: switch modes on KDE Wayland (reopen) and Windows (live), resize a borderless window from its edges with the mouse
 - [ ] Actions page (shared with the LAN Actions tab), Start / Stop telemetry and compact Mute in the bar (owner ask 2026-12-21; built locally on `feat/lan-actions`, uncommitted) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#actions-page-and-quick-buttons)); owner: press a few actions and a dangerous one (dialog) from the display on the real panel; review fixes in: the display window may call only its own commands (Rust guard, `display-commands.json`), a failed save of a device's "Allow actions" off still revokes, the bar's Start / Stop follows the cockpit and keeps the main window's channel, keyboard focus kept on a press, a short 1280x360 Actions page; owner: check the display still does everything on the real panel (Start, Stop, Mute, mode, passphrase, actions) now that other commands are refused
 
-Stream overlay (OBS), behind the `overlay` feature, likely released after the next release — [[specs/obs-overlay]] ([plain](../specs/obs-overlay.md))
+Stream overlay (OBS), in every shipped build from `feat/ship-lan-overlay` on (`overlay` in the app's `default`, off until the user turns it on) — [[specs/obs-overlay]] ([plain](../specs/obs-overlay.md))
 
-- [ ] Stages 1-4 built locally on `feat/obs-overlay` (uncommitted; off in every shipped build). Owner: open a tracking issue, confirm the spec's "Decided by default" list, run stage 0 in a real OBS (Windows and Linux), then commit and open the PR. Review findings fixed (player objective, armistice alert, alert order, test alert queue, sample countdown, fit to the box, alert filter, port warning); decisions 28-35 added
+- [ ] Stages 1-4 built on `feat/obs-overlay`, merged with #126; turned on for shipped builds on `feat/ship-lan-overlay` (stage 6, owner's yes 2026-12-22: "i need obs and lan released"). Owner: open a tracking issue, confirm the spec's "Decided by default" list, run stage 0 in a real OBS (Windows and Linux), then commit and open the PR. Review findings fixed (player objective, armistice alert, alert order, test alert queue, sample countdown, fit to the box, alert filter, port warning); decisions 28-35 added
 
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
@@ -77,7 +77,7 @@ Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-dis
 
 - [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
 
-LAN view actions and the paired-device list (owner ask 2026-12-21; committed on `local/all` in 888c364, not pushed, behind the `lan` feature) — [[specs/telemetry-lan-view]] ([plain](../specs/telemetry-lan-view.md))
+LAN view actions and the paired-device list (owner ask 2026-12-21; committed on `local/all` in 888c364; the `lan` feature is in every shipped build from `feat/ship-lan-overlay` on, off until the user turns it on) — [[specs/telemetry-lan-view]] ([plain](../specs/telemetry-lan-view.md))
 
 - [ ] Owner: review stage 5 (per-device "Allow actions", Actions tab on the device, "This device", alert banners), then try it from a real phone against the game
 

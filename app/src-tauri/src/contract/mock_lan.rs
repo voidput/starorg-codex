@@ -20,9 +20,14 @@ impl LanBackend for MockBackend {
         Ok(())
     }
 
-    fn lan_telemetry(&self) -> (bool, u16, u16) {
+    fn lan_telemetry(&self) -> (bool, u16, u16, u16) {
         let t = self.tele();
-        (t.settings.enabled, t.settings.port, t.bridge.port)
+        (
+            t.settings.enabled,
+            t.settings.port,
+            t.bridge.port,
+            t.overlay.port,
+        )
     }
 
     fn lan_activity(&self, line: &str, warn: bool) {

@@ -19,7 +19,7 @@ name = "starorg-codex-app"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 starorg-core.workspace = true
@@ -29,7 +29,9 @@ thiserror.workspace = true
 # tray-icon: Settings -> Window (close/minimize to tray, start minimized; src/tray.rs). On
 # Linux the icon needs libayatana-appindicator3 (or libappindicator3) at run time, loaded with
 # dlopen; without it the app has no tray and the window behaves as without the switches.
-tauri = { version = "2", features = ["tray-icon"] }
+# Same minor as @tauri-apps/api and @tauri-apps/cli in app/package.json (and tauri-build above):
+# they bump together.
+tauri = { version = "2.13.1", features = ["tray-icon"] }
 starorg-data.workspace = true
 toml.workspace = true
 # Experimental local MCP server (Settings -> Experimental; docs/mcp.md): the loopback
@@ -49,12 +51,12 @@ starorg-relay.workspace = true
 # depend on it: the CLI and the MCP server never link it (ci.yml cli-deps).
 starorg-bridge.workspace = true
 # LAN view (docs/plans/specs/telemetry-lan-view.md, src/lan.rs): a std::net HTTP server on a
-# private address for the player's paired devices. Not available in shipped builds (feature
-# `lan` below). Only this crate may depend on it: the CLI and the MCP server never link it
-# (ci.yml cli-deps).
+# private address for the player's paired devices. Off until the user turns it on (feature
+# `lan` below, in `default`). Only this crate may depend on it: the CLI and the MCP server never
+# link it (ci.yml cli-deps).
 starorg-lan.workspace = true
 # The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
-# Only with the `lan` feature below (and in tests); never in a shipped build.
+# Only with the `lan` feature below (in `default`, so in every shipped build) and in tests.
 qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }
 # The `starorg-codex://relay/join` link (docs/plans/specs/telemetry-relay.md, src/deeplink.rs):
 # single-instance first, so a link opened while the app runs reaches the open window, and its
@@ -109,7 +111,10 @@ windows = { version = "0.62", optional = true, features = [
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for
 # UI work without a game install. Tests always compile the mock (contract drift checks).
-default = []
+# LAN view and the stream overlay are in every shipped build (the installers and the Store's
+# .msix); each stays off until the user turns it on. `--no-default-features` is the build
+# without them (CI keeps it compiling and its tests green).
+default = ["lan", "overlay"]
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
 # this flavour never checks GitHub for releases and never installs an update itself. With
@@ -125,20 +130,23 @@ store = ["dep:windows"]
 # Bring it back in a release by adding `relay` to `default` above and dropping the "Not in this
 # version" sentences from docs/user-guide.md, docs/privacy.md, docs/linux.md and docs/windows.md.
 relay = []
-# LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). Off in default and release
-# builds (crate::lan::LAN_AVAILABLE is false): no socket is opened, no device file or keyring
-# entry is read, and the window shows no LAN control. The code and its tests build and run
-# either way (tests use a loopback-only server through starorg-lan's `test-loopback`).
+# LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). In `default` above, so in
+# every shipped build (crate::lan::LAN_AVAILABLE): the server listens on a private address
+# (port 8766 unless changed) only while the user's `[lan]` switch and Live telemetry are on.
+# Without the feature no socket is opened, no device file or keyring entry is read, and the
+# window shows no LAN control. The code and its tests build and run either way (tests use a
+# loopback-only server through starorg-lan's `test-loopback`).
 lan = ["dep:qrcode"]
-# Stream overlay for OBS (src/overlay.rs, docs/plans/specs/obs-overlay.md). Off in default and
-# release builds (crate::overlay::OVERLAY_AVAILABLE is false): no socket is opened, no overlay
-# setting is read for a server, and the window shows the card as coming in a later release.
-# The code and its tests build and run either way (tests build hosts with availability set).
-# Bring it in a release by adding `overlay` to `default` above (stage 6 of the spec).
+# Stream overlay for OBS (src/overlay.rs, docs/plans/specs/obs-overlay.md). In `default` above,
+# so in every shipped build (crate::overlay::OVERLAY_AVAILABLE): the server listens on
+# 127.0.0.1 (port 8768 unless changed) only while the user's `[overlay]` switch and Live
+# telemetry are on. Without the feature no socket is opened, no overlay setting is read for a
+# server, and the window's card says the overlay is not in this build. The code and its tests
+# build and run either way (tests build hosts with availability set).
 overlay = []
 
 [dev-dependencies]
-tauri = { version = "2", features = ["test"] }
+tauri = { version = "2.13.1", features = ["test"] }
 # A loopback-only LAN server for the LAN view tests; never in a shipped build.
 starorg-lan = { workspace = true, features = ["test-loopback"] }
 # The pairing QR code's tests in every build (the `lan` feature's dependency above).

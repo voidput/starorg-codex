@@ -20,6 +20,8 @@ use starorg_gamedata::query::shops::LocatedShop;
 pub const MAX_LOOT: usize = 12;
 /// Shop rows kept per item.
 pub const MAX_SHOPS: usize = 12;
+/// NPC groups kept per item (the rest are counted in `carried_total`).
+pub const MAX_CARRIED: usize = 12;
 /// Kiosk rows kept per commodity: the text lists the top 3 and counts the rest
 /// (`sells_total`).
 pub const MAX_SELLS: usize = 3;
@@ -31,6 +33,9 @@ pub struct BuiltHints {
     /// One line per dataset group that failed (memory gate, extraction error): the lines it
     /// feeds are left out, the rest is kept.
     pub warnings: Vec<String>,
+    /// Lines left out for want of a dataset no apply needs (the NPC loadouts): said, but
+    /// the answer is still complete and kept; it is built again once that dataset appears.
+    pub notes: Vec<String>,
     /// Items and resources with at least one source.
     pub items: usize,
     /// How the UEX commodity names matched the build's resources, when the commodity prices
@@ -92,12 +97,14 @@ impl ObtainSource for ToolsObtain {
                 Some(b) => ObtainFetch {
                     hints: Some(b.hints.clone()),
                     warnings: Vec::new(),
+                    notes: b.notes.clone(),
                 },
                 None => ObtainFetch {
                     hints: None,
                     warnings: vec![format!(
                         "WHERE TO GET left out: not built yet for this build; {OBTAIN_LATER}"
                     )],
+                    notes: Vec::new(),
                 },
             };
         }
@@ -108,10 +115,12 @@ impl ObtainSource for ToolsObtain {
             Ok(b) => ObtainFetch {
                 hints: Some(b.hints.clone()),
                 warnings: b.warnings.clone(),
+                notes: b.notes.clone(),
             },
             Err(e) => ObtainFetch {
                 hints: None,
                 warnings: vec![format!("WHERE TO GET left out: {e}")],
+                notes: Vec::new(),
             },
         }
     }

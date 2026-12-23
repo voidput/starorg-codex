@@ -3,8 +3,9 @@
  * the PC side of showing Live telemetry on the player's own phone or tablet. Re-exported by
  * types.ts.
  *
- * Not available in this version: `lan_status` answers `available: false` and every change
- * fails with `not-implemented`; the window shows no LAN control.
+ * Every shipped build has it, off until the user turns it on. In a build without the app's
+ * `lan` feature `lan_status` answers `available: false` and every change fails with
+ * `not-implemented`; the window shows no LAN control.
  */
 import { call } from './client';
 

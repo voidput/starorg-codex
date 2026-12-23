@@ -70,7 +70,7 @@ off-by-one was our own comparison error.
 
 - No semver promise upstream: the crates still say 0.3.2 while main is hundreds of commits
   ahead. A rev bump is a deliberate change, reviewed, and limited to `starorg-data`.
-- The effective minimum Rust version (1.92 today) comes from StarBreaker's dependencies. We
+- The effective minimum Rust version is 1.94 today: 1.92 from StarBreaker's dependencies, 1.94 from the Tauri 2.13 dialog and fs plugins. We
   pin the toolchain and build with `--locked`.
 - Peak memory is about 890 MB while the archive index is open (measured at the pinned
   commit). The worker process drops the index as soon as the two files are read and returns

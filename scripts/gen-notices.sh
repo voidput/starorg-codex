@@ -13,8 +13,9 @@ out=THIRD_PARTY_NOTICES.md
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# Default features only: the optional `lan` feature's crates (qrcode, starorg-lan's extras) are
-# not listed. A shipped build that turns `lan` on must add `--features lan` here first.
+# Default features only: the app's `default` holds `lan` and `overlay` (in every shipped build),
+# so their crates (qrcode) are listed. A feature outside `default` that a shipped build turns on
+# must be added here with `--features` first.
 cargo about generate --workspace --fail --locked -c about.toml scripts/notices/rust.hbs -o "$tmp/rust.md"
 node scripts/notices/npm.mjs > "$tmp/npm.md"
 
@@ -27,6 +28,13 @@ the third-party software listed below, each under its own license. This file is 
 `scripts/gen-notices.sh`; do not edit it by hand.
 
 HEAD
+  # Bundled media that is not a package: the voice packs' recorded callouts (origin only; their
+  # pack.json names each voice).
+  echo
+  echo "## Bundled voice lines"
+  echo
+  node -e 'const i=require("./app/src/assets/voice/index.json");console.log("The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice lines generated with ElevenLabs voices by the StarOrg Codex owner:");for(const p of i.packs)console.log(`- ${p.name}: ElevenLabs voice "${p.voice||p.name}"`)'
+  echo
   cat "$tmp/rust.md"
   echo
   cat "$tmp/npm.md"

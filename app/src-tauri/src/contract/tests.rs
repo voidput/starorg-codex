@@ -914,6 +914,133 @@ fn samples_match_the_committed_file() {
     );
 }
 
+/// The words of stale statuses as the CLI says them (core `apply::explain_stale`), for cases
+/// covering every reason: `app/tests/stale.test.ts` checks that `staleExplain` in
+/// `messages.ts` says exactly the same for each.
+fn stale_cases() -> Value {
+    use starorg_core::apply::{STALE_OBTAIN, STALE_OLD_OUTPUT, StaleDetail, explain_stale};
+    use starorg_core::patch::PatchChanges;
+    let full = StaleDetail {
+        build_was: Some(13_150_002),
+        build_now: Some(13_172_004),
+        game_was: Some("4.10.0".into()),
+        game_now: Some("4.10.1".into()),
+        output_version_was: 18,
+        output_version_now: 20,
+        whats_new: starorg_core::output_notes(18, 20)
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
+        patches: Some(PatchChanges {
+            added: 2,
+            changed: 1,
+            removed: 1,
+        }),
+        owned_was: Some(12),
+        owned_now: 14,
+        ..Default::default()
+    };
+    let bare = StaleDetail {
+        output_version_was: 20,
+        output_version_now: 20,
+        ..Default::default()
+    };
+    let capped = StaleDetail {
+        output_version_was: 1,
+        output_version_now: 20,
+        whats_new: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into()],
+        whats_new_more: 17,
+        ..Default::default()
+    };
+    let unread = StaleDetail {
+        game_files_unread: true,
+        ..bare.clone()
+    };
+    let same_owned = StaleDetail {
+        owned_was: Some(5),
+        owned_now: 5,
+        patches: Some(PatchChanges::default()),
+        ..bare.clone()
+    };
+    let downgrade = StaleDetail {
+        output_version_was: 21,
+        ..bare.clone()
+    };
+    let cases: Vec<(Vec<&str>, &StaleDetail)> = vec![
+        (vec!["enhancer update"], &full),
+        (vec!["enhancer update"], &capped),
+        (vec!["enhancer update"], &downgrade),
+        (vec!["build", "enhancer update"], &full),
+        (vec!["build"], &bare),
+        (vec!["game data"], &bare),
+        (vec!["game data"], &unread),
+        (vec!["profile"], &full),
+        (vec!["build", "profile", "patches", "overrides"], &full),
+        (vec!["ship names"], &bare),
+        (vec!["patches"], &full),
+        (vec!["patches"], &bare),
+        (vec!["patches"], &same_owned),
+        (vec!["owned blueprints"], &full),
+        (vec!["owned blueprints"], &bare),
+        (vec!["owned blueprints"], &same_owned),
+        (vec![STALE_OBTAIN], &bare),
+        (vec!["build", STALE_OBTAIN], &full),
+        (vec![STALE_OLD_OUTPUT], &bare),
+        (vec!["cache", "owned"], &full),
+        (vec!["something new"], &bare),
+    ];
+    Value::Array(
+        cases
+            .into_iter()
+            .map(|(reasons, d)| {
+                let reasons: Vec<String> = reasons.into_iter().map(String::from).collect();
+                json!({
+                    "reasons": reasons,
+                    "detail": d,
+                    "expected": explain_stale(&reasons, d),
+                })
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn stale_words_match_the_committed_file() {
+    let path = app_src().join("stale.gen.json");
+    let text = serde_json::to_string_pretty(&stale_cases()).unwrap() + "\n";
+    if std::env::var_os("UPDATE_CONTRACT_SAMPLES").is_some() {
+        std::fs::write(&path, &text).unwrap();
+        return;
+    }
+    let committed = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    assert!(
+        committed == text,
+        "{} is out of date: run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm test",
+        path.display()
+    );
+}
+
+/// The contract's detail has the core's fields, so the CLI and the app read the same data.
+#[test]
+fn stale_detail_mirrors_the_core() {
+    let core = starorg_core::apply::StaleDetail {
+        build_now: Some(3),
+        patches: Some(starorg_core::patch::PatchChanges {
+            added: 1,
+            changed: 0,
+            removed: 0,
+        }),
+        ..Default::default()
+    };
+    let ours = real::convert::stale_detail(&core);
+    assert_eq!(
+        serde_json::to_value(&ours).unwrap(),
+        serde_json::to_value(&core).unwrap()
+    );
+}
+
 pub(super) fn names<T: serde::Serialize>(all: &[T]) -> Vec<String> {
     all.iter()
         .map(|v| {
@@ -2177,13 +2304,17 @@ fn preview_has_where_to_get_samples_that_follow_mode_and_lines() {
     );
     assert!(!gun.contains('%') && !gun.contains("Center Mass"), "{gun}");
     assert!(gun.contains("<EM4>Craft:</EM4>") && gun.contains("Synthetic Recovery [BP]"));
+    assert!(
+        gun.contains("<EM4>Carried by:</EM4> Zebra Club, Orchid Ring +2"),
+        "{gun}"
+    );
     assert!(ore.contains("<EM4>Mined:</EM4> Lyria") && ore.contains("<EM4>Quality:</EM4>"));
     // Short: one Get: line.
     p.obtain_mode = ObtainMode::Short;
     let s = get(&p);
     assert!(
         s[0].result
-            .contains("<EM4>Get:</EM4> Loot (Rare) · Craft [BP] · Reward")
+            .contains("<EM4>Get:</EM4> Loot (Rare) · Carried by NPCs · Craft [BP] · Reward")
     );
     assert!(!s[0].result.contains("WHERE TO GET"));
     // Detailed with shops: odds and shop names, never prices.
@@ -2784,6 +2915,17 @@ fn preview_shows_marker_colours_and_the_colour_test() {
     );
     let t = get(&p, "mG_ContractsMgr_Select").unwrap();
     assert!(t.result.ends_with("<EM5>EM5</EM5>"));
+}
+
+#[test]
+fn hotfix_says_it_shares_lives_blueprints() {
+    let b = MockBackend::default();
+    set_up(&b);
+    let v = b.list_characters(hotfix()).unwrap();
+    assert_eq!(v.shared_with.as_deref(), Some("LIVE"));
+    assert_eq!(b.list_characters(live()).unwrap().shared_with, None);
+    assert_eq!(shared_with("PTU"), None);
+    assert_eq!(shared_with("HOTFIX").as_deref(), Some("LIVE"));
 }
 
 #[test]

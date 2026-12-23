@@ -1,5 +1,5 @@
 {
-  "$comment": "Shared cases for the alert sound resolution: starorg_core::telemetry::sounds (Rust) and app/src/lib/soundPlan.ts (TS) must give the same plan. sounds: speech (the old switch), info/warn/critical, rules, events as config.toml choice strings. rule: [id, severity, rules file has a tone, callout, toast text]; event: [kind, text]. Synthetic.",
+  "$comment": "Shared cases for the alert sound resolution: starorg_core::telemetry::sounds (Rust) and app/src/lib/soundPlan.ts (TS) must give the same plan. sounds: speech (the old switch), info/warn/critical, rules, events as config.toml choice strings, voice (telemetry_sound_voice; absent: the default voice). rule: [id, severity, rules file has a tone, callout, toast text]; event: [kind, text]. Synthetic.",
   "cases": [
     {
       "name": "fresh default: the rule's severity tone",
@@ -15,7 +15,8 @@
         "tone": "warn",
         "speech": null,
         "file": null,
-        "fallback_tone": "warn"
+        "fallback_tone": "warn",
+        "voice": null
       }
     },
     {
@@ -34,7 +35,8 @@
         "tone": "warn",
         "speech": "Hull half",
         "file": null,
-        "fallback_tone": "warn"
+        "fallback_tone": "warn",
+        "voice": null
       }
     },
     {
@@ -53,7 +55,8 @@
         "tone": "warn",
         "speech": null,
         "file": null,
-        "fallback_tone": "warn"
+        "fallback_tone": "warn",
+        "voice": null
       }
     },
     {
@@ -88,7 +91,8 @@
         "tone": "chime",
         "speech": "Joined",
         "file": null,
-        "fallback_tone": "info"
+        "fallback_tone": "info",
+        "voice": null
       }
     },
     {
@@ -107,7 +111,8 @@
         "tone": null,
         "speech": "Connection dropped",
         "file": null,
-        "fallback_tone": "warn"
+        "fallback_tone": "warn",
+        "voice": null
       }
     },
     {
@@ -142,7 +147,8 @@
         "tone": null,
         "speech": null,
         "file": "0123456789abcdef",
-        "fallback_tone": "critical"
+        "fallback_tone": "critical",
+        "voice": null
       }
     },
     {
@@ -169,7 +175,8 @@
         "tone": "rise",
         "speech": "Route set",
         "file": null,
-        "fallback_tone": "info"
+        "fallback_tone": "info",
+        "voice": null
       }
     },
     {
@@ -184,6 +191,157 @@
         " "
       ],
       "plan": null
+    },
+    {
+      "name": "default voice (this computer's): no line, the words are spoken",
+      "sounds": {
+        "speech": true
+      },
+      "rule": [
+        "missile_incoming",
+        "critical",
+        true,
+        "Missile inbound",
+        "Missile inbound"
+      ],
+      "plan": {
+        "tone": "critical",
+        "speech": "Missile inbound",
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": null
+      }
+    },
+    {
+      "name": "a chosen pack with a line: the recorded line, words kept",
+      "sounds": {
+        "speech": true,
+        "voice": "sedona"
+      },
+      "rule": [
+        "missile_incoming",
+        "critical",
+        true,
+        "Missile inbound",
+        "Missile inbound"
+      ],
+      "plan": {
+        "tone": "critical",
+        "speech": "Missile inbound",
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": {
+          "pack": "sedona",
+          "rule": "missile_incoming"
+        }
+      }
+    },
+    {
+      "name": "voice pack without a line for the rule: this computer's voice",
+      "sounds": {
+        "speech": true,
+        "voice": "sedona"
+      },
+      "rule": [
+        "missile_lock",
+        "warn",
+        true,
+        "Lock warning",
+        "Lock warning"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": "Lock warning",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "this computer's voice: no line",
+      "sounds": {
+        "speech": true,
+        "voice": "system"
+      },
+      "rule": [
+        "missile_incoming",
+        "critical",
+        true,
+        "Missile inbound",
+        "Missile inbound"
+      ],
+      "plan": {
+        "tone": "critical",
+        "speech": "Missile inbound",
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": null
+      }
+    },
+    {
+      "name": "another pack, spoken alone",
+      "sounds": {
+        "critical": "speech",
+        "voice": "butler"
+      },
+      "rule": [
+        "hull_critical",
+        "critical",
+        true,
+        "Hull critical",
+        "Hull critical 20%"
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "Hull critical",
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": {
+          "pack": "butler",
+          "rule": "hull_critical"
+        }
+      }
+    },
+    {
+      "name": "tone only: a pack changes nothing",
+      "sounds": {
+        "voice": "pirate"
+      },
+      "rule": [
+        "missile_incoming",
+        "critical",
+        true,
+        "Missile inbound",
+        "Missile inbound"
+      ],
+      "plan": {
+        "tone": "critical",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": null
+      }
+    },
+    {
+      "name": "a pack no longer bundled reads as the default (this computer's voice)",
+      "sounds": {
+        "speech": true,
+        "voice": "gone_pack"
+      },
+      "rule": [
+        "hit_warning",
+        "warn",
+        true,
+        "Taking hits",
+        "Taking hits"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": "Taking hits",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
     }
   ]
 }

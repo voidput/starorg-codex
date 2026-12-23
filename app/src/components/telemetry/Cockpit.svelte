@@ -3,7 +3,8 @@
    * The Live screen's cockpit (docs/user-guide.md#live-telemetry): one block that is there in
    * every state, so nothing below it remounts when the state changes. Three bodies:
    * - standby (`hero` set, no frame): what the screen waits for, one button at most, and the
-   *   three setup steps (USER.cfg line, game running, spawned);
+   *   three setup steps (USER.cfg line, game running, spawned); on the display window and a
+   *   paired device a small PC app to game diagram under the sentence (`diagram`, LinkDiagram);
    * - on foot: warnings, then Health and Oxygen large, heart rate, body temperature, gravity,
    *   and with the buttons on the on-foot controls under them (FootPad: Mobiglas, Flashlight,
    *   Helmet, Starmap, Visor wipe, Inventory, as equal lenses);
@@ -44,6 +45,14 @@
    * why none can press (Replay, Link stale, Away, Game actions off...), one `sr-only` status
    * speaks the presses and answers, and the window's control states are read only while the
    * buttons draw (`controls.hold`). Off: every element renders as before.
+   * Quantum floor (docs/telemetry-qt-floor.md, lib/cockpit/qtFloor.ts): with the body's estimated
+   * floor on the frame (`frame.qt_floor`), the Altitude cell gets one small line ("QT min 3.2 km
+   * est." grey in SCM; in NAV amber "↑ 1.4 km to QT est." below it, green "QT clear est." above)
+   * and in NAV below the floor the quantum card opens with its "Too low" phase. Hidden on foot,
+   * without a body or without the build's game data.
+   * During a jump the speed cell shows the travel speed ("212K km/s", lib/cockpit/qtSpeed.ts),
+   * marked "est." when derived from the remaining distance (not repeated on the quantum card:
+   * its line is full with the destination, arrival and distance).
    * Always: the G-load bar with its peak tick under G, LANDED / GEAR DOWN beside the speed, gear
    * moving drawn as busy, the "Off:" switches as chips, a heading tape (page layout only), and a
    * stale link (`stale`: no new frame for 3 s, or the phone lost its PC) mutes the figures and
@@ -61,6 +70,8 @@
   import { Button } from '@/components/ui/button';
   import DialNotes from '@/components/telemetry/DialNotes.svelte';
   import AwayCard from '@/components/telemetry/AwayCard.svelte';
+  import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
+  import type { LinkDiagramView } from '@/lib/linkDiagram';
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
   import LampStrip from '@/components/telemetry/LampStrip.svelte';
   import QuantumStrip from '@/components/telemetry/QuantumStrip.svelte';
@@ -71,6 +82,10 @@
   import { CockpitPress, setCockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { qtFloorView } from '@/lib/cockpit/qtFloor';
+  import { QtSpeedMeter, qtSpeedText } from '@/lib/cockpit/qtSpeed';
+  import { DamageTracker, type DamageView } from '@/lib/cockpit/damageFlash';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
   import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
@@ -94,6 +109,7 @@
     buttons = false,
     replay = false,
     stale = false,
+    diagram = null,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -121,6 +137,8 @@
     replay?: boolean;
     /** No new frame for 3 s (or the phone lost its PC): figures muted, nothing presses. */
     stale?: boolean;
+    /** The standby's link diagram (the display window and a paired device; lib/linkDiagram.ts). */
+    diagram?: LinkDiagramView | null;
     class?: string;
   } = $props();
 
@@ -169,6 +187,31 @@
   const gPeakText = $derived(fixed(ship?.g_peak, 1));
   const headingText_ = $derived(blindText(seen.heading, headingText(seen.heading)));
   const altText = $derived(altitudeText(ship));
+  /** The quantum floor's line under the altitude and the quantum card's "Too low" phase. */
+  const qf = $derived(
+    qtFloorView({
+      altitude: ship?.altitude ?? null,
+      floor: frame?.qt_floor ?? null,
+      master: ship?.master_mode ?? null,
+      operator: snap?.actor?.operator_mode ?? null,
+      vehicleType: ship?.vehicle_type ?? null,
+      quantum: ship?.quantum ?? null,
+      blind: seen.blind,
+      noData: frame?.qt_no_data === true,
+    }),
+  );
+  const qfTone = { muted: 'text-muted-foreground', warning: 'text-warning', success: 'text-success' } as const;
+  /** A jump's travel speed (the frame's speed keeps the flight speed then); null outside a jump. */
+  const qtMeter = new QtSpeedMeter();
+  const qtSpeed = $derived.by(() => {
+    const q = ship?.quantum;
+    if (!frame || !q) {
+      qtMeter.reset();
+      return null;
+    }
+    return qtMeter.push({ t_ms: frame.received_ms, seq: frame.seq, state: q.state, distance_m: q.distance_m, eta_s: q.eta_s, destination: q.destination, speed: ship?.speed ?? null });
+  });
+  const qtSpeedShown = $derived(qtSpeed ? qtSpeedText(qtSpeed.mps) : null);
   const gearText = $derived(ship?.gear ?? '—');
   const hull = $derived(ship?.hull ?? null);
   const shields = $derived(shieldView(ship));
@@ -178,6 +221,27 @@
   const fuelText = (v: number | null) => (seen.blind ? 'unknown' : pct(v));
   const boost = $derived(ship?.boost ?? null);
   const faces = $derived(shields.faces);
+  /** Damage on Hull and Shields (lib/cockpit/damageFlash.ts): a fall of 3 points or more flashes
+   *  the part lost; the hull going under 25 % blinks and stays critical until 30 %. Baselines
+   *  (nothing flashes): the first frame, another ship or seat or recording, the first frame after
+   *  a stale link, a seek. The trackers keep state and read the wall clock, so they are fed from
+   *  an effect (before the DOM updates, so the frame and its flash paint together), not a derived. */
+  const hullDmg = new DamageTracker(true);
+  const shieldDmg = new DamageTracker();
+  const dmgKey = $derived(`${ship?.class_name ?? ship?.name ?? ''}|${snap?.actor?.seat ?? ''}|${replay ? (telemetry.replay?.name ?? '') : ''}`);
+  let dmg = $state.raw<{ hull: DamageView; shield: DamageView } | null>(null);
+  $effect.pre(() => {
+    if (!frame || !ship || hero || awayNow) {
+      hullDmg.reset();
+      shieldDmg.reset();
+      dmg = null;
+      return;
+    }
+    const r = replay ? telemetry.replay : null;
+    const base = { seq: frame.seq, key: dmgKey, stale, at: Date.now(), replay: r ? { pos: r.position_ms, speed: r.speed } : null };
+    dmg = { hull: hullDmg.push({ ...base, value: hull }), shield: shieldDmg.push({ ...base, value: shields.off ? null : shield }) };
+  });
+  const hullCrit = $derived(dmg?.hull.critical ?? false);
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
@@ -281,6 +345,16 @@
     <div class="ck-lab text-muted-foreground text-[11.5px]">{label}</div>
     <!-- Beside a button (`tall`): the value sits in a row as high as the button, centred on it. -->
     <div class={cn('ck-rv mono text-[16px] font-semibold break-words', tall && cn('flex items-center', valH))}>{text}</div>
+  </div>
+{/snippet}
+
+{#snippet altReadout(tall: boolean)}
+  <div class="ck-cell relative min-w-0" title={qf.hint ?? undefined}>
+    <div class="ck-lab text-muted-foreground text-[11.5px]">Altitude</div>
+    <div class={cn('ck-rv mono text-[16px] font-semibold break-words', tall && cn('flex items-center', valH))}>{altText}{#if qf.hint}<span class="sr-only">{' '}{qf.hint}</span>{/if}</div>
+    {#if qf.cell}
+      <div class={cn('ck-qt text-[11px] leading-tight font-medium break-words', qfTone[qf.cell.tone])} title={qf.cell.title}>{qf.cell.text}<span class="sr-only">{' '}{qf.cell.title}</span></div>
+    {/if}
   </div>
 {/snippet}
 
@@ -396,6 +470,7 @@
         {#if HeroIcon}<HeroIcon class={cn('size-7', heroTone[hero.tone], hero.tone === 'info' && 'motion-safe:animate-spin')} aria-hidden="true" />{/if}
         <h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold">{hero.title}</h2>
         {#if hero.detail}<p class="text-muted-foreground max-w-prose text-[13px]">{hero.detail}</p>{/if}
+        {#if diagram}<LinkDiagram view={diagram} class="my-1" />{/if}
         {#if hero.action === 'start'}
           <Button class="mt-1" onclick={onstart} disabled={!canStart || starting}>
             <Play aria-hidden="true" />{starting ? 'Starting…' : 'Start'}
@@ -464,15 +539,20 @@
           </div>
         {/if}
         <LampStrip lamps={ship.lamps ?? null} wide={layout === 'page'} />
-        <QuantumStrip quantum={ship.quantum ?? null} />
+        <QuantumStrip quantum={ship.quantum ?? null} low={qf.low} />
       </div>
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
         <div class="ck-flight maker-frame maker-pad grid min-w-0 content-start gap-3 rounded-lg @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight" data-maker-pos="left">
           <div>
             <div class="text-muted-foreground text-[12px]">Speed</div>
             <div class="flex flex-wrap items-baseline gap-1.5">
-              <span class="ck-speed mono text-[44px] leading-none font-semibold break-words">{speedText}</span>
-              <span class="text-muted-foreground text-[12px]">m/s</span>
+              {#if qtSpeedShown && qtSpeed}
+                <span class="ck-speed mono text-[44px] leading-none font-semibold break-words">{qtSpeedShown.value}</span>
+                <span class="text-muted-foreground text-[12px]">{qtSpeedShown.unit}{#if qtSpeed.est}{' '}<span title="Estimated from the remaining distance of the jump">est.</span>{/if}</span>
+              {:else}
+                <span class="ck-speed mono text-[44px] leading-none font-semibold break-words">{speedText}</span>
+                <span class="text-muted-foreground text-[12px]">m/s</span>
+              {/if}
               {#if groundPill}<span class={cn('mono ml-auto self-center rounded-md border px-1.5 py-0.5 text-[11.5px] font-semibold tracking-wider', groundPill.cls)} aria-busy={groundPill.text === 'GEAR MOVING' || undefined}>{groundPill.text}</span>{/if}
             </div>
           </div>
@@ -481,7 +561,7 @@
             {@render gReadout()}
             {@render peakReadout()}
             {@render readout('Heading', headingText_, cp.shows('gpeak'))}
-            {#if altText !== null}{@render readout('Altitude', altText, modeButtons)}{:else if modeButtons}<div aria-hidden="true"></div>{/if}
+            {#if altText !== null}{@render altReadout(modeButtons)}{:else if modeButtons}<div aria-hidden="true"></div>{/if}
             {@render modeReadout()}
             {@render gearReadout()}
             {@render gsafeCell()}
@@ -500,8 +580,8 @@
 
         <div class="ck-shipgrp grid content-start gap-3 @min-[520px]/tele:order-last @min-[520px]/tele:col-span-2 @min-[860px]/tele:order-none @min-[860px]/tele:col-span-1" role="group" aria-label="Ship">
           <div class="ck-gauges grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-2">
-            <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" />
-            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" control="shields" />
+            <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" loss={dmg?.hull.loss ?? null} lossN={dmg?.hull.n ?? 0} flicker={dmg?.hull.flicker ?? 0} critical={hullCrit} />
+            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" control="shields" loss={dmg?.shield.loss ?? null} lossN={dmg?.shield.n ?? 0} />
             <BigGauge label="Hydrogen" value={hydrogen} text={fuelText(hydrogen)} low={0.15} hue="success" />
             <BigGauge label="Quantum" value={quantum} text={fuelText(quantum)} low={0.15} hue="info" />
           </div>

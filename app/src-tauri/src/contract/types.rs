@@ -131,6 +131,40 @@ pub struct ChannelSummary {
     /// app's "apply automatically" tries one key at most once. Missing in older samples = none.
     #[serde(default)]
     pub change_key: Option<String>,
+    /// With a stale status: what changed, beyond the reason names (core
+    /// `apply::StaleDetail`), for the words of the re-apply box. Missing in older samples =
+    /// none.
+    #[serde(default)]
+    pub stale_detail: Option<StaleDetail>,
+}
+
+/// What changed since the last apply (core `apply::StaleDetail`); the app words it in
+/// `messages.ts` `staleExplain`, the CLI in `apply::explain_stale`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaleDetail {
+    pub build_was: Option<u64>,
+    pub build_now: Option<u64>,
+    pub game_was: Option<String>,
+    pub game_now: Option<String>,
+    pub game_files_unread: bool,
+    pub output_version_was: u32,
+    pub output_version_now: u32,
+    /// What is new in the text since the recorded version, newest first, at most 5.
+    pub whats_new: Vec<String>,
+    /// How many more lines of what is new there are.
+    pub whats_new_more: u32,
+    /// Patches added, changed and removed since the last apply; `None` for an older record.
+    pub patches: Option<PatchChanges>,
+    /// Owned blueprints at the last apply (`None` for an older record) and now.
+    pub owned_was: Option<u32>,
+    pub owned_now: u32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchChanges {
+    pub added: u32,
+    pub changed: u32,
+    pub removed: u32,
 }
 
 /// The last apply recorded in the applied manifest (spec 7.5).
@@ -917,7 +951,7 @@ pub struct BlueprintMaterialsRequest {
 // every item with where, from the channel's cached loot data, typed in `starorg_mcp::loot`.
 pub use starorg_mcp::loot::{
     LootDataState, LootDetail, LootDrop, LootDropKind, LootGroup, LootGroupBy, LootLink, LootList,
-    LootSummary, LootView, NpcInfo, Wear,
+    LootSource, LootSummary, LootView, NpcInfo, Wear,
 };
 
 /// Every loot area (`view: areas`) or every item that drops in one (`items`), summaries
@@ -934,7 +968,8 @@ pub struct LootListRequest {
 /// id), over every drop. `group_by`: `None` for the view's default (areas by container,
 /// items by place). `groups`: the group keys whose rows to answer (opening a group); `None`
 /// answers the default ones (the first and a few small ones, or the matches of a filter).
-/// Every group's header covers all its drops; rows are capped per group.
+/// Every group's header covers all its drops; rows are capped per group. `sources`: only
+/// drops from these (containers, loose spots, NPC bodies); `None` or all three: every drop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LootDetailRequest {
     pub target: Option<ChannelRef>,
@@ -946,6 +981,8 @@ pub struct LootDetailRequest {
     pub group_by: Option<LootGroupBy>,
     #[serde(default)]
     pub groups: Option<Vec<String>>,
+    #[serde(default)]
+    pub sources: Option<Vec<LootSource>>,
 }
 
 impl LootDetailRequest {
@@ -955,6 +992,7 @@ impl LootDetailRequest {
             filter: self.filter.as_deref(),
             group_by: self.group_by,
             groups: self.groups.as_deref(),
+            sources: self.sources.as_deref(),
         }
     }
 }
@@ -1967,6 +2005,14 @@ pub struct CharactersView {
     /// reads it again without the picker).
     #[serde(default)]
     pub last_import: Option<String>,
+    /// The channel whose blueprints this one shares (`LIVE` for HOTFIX, a hotfix build of LIVE:
+    /// one universe, one account); `None` when the channel keeps its own.
+    #[serde(default)]
+    pub shared_with: Option<String>,
+    /// The saved "character for [Owned] tags" names a character no longer known: what the
+    /// screen says (the newest session's character is used, as an apply does).
+    #[serde(default)]
+    pub setting_warning: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2625,6 +2671,10 @@ pub struct StarOrgStatus {
     pub sync_characters: Vec<SyncCharacter>,
     /// Size of the union that a push would send.
     pub push_count: u32,
+    /// Set when StarOrg sync does not run on this channel (it covers LIVE's store only: LIVE
+    /// and HOTFIX): the one line to show instead of the sync controls.
+    #[serde(default)]
+    pub unavailable: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

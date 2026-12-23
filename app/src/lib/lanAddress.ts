@@ -1,8 +1,12 @@
 /**
- * LAN view's address line for the developer card (docs/plans/specs/telemetry-lan-view.md):
+ * LAN view's address line for the LAN view card (docs/plans/specs/telemetry-lan-view.md):
  * the address in use and where it came from. Pure, so node can test it.
  */
 import type { LanStatus } from './contract/lan';
+
+/** What LAN view is, when it listens and the firewall question: the card's first line. */
+export const LAN_ABOUT =
+  "Show the live data on your own phone or tablet, in its browser, on this network. Off until you turn it on. While it and Live telemetry are on, the app listens on this PC's private network address (port 8766 unless you change it) and shows the data only to devices you paired here. Windows may ask whether to allow it on private networks the first time it listens.";
 
 /** Who can reach a private address: shown under the address line. */
 export const LAN_REACH =

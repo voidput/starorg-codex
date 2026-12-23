@@ -20,7 +20,7 @@ export interface SettingsChild {
   fallback?: string;
   /** Only in a build with the relay (`RelayStatus.available`). */
   relay?: boolean;
-  /** Only in a build with LAN view (`LanStatus.available`). */
+  /** Only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
 }
 
@@ -47,7 +47,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'telemetry',
     name: 'Live telemetry',
-    desc: 'Live data from the game on this PC: what is read, alerts and sounds, the relay and the bridge for programs on this PC.',
+    desc: 'Live data from the game on this PC: what is read, alerts and sounds, the relay, the bridge, LAN view and the stream overlay.',
     badge: 'Experimental',
     children: [
       { id: 'connection', label: 'Connection', anchor: 'telemetry' },
@@ -57,6 +57,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { id: 'alerts', label: 'Alerts and sounds', anchor: 'telemetry-alerts', fallback: 'telemetry' },
       { id: 'bridge', label: 'Bridge', anchor: 'telemetry-bridge' },
       { id: 'lan', label: 'LAN view', anchor: 'lan-view', lan: true },
+      { id: 'overlay', label: 'Stream overlay', anchor: 'stream-overlay' },
     ],
   },
   {
@@ -123,7 +124,7 @@ export interface SettingEntry {
   dev?: boolean;
   /** Shown only in a build with the relay (`RelayStatus.available`; off in release builds for now). */
   relay?: boolean;
-  /** Shown only in a build with LAN view (`LanStatus.available`; never a shipped build). */
+  /** Shown only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
   anchor: string;
   fallback?: string;
@@ -156,10 +157,14 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'tele-sounds', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert sounds', one: 'What each alert plays: a tone, a spoken callout or your own file.', words: 'sound tone speech callout file display window', anchor: 'tele-sounds-h', fallback: 'telemetry-alerts' },
   { id: 'tele-mute', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Mute alert sounds', one: 'No sound at all; toasts and the Alerts panel still show.', words: 'mute silent quiet sound', anchor: 'tele-sound-mute', fallback: 'telemetry-alerts' },
   { id: 'tele-volume', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert volume', one: 'How loud alert sounds play on this PC.', words: 'volume loud quiet sound speech tones', anchor: 'tele-vol-volume', fallback: 'telemetry-alerts' },
+  { id: 'tele-voice', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Callout voice', one: "Who speaks the callouts: this computer's voice or a recorded voice pack.", words: 'voice pack spoken callouts speech recorded narrator male female funny rude sedona butler pirate surfer elevenlabs', anchor: 'tele-voice', fallback: 'tele-sounds-h' },
   { id: 'bridge', cat: 'telemetry', sec: 'Bridge', label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck dashboard port 8765 programs', anchor: 'telemetry-bridge' },
   { id: 'bridge-keys', cat: 'telemetry', sec: 'Bridge', label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry screen offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
-  { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port developer qr', lan: true, anchor: 'lan-view' },
+  { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port pair qr', lan: true, anchor: 'lan-view' },
   { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code qr scan camera accept decline remove devices', lan: true, anchor: 'lan-view' },
+  { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay' },
+  { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay' },
+  { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -248,7 +253,7 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g
 /**
  * Every word of the query must appear in the entry's label, sentence, section or extra words. Label
  * hits rank first. Relay entries only with `relay` (the relay is in this build; off by default),
- * LAN view entries only with `lan` (LAN view is in this build; never a shipped one).
+ * LAN view entries only with `lan` (LAN view is in this build; every shipped one).
  */
 export function searchSettings(query: string, devMode: boolean, relay = false, lan = false): { hits: SettingEntry[]; hiddenDev: number } {
   const words = fold(query).split(/\s+/).filter(Boolean);

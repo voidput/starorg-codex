@@ -29,7 +29,8 @@ pub use missions::{
     SpawnGroup, SpawnOption, SpawnRole, SpawnSlot, Wait, faction_key, is_guild_faction, rep_order,
 };
 pub use obtain::{
-    ItemObtain, LootHint, MinedHint, ObtainHints, QualityHint, QualityOverride, SellHint, ShopHint,
+    CarrierHint, ItemObtain, LootHint, MinedHint, ObtainHints, QualityHint, QualityOverride,
+    SellHint, ShopHint,
 };
 pub use quest::{QuestItem, QuestRef, QuestUse};
 pub use ships::{Armor, Flight, Hull, Loadout, LoadoutItem, Ship, ShipLoc, Totals};

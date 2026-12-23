@@ -212,9 +212,9 @@ previous page as `cursor`. Answers are compact JSON.
 | `item` | one item or ship: identity, tags, loot eligibility, stats | item-tags; the stats dataset of its type (fps-weapons, weapons, armor, ship-components, consumables) or ships |
 | `where_to_buy` | shops for an item (cheapest first), or what a place sells | item-tags + UEX files, if there |
 | `shop_inventory` | everything one shop sells (`terminal`: a UEX terminal name or id), by category, with buy and sell prices, the day UEX last confirmed each row and the class name when linked; `category` keeps one category. A name several shops fit (a place) answers their list with ids | UEX files; item-tags (+ ship-components) to name and link rows |
-| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables | item-tags, loot, item-sources |
+| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy` |
 | `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares) | mining-spawns, item-sources, commodities |
-| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store |
+| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy` |
 | `mission` | missions and contracts by name, giver, type, with the blueprints and items contracts award | missions, blueprints, item-sources |
 | `compare` | 2 to 4 items or ships side by side, every numeric stat they share | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
@@ -224,7 +224,12 @@ previous page as `cursor`. Answers are compact JSON.
 `owned_by` is a character name, `active` (the channel's character setting; default the newest
 session's character, or the most recent one that owns something when that one owns nothing) or
 `any`. The answer names the characters, never their ids; `any` lists
-every character name in the owned-blueprint store.
+every character name in the owned-blueprint store. HOTFIX answers from LIVE's store (a hotfix
+build of LIVE: one universe, one account), and `active` is LIVE's setting there too; PTU and
+EPTU from their own. The server never merges the separate HOTFIX list an older version kept: until
+the app or a launch hook has read the blueprints once after an update, `ownedBy.warnings` says
+those are not counted yet. A setting that names a character no longer known falls back to the
+default, and `ownedBy.warnings` says so.
 
 ### Names, typos and ship weapons
 
@@ -250,6 +255,17 @@ estimates: an even pick inside a loot pool is assumed; the game data does not sa
 app's **Loot** screen inverts the same per-box odds for every item at once (every area with what
 drops there; [user guide](user-guide.md#loot)), from the same cached datasets
 (`starorg_mcp::loot`).
+
+### Carried by NPCs
+
+`where_found` and `how_to_obtain` add `carriedBy` to an item some NPC body can hold
+(`starorg_mcp::carried`): `groups` (at most 12, best first) of `who` (a gang, company or faction),
+`chance` (the best estimated chance one body holds it), `npcs` (actor records in the group),
+`via` (`worn`: its loadout; `body`: its own loot table; `named`: a body-loot archetype its record's
+name spells, see [enemy drops](enemy-drops.md)) and up to five example `classes`; `total` groups
+in all; `where`, which always says the data ties no NPC to a place or mission; and
+`assumptions`. Unlootable and test actors are left out. The field is missing while the NPC
+loadouts are not read for the build.
 
 ### Shop prices
 
@@ -282,12 +298,37 @@ no MCP tool answers from it yet.
 A tool loads only the datasets it needs, on first use. The first question about a build
 extracts each needed dataset from `Data.p4k` (read only) in a **separate short-lived worker
 process** (`starorg-codex mcp-extract-worker` / `starorg-codex-app mcp-extract-worker`, one
-dataset per process), which writes `<cache>/mcp/<CHANNEL>/<build>-<fingerprint>/<dataset>.json`
-and records its cost in `measurements.json` beside it. Later questions read the JSON. The
-fingerprint covers the archive's size and time and the cache format, so a game patch gets a
-folder of its own.
+dataset per process), into a staging folder; the file is then put in place as
+`<cache>/mcp/<CHANNEL>/<build>-<fingerprint>/by-code/<dataset>.<key>.json` and its cost recorded
+in `by-code/measurements.json`. Later questions read the JSON. The fingerprint covers the
+archive's size and time and the cache format, so a game patch gets a folder of its own.
 
-**Stamps.** Beside each `<dataset>.json` is `<dataset>.stamp`: the key it was written under,
+**One file per version of the code.** `<key>` (16 hex) is a hash of the dataset's code key
+below (and, for a prebuilt dataset, the rule it may be taken under; for the search index, the
+keys of the item-tags and ships files it is built from). Several versions of the app share one
+cache folder (the installed app, its launch-hook CLI, a newer build, an MCP server): versions
+whose code for a dataset is the same read and write the same file, versions whose code differs
+each keep their own, so none re-extracts or removes what another still uses. The stored WHERE
+TO GET hints are per version too (`by-code/obtain-hints.<key>.json`, the key a hash of
+`HINTS_CODE` and every dataset's key), and their tag hashes only this version's stamps.
+
+*Up to 1.12.0* (the layout before keys) each dataset was `<dataset>.json` with `<dataset>.stamp`
+in the build folder itself, one per dataset for all versions, and the hints were one
+`obtain-hints.json`: two versions with different code replaced each other's files on every run,
+removed each other's datasets a day later, and made each other's stored hints stale, so the
+launch hooks kept leaving the WHERE TO GET lines out. A dataset of that layout whose stamp names
+this version's key is taken over, not extracted again: hard-linked (copied where links are not
+possible) into `by-code` with its stamp and measurement, as a pair; the file stays for the
+older version. Older versions never look inside `by-code`. A stamp names this version's key
+only while the code that writes the dataset is unchanged, so the takeover saves the
+extraction only for those datasets: from 1.12.0 to this release all 30 dataset keys are the
+same (checked by building both, 2026-12-22), so a 1.12.0 cache is taken over whole. A later
+change to the extraction code (or to a starorg-core module the keys hash) re-extracts the
+datasets it covers as any app update does. Until 1.12.0's files go with their folder, a
+dataset taken over by a hard link counts twice toward the cache size on disk, as on Windows
+a copy does.
+
+**Stamps.** Beside each `by-code/<dataset>.<key>.json` is `<dataset>.<key>.stamp`: the key it was written under,
 where it came from (`local`: extracted from this computer's `Data.p4k`;
 `dump:<tag>@r<n>-<commit12>`, or `dump:<tag>@<commit12>` for a dump without a checked
 revision: a prebuilt dataset of the same build, below, with `dumpRef`, the tag's ref it was read
@@ -296,10 +337,9 @@ swapped in as a pair with its stamp: the stamp first names the new file as `next
 file is renamed into place, then the stamp names it alone, so a crash at any step leaves a stamp
 that vouches for the file on disk (old or new). A dataset is served only while its stamp is current: its key is the one
 this app expects now, and the file is the one stamped (a worker reports the SHA-256 of what it
-wrote, and only that file is stamped, so two app versions sharing a folder never vouch for each
-other's files). Anything else (no stamp, as in a folder from before stamps; another key; a
-replaced file) is extracted again, and an older build's folder (Diff) serves only datasets
-stamped for this app. The key of a dataset is a hash of the code that writes it and nothing
+wrote, and only that file is put in place). Anything else (no stamp; another key; a replaced
+file) is extracted again, and an older build's folder (Diff) serves only datasets stamped for
+this app (its own, or one of the layout before keys it takes over). The key of a dataset is a hash of the code that writes it and nothing
 else (`crates/starorg-mcp/build.rs`): its domain module, the modules that module uses (followed
 through `crate::` and `super::` paths, nested `use` groups included), the shared extraction
 core (`domain`, `pipeline`, `source`, `output` and what they use, starorg-data's `extract` and
@@ -311,7 +351,7 @@ row and `ROW_RULES` for single rows); the
 search index's adds the SHA-256 of the item-tags and ships files it was built from. So an app
 update re-extracts only the datasets whose code changed: a change to `domains/ships.rs`
 re-extracts `game-ships` (and so the search index), a change to `query/obtain.rs` re-extracts
-nothing (it only rebuilds the obtain hints, which key on `HINTS_CODE` and the folder's
+nothing (it only rebuilds the obtain hints, which key on `HINTS_CODE` and this version's
 stamps), and a change to `records.rs` or the StarBreaker pin re-extracts everything. The
 generated `dataset_codes.rs` (in the build's `OUT_DIR`) lists each key with the modules it
 covers.
@@ -323,8 +363,19 @@ extraction lock), in the channel's cache:
   were not used for 7 days (another install of the same build keeps its folder while used);
 - of the other builds, the most recently used folder stays (the previous build, for Diff) and
   the rest go;
-- in the current folder, datasets stamped by other code go once a day old (another app version
-  may still use the folder), unstamped datasets and leftover temp files after an hour.
+- in the current folder's `by-code`, this version's files stay; another version's dataset or
+  hints go once not used for 7 days (read or written; serving the stored WHERE TO GET hints,
+  all a launch hook reads, marks the datasets they were built from used too), and beyond the
+  five most recently used copies of each dataset once not used for 48 hours (a series of dev
+  builds or updates leaves no pile, and never evicts a version in use); unstamped files, stamps
+  without their file, leftover temp files and staging folders go after an hour;
+- in the current folder itself (the layout before keys), a stamped dataset never goes on its
+  own: versions up to 1.12.0 leave no sign of use when their hooks read the stored hints, so it
+  goes with its build folder; unstamped ones and temp files go after an hour.
+
+A version up to 1.12.0 still tidies by its own rules: it never looks inside `by-code`, so at
+worst it removes a whole build folder (an older build's, or a second folder of the same build
+it sees as from before stamps); the next question extracts that build again.
 
 A folder being read (Diff) is skipped until the next run. Only `<CHANNEL>/<build>-<fingerprint>`
 folders are touched: never the UEX folder, another channel, user data or anything outside the

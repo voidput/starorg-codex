@@ -10,6 +10,7 @@
  * (`&starorgenv=dev` on dev.starorg.tools, `&sync=all` with every "What to sync" switch on).
  * States for renders (channel names): `&running=LIVE` (game running), `&interrupted=LIVE`,
  * `&foreign=LIVE` (another tool's file in place), `&builderr=LIVE`, `&channels=5`,
+ * `&stale=app|game|settings` (LIVE needs a re-apply for that reason, with its words),
  * `&installs=0` (nothing found), `&fail=overview`, `&log=empty`, `&nobackups=LIVE`,
  * `&accent=<accent>`, `&palette=black`, `&scale=<percent>` (the Interface size value only: no
  * webview to zoom in a browser). Slow and failing calls: `&slow=<cmd>:<ms>,...`,
@@ -32,11 +33,12 @@
  * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
- * LAN view: `&lan=on` or `&lan=pairing` (a build with LAN view, a pairing window open with its
- * QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (the same build with
- * LAN view turned off: the "Pair a device" drawer's "Turn on LAN view").
- * Stream overlay: `&overlay=on` (a build with it, switched on and listening: the COCKPIT >
- * Sharing card and Settings > Advanced > Experimental).
+ * LAN view (off, no device paired, by default): `&lan=on` or `&lan=pairing` (a pairing window
+ * open with its QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (LAN
+ * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
+ * `&lan=unavailable` (a build without LAN view: no LAN control).
+ * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
+ * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
@@ -49,6 +51,7 @@ import { obtainPreview } from '../obtain';
 import type { Args, Command, Result, Transport } from './client';
 import { ContractError } from './client';
 import samples from './samples.gen.json';
+import staleCases from './stale.gen.json';
 import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
 import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
@@ -62,7 +65,7 @@ import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { fullActionList } from './mock-actions';
-import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo } from './mock-telemetry';
+import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, MISSIONS_DEMO_STATES, QT_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo, type QtDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
@@ -81,6 +84,8 @@ const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_S
 const awayDemo = (p: string | null): AwayDemo | null => (AWAY_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as AwayDemo) : null;
 /** `?context=<state>`: one of CONTEXT_DEMO_STATES, else the sample's pilot seat. */
 const contextDemo = (p: string | null): ContextDemo | null => (CONTEXT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as ContextDemo) : null;
+/** `?qt=<state>`: one of QT_DEMO_STATES, else none. */
+const qtDemo = (p: string | null): QtDemo | null => (QT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as QtDemo) : null;
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   wikelo_list_missing: T.WikeloList;
@@ -327,7 +332,7 @@ function presetProfile(p: T.Preset): T.Profile {
       label_em: 4,
       title_bp_em: 4,
       title_rep_em: 4,
-      title_owned: false,
+      title_owned: true,
       owned_em: 4,
       owned_line: false,
       missing_marker: false,
@@ -772,8 +777,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     foreign_tool: tool,
   });
   const oldBuild: T.Build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' };
+  /** StarOrg sync covers LIVE's store only: LIVE, and HOTFIX acting as LIVE. */
+  const SYNC_LIVE_ONLY = 'StarOrg sync covers LIVE and HOTFIX';
+  const syncs = (channel: string) => ['LIVE', 'HOTFIX'].includes(channel.toUpperCase());
+  const liveOnly = (channel: string) => {
+    if (!syncs(channel)) fail('invalid', SYNC_LIVE_ONLY);
+  };
   const starorgView = (channel: string) => {
     const c = chans.get(`${installs[0]!.id}/${channel}`);
+    starorg.unavailable = syncs(channel) ? null : SYNC_LIVE_ONLY;
     const chars = SAMPLES.list_characters.characters;
     const ticked = new Set(starorg.sync_characters.length ? starorg.sync_characters.filter((x) => x.ticked).map((x) => x.id) : chars.map((x) => x.id));
     starorg.sync_characters = chars.map((x) => ({ id: x.id, name: x.name, ticked: ticked.has(x.id), owned: c?.owned.get(x.id)?.length ?? 0 }));
@@ -791,6 +803,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     characters: SAMPLES.list_characters.characters.filter((x) => !c.forgotten.has(x.id)).map((x) => ({ ...x, owned: c.owned.get(x.id)?.length ?? 0 })),
     active: clone(c.active),
     last_import: c.lastImport ?? null,
+    shared_with: c.summary.channel === 'HOTFIX' ? 'LIVE' : null,
+    setting_warning: null,
     // `&bpnotice=1`: two characters share a name (the real backend's wording).
     notice: params.get('bpnotice')
       ? '2 characters are named Pilot_A on different accounts in the game logs, so their blueprints are kept apart. To mark blueprints from all of them, choose Any of my characters; or re-import from Smart Citizen into your current character (the newest).'
@@ -1006,7 +1020,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
+    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
@@ -1092,13 +1106,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
   );
 
-  // LAN view (mock-lan.ts): not available in this version, as in every shipped build;
-  // `?lan=pairing` and `&lan=on` answer a build with LAN view with a pairing window open, its
-  // QR code included (the Settings card, for renders).
+  // LAN view (mock-lan.ts): off, no device paired, as a shipped build on first run;
+  // `?lan=pairing` and `&lan=on` answer with a pairing window open, its QR code included (the
+  // Settings card, for renders); `&lan=unavailable` is a build without LAN view.
   const lanArgs = lanMockFor(params.get('lan'), SAMPLES);
   const lan = createLanMock(lanArgs.sample, (c, m) => fail(c, m), lanArgs.demo);
-  // Stream overlay (mock-overlay.ts): not available, as in every shipped build; `&overlay=on`
-  // answers a build with it, switched on and listening (the Settings card, for renders).
+  // Stream overlay (mock-overlay.ts): switched off, as a shipped build on first run;
+  // `&overlay=on` answers switched on and listening (the card, for renders);
+  // `&overlay=unavailable` is a build without the overlay.
   const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
   const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
 
@@ -1240,6 +1255,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         }
         r.backup = c.backups.at(-1)?.id ?? null;
         c.summary.status = { state: 'applied' };
+        c.summary.stale_detail = null;
         c.summary.foreign_file = false;
         c.summary.cache = 'fresh';
         c.summary.applied_build = clone(c.summary.build);
@@ -1372,7 +1388,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     loot_detail: async ({ req }) => {
       await sleep(delay * 2);
-      return mockLootDetail(lootData as unknown as LootMockData, !!req.target && dataRead.has(id(req.target)), req.view, req.id, req.filter ?? null, req.group_by ?? null, req.groups ?? null);
+      return mockLootDetail(lootData as unknown as LootMockData, !!req.target && dataRead.has(id(req.target)), req.view, req.id, req.filter ?? null, req.group_by ?? null, req.groups ?? null, req.sources ?? null);
     },
     // The Rust mock's synthetic shops once both UEX files are there (`?uex=fetched` or Fetch now).
     // Ship items link once the channel's game data was read (Read game data), as in Rust.
@@ -1687,6 +1703,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const c = chan(req.target);
       if (req.mode === 'manual' && !SAMPLES.list_characters.characters.some((x) => x.id === req.character)) fail('invalid', 'Pick one of the characters found in the logs.');
       c.active = { ...c.active, mode: req.mode, character: req.mode === 'manual' ? req.character : null };
+      // LIVE and HOTFIX share one setting, as they share the blueprints.
+      for (const other of ['LIVE', 'HOTFIX']) {
+        const o = req.target.channel.toUpperCase() === 'HOTFIX' || req.target.channel.toUpperCase() === 'LIVE' ? chans.get(`${req.target.install}/${other}`) : undefined;
+        if (o && o !== c) o.active = { ...o.active, mode: c.active.mode, character: c.active.character };
+      }
       return charactersView(c);
     },
     owned_blueprints: ({ req }) => clone(chan(req.target).owned.get(req.character) ?? []),
@@ -1886,6 +1907,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return starorgView(req.channel);
     },
     starorg_pull: ({ req }) => {
+      liveOnly(req.channel);
       const guild = starorgGuild();
       if (!settings.starorg.pull_blueprints) syncOff('Pull owned blueprints');
       if (!CHARACTER_IDS.includes(req.character)) fail('invalid', 'Pick one of the characters found in the logs.');
@@ -1906,6 +1928,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return { direction: 'pull', channel: req.channel, guild, character: req.character, added, already, unmatched: ['Retired Sample Visor'], sent: 0, time: NOW };
     },
     starorg_push: ({ channel }) => {
+      liveOnly(channel);
       const guild = starorgGuild();
       if (!settings.starorg.push_blueprints) syncOff('Push owned blueprints');
       const sent = starorgView(channel).push_count;
@@ -1914,6 +1937,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return { direction: 'push', channel, guild, character: null, added: [], already: 0, unmatched: [], sent, time: NOW };
     },
     starorg_sync: async ({ channel }) => {
+      liveOnly(channel);
       starorgGuild();
       const p = settings.starorg;
       if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');
@@ -2107,6 +2131,27 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     c.summary.foreign_file = true;
     c.summary.foreign_tool = 'Smart Citizen';
   });
+  // `&stale=app|game|settings` (with `state=ready`): LIVE needs a re-apply because of an app
+  // update that writes new text (the core's words for 18 -> 20), a game update, or the
+  // player's settings plus new owned blueprints.
+  const staleWhy = params.get('stale');
+  const staleLive = chans.get(`${installs[0]?.id}/LIVE`);
+  if (staleWhy && staleLive) {
+    const s = staleLive.summary;
+    const app = (staleCases as { detail: T.StaleDetail }[])[0]!.detail;
+    const same: T.StaleDetail = { ...app, build_was: s.build.change, build_now: s.build.change, game_was: s.build.game_version, game_now: s.build.game_version, output_version_was: 20, output_version_now: 20, whats_new: [], whats_new_more: 0, patches: { added: 0, changed: 0, removed: 0 } };
+    if (staleWhy === 'app') {
+      s.status = { state: 'stale', reasons: ['enhancer update'] };
+      s.stale_detail = { ...same, output_version_was: app.output_version_was, output_version_now: app.output_version_now, whats_new: app.whats_new, whats_new_more: app.whats_new_more, owned_was: 0, owned_now: 0 };
+    } else if (staleWhy === 'game') {
+      s.applied_build = { branch: 'sc-alpha-4.10.0', game_version: '4.10.0', change: 13_150_002, version: '4.10.151.10022' };
+      s.status = { state: 'stale', reasons: ['build'] };
+      s.stale_detail = { ...same, build_was: 13_150_002 };
+    } else if (staleWhy === 'settings') {
+      s.status = { state: 'stale', reasons: ['profile', 'owned blueprints'] };
+      s.stale_detail = { ...same, owned_was: 12, owned_now: 14 };
+    }
+  }
   const extra = Number(params.get('channels') ?? 0) - installs[0]!.channels.length;
   for (let i = 0; i < extra; i++) {
     const name = ['TECH-PREVIEW', 'EPTU', 'EVOCATI', 'TEST'][i] ?? `CH${i}`;

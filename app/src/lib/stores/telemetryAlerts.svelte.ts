@@ -22,7 +22,9 @@ import { api, toContractError } from '@/lib/contract/client';
 import { windowLabel } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
 import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
+import { topFired, type FrameFire } from '@/lib/alertFrame';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
+import { sampleLine } from '@/lib/voicePacks';
 import { canPlay, forgetFile, onAudioState, playSteps, prepare, setFileLoader, stopAll, unlock } from '@/lib/alertSound';
 import { dismiss, toast } from './toast.svelte';
 
@@ -53,6 +55,9 @@ class TelemetryAlertsState {
   inDisplay = $state(false);
   /** This window's audio runs (browsers start it only after a tap). */
   audioRunning = $state(false);
+  /** The most severe alert of the last event that fired one, numbered (the display window's
+   *  edge frame, AlertFrame.svelte); sound-only ones and alerts with notifications off are not. */
+  fire = $state.raw<FrameFire | null>(null);
 
   settings = $derived(this.view?.settings ?? null);
   sounds = $derived(this.view?.settings.sounds ?? null);
@@ -206,6 +211,8 @@ class TelemetryAlertsState {
   /** Alerts that came with a frame; `quiet` in the display window (sound only, if it plays). */
   take(fired: readonly TelemetryAlert[], quiet = false): void {
     if (fired.length === 0) return;
+    const top = this.view?.settings.notifications === 'off' ? null : topFired(fired);
+    if (top) this.fire = { ...top, seq: (this.fire?.seq ?? 0) + 1 };
     if (!quiet) {
       const listed = fired.filter((a) => !a.sound_only);
       if (listed.length) this.recent = mergeRecent(this.recent, listed, this.view?.recent_max ?? 50);
@@ -245,7 +252,7 @@ class TelemetryAlertsState {
         void playSteps(steps, n.alert.severity).then((p) => {
           if (p.fileFailed) this.fileProblem = `An own sound could not play (${p.fileFailed}); its tone played instead.`;
           // The real length (an own file's) holds the next alert back, not the guess.
-          this.queue.played(n.alert, now, p.ms);
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs);
           this.schedule();
         });
       }
@@ -308,10 +315,30 @@ class TelemetryAlertsState {
     unlock();
     const s = this.view?.settings.sounds;
     const base = s ? prefsOf(s) : DEFAULT_PREFS;
-    const { steps } = playbackSteps({ tone: null, speech: null, file: id, fallback_tone: 'info' }, 'critical', { ...base, muted: false, critical_only: false });
+    const { steps } = playbackSteps({ tone: null, speech: null, file: id, fallback_tone: 'info', voice: null }, 'critical', { ...base, muted: false, critical_only: false });
     stopAll();
     const p = await playSteps(steps);
     this.fileProblem = p.fileFailed ? `This sound could not play here (${p.fileFailed}).` : null;
+  }
+
+  /**
+   * The callout voice's Test: a line pack `voice` really has (its missile stage 3 when it has
+   * one), or a sample sentence in this computer's voice, at this window's spoken-callout volume.
+   * Returns why nothing played, or null.
+   */
+  async previewVoice(voice: string): Promise<string | null> {
+    unlock();
+    const s = this.view?.settings.sounds;
+    const base = s ? prefsOf(s) : DEFAULT_PREFS;
+    const line = sampleLine(voice);
+    const plan = { tone: null, speech: line?.text ?? 'Missile inbound', file: null, fallback_tone: 'critical', voice: line ? { pack: voice, rule: line.rule } : null };
+    const { steps, silence } = playbackSteps(plan, 'critical', { ...base, muted: false, critical_only: false });
+    if (silence === 'volume') return 'The volume is at 0.';
+    stopAll();
+    const p = await playSteps(steps);
+    if (line && p.voiceEndMs === null && canPlay()) return 'The recorded line could not play here; this computer\'s voice spoke it.';
+    if (!canPlay()) return 'Sound has not started in this window yet: try again.';
+    return null;
   }
 }
 

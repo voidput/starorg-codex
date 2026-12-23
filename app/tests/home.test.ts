@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { activityLine, appliedBadge, homeBoxes, otherAction, recentLines, whenText } from '../src/lib/home.ts';
+import { statusView } from '../src/lib/format.ts';
 import type { ChannelSummary, LogEntry } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -25,19 +26,65 @@ test('applied channel: nothing to do', () => {
   assert.equal(b[0]!.buttons.length, 0);
 });
 
-test('game updated: one re-apply button, build named in words', () => {
+const items = (b: { items?: { text: string; notes: string[] }[] }) => (b.items ?? []).map((i) => i.text);
+
+test('game updated: one re-apply button, both builds named in words', () => {
   const c = ch({ status: { state: 'stale', reasons: ['build'] }, applied_build: { ...base.build, change: 13_150_002 } });
   const [b] = homeBoxes(c);
   assert.equal(b!.kind, 'stale');
-  assert.equal(b!.title, `Re-apply for build ${base.build.change}`);
-  assert.match(b!.body, /4\.10\.0 \(build 13150002\)/);
+  assert.equal(b!.title, `Re-apply: the game updated to build ${base.build.change}`);
+  assert.equal(items(b!).length, 1);
+  assert.match(items(b!)[0]!, new RegExp(`updated to 4\\.10\\.0 \\(build ${base.build.change}\\); your text was made for 4\\.10\\.0 \\(build 13150002\\)`));
+  assert.equal(b!.body, 'The game shows the old text until you re-apply.');
   assert.deepEqual(b!.buttons.map((x) => x.action), ['apply']);
   assert.equal(appliedBadge(c)?.label, 'Made for another build');
 });
 
-test('stale for settings: reasons in words', () => {
+test('stale for settings: "your changes", one line per change', () => {
   const [b] = homeBoxes(ch({ status: { state: 'stale', reasons: ['profile', 'overrides'] } }));
-  assert.match(b!.body, /your settings, your edits/);
+  assert.equal(b!.title, 'Re-apply to use your changes');
+  assert.deepEqual(items(b!), ['You changed your enhancement settings.', 'You changed your own text edits.']);
+  assert.equal(b!.body, 'The game shows the old text until you re-apply.');
+});
+
+test('an app update alone: not "your changes"; what is new under it', () => {
+  const stale_detail = {
+    build_was: base.build.change,
+    build_now: base.build.change,
+    game_was: '4.10.0',
+    game_now: '4.10.0',
+    game_files_unread: false,
+    output_version_was: 19,
+    output_version_now: 20,
+    whats_new: ['[BP Owned] on contract titles when you own every blueprint', 'Carried by: which enemies carry an item'],
+    whats_new_more: 0,
+    patches: null,
+    owned_was: null,
+    owned_now: 0,
+  };
+  const [b] = homeBoxes(ch({ status: { state: 'stale', reasons: ['enhancer update'] }, stale_detail }));
+  assert.equal(b!.title, 'Re-apply: this version writes new text');
+  assert.doesNotMatch(b!.title, /your changes/);
+  assert.equal(b!.items![0]!.text, 'This app version writes different text (text version 20; yours is version 19). New since then:');
+  assert.deepEqual(b!.items![0]!.notes, stale_detail.whats_new);
+  assert.doesNotMatch(JSON.stringify(b), /improved enhancements/);
+});
+
+test('only the WHERE TO GET lines missing: says they were not ready, not that something changed', () => {
+  const c = ch({ status: { state: 'stale', reasons: ['where to get'] } });
+  const [b] = homeBoxes(c);
+  assert.equal(b!.kind, 'stale');
+  assert.equal(b!.title, 'Re-apply to add the WHERE TO GET lines');
+  assert.doesNotMatch(b!.body, /Changed since/);
+  assert.match(items(b!)[0]!, /not ready/);
+  assert.match(b!.body, /rest of your text is in place/);
+  assert.deepEqual(b!.buttons.map((x) => x.action), ['apply']);
+  const v = statusView(c.status, true);
+  assert.equal(v.label, 'Re-apply needed');
+  assert.doesNotMatch(v.hint, /Changed since/);
+  assert.match(v.hint, /WHERE TO GET lines were not ready/);
+  // With another reason, the change is named as before.
+  assert.match(statusView({ state: 'stale', reasons: ['where to get', 'profile'] }, true).hint, /Changed since the last apply: WHERE TO GET lines, your settings/);
 });
 
 test('not set up: setup box first, no apply', () => {

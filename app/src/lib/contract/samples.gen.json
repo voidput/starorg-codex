@@ -6538,7 +6538,7 @@
       "key": "mission_TitleSYN_Recovery",
       "label": "Mission title",
       "original": "Synthetic Recovery Contract",
-      "result": "Synthetic Recovery Contract <EM4>[BP]</EM4> <EM4>[100 / 150 Rep]</EM4>"
+      "result": "Synthetic Recovery Contract <EM4>[BP Owned]</EM4> <EM4>[100 / 150 Rep]</EM4>"
     },
     {
       "category": "missions",
@@ -6559,7 +6559,7 @@
       "key": "item_DescSYN_Rifle",
       "label": "Weapon (where to get)",
       "original": "A synthetic laser rifle used for testing.",
-      "result": "A synthetic laser rifle used for testing.\\n\\n--- STATS ---\\nDamage: 18 energy  |  DPS: 150\\nFire rate: 500 rpm\\nMagazine: 45\\n\\n<EM3>WHERE TO GET</EM3>\\n<EM4>Buy:</EM4> Center Mass (Area18, Stanton)  |  Skutters (GrimHEX, Stanton)\\n<EM4>Loot:</EM4> Weapons rack (Rare) at Bunkers · 21%  |  Weapon crate (Uncommon) at Derelict outposts · 6%  |  Locker (Common) at Caves · 2%  |  +3\\n<EM4>Craft:</EM4> from blueprint\\n<EM4>Reward:</EM4> Synthetic Recovery [BP]"
+      "result": "A synthetic laser rifle used for testing.\\n\\n--- STATS ---\\nDamage: 18 energy  |  DPS: 150\\nFire rate: 500 rpm\\nMagazine: 45\\n\\n<EM3>WHERE TO GET</EM3>\\n<EM4>Buy:</EM4> Center Mass (Area18, Stanton)  |  Skutters (GrimHEX, Stanton)\\n<EM4>Loot:</EM4> Weapons rack (Rare) at Bunkers · 21%  |  Weapon crate (Uncommon) at Derelict outposts · 6%  |  Locker (Common) at Caves · 2%  |  +3\\n<EM4>Carried by:</EM4> Zebra Club · 25%  |  Orchid Ring (security, 4 of 15 types) · 10%  |  +2\\n<EM4>Craft:</EM4> from blueprint\\n<EM4>Reward:</EM4> Synthetic Recovery [BP]"
     },
     {
       "category": "obtain-hints",
@@ -6609,6 +6609,24 @@
     },
     "p4k_time": "2026-11-12T18:04:31Z",
     "set_up": true,
+    "stale_detail": {
+      "build_now": 13165946,
+      "build_was": 13165946,
+      "game_files_unread": false,
+      "game_now": "4.10.0",
+      "game_was": "4.10.0",
+      "output_version_now": 20,
+      "output_version_was": 20,
+      "owned_now": 0,
+      "owned_was": 0,
+      "patches": {
+        "added": 0,
+        "changed": 0,
+        "removed": 0
+      },
+      "whats_new": [],
+      "whats_new_more": 0
+    },
     "status": {
       "reasons": [
         "overrides"
@@ -17434,6 +17452,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "changed-by-another-tool",
             "tool": "Smart Citizen"
@@ -17460,6 +17479,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "not-applied"
           }
@@ -17485,6 +17505,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "not-applied"
           }
@@ -17520,6 +17541,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "not-applied"
           }
@@ -18691,7 +18713,7 @@
       "title_blueprint": true,
       "title_bp_em": 4,
       "title_em": true,
-      "title_owned": false,
+      "title_owned": true,
       "title_rep_em": 4,
       "title_rep_factions": true,
       "title_reputation": true,
@@ -19191,6 +19213,8 @@
     "last_import": null,
     "last_scan": "2026-11-14T19:40:00Z",
     "notice": null,
+    "setting_warning": null,
+    "shared_with": null,
     "unattributed": 1
   },
   "list_overrides": [
@@ -19493,6 +19517,7 @@
       "count": 61,
       "group": "Asteroid bases",
       "id": "v3slotpreset_asteroidbase",
+      "loose": 0,
       "name": "Asteroid bases",
       "npcs": 0,
       "path": [],
@@ -20009,6 +20034,7 @@
       "count": 15,
       "group": "NPCs (body loot)",
       "id": "npc:LootTable_Actor_AcePilot",
+      "loose": 0,
       "name": "Ace pilot",
       "npcs": 0,
       "path": [
@@ -20209,6 +20235,7 @@
       "count": 4,
       "group": "NPCs (worn gear)",
       "id": "gear:PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_AcePilot",
+      "loose": 0,
       "name": "Ace pilot",
       "npcs": 0,
       "path": [
@@ -20313,54 +20340,37 @@
     "view": "areas"
   },
   "loot_detail_item": {
-    "all": 2,
+    "all": 1,
     "entry": {
-      "best": 0.0888888888888889,
-      "count": 2,
-      "group": "Ship components",
-      "id": "SYN_Aegis_Shell_Shield",
-      "name": "Aegis Shell Shield",
+      "best": 1.0,
+      "count": 1,
+      "group": "Other",
+      "id": "syn_access_token_high",
+      "loose": 0,
+      "name": "Access Token (High)",
       "npcs": 0,
       "path": [
-        "Ship components",
-        "Shields"
+        "Other",
+        "Miscellaneous"
       ],
-      "worn": 0
+      "worn": 1
     },
     "group_by": "place",
     "groups": [
       {
-        "best": 0.0888888888888889,
+        "best": 1.0,
         "count": 1,
-        "key": "Asteroid bases",
-        "label": "Asteroid bases",
+        "key": "NPCs (worn gear)",
+        "label": "NPCs (worn gear)",
         "rows": [
           {
-            "container": "Ship component crate S2",
-            "group": "Asteroid bases",
-            "id": "v3slotpreset_asteroidbase",
-            "kind": "loot",
-            "name": "Asteroid bases",
+            "container": "Carried",
+            "group": "NPCs (worn gear) › Zebra Club Syndicate",
+            "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
+            "kind": "worn",
+            "name": "Heavy elite high tier",
             "note": null,
-            "odds": 0.0888888888888889,
-            "rarity": null
-          }
-        ]
-      },
-      {
-        "best": 0.0888888888888889,
-        "count": 1,
-        "key": "Derelicts",
-        "label": "Derelicts",
-        "rows": [
-          {
-            "container": "Ship component crate S3",
-            "group": "Derelicts",
-            "id": "v3slotpreset_spacederelict_large",
-            "kind": "loot",
-            "name": "Derelicts: Space large",
-            "note": null,
-            "odds": 0.0888888888888889,
+            "odds": 1.0,
             "rarity": null
           }
         ]
@@ -20368,11 +20378,11 @@
     ],
     "npc": null,
     "record": {
-      "class_name": "SYN_Aegis_Shell_Shield",
-      "guid": "54000000-0000-4000-8000-000000000011"
+      "class_name": "syn_access_token_high",
+      "guid": "57000000-0000-4000-8000-000000000002"
     },
     "state": "ready",
-    "total": 2,
+    "total": 1,
     "view": "items"
   },
   "loot_list": {
@@ -20384,6 +20394,7 @@
         "count": 61,
         "group": "Asteroid bases",
         "id": "v3slotpreset_asteroidbase",
+        "loose": 0,
         "name": "Asteroid bases",
         "npcs": 0,
         "path": [],
@@ -20394,6 +20405,7 @@
         "count": 48,
         "group": "Caves",
         "id": "caves/loot_caves_unoccupied",
+        "loose": 0,
         "name": "Unoccupied",
         "npcs": 0,
         "path": [
@@ -20403,9 +20415,10 @@
       },
       {
         "best": 0.51,
-        "count": 51,
+        "count": 52,
         "group": "Caves",
         "id": "caves/loot_caves_occupied_rock",
+        "loose": 2,
         "name": "Rock",
         "npcs": 0,
         "path": [
@@ -20419,6 +20432,7 @@
         "count": 42,
         "group": "Caves",
         "id": "caves/loot_caves_occupied_sand_pyro",
+        "loose": 0,
         "name": "Sand Pyro",
         "npcs": 0,
         "path": [
@@ -20432,6 +20446,7 @@
         "count": 42,
         "group": "Contested zones",
         "id": "contestedzone_vault_executive",
+        "loose": 0,
         "name": "Contested zones: Vault executive",
         "npcs": 0,
         "path": [],
@@ -20442,6 +20457,7 @@
         "count": 51,
         "group": "Derelict outposts",
         "id": "lootgeneration_slotpreset_derelictoutpost",
+        "loose": 0,
         "name": "Derelict outposts",
         "npcs": 0,
         "path": [],
@@ -20452,6 +20468,7 @@
         "count": 13,
         "group": "Derelicts",
         "id": "v3slotpreset_spacederelict_large",
+        "loose": 0,
         "name": "Derelicts: Space large",
         "npcs": 0,
         "path": [],
@@ -20462,6 +20479,7 @@
         "count": 42,
         "group": "Distribution centres",
         "id": "v3slotpreset_distributioncentres_highsecurity",
+        "loose": 0,
         "name": "High security",
         "npcs": 0,
         "path": [
@@ -20474,6 +20492,7 @@
         "count": 48,
         "group": "Distribution centres",
         "id": "v3slotpreset_distributioncentres_lowsecurity",
+        "loose": 0,
         "name": "Low security",
         "npcs": 0,
         "path": [
@@ -20486,6 +20505,7 @@
         "count": 48,
         "group": "Distribution centres",
         "id": "distributioncentre_multiconfig_cargowing",
+        "loose": 0,
         "name": "General",
         "npcs": 0,
         "path": [
@@ -20499,6 +20519,7 @@
         "count": 51,
         "group": "Distribution centres",
         "id": "distributioncentre_multiconfig_cargowing_high",
+        "loose": 0,
         "name": "High security",
         "npcs": 0,
         "path": [
@@ -20512,6 +20533,7 @@
         "count": 48,
         "group": "Junk sites",
         "id": "lootgeneration_slotpreset_junksites",
+        "loose": 0,
         "name": "Junk sites",
         "npcs": 0,
         "path": [],
@@ -20522,6 +20544,7 @@
         "count": 15,
         "group": "NPCs (body loot)",
         "id": "npc:LootTable_Actor_AcePilot",
+        "loose": 0,
         "name": "Ace pilot",
         "npcs": 0,
         "path": [
@@ -20534,6 +20557,7 @@
         "count": 39,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_SOO_MendoRen",
+        "loose": 0,
         "name": "Mendo Ren",
         "npcs": 0,
         "path": [
@@ -20546,6 +20570,7 @@
         "count": 12,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_Grunt",
+        "loose": 0,
         "name": "Grunt",
         "npcs": 0,
         "path": [
@@ -20559,6 +20584,7 @@
         "count": 6,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_Soldier",
+        "loose": 0,
         "name": "Soldier",
         "npcs": 0,
         "path": [
@@ -20572,6 +20598,7 @@
         "count": 7,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_Soldier_CouncilScrip",
+        "loose": 0,
         "name": "Soldier (with council scrip)",
         "npcs": 0,
         "path": [
@@ -20585,7 +20612,21 @@
         "count": 3,
         "group": "NPCs (worn gear)",
         "id": "gear:PU_Human-NineTails-Grunt-Male-Grunt_02",
+        "loose": 0,
         "name": "Grunt 02 (Nine Tails)",
+        "npcs": 0,
+        "path": [
+          "NPCs (worn gear)"
+        ],
+        "worn": 0
+      },
+      {
+        "best": 1.0,
+        "count": 2,
+        "group": "NPCs (worn gear)",
+        "id": "gear:V2_Combatant_Lawful_Light_Elite_OrchidRing",
+        "loose": 0,
+        "name": "Light elite (Orchid Ring)",
         "npcs": 0,
         "path": [
           "NPCs (worn gear)"
@@ -20597,6 +20638,7 @@
         "count": 1,
         "group": "NPCs (worn gear)",
         "id": "gear:NPC_Archetypes-Male-Human-Civilians-Levski-Civilian_Levski_01",
+        "loose": 0,
         "name": "Levski 01",
         "npcs": 0,
         "path": [
@@ -20610,6 +20652,7 @@
         "count": 1,
         "group": "NPCs (worn gear)",
         "id": "gear:NPC_Archetypes-Male-Human-Civilians-Levski-Civilian_Levski_02",
+        "loose": 0,
         "name": "Levski 02",
         "npcs": 0,
         "path": [
@@ -20623,6 +20666,7 @@
         "count": 4,
         "group": "NPCs (worn gear)",
         "id": "gear:PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_AcePilot",
+        "loose": 0,
         "name": "Ace pilot",
         "npcs": 0,
         "path": [
@@ -20636,6 +20680,7 @@
         "count": 6,
         "group": "NPCs (worn gear)",
         "id": "gear:PU_Human-Criminal-Grunt-Female-Grunt_01",
+        "loose": 0,
         "name": "Grunt 01",
         "npcs": 0,
         "path": [
@@ -20645,10 +20690,39 @@
         "worn": 0
       },
       {
+        "best": 1.0,
+        "count": 2,
+        "group": "NPCs (worn gear)",
+        "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub",
+        "loose": 0,
+        "name": "Heavy elite",
+        "npcs": 0,
+        "path": [
+          "NPCs (worn gear)",
+          "Zebra Club Syndicate"
+        ],
+        "worn": 0
+      },
+      {
+        "best": 1.0,
+        "count": 2,
+        "group": "NPCs (worn gear)",
+        "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
+        "loose": 0,
+        "name": "Heavy elite high tier",
+        "npcs": 0,
+        "path": [
+          "NPCs (worn gear)",
+          "Zebra Club Syndicate"
+        ],
+        "worn": 0
+      },
+      {
         "best": 0.75,
         "count": 6,
         "group": "Security Post Kareah",
         "id": "lootgeneration_slotpreset_kareah",
+        "loose": 0,
         "name": "General (classic)",
         "npcs": 0,
         "path": [
@@ -20661,6 +20735,7 @@
         "count": 48,
         "group": "Security Post Kareah",
         "id": "lootgeneration_multislotpreset_kareah",
+        "loose": 0,
         "name": "General (multi)",
         "npcs": 0,
         "path": [
@@ -20673,6 +20748,7 @@
         "count": 6,
         "group": "Underground facilities",
         "id": "lootgeneration_slotpreset_ugfs",
+        "loose": 0,
         "name": "Underground facilities",
         "npcs": 0,
         "path": [],
@@ -20683,6 +20759,7 @@
         "count": 48,
         "group": "Other",
         "id": "v3slotpreset_loot_generic",
+        "loose": 0,
         "name": "Other: Generic",
         "npcs": 0,
         "path": [],
@@ -24646,6 +24723,24 @@
             },
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": true,
+            "stale_detail": {
+              "build_now": 13165946,
+              "build_was": 13165946,
+              "game_files_unread": false,
+              "game_now": "4.10.0",
+              "game_was": "4.10.0",
+              "output_version_now": 20,
+              "output_version_was": 20,
+              "owned_now": 0,
+              "owned_was": 0,
+              "patches": {
+                "added": 0,
+                "changed": 0,
+                "removed": 0
+              },
+              "whats_new": [],
+              "whats_new_more": 0
+            },
             "status": {
               "reasons": [
                 "overrides"
@@ -24674,6 +24769,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": true,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24699,6 +24795,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24734,6 +24831,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24779,6 +24877,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "changed-by-another-tool",
               "tool": "Smart Citizen"
@@ -24805,6 +24904,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24830,6 +24930,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24865,6 +24966,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24985,6 +25087,7 @@
         "last_apply": null,
         "p4k_time": "2026-11-12T18:04:31Z",
         "set_up": false,
+        "stale_detail": null,
         "status": {
           "state": "not-applied"
         }
@@ -25373,7 +25476,7 @@
         "lines": []
       },
       {
-        "blurb": "A WHERE TO GET block in item and commodity descriptions: shops, sell prices, loot, crafting, rewards and mining.",
+        "blurb": "A WHERE TO GET block in item and commodity descriptions: shops, sell prices, loot, NPCs that carry it, crafting, rewards and mining.",
         "id": "obtain",
         "label": "Where to get",
         "lines": [
@@ -25388,6 +25491,10 @@
           {
             "key": "obtain.loot",
             "label": "Loot containers"
+          },
+          {
+            "key": "obtain.carried",
+            "label": "Carried by NPCs"
           },
           {
             "key": "obtain.craft",
@@ -27122,6 +27229,7 @@
     "last_apply": null,
     "p4k_time": "2026-11-12T18:04:31Z",
     "set_up": true,
+    "stale_detail": null,
     "status": {
       "state": "changed-by-another-tool",
       "tool": "Smart Citizen"
@@ -29185,6 +29293,7 @@
       }
     ],
     "token_store": "keyring",
+    "unavailable": null,
     "user": "pilot_a_discord"
   },
   "set_uex_token": {
@@ -35296,6 +35405,7 @@
       }
     ],
     "token_store": "keyring",
+    "unavailable": null,
     "user": "pilot_a_discord"
   },
   "starorg_sync": {
@@ -35986,7 +36096,8 @@
       "fallback_tone": "warn",
       "file": null,
       "speech": null,
-      "tone": "warn"
+      "tone": "warn",
+      "voice": null
     },
     "rule": "hull_half",
     "severity": "warn",
@@ -36003,7 +36114,8 @@
       "fallback_tone": "info",
       "file": null,
       "speech": null,
-      "tone": "rise"
+      "tone": "rise",
+      "voice": null
     },
     "rule": "event:qt_route",
     "severity": "info",
@@ -36283,45 +36395,67 @@
         "verified": false
       },
       {
-        "cooldown_s": 5.0,
-        "debounce_s": 0.0,
-        "default_cooldown_s": 5.0,
-        "default_enabled": true,
-        "default_rearm": null,
-        "default_threshold": null,
-        "description": "Missile annunciator goes MAJOR",
-        "enabled": true,
-        "id": "missile_warning",
-        "kind": "transition",
-        "message": "Missile warning",
-        "op": null,
-        "path": "vehicle.state.annunciators.misl",
-        "rearm": null,
-        "scope": "vehicle",
-        "severity": "critical",
-        "sound": "critical",
-        "threshold": null,
-        "unit": null,
-        "verified": true
-      },
-      {
         "cooldown_s": 10.0,
         "debounce_s": 0.0,
         "default_cooldown_s": 10.0,
         "default_enabled": true,
         "default_rearm": null,
         "default_threshold": null,
-        "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+        "description": "Stage 1 of 3, being locked: the missile annunciator goes MINOR from NOMINAL or OFF (a guess: MINOR was never seen in a recording)",
         "enabled": true,
         "id": "missile_lock",
         "kind": "transition",
-        "message": "Missile lock",
+        "message": "Lock warning",
         "op": null,
         "path": "vehicle.state.annunciators.misl",
         "rearm": null,
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Stage 2 of 3, locked with a missile: the missile annunciator goes MAJOR_ON from NOMINAL, OFF or MINOR (seen first in two combat recordings; that it means a missile lock is inferred)",
+        "enabled": true,
+        "id": "missile_locked",
+        "kind": "transition",
+        "message": "Missile locked",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 2.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 2.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Stage 3 of 3, missile fired: the missile annunciator goes MAJOR_FLASHING (seen after MAJOR_ON in two combat recordings; that it means a missile in flight is inferred)",
+        "enabled": true,
+        "id": "missile_incoming",
+        "kind": "transition",
+        "message": "Missile inbound",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "critical",
+        "sound": "critical",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37139,6 +37273,28 @@
         "threshold": null,
         "unit": null,
         "verified": false
+      },
+      {
+        "cooldown_s": 300.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 300.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, a ship with a quantum drive passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Silent on arriving at a body or moving to another one; re-arms 250 m or 15 % of that altitude below it, whichever is deeper",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
+        "verified": false
       }
     ],
     "settings": {
@@ -37160,6 +37316,7 @@
         "rules": {},
         "speech_volume": 100,
         "tone_volume": 100,
+        "voice": null,
         "volume": 100,
         "warn": {
           "kind": "tone",
@@ -37450,45 +37607,67 @@
         "verified": false
       },
       {
-        "cooldown_s": 5.0,
-        "debounce_s": 0.0,
-        "default_cooldown_s": 5.0,
-        "default_enabled": true,
-        "default_rearm": null,
-        "default_threshold": null,
-        "description": "Missile annunciator goes MAJOR",
-        "enabled": true,
-        "id": "missile_warning",
-        "kind": "transition",
-        "message": "Missile warning",
-        "op": null,
-        "path": "vehicle.state.annunciators.misl",
-        "rearm": null,
-        "scope": "vehicle",
-        "severity": "critical",
-        "sound": "critical",
-        "threshold": null,
-        "unit": null,
-        "verified": true
-      },
-      {
         "cooldown_s": 10.0,
         "debounce_s": 0.0,
         "default_cooldown_s": 10.0,
         "default_enabled": true,
         "default_rearm": null,
         "default_threshold": null,
-        "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+        "description": "Stage 1 of 3, being locked: the missile annunciator goes MINOR from NOMINAL or OFF (a guess: MINOR was never seen in a recording)",
         "enabled": true,
         "id": "missile_lock",
         "kind": "transition",
-        "message": "Missile lock",
+        "message": "Lock warning",
         "op": null,
         "path": "vehicle.state.annunciators.misl",
         "rearm": null,
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Stage 2 of 3, locked with a missile: the missile annunciator goes MAJOR_ON from NOMINAL, OFF or MINOR (seen first in two combat recordings; that it means a missile lock is inferred)",
+        "enabled": true,
+        "id": "missile_locked",
+        "kind": "transition",
+        "message": "Missile locked",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 2.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 2.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Stage 3 of 3, missile fired: the missile annunciator goes MAJOR_FLASHING (seen after MAJOR_ON in two combat recordings; that it means a missile in flight is inferred)",
+        "enabled": true,
+        "id": "missile_incoming",
+        "kind": "transition",
+        "message": "Missile inbound",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "critical",
+        "sound": "critical",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38306,6 +38485,28 @@
         "threshold": null,
         "unit": null,
         "verified": false
+      },
+      {
+        "cooldown_s": 300.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 300.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, a ship with a quantum drive passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Silent on arriving at a body or moving to another one; re-arms 250 m or 15 % of that altitude below it, whichever is deeper",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
+        "verified": false
       }
     ],
     "settings": {
@@ -38344,6 +38545,7 @@
         },
         "speech_volume": 100,
         "tone_volume": 100,
+        "voice": null,
         "volume": 80,
         "warn": {
           "kind": "tone",
@@ -38634,45 +38836,67 @@
         "verified": false
       },
       {
-        "cooldown_s": 5.0,
-        "debounce_s": 0.0,
-        "default_cooldown_s": 5.0,
-        "default_enabled": true,
-        "default_rearm": null,
-        "default_threshold": null,
-        "description": "Missile annunciator goes MAJOR",
-        "enabled": true,
-        "id": "missile_warning",
-        "kind": "transition",
-        "message": "Missile warning",
-        "op": null,
-        "path": "vehicle.state.annunciators.misl",
-        "rearm": null,
-        "scope": "vehicle",
-        "severity": "critical",
-        "sound": "critical",
-        "threshold": null,
-        "unit": null,
-        "verified": true
-      },
-      {
         "cooldown_s": 10.0,
         "debounce_s": 0.0,
         "default_cooldown_s": 10.0,
         "default_enabled": true,
         "default_rearm": null,
         "default_threshold": null,
-        "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+        "description": "Stage 1 of 3, being locked: the missile annunciator goes MINOR from NOMINAL or OFF (a guess: MINOR was never seen in a recording)",
         "enabled": true,
         "id": "missile_lock",
         "kind": "transition",
-        "message": "Missile lock",
+        "message": "Lock warning",
         "op": null,
         "path": "vehicle.state.annunciators.misl",
         "rearm": null,
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Stage 2 of 3, locked with a missile: the missile annunciator goes MAJOR_ON from NOMINAL, OFF or MINOR (seen first in two combat recordings; that it means a missile lock is inferred)",
+        "enabled": true,
+        "id": "missile_locked",
+        "kind": "transition",
+        "message": "Missile locked",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 2.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 2.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Stage 3 of 3, missile fired: the missile annunciator goes MAJOR_FLASHING (seen after MAJOR_ON in two combat recordings; that it means a missile in flight is inferred)",
+        "enabled": true,
+        "id": "missile_incoming",
+        "kind": "transition",
+        "message": "Missile inbound",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "critical",
+        "sound": "critical",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -39490,6 +39714,28 @@
         "threshold": null,
         "unit": null,
         "verified": false
+      },
+      {
+        "cooldown_s": 300.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 300.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, a ship with a quantum drive passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Silent on arriving at a body or moving to another one; re-arms 250 m or 15 % of that altitude below it, whichever is deeper",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
+        "verified": false
       }
     ],
     "settings": {
@@ -39528,6 +39774,7 @@
         },
         "speech_volume": 100,
         "tone_volume": 100,
+        "voice": null,
         "volume": 80,
         "warn": {
           "kind": "tone",
@@ -41255,7 +41502,8 @@
           "fallback_tone": "warn",
           "file": null,
           "speech": null,
-          "tone": "warn"
+          "tone": "warn",
+          "voice": null
         },
         "rule": "hull_half",
         "severity": "warn",
@@ -41275,6 +41523,8 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "qt_floor": null,
+      "qt_no_data": false,
       "raw": {
         "actor": {
           "state": {
@@ -41651,6 +41901,8 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "qt_floor": null,
+      "qt_no_data": false,
       "raw": {
         "actor": {
           "state": {

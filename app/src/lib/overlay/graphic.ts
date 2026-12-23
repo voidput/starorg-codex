@@ -5,7 +5,7 @@
  * only the projected values.
  */
 import { darkAccent, keepMaker, lightAccent, MAKER_STYLES, isMakerId, type MakerBorder, type MakerSeen } from '../makerTheme.ts';
-import { clockText, pct } from '../telemetry.ts';
+import { clockText, pct, pctDownValue } from '../telemetry.ts';
 import type { BarData, Corner, LampWord, OverlayTheme, SystemKey } from './types';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'off';
@@ -138,10 +138,15 @@ export const G_FULL = 9;
 /** Over this many G the meter turns to its warning tone (the glance bar's High G). */
 export const G_WARN = 6;
 
-/** The quantum ring: shown while spooling, aligning or travelling. */
+/**
+ * The quantum ring: shown while spooling, aligning or travelling. The app already serves
+ * `qt_spool` cut to whole percent (`project::progress` in Rust: 0.996 arrives as 0.99), and the
+ * fill is cut again here (`pctDownValue`), so the ring is never drawn full before the spool is
+ * done.
+ */
 export function qtRing(b: Pick<BarData, 'qt_state' | 'qt_spool' | 'qt_eta_s'> | null): { fill: number; word: string; eta: string | null } | null {
   if (!b) return null;
-  const spool = clamp01(b.qt_spool);
+  const spool = (pctDownValue(clamp01(b.qt_spool)) ?? 0) / 100;
   if (b.qt_state === 'traveling') return { fill: 1, word: 'QT', eta: b.qt_eta_s === null || b.qt_eta_s === undefined ? null : clockText(b.qt_eta_s * 1000) };
   if (b.qt_state === 'aligning') return { fill: spool, word: 'ALIGN', eta: null };
   if (b.qt_state === 'idle' && spool > 0) return { fill: spool, word: 'SPOOL', eta: null };

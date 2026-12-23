@@ -3,8 +3,9 @@
  * docs/plans/specs/obs-overlay.md): local OBS Browser Source pages of Live telemetry on
  * 127.0.0.1. Re-exported by types.ts.
  *
- * Not available in this version: `overlay_status` answers `available: false` and every change
- * fails with `not-implemented`; the window shows the card as coming in a later release.
+ * Every shipped build has it, off until the user turns it on. In a build without the app's
+ * `overlay` feature `overlay_status` answers `available: false` and every change fails with
+ * `not-implemented`; the window's card says it is not part of this build.
  */
 import { call } from './client';
 import type { Cosmetics } from '../overlay/types';

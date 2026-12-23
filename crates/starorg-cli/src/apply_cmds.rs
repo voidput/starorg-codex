@@ -257,6 +257,9 @@ pub(crate) fn print_reports(
                     o.items,
                     o.ms as f64 / 1000.0
                 );
+                for n in &o.notes {
+                    println!("  where to get: {n}");
+                }
             }
             for p in &r.patches {
                 println!("  patch {}: {}", p.id, p.state);
@@ -634,6 +637,18 @@ pub fn status(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
                     ""
                 }
             );
+            // Why, in the words the app uses.
+            if let State::Stale { reasons } = &s.state {
+                let t = apply::explain_stale(reasons, &s.stale.clone().unwrap_or_default());
+                println!("         {}", t.title);
+                for l in &t.lines {
+                    println!("         - {}", l.text);
+                    for n in &l.notes {
+                        println!("             * {n}");
+                    }
+                }
+                println!("         {}", t.closing);
+            }
         }
     }
     ExitCode::from(exit::OK)
@@ -859,9 +874,7 @@ fn blueprint_summary(data: &Path) -> Value {
         .filter_map(|g| blueprints::load_set(data, g).ok())
         .map(|s| s.entries.len())
         .sum();
-    let setting = ChannelState::load(data)
-        .ok()
-        .and_then(|s| s.active_character);
+    let setting = blueprints::active_setting(data).ok().flatten();
     json!({
         "characters": chars.characters.len(),
         "owned_entries": owned,

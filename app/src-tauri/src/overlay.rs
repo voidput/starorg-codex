@@ -3,8 +3,9 @@
 //! `127.0.0.1:<port>` (8768 unless changed). Read-only: there is no `POST` route and nothing
 //! here can reach a game action.
 //!
-//! **Not available in this version** ([`OVERLAY_AVAILABLE`], the `overlay` cargo feature, off
-//! in every shipped build): the host never opens a socket, `overlay_status` says
+//! In every shipped build ([`OVERLAY_AVAILABLE`], the `overlay` cargo feature, in the app
+//! crate's `default`), off until the user turns it on. In a build without the feature
+//! (`--no-default-features`) the host never opens a socket, `overlay_status` says
 //! `available: false`, the window shows no overlay control. The code and its tests build and
 //! run either way.
 //!
@@ -54,12 +55,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use views::{View, ViewConfig};
 
-/// The stream overlay is part of this build. Off in every shipped build until the owner turns
-/// the feature on (stage 6 of the spec): add `overlay` to `default` in this crate's Cargo.toml.
+/// The stream overlay is part of this build: the `overlay` feature, in this crate's `default`,
+/// so true in every shipped build. The server still listens only while the user's `[overlay]`
+/// switch is on.
 pub const OVERLAY_AVAILABLE: bool = cfg!(feature = "overlay");
 
 /// What an overlay command answers in a build without the stream overlay.
-pub const NOT_AVAILABLE: &str = "The stream overlay is not available in this version.";
+pub const NOT_AVAILABLE: &str = "The stream overlay is not part of this build.";
 
 pub fn not_available() -> crate::contract::types::AppError {
     crate::contract::types::AppError::new(
@@ -177,6 +179,8 @@ struct Client {
     mission: Option<Value>,
     session: Option<Value>,
     config_rev: u64,
+    /// The newest alert id when the page opened: only later alerts reach it.
+    since_alert: u64,
 }
 
 /// The inputs the slow reads give (refreshed at most every [`SLOW_INTERVAL`]).
@@ -213,6 +217,9 @@ struct Core {
     /// The ship class display name last looked up: (class, name).
     class_name: Mutex<Option<(String, Option<String>)>>,
     build: Mutex<String>,
+    /// Tests: run before the next server's pump ([`OverlayHost::hold_next_pump`]).
+    #[cfg(test)]
+    pump_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Core {
@@ -326,6 +333,10 @@ fn open_events(core: &Core, id: &str, tx: SseSender) -> Result<(), Reply> {
         mission: None,
         session: None,
         config_rev: core.views_rev.load(Ordering::SeqCst),
+        // Under the clients lock. The pump reads the newest id before it looks at the pages
+        // and sends only alerts up to it: one raised after this read is newer than both, so it
+        // reaches this page.
+        since_alert: core.hub.alert_last_id(),
     });
     core.pages_now(clients.len());
     drop(clients);
@@ -416,10 +427,10 @@ fn read_slow(core: &Core, sample: bool) -> Slow {
 /// The event pump: link state, `bar` at most every [`BAR_INTERVAL`] and only on change,
 /// every new alert (through the Notifications gate and each overlay's filter), missions and
 /// session on change, `config` after a views change, a comment every [`HEARTBEAT`]. Holds
-/// no route and no way to press anything.
-fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
-    let mut seen_alert = core.hub.alert_last_id();
-    let mut seen_hub = core.hub.seq();
+/// no route and no way to press anything. `seen_alert` and `seen_hub` are the hub's state from
+/// before the server took its first page ([`start`]), so nothing a page could see is skipped
+/// however late this thread starts.
+fn pump(core: Arc<Core>, stop: Arc<AtomicBool>, mut seen_alert: u64, mut seen_hub: u64) {
     let mut slow = Slow::default();
     let mut slow_sample = false;
     let mut last_beat = Instant::now();
@@ -433,9 +444,13 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
         if stop.load(Ordering::SeqCst) {
             break;
         }
+        // Read before the look at the pages: an alert raised after it is newer than every page's
+        // baseline (`open_events` reads it under the clients lock), so it reaches a page that
+        // opens meanwhile on the next round.
+        let last = core.hub.alert_last_id();
         if lock(&core.clients).is_empty() {
             // Nobody to show them to: real and test alerts both lapse (no late burst).
-            seen_alert = core.hub.alert_last_id();
+            seen_alert = last;
             lock(&core.tests).clear();
             std::thread::sleep(BAR_INTERVAL.saturating_sub(tick.elapsed()));
             continue;
@@ -459,12 +474,13 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
         let class = core.class_display(class.as_deref());
         // New real alerts (none while sample data is on: no mixing), then test alerts.
         let mut fresh: Vec<(Option<String>, HubAlert)> = Vec::new();
-        let last = core.hub.alert_last_id();
         if last != seen_alert {
             if !sample && slow.notifications_on {
                 // The hub lists newest first; the page puts each card in front, so send
-                // oldest first and the newest ends nearest the corner.
+                // oldest first and the newest ends nearest the corner. Up to `last`: a newer
+                // one goes next round (it is not seen yet).
                 let mut new = core.hub.alerts_since(seen_alert);
+                new.retain(|a| a.id <= last);
                 new.sort_by_key(|a| a.id);
                 fresh.extend(new.into_iter().map(|a| (None, a)));
             }
@@ -527,7 +543,11 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
             }
             if cfg.widgets.alerts {
                 for (only, a) in &fresh {
-                    if only.as_deref().is_some_and(|o| o != c.id) {
+                    // By id alone, as the bridge does: a hub alert (a `test` one too) from before
+                    // the page opened is skipped; the overlay's own test cards
+                    // (`OverlayHost::test_alert`) have ids from TEST_ALERT_BASE, above any hub
+                    // id, so they always pass.
+                    if only.as_deref().is_some_and(|o| o != c.id) || a.id <= c.since_alert {
                         continue;
                     }
                     if let Some(x) = project::overlay_alert(a, &cfg.alerts, &cfg.privacy) {
@@ -603,13 +623,22 @@ impl Drop for Live {
 }
 
 fn start(core: &Arc<Core>, port: u16) -> Result<Live, BridgeError> {
+    // Read before the server takes a page, not by the pump thread, which may start late.
+    let (seen_alert, seen_hub) = (core.hub.alert_last_id(), core.hub.seq());
     let mut server = BridgeServer::start(server_config(port), routes(core))?;
     let stop = Arc::new(AtomicBool::new(false));
     let (c, s) = (core.clone(), stop.clone());
+    #[cfg(test)]
+    let hold = lock(&core.pump_hold).take();
     match std::thread::Builder::new()
         .name("overlay-pump".into())
-        .spawn(move || pump(c, s))
-    {
+        .spawn(move || {
+            #[cfg(test)]
+            if let Some(h) = hold {
+                h();
+            }
+            pump(c, s, seen_alert, seen_hub)
+        }) {
         Ok(h) => Ok(Live {
             port,
             server,
@@ -686,6 +715,8 @@ impl OverlayHost {
                 test_seq: AtomicU64::new(0),
                 class_name: Mutex::default(),
                 build: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
+                #[cfg(test)]
+                pump_hold: Mutex::default(),
             }),
             inner: Arc::default(),
             ops: Arc::default(),
@@ -694,6 +725,12 @@ impl OverlayHost {
 
     pub fn available(&self) -> bool {
         self.core.available
+    }
+
+    /// Tests: the next server's pump runs `hold` first (a pump thread that starts late).
+    #[cfg(test)]
+    pub fn hold_next_pump(&self, hold: impl FnOnce() + Send + 'static) {
+        *lock(&self.core.pump_hold) = Some(Box::new(hold));
     }
 
     pub fn attach_backend(&self, b: BackendRef) {

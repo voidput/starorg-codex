@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # Privacy policy
@@ -63,7 +63,9 @@ and **patch repositories** (Settings -> Online and privacy, on by default, secon
 the app's own code makes **no network request**. Each other item below is off until you turn it
 on in Settings -> Online and privacy (the setup wizard's Preferences step names the patch repositories
 switch and asks about Check for updates and Connect StarOrg Tools, with both off unless you
-switch them on):
+switch them on). **LAN view** and the **Stream overlay (OBS)** send nothing to the internet;
+each is off until you turn it on, and then listens for connections (LAN view on your private
+network, port 8766; the overlay on this PC only, port 8768), as the table says:
 
 | Setting | What is sent, to whom |
 |---|---|
@@ -75,6 +77,8 @@ switch them on):
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings -> Online and privacy, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
 | Share live telemetry with a relay (Live telemetry -> Relay settings, off by default) | Not in this version: release builds contact no relay at all. When it returns: nothing until you turn it on, type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
 | Telemetry bridge (Settings -> Live telemetry -> Bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
+| LAN view (Settings -> Live telemetry -> LAN view, or COCKPIT -> Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
+| Stream overlay (OBS) (COCKPIT -> Sharing, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -115,6 +119,10 @@ Tools.
 | Pull owned blueprints (off) | Only the request with your token (`GET …/me/blueprints`); the list is added to one character here. |
 | Pull fleet/hangar (off) | Only the request with your token (`GET /api/fleet/hangar`); ship names, counts and your ship names go into Ships. |
 | Sync automatically after game exit (off) | Runs the switches above when the game closes, instead of only when you press Sync now. |
+
+Owned-blueprint sync covers LIVE's list only: it runs on LIVE and on HOTFIX (which shares
+LIVE's list; the request is the same and names no channel), never on PTU, EPTU or Tech
+Preview, where nothing is sent or received, by hand or after the game closes.
 
 The owned list belongs to your account, so there is no org to pick: the blueprint routes are
 `…/crafting/me/blueprints`. Only a server older than 2.3.0 lacks them; there the app uses the
@@ -179,7 +187,7 @@ PC. Nothing leaves this PC."
   stay in memory like the screen's, and a stream that runs only for the bridge is never
   recorded, even with Record sessions on. What the bridge serves, and to whom, is
   [below](#telemetry-bridge-off-by-default).
-- The second exception is **LAN view**, only in a build with it (no shipped build has it).
+- The second exception is **LAN view** (off by default, [below](#lan-view-off-by-default)).
   While Live telemetry and LAN view are both on and a paired phone or tablet has its page open
   (its event stream connected), the same stream (and, with Read Game.log events on, the
   Game.log reader) of the channel that carries the telemetry line runs with the Live telemetry
@@ -191,8 +199,8 @@ PC. Nothing leaves this PC."
   stream at once. Such a stream is not recorded, even with Record sessions on. A paired device
   has no Start, Stop or Record control, and never gets the passphrase, file paths, your wallet
   balance or player name, People, recordings, settings, Activity or `USER.cfg`.
-- The third exception is the **Stream overlay** (OBS), only in a build with it (no shipped
-  build has it). While Live telemetry and the overlay are both on and an OBS Browser Source on
+- The third exception is the **Stream overlay** (OBS) (off by default,
+  [below](#stream-overlay-obs-off-by-default)). While Live telemetry and the overlay are both on and an OBS Browser Source on
   this PC has an overlay page open (its event stream connected), the same stream (and, with
   Read Game.log events on, the Game.log reader) runs with the Live telemetry screen closed, by
   LAN view's rule: started when the first page connects, kept when you press Stop on the Live
@@ -293,8 +301,11 @@ PC. Nothing leaves this PC."
   sound file, nothing from the game). Spoken callouts (a sound choice, never the default
   unless you had turned the old switch on) use only voices installed on this computer: a
   voice that would send the text to an online speech service is never used, so with no local
-  voice nothing is spoken. The choice, your rule changes and your sound settings are saved in
-  `config.toml`.
+  voice nothing is spoken. A **voice pack** (Callout voice) plays recorded lines that are files
+  inside the app itself (generated in advance with ElevenLabs voices by the app's owner; your
+  alerts and words are never sent to ElevenLabs or anyone else, and nothing is downloaded); on
+  a paired LAN view device the page loads those same files from this PC. The choice, your rule
+  changes and your sound settings are saved in `config.toml`.
 - **Your alert sounds** (Settings, Sounds, Add a sound file…): the file you pick is copied into
   the app's data folder (`telemetry/sounds/`, with a small index of name, format, size, length
   and checksum) and only that copy is played; the app never plays game files. They stay on
@@ -303,8 +314,8 @@ PC. Nothing leaves this PC."
   alert; that would be stated here first.)
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
   `Game.log` on this computer while the Live telemetry screen is open (or, with the Telemetry
-  bridge on, while its stream runs, and in a build with LAN view while a paired device's page
-  holds the stream; see above): read only, the bytes the game added since the
+  bridge on, while its stream runs, and with LAN view or the stream overlay on while a paired
+  device's page or an OBS page holds the stream; see above): read only, the bytes the game added since the
   last read, twice a second. What it shows (session, shard and region, star system, quantum
   route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
   the stream stops; nothing of it is written or sent. The game server's address, port and session ids in the log are never read into the
@@ -463,6 +474,102 @@ are saved in `config.toml` (`[bridge]`) and it comes back at the next start.
   10 seconds are counted into one line instead of one line each, so a flood of refused
   requests (from a web page, say) cannot push your own history out of Activity. It never notes
   a read, a client or what was read, and no shard, handle or address.
+
+## LAN view (off by default)
+
+Settings -> Live telemetry -> **LAN view** (also on COCKPIT -> Sharing) shows the Live telemetry
+display on your own phone or tablet, in its browser, on the same home network
+([details](user-guide.md#lan-view-phone-or-tablet)). It is off until you turn it on; the
+switch, an address you typed (none: automatic) and the port are saved in `config.toml`
+(`[lan]`).
+
+- **When it listens:** only while the LAN view switch and Live telemetry are both on. It stops
+  when either goes off and when the app quits. Nothing listens until you turn it on.
+- **Where:** on one private IPv4 address of this PC (10.x, 172.16-31.x or 192.168.x), port 8766
+  unless you change it. By default the app uses the address of the network this PC reaches the
+  internet through (asked of the operating system; no packet is sent); a public, shared
+  (100.64.x) or link-local address is refused and nothing listens. It never listens on
+  `0.0.0.0`, loopback or IPv6, and answers only requests from private addresses. No port
+  mapping, relay or cloud service is involved.
+- **Who can reach it:** every device on that network, including other users of a VPN or a
+  shared network (dorm, hotel, office) that gives this PC its address. A device that was not
+  paired gets only the pairing page and a challenge to sign; every data route needs a
+  device key. A device is paired only while you opened a pairing window on the PC (2 minutes),
+  after it shows the QR code's or the typed code's proof, and once you press **Accept** on the
+  PC after comparing a 4-digit check number.
+- **Not encrypted.** The connection is plain HTTP. Anyone who can watch traffic on your network
+  can see the telemetry shown on a paired device. They cannot pair or use the device's access
+  just by watching. Someone who can change that traffic could change what the page shows or
+  what it does, and on a device you allowed to press actions, press them (each press still
+  shows in Activity; dangerous actions are never pressed from a device). With the typed code
+  (not the QR code), someone who recorded the pairing could try every code offline and get
+  that device's access; scanning the QR code is safer. Use LAN view only on a home network
+  you trust, never on public or shared Wi-Fi.
+- **It stays on.** The switch is saved, so LAN view listens again at the next start, on
+  whatever private network the PC is on then (a hotel or an office with a laptop). Only the
+  pairing page is reachable there without a paired device. Turn it off before you travel.
+- **The device keeps its key** in its browser's storage for the PC's address and port. A host
+  on another network that has the same private address and port, and whose page is opened on
+  the device there, could read that key. The key only works back on your home network; open
+  the page only at home.
+- **What a paired device gets:** the Live telemetry display's data (the frames the game sends,
+  the stream's state, alerts, and with Game.log events on the missions view, session history
+  and stats), at most 5 frames a second, like the bridge serves it, plus one word for the ship
+  maker theme. Contract titles are the game's text and can name another player.
+- **Never sent to a device:** the telemetry passphrase, any file path, your wallet balance and
+  player name, People and the handles Game.log names, a contract's giver, recordings,
+  settings, Activity and `USER.cfg`; no Start, Stop, Record or replay control; none of LAN
+  view's own controls (pairing, rename, Allow actions, remove).
+- **Game actions from a device** only with that device's own **Allow actions** switch on (off
+  when it pairs, turned on only on the PC after a question), **Allow game actions** on and the
+  game running: one press per tap, at most 4 a second, each a line in Activity with the
+  device's name. Dangerous actions (self destruct, eject and the like) are never pressed from a
+  device.
+- **Stored on this PC:** `lan-devices.json` in the app's config folder (owner-only): per device
+  an id, the name, when it was paired and how, when it was last seen (to the minute) and its
+  actions switch; no key and no address. One master secret, made at the first pairing, in the
+  OS keyring (Windows Credential Manager, or the Secret Service on Linux; an owner-only file
+  where there is none). **Remove all** deletes every device and replaces it. **On the device:**
+  its key, in that browser's storage for the PC's address and port; **Forget this device**
+  there deletes it.
+- Activity notes that LAN view started listening (with its port), stopped or could not start,
+  each device paired, renamed or removed and each change of its actions switch (by the name
+  you gave it), refused pairing attempts (see Live telemetry above) and each game action a
+  device pressed; never a device's address, a code or a key. (If an address you typed in
+  `config.toml` is not a private IPv4 address, the "could not start" line names it; a private
+  one that is not on this PC is refused without naming it.)
+- The first time it listens, Windows may ask whether to let the app accept connections on
+  private networks; on Linux a firewall may block the port until you allow it.
+
+## Stream overlay (OBS) (off by default)
+
+COCKPIT -> Sharing -> **Stream overlay (OBS)** serves small transparent pages of your live
+telemetry to OBS Browser Sources on this PC ([details](user-guide.md#stream-overlay-obs)). It is
+off until you turn it on; the switch, the port and each overlay's settings are saved in
+`config.toml` (`[overlay]`).
+
+- It listens on `127.0.0.1` only (port 8768 unless you change it), and only while the overlay
+  switch and Live telemetry are both on. It stops when either goes off and when the app quits.
+  Nothing listens until you turn it on. Other computers cannot reach it. It makes
+  no network request of its own.
+- **Programs on this PC can read it, without a password** (no token is used: OBS cannot send
+  one, and a token in the URL would show on stream). A check on the request's host and origin
+  stops web pages in your browser from reading it. It serves no key presses and has no route
+  that changes anything.
+- What it serves, per overlay, built from an allowlist: the ship bar, shields, hull and fuel,
+  speed, alerts, the tracked contract and session stats you picked. Its privacy switches:
+  earnings and mission rewards **on** by default (mission rewards: the blueprint count only;
+  the aUEC reward has no source yet); location, ship name, CrimeStat, other players' names and
+  the shard **off**. Your wallet balance and your handle are never served (nothing gives the
+  overlay a handle, so the card has no switch for it). With
+  Location off, mission text that could name a place is hidden (today the app cannot tell
+  place names apart, so a contract's title reads "Contract" and its objective is not served).
+  With Other players' names off, a contract another player made reads "Player contract".
+  Alerts follow your Notifications setting and use fixed text.
+- Nothing it serves is written to a file; nothing is kept beyond `config.toml`. Activity notes
+  only that it started listening (with its loopback port), stopped or could not start.
+- **OBS draws the overlay into your stream or recording.** What you switch on is then part of
+  the video you choose to broadcast; the app sends nothing to the internet itself.
 
 ## Telemetry relay (off by default)
 

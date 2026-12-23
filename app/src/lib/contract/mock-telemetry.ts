@@ -24,6 +24,7 @@ import type * as T from './types';
 import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
+import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -54,6 +55,12 @@ export interface TelemetryMockData {
   awayDemo?: AwayDemo | null;
   /** A game context to show instead of the sample's pilot seat, or a walk through them (CONTEXT_DEMO_STATES). */
   contextDemo?: ContextDemo | null;
+  /** A quantum floor state to show (QT_DEMO_STATES): `&qt=<state>`. */
+  qtDemo?: QtDemo | null;
+  /** `&hit=1`: the hull and shields take hits (applyHitDemo), for the cockpit's damage flash. */
+  hitDemo?: boolean;
+  /** `&hold=<link state>`: the stream holds this link and sends no frame (the standby's link diagram). */
+  holdLink?: L.LinkStatus | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
   maker?: string;
   /** `&feed=stale`: the live stream stops sending frames after this many seconds, link still up (the frame goes stale). */
@@ -118,6 +125,89 @@ export function applyContextDemo(f: L.TelemetryFrame, step: ContextStep, since: 
   put(raw, 'actor.state.operator_mode', `ACTOR_OPERATOR_MODE_${op}`);
   f.snapshot = snapshotFromRaw(raw);
   return { mode: 'pilot', vehicle_type: ground ? 'ground' : 'ship', ship: f.snapshot.ship?.class_name ?? null, master: null, since };
+}
+
+/**
+ * `?qt=<state>` in the browser preview, for the cockpit's quantum floor (lib/cockpit/qtFloor.ts)
+ * and a jump's speed (lib/cockpit/qtSpeed.ts), held: `scm` (grey minimum), `low` (NAV below the
+ * floor: amber, "Too low"), `clear` (NAV above it: green), `spool` (NAV spooling below it:
+ * blocked), `nobody` (no body: nothing), `travel` (a jump at about 212K km/s, its speed derived
+ * from the falling remaining distance while the frame's speed keeps the flight speed). The floor
+ * is made up (3,200 m on "Mock Planet"), not the game's.
+ */
+export const QT_DEMO_STATES = ['scm', 'low', 'clear', 'spool', 'nobody', 'travel'] as const;
+export type QtDemo = (typeof QT_DEMO_STATES)[number];
+export const QT_DEMO_FLOOR: L.TelemetryQtFloor = { body: 'Mock Planet', floor_m: 3200, air_m: 3200, min_m: 2000 };
+
+/** `?hold=<state>` in the browser preview: the link the stream holds, with no frame. */
+export function holdDemo(p: string | null): L.LinkStatus | null {
+  switch (p) {
+    case 'waiting':
+      return { state: 'game_not_running' };
+    case 'connected':
+      return { state: 'connected' };
+    case 'refused':
+      return { state: 'passphrase_refused', tried: ['USER.cfg'] };
+    case 'no_passphrase':
+      return { state: 'no_passphrase_yet' };
+    case 'unreachable':
+      return { state: 'unreachable', reason: 'Mock: the port did not answer' };
+    case 'no_schema':
+      return { state: 'no_schema', reason: 'Mock: no schema for this build' };
+    default:
+      return null;
+  }
+}
+
+/**
+ * `?hit=1` in the browser preview, for the cockpit's damage flash (lib/cockpit/damageFlash.ts):
+ * every 2 s the hull falls 6 points and the shields 12, from 62 % and full again every 16 s, so
+ * the hull goes under 25 % (and blinks) once a round. Made up, not the game's.
+ */
+export function applyHitDemo(f: L.TelemetryFrame, t: number): void {
+  const raw = f.raw as Obj;
+  const k = Math.floor(t / 2) % 8;
+  put(raw, 'vehicle.state.health', f32(0.62 - 0.06 * k));
+  put(raw, 'vehicle.state.shields.level', f32(Math.max(0, 1 - 0.12 * k)));
+  f.snapshot = snapshotFromRaw(raw);
+}
+
+/** A synthetic frame turned into one quantum floor state, `t` seconds into the stream. */
+export function applyQtDemo(f: L.TelemetryFrame, demo: QtDemo, t: number): void {
+  const raw = f.raw as Obj;
+  const vs = 'vehicle.state';
+  const ins = `${vs}.flight.instruments`;
+  const q = `${vs}.quantum_travel`;
+  put(raw, `${vs}.type`, 'VEHICLE_TYPE_SPACESHIP');
+  put(raw, `${vs}.master_mode.mode`, demo === 'scm' ? 'VEHICLE_MASTER_MODE_SCM' : 'VEHICLE_MASTER_MODE_NAVIGATION');
+  put(raw, 'actor.state.operator_mode', 'ACTOR_OPERATOR_MODE_FLIGHT');
+  const alt = demo === 'clear' ? 4100 : demo === 'spool' ? 2950 : demo === 'travel' ? 40_000 : 1840;
+  put(raw, `${ins}.altitude`, f32(alt));
+  put(raw, `${ins}.radar_altitude`, f32(alt - 120));
+  const qt = at(raw, q);
+  if (qt && typeof qt === 'object' && !Array.isArray(qt)) {
+    delete qt.destination;
+    delete qt.eta_seconds;
+    delete qt.remaining_distance_m;
+  }
+  if (demo === 'travel') {
+    // 212,000 km/s: the distance falls by 2.12e8 m a second; the frame's speed stays put.
+    const left = Math.max(1e9, 4e10 - t * 2.12e8);
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_TRAVELING');
+    put(raw, `${q}.spool_ratio`, 1);
+    put(raw, `${q}.calibration_ratio`, 1);
+    put(raw, `${q}.destination`, { id: 'MockStation', display_name: 'Mock Station' });
+    put(raw, `${q}.eta_seconds`, f32(left / 2.12e8));
+    put(raw, `${q}.remaining_distance_m`, left);
+    put(raw, `${ins}.speed`, f32(212));
+    put(raw, 'actor.state.operator_mode', 'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION');
+  } else {
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_IDLE');
+    put(raw, `${q}.spool_ratio`, demo === 'spool' ? f32(0.55) : 0);
+    put(raw, `${q}.calibration_ratio`, demo === 'spool' ? f32(0.3) : 0);
+  }
+  f.snapshot = snapshotFromRaw(raw);
+  f.qt_floor = demo === 'nobody' || demo === 'travel' ? null : { ...QT_DEMO_FLOOR };
 }
 
 /** `?away=<state>` in the browser preview: `menu` and `loading` (frames with that game state and no ship), `closed` (no frames and a Game.log quiet for 20 minutes), `arena` (an Arena Commander match: the `arena` missions state). */
@@ -941,12 +1031,12 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           started = true;
           emit({ session: me, status: { state: 'connecting' }, frame: null, replay: null, alerts: [], gamelog: null, context: null });
           // The game closed: no frame comes, the reader still holds its last Game.log.
-          link = data.awayDemo === 'closed' ? { state: 'game_not_running' } : { state: 'connected' };
+          link = data.holdLink ? clone(data.holdLink) : data.awayDemo === 'closed' ? { state: 'game_not_running' } : { state: 'connected' };
           emit({ session: me, status: clone(link), frame: null, replay: null, alerts: [], gamelog: null, context: null });
           sendGamelog();
           return;
         }
-        if (data.awayDemo === 'closed') return;
+        if (data.awayDemo === 'closed' || data.holdLink) return;
         if (data.freezeAfterS != null && Date.now() - t0 > data.freezeAfterS * 1000) return;
         seq += 2;
         const t = (Date.now() - t0) / 1000;
@@ -963,6 +1053,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           const { step, from } = contextStepAt(data.contextDemo, t);
           context = applyContextDemo(f, step, Math.round(t0 / 1000 + from));
         }
+        if (data.qtDemo && f.raw.vehicle) applyQtDemo(f, data.qtDemo, t);
+        if (data.hitDemo && f.raw.vehicle) applyHitDemo(f, t);
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
       });
@@ -1132,6 +1224,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
       for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
       for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
+      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
       alertSettings = clone(req);

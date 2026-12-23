@@ -1,11 +1,11 @@
 /**
  * LAN view's state, shared by every place that shows it (docs/plans/specs/telemetry-lan-view.md):
- * the developer card (LanDevSection), the "Pair a device" drawer (PairDrawer) and its pairing
+ * the LAN view card (LanSection), the "Pair a device" drawer (PairDrawer) and its pairing
  * panel (PairingPanel), and the privacy lines that must not say "Nothing leaves this PC" while
  * paired devices can view the live data (`sharing`).
  *
- * `lan_status` says `available` only in a build with the app's `lan` cargo feature, never a
- * shipped one. The Settings rail's "LAN view" child, its search entries, its card and the
+ * `lan_status` says `available` only in a build with the app's `lan` cargo feature (every
+ * shipped one). The Settings rail's "LAN view" child, its search entries, its card and the
  * "Pair a device" buttons show only then. `ensure()` reads it once; `watch()` keeps `status`
  * fresh (every 2 s and on each `lan` event) while at least one view needs it, and stops asking
  * in a build without LAN view, which answers the same forever. One status, one QR code and one
@@ -25,6 +25,12 @@ class LanView {
   qr = $state<{ url: string; src: string } | null>(null);
   /** The last refused change's message; cleared by the next change. */
   error = $state<string | null>(null);
+  /**
+   * A Remove the app refused, or did only in memory (the list could not be saved: the device
+   * comes back after a restart). Shown beside the device list (LanSection), not as `error`, so
+   * it is there in every layout and announced once; cleared by the next change.
+   */
+  removeError = $state<string | null>(null);
   /** Paired devices on the network can view the live data now. */
   sharing = $derived(lanSharing(this.status));
 
@@ -68,7 +74,7 @@ class LanView {
     let stale = false;
     const read = () =>
       void this.read().then((s) => {
-        // A build without LAN view (every shipped one) answers the same forever: stop asking.
+        // A build without LAN view (`--no-default-features`) answers the same forever: stop asking.
         if (!stale && s && !s.available) clearInterval(id);
       });
     read();
@@ -104,6 +110,7 @@ class LanView {
   /** Runs a change; its answer is the new status. False (and `error` set) when refused. */
   async run(p: Promise<LanStatus>): Promise<boolean> {
     this.error = null;
+    this.removeError = null;
     try {
       this.apply(await p);
       return true;
@@ -138,8 +145,15 @@ class LanView {
     return this.run(lanApi.decide(request, accept));
   }
 
-  remove(id: string) {
-    return this.run(lanApi.remove(id));
+  /** Remove a device. Refused (or removed only in memory): `removeError`, and the list is read again. */
+  async remove(id: string): Promise<boolean> {
+    const ok = await this.run(lanApi.remove(id));
+    if (!ok) {
+      this.removeError = this.error;
+      this.error = null;
+      void this.read();
+    }
+    return ok;
   }
 
   rename(id: string, name: string) {

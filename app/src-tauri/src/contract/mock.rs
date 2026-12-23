@@ -250,7 +250,31 @@ fn channel(name: &str, build: Build, status: ApplyState) -> ChannelSummary {
         applied_build: None,
         last_apply: None,
         change_key: None,
+        stale_detail: None,
     }
+}
+
+/// Mark a mock channel stale for `reason` (a settings or edit change: same build, same text
+/// version), with the detail the real status carries.
+fn mark_stale(s: &mut ChannelSummary, reason: &str) {
+    s.status = ApplyState::Stale {
+        reasons: vec![reason.into()],
+    };
+    let v = starorg_core::OUTPUT_VERSION;
+    s.stale_detail = Some(StaleDetail {
+        build_was: s.applied_build.as_ref().and_then(|b| b.change),
+        build_now: s.build.change,
+        game_was: s
+            .applied_build
+            .as_ref()
+            .and_then(|b| b.game_version.clone()),
+        game_now: s.build.game_version.clone(),
+        output_version_was: v,
+        output_version_now: v,
+        patches: Some(PatchChanges::default()),
+        owned_was: Some(0),
+        ..Default::default()
+    });
 }
 
 /// The profile setup writes: the preset with the chosen component tag placement, and every
@@ -457,6 +481,7 @@ impl MockBackend {
                 last_sync: None,
                 sync_characters: Vec::new(),
                 push_count: 0,
+                unavailable: None,
             },
             hooks: HooksStatus {
                 supported: true,
@@ -1161,7 +1186,21 @@ fn offers(c: &MockChannel) -> RestoreOffers {
     }
 }
 
+/// StarOrg sync runs for LIVE's store only (LIVE and HOTFIX), as in the real backend.
+fn live_only(channel: &str) -> CmdResult<()> {
+    if starorg_core::starorg::syncs(channel) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            ErrorCode::Invalid,
+            starorg_core::starorg::SYNC_LIVE_ONLY,
+        ))
+    }
+}
+
 fn starorg_view(s: &mut MockState, channel: &str) {
+    s.starorg.unavailable = (!starorg_core::starorg::syncs(channel))
+        .then(|| starorg_core::starorg::SYNC_LIVE_ONLY.to_string());
     let key = (INSTALL_ID.to_string(), channel.to_string());
     let owned = s
         .channels
@@ -1828,6 +1867,7 @@ impl Backend for MockBackend {
             }
             r.backup = c.backups.last().map(|b| b.id.clone());
             c.summary.status = ApplyState::Applied;
+            c.summary.stale_detail = None;
             c.summary.foreign_file = false;
             c.summary.cache = CacheState::Fresh;
             c.summary.applied_build = Some(c.summary.build.clone());
@@ -1918,6 +1958,7 @@ impl Backend for MockBackend {
                 ));
             }
             c.summary.status = ApplyState::NotApplied;
+            c.summary.stale_detail = None;
             c.summary.foreign_file = false;
             c.summary.applied_build = None;
             let mut r = report(&c.summary, ApplyResult::Removed);
@@ -1946,9 +1987,7 @@ impl Backend for MockBackend {
                 ));
             };
             c.backups.retain(|b| b.id != id);
-            c.summary.status = ApplyState::Stale {
-                reasons: vec!["profile".into()],
-            };
+            mark_stale(&mut c.summary, "profile");
             let mut r = report(&c.summary, ApplyResult::Restored);
             r.backup = Some(id);
             Ok(r)
@@ -1976,6 +2015,7 @@ impl Backend for MockBackend {
                     )),
                 });
             }
+            c.summary.stale_detail = None;
             c.summary.status = ApplyState::ChangedByAnotherTool {
                 tool: b.foreign_tool.clone(),
             };
@@ -2277,9 +2317,7 @@ impl Backend for MockBackend {
         self.with_channel(&req.target, |c, _| {
             c.profile = req.profile.clone();
             if matches!(c.summary.status, ApplyState::Applied) {
-                c.summary.status = ApplyState::Stale {
-                    reasons: vec!["profile".into()],
-                };
+                mark_stale(&mut c.summary, "profile");
             }
             Ok(c.profile.clone())
         })
@@ -2350,9 +2388,7 @@ impl Backend for MockBackend {
         self.with_channel(&req.target, |c, _| {
             c.overrides.insert(key.clone(), req.value.clone());
             if matches!(c.summary.status, ApplyState::Applied) {
-                c.summary.status = ApplyState::Stale {
-                    reasons: vec!["overrides".into()],
-                };
+                mark_stale(&mut c.summary, "overrides");
             }
             Ok(())
         })?;
@@ -2779,7 +2815,7 @@ impl Backend for MockBackend {
     }
 
     fn set_active_character(&self, req: SetActiveCharacter) -> CmdResult<CharactersView> {
-        self.with_channel(&req.target, |c, _| {
+        self.with_channel(&req.target, |c, s| {
             if req.mode == CharacterMode::Manual
                 && !req
                     .character
@@ -2797,6 +2833,16 @@ impl Backend for MockBackend {
             } else {
                 None
             };
+            // LIVE and HOTFIX share one setting, as they share the blueprints.
+            for other in starorg_core::blueprints::store_channels(&req.target.channel) {
+                if let Some(o) = s
+                    .channels
+                    .get_mut(&(req.target.install.clone(), other.clone()))
+                {
+                    o.active.mode = c.active.mode;
+                    o.active.character = c.active.character.clone();
+                }
+            }
             Ok(characters_view(c))
         })
     }
@@ -3218,6 +3264,7 @@ impl Backend for MockBackend {
     }
 
     fn starorg_pull(&self, req: StarOrgPullRequest) -> CmdResult<SyncReport> {
+        live_only(&req.channel)?;
         let guild = self.starorg_guild()?;
         if !self.lock().settings.starorg.pull_blueprints {
             return Err(sync_off("Pull owned blueprints"));
@@ -3283,6 +3330,7 @@ impl Backend for MockBackend {
     }
 
     fn starorg_push(&self, channel: String) -> CmdResult<SyncReport> {
+        live_only(&channel)?;
         let guild = self.starorg_guild()?;
         if !self.lock().settings.starorg.push_blueprints {
             return Err(sync_off("Push owned blueprints"));
@@ -3312,6 +3360,7 @@ impl Backend for MockBackend {
     }
 
     fn starorg_sync(&self, channel: String) -> CmdResult<SyncRun> {
+        live_only(&channel)?;
         self.starorg_guild()?;
         let p = self.lock().settings.starorg.clone();
         if !(p.push_blueprints || p.pull_blueprints || p.pull_fleet) {
@@ -4021,6 +4070,8 @@ fn characters_view(c: &MockChannel) -> CharactersView {
         last_scan: Some("2026-11-14T19:40:00Z".into()),
         notice: None,
         last_import: c.last_import.clone(),
+        shared_with: crate::contract::shared_with(&c.summary.channel),
+        setting_warning: None,
     }
 }
 
@@ -4337,8 +4388,8 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
 fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> Vec<PreviewItem> {
     use starorg_core::enhance::obtain::{Crafted, Reward, block};
     use starorg_core::model::{
-        Blueprint, ItemObtain, LootHint, MinedHint, QualityHint, QualityOverride, SellHint,
-        ShopHint,
+        Blueprint, CarrierHint, ItemObtain, LootHint, MinedHint, QualityHint, QualityOverride,
+        SellHint, ShopHint,
     };
     let core = super::real::convert::profile_from(p);
     let s = |v: &str| Some(v.to_string());
@@ -4371,6 +4422,25 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
             loot("Footlocker", "Common", "Distribution centres", 0.01),
         ],
         loot_total: 6,
+        // NPC groups (synthetic gangs, outlaws first) whose bodies can carry it, two of four
+        // listed.
+        carried: vec![
+            CarrierHint {
+                who: "Zebra Club".into(),
+                odds: Some(0.25),
+                npcs: 12,
+                ..Default::default()
+            },
+            CarrierHint {
+                who: "Orchid Ring".into(),
+                odds: Some(0.1),
+                npcs: 4,
+                of: 15,
+                tag: Some("security".into()),
+                ..Default::default()
+            },
+        ],
+        carried_total: 4,
         ..Default::default()
     };
     let bp = Blueprint::default();

@@ -1,7 +1,7 @@
 ---
 title: Microsoft Store listing (draft)
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Microsoft Store listing (draft)
@@ -46,13 +46,21 @@ diff between builds, a game file browser, sounds and model export.
 
 How it works
 - Finds your game through the RSI Launcher logs or the folder you pick.
-- Reads the game data from your install; nothing is downloaded unless you turn it on.
+- Reads the game data from your install. To save time it fetches a prebuilt copy of the data
+  for your exact game build from a public GitHub repository; switch that off to read
+  everything from your install.
 - Backs up any text file already there (for example from another tool) before writing.
 - Writes only the game's localization text file and one line in USER.cfg, and checks the result.
 - Never changes files while the game is running, and Remove puts everything back.
 
-Privacy: no account, no telemetry, no analytics. With the default settings the app makes no
-network request at all.
+Privacy: no account, no telemetry, no analytics. With the default settings the app makes two
+kinds of request, both to public GitHub repositories: a prebuilt copy of game data for your
+exact game build, and text fixes from patch repositories. Each has its own switch; with both
+off, the app makes no request.
+
+Optional, each off until you turn it on: LAN view shows Live telemetry on your own phone or
+tablet on your home network (plain HTTP, paired devices only, and Windows may ask to allow it
+on private networks), and the stream overlay serves OBS Browser Sources on this PC only.
 
 StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium
 group of companies. All content in this app not authored by its host or users are property of
@@ -76,7 +84,8 @@ Requires a Star Citizen installation.
 - Automatic backup of the existing text file; one-click restore
 - Works with LIVE, PTU, EPTU, HOTFIX and other channels
 - Skips changes while the game or a launcher update is running
-- No account, no telemetry; offline by default
+- No account, no telemetry; network only for prebuilt game data and text fixes, each with its own switch
+- Optional LAN view for your phone or tablet, and an OBS stream overlay (both off by default)
 
 ## Search terms
 

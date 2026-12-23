@@ -65,6 +65,8 @@ fn secret_events() -> (Vec<TelemetryEvent>, Vec<String>) {
         received_ms: 1_700_000_000_000,
         snapshot: Default::default(),
         raw: secret_frame(),
+        qt_floor: None,
+        qt_no_data: false,
     };
     let ev = TelemetryEvent::of(
         3,
@@ -661,24 +663,16 @@ fn want_follows_the_switches_and_refuses_bad_addresses() {
     let home = || Some(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)));
     let never = || -> Option<IpAddr> { panic!("no lookup for a typed address or while off") };
     let mut p = starorg_core::config::LanPrefs::default();
-    assert_eq!(
-        want(&p, true, 8765, 8766, never),
-        Ok(None),
-        "off by default"
-    );
+    assert_eq!(want(&p, true, PORTS, never), Ok(None), "off by default");
     p.enabled = true;
-    assert_eq!(
-        want(&p, false, 8765, 8766, never),
-        Ok(None),
-        "telemetry off"
-    );
+    assert_eq!(want(&p, false, PORTS, never), Ok(None), "telemetry off");
     p.port = 8767;
     assert_eq!(
-        want(&p, true, 8765, 8766, home),
+        want(&p, true, PORTS, home),
         Ok(Some((IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)), 8767))),
         "automatic by default"
     );
-    assert_eq!(want(&p, true, 8765, 8766, || None), Err(NO_NETWORK.into()));
+    assert_eq!(want(&p, true, PORTS, || None), Err(NO_NETWORK.into()));
     for bad in [
         "0.0.0.0",
         "127.0.0.1",
@@ -689,18 +683,52 @@ fn want_follows_the_switches_and_refuses_bad_addresses() {
         "x",
     ] {
         p.bind = Some(bad.into());
-        assert!(want(&p, true, 8765, 8766, never).is_err(), "{bad}");
+        assert!(want(&p, true, PORTS, never).is_err(), "{bad}");
     }
     p.bind = Some("192.168.1.20".into());
     assert_eq!(
-        want(&p, true, 8765, 8766, never),
+        want(&p, true, PORTS, never),
         Ok(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), 8767))),
         "a typed address wins"
     );
     p.port = 8765;
+    assert!(want(&p, true, PORTS, never).is_err(), "the game's port");
+    p.port = 8768;
     assert!(
-        want(&p, true, 8765, 8766, never).is_err(),
-        "the game's port"
+        want(&p, true, PORTS, never).is_err(),
+        "the stream overlay's port"
+    );
+}
+
+/// The game's telemetry port, the bridge's and the stream overlay's, as `want` takes them.
+const PORTS: (u16, u16, u16) = (8765, 8766, 8768);
+
+#[test]
+fn lan_port_problem_refuses_the_other_servers_ports() {
+    use crate::contract::lan::lan_port_problem;
+    assert!(
+        lan_port_problem(80, 64444, 8765, 8768).is_some(),
+        "system port"
+    );
+    assert!(
+        lan_port_problem(64444, 64444, 8765, 8768).is_some(),
+        "the game's"
+    );
+    assert!(
+        lan_port_problem(8765, 64444, 8765, 8768).is_some(),
+        "the bridge's"
+    );
+    let overlay = lan_port_problem(8768, 64444, 8765, 8768);
+    assert_eq!(
+        overlay.as_deref(),
+        Some("Port 8768 is the stream overlay's port; pick another one.")
+    );
+    // A configured overlay port, not only the default.
+    assert!(lan_port_problem(9000, 64444, 8765, 9000).is_some());
+    assert!(lan_port_problem(8768, 64444, 8765, 9000).is_none());
+    assert!(
+        lan_port_problem(8766, 64444, 8765, 8768).is_none(),
+        "LAN view's default"
     );
 }
 
@@ -806,6 +834,37 @@ fn projections_keep_the_shape_of_the_types() {
         }
     }
     b.telemetry_host().stop();
+}
+
+#[test]
+fn the_quantum_floor_reaches_the_lan_device_as_the_app_has_it() {
+    let floor = starorg_telemetry::qtfloor::QtFloor {
+        id: "mockplanet".into(),
+        body: "Mock Planet".into(),
+        floor_m: 3200.0,
+        air_m: Some(3200.0),
+        min_m: Some(2000.0),
+    };
+    let frame = starorg_telemetry::frames::Frame {
+        seq: 1,
+        received_ms: 1_700_000_000_000,
+        snapshot: Default::default(),
+        raw: json!({}),
+        qt_floor: Some(floor),
+        qt_no_data: false,
+    };
+    let e = TelemetryEvent::of(
+        3,
+        starorg_telemetry::live::LiveEvent::Frame(Box::new(frame)),
+    );
+    let full = serde_json::to_value(&e).unwrap();
+    let p = project::remote_event(&e, false);
+    assert_eq!(
+        p["frame"]["qt_floor"],
+        json!({"body": "Mock Planet", "floor_m": 3200.0, "air_m": 3200.0, "min_m": 2000.0})
+    );
+    assert_eq!(p["frame"]["qt_floor"], full["frame"]["qt_floor"]);
+    assert_eq!(p["frame"]["qt_no_data"], json!(false));
 }
 
 #[test]
@@ -1010,6 +1069,8 @@ fn plain_frame(seq: u64) -> TelemetryEvent {
             received_ms: 1_700_000_000_000 + seq,
             snapshot: Default::default(),
             raw,
+            qt_floor: None,
+            qt_no_data: false,
         })),
     )
 }
@@ -1404,10 +1465,12 @@ fn a_device_s_stream_starts_and_holds_the_live_stream_until_the_last_one_leaves(
     assert!(host.target().is_none(), "paired, no stream open yet");
     let (mut c, head) = d.events();
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    until("the stream starts for the device", || {
-        host.target() == Some(ptu())
-    });
-    assert!(!host.attached(), "no window holds it");
+    // Its start over: the sync pass starts it with a sink of its own and lets go after
+    // (`runs_detached`), so it ends with no window holding it.
+    until(
+        "the stream starts for the device, no window holding it",
+        || host.runs_detached(&ptu()),
+    );
     assert_eq!(host.background(), Some(ptu()));
     // The device gets frames without the PC's Live page.
     let (got, _) = read_until(&mut c, |s| s.contains("\"frame\":{"));
@@ -1448,7 +1511,7 @@ fn a_device_that_reconnects_quickly_keeps_the_stream() {
     let host = lan.b.telemetry_host().clone();
     let mut d = lan.pair("Phone");
     let (c, _) = d.events();
-    until("started", || host.target() == Some(ptu()));
+    until("started", || host.runs_detached(&ptu()));
     let session = host.session();
     drop(c);
     until("gone", || lan.host().open_streams() == 0);
@@ -2052,11 +2115,226 @@ fn a_slow_start_never_holds_up_another_sync_and_the_last_change_wins() {
         Ok(true),
         "Settings did not wait for the slow start"
     );
+    // The extra pass stops LAN view before it records that nothing wants the stream: all of
+    // it is waited for, not the first sign.
     until("the last change wins", || {
-        host.target().is_none() && lan.host().addr().is_none()
+        host.target().is_none()
+            && lan.host().addr().is_none()
+            && host.background().is_none()
+            && lan.host().stream_note().is_none()
     });
-    assert!(host.background().is_none());
-    assert!(lan.host().stream_note().is_none());
+}
+
+/// The PC's Live page starts while a sync pass starts the background stream for a device:
+/// the pass is held (until let go) inside its slow start (`in_start`) or between its start and
+/// its let-go of the stream, and the window starts meanwhile. Afterwards the window holds the
+/// stream and gets its frames: the pass never let go of the window's sink, nor started over it.
+fn a_window_starting_during_a_background_start(in_start: bool) {
+    use crate::contract::mock_telemetry::StartHook;
+    use crate::contract::telemetry::{ScreenHolds, Sink, TelemetryEvent, start_for};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let (paused_tx, paused) = mpsc::channel::<()>();
+    let paused_tx = Mutex::new(paused_tx);
+    let go = Arc::new((Mutex::new(false), Condvar::new()));
+    let g = go.clone();
+    let pause = move || {
+        let _ = paused_tx.lock().unwrap().send(());
+        let (m, c) = &*g;
+        let mut open = m.lock().unwrap();
+        while !*open {
+            open = c.wait(open).unwrap();
+        }
+    };
+    if in_start {
+        // Only the first start (the pass's) is slow.
+        let first = AtomicBool::new(true);
+        lan.b.tele().start_hook = StartHook(Some(Arc::new(move || {
+            if first.swap(false, Ordering::SeqCst) {
+                pause();
+            }
+            Ok(())
+        })));
+    } else {
+        host.on_background_started(pause);
+    }
+    let mut d = lan.pair("Phone");
+    let (_c, _) = d.events();
+    paused
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the device's sync pass is starting the stream");
+    let (over_tx, over) = mpsc::channel();
+    host.on_sync_release(move || {
+        let _ = over_tx.send(());
+    });
+    let (tx, events) = mpsc::channel::<TelemetryEvent>();
+    let tx = Mutex::new(tx);
+    let sink: Sink = Arc::new(move |e| {
+        let _ = tx.lock().unwrap().send(e);
+    });
+    let b = lan.b.clone();
+    let returned = Arc::new(AtomicBool::new(false));
+    let r = returned.clone();
+    let window = std::thread::spawn(move || {
+        let st =
+            start_for(&*b, &ScreenHolds::default(), "main", ptu(), sink).map(|st| st.streaming);
+        r.store(true, Ordering::SeqCst);
+        st
+    });
+    // Time for the window's start to get under way: without the start gate it went through
+    // now, inside the pass's start (or between its start and its let-go, where the pass's
+    // own-sink let-go alone would still keep the window's events: hence this check).
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(
+        !returned.load(Ordering::SeqCst),
+        "the window's start waits for the pass's let-go"
+    );
+    {
+        let (m, c) = &*go;
+        *m.lock().unwrap() = true;
+        c.notify_all();
+    }
+    over.recv_timeout(Duration::from_secs(5))
+        .expect("the sync pass is over");
+    let streaming = window.join().unwrap().unwrap();
+    assert_eq!(streaming, Some(ptu()));
+    assert!(host.attached(), "the window holds the stream");
+    // From now on, frames still reach the window.
+    while events.try_recv().is_ok() {}
+    let t0 = Instant::now();
+    loop {
+        match events.recv_timeout(Duration::from_millis(100)) {
+            Ok(e) if e.frame.is_some() => break,
+            _ => assert!(
+                t0.elapsed() < Duration::from_secs(5),
+                "the window gets no frames"
+            ),
+        }
+    }
+    assert_eq!(
+        host.background(),
+        Some(ptu()),
+        "still wanted for the device"
+    );
+}
+
+#[test]
+fn a_window_starting_during_a_slow_background_start_keeps_its_events() {
+    a_window_starting_during_a_background_start(true);
+}
+
+#[test]
+fn a_window_starting_before_the_background_start_lets_go_keeps_its_events() {
+    a_window_starting_during_a_background_start(false);
+}
+
+/// A window's slow start (a schema or exe scan) holds the start gate: Stop, a Settings save and
+/// the bridge's switch each return at once (their sync pass finds the gate held and leaves
+/// itself asked for), and once the start is over that pass runs: the bridge listens and takes
+/// the stream on when the window lets go.
+#[test]
+fn stop_and_settings_do_not_wait_for_a_window_s_slow_start() {
+    use crate::contract::mock_telemetry::StartHook;
+    use crate::contract::telemetry::{
+        ScreenHolds, TelemetryBackend, TelemetryBridgeSettings, TelemetryConfigureRequest,
+        TelemetrySettings, start_for,
+    };
+    use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    host.bridge()
+        .attach_backend(Arc::downgrade(&lan.b) as BackendRef);
+    let (paused_tx, paused) = mpsc::channel::<()>();
+    let paused_tx = Mutex::new(paused_tx);
+    let (go_tx, go) = mpsc::channel::<()>();
+    let go = Mutex::new(go);
+    let first = AtomicBool::new(true);
+    lan.b.tele().start_hook = StartHook(Some(Arc::new(move || {
+        if first.swap(false, Ordering::SeqCst) {
+            let _ = paused_tx.lock().unwrap().send(());
+            let _ = go.lock().unwrap().recv();
+        }
+        Ok(())
+    })));
+    let b = lan.b.clone();
+    let window = std::thread::spawn(move || {
+        start_for(
+            &*b,
+            &ScreenHolds::default(),
+            "main",
+            ptu(),
+            Arc::new(|_| {}),
+        )
+        .map(|st| st.streaming)
+    });
+    paused
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the window's start is under way");
+    let bridge_port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let prompt = |what: &str, f: Box<dyn FnOnce(&MockBackend) -> bool + Send>| {
+        let b = lan.b.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(f(&b));
+        });
+        let ok = rx
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap_or_else(|_| panic!("{what} waits for the window's start"));
+        assert!(ok, "{what} failed");
+    };
+    prompt("Stop", Box::new(|b| b.telemetry_stop().is_ok()));
+    prompt(
+        "a Settings save",
+        Box::new(|b| {
+            b.telemetry_configure(TelemetryConfigureRequest {
+                target: Some(ptu()),
+                settings: TelemetrySettings {
+                    enabled: true,
+                    port: 2942,
+                    triggers: false,
+                    record: false,
+                    gamelog: false,
+                    people: false,
+                    sessions: false,
+                    missions: false,
+                },
+                replace_other: false,
+            })
+            .is_ok()
+        }),
+    );
+    prompt(
+        "the bridge's switch",
+        Box::new(move |b| {
+            b.telemetry_bridge_configure(TelemetryBridgeSettings {
+                enabled: true,
+                port: bridge_port,
+            })
+            .is_ok()
+        }),
+    );
+    assert_eq!(
+        host.bridge().status().port,
+        None,
+        "not before the start is over"
+    );
+    go_tx.send(()).unwrap();
+    let streaming = window.join().unwrap().unwrap();
+    assert_eq!(streaming, Some(ptu()));
+    // The pass left for later ran once the window's start let go.
+    until("the bridge listens", || {
+        host.bridge().status().port == Some(bridge_port)
+    });
+    assert_eq!(host.background(), Some(ptu()), "wanted for the bridge");
+    assert!(host.attached(), "the window still holds the stream");
+    assert!(host.start_gate_free());
 }
 
 /// Three wrong codes close the window: the third hears `locked`, the PC's panel says so, the
@@ -2174,7 +2452,7 @@ fn a_stale_release_does_not_stop_the_stream_early() {
     let host = lan.b.telemetry_host().clone();
     let mut d = lan.pair("Phone");
     let (c, _) = d.events();
-    until("started", || host.target() == Some(ptu()));
+    until("started", || host.runs_detached(&ptu()));
     drop(c);
     until("gone", || lan.host().open_streams() == 0);
     let t0 = Instant::now();
@@ -2209,7 +2487,7 @@ fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
     let host = lan.b.telemetry_host().clone();
     let mut d = lan.pair("Phone");
     let (_c, _) = d.events();
-    until("started for the device", || host.target() == Some(ptu()));
+    until("started for the device", || host.runs_detached(&ptu()));
     assert!(host.bridge().status().port.is_none(), "the bridge is off");
     let mut s = lan.b.telemetry_status().unwrap().settings;
     s.enabled = false;
@@ -2221,9 +2499,13 @@ fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
         })
         .unwrap();
     assert!(host.target().is_none(), "stopped with Live telemetry off");
-    assert!(host.background().is_none());
-    assert_eq!(lan.host().open_streams(), 0, "LAN view stopped");
-    assert!(lan.host().stream_note().is_none());
+    // The rest is the sync's, which may be another pass of a sync still holding the gate
+    // (Settings never waits for one): done soon after.
+    until("LAN view stopped and nothing wanted any more", || {
+        host.background().is_none()
+            && lan.host().open_streams() == 0
+            && lan.host().stream_note().is_none()
+    });
     // A late release or hold changes nothing.
     std::thread::sleep(Duration::from_millis(500));
     assert!(host.target().is_none());
@@ -2291,7 +2573,7 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
     };
     let mut d = lan.pair("Phone");
     let (c, _) = d.events();
-    until("started for the device", || host.target() == Some(ptu()));
+    until("started for the device", || host.runs_detached(&ptu()));
     let session = host.session();
 
     // (1) The overlay on with a page, then off, while the device holds: the stream stays.
@@ -2629,6 +2911,63 @@ fn turning_actions_off_fails_closed_when_the_device_list_cannot_be_saved() {
         (403, json!("device_off")),
         "the revoke is in effect in memory"
     );
+}
+
+#[test]
+fn removing_a_device_ends_its_sessions_even_when_the_device_list_cannot_be_saved() {
+    let lan = Lan::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lan-devices.json");
+    lan.host().set_store(
+        Some(path.clone()),
+        Arc::new(crate::tokens::MemoryStore::default()),
+    );
+    let mut d = lan.pair("Test tablet");
+    d.open();
+    let now = lan.host().core.now();
+    assert!(lan.host().core.sessions.lock().unwrap().alive(now, &d.sid));
+    // The file cannot be written any more (a folder in its place).
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let lines = Arc::new(Mutex::new(Vec::<(String, bool)>::new()));
+    let l2 = lines.clone();
+    lan.host().set_activity(Arc::new(move |line: &str, warn| {
+        l2.lock().unwrap().push((line.to_owned(), warn));
+    }));
+    let err = lan.host().device_remove(&d.id).unwrap_err();
+    assert_eq!(
+        err.message,
+        crate::lan::REMOVE_UNSAVED,
+        "the failed save is reported"
+    );
+    assert!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(l, warn)| *warn && l.starts_with("LAN view: removed Test tablet for now;")),
+        "{:?}",
+        lines.lock().unwrap()
+    );
+    let now = lan.host().core.now();
+    assert!(
+        !lan.host().core.sessions.lock().unwrap().alive(now, &d.sid),
+        "its session (and so its streams) ended anyway"
+    );
+    assert_eq!(
+        d.call("telemetry_status", &json!({})).status,
+        401,
+        "the device is gone"
+    );
+    // The file can be written again: the next write of the list saves the removal too.
+    std::fs::remove_dir(&path).unwrap();
+    let other = lan.pair("Second tablet");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        saved.contains(&other.id) && !saved.contains(&d.id),
+        "{saved}"
+    );
+    assert!(!lock(&lan.host().core.devices).unsaved());
 }
 
 #[test]

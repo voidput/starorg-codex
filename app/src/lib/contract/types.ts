@@ -62,6 +62,35 @@ export interface ChannelSummary {
   /** What an apply would be made from now (game files, settings, patches, edits), as a short
    *  id; null when unknown. "Apply automatically" tries one key at most once. */
   change_key?: string | null;
+  /** With a stale status: what changed beyond the reason names (core `apply::StaleDetail`),
+   *  worded by `messages.ts` `staleExplain`. Missing from older backends. */
+  stale_detail?: StaleDetail | null;
+}
+
+/** What changed since the last apply (core `apply::StaleDetail`). */
+export interface StaleDetail {
+  build_was: number | null;
+  build_now: number | null;
+  game_was: string | null;
+  game_now: string | null;
+  /** `game data`: the game files could not be read at all. */
+  game_files_unread: boolean;
+  output_version_was: number;
+  output_version_now: number;
+  /** What is new in the text since the recorded version, newest first, at most 5. */
+  whats_new: string[];
+  whats_new_more: number;
+  /** Null for a record older than the patch list. */
+  patches: PatchChanges | null;
+  /** Null for a record older than the count. */
+  owned_was: number | null;
+  owned_now: number;
+}
+
+export interface PatchChanges {
+  added: number;
+  changed: number;
+  removed: number;
 }
 
 export interface LastApply {
@@ -471,8 +500,11 @@ export type LootDataState = 'ready' | 'missing' | 'outdated';
 /** Which Loot list: loot areas, or items that drop in one. */
 export type LootView = 'areas' | 'items';
 
-/** How the item is there: rolled by a loot table, held by a rack, lying loose, or worn or wielded by an NPC (its loadout). */
+/** How the item is there: rolled by a loot table, held by a rack, lying loose, or worn, wielded or carried by an NPC (its loadout). */
 export type LootDropKind = 'loot' | 'fixed' | 'loose' | 'worn';
+
+/** Where a drop comes from, for the Loot screen's source switches: a container (crate, rack), a loose spot, or an NPC body (its pockets, its loadout). */
+export type LootSource = 'containers' | 'loose' | 'npcs';
 
 /** How a detail's drops are grouped: by container ("Where in it"), by the top level of the other list's tree (an area's kind of place, an item's category), or one flat group. */
 export type LootGroupBy = 'container' | 'place' | 'none';
@@ -494,6 +526,8 @@ export interface LootDetailRequest {
   group_by?: LootGroupBy | null;
   /** Group keys whose rows to answer (opening a group); null: the default ones (the first and a few small ones, or a filter's matches). */
   groups?: string[] | null;
+  /** Only drops from these sources; null (or all three): every drop. */
+  sources?: LootSource[] | null;
 }
 
 /** One row of a Loot list: an area or an item (summary only). */
@@ -511,6 +545,8 @@ export interface LootSummary {
   npcs: number;
   /** Items: how many of `count` are NPC worn-gear rows ("NPCs (worn gear)"); areas: 0. */
   worn: number;
+  /** How many of `count` are loose spots (lying loose in an area). */
+  loose: number;
   /** Best rough odds per spawned box (or NPC body), 0 to 1. */
   best: number;
 }
@@ -1741,6 +1777,11 @@ export interface CharactersView {
   notice: string | null;
   /** File name of the last Smart Citizen export imported on this channel. */
   last_import: string | null;
+  /** The channel whose blueprints this one shares (`LIVE` for HOTFIX, a hotfix build of LIVE:
+   * one universe, one account); null when it keeps its own. */
+  shared_with: string | null;
+  /** The saved character for [Owned] tags is no longer known: the newest session's is used. */
+  setting_warning: string | null;
 }
 
 export interface SetActiveCharacter {
@@ -2198,6 +2239,8 @@ export interface StarOrgStatus {
   last_sync: string | null;
   sync_characters: SyncCharacter[];
   push_count: number;
+  /** Set when StarOrg sync does not run on this channel (LIVE and HOTFIX only): the line to show. */
+  unavailable: string | null;
 }
 
 export interface StarOrgGuildRequest {

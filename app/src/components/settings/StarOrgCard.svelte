@@ -150,7 +150,7 @@
   }
 
   const anyNetwork = $derived(!!so && (so.push_blueprints || so.pull_blueprints || so.pull_fleet));
-  const syncBlocked = $derived(!enabled ? 'Turn on Connect StarOrg Tools and sign in first.' : !st?.connected ? 'Sign in first.' : !anyNetwork ? 'Turn on a Push or Pull switch above to sync.' : null);
+  const syncBlocked = $derived(st?.unavailable ? `${st.unavailable}; ${channel} never syncs.` : !enabled ? 'Turn on Connect StarOrg Tools and sign in first.' : !st?.connected ? 'Sign in first.' : !anyNetwork ? 'Turn on a Push or Pull switch above to sync.' : null);
 </script>
 
 <Card.Root id="starorg">
@@ -224,6 +224,9 @@
         </SwitchRow>
       </fieldset>
 
+      {#if st.unavailable}
+      <p class="text-muted-foreground text-[12px]" data-testid="starorg-live-only">{st.unavailable}.</p>
+      {:else}
       <fieldset class="grid gap-1.5 rounded-md border p-3" id="sync-chars" disabled={!enabled || !so.push_blueprints}>
         <legend class="eyebrow text-muted-foreground px-1">Characters to push</legend>
         <p class="text-muted-foreground text-[12px]">Push sends what any ticked character owns; un-ticking never removes anything on StarOrg.</p>
@@ -237,6 +240,7 @@
         </ul>
         <p class="text-[12px]">A push on {channel} sends <span class="mono font-semibold">{st.push_count}</span> blueprints.</p>
       </fieldset>
+      {/if}
 
       <div class="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" disabled={!!syncBlocked || syncing} onclick={syncNow}>

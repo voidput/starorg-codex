@@ -186,7 +186,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "where_found",
             "Where it is found",
-            "Loot spawns of an item: best areas with the container, spawn share and rough odds per box, fixed racks, and loot tables no area uses.",
+            "Loot spawns of an item: best areas with the container, spawn share and rough odds per box, fixed racks, loot tables no area uses, and `carriedBy`: the NPC groups (gang, company or faction) whose bodies can hold it, worn, in their loot table or by their record's name, with an estimated chance per body (where NPCs spawn is not in the data).",
             schema(
                 channels,
                 merge(json!({"item": item_arg.clone()}), paging()),
@@ -209,7 +209,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "how_to_obtain",
             "How to obtain",
-            "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot.",
+            "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot, and `carriedBy`: NPC groups whose bodies can hold it (estimated chance per body; no places).",
             schema(
                 channels,
                 json!({
@@ -433,7 +433,8 @@ fn datasets_tool(ctx: &Ctx<'_>) -> ToolResult<Value> {
     let rows: Vec<Value> = crate::worker::extractable()
         .into_iter()
         .map(|d| {
-            let cached = dir.join(format!("{d}.json")).is_file();
+            let cached = crate::stamps::file(&dir, d).is_file()
+                || crate::stamps::legacy_file(&dir, d).is_file();
             let mut row = json!({"dataset": d.trim_start_matches("game-"), "cached": cached});
             // Collections only for what is here already: listing never downloads or extracts.
             if cached && let Ok(v) = ctx.store.json_in(ctx.ch, &dir, d, false) {
@@ -853,12 +854,76 @@ impl<'a> Ctx<'a> {
     /// The NPC worn-gear dataset, typed; `None` while it is not there (or unreadable). Read
     /// from its file, not kept as JSON: only the Loot screen's index holds what it needs.
     fn npc_gear(&self) -> Option<starorg_gamedata::domains::npc_loadouts::NpcLoadouts> {
+        self.npc_gear_with(self.extract)
+    }
+
+    /// [`Self::npc_gear`] unless the deadline passed (`Err`): extracting the loadouts and
+    /// the string table takes a while.
+    fn npc_gear_until(
+        &self,
+    ) -> Result<Option<starorg_gamedata::domains::npc_loadouts::NpcLoadouts>, ()> {
+        if self
+            .deadline
+            .is_some_and(|d| std::time::Instant::now() >= d)
+        {
+            return Err(());
+        }
+        Ok(self.npc_gear())
+    }
+
+    /// [`Self::npc_gear`], extracting it only with `extract`.
+    fn npc_gear_with(
+        &self,
+        extract: bool,
+    ) -> Option<starorg_gamedata::domains::npc_loadouts::NpcLoadouts> {
         let path = self
             .store
-            .file_in(self.ch, &self.dir, crate::loot::GEAR_DATASET, self.extract)
+            .file_in(self.ch, &self.dir, crate::loot::GEAR_DATASET, extract)
             .ok()?;
         let bytes = std::fs::read(path).ok()?;
         serde_json::from_slice(&bytes).ok()
+    }
+
+    /// Every item's NPC carriers ([`crate::carried::Carriers`]) from `gear`, the corpus'
+    /// loot data and the string table's organization names (left to the words of the
+    /// record's name when the string table is not there; extracted only with `extract`).
+    fn carriers_of(
+        &self,
+        gear: &starorg_gamedata::domains::npc_loadouts::NpcLoadouts,
+        bulk: &starorg_gamedata::query::obtain::BulkObtain<'_>,
+        items: &[&ItemTags],
+        extract: bool,
+    ) -> crate::carried::Carriers {
+        let strings = self
+            .store
+            .json_in(self.ch, &self.dir, starorg_gamedata::strings::NAME, extract)
+            .ok();
+        let orgs = crate::carried::org_names(strings.as_deref());
+        crate::carried::Carriers::build(gear, Some((bulk, items)), &orgs)
+    }
+
+    /// [`Self::carriers_of`] for the build, kept per build and built again when the NPC
+    /// loadouts or the string table appear or change; `None` while the loadouts are not
+    /// there. Never extracts either (as the Loot screen, a tool answer leaves that to "Read
+    /// game data" or an apply).
+    fn carriers(&self) -> Option<Arc<crate::carried::Carriers>> {
+        self.store
+            .typed_files(
+                &self.dir,
+                "carriers",
+                &[crate::loot::GEAR_DATASET, starorg_gamedata::strings::NAME],
+                || {
+                    let gear = self.npc_gear_with(false).ok_or_else(|| {
+                        ToolError(format!("{} not read", crate::loot::GEAR_DATASET))
+                    })?;
+                    let c = self.corpus(true, false)?;
+                    let bulk =
+                        starorg_gamedata::query::obtain::BulkObtain::new(&c.d, c.index.as_ref());
+                    let list: Vec<&ItemTags> = c.d.items.iter().filter(|i| !i.template()).collect();
+                    Ok(self.carriers_of(&gear, &bulk, &list, false))
+                },
+            )
+            .ok()
     }
 
     fn items(&self) -> ToolResult<Arc<Items>> {
@@ -1621,6 +1686,7 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "otherTables": camel(serde_json::to_value(&l.tables).unwrap_or_default()),
             "otherTableCount": l.table_total,
         }));
+        add_carried(ctx, &r.item.class_name, out.last_mut());
     }
     let mut v = with_header(
         ctx,
@@ -1630,6 +1696,24 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         v["inexact"] = m;
     }
     Ok(v)
+}
+
+/// NPC groups an answer lists per item before the rest are only counted.
+const MAX_CARRIER_GROUPS: usize = 12;
+
+/// `carriedBy` on an item's answer: the NPC groups whose bodies can hold it (capped,
+/// counted, with what the chances assume); left out when no NPC carries it, and
+/// `{"unavailable": ...}` while the NPC loadouts are not read for the build.
+fn add_carried(ctx: &Ctx<'_>, class: &str, v: Option<&mut Value>) {
+    let Some(v) = v else { return };
+    match ctx.carriers() {
+        Some(c) => {
+            if let Some(a) = c.answer(class, MAX_CARRIER_GROUPS) {
+                v["carriedBy"] = a;
+            }
+        }
+        None => v["carriedBy"] = json!({"unavailable": crate::carried::UNAVAILABLE}),
+    }
 }
 
 fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
@@ -1711,6 +1795,7 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             v["blueprints"] = json!(bps);
         }
         out.push(v);
+        add_carried(ctx, &r.item.class_name, out.last_mut());
     }
     let mut v = with_header(ctx, json!({"matches": n, "results": out}));
     if let Some(m) = marker {
@@ -1718,6 +1803,9 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     if let Some(o) = &owner {
         v["ownedBy"] = json!({"characters": o.characters, "owned": o.count});
+        if !o.warnings.is_empty() {
+            v["ownedBy"]["warnings"] = json!(o.warnings);
+        }
     }
     if !corpus.shops_loaded {
         v["notes"] = json!([NO_UEX]);
@@ -2284,17 +2372,23 @@ fn status(store: &Store) -> ToolResult<Value> {
                 .cached_builds(ch)
                 .into_iter()
                 .map(|(name, dir)| {
-                    let mut ds: Vec<String> = std::fs::read_dir(&dir)
+                    // What this version may serve there (its own files, or an earlier
+                    // version's stamped for its code).
+                    let mut ds: Vec<String> = crate::stamps::listed(&dir)
                         .into_iter()
-                        .flatten()
-                        .flatten()
-                        .filter_map(|e| e.file_name().into_string().ok())
-                        .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
-                        .filter(|n| n.starts_with("game-"))
+                        .map(|(d, _)| d.to_string())
                         .collect();
                     ds.sort();
+                    // This version's extractions, by dataset (other versions sharing the
+                    // folder record theirs under their own keys).
+                    let extraction: std::collections::BTreeMap<String, _> =
+                        Store::measurements(&dir)
+                            .into_iter()
+                            .filter(|(k, m)| *k == crate::stamps::stem(&m.dataset))
+                            .map(|(_, m)| (m.dataset.clone(), m))
+                            .collect();
                     json!({"build": name, "current": dir == current, "datasets": ds,
-                           "extraction": Store::measurements(&dir)})
+                           "extraction": extraction})
                 })
                 .collect();
             json!({"channel": ch.name, "build": ch.build,
@@ -2499,7 +2593,9 @@ impl Tools {
                     .map_err(|e| ToolError(format!("{DATASET}: {e}")))
             })
             .map_err(|e| {
-                if !ctx.dir.join(format!("{DATASET}.json")).is_file() {
+                if !crate::stamps::file(&ctx.dir, DATASET).is_file()
+                    && !crate::stamps::legacy_file(&ctx.dir, DATASET).is_file()
+                {
                     return CommodityDataState::NotRead;
                 }
                 // A refused file is said by the store already (asking again costs no hashing:
@@ -2602,6 +2698,12 @@ impl Tools {
             state: CommodityDataState::Ready,
             commodity,
         }
+    }
+
+    /// `game-bodies` of the channel's current build, cached data only (never an extraction;
+    /// `None` while it is not read): the Live cockpit's quantum floor per planet and moon.
+    pub fn cached_bodies(&self, channel: &str) -> Option<Arc<Value>> {
+        self.cached_ctx(Some(channel))?.json("game-bodies").ok()
     }
 
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
@@ -2736,12 +2838,13 @@ impl Tools {
     fn loot_screen(&self, channel: Option<&str>) -> Option<Arc<crate::loot::LootScreen>> {
         let ctx = self.cached_ctx(channel)?;
         let _one = self.loot.lock().unwrap_or_else(|e| e.into_inner());
-        // Built again once the NPC gear dataset appears ("Read game data" adds it).
+        // Built again once the NPC gear dataset or the string table appears ("Read game
+        // data" adds them).
         ctx.store
             .typed_files(
                 &ctx.dir,
                 "loot-screen",
-                &[crate::loot::GEAR_DATASET],
+                &[crate::loot::GEAR_DATASET, starorg_gamedata::strings::NAME],
                 || {
                     let c = ctx.corpus(true, false)?;
                     let label = format!(
@@ -2750,10 +2853,12 @@ impl Tools {
                         ctx.ch.build.as_deref().unwrap_or("unknown build")
                     );
                     let gear = ctx.npc_gear();
-                    Ok(crate::loot::LootScreen::build_with_gear(
+                    let strings = ctx.json(starorg_gamedata::strings::NAME).ok();
+                    Ok(crate::loot::LootScreen::build_with_npcs(
                         &c.d,
                         c.index.as_ref(),
                         gear.as_ref(),
+                        &crate::carried::org_names(strings.as_deref()),
                         Some(label),
                     ))
                 },
@@ -3010,7 +3115,11 @@ impl Tools {
     /// build (and the UEX files' stamp), without working anything out: cheap.
     pub fn stored_obtain_hints(&self, channel: &str) -> Option<Arc<crate::hints::BuiltHints>> {
         let ctx = Ctx::for_channel(&self.store, Some(channel)).ok()?;
-        read_hints(&ctx.dir, &hints_tag(&ctx)).map(Arc::new)
+        let b = read_hints(&ctx.dir, &hints_tag(&ctx))?;
+        // The launch hooks read only this: the datasets it was built from are in use too, or
+        // another version's tidying would take them for unused.
+        self.store.mark_datasets_used(&ctx.dir);
+        Some(Arc::new(b))
     }
 
     /// [`Self::obtain_hints_with`] that stops by `deadline` (the launch hooks' budget):
@@ -3030,22 +3139,31 @@ impl Tools {
         ctx.extract = extract;
         ctx.deadline = deadline;
         let mut partial = None;
-        let r = ctx.store.typed_uex(&ctx.dir, "obtain-hints", || {
-            // A complete answer is kept on disk too, so a restart does not build it again.
-            let tag = hints_tag(&ctx);
-            if let Some(b) = read_hints(&ctx.dir, &tag) {
-                return Ok(b);
-            }
-            let b = build_hints(&ctx);
-            if b.warnings.is_empty() {
-                // Tagged as the folder is now: building may have extracted datasets.
-                write_hints(&ctx.dir, &hints_tag(&ctx), &b);
-                Ok(b)
-            } else {
-                partial = Some(b);
-                tool_err("partial")
-            }
-        });
+        // The NPC loadouts are read by "Read game data" and by an apply (which extracts
+        // them); a preview or a launch hook reads only the cache. Hints built without them
+        // are complete (a note says so) and built again once they appear.
+        let r = ctx.store.typed_uex_files(
+            &ctx.dir,
+            "obtain-hints",
+            &[crate::loot::GEAR_DATASET],
+            || {
+                // A complete answer is kept on disk too, so a restart does not build it again.
+                let tag = hints_tag(&ctx);
+                if let Some(b) = read_hints(&ctx.dir, &tag) {
+                    ctx.store.mark_datasets_used(&ctx.dir);
+                    return Ok(b);
+                }
+                let b = build_hints(&ctx);
+                if b.warnings.is_empty() {
+                    // Tagged as the folder is now: building may have extracted datasets.
+                    write_hints(&ctx.dir, &hints_tag(&ctx), &b);
+                    Ok(b)
+                } else {
+                    partial = Some(b);
+                    tool_err("partial")
+                }
+            },
+        );
         match (r, partial) {
             (_, Some(p)) => Ok(Arc::new(p)),
             (r, None) => r,
@@ -3087,8 +3205,12 @@ impl Tools {
     }
 }
 
-/// File of [`Tools::obtain_hints`]' complete answer in the build folder.
-const HINTS_FILE: &str = "obtain-hints.json";
+/// File of [`Tools::obtain_hints`]' complete answer in the build folder's keyed folder:
+/// `by-code/obtain-hints.<key>.json` ([`crate::stamps::hints_key`]), one per version of the
+/// code, so versions sharing the cache folder never replace each other's.
+fn hints_file(dir: &Path) -> std::path::PathBuf {
+    crate::stamps::data_dir(dir).join(format!("obtain-hints.{}.json", crate::stamps::hints_key()))
+}
 
 /// What the hints on disk were built from: the code that builds them (`HINTS_CODE`, see
 /// `build.rs`), the stamps of the build's datasets (a dataset extracted again or taken from
@@ -3109,9 +3231,15 @@ struct HintsOnDisk {
 }
 
 fn read_hints(dir: &Path, tag: &str) -> Option<crate::hints::BuiltHints> {
-    let bytes = std::fs::read(dir.join(HINTS_FILE)).ok()?;
+    let file = hints_file(dir);
+    let bytes = std::fs::read(&file).ok()?;
     let d: HintsOnDisk = serde_json::from_slice(&bytes).ok()?;
-    (d.tag == tag && d.hints.warnings.is_empty()).then_some(d.hints)
+    let ok = d.tag == tag && d.hints.warnings.is_empty();
+    // Last used, for tidying (another version's hints go once unused for a while).
+    if ok {
+        starorg_core::fsutil::touch(&file);
+    }
+    ok.then_some(d.hints)
 }
 
 /// Best effort: a folder that cannot be written only costs the next start a rebuild.
@@ -3123,14 +3251,25 @@ fn write_hints(dir: &Path, tag: &str, hints: &crate::hints::BuiltHints) {
     let Ok(bytes) = serde_json::to_vec(&d) else {
         return;
     };
-    let tmp = dir.join(format!("{HINTS_FILE}.tmp"));
-    if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, dir.join(HINTS_FILE)).is_err() {
+    let file = hints_file(dir);
+    if file
+        .parent()
+        .is_none_or(|p| std::fs::create_dir_all(p).is_err())
+    {
+        return;
+    }
+    let mut tmp = file.clone().into_os_string();
+    tmp.push(format!(".tmp-{}", std::process::id()));
+    let tmp = std::path::PathBuf::from(tmp);
+    if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &file).is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
 }
 
 fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
-    use crate::hints::{MAX_LOOT, MAX_SHOPS, loot_hints, mined_hints, quality_hint, shop_hints};
+    use crate::hints::{
+        MAX_CARRIED, MAX_LOOT, MAX_SHOPS, loot_hints, mined_hints, quality_hint, shop_hints,
+    };
     use starorg_core::model::ItemObtain;
     use starorg_gamedata::query::obtain::BulkObtain;
     let mut out = crate::hints::BuiltHints::default();
@@ -3153,11 +3292,35 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
     if let Some(c) = &corpus {
         let bulk = BulkObtain::new(&c.d, c.index.as_ref());
         let list: Vec<_> = c.d.items.iter().filter(|i| !i.template()).collect();
+        // Item type per class, for the bar a Carried by line alone must clear.
+        let kinds: std::collections::HashMap<String, Option<&str>> = list
+            .iter()
+            .map(|i| (i.class_name.to_ascii_lowercase(), i.ty.as_deref()))
+            .collect();
         let Some(all_areas) = bulk.areas_all_until(&list, ctx.deadline) else {
             out.warnings
                 .push("loot and shop lines left out: out of time; left for the next run".into());
             out.items = out.hints.items.len();
             return out;
+        };
+        // NPCs that carry it (loadout or body loot): needs the NPC loadouts ("Read game data"
+        // and an apply extract them; with `extract` off only the cache is read). Without
+        // them the answer is still complete: a note, not a warning, so it is kept (and built
+        // again once they appear: the folder's stamps change).
+        let carriers = match ctx.npc_gear_until() {
+            Err(()) => {
+                out.warnings
+                    .push("carried-by lines left out: out of time; left for the next run".into());
+                None
+            }
+            Ok(Some(g)) => Some(ctx.carriers_of(&g, &bulk, &list, ctx.extract)),
+            Ok(None) => {
+                out.notes.push(format!(
+                    "carried-by lines left out: the NPC loadouts ({}) are not read for this build yet; Read game data or an apply reads them",
+                    crate::loot::GEAR_DATASET
+                ));
+                None
+            }
         };
         for (item, areas) in list.into_iter().zip(all_areas) {
             let (loot, loot_total) = loot_hints(&areas, MAX_LOOT);
@@ -3174,6 +3337,24 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
             if !o.is_empty() {
                 items.insert(item.class_name.to_ascii_lowercase(), o);
             }
+        }
+        // Worn items item-tags does not list get their line too. A line alone makes a block
+        // only when its best chance clears the item's bar (`stands_alone`); an item with no
+        // line is not added at all.
+        for (class, groups) in carriers.iter().flat_map(|c| c.items()) {
+            let (carried, carried_total) = crate::carried::carrier_hints(groups, MAX_CARRIED);
+            if carried.is_empty() {
+                continue;
+            }
+            let has_block = items.get(class).is_some_and(|o| !o.is_empty());
+            if !has_block
+                && !crate::carried::stands_alone(&carried, kinds.get(class).copied().flatten())
+            {
+                continue;
+            }
+            let o = items.entry(class.to_string()).or_default();
+            o.carried = carried;
+            o.carried_total = carried_total;
         }
     }
     // Mining and quality, per resource with a quality spread.

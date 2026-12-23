@@ -61,14 +61,14 @@ pub(super) fn overlay_samples() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// Every shipped build is one without the `overlay` feature.
+/// A build without the `overlay` feature (`--no-default-features`).
 #[test]
 #[cfg(not(feature = "overlay"))]
 fn not_available_in_this_build() {
     const {
         assert!(
             !crate::overlay::OVERLAY_AVAILABLE,
-            "no shipped build has the overlay"
+            "a build without the overlay feature"
         )
     };
     let b = MockBackend::default();
@@ -80,6 +80,26 @@ fn not_available_in_this_build() {
         },
         b.overlay_host()
     ));
+}
+
+/// Every shipped build has the `overlay` feature (it is in `default`): the overlay there, and
+/// off.
+#[test]
+#[cfg(feature = "overlay")]
+fn available_in_this_build_and_off_until_turned_on() {
+    const {
+        assert!(
+            crate::overlay::OVERLAY_AVAILABLE,
+            "every shipped build has the overlay"
+        )
+    };
+    let b = MockBackend::default();
+    assert!(b.overlay_host().available());
+    let s = b.overlay_status().unwrap();
+    assert!(s.available);
+    assert!(!s.enabled);
+    assert_eq!(s.state, OverlayState::Off);
+    assert_eq!(s.streams, 0);
 }
 
 #[test]
@@ -423,7 +443,7 @@ fn the_overlay_keeps_the_pages_stream_when_the_live_page_closes() {
     let host = b.telemetry_host().clone();
     let _obs = open_page(&b, "ship-bar");
     // Started for the overlay's page with the Live page closed: PTU carries the telemetry line.
-    until("started for the page", || host.target() == Some(ptu()));
+    until("started for the page", || host.runs_detached(&ptu()));
     assert!(!host.attached());
     assert!(!b.overlay_status().unwrap().no_channel);
     // The Live page takes it over, then closes: the stream goes on for the overlay.
@@ -494,7 +514,7 @@ fn the_overlay_holds_the_stream_only_while_a_page_is_connected() {
     );
 
     let page = open_page(&b, "ship-bar");
-    until("started for the page", || host.target() == Some(ptu()));
+    until("started for the page", || host.runs_detached(&ptu()));
     assert!(!host.attached());
     let session = host.session();
     frames_go_on(&b);
@@ -531,7 +551,7 @@ fn a_sync_during_the_grace_keeps_the_overlay_s_stream() {
     let b = streaming_overlay(true);
     let host = b.telemetry_host().clone();
     let page = open_page(&b, "ship-bar");
-    until("started for the page", || host.target() == Some(ptu()));
+    until("started for the page", || host.runs_detached(&ptu()));
     let holds = ScreenHolds::default();
     start_for(&*b, &holds, "main", ptu(), page_sink()).unwrap();
     let session = host.session();
@@ -615,11 +635,13 @@ fn nothing_overlay_related_in_the_cli_or_mcp_server() {
             }
         }
     }
-    // The app's own feature is off by default: no shipped build has the overlay.
+    // The app's own feature is in `default`: every shipped build has the overlay (off until
+    // the user turns it on). The relay stays out of it.
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app
         .lines()
         .find(|l| l.trim_start().starts_with("default ="))
         .expect("a default feature list");
-    assert!(!default.contains("overlay"), "{default}");
+    assert!(default.contains("\"overlay\""), "{default}");
+    assert!(!default.contains("relay"), "{default}");
 }

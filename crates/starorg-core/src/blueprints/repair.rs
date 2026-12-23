@@ -198,17 +198,22 @@ pub fn follow_aliases_in_setting(
     if chars.aliases.is_empty() {
         return Ok(false);
     }
-    let mut st = crate::state::ChannelState::load(channel_data).map_err(|e| e.to_string())?;
-    let Some(g) = st.active_character.clone() else {
-        return Ok(false);
-    };
-    let c = chars.canonical(&g);
-    if c == g {
-        return Ok(false);
+    // Every channel reading this store (LIVE's setting, and HOTFIX's kept for a downgrade).
+    let mut changed = false;
+    for d in super::store_data_dirs(channel_data) {
+        let mut st = crate::state::ChannelState::load(&d).map_err(|e| e.to_string())?;
+        let Some(g) = st.active_character.clone() else {
+            continue;
+        };
+        let c = chars.canonical(&g);
+        if c == g {
+            continue;
+        }
+        st.active_character = Some(c);
+        st.save(&d).map_err(|e| e.to_string())?;
+        changed = true;
     }
-    st.active_character = Some(c);
-    st.save(channel_data).map_err(|e| e.to_string())?;
-    Ok(true)
+    Ok(changed)
 }
 
 /// What [`ensure`] changed.

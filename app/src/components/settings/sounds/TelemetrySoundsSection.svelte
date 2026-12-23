@@ -3,8 +3,9 @@
    * Settings -> Live telemetry -> Notifications -> Sounds (docs/plans/specs/alert-sounds.md), shown
    * with "In app + sound": what each severity plays (a rule's own choice sits on its row in Rules),
    * this PC's volumes, Mute and "critical only" (sound only: toasts and the Alerts panel stay),
-   * which window plays, the user's own sound files and the Game.log events' sounds (silent unless
-   * picked). Every control is a native input: keyboard and screen readers work, and they are 44 px
+   * which window plays, the callout voice (this computer's or a bundled voice pack, grouped by
+   * category; an explicit pack is marked), the user's own sound files and the Game.log events'
+   * sounds (silent unless picked). Every control is a native input: keyboard and screen readers work, and they are 44 px
    * tall on a touch screen.
    */
   import Play from '@lucide/svelte/icons/play';
@@ -21,6 +22,7 @@
   import { durationText, SEVERITIES, withEventChoice } from '@/lib/soundPlan';
   import { severityLabel, severityTone } from '@/lib/telemetryAlerts';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import { DEFAULT_VOICE, effectiveVoice, SYSTEM_VOICE, voiceGroups, voicePack } from '@/lib/voicePacks';
 
   let { view, onerror }: { view: TelemetryAlerts; onerror: (m: string | null) => void } = $props();
 
@@ -84,6 +86,16 @@
     return () => synth?.removeEventListener?.('voiceschanged', again);
   });
 
+  // Callout voice: this computer's or a bundled pack (`null` = the default, saved as a pick once changed).
+  const voice = $derived(effectiveVoice(s.voice));
+  const groups = voiceGroups();
+  const chosen = $derived(voicePack(voice));
+  let voiceNote = $state<string | null>(null);
+  const voiceLabel = (id: string) => (id === SYSTEM_VOICE ? "This computer's voice" : (voicePack(id)?.name ?? id));
+  async function testVoice() {
+    voiceNote = await telemetryAlerts.previewVoice(voice);
+  }
+
   const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const silenceText = { muted: 'Sounds are muted, so the test was silent (the toast still showed).', 'critical-only': 'Only critical alerts play sound, so the test was silent.', volume: 'The volume is 0, so the test was silent.', 'no-plan': '' } as const;
   const BTN = 'pointer-coarse:h-11 pointer-coarse:min-w-11';
@@ -137,6 +149,39 @@
       </div>
     {/each}
   </fieldset>
+
+  <div class="grid gap-1.5" data-callout-voice>
+    <div class="flex flex-wrap items-center gap-2">
+      <label for="tele-voice" class="font-medium">Callout voice</label>
+      <select
+        id="tele-voice"
+        class="border-input bg-background text-foreground focus-visible:ring-ring h-8 max-w-full min-w-0 rounded-md border px-2 text-[12px] focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
+        value={voice}
+        disabled={busy}
+        aria-describedby="tele-voice-hint"
+        onchange={(e) => {
+          voiceNote = null;
+          void save({ ...s, voice: e.currentTarget.value });
+        }}
+      >
+        <option value={SYSTEM_VOICE}>This computer's voice{SYSTEM_VOICE === DEFAULT_VOICE ? ' (default)' : ''}</option>
+        {#each groups as g (g.category)}
+          <optgroup label={g.label}>
+            {#each g.packs as p (p.id)}
+              <option value={p.id}>{p.name}{p.explicit ? ' (explicit language)' : ''}{p.id === DEFAULT_VOICE ? ' (default)' : ''}</option>
+            {/each}
+          </optgroup>
+        {/each}
+      </select>
+      <Button variant="ghost" size="xs" class={BTN} title="Play a line in {voiceLabel(voice)}" onclick={() => void testVoice()}><Play aria-hidden="true" /> Test</Button>
+      {#if chosen?.explicit}<span class="text-warning" data-explicit-note>Explicit language</span>{/if}
+      {#if voiceNote}<span class="text-warning" role="status">{voiceNote}</span>{/if}
+    </div>
+    <p id="tele-voice-hint" class="text-muted-foreground">
+      Speaks the alerts set to Spoken or tone + spoken, at the Spoken callouts volume.
+      {#if chosen}{chosen.name} has recorded lines for {Object.keys(chosen.lines).length} alerts, bundled with the app; the others are spoken by this computer's voice.{:else}Your system's own speech voices; nothing is sent anywhere.{/if}
+    </p>
+  </div>
 
   <div class="grid gap-1.5">
     <p class="font-medium">By severity</p>
@@ -193,6 +238,6 @@
     {#if libError}<p class="text-destructive mt-1" role="alert">{libError}</p>{/if}
   </details>
 
-  {#if usesSpeech && !speechOk}<p class="text-warning" role="status">No voice of this computer was found, so spoken callouts are silent; tones still play.</p>{/if}
+  {#if usesSpeech && !speechOk}<p class="text-warning" role="status">No voice of this computer was found, so spoken callouts without a recorded line are silent; tones still play.</p>{/if}
   {#if telemetryAlerts.fileProblem}<p class="text-warning" role="status">{telemetryAlerts.fileProblem}</p>{/if}
 </section>

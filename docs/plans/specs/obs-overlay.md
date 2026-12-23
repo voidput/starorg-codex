@@ -2,7 +2,7 @@
 title: "Stream overlay: a local-only OBS view of Live telemetry"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Stream overlay: a local-only OBS view of Live telemetry
@@ -113,7 +113,7 @@ The overlay reads the same `BridgeHub` the bridge reads on `dev` (`telemetry_hub
 - **When it stops.** Either switch off, and at app exit (`RunEvent::Exit` -> `telemetry_shutdown`).
 - **Port.** Fixed, default **8768**, `[overlay] port`. `overlay_port_problem(port, live_port, bridge_port, lan_port)` refuses ports below 1024 and equal to the game's telemetry port, the bridge's port (8765) or the LAN port (default 8766), read at call time (`feat/telemetry-port-choice` changes how the live port is picked). `lan_port_problem` on the LAN branch gains the overlay port as a fourth argument, so LAN cannot take 8768. Port in use -> state `port_in_use`; never falls back, so the OBS URL stays the same across restarts. The UI warns that changing the port changes every OBS URL.
 - **Activity lines.** "Stream overlay: listening (127.0.0.1:8768)", "stopped", "not started: <reason>". Nothing about clients.
-- **Feature flag.** App crate feature `overlay = []` plus `OVERLAY_AVAILABLE`, off in release builds until stage 6 (same pattern as `relay`).
+- **Feature flag.** App crate feature `overlay = []` plus `OVERLAY_AVAILABLE`. Off in release builds until stage 6; since stage 6 (2026-12-22) in the crate's `default`, so in every shipped build, the switch off until the user turns it on.
 
 ### Routes (exact paths, GET only; everything else 404; other methods 405)
 
@@ -234,7 +234,7 @@ Every reply, including SSE and crate-built errors, carries (via `Config.default_
 Caps (this instance's `Config`):
 - 16 connections, 8 streams in all (`max_streams`).
 - At most 4 streams per overlay id, done in app code: the `sse` open closure counts per id and returns `Err(reply)` (empty HTML 503) when full; the count drops when `SseSender::is_closed()` turns true.
-- The 8-stream budget is tight: `full` plus four presets across scenes with "Shutdown source when not visible" off reaches it. The drawer shows "N of 8 connections in use" and the guide recommends the shutdown option.
+- The 8-stream budget is tight: `full` plus four presets across scenes with "Shutdown source when not visible" off reaches it. The drawer shows "N of 8 overlay pages open" and the guide recommends the shutdown option.
 - 8 KiB heads, 10 s read/write timeouts, 64 queued events per stream, latest-wins for `bar`.
 
 ### Do we need a token? No
@@ -414,7 +414,7 @@ opt    = v=1                              ; grammar version; unknown versions ->
 3. **App UI.** Live page button and drawer, Settings section, preset list with previews, cosmetics, privacy switches with "Shows:", Copy OBS URL / Copy URL with options / Copy size, OBS steps, connections-in-use, custom slots.
 4. **Mission tracker and session stats.** `overlay_mission` with fail-closed place redaction and player-contract handling, `overlay_session`. Kills if open question 1 resolves yes.
 5. **Overlay sound** (only if stage 0 shows autoplay works and the owner wants it). Plan with `pc_sound`, speech-to-tone mapping, sound route, per-overlay volume and critical-only, drawer audio guidance.
-6. **Docs and real checks.** Doc changes, Windows and Linux OBS checks, performance measurement. Then turn the feature on with the owner's yes.
+6. **Docs and real checks.** Doc changes, Windows and Linux OBS checks, performance measurement. Then turn the feature on with the owner's yes. **Feature on (2026-12-22, owner: "i need obs and lan released"):** `overlay` (and LAN view's `lan`) in the app crate's `default`, so the installers and the Store's `.msix` (`--features store` adds to `default`) have it; the `[overlay]` switch stays off until the user turns it on. Docs done: `docs/privacy.md` (table row, the Live telemetry exception, section "Stream overlay (OBS) (off by default)"), `docs/user-guide.md` ("Stream overlay (OBS)" lost "coming in a later release"), `docs/windows.md` (firewall note: loopback, no question). The card's "Coming in a later release." is now "Not part of this build." for a build without the feature (`--no-default-features`), which CI keeps compiling and tested. Not done: the Windows and Linux OBS checks and the performance measurement (see "Not verified"); `docs/telemetry-overlay.md`, `docs/store-listing.md`, `SECURITY.md` and `docs/windows-test-checklist.md` from "Docs to change" are not written yet.
 
 Cuttable from a first release: stage 5, custom slots, `ship-card`, `full`, the loader file (if stage 0 shows a transparent failure), Copy URL with options.
 
@@ -452,7 +452,7 @@ Cuttable from a first release: stage 5, custom slots, `ship-card`, `full`, the l
 
 ## Build status (2026-12-21)
 
-Stages 1 to 4 are built on `feat/obs-overlay` (local, not committed), behind the app's `overlay` cargo feature: off in the default and every shipped build (`OVERLAY_AVAILABLE` is false, `overlay_status` says `available: false`, every other command answers `not-implemented`, no socket is ever opened and the Sharing card reads "Coming in a later release."). Stage 0 needs a real OBS and was skipped; stage 5 (sound) is cut. Owner request for this round: "lets also start on the obs browser source in parrellel but it might be released after".
+Stages 1 to 4 were built on `feat/obs-overlay` behind the app's `overlay` cargo feature, off in every shipped build at the time. Since stage 6 (2026-12-22) the feature is in `default` and every shipped build has the overlay, off until the user turns it on; a build without it (`--no-default-features`: `OVERLAY_AVAILABLE` false, `overlay_status` says `available: false`, every other command answers `not-implemented`, no socket is ever opened) shows "Not part of this build." on the Sharing card. Stage 0 needs a real OBS and was skipped; stage 5 (sound) is cut. Owner request for this round: "lets also start on the obs browser source in parrellel but it might be released after".
 
 What exists:
 
@@ -480,7 +480,7 @@ Each open question took its recommended default; each other choice made while bu
 11. Notifications Off (OQ11): the bridge's gate; only Test alert shows; the card says so.
 12. Landing order (OQ12): built on the LAN branch (the multi-entry Vite build was there).
 13. Entry point: the card lives on COCKPIT > Sharing only. No Live telemetry page button and no Settings > Advanced section were added, to keep edits to shared screens small while other streams change them; both are follow-ups for stage 3's full UI.
-14. The card is one overlay at a time (buttons to pick), with privacy switches, the alert filter (33), Copy OBS URL / Copy URL with options / Copy size, Test alert, Duplicate as custom / Reset, Sample data, the OBS steps and the privacy and unofficial lines. No live preview on a checkerboard yet, and no cosmetics editor (size, corner, theme, opacity, scale are set by the URL options or the saved table); both are follow-ups.
+14. The card is one overlay at a time (buttons to pick), with privacy switches, the alert filter (33), Copy OBS URL / Copy URL with options / Copy size, Test alert, Duplicate as custom / Reset, Sample data, the OBS steps and the privacy and unofficial lines. No live preview on a checkerboard yet, and no cosmetics editor (size, corner, theme, opacity, scale are set by the URL options or the saved table); both are follow-ups. The cosmetics editor followed (2026-12-23): Look edits Width, Height, Corner, Theme, Plate opacity, Scale, When data stops, On foot (whole ship bar only) and No contract (mission tracker only), with the app's ranges (`COSMETIC_RANGE` in `lib/overlay/options.ts`, pinned against `Cosmetics::valid` by a node test); the "Your handle" switch is no longer offered (21) and is not listed in Shows or the warning (`project::HANDLE_SERVED`). Truth note: [telemetry-overlay](../../telemetry-overlay.md).
 15. The card polls `overlay_status` every 2 s while shown instead of a `Transport.onOverlay` subscription; the Rust side emits the `overlay` event, unused by the window for now. This keeps `client.ts`'s Transport and the remote transport unchanged.
 16. Heartbeat: a named `beat` event every 15 s, not an SSE comment: `EventSource` hides comments from the page, and the page's own 35 s silence check needs to see it.
 17. Build reload: the page reloads once when a later `hello.build` differs from the first one it saw (`sessionStorage` guard per build); `build` is the app version plus a hash of the manifest.
@@ -491,7 +491,7 @@ Each open question took its recommended default; each other choice made while bu
 22. Alert titles: from the overlay's own table (`overlay/alert_text.rs`), since `alerts.default.json` rules carry no label; `{value}` is filled from `HubAlert.value` only. Category per rule (ship, combat, mission, session); CrimeStat rules need the CrimeStat switch.
 23. Data source: polling `BridgeHub` (frame, alerts, link) at 4 Hz in one pump thread; LAN's `LanTap` is not used.
 24. `served_assets.rs` is new and generic; `lan/assets.rs` is untouched (folding LAN onto it is a follow-up).
-25. LAN's `lan_port_problem` does not refuse 8768 yet (a shared LAN file); the overlay refuses LAN's port. Follow-up.
+25. LAN's `lan_port_problem` refuses the overlay's port (8768 or the configured one) as the overlay refuses LAN's; like the overlay, a saved clash does not block turning LAN view off (done on `feat/telemetry-settings`).
 26. `full` lays its widgets out on one grid (mission top left, alerts top right, session above the bar at the bottom right, bar along the bottom) so they never overlap at 1280x720.
 27. Text is at least 14 CSS px at scale 100 everywhere on the page (labels included), checked by a node test and the render script.
 28. Fit to the box: when the asked scale does not fit the source's Width and Height (for example `scale=200` on the 320 x 200 ship card), the page lowers its own scale until every widget fits, never below half the asked scale (`lib/overlay/fit.ts`; measured again when what is drawn changes shape and once the font has loaded, not on every value). At the presets' default sizes and scale 100 it never lowers it (render check).

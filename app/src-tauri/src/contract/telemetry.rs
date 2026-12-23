@@ -1457,10 +1457,27 @@ pub trait TelemetryBackend {
         // mark, tries again (a `None` then means yet another holder took the gate after the
         // mark and runs that pass).
         while let Some((gate, wanted)) = host.try_sync_gate() {
+            let mut deferred = false;
             if wanted {
-                out = bridge_sync_pass(self);
+                out = match bridge_sync_pass(self) {
+                    Ok(Pass::Done) => Ok(()),
+                    // A window's start holds the start gate: the pass is asked for again, and
+                    // that start runs it once it lets go (`start_for`).
+                    Ok(Pass::Deferred) => {
+                        deferred = true;
+                        host.sync_wanted();
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                };
             }
             if !host.release_sync_gate(gate) {
+                break;
+            }
+            // Deferred: while the start still holds its gate, trying again would only find it
+            // held (a spin); the start runs the sync after letting go. A start that let go
+            // before the mark above may have found nothing asked for: then the pass is run here.
+            if deferred && !host.start_gate_free() {
                 break;
             }
         }
@@ -1655,14 +1672,28 @@ pub fn has_stream_channel<B: TelemetryBackend + ?Sized>(b: &B) -> bool {
             .is_ok_and(|st| crate::telemetry::background_target(&st.channels, None).is_some())
 }
 
+/// What a [`bridge_sync_pass`] did.
+enum Pass {
+    Done,
+    /// Nothing: a window's start held the start gate (it runs the sync once it lets go).
+    Deferred,
+}
+
 /// One pass of `TelemetryBackend::telemetry_bridge_sync`, under the sync gate: what it reads is
 /// what it acts on.
-fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
+fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<Pass> {
     let host = b.telemetry_host();
     // LAN view and the stream overlay follow the same switches (crate::lan, crate::overlay;
     // nothing in a build without them).
     b.telemetry_lan_sync();
     b.telemetry_overlay_sync();
+    // From the look at the stream (what runs, for whom) through the start and the let-go, no
+    // window starts: it waits for the gate, then takes the stream over. A decision read before
+    // a window's start and acted on after it would stop or replace that window's stream. Never
+    // waited for here (Stop and Settings sync): see `TelemetryHost::start_gate`.
+    let Some(starting) = host.try_start_gate() else {
+        return Ok(Pass::Deferred);
+    };
     let st = b.telemetry_status()?;
     let prefs = b.telemetry_bridge_prefs();
     let BackgroundChoice {
@@ -1673,6 +1704,15 @@ fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
         target,
     } = background_choice(b, &st, &prefs);
     host.set_background(target.clone());
+    // What the paired page says when the PC cannot stream for it by itself.
+    let note = |n: Option<&'static str>| host.lan().set_stream_note(n.filter(|_| lan_want));
+    note(target.is_none().then_some(LAN_NOTE_NO_LINE));
+    let started = background_stream(b, target.clone(), &note);
+    drop(starting);
+    // The bridge's server by the same decision, after the start gate: stopping one waits for
+    // its open connections (up to 2 s), which a window's start must not wait for. A window that
+    // starts in between changes nothing the bridge goes by but the channel (which the next
+    // sync, a switch change or a stop, reads again).
     let changes = match &bad_port {
         Some(reason) if want => host.bridge().refuse(reason),
         _ => host
@@ -1682,9 +1722,17 @@ fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
     if !changes.is_empty() {
         b.telemetry_bridge_changed(&changes);
     }
-    // What the paired page says when the PC cannot stream for it by itself.
-    let note = |n: Option<&'static str>| host.lan().set_stream_note(n.filter(|_| lan_want));
-    note(target.is_none().then_some(LAN_NOTE_NO_LINE));
+    started.map(|()| Pass::Done)
+}
+
+/// The background stream's part of [`bridge_sync_pass`], under the start gate: start, keep or
+/// stop the stream run for a background consumer alone. A stream a window holds is left alone.
+fn background_stream<B: TelemetryBackend + ?Sized>(
+    b: &B,
+    target: Option<ChannelRef>,
+    note: &dyn Fn(Option<&'static str>),
+) -> CmdResult<()> {
+    let host = b.telemetry_host();
     if host.attached() {
         return Ok(());
     }
@@ -1697,11 +1745,14 @@ fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
         // The wanted channel already streams (with a schema): kept, no gap.
         Some(t) if running.as_ref() == Some(&t) && host.schema().is_some() => {}
         Some(t) => {
-            if let Err(e) = b.telemetry_start(t, std::sync::Arc::new(|_| {})) {
+            // A sink of its own: the let-go below lets go of this one only, never of a window's.
+            let own: Sink = std::sync::Arc::new(|_| {});
+            if let Err(e) = b.telemetry_start(t, own.clone()) {
                 note(Some(LAN_NOTE_START_FAILED));
                 return Err(e);
             }
-            if !host.detach() {
+            host.background_started();
+            if !host.detach_own(&own) {
                 // Not the stream wanted after all (a switch changed meanwhile).
                 host.stop();
             }
@@ -1886,6 +1937,32 @@ impl ScreenHolds {
     }
 }
 
+/// A window's start or replay holding the start gate (`TelemetryHost::start_gate`). A sync
+/// that ran meanwhile found the gate held and did nothing but ask for itself again: once the
+/// gate is let go (whatever the start's outcome), that sync runs here.
+struct WindowStart<'a> {
+    b: &'a dyn super::Backend,
+    gate: Option<std::sync::MutexGuard<'a, ()>>,
+}
+
+impl<'a> WindowStart<'a> {
+    fn new(b: &'a dyn super::Backend) -> Self {
+        Self {
+            b,
+            gate: Some(b.telemetry_host().start_gate()),
+        }
+    }
+}
+
+impl Drop for WindowStart<'_> {
+    fn drop(&mut self) {
+        drop(self.gate.take());
+        if self.b.telemetry_host().sync_is_pending() && !std::thread::panicking() {
+            let _ = self.b.telemetry_bridge_sync();
+        }
+    }
+}
+
 /// `telemetry_start` for the window `label`: joins the stream when another window already
 /// streams that channel (same session, no second reader), otherwise starts it as before. A
 /// replay is never joined: its status has no `streaming`. The joiner gets the link state,
@@ -1898,6 +1975,8 @@ pub fn start_for(
     req: ChannelRef,
     sink: Sink,
 ) -> CmdResult<TelemetryStatus> {
+    // Never between a sync pass's start of the background stream and its let-go.
+    let _starting = WindowStart::new(b);
     if holds.others(label) {
         let st = b.telemetry_status()?;
         if st.streaming.as_ref() == Some(&req) {
@@ -1940,6 +2019,8 @@ pub fn replay_for(
     req: TelemetryRecordingRef,
     sink: Sink,
 ) -> CmdResult<TelemetryStatus> {
+    // Not over a sync pass's start of the background stream either (see `start_for`).
+    let _starting = WindowStart::new(b);
     let st = b.telemetry_replay_start(req, sink)?;
     holds.only(label);
     Ok(st)

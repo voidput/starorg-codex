@@ -18,6 +18,14 @@ Also read [AGENTS.md](AGENTS.md) (repo map, every CI gate, rules for AI agents a
   builds the changelog and the version from them.
 - Do not commit game files, extracted game data, secrets, or `.tmp/` scratch output.
 
+## Voice packs
+
+Recorded callouts for live telemetry alerts live in `app/src/assets/voice/<id>/`. To add one,
+follow [Adding a voice pack](docs/plans/specs/alert-sounds.md#adding-a-voice-pack): write a
+short line per rule that speaks, record them, then `python3 scripts/voice_packs.py build` and
+`check`. Only voices whose licence allows shipping the recordings, credited in `pack.json`;
+`--explicit` for strong language.
+
 ## Checks
 
 Run these before pushing; CI runs the same.

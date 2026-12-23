@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Windows
@@ -225,6 +225,26 @@ hold 2942 to 2945 all.
 | "USER.cfg is read-only" | Clear the Read-only box in the file's Properties; the app does not change it |
 | "saved as UTF-16" | Open `USER.cfg` in Notepad and save it as UTF-8 |
 
+### LAN view, the stream overlay and the firewall
+
+Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-tablet),
+[stream overlay](user-guide.md#stream-overlay-obs)).
+
+- **LAN view** listens on this PC's private network address (port 8766 unless you change it).
+  The first time it listens, Windows Defender Firewall may ask whether StarOrg Codex may
+  communicate on networks: tick **Private networks** only and press **Allow**. Leave **Public
+  networks** unticked. If you pressed Cancel, or a phone cannot reach the PC, allow
+  `starorg-codex-app.exe` for Private networks in Windows Security -> Firewall & network
+  protection -> Allow an app through firewall, and check that Windows treats your home
+  network as **Private** (Settings -> Network & internet -> your connection -> Network
+  profile type).
+- **Stream overlay (OBS)** listens on `127.0.0.1` only (port 8768 unless you change it): OBS
+  on the same PC reaches it without a firewall question.
+- **Microsoft Store version:** the package is a full-trust desktop app (`runFullTrust`), so it
+  listens like the direct download and needs no extra package capability. Windows may ask the
+  firewall question again after a Store update, because the app's folder changes with each
+  version; this has not been checked on a real Store install yet.
+
 ## Troubleshooting
 
 | Symptom | What to do |
@@ -331,8 +351,10 @@ Owner setup:
    (Tauri/WebView2) that edits the localization file of a game the user has installed, in a
    folder the user chooses."
 7. Certification notes for the tester: "Needs a Star Citizen install to apply. Without one, the
-   setup wizard shows 'No Star Citizen install found'; the app makes no network request unless
-   a switch under Settings -> Online and privacy is turned on."
+   setup wizard shows 'No Star Citizen install found'. With the default settings the app makes
+   two kinds of request, both to public GitHub repositories: prebuilt game data for the
+   installed build (Settings -> Game) and text fixes from patch repositories (Settings ->
+   Online and privacy); with both off it makes none."
 
 Age rating (IARC questionnaire): a utility, not a game; no violence, sexual content, gambling or
 drugs shown by the app itself; no user-to-user communication, no sharing of location or personal
@@ -363,7 +385,7 @@ Check the first run against Microsoft's current `msstore` CLI docs, since its fl
 
 ## Testing on Windows
 
-CI runs `cargo test --workspace --locked` on `windows-latest`, including the native apply flow
+CI runs `cargo test --workspace --locked` on `windows-latest` for pull requests into `main` and pushes to `main` (work on `dev` runs Linux only), including the native apply flow
 (`crates/starorg-cli/tests/native_flow.rs`), the real-backend tests and the `cfg(windows)`
 discovery tests. GitHub's runners are administrators, so the tests switch on a test-only override
 (`STARORG_TEST_ALLOW_ELEVATED`, set for the whole Windows job in `ci.yml`, compiled in only with

@@ -2,7 +2,7 @@
 title: StarOrg Codex v1 — addendum (user requests 2026-11-14)
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # StarOrg Codex v1 — addendum (user requests 2026-11-14)
@@ -162,6 +162,20 @@ tracked **per character**, never merged.
   `hook postexit` re-applies with the character that just played.
 - Channels: logs are per channel folder (LIVE, PTU, HOTFIX); same geid across channels is the
   same character (PTU copies) but PTU progress is not LIVE progress: keep sets per channel.
+  **Except HOTFIX** (owner, 2026-12-22: "hotfix BP should attribute to live"): HOTFIX is a
+  hotfix build of LIVE, the same universe and account, so it uses LIVE's store
+  (`blueprints::store_channel`, one map used by the store folder, the blueprint lock and the
+  log scan). A scan of either reads both channels' logs (HOTFIX's keyed `HOTFIX/<file>`). The
+  store older versions kept in `HOTFIX/blueprints/` is merged into LIVE's once (union per
+  character, earliest time per source, backup first, old files left with a
+  `merged-into-live.json` marker). The marker keeps content hashes and every character and
+  name merged: a changed old file brings only names never merged; a character forgotten on
+  LIVE since stays out; the old set's reset never removes LIVE's entries. One active-character
+  setting for both (owner, 2026-12-23), kept in LIVE's `channel.toml`
+  (`blueprints::active_setting`; an older HOTFIX value counts until LIVE's is first set; a
+  setting naming an unknown character falls back to auto with a warning). StarOrg sync
+  (owner: "starorg is live + hotfix only but treated as live") runs for LIVE's store only,
+  with one tick list (`starorg::syncs`). See `crates/starorg-core/src/blueprints/shared.rs`.
 - Privacy: geid/accountId/handles are personal data. Never upload them, redact them in
   `doctor` diagnostics, and use synthetic names in test fixtures (no real handles in the repo).
 
@@ -1957,7 +1971,8 @@ last free slot. Code: `starorg_core::blueprints::finder` (catalogue + merge), th
 `[Owned]` on apply reads only that channel's selection. The owner's data (read only, counts
 only): LIVE has 2 non-empty sets (271 and 260 entries; 4 characters known), PTU and HOTFIX
 none. Same geid on two channels = the same character with two separate sets. The finder only
-reads; **no storage semantics changed**, nothing is merged or moved between channels.
+reads; **no storage semantics changed**, nothing is merged or moved between channels. (Since
+2026-12-22 HOTFIX shares LIVE's store, see §3 "Channels".)
 
 **Catalogue.** Every named blueprint of the channel's build (`GameData.blueprints` named
 through the stock `global.ini`, as `GameDataCatalog`), classified without new extraction:
@@ -2133,7 +2148,8 @@ slider for details on model". Code: `components/assets/ModelViewer.svelte` (load
   `ArrayBuffer` in the webview), 8 MiB per call, read from the cache file by record and LOD (the
   webview never sends a path); the webview fills one buffer and parses it with
   `GLTFLoader.parse` in memory: no base64, no URL, no blob, no asset protocol, so the CSP is
-  unchanged (`connect-src ipc: http://ipc.localhost` already covers IPC).
+  unchanged (`connect-src` already covers IPC; it is `'self' ipc: http://ipc.localhost` since
+  1.13.0, when the bundled voice pack lines are fetched from the app's own origin).
 - **Viewer.** three.js 0.187 (MIT, in THIRD_PARTY_NOTICES), its own chunk (656 kB, 166 kB
   gzip) fetched when the tab first opens; the main bundle grows 3 kB. Orbit, zoom, pan
   (OrbitControls), Wireframe, Reset view, Export .glb; auto-fit from the bounding sphere, kept
@@ -2782,3 +2798,67 @@ broker mission with a plain title. Loot-table and shop sources ("where to find")
 the MCP server until 2026-11-21: they are now in descriptions as a WHERE TO GET block (loot,
 craft, rewards, mining, ore quality, and shop names from the user's own UEX files), see
 [obtain hints](obtain-hints.md). Quest hints stay as they are; the block goes after them.
+
+## 14. Why a re-apply is needed, in words (branch `feat/reapply-reasons`, 2026-12-23)
+
+User report: the banner said "Re-apply to use your changes / Changed since the last apply:
+improved enhancements" when the user had changed nothing, and users "always" had to re-apply.
+
+- **Words.** `apply::explain_stale(reasons, detail)` gives a title, one line per reason and a
+  closing sentence; the CLI's `status` prints them under the state line, and the app's
+  `messages.ts` `staleExplain` says the same (Home's stale box shows the lines as a list,
+  `ActionBox` `data-testid="stale-reasons"`). `app/src/lib/contract/stale.gen.json` (written by
+  the app crate test `stale_words_match_the_committed_file` from the core function) holds every
+  case; `app/tests/stale.test.ts` checks the TS words against it. The title is **Re-apply to use
+  your changes** only with `profile`, `overrides` or `ship names` among the reasons
+  (`OWN_REASONS`); otherwise it names the first of: game update (with the build), game files,
+  this version writes new text, text fixes changed, owned blueprints changed, WHERE TO GET lines,
+  an older text file. A build is called an update only when both build numbers are known and
+  the new one is higher ("the game build is now N" / "changed" otherwise); the game-files line
+  says "same build number" only when both are known and equal and names no certain cause. The
+  app without detail from the backend (an older backend) leaves out every number but the
+  summary's builds. The closing sentence stays "The game shows the old text until you
+  re-apply." (WHERE TO GET alone: "The rest of your text is in place; re-apply to add them.").
+- **Detail** (`apply::StaleDetail`, `Status.stale`, contract `ChannelSummary.stale_detail`,
+  `null` when not stale or from an older backend): builds and game versions then and now, the
+  game files unreadable, the output versions, what is new (`whats_new`, at most 5 lines cut
+  between versions by `output_notes_capped`, newest first, `whats_new_more` counting the rest), patches added/updated/removed (`patches`, from the new
+  `applied.json` `patches` list; `null` for older records) and owned blueprints then and now
+  (`owned_count`, new in `applied.json`).
+- **What is new.** `starorg_core::OUTPUT_NOTES` (next to `OUTPUT_VERSION`): short player
+  sentences per output version, only what the history comment supports; `output_notes(from, to)`
+  gives the lines of `(from, to]`. The test `output_notes_cover_every_version` fails when
+  `OUTPUT_VERSION` is bumped without an entry. `OUTPUT_VERSION` did not change here.
+- **False positives fixed ("always").**
+  - *Patches.* The patch-set hash held each repo patch's pinned commit, and the official
+    repository is pinned automatically on every new commit, so any commit to it (a README, a fix
+    for another build) made every applied channel stale; so did a change to a switched-off fix,
+    an out-of-range fix or a load error's wording. Now `patch_set_hash` is
+    `PatchSet::output_hash(build)`: the patches an apply runs (on, inside their build range), by
+    qid with content hash, rank and options on. Status still accepts the old `PatchSet::hash`
+    from records before this change, so nobody is prompted once more for it.
+  - *Owned blueprints.* Only the mission generator reads the owned set: blueprint bullets look
+    ownership up when `Mission::tracks_owned` (`owned_marker || missing_marker || title_owned`;
+    it also keeps pools that differ only in what is owned apart, so `title_owned` alone changes
+    the list layout), and `[BP Owned]` needs `title_blueprint`. With missions off (Minimal) or
+    all three off a new owned set wrote the same text but still asked. `Profile::uses_owned`
+    (`missions && ((blueprints && tracks_owned) || (title_blueprint && title_owned))`) now
+    gates the reason and the change key; the generator calls the same `tracks_owned`, and
+    `tests/enhance.rs` `uses_owned_matches_what_the_owned_set_changes` generates every
+    combination of those six switches with several owned sets (including same-named
+    blueprints told apart by id) and fails if the text changes where `uses_owned` says no.
+- **Checked, not false positives.** Profile and ship-names hashes are build-stable
+  (difference from defaults; §11). A fleet import's merge only appends hulls, so a repeated
+  StarOrg pull leaves the ship-names hash alone. HOTFIX shares LIVE's blueprint store (#138): a
+  LIVE pull changes HOTFIX's owned set too, which is a real text change there. `enhancer
+  update` fires once per app update that bumps `OUTPUT_VERSION` (20 bumps so far), now with
+  what is new. `game data` follows `Data.p4k` size and modification time; whether a launcher
+  verify touches them without new content was not measured.
+- **Tests.** Core: `output_notes_*`, `patch::output_hash_follows_only_what_an_apply_runs`,
+  `apply::tests::{owned_blueprints_are_a_reason_only_when_a_marker_shows_them,
+  patches_compare_what_an_apply_runs_and_accept_the_older_record,
+  stale_detail_carries_builds_versions_counts_and_notes, explain_stale_titles_name_what_changed}`;
+  CLI `apply.rs` (`status --json` detail, plain `status` lines); app crate
+  `stale_words_match_the_committed_file`, `stale_detail_mirrors_the_core`; TS `stale.test.ts`,
+  `home.test.ts`. Renders: `render-screens.cjs` `home-stale-app|game|settings` (mock
+  `&stale=app|game|settings`).

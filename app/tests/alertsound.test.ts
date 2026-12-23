@@ -40,8 +40,11 @@ class FakeSource extends FakeNode implements Node {
     else this.stopped++;
   }
 }
+let ctxState = 'running';
 class FakeContext {
-  state = 'running';
+  get state() {
+    return ctxState;
+  }
   currentTime = 0;
   destination = new FakeNode();
   addEventListener() {}
@@ -81,7 +84,7 @@ const spoken: string[] = [];
   cancel: () => {},
 };
 
-const { MAX_FILE_MS, playFile, playSteps, playTone, setFileLoader, stopAll } = await import('../src/lib/alertSound.ts');
+const { MAX_FILE_MS, playFile, playSteps, playTone, setFileLoader, setVoiceUrl, stopAll } = await import('../src/lib/alertSound.ts');
 const { tonePattern } = await import('../src/lib/alertTones.ts');
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -140,4 +143,42 @@ test('an own file never plays past the cap', async () => {
   assert.match(played.fileFailed ?? '', /longer than/);
   assert.ok(played.ms > 0 && played.ms < MAX_FILE_MS, 'the fallback tone played');
   stopAll();
+});
+
+test('a voice line falls back to this computer\'s voice when the audio is not running', async () => {
+  spoken.length = 0;
+  setVoiceUrl(() => 'data:,x');
+  ctxState = 'suspended';
+  try {
+    const p = await playSteps([{ kind: 'speech', text: 'Missile inbound', volume: 1, voice: { pack: 'sedona', rule: 'missile_incoming' } }], 'critical');
+    assert.equal(p.voiceEndMs, null);
+    await tick(20);
+    assert.deepEqual(spoken, ['Missile inbound'], 'spoken, not silent');
+  } finally {
+    ctxState = 'running';
+    setVoiceUrl(null);
+  }
+});
+
+test('a voice line that plays is not spoken, and its end counts its loading time', async () => {
+  spoken.length = 0;
+  sources.length = 0;
+  decodedSeconds = 1.2;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    await tick(60);
+    return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) };
+  }) as unknown as typeof fetch;
+  setVoiceUrl(() => 'voice/sedona/missile_locked.ogg');
+  try {
+    const p = await playSteps([{ kind: 'speech', text: 'Missile locked', volume: 1, voice: { pack: 'sedona', rule: 'missile_locked' } }], 'warn');
+    assert.ok(sources.some((s) => s.started), 'the line started');
+    assert.ok(p.voiceEndMs !== null && p.voiceEndMs >= 1200 + 50, `ends after loading plus its length (${p.voiceEndMs})`);
+    await tick(20);
+    assert.deepEqual(spoken, []);
+  } finally {
+    globalThis.fetch = realFetch;
+    setVoiceUrl(null);
+    stopAll();
+  }
 });

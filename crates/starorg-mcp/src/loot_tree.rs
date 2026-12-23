@@ -744,6 +744,35 @@ const FACTIONS: &[(&str, &str, &[&str])] = &[
 /// An NPC with no faction record.
 pub const NO_FACTION: &str = "No faction";
 
+/// The label of the faction whose record or label is `word` once spaces, case and
+/// punctuation are dropped (`CitizensForProsperity` -> `Citizens for Prosperity`).
+pub fn faction_by_words(word: &str) -> Option<&'static str> {
+    let sq = squash(word);
+    FACTIONS
+        .iter()
+        .find(|(k, l, _)| squash(k) == sq || squash(l) == sq)
+        .map(|(_, l, _)| *l)
+}
+
+/// Lower-case letters and digits only (`Rough & Ready` -> `roughready`).
+pub fn squash(s: &str) -> String {
+    s.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// Factions whose NPCs are hostile wherever they are: their cooks and engineers are not town
+/// NPCs (`crate::carried::is_town`).
+pub const HOSTILE_FACTIONS: &[&str] = &[
+    "genericcriminal",
+    "ninetails",
+    "headhunters",
+    "dusters",
+    "roughandready",
+    "xenothreat",
+];
+
 /// A faction record's label (`genericcriminal` -> `Criminals`); unknown ones read from their
 /// words.
 pub fn faction_label(faction: Option<&str>) -> String {
@@ -785,6 +814,9 @@ pub fn npc_role(class: &str) -> &'static str {
         "vlk_", "yormandi", "kopion", "quasi", "marok", "valakkar", "stormwal",
     ]) {
         ROLE_CREATURES
+    } else if any(&["missiongiver"]) {
+        // Before the bosses: a mission giver named `RegenBoss` gives missions.
+        ROLE_MISSIONS
     } else if any(&["boss"]) {
         ROLE_BOSSES
     } else if any(&["aiship_crew", "gunner"]) {
@@ -831,14 +863,16 @@ pub fn npc_role(class: &str) -> &'static str {
     }
 }
 
-/// Test and template actors: not NPCs a player meets.
+/// Test and template actors, the player stand-in and Arena Commander (`_EA`) records: not
+/// NPCs a player meets in the universe.
 pub fn gear_hidden(class: &str) -> bool {
     let lower = class.to_ascii_lowercase();
     lower.contains("featuretest")
         || lower.contains("template")
+        || lower.contains("dummyplayer")
         || lower
             .split(['_', '-'])
-            .any(|w| w.starts_with("test") || w == "ttk" || w == "debug")
+            .any(|w| w.starts_with("test") || w == "ttk" || w == "debug" || w == "ea")
 }
 
 /// Words that say the body's sex, set apart (they tell two rows apart only when needed).

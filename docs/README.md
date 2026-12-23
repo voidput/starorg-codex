@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # StarOrg Codex docs
@@ -14,9 +14,13 @@ updated: 2026-12-21
 - [Privacy policy](privacy.md)
 - [Updates: check, install, signing](updates.md)
 - [Local MCP server (experimental)](mcp.md)
+- [Enemy drops: which NPCs carry an item, and how far the data goes](enemy-drops.md)
 - [Live telemetry alerts: rules, when they fire, what differs from sc-telemetry](telemetry-alerts.md)
+- [Quantum floor: the cockpit's lowest altitude for quantum travel, how it is estimated and its limits](telemetry-qt-floor.md)
 - [Live telemetry control states: the action-state map, what a button shows, ship capabilities](telemetry-controls.md)
 - [Telemetry bridge: the local HTTP routes the app serves, and the ones it does not](telemetry-bridge.md)
+- [LAN view: Live telemetry on your phone or tablet, pairing, what a device sees, action gates](telemetry-lan-view.md)
+- [Stream overlay (OBS): Browser Sources on this PC, what each switch serves, limits](telemetry-overlay.md)
 - [Live telemetry missions: contracts, cooldowns, earnings, server health and stats](telemetry-missions.md)
 - [Uninstall: back to stock, remove, delete data](uninstall.md)
 

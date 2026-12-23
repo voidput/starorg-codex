@@ -32,6 +32,8 @@ import {
   mergeHistory,
   needsConfirm,
   pct,
+  pctDown,
+  pctDownValue,
   recentEvents,
   recordingText,
   regionOf,
@@ -86,6 +88,33 @@ test('the TS snapshot reads a frame exactly as the Rust one', () => {
   assert.equal(onFoot.vitals.gravity, 1);
   assert.equal(at(frame.raw, 'vehicle.state.name'), 'Mock Gladius');
   assert.equal(at(frame.raw, 'vehicle.nope.deeper'), undefined);
+});
+
+test('progress percent is cut, not rounded: 100% only when done', () => {
+  assert.equal(pctDown(0.996), '99%');
+  assert.equal(pctDown(0.9999999), '99%');
+  assert.equal(pctDown(1), '100%');
+  assert.equal(pctDown(0), '0%');
+  assert.equal(pctDown(0.004), '0%');
+  // Floating point: 0.29 * 100 is 28.999...; still 29.
+  assert.equal(pctDown(0.29), '29%');
+  assert.equal(pctDown(0.57), '57%');
+  assert.equal(pctDown(1.7), '100%', 'clamped above');
+  assert.equal(pctDown(-0.2), '0%', 'clamped below');
+  assert.equal(pctDown(null), '—');
+  assert.equal(pctDown(undefined), '—');
+  assert.equal(pctDown(Number.NaN), '—');
+  assert.equal(pctDownValue(0.996), 99);
+  assert.equal(pctDownValue(null), null);
+  // `pct` still rounds (fuel, shields, hull).
+  assert.equal(pct(0.996), '100%');
+});
+
+test('the cockpit quantum strip cuts its spool and calibration percent', () => {
+  const src = readFileSync(new URL('../src/components/telemetry/QuantumStrip.svelte', import.meta.url), 'utf8');
+  assert.match(src, /pctDown\(b\.v\)/);
+  assert.ok(!/\bpct\(/.test(src), 'no rounded percent for progress');
+  assert.ok(!/Math\.round\(b\.v/.test(src), 'aria-valuenow is cut too');
 });
 
 test('readouts: percent, fixed, bars and face labels', () => {

@@ -856,7 +856,7 @@ pub fn description_body(
         let mut pools: Vec<(Vec<Bullet>, Vec<&Contract>)> = Vec::new();
         for c in group {
             for r in &c.blueprint_rewards {
-                let b = lk.bullets(&r.pool, tracks_owned(m));
+                let b = lk.bullets(&r.pool, m.tracks_owned());
                 if b.is_empty() {
                     continue;
                 }
@@ -1181,11 +1181,6 @@ pub fn description_body(
         }
     }
     (!sections.is_empty()).then(|| sections.join("\\n\\n"))
-}
-
-/// A setting shows ownership, so bullets need it looked up.
-fn tracks_owned(m: &Mission) -> bool {
-    m.owned_marker || m.missing_marker || m.title_owned
 }
 
 impl Lookup<'_> {

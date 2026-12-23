@@ -1,7 +1,7 @@
 ---
 title: Live telemetry alerts
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Live telemetry alerts
@@ -62,7 +62,7 @@ user's own.
 
 ## Default rules
 
-49 rules: 37 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+50 rules: 38 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -78,8 +78,9 @@ is a reasonable guess, not observed behaviour.
 | `shield_emitters_lost` | `vehicle.state.power.shield_emitters` == false and `vehicle.state.power.shield_generators` == true | critical | vehicle | 15 s | on | no |
 | `hull_half` | `vehicle.state.health` ≤ 0.5 (re-arms at 0.6) | warn | vehicle | 30 s | on | no |
 | `hull_critical` | `vehicle.state.health` ≤ 0.25 (re-arms at 0.35); silences hull_half | critical | vehicle | 30 s | on | no |
-| `missile_warning` | `vehicle.state.annunciators.misl` enters MAJOR_ON, MAJOR_FLASHING | critical | vehicle | 5 s | on | yes |
-| `missile_lock` | `vehicle.state.annunciators.misl` enters MINOR_ON, MINOR_FLASHING from NOMINAL, OFF | warn | vehicle | 10 s | on | no |
+| `missile_lock` | stage 1, lock warning: `vehicle.state.annunciators.misl` enters MINOR_ON, MINOR_FLASHING from NOMINAL, OFF | warn | vehicle | 10 s | on | no |
+| `missile_locked` | stage 2, missile locked: `misl` enters MAJOR_ON from NOMINAL, OFF, MINOR_ON, MINOR_FLASHING | warn | vehicle | 5 s | on | no |
+| `missile_incoming` | stage 3, missile inbound: `misl` enters MAJOR_FLASHING | critical | vehicle | 2 s | on | no |
 | `hit_warning` | `vehicle.state.annunciators.hit` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 15 s | on | yes |
 | `proximity_warning` | `vehicle.state.annunciators.prox` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 10 s | on | yes |
 | `oxygen_low` | `$oxygen` ≤ 0.25 (re-arms at 0.35) | critical | any | 30 s | on | no |
@@ -117,14 +118,26 @@ is a reasonable guess, not observed behaviour.
 | `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
 | `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
 | `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
+| `qt_available` | `$qt_floor_margin` ≥ 0 in NAV with `$quantum_seen` (re-arms at −250 or −15 % of the floor, the deeper) | info | vehicle | 300 s | on | no |
 
 Notes on the table:
 
-- `missile_lock` is unverified. In 20 local recordings `misl` only ever went NOMINAL ->
-  MAJOR_ON / MAJOR_FLASHING; MINOR was never observed, so "MINOR = being locked" is a guess. It
-  fires only when `misl` reaches MINOR from NOMINAL or OFF (the last value outside the MINOR
-  set): easing off MAJOR to MINOR is not a new lock. The game exposes no missile type, size,
-  tracking, count or shooter.
+- **Missile stages** (`missile_lock` -> `missile_locked` -> `missile_incoming`). The game
+  exposes only the missile lamp `misl` (NOMINAL, OFF, MINOR_ON, MINOR_FLASHING, MAJOR_ON,
+  MAJOR_FLASHING): no target, missile type, size, count or shooter. What is known: two combat
+  recordings go NOMINAL -> MAJOR_ON -> MAJOR_FLASHING, and in 20 local recordings MINOR was
+  never seen. What is a guess: MINOR = being locked (stage 1), MAJOR_ON = locked with a missile
+  (stage 2), MAJOR_FLASHING = missile fired (stage 3). The states are real; their meaning is
+  inferred from the order, so all three are marked unverified. Stage 1 fires only from NOMINAL
+  or OFF and stage 2 only from below MAJOR (easing off MAJOR to MINOR, or flashing back to
+  steady, is not a new lock); stage 3 fires on every entry into MAJOR_FLASHING. Each stage has
+  its own cooldown, so stage 1's 10 s never silences stage 2, and stage 3 supersedes the other
+  two. Stage 3's cooldown is 2 s, so a second missile fired right after the first is called out. Stage 2 is a warning and stage 3 critical, so stage 3 cuts in over a stage 2 still
+  sounding; stage 3 also cuts off any other alert still sounding, a critical one too, and goes
+  ahead of everything waiting (a voice pack line can run 4-5.5 s); a lower stage still waiting to play is dropped when a higher one arrives. These
+  replace `missile_warning` (lamp -> any MAJOR, critical) of 1.12: a saved change to it (on or
+  off, cooldown, its own sound) is read as the same change to `missile_locked` and
+  `missile_incoming`. With "Critical alerts only", stage 2 no longer sounds (stage 3 does).
 - `server_fps_low`, `ping_high` and `packet_loss` read the `game.debug` block, which only a
   debug display setting fills. No real frame has carried it yet: unverified, silent without it.
 - `you_died` and `you_down` need the frames' own game events (`GAME_EVENT_TYPE_ACTOR_DEAD`,
@@ -152,6 +165,19 @@ Notes on the table:
   arrive in the same second at login and each gets its toast (the game writes one
   `Added notification` line per notice; its repeats are other lines, not read). Spec:
   [telemetry-refinery-atc](plans/specs/telemetry-refinery-atc.md).
+- `qt_available` is codex's own: "Quantum available (est.)" once a ship in NAV climbs past the
+  estimated quantum floor of the planet or moon it is at. `$qt_floor_margin` is the frame's
+  altitude (`altitude`, else `radar_altitude`) minus that floor, which the app hands the engine
+  per frame with the body's key (`AlertEngine::set_qt_floor`) from the streamed build's
+  `game-bodies` ([telemetry-qt-floor](telemetry-qt-floor.md)); the host holds the last body's
+  floor for 4 s over frames that name none. With no body or no data it has no value and the
+  rule stays silent. Only with a quantum drive seen on the vehicle (`$quantum_seen`). A floor
+  after none, or another body's, is a new baseline: arriving above a floor or flying level
+  onto a body with a lower one does not chime. It re-arms 250 m or 15 % of the floor below it,
+  whichever is deeper (the engine applies the 15 % to any threshold on `$qt_floor_margin`),
+  with a 300 s cooldown, so low NAV flight around the floor does not repeat it; switching to
+  NAV above the floor is a baseline, not a crossing. Unverified: the floor is modelled and has
+  never been checked in flight.
 
 ## Kept different from sc-telemetry on purpose
 

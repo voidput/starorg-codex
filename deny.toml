@@ -100,25 +100,17 @@ license-files = []
 
 [advisories]
 ignore = [
-  # proc-macro-error (unmaintained) comes in only via Tauri's Linux GTK3 stack (glib-macros);
-  # no upgrade path until Tauri moves off gtk-rs 0.18. Build-time proc macro, not shipped code.
-  { id = "RUSTSEC-2024-0370", reason = "transitive via tauri -> gtk 0.18 -> glib-macros; no fix upstream" },
   # rusttype and its ttf-parser (unmaintained) come in only via StarBreaker's UI-canvas
   # renderer (starbreaker-3d -> starbreaker-ui), used by Developer mode model export to draw
   # in-game screens; fonts read are the game's own. No upstream replacement at the pin.
   { id = "RUSTSEC-2021-0140", reason = "rusttype unmaintained; transitive via starbreaker-ui at the pinned rev" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser 0.15 unmaintained; transitive via starbreaker-ui -> rusttype" },
-  # glib 0.18 (unsound VariantStrIter, fixed in 0.20) via tauri -> gtk 0.18 on Linux; not called.
-  { id = "RUSTSEC-2024-0429", reason = "glib 0.18 via tauri -> gtk 0.18; no fix until Tauri leaves gtk-rs 0.18" },
   # zbus 4 family (unmaintained) via keyring 3 -> secret-service 4 (Linux token storage), and
   # the zbus 5 family (the same advisories: every version, merged into zbus 6) via
   # tauri-plugin-single-instance (Linux, the starorg-codex:// link). No zbus 6 path in either.
   { id = "RUSTSEC-2026-0370", reason = "zvariant 4 via keyring 3 -> secret-service 4 -> zbus 4; zvariant 5 via tauri-plugin-single-instance -> zbus 5" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names 3 via keyring 3 -> secret-service 4 -> zbus 4; zbus_names 4 via tauri-plugin-single-instance -> zbus 5" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 4 via keyring 3 -> secret-service 4 -> zbus 4; zvariant_derive 5 via tauri-plugin-single-instance -> zbus 5" },
-  # chrono 0.4.45 (unmaintained): an optional dependency of serde_with (Tauri stack); it is in
-  # Cargo.lock but not compiled (`cargo tree -i chrono` is empty), so it cannot be removed here.
-  { id = "RUSTSEC-2026-0543", reason = "chrono 0.4.45 unmaintained; optional dep of serde_with (Tauri stack), in Cargo.lock only, not compiled" },
   # Same list for Scorecard's Vulnerabilities check: osv-scanner.toml.
 ]
 

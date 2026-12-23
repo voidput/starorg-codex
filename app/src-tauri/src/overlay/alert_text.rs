@@ -90,8 +90,9 @@ pub const TABLE: &[(&str, Entry)] = &[
         "hull_critical",
         e("Hull critical", Some("Hull {value}%"), Pct, Ship),
     ),
-    ("missile_warning", e("Missile warning", None, Int, Combat)),
-    ("missile_lock", e("Missile lock", None, Int, Combat)),
+    ("missile_lock", e("Lock warning", None, Int, Combat)),
+    ("missile_locked", e("Missile locked", None, Int, Combat)),
+    ("missile_incoming", e("Missile inbound", None, Int, Combat)),
     ("hit_warning", e("Taking hits", None, Int, Combat)),
     ("proximity_warning", e("Proximity warning", None, Int, Ship)),
     (
@@ -193,6 +194,8 @@ pub const TABLE: &[(&str, Entry)] = &[
     ("corpse", e("Corpse nearby", None, Int, Combat)),
     ("contract_ready", e("Contract ready", None, Int, Mission)),
     ("refinery_done", e("Refinery job ready", None, Int, Mission)),
+    // The margin (metres to the estimated floor) is not served: the title says enough.
+    ("qt_available", e("Quantum available", None, Int, Ship)),
 ];
 
 pub fn entry(rule: &str) -> Option<&'static Entry> {
