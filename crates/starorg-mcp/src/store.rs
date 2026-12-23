@@ -2043,7 +2043,7 @@ impl Store {
     ) -> ToolResult<Arc<T>> {
         let stamp: Vec<FileStamp> = datasets
             .iter()
-            .map(|d| file_stamp(&dir.join(format!("{d}.json"))))
+            .map(|d| file_stamp(&stamps::file(dir, d)))
             .collect();
         let key = (dir.to_path_buf(), name);
         let current = lock(&self.mem).typed_files.get(&key) == Some(&stamp);
