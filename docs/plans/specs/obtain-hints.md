@@ -2,7 +2,7 @@
 title: "Obtain hints: where to get it, in item and commodity descriptions"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-11-22
+updated: 2026-12-22
 ---
 
 # Obtain hints: where to get it, in item and commodity descriptions
@@ -140,16 +140,46 @@ pub struct ItemObtain {
 | Normal | `Sell: ~9.6k aUEC/SCU at HUR-L2, ~9.2k at Rod's Fuel, ~9k at TDD Area 18 +4 (UEX, 21 Nov)` |
 | Detailed | `Sell: ~9.6k aUEC/SCU at HUR-L2 (HUR-L2 Faithful Dream Station, Stanton)  \|  ...  \|  +4 (UEX, 21 Nov)` |
 
+### As built (phase 5): Carried by NPCs (2026-12-22)
+
+- **Line `carried`** (`obtain.carried`, after `loot`): `ItemObtain.carried` (`CarrierHint`:
+  who, odds per body, NPC count) and `carried_total`. Normal `Carried by: A, B, C +N`,
+  Detailed `A · 50%  |  ...`, Short part `Carried by NPCs`; a block with only a count says
+  `N kinds of NPC`. `OUTPUT_VERSION` 19 -> 20.
+- **Filler:** `starorg_mcp::carried::Carriers` over `game-npc-loadouts` (lootable actors, test
+  and template actors left out), the loot index and the bulk body hits: worn gear (loadout
+  chance), body-loot tables (`bodies_all`) and named carries
+  (`starorg_gamedata::query::carried`). Grouped by who: the gang or company in the record's
+  name through the string table's `<Token>_RepUI_Name`, else the name's words (`FirstLegion`
+  -> `First Legion`), else the faction label. Groups best first, then NPC count, then name;
+  capped at `MAX_CARRIED` (12). Cached per build (`carriers`, keyed on the loadouts dataset).
+  No loadouts: no line, and a warning in the hints answer.
+- **Named carries** (inferred): an actor whose class-name tokens contain a body-loot
+  archetype's key (`V3LootArchetype_DoorAccessKeycard` -> `DoorAccessKeycard`) and whose own
+  table does not roll it carries one pick of it. Only archetypes some `_Actor_` table rolls
+  count (so `Clothing`, `Food` tokens in names do not). Chance: the actor table's slot odds for
+  that archetype (a priority slot: 1), times the entry share; a level word in the name
+  (`MediumSec`) that matches exactly one entry's name narrows it to that entry at 100%.
+  Why: on LIVE 5.0 the pass-carrying elite NPCs all use the generic actor table; the table
+  that rolls the passes is referenced by no actor. Only the record's name links them.
+- **Places:** no dataset ties an NPC to a place or mission, so the line names none, and
+  `carriedBy` says so.
+- **Tools:** `where_found` and `how_to_obtain` add `carriedBy` (groups with who, chance, NPC
+  count, via `worn`/`body`/`named`, up to 5 classes; total; `where`; assumptions), read only
+  when the loadouts are cached. Loot screen: named carries as `carried` drops in the
+  worn-gear row's `Carried (by its name)` slot; source switches. See
+  [enemy drops](../../enemy-drops.md).
+
 ## Text
 
 Header and labels use the mission EM styles (`mission.header_em`, `label_em`). Lines:
-`shops`, `sell`, `loot`, `craft`, `rewards`, `mined`, `quality`, each switchable
+`shops`, `sell`, `loot`, `carried`, `craft`, `rewards`, `mined`, `quality`, each switchable
 (`lines_off = ["obtain.loot", ...]`). A line with nothing to say is left out; no sources at
 all means no block.
 
 | Mode | Shape |
 |---|---|
-| Short | one line: `Get: Buy · Loot (Rare) · Craft [BP]`; ores `Get: Mined (hand) at Lyria, Pyro I · Quality avg 500` |
+| Short | one line: `Get: Buy · Loot (Rare) · Carried by NPCs · Craft [BP]`; ores `Get: Mined (hand) at Lyria, Pyro I · Quality avg 500` |
 | Normal | header + one line per source, top 3 places, `+N` for the rest, no odds |
 | Detailed | places with system, loot odds per box, quality spread and place overrides, top 3 per line |
 

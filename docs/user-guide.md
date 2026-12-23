@@ -219,16 +219,27 @@ data** button. A dataset that could not be read is named there and in Activity.
   (Nyx): where the access card, the decryption keys and the passcode disk are found and where to
   use them. Each hint is skipped when CIG changes that item's text.
 - **Where to get:** a WHERE TO GET block after the description (and after its stats block) of
-  items and commodities, from the game files: loot containers, crafting from a blueprint,
-  contract rewards, mining places and ore quality. Names are never changed.
+  items and commodities, from the game files: loot containers, the NPCs that carry the item,
+  crafting from a blueprint, contract rewards, mining places and ore quality. Names are never
+  changed.
   On ship components, ship weapons and missiles the block has no colours: the vehicle loadout
   screen prints colour tags as written.
-  - *Detail*: **Short** is one line, `Get: Loot (Rare) · Craft [BP] · Reward`; **Normal** is the
-    header and one line per source with the top 3 places, `+N` for the rest
+  - *Detail*: **Short** is one line, `Get: Loot (Rare) · Carried by NPCs · Craft [BP] · Reward`;
+    **Normal** is the header and one line per source with the top 3 places, `+N` for the rest
     (`Loot: Weapons rack (Rare) at Bunkers, Locker (Common) at Caves +3`); **Detailed** adds
     star systems, rough odds per box (`· 21%`, estimates), the quality spread and places with
     their own quality range.
-  - Each line (*Loot containers*, *Crafting from a blueprint*, *Contract rewards*, *Mining
+  - **Carried by** names the NPC groups whose bodies can hold the item, likeliest first
+    (`Carried by: Covalex, First Legion, Foxwell Enforcement +8`; Detailed adds the estimated
+    chance per body, `Covalex · 50%`). A group is the gang or company an NPC's record names
+    (its name from the game's text when there is one, else the record's words: `FirstLegion`
+    -> `First Legion`), else the NPC's faction. It covers what an NPC wears, what its body loot
+    table rolls, and a body-loot set its record's name spells but no table gives it (the
+    security passes: an elite NPC named `..._DoorAccessKeycard_<gang>` carries a pass, the
+    `_MediumSec` and `_HighSec` ones the level 2 and 3 pass). Where these NPCs spawn is not in
+    the game data, so the line names no place. It needs the NPC loadouts, which **Read game
+    data** and an apply read.
+  - Each line (*Loot containers*, *Carried by NPCs*, *Crafting from a blueprint*, *Contract rewards*, *Mining
     places*, *Ore quality*, and the shops and sell prices below) can be switched off; a line with nothing to say is left out, and an
     item with no source gets no block.
   - *Add shops from my UEX files* (off by default): shop stock is in no game file, so shop names
@@ -763,6 +774,11 @@ tables and where they spawn). It reads only what is already read: while the loot
 is missing the screen says so and offers **Read game data** (the same job as in Enhancements and
 Shops; nothing is written to the game). Nothing loads before you open the screen.
 
+**Show** under the search switches sources on and off: **Containers** (crates, boxes, racks),
+**Loose** (items lying loose) and **NPCs** (body loot, worn gear and what an NPC's name says it
+carries: the enemy drops). Off hides the rows with nothing from the sources left on, in both
+lists, and the drops from it in the detail; the app remembers the switches.
+
 Both lists are collapsible trees, closed until you open a branch (the app remembers which
 branches you opened, per list). Each branch shows how many rows it holds and the best odds
 below it. Typing in the search filters the tree and opens every branch with a match; the
@@ -817,7 +833,12 @@ typing a few letters jumps to the next row starting with them.
   only the fallback when it qualifies for none (inferred from how the data pairs them, not stated
   by it). An NPC whose outfit a mission picks lists each outfit at its full chance with the
   condition beside it (`if outfit picked by the mission (Outfits/S42/Work)`); a condition this
-  version cannot read says `if condition not read`. An NPC whose body cannot be looted (a
+  version cannot read says `if condition not read`. An NPC whose record's name spells a
+  body-loot set its own loot table never rolls (an elite `..._DoorAccessKeycard_FirstLegion`
+  and the security passes) lists that set's items in a **Carried (by its name)** slot, each
+  marked `inferred from the NPC record's name`, at the set's weights (a base NPC: level 1 pass
+  50%, level 2 35%, level 3 15%; a `_HighSec` one: the level 3 pass); such NPCs sit under the
+  gang or company their name says instead of their faction. An NPC whose body cannot be looted (a
   Vanduul pilot) has no row. Missions can also change outfits. The worn gear comes from
   its own dataset, which **Read game data** adds: a build read before it says "not read yet"
   above the area list and offers **Read game data** again.
