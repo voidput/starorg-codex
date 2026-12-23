@@ -25,6 +25,7 @@ pub mod repair;
 pub mod shared;
 
 use crate::fsutil;
+use crate::state::ChannelState;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -550,6 +551,54 @@ pub fn own_dir(channel_data: &Path) -> PathBuf {
     channel_data.join(DIR)
 }
 
+/// The channel data folders of every channel reading this one's store, the owner's first
+/// (`[LIVE, HOTFIX]` for either; just `channel_data` for any other channel or layout).
+pub fn store_data_dirs(channel_data: &Path) -> Vec<PathBuf> {
+    match channel_data.file_name().and_then(|n| n.to_str()) {
+        Some(n) => store_channels(n)
+            .iter()
+            .map(|c| {
+                if c.eq_ignore_ascii_case(n) {
+                    channel_data.to_path_buf()
+                } else {
+                    channel_data.with_file_name(c)
+                }
+            })
+            .collect(),
+        None => vec![channel_data.to_path_buf()],
+    }
+}
+
+/// The "character for [Owned] tags" setting (`active_character`) of this channel's store: one
+/// for LIVE and HOTFIX, kept in LIVE's `channel.toml`. Until it is first set there by a
+/// version that shares it, an explicit HOTFIX value counts while LIVE's is `auto` (an older
+/// version kept one per channel); after that HOTFIX's own key is ignored (and left as it
+/// is, for a downgrade).
+pub fn active_setting(channel_data: &Path) -> std::io::Result<Option<String>> {
+    let dirs = store_data_dirs(channel_data);
+    let owner = ChannelState::load(&dirs[0])?;
+    if owner.active_character.is_some() || owner.active_character_shared {
+        return Ok(owner.active_character);
+    }
+    for d in dirs.iter().skip(1) {
+        if let Some(v) = ChannelState::load(d).ok().and_then(|s| s.active_character) {
+            return Ok(Some(v));
+        }
+    }
+    Ok(None)
+}
+
+/// Set [`active_setting`]. A HOTFIX-only install gets a LIVE `channel.toml` holding just this
+/// (not set up: no consent, no setup time).
+pub fn set_active_setting(channel_data: &Path, value: Option<String>) -> std::io::Result<()> {
+    let dirs = store_data_dirs(channel_data);
+    let mut st = ChannelState::load(&dirs[0])?;
+    st.active_character = value;
+    st.active_character_shared = dirs.len() > 1;
+    std::fs::create_dir_all(&dirs[0])?;
+    st.save(&dirs[0])
+}
+
 fn set_path(channel_data: &Path, geid: &str) -> Result<PathBuf, String> {
     if geid.is_empty() || !geid.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Err(format!("bad character id {geid:?}"));
@@ -667,6 +716,28 @@ pub struct AutoPick {
     pub larger: Option<String>,
     /// Other characters' sets that could not be read.
     pub warnings: Vec<String>,
+}
+
+/// How the warning starts when a stored setting names a character the store no longer has.
+pub const SETTING_GONE: &str = "the character chosen for [Owned] tags is no longer known";
+
+/// [`select`] for a stored choice (the channel's `active_character`, or the one-off pick an
+/// apply remembered): one that names a character the store no longer has (forgotten, perhaps
+/// on the channel sharing this store) falls back to `auto` with a warning instead of failing.
+/// A choice the user just typed goes to [`select`], which says the name is unknown.
+pub fn select_setting(channel_data: &Path, setting: Option<&str>) -> Result<Selection, String> {
+    let chars = load_characters(channel_data)?;
+    match Choice::parse(setting, &chars) {
+        Ok(_) => select(channel_data, setting),
+        Err(e) => {
+            let mut s = select(channel_data, None)?;
+            s.warnings.insert(
+                0,
+                format!("{SETTING_GONE} ({e}); the newest session's character is used"),
+            );
+            Ok(s)
+        }
+    }
 }
 
 pub fn select(channel_data: &Path, choice_value: Option<&str>) -> Result<Selection, String> {
@@ -848,6 +919,16 @@ mod tests {
         assert_eq!(any.count, 2);
         assert_eq!(any.hash, auto.hash);
         assert!(select(d.path(), Some("nobody")).is_err());
+        // A stored setting naming a character that is gone falls back to auto, with a warning.
+        let kept = select_setting(d.path(), Some("111")).unwrap();
+        assert_eq!(
+            (kept.characters.clone(), kept.warnings.len()),
+            (vec!["111".into()], 0)
+        );
+        let gone = select_setting(d.path(), Some("333")).unwrap();
+        assert_eq!(gone.mode, "auto");
+        assert_eq!(gone.hash, auto.hash);
+        assert!(gone.warnings[0].starts_with(SETTING_GONE), "{gone:?}");
     }
 
     #[test]

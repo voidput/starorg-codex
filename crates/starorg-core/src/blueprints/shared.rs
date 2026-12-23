@@ -12,20 +12,25 @@
 //!   writer at a time, never two locks to take, so no deadlock and no lost update.
 //! - A scan of either channel reads the logs of both ([`super::logscan::store_log_files`]);
 //!   HOTFIX's files are keyed `HOTFIX/<file>` in the one `scan.json` and in the log sources.
-//! - Each channel keeps its own "whose blueprints" setting (`active_character` in its
-//!   `channel.toml`): it picks among the shared characters.
+//! - One "whose blueprints" setting for both ([`super::active_setting`]), kept in LIVE's
+//!   `channel.toml`; StarOrg sync runs for this store only ([`crate::starorg::syncs`]).
 //!
 //! Older versions kept a separate store in `channels/<install-id>/HOTFIX/blueprints/`.
-//! [`merge_into`] unions it into LIVE's once: per character, the earliest time per source kind,
-//! nothing dropped (the newer of two blueprint resets counts for both sets, as in any merge of
-//! one character's sets). The old files are left as they are, so an older version still reads
-//! them after a downgrade; a [`MARKER`] beside them records what was merged (each file's size
-//! and time). When those files change after that (an older version wrote them again), the next
-//! read merges them again, which only adds what is new. LIVE's store is backed up first
-//! (`backups/<time>-hotfix-merge/`) and every file is written whole (temporary file, then
-//! renamed), the marker last: a merge that stops half-way is simply done again. An old file
-//! that does not read leaves both stores untouched and is reported on every scan until it is
-//! fixed or removed.
+//! [`merge_into`] unions it into LIVE's: per character, the earliest time per source kind. The
+//! old set's own reset is left behind (it already removed what it covered from the old set; it
+//! must not remove LIVE's entries); LIVE's reset still drops older names coming in. The old
+//! files are left as they are, so an older version still reads them after a downgrade; a
+//! [`MARKER`] beside them records their content hashes and every character and name merged.
+//! A copy, restore or `touch` (times only) merges nothing. When the content changes (an older
+//! version wrote them again), only names never merged come in, and a character merged before
+//! that LIVE's store no longer has (forgotten there) stays out with whatever its old set
+//! gained: what was reset, replaced or forgotten on LIVE stays so. LIVE's store is backed up
+//! first (`backups/<time>-hotfix-merge/`, the newest [`MERGE_BACKUPS_KEPT`] kept, none when
+//! nothing is added) and every file is written whole (temporary file, then renamed), the
+//! marker last: a merge that stops half-way is simply done again. An old file, or a LIVE set
+//! it goes into, that does not read leaves both stores untouched and is reported on every
+//! scan until it is fixed or removed. While an older version holds its HOTFIX lock the merge
+//! waits for the next read or scan.
 
 use super::logscan::{CutName, SCAN_PARSER, SCAN_RULE, ScanState, Store};
 use super::{CHARACTERS_JSON, Characters, OwnedSet, SCAN_JSON, SOURCE_LOG, UNATTRIBUTED_JSON};
@@ -563,11 +568,32 @@ fn lock_path(channel_data: &Path) -> Option<PathBuf> {
     Some(crate::appdirs::blueprint_lock_in(&locks, id, ch))
 }
 
+thread_local! {
+    static READ_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` with reads on this thread that never merge (nor write anything): for the MCP
+/// server, which only reads. [`is_pending`] says what such a read leaves out.
+pub fn read_only<T>(f: impl FnOnce() -> T) -> T {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            READ_ONLY.with(|c| c.set(self.0));
+        }
+    }
+    let _reset = Reset(READ_ONLY.with(|c| c.replace(true)));
+    f()
+}
+
+/// What a read that does not merge says while an old HOTFIX store waits.
+pub const NOT_MERGED_YET: &str = "HOTFIX blueprints an older version kept apart are not in LIVE's yet: they are merged the next time StarOrg Codex or its launch hook reads the blueprints";
+
 /// [`merge_into`] for a reader: under the store's lock, loaded and saved here. Skipped
-/// (`Ok(None)`) when nothing waits, when the folder is not laid out as the app's, or while
-/// anyone holds the lock (that writer's scan merges, or the next read does).
+/// (`Ok(None)`) when nothing waits, inside [`read_only`], when the folder is not laid out as
+/// the app's, or while anyone holds the lock (that writer's scan merges, or the next read
+/// does).
 pub fn ensure_merged(channel_data: &Path) -> Result<Option<HotfixMerge>, String> {
-    if !is_pending(channel_data) {
+    if READ_ONLY.with(std::cell::Cell::get) || !is_pending(channel_data) {
         return Ok(None);
     }
     let Some(lock) = lock_path(channel_data) else {

@@ -26,9 +26,15 @@ pub struct ChannelState {
     #[serde(default)]
     pub switch_language: bool,
     /// Whose owned blueprints drive `[Owned]` markers: `auto` (default: the character of the
-    /// newest session in this channel's logs), `any` (union), or a geid (addendum §3).
+    /// newest session in the store's logs, LIVE's and HOTFIX's for either), `any` (union), or a
+    /// geid (addendum §3). LIVE's counts for HOTFIX too: read and write it with
+    /// [`crate::blueprints::active_setting`] and [`crate::blueprints::set_active_setting`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_character: Option<String>,
+    /// LIVE's `active_character` was set by a version that shares it with HOTFIX: HOTFIX's own
+    /// value no longer counts, even when this one is `auto`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub active_character_shared: bool,
     #[serde(flatten)]
     pub extra: toml::Table,
 }
