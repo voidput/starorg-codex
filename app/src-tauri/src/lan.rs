@@ -178,18 +178,21 @@ pub fn parse_bind(s: &str) -> Result<IpAddr, String> {
 /// What the server should do for these settings: `Ok(None)` stop, `Ok(Some(addr))` listen,
 /// `Err(reason)` it should listen but cannot. With no typed address (automatic) `found` is
 /// asked for this PC's address on its default route ([`default_route_ipv4`] in the app),
-/// only when the server should listen.
+/// only when the server should listen. `ports`: the game's telemetry port, the bridge's and
+/// the stream overlay's, none of which LAN view may take.
 pub fn want(
     prefs: &starorg_core::config::LanPrefs,
     telemetry_on: bool,
-    live_port: u16,
-    bridge_port: u16,
+    ports: (u16, u16, u16),
     found: impl FnOnce() -> Option<IpAddr>,
 ) -> Result<Option<(IpAddr, u16)>, String> {
     if !prefs.enabled || !telemetry_on {
         return Ok(None);
     }
-    if let Some(p) = crate::contract::lan::lan_port_problem(prefs.port, live_port, bridge_port) {
+    let (live_port, bridge_port, overlay_port) = ports;
+    if let Some(p) =
+        crate::contract::lan::lan_port_problem(prefs.port, live_port, bridge_port, overlay_port)
+    {
         return Err(p);
     }
     let ip = match prefs.bind.as_deref() {

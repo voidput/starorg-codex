@@ -23,9 +23,15 @@ impl LanBackend for RealBackend {
         cfg.save(self.dirs()).map_err(super::io)
     }
 
-    fn lan_telemetry(&self) -> (bool, u16, u16) {
-        let s = starorg_core::telemetry::settings(&self.config());
-        (s.enabled, s.port, self.telemetry_bridge_prefs().port)
+    fn lan_telemetry(&self) -> (bool, u16, u16, u16) {
+        let cfg = self.config();
+        let s = starorg_core::telemetry::settings(&cfg);
+        (
+            s.enabled,
+            s.port,
+            self.telemetry_bridge_prefs().port,
+            starorg_core::config::overlay_prefs(&cfg).port,
+        )
     }
 
     fn lan_activity(&self, line: &str, warn: bool) {
