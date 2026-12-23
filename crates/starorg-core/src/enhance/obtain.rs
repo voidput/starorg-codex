@@ -653,13 +653,39 @@ fn ship_item_classes(gd: &GameData) -> std::collections::BTreeSet<String> {
         .collect()
 }
 
+/// The carrier groups every variant in `infos` lists, as `infos[0]` spells them: an entry
+/// counts as shared when each variant has one that reads the same in this mode. The count of
+/// unlisted groups (`carried_total`) is dropped: it differs between variants.
+fn common_carriers(infos: &[&ItemObtain], detailed: bool) -> Vec<CarrierHint> {
+    let Some((first, rest)) = infos.split_first() else {
+        return Vec::new();
+    };
+    first
+        .carried
+        .iter()
+        .filter(|c| {
+            let shown = carrier(c, detailed);
+            rest.iter()
+                .all(|o| o.carried.iter().any(|d| carrier(d, detailed) == shown))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Offer a block for every class the hints give a description key for (and that key is in
 /// stock, or filled by missing-names); the namesake rule decides shared keys, and an owned key is extended.
+///
+/// Variants (colours, skins) often share one description key but differ in which NPC groups
+/// carry them. When no variant is named after the key and their blocks differ, every variant's
+/// `Carried by:` line keeps only the groups all of them share (none: no line), so a block that
+/// is otherwise the same for all of them is still written. The other lines are left as they
+/// are: a source one variant has and another lacks is not true for both.
 pub fn generate(en: &mut Engine, gd: &GameData, hints: &ObtainHints) {
     let stock = en.stock;
     let p = en.profile;
     let idx = Index::new(gd, stock);
     let empty = ItemObtain::default();
+    let detailed = p.obtain_mode == ObtainMode::Detailed;
     // The vehicle loadout screen shows a ship item's description as plain text: an EM tag
     // would be printed as written. Blocks on ship components, ship weapons and missiles
     // carry no tags.
@@ -672,7 +698,20 @@ pub fn generate(en: &mut Engine, gd: &GameData, hints: &ObtainHints) {
         },
         ..p.clone()
     };
-    let claims: Vec<Claim> = hints
+    let text_of = |class: &str, info: &ItemObtain| {
+        block(
+            info,
+            &idx.crafted(class),
+            if ship_items.contains(class) {
+                &untagged
+            } else {
+                p
+            },
+            hints.prices_fetched.as_deref(),
+        )
+    };
+    // (class, key, info) of every class whose description key is in stock (or filled).
+    let entries: Vec<(String, &String, &ItemObtain)> = hints
         .desc
         .iter()
         .filter_map(|(class, key)| {
@@ -685,32 +724,66 @@ pub fn generate(en: &mut Engine, gd: &GameData, hints: &ObtainHints) {
             }
             let class = class.to_ascii_lowercase();
             let info = hints.items.get(&class).unwrap_or(&empty);
-            let text = block(
-                info,
-                &idx.crafted(&class),
-                if ship_items.contains(&class) {
-                    &untagged
-                } else {
-                    p
-                },
-                hints.prices_fetched.as_deref(),
-            )?;
-            Some(Claim {
-                record: class,
-                key: key.clone(),
+            Some((class, key, info))
+        })
+        .collect();
+    let mut by_key: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (i, (_, key, _)) in entries.iter().enumerate() {
+        if let Some(k) = loc_key(key) {
+            by_key.entry(crate::ini::fold_key(k)).or_default().push(i);
+        }
+    }
+    let mut claims: Vec<Claim> = Vec::new();
+    for members in by_key.values() {
+        let texts: Vec<Option<String>> = members
+            .iter()
+            .map(|&i| text_of(&entries[i].0, entries[i].2))
+            .collect();
+        let key = loc_key(entries[members[0]].1).unwrap_or_default();
+        let namesake = members
+            .iter()
+            .any(|&i| crate::model::namesake::named_after(key, &entries[i].0));
+        // Variants with nothing to say make no claim (as before): they neither contest the
+        // key nor narrow the others' carriers.
+        let said: Vec<usize> = (0..members.len()).filter(|&j| texts[j].is_some()).collect();
+        let differ = said.windows(2).any(|w| texts[w[0]] != texts[w[1]]);
+        let texts = if differ && !namesake {
+            let infos: Vec<&ItemObtain> = said.iter().map(|&j| entries[members[j]].2).collect();
+            let shared = common_carriers(&infos, detailed);
+            members
+                .iter()
+                .zip(&texts)
+                .map(|(&i, t)| {
+                    t.as_ref()?;
+                    let info = ItemObtain {
+                        carried: shared.clone(),
+                        carried_total: 0,
+                        ..entries[i].2.clone()
+                    };
+                    text_of(&entries[i].0, &info)
+                })
+                .collect()
+        } else {
+            texts
+        };
+        for (&i, text) in members.iter().zip(texts) {
+            let Some(text) = text else { continue };
+            claims.push(Claim {
+                record: entries[i].0.clone(),
+                key: entries[i].1.clone(),
                 payload: Some(Payload::Append(format!("\\n\\n{text}"))),
                 placeholder: false,
                 player: true,
-            })
-        })
-        .collect();
+            });
+        }
+    }
     en.assign(Category::ObtainHints, claims);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enhance::{Reason, check, generate_with, owned::NoneOwned};
+    use crate::enhance::{Generated, Reason, check, generate_with, owned::NoneOwned};
     use crate::model::{
         BlueprintPool, BlueprintPoolEntry, BlueprintReward, BlueprintTier, Contract, ItemReward,
         QualityOverride,
@@ -1463,6 +1536,154 @@ mod tests {
         assert_eq!(none.count(Category::ObtainHints), 0);
         let none = generate_with(&g, &s, &p, &NoneOwned, None, None);
         assert_eq!(none.count(Category::ObtainHints), 0);
+    }
+
+    #[test]
+    fn a_description_that_points_at_a_name_gets_no_block() {
+        // CIG points a few items' description at their own name key: the game shows that
+        // key wherever it names the item ("Received Blueprint: %s", lists), so no block.
+        let s = StockIni::parse(
+            format!("{}item_Namebehr_rifle_01=Rifle One\r\n", stock_text()).into_bytes(),
+        );
+        let g = GameData {
+            item_names: vec![crate::model::ItemName {
+                class: "behr_rifle_01".into(),
+                name: "@item_Namebehr_rifle_01".into(),
+                desc: Some("@item_Namebehr_rifle_01".into()),
+                kind: String::new(),
+            }],
+            ..gd()
+        };
+        let mut h = hints();
+        h.desc
+            .insert("behr_rifle_01".into(), "@item_Namebehr_rifle_01".into());
+        let out = generate_with(&g, &s, &Profile::default(), &NoneOwned, None, Some(&h));
+        assert!(
+            !out.edits
+                .contains_key(&s.find("item_Namebehr_rifle_01").unwrap())
+        );
+        let cov = out.coverage.get(Category::ObtainHints);
+        assert_eq!(cov.left_for(super::super::Reason::NameKey), 1);
+        // Other descriptions are unchanged.
+        assert!(out.edits.contains_key(&s.find("item_Descagri").unwrap()));
+        // An item only NPCs carry: no `Carried by:` line in its name either.
+        h.items.insert(
+            "behr_rifle_01".into(),
+            ItemObtain {
+                carried: vec![who("Zebra Club", 1.0, 15)],
+                ..Default::default()
+            },
+        );
+        let g = GameData {
+            contracts: Vec::new(),
+            blueprints: Vec::new(),
+            ..g
+        };
+        let plain = generate_with(&g, &s, &Profile::default(), &NoneOwned, None, Some(&h));
+        assert!(
+            !plain
+                .edits
+                .contains_key(&s.find("item_Namebehr_rifle_01").unwrap())
+        );
+        // The same hints on its real description key do write the line.
+        h.desc
+            .insert("behr_rifle_01".into(), "@item_Descbehr_rifle_01".into());
+        let out = generate_with(&g, &s, &Profile::default(), &NoneOwned, None, Some(&h));
+        let line = s.find("item_Descbehr_rifle_01").unwrap();
+        let text = out.edits[&line].value(s.value_at(line).unwrap());
+        assert!(text.contains("Carried by:"), "{text}");
+    }
+
+    /// Two colour variants sharing `item_DescOther`, named after neither, with these carriers.
+    fn variants(a: Vec<CarrierHint>, b: Vec<CarrierHint>) -> Generated {
+        let mut h = ObtainHints::default();
+        for (class, carried) in [("var_red", a), ("var_blue", b)] {
+            h.items.insert(
+                class.into(),
+                ItemObtain {
+                    loot: gun().loot,
+                    loot_total: gun().loot_total,
+                    carried,
+                    carried_total: 7,
+                    ..Default::default()
+                },
+            );
+            h.desc.insert(class.into(), "@item_DescOther".into());
+        }
+        generate_with(
+            &gd(),
+            &stock(),
+            &Profile::default(),
+            &NoneOwned,
+            None,
+            Some(&h),
+        )
+    }
+
+    fn other_text(out: &Generated) -> Option<String> {
+        let s = stock();
+        let line = s.find("item_DescOther").unwrap();
+        Some(out.edits.get(&line)?.value(s.value_at(line).unwrap()))
+    }
+
+    #[test]
+    fn variants_sharing_a_key_keep_the_carriers_they_share() {
+        let out = variants(
+            vec![who("Zebra Club", 1.0, 3), who("Quiet Order", 0.5, 2)],
+            vec![who("Quiet Order", 0.2, 9), who("Velvet Hand", 1.0, 1)],
+        );
+        let t = other_text(&out).expect("a shared block");
+        // Only the shared group, and no `+N`: the unlisted count differs between variants.
+        assert!(t.ends_with("<EM4>Carried by:</EM4> Quiet Order"), "{t}");
+        assert!(!t.contains("Zebra") && !t.contains("Velvet"), "{t}");
+        assert!(t.contains("<EM4>Loot:</EM4> "), "{t}");
+        let cov = out.coverage.get(Category::ObtainHints);
+        assert_eq!(cov.left_for(Reason::ContendersDiffer), 0);
+    }
+
+    #[test]
+    fn variants_with_no_carrier_in_common_get_the_block_without_the_line() {
+        let out = variants(
+            vec![who("Zebra Club", 1.0, 3)],
+            vec![who("Velvet Hand", 1.0, 1)],
+        );
+        let t = other_text(&out).expect("a shared block");
+        assert!(!t.contains("Carried by"), "{t}");
+        assert!(t.contains("<EM4>Loot:</EM4> "), "{t}");
+        // Nothing else to say either: no block at all.
+        let mut h = ObtainHints::default();
+        for (class, who_) in [("var_red", "Zebra Club"), ("var_blue", "Velvet Hand")] {
+            h.items.insert(
+                class.into(),
+                ItemObtain {
+                    carried: vec![who(who_, 1.0, 1)],
+                    ..Default::default()
+                },
+            );
+            h.desc.insert(class.into(), "@item_DescOther".into());
+        }
+        let out = generate_with(
+            &gd(),
+            &stock(),
+            &Profile::default(),
+            &NoneOwned,
+            None,
+            Some(&h),
+        );
+        assert_eq!(other_text(&out), None);
+        assert_eq!(out.count(Category::ObtainHints), 0);
+    }
+
+    #[test]
+    fn variants_with_the_same_carriers_are_unchanged() {
+        let same = || vec![who("Zebra Club", 1.0, 3), who("Quiet Order", 0.5, 2)];
+        let out = variants(same(), same());
+        let t = other_text(&out).expect("a shared block");
+        // The count of unlisted groups stays when nothing had to be narrowed.
+        assert!(
+            t.contains("<EM4>Carried by:</EM4> Zebra Club, Quiet Order +5"),
+            "{t}"
+        );
     }
 
     #[test]

@@ -222,7 +222,8 @@ data** button. A dataset that could not be read is named there and in Activity.
 - **Where to get:** a WHERE TO GET block after the description (and after its stats block) of
   items and commodities, from the game files: loot containers, the NPCs that carry the item,
   crafting from a blueprint, contract rewards, mining places and ore quality. Names are never
-  changed.
+  changed: an item whose description in the game files is its own name (a few mining modules)
+  gets no block, so its name stays clean in lists and in the "Received Blueprint" notification.
   On ship components, ship weapons and missiles the block has no colours: the vehicle loadout
   screen prints colour tags as written.
   - *Detail*: **Short** is one line, `Get: Loot (Rare) · Carried by NPCs · Craft [BP] · Reward`;
@@ -248,6 +249,8 @@ data** button. A dataset that could not be read is named there and in Activity.
     rest). Where these NPCs spawn is not in the game data, so the line names no place. It
     needs the NPC loadouts, which **Read game data** and an apply extract; when they are not
     there yet the apply says so in a note (`where to get: carried-by lines left out`).
+    Colours of one item that share a description show only the groups that carry every
+    colour.
   - Each line (*Loot containers*, *Carried by NPCs*, *Crafting from a blueprint*, *Contract rewards*, *Mining
     places*, *Ore quality*, and the shops and sell prices below) can be switched off; a line with nothing to say is left out, and an
     item with no source gets no block.

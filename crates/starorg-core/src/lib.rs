@@ -95,5 +95,11 @@ pub mod validate;
 /// 20 = `[BP Owned]` (`title_owned`) is on by default: a title whose every awardable blueprint
 /// is owned reads `[BP Owned]` in place of `[BP]` / `[BP?]` once an owned set is known; and the
 /// WHERE TO GET `Carried by:` line (`obtain.carried`, on wherever WHERE TO GET is): the NPC
-/// groups whose bodies can hold the item (loadout or body loot), odds per body in Detailed.
+/// groups whose bodies can hold the item (loadout or body loot), odds per body in Detailed. Stat
+/// blocks, WHERE TO GET and contract title tags no longer go into a key the game shows as an
+/// entity's name (an item whose description reference points at its name key, a contract title
+/// key that also names a vehicle; coverage reason `name-key`): that name reads as stock again,
+/// and an item takes its name tag. Variants sharing a description key whose `Carried by:` lines
+/// differ show the groups all of them share, so the shared WHERE TO GET block is written again
+/// (it was left stock as contested). A `<-=MISSING=->` description gets no stat block.
 pub const OUTPUT_VERSION: u32 = 20;

@@ -560,6 +560,58 @@ fn render_keeps_the_file_shape() {
 }
 
 #[test]
+fn a_description_that_points_at_a_name_gets_no_stat_block() {
+    // CIG points a few items' description at their own name key. The game shows that key
+    // wherever it names the item (lists, notifications), so the stat block stays out and the
+    // name tag still goes on the name.
+    let (mut gd, stock) = fixture();
+    let c = gd
+        .components
+        .iter_mut()
+        .find(|c| c.item.loc.name.as_deref() == Some("@item_NamePOWR_ZETA_S01_Glow"))
+        .unwrap();
+    c.item.loc.desc = c.item.loc.name.clone();
+    let g = generate(&gd, &stock, &Profile::default(), &owned());
+    let v = value(&g, &stock, "item_NamePOWR_ZETA_S01_Glow").unwrap();
+    assert!(!v.contains("STATS"), "{v}");
+    assert!(v.ends_with("Filler Glow"), "{v}");
+    assert_eq!(
+        g.coverage
+            .get(Category::Components)
+            .left_for(Reason::NameKey),
+        1
+    );
+    assert!(value(&g, &stock, "item_DescPOWR_ZETA_S01_Glow").is_none());
+}
+
+#[test]
+fn a_title_key_that_names_an_entity_gets_no_title_tag() {
+    // A contract title key that is also an entity's name (a vehicle CIG named with the
+    // title of the contract awarding it): a `[N Rep]` tag would show in the vehicle's name.
+    let (mut gd, stock) = fixture();
+    let g = generate(&gd, &stock, &Profile::default(), &owned());
+    let tagged = g
+        .edits
+        .values()
+        .find(|e| e.category == Category::MissionTitles)
+        .expect("a tagged title")
+        .key
+        .clone();
+    let before = g.coverage.get(Category::MissionTitles);
+    gd.item_names.push(starorg_core::model::ItemName {
+        class: "test_title_vehicle".into(),
+        name: format!("@{tagged}"),
+        desc: None,
+        kind: "NOITEM_Vehicle".into(),
+    });
+    let g = generate(&gd, &stock, &Profile::default(), &owned());
+    assert!(value(&g, &stock, &tagged).is_none(), "{tagged}");
+    let after = g.coverage.get(Category::MissionTitles);
+    assert_eq!(after.left_for(Reason::NameKey), 1);
+    assert_eq!(after.written + 1, before.written);
+}
+
+#[test]
 fn profile_switches() {
     // Nothing generated: byte-identical.
     let (g, stock) = run(&Profile::off());

@@ -1119,6 +1119,16 @@ Hard rules:
 - A key whose stock value is only `~mission(...)` placeholders and whitespace (the game fills
   it in at run time, e.g. `Local_description = ~mission(Description)`) is left as stock, for
   every generator (coverage reason `runtime-text`); merge drops any generated value for it.
+- A key whose stock text is a placeholder (`<= PLACEHOLDER =>`, `<-=MISSING=->`, ...) gets no
+  stat block or hint (coverage reason `placeholder`).
+- A key some record uses as its name (an entity's `AttachDef` name, an item's name or
+  short-name key, a ship's name) never receives a description body, stat block or WHERE TO
+  GET block, even when an item's description reference points at it (coverage reason
+  `name-key`). CIG points a few descriptions at the item's own name key; the game shows that
+  key wherever it names the item (lists, the HUD, `Received Blueprint: %s`).
+- A title key that is also an entity's name (a vehicle CIG named with the title of the
+  contract that awards it) gets no title tags (coverage reason `name-key`): the tag would show
+  in that vehicle's name.
 - Trailing `\n` escapes and spaces are trimmed from a title before tags are appended.
 
 ### 6.3 Title tags
@@ -2061,7 +2071,7 @@ Linux builds run on Ubuntu 22.04 for an old glibc baseline.
 
 Every build produces it, and `--json` includes it. Per category: candidate keys, keys
 written, and keys left as stock by reason (`contenders-differ`, `placeholder`, `not-in-stock`,
-`format-key`, `dropped-by-validation`, `open-tail` written); plus the count of references that
+`format-key`, `dropped-by-validation`, `runtime-text`, `name-key`, `open-tail` written); plus the count of references that
 matched only after case folding.
 
 - M2 definitions: a **candidate** is a key some record has text for (a record whose block

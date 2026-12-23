@@ -75,6 +75,12 @@ pub struct ItemObtain {
   `ObtainHints::fill_descs` merges both at apply time; a resource owns its key, so the
   rock, hand-held mineral and cargo box entities that reuse `items_commodities_*_desc` do
   not contest it.
+- **Never on a name (2026-12-23).** A few items' description reference is their own name key
+  (LIVE 5.0.205: three mining modules). The block went into the name and showed wherever the
+  game names the item, the `Received Blueprint: %s` notification included. The engine now
+  leaves any key some record uses as a name alone for description categories (coverage
+  reason `name-key`, spec v1 section 6.2); such an item gets no block. A well-formed
+  description is a separate key, and the notification shows only the name.
 - **Filler:** `Tools::obtain_hints` (`starorg-mcp/src/hints.rs`), items from item-tags (loot
   areas and UEX shops) and resources with a quality spread (belts, spots, quality).
   `BulkObtain` in `query::obtain` answers every item at once (same rows as `obtain`; a
@@ -173,6 +179,17 @@ pub struct ItemObtain {
   entry. Capped at
   `MAX_CARRIED` (12). Cached per build (`carriers`, keyed on the loadouts and string-table
   files; tools never extract either).
+- **Variants sharing a description (2026-12-23).** Colour variants often share one description
+  key but differ in which groups carry them, so their blocks differed and the key was left
+  stock (`contenders-differ`; LIVE 5.0.205: 115 -> 182 of 2863 once the line landed, over the
+  5% M2 limit). When no variant is named after the key and their blocks differ, `generate`
+  rebuilds each variant's line with only the groups every variant lists (matched by the text
+  shown in the current mode; the `+N` count dropped, it differs), no line when none are shared,
+  and no block when nothing else is left. The other lines are not narrowed: a loot place or
+  blueprint one variant has and another lacks is not true of both, so such keys stay contested
+  (LIVE: 4 of the 61, e.g. a helmet one variant of which is shop-only, armour pieces of which
+  one colour has a blueprint). LIVE after: `contenders-differ` 120 of 2862 (4.2%), 57 of the 61
+  keys written again.
 - **No loadouts:** no line and a note (`BuiltHints.notes` -> `ObtainFetch.notes` ->
   `ObtainStats.notes`, printed in the CLI apply summary and logged by the app), not a
   warning: the hints are
