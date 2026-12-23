@@ -11,6 +11,9 @@
 //! | `import.json` | The last Smart Citizen export imported (path), for a re-import |
 //! | `backups/<time>-<reason>/` | Copies of the JSON files above, taken before a merge, the one-time repair or a re-scan; never removed automatically |
 //!
+//! HOTFIX has no folder of its own: it uses LIVE's (`channels/<install-id>/LIVE/blueprints/`),
+//! see [`store_channel`] and [`shared`].
+//!
 //! `geid`, `accountId` and handles are personal data: they stay in these files and in the
 //! user's own terminal, are never uploaded, and are redacted in `doctor`.
 
@@ -19,6 +22,7 @@ pub mod finder;
 pub mod import;
 pub mod logscan;
 pub mod repair;
+pub mod shared;
 
 use crate::fsutil;
 use serde::{Deserialize, Serialize};
@@ -123,7 +127,8 @@ pub struct Source {
     /// Log line time, or the export's `exportedAt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<String>,
-    /// Log file (relative to the channel folder) for `log`.
+    /// Log file (relative to the channel folder) for `log`; `HOTFIX/<file>` for a HOTFIX log
+    /// in LIVE's store ([`logscan::store_log_files`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
 }
@@ -499,8 +504,49 @@ pub struct Selection {
     pub hash: String,
 }
 
-/// The `blueprints/` folder of a channel data folder.
+/// Channels that keep no blueprint store of their own, and the channel whose store they use.
+/// HOTFIX is a hotfix build of LIVE: the same persistent universe and account, so a blueprint
+/// learned there is owned on LIVE too. PTU, EPTU and TECH-PREVIEW are separate universes.
+pub const SHARED_STORES: &[(&str, &str)] = &[("HOTFIX", "LIVE")];
+
+/// The channel whose blueprint store `channel` uses (any case in, upper case out for a shared
+/// one): `LIVE` for HOTFIX, the channel itself for every other one. The one place that decides
+/// it: [`dir`], the blueprint lock ([`crate::appdirs::AppDirs::blueprint_lock`]) and the log
+/// scan ([`logscan::scan`]) follow it.
+pub fn store_channel(channel: &str) -> &str {
+    SHARED_STORES
+        .iter()
+        .find(|(c, _)| c.eq_ignore_ascii_case(channel))
+        .map_or(channel, |(_, owner)| owner)
+}
+
+/// The channels whose blueprints go to `channel`'s store, `channel` itself first: LIVE and
+/// HOTFIX for either of them, the channel alone for every other one.
+pub fn store_channels(channel: &str) -> Vec<String> {
+    let owner = store_channel(channel);
+    let mut out = vec![owner.to_string()];
+    out.extend(
+        SHARED_STORES
+            .iter()
+            .filter(|(_, o)| o.eq_ignore_ascii_case(owner))
+            .map(|(c, _)| (*c).to_string()),
+    );
+    out
+}
+
+/// The `blueprints/` folder a channel data folder (`channels/<install-id>/<CHANNEL>/`) reads
+/// and writes: its own, or the one of the channel it shares a store with ([`store_channel`]),
+/// beside it.
 pub fn dir(channel_data: &Path) -> PathBuf {
+    match channel_data.file_name().and_then(|n| n.to_str()) {
+        Some(n) if store_channel(n) != n => channel_data.with_file_name(store_channel(n)).join(DIR),
+        _ => own_dir(channel_data),
+    }
+}
+
+/// The `blueprints/` folder inside this channel data folder, shared or not. A HOTFIX one only
+/// holds what an older version wrote there ([`shared`]).
+pub fn own_dir(channel_data: &Path) -> PathBuf {
     channel_data.join(DIR)
 }
 
@@ -511,7 +557,17 @@ fn set_path(channel_data: &Path, geid: &str) -> Result<PathBuf, String> {
     Ok(dir(channel_data).join(format!("{geid}.json")))
 }
 
+/// The characters of the channel's store. The first read after an update also merges the
+/// HOTFIX store an older version kept into LIVE's ([`shared::ensure_merged`]; skipped while
+/// another reader or writer holds the store, the next read or scan does it).
 pub fn load_characters(channel_data: &Path) -> Result<Characters, String> {
+    // A failure leaves both stores as they were; the scan reports it.
+    let _ = shared::ensure_merged(channel_data);
+    read_characters(channel_data)
+}
+
+/// [`load_characters`] without the merge (for the writers, which hold the store's lock).
+pub(crate) fn read_characters(channel_data: &Path) -> Result<Characters, String> {
     fsutil::read_json(&dir(channel_data).join(CHARACTERS_JSON))
         .map(Option::unwrap_or_default)
         .map_err(|e| e.to_string())

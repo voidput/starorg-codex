@@ -138,7 +138,8 @@ pub struct ScanState {
     /// wrote.
     #[serde(default)]
     pub parser: u32,
-    /// Keyed by path relative to the channel folder (`Game.log`, `logbackups/<name>`).
+    /// Keyed by path relative to the channel folder (`Game.log`, `logbackups/<name>`); a log of
+    /// another channel sharing the store with `<CHANNEL>/` in front ([`store_log_files`]).
     #[serde(default)]
     pub files: BTreeMap<String, FileState>,
     /// Names the parser before [`SCAN_PARSER`] 1 cut at a quote, found by the once-only
@@ -372,6 +373,9 @@ pub struct Store {
     dirty_scan: bool,
     /// Back the store up here before the next save writes anything (a merge or a rebuild).
     pub(crate) backup: Option<PathBuf>,
+    /// A HOTFIX store an older version kept was merged in ([`super::shared::merge_into`]): its
+    /// marker, written last by the next save.
+    pub(crate) merged_marker: Option<(PathBuf, super::shared::Marker)>,
     /// [`super::normalize`] keys of the build's blueprint names, set by a caller that has
     /// them ([`super::catalog::names`]), only when [`Self::wants_known_names`]. With them, a
     /// scan removes the cut names in [`ScanState::cut`] that are no blueprint; without them,
@@ -390,7 +394,7 @@ impl Store {
             .map_err(|e| e.to_string())?
             .unwrap_or_default();
         Ok(Self {
-            characters: super::load_characters(channel_data)?,
+            characters: super::read_characters(channel_data)?,
             scan,
             ..Self::default()
         })
@@ -479,7 +483,8 @@ impl Store {
             || !self.removed_sets.is_empty()
             || self.dirty_unattributed
             || self.dirty_characters
-            || self.dirty_scan;
+            || self.dirty_scan
+            || self.merged_marker.is_some();
         if dirty && let Some(b) = &self.backup {
             super::repair::backup(channel_data, b)?;
         }
@@ -521,6 +526,11 @@ impl Store {
                 Err(e) => return Err(format!("{}: {e}", p.display())),
             }
         }
+        // Last: a save stopped before here merges the old HOTFIX store again next time, which
+        // changes nothing it already took.
+        if let Some((p, m)) = &self.merged_marker {
+            fsutil::write_json(p, m).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
         Ok(())
     }
 }
@@ -558,6 +568,11 @@ pub struct ScanReport {
     /// Set even when the import is off: the caller saves the store when it changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repaired: Option<super::repair::Repaired>,
+    /// The HOTFIX store an older version kept was merged into LIVE's before this scan
+    /// ([`super::shared::merge_into`]). Set even when the import is off: the caller saves the
+    /// store when it is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotfix_merge: Option<super::shared::HotfixMerge>,
     /// A log recorded under an older [`SCAN_RULE`] was read again from the start.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reread: bool,
@@ -650,12 +665,58 @@ pub fn scan_if(
                 .warnings
                 .push(format!("repairing the blueprint store: {e}")),
         }
+        merge_hotfix(channel_data, store, &mut rep);
         return rep;
     }
     scan(channel_dir, channel_data, store, deadline)
 }
 
-/// Scan one channel's logs into `store`. Stops between files once `deadline` passes.
+/// [`super::shared::merge_into`], reported in `rep`.
+fn merge_hotfix(channel_data: &Path, store: &mut Store, rep: &mut ScanReport) {
+    match super::shared::merge_into(channel_data, store) {
+        Ok(m) => rep.hotfix_merge = m,
+        Err(e) => rep.warnings.push(e),
+    }
+}
+
+/// The log files whose blueprints go to this channel's store ([`super::store_channels`]): the
+/// channel's own, and for LIVE or HOTFIX the other one's from the folder beside it in the
+/// install. Files of a channel other than the store's own are keyed `<CHANNEL>/<file>`.
+pub fn store_log_files(channel_dir: &Path) -> Vec<(String, PathBuf)> {
+    let Some(name) = channel_dir.file_name().and_then(|n| n.to_str()) else {
+        return log_files(channel_dir);
+    };
+    let channels = super::store_channels(name);
+    if channels.len() < 2 {
+        return log_files(channel_dir);
+    }
+    let parent = channel_dir.parent().unwrap_or(Path::new(""));
+    let mut out = Vec::new();
+    for (i, ch) in channels.iter().enumerate() {
+        let dir = if ch.eq_ignore_ascii_case(name) {
+            channel_dir.to_path_buf()
+        } else {
+            match resolve_ci(parent, &[ch.as_str()]) {
+                Ok(r) if r.path.is_dir() => r.path,
+                _ => continue,
+            }
+        };
+        let prefix = if i == 0 {
+            String::new()
+        } else {
+            format!("{ch}/")
+        };
+        out.extend(
+            log_files(&dir)
+                .into_iter()
+                .map(|(rel, p)| (format!("{prefix}{rel}"), p)),
+        );
+    }
+    out
+}
+
+/// Scan one channel's logs into `store`, with the logs of every channel sharing its store
+/// ([`store_log_files`]). Stops between files once `deadline` passes.
 pub fn scan(
     channel_dir: &Path,
     channel_data: &Path,
@@ -669,6 +730,7 @@ pub fn scan(
             .warnings
             .push(format!("repairing the blueprint store: {e}")),
     }
+    merge_hotfix(channel_data, store, &mut rep);
     let mut old = std::mem::take(&mut store.scan.files);
     if store.scan.rule < SCAN_RULE {
         // Read every log again once under the current rule (see the module docs). Each record
@@ -704,7 +766,7 @@ pub fn scan(
     let mut newest_login: Option<(Option<String>, String)> = None;
     let mut claims: Vec<Claim> = Vec::new();
     let mut cut = CutNames::default();
-    let files = log_files(channel_dir);
+    let files = store_log_files(channel_dir);
     rep.files = files.len();
     let mut stopped = false;
     for (rel, path) in files {
@@ -1479,6 +1541,165 @@ mod tests {
         let r = scan(ch, data, &mut s, None);
         s.save(data).unwrap();
         r
+    }
+
+    /// `<game>/{LIVE,HOTFIX}` with one session each, and `<data>/channels/i/{LIVE,HOTFIX}`.
+    fn live_and_hotfix() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf, PathBuf) {
+        let d = tempfile::tempdir().unwrap();
+        let game = d.path().join("game");
+        let (live, hot) = (game.join("LIVE"), game.join("HOTFIX"));
+        for ch in [&live, &hot] {
+            std::fs::create_dir_all(ch.join("logbackups")).unwrap();
+        }
+        std::fs::write(
+            live.join("Game.log"),
+            format!("{L1}{}", bp("2026-01-02T03:06:00.000Z", "Live Gun")),
+        )
+        .unwrap();
+        std::fs::write(
+            hot.join("Game.log"),
+            format!("{L1}{}", bp("2026-01-03T03:06:00.000Z", "Hotfix Gun")),
+        )
+        .unwrap();
+        let data = d.path().join("data/channels/i");
+        (d, live, hot, data.join("LIVE"), data.join("HOTFIX"))
+    }
+
+    fn owned(data: &Path, g: &str) -> Vec<String> {
+        crate::blueprints::load_set(data, g)
+            .unwrap()
+            .entries
+            .into_keys()
+            .collect()
+    }
+
+    #[test]
+    fn a_live_or_hotfix_scan_reads_both_logs_into_lives_store() {
+        for from_hotfix in [false, true] {
+            let (_d, live, hot, live_data, hot_data) = live_and_hotfix();
+            let (ch, data) = if from_hotfix {
+                (&hot, &hot_data)
+            } else {
+                (&live, &live_data)
+            };
+            let r = run(ch, data);
+            assert_eq!(r.files, 2, "{from_hotfix}");
+            assert_eq!(owned(&live_data, "1001"), ["hotfix gun", "live gun"]);
+            assert_eq!(owned(&hot_data, "1001"), owned(&live_data, "1001"));
+            assert!(
+                !hot_data.join("blueprints").exists(),
+                "HOTFIX keeps no store"
+            );
+            let st: ScanState = fsutil::read_json(&live_data.join("blueprints").join(SCAN_JSON))
+                .unwrap()
+                .unwrap();
+            let keys: Vec<&str> = st.files.keys().map(String::as_str).collect();
+            assert_eq!(keys, ["Game.log", "HOTFIX/Game.log"]);
+            let set = crate::blueprints::load_set(&live_data, "1001").unwrap();
+            assert_eq!(
+                set.entries["hotfix gun"].sources[0].file.as_deref(),
+                Some("HOTFIX/Game.log")
+            );
+            // The other channel's scan then reads nothing new.
+            let other = if from_hotfix {
+                (&live, &live_data)
+            } else {
+                (&hot, &hot_data)
+            };
+            let r2 = run(other.0, other.1);
+            assert_eq!((r2.files, r2.files_read), (2, 0), "{from_hotfix}");
+        }
+    }
+
+    #[test]
+    fn hotfix_alone_and_ptu_alone() {
+        let (_d, _live, hot, live_data, hot_data) = live_and_hotfix();
+        std::fs::remove_dir_all(hot.with_file_name("LIVE")).unwrap();
+        let r = run(&hot, &hot_data);
+        assert_eq!(r.files, 1);
+        assert_eq!(owned(&live_data, "1001"), ["hotfix gun"]);
+        // PTU reads only its own logs, into its own store.
+        let ptu = hot.with_file_name("PTU");
+        std::fs::create_dir_all(&ptu).unwrap();
+        std::fs::write(
+            ptu.join("Game.log"),
+            format!("{L1}{}", bp("2026-01-04T03:06:00.000Z", "Ptu Gun")),
+        )
+        .unwrap();
+        let ptu_data = live_data.with_file_name("PTU");
+        assert_eq!(run(&ptu, &ptu_data).files, 1);
+        assert_eq!(owned(&ptu_data, "1001"), ["ptu gun"]);
+        assert_eq!(owned(&live_data, "1001"), ["hotfix gun"]);
+    }
+
+    #[test]
+    fn a_rescan_of_either_channel_keeps_the_others_log_blueprints() {
+        let (_d, live, hot, live_data, hot_data) = live_and_hotfix();
+        run(&live, &live_data);
+        for (ch, data) in [(&hot, &hot_data), (&live, &live_data)] {
+            for replace in [false, true] {
+                let mut s = Store::load(data).unwrap();
+                let r =
+                    crate::blueprints::repair::rebuild_from_logs(ch, data, &mut s, replace, None)
+                        .unwrap();
+                assert_eq!(r.replace_refusal(), None);
+                s.save(data).unwrap();
+                assert_eq!(owned(&live_data, "1001"), ["hotfix gun", "live gun"]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_scan_merges_the_old_hotfix_store_first() {
+        let (_d, live, hot, live_data, hot_data) = live_and_hotfix();
+        // An older version scanned HOTFIX into HOTFIX's own folder.
+        let mut old = Store::default();
+        let old_dir = crate::blueprints::own_dir(&hot_data);
+        std::fs::create_dir_all(&old_dir).unwrap();
+        let off = live.with_file_name("LIVE.off");
+        std::fs::rename(&live, &off).unwrap();
+        let _ = scan(&hot, &hot_data.with_file_name("elsewhere"), &mut old, None);
+        std::fs::rename(&off, &live).unwrap();
+        // It keyed HOTFIX's files as its own.
+        old.scan.files = std::mem::take(&mut old.scan.files)
+            .into_iter()
+            .map(|(k, v)| (k.trim_start_matches("HOTFIX/").to_string(), v))
+            .collect();
+        let mut set = crate::blueprints::OwnedSet::new(Some("1001"));
+        set.add(
+            "Only In The Old Store",
+            Source {
+                kind: SOURCE_LOG.into(),
+                time: Some("2025-12-01T00:00:00.000Z".into()),
+                file: Some("logbackups/gone.log".into()),
+            },
+        );
+        fsutil::write_json(&old_dir.join("1001.json"), &set).unwrap();
+        fsutil::write_json(&old_dir.join("characters.json"), &old.characters).unwrap();
+        fsutil::write_json(&old_dir.join(SCAN_JSON), &old.scan).unwrap();
+        let r = run(&live, &live_data);
+        let m = r.hotfix_merge.expect("merged");
+        assert_eq!((m.from.as_str(), m.into.as_str()), ("HOTFIX", "LIVE"));
+        assert_eq!(m.scan_records, 1);
+        assert_eq!(
+            r.files_read, 1,
+            "HOTFIX's log was read by the older version already"
+        );
+        assert_eq!(
+            owned(&live_data, "1001"),
+            ["live gun", "only in the old store"]
+        );
+        // Off: still merged (and saved by the caller).
+        let (_d2, live2, _hot2, live_data2, hot_data2) = live_and_hotfix();
+        let old_dir2 = crate::blueprints::own_dir(&hot_data2);
+        std::fs::create_dir_all(&old_dir2).unwrap();
+        fsutil::write_json(&old_dir2.join("characters.json"), &old.characters).unwrap();
+        fsutil::write_json(&old_dir2.join("1001.json"), &set).unwrap();
+        let mut s = Store::load(&live_data2).unwrap();
+        let r = scan_if(false, &live2, &live_data2, &mut s, None);
+        assert!(r.disabled && r.hotfix_merge.is_some());
+        s.save(&live_data2).unwrap();
+        assert_eq!(owned(&live_data2, "1001"), ["only in the old store"]);
     }
 
     #[test]
