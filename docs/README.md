@@ -15,6 +15,7 @@ updated: 2026-12-21
 - [Updates: check, install, signing](updates.md)
 - [Local MCP server (experimental)](mcp.md)
 - [Live telemetry alerts: rules, when they fire, what differs from sc-telemetry](telemetry-alerts.md)
+- [Quantum floor: the cockpit's lowest altitude for quantum travel, how it is estimated and its limits](telemetry-qt-floor.md)
 - [Live telemetry control states: the action-state map, what a button shows, ship capabilities](telemetry-controls.md)
 - [Telemetry bridge: the local HTTP routes the app serves, and the ones it does not](telemetry-bridge.md)
 - [Live telemetry missions: contracts, cooldowns, earnings, server health and stats](telemetry-missions.md)

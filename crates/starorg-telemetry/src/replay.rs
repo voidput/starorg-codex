@@ -88,6 +88,8 @@ pub trait ReplaySource: Send {
             received_ms: self.t_ms(i),
             snapshot: Snapshot::from_json(&raw),
             raw,
+            qt_floor: None,
+            qt_no_data: false,
         })
     }
 }
