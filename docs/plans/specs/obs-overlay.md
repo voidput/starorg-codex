@@ -2,7 +2,7 @@
 title: "Stream overlay: a local-only OBS view of Live telemetry"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Stream overlay: a local-only OBS view of Live telemetry
@@ -36,7 +36,7 @@ The player picks a preset in the app, sets size, corner, theme and transparency 
 
 - **No network exposure.** The overlay binds only `127.0.0.1`. No LAN mode, relay, cloud, or hosted overlay URL.
 - **No game actions, ever.** The overlay server has no `POST` route and cannot reach `TelemetryHost::trigger`.
-- **No writes to OBS.** No OBS WebSocket, no scene creation, no `window.obsstudio`. The player adds the source by hand.
+- **No writes to OBS** beyond one Browser Source. No `window.obsstudio`. Revised 2026-12-23 (owner): **Add to OBS** creates or updates the one source "StarOrg Codex overlay" in the current scene over obs-websocket v5 on `127.0.0.1` only, on a button press; nothing else in OBS is read or changed. Adding by hand stays fully supported (numbered steps on the card).
 - **No wallet balance**, even with a switch (`bridge::MASKED`, and the display spec's "never stored or shown").
 - **No server address, port or session ids.** The app never reads them.
 - **No chat, follower or donation widgets**, no third-party stream integrations.
@@ -187,7 +187,9 @@ No `POST`, no `OPTIONS` answer, no CORS header on any reply.
   - If visible: ship a **loader file**. Settings writes `overlay-<id>.html` into the app's data folder and the source uses **Local file**. OBS serves local files under `http://absolute/...`, so the loader's requests carry `Origin: http://absolute` and `Sec-Fetch-Site: cross-site`. The loader sends `fetch('http://127.0.0.1:<port>/o/<id>/probe', {mode: 'no-cors'})` every 2 s; the guard answers `403` (with the empty HTML body), and any answer means the server is up. It then calls `location.replace('http://127.0.0.1:<port>/o/<id>')`. No CORS needed. Stage 0 confirms a `no-cors` fetch from that scheme reaches loopback.
   - Residual: OBS "Refresh cache of current page" while the app is down reloads the `http` URL; stage 0 shows how that looks.
 
-### Sound (stage 5, cut from v1 by default)
+### Sound (stage 5, built 2026-12-23 as below; the original plan follows for the record)
+
+Built on owner request: per overlay **Play alert sounds in the overlay**, off on every preset, offered with the alerts widget. The sound rides on alert cards the overlay already shows (privacy and filters apply), as ids only (`{tone, voice, fallback_tone, spoken}`); no sound route, no own files (their fallback tone plays), no per-overlay volume or critical-only (OBS's mixer sets the level), no speech on the page (voice line or stand-in tone). The card says the app window plays too and how to mute it. Truth: [telemetry-overlay](../../telemetry-overlay.md#alert-sounds).
 
 - The app already plays alert sounds and OBS usually captures desktop audio, so overlay sound would double them. Off on every preset; v1 ships without it (open question 9).
 - If built: per overlay "Play alert sounds in this overlay", own volume and critical-only. The page uses `lib/alertSound.ts` (`playSteps`, the limiter, one at a time, critical cuts in) with the PC's per-alert plan and `setFileLoader` pointing at `/o/<id>/sound/<sound-id>`. Needs the alert-sounds spec's remote-stage change (resolve the plan whenever notifications are not Off, add `pc_sound`).
@@ -428,7 +430,7 @@ Cuttable from a first release: stage 5, custom slots, `ship-card`, `full`, the l
 6. **Cosmetics: URL or live?** **Recommended: both; short URL is the default copy**, URL values override when present.
 7. **Background stream while only the overlay is on?** **Recommended: yes, via `background_wanted()`.** Decided later (39): only while an overlay page is connected, with LAN view's release grace.
 8. **Loader file.** **Recommended: only if stage 0 shows a visible error page.**
-9. **Overlay sound at all?** **Recommended: not in v1 (cut stage 5)** unless streamers ask.
+9. **Overlay sound at all?** **Recommended: not in v1 (cut stage 5)** unless streamers ask. **Decided 2026-12-23 (owner): built**, off by default; see Sound above.
 10. **Ship class source.** **Recommended: game data's class display name; `vehicle.state.name` only with the Ship name switch.** With no game data, the class slot is empty.
 11. **Alerts with Notifications Off.** **Recommended: follow the bridge's gate (no real alerts), say so in the drawer.** Alternative: an overlay-only alert switch independent of Notifications.
 12. **Landing order vs LAN.** **Recommended: after LAN stage 3 merges** (shared served-asset module); fallback: the multi-entry commit on `dev` first.
@@ -475,7 +477,7 @@ Each open question took its recommended default; each other choice made while bu
 6. Cosmetics (OQ6): both; the short URL is the default copy and URL values override the saved ones.
 7. Background stream (OQ7): yes, through `background_wanted(telemetry_on, bridge, lan, overlay)`.
 8. Loader file (OQ8): not built (waits for stage 0).
-9. Sound (OQ9): not in v1; stage 5 cut.
+9. Sound (OQ9): built 2026-12-23 (owner), off by default per overlay; with it, Add to OBS over obs-websocket and the numbered by-hand guide on the card.
 10. Ship class (OQ10): game data's display name via a new `telemetry_ship_display_name` hook; `vehicle.state.name` only with the Ship name switch; no game data, no class.
 11. Notifications Off (OQ11): the bridge's gate; only Test alert shows; the card says so.
 12. Landing order (OQ12): built on the LAN branch (the multi-entry Vite build was there).

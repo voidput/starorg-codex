@@ -239,7 +239,10 @@ Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-
   network as **Private** (Settings -> Network & internet -> your connection -> Network
   profile type).
 - **Stream overlay (OBS)** listens on `127.0.0.1` only (port 8768 unless you change it): OBS
-  on the same PC reaches it without a firewall question.
+  on the same PC reaches it without a firewall question. **Add to OBS** connects to OBS's own
+  WebSocket server on `127.0.0.1` (port 4455 unless changed in OBS under Tools > WebSocket
+  Server Settings), so it needs no firewall rule either. A remembered OBS password is in
+  Windows Credential Manager (a `starorg-codex` entry named `obs-websocket`).
 - **Microsoft Store version:** the package is a full-trust desktop app (`runFullTrust`), so it
   listens like the direct download and needs no extra package capability. Windows may ask the
   firewall question again after a Store update, because the app's folder changes with each
