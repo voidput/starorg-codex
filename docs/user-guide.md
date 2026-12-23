@@ -1141,8 +1141,9 @@ Each tab lists its own **Not active** rows. What the panels show:
     **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
     F2... while the order is not confirmed for every ship; *Off* with the emitters off). A hit
     of 3 points or more on Hull or Shields shows the part just lost as a red segment on the bar
-    that fades in half a second; the hull going under 25 % blinks its bar 3 times and keeps it
-    red while it stays under. Nothing flashes on the first frame, on another ship or seat,
+    that fades in half a second (a short glow round the bar, so a small hit shows too); the hull
+    going under 25 % blinks its bar 3 times and keeps it red until it is back at 30 % (a hull
+    hovering near 25 % blinks once, not again and again). Nothing flashes on the first frame, on another ship or seat,
     after a stale link or on a replay seek; with reduced motion only the colour changes;
   - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
   - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
@@ -1721,14 +1722,15 @@ when the game starts** is on and the game is already running.
   keeps the stream running in the main window, and closing the Live page keeps it running for
   the display. While it waits for data, a small **PC app — Game** drawing under the standby's
   sentence shows the link: a filled dot for an end that is there, the line solid (up), dashed
-  (being made) or broken (not there). Alerts toast in the main window only; their sounds play here instead with
+  (being made) or broken with a small × (not there, for example with the USER.cfg line
+  missing). Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
   plays the sounds and has not been tapped yet.
 - **Alert edge.** When an alert fires, a 5 px border round the whole window blinks in its
-  colour (red critical, amber warning, violet info) a few times (4, 2 and 1 blinks), then stays
-  dim until it goes after 6, 5 or 4 seconds. It covers nothing and takes no tap; a more severe
-  alert restarts it, a lesser one leaves it, and an alert that keeps holding blinks again only
+  colour (red critical, amber warning, violet info) a few times (4, 2 and 1 blinks, never more
+  than 3 a second, even when alerts come in a burst), then stays a little dimmer until it goes
+  after 6, 5 or 4 seconds. It covers nothing and takes no tap; a more severe alert restarts it, a lesser one leaves it, and an alert that keeps holding blinks again only
   when its rule fires again (its cooldown). With reduced motion on in the system it does not
   blink: it shows steady for the same time. LAN view's paired page does the same.
 - **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a
