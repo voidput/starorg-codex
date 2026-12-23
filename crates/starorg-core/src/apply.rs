@@ -558,8 +558,9 @@ pub struct StaleDetail {
     /// [`crate::OUTPUT_VERSION`] of the last apply and of this app.
     pub output_version_was: u32,
     pub output_version_now: u32,
-    /// What is new in the text since the recorded version ([`crate::output_notes`]), newest
-    /// first, at most [`WHATS_NEW_MAX`]; `whats_new_more` counts the rest.
+    /// What is new in the text since the recorded version ([`crate::output_notes_capped`]),
+    /// newest first, at most [`WHATS_NEW_MAX`] lines cut between versions; `whats_new_more`
+    /// counts the rest.
     pub whats_new: Vec<String>,
     pub whats_new_more: u32,
     /// Patches added, changed and removed since the last apply (`None`: the record is older
@@ -572,7 +573,8 @@ pub struct StaleDetail {
 
 /// [`StaleDetail`] of a record and the current inputs.
 pub fn stale_detail(a: &Applied, inp: &Inputs, build: Option<&BuildInfo>) -> StaleDetail {
-    let notes = crate::output_notes(a.output_version, crate::OUTPUT_VERSION);
+    let (notes, more) =
+        crate::output_notes_capped(a.output_version, crate::OUTPUT_VERSION, WHATS_NEW_MAX);
     StaleDetail {
         build_was: a.change,
         build_now: build
@@ -587,12 +589,8 @@ pub fn stale_detail(a: &Applied, inp: &Inputs, build: Option<&BuildInfo>) -> Sta
         game_files_unread: inp.fingerprint.is_none(),
         output_version_was: a.output_version,
         output_version_now: crate::OUTPUT_VERSION,
-        whats_new_more: notes.len().saturating_sub(WHATS_NEW_MAX) as u32,
-        whats_new: notes
-            .into_iter()
-            .take(WHATS_NEW_MAX)
-            .map(str::to_string)
-            .collect(),
+        whats_new_more: more as u32,
+        whats_new: notes.into_iter().map(str::to_string).collect(),
         patches: a
             .patches
             .as_ref()
@@ -632,27 +630,38 @@ fn build_words(game: Option<&str>, change: Option<u64>) -> Option<String> {
     }
 }
 
+/// Both build numbers known and the current one higher: an update (not a rollback).
+fn newer_build(d: &StaleDetail) -> bool {
+    matches!((d.build_was, d.build_now), (Some(w), Some(n)) if n > w)
+}
+
 fn reason_line(reason: &str, d: &StaleDetail) -> StaleLine {
     let mut notes = Vec::new();
     let text = match reason {
         "build" => {
             let now = build_words(d.game_now.as_deref(), d.build_now);
             let was = build_words(d.game_was.as_deref(), d.build_was)
-                .unwrap_or_else(|| "an older version".into());
+                .unwrap_or_else(|| "an older build".into());
             match now {
-                Some(now) => format!(
+                Some(now) if newer_build(d) => format!(
                     "The game updated to {now}; your text was made for {was}, so what the update added or changed shows stock text."
                 ),
+                Some(now) => format!(
+                    "The game build changed: it is now {now}; your text was made for {was}, so what changed shows stock text."
+                ),
                 None => format!(
-                    "The game updated; your text was made for {was}, so what the update added or changed shows stock text."
+                    "The game build changed; your text was made for {was}, so what changed shows stock text."
                 ),
             }
         }
         "game data" | "cache" if d.game_files_unread => {
             "The game files could not be read, so it is not known whether your text still matches them.".into()
         }
+        "game data" | "cache" if d.build_now.is_some() && d.build_now == d.build_was => {
+            "The game files changed on disk with the same build number (for example after a launcher repair or verify).".into()
+        }
         "game data" | "cache" => {
-            "The game files changed on disk with the same build number (the launcher repaired, verified or downloaded them again).".into()
+            "The game files changed on disk (for example after a launcher repair or verify).".into()
         }
         "profile" => "You changed your enhancement settings.".into(),
         "overrides" => "You changed your own text edits.".into(),
@@ -671,13 +680,12 @@ fn reason_line(reason: &str, d: &StaleDetail) -> StaleLine {
         },
         "owned blueprints" | "owned" | "blueprints" => {
             let count = match d.owned_was {
-                Some(w) if w == d.owned_now => {
-                    format!("{} now, the same count as before but not the same ones", d.owned_now)
-                }
                 Some(w) => format!("{} now, {w} at the last apply", d.owned_now),
                 None => format!("{} now", d.owned_now),
             };
-            format!("Your owned blueprints changed ({count}), so the [Owned] and [BP Owned] tags change.")
+            format!(
+                "Your owned blueprints changed ({count}), so the [Owned], [Missing] and [BP Owned] tags may change."
+            )
         }
         "enhancer update" => {
             notes = d.whats_new.clone();
@@ -728,8 +736,9 @@ pub fn explain_stale(reasons: &[String], d: &StaleDetail) -> StaleText {
         "Re-apply to use your changes".to_string()
     } else if has("build") {
         match d.build_now {
-            Some(c) => format!("Re-apply: the game updated to build {c}"),
-            None => "Re-apply: the game updated".into(),
+            Some(c) if newer_build(d) => format!("Re-apply: the game updated to build {c}"),
+            Some(c) => format!("Re-apply: the game build is now {c}"),
+            None => "Re-apply: the game build changed".into(),
         }
     } else if has("game data") || has("cache") {
         "Re-apply: the game files changed".into()
@@ -2415,11 +2424,27 @@ mod tests {
             }
             .into(),
         );
-        inp.profile = off;
+        inp.profile = off.clone();
         assert!(
             super::stale_reasons(&a, &inp).is_empty(),
             "every marker off"
         );
+        // List markers off and no [BP] title tag, but `title_owned` on (its default): the
+        // bullets still track ownership (pools that differ only in what is owned stay apart),
+        // so the text can change and the reason stands.
+        let mut tracked = crate::state::Profile::preset("recommended").unwrap();
+        tracked.table.insert(
+            "enhance".into(),
+            toml::toml! { [mission]
+                owned_marker = false
+                missing_marker = false
+                title_blueprint = false
+            }
+            .into(),
+        );
+        inp.profile = tracked;
+        assert_eq!(super::stale_reasons(&a, &inp), ["owned blueprints"]);
+        inp.profile = off;
         // The change key follows: the same apply would be made.
         let mut before = inp.clone();
         before.owned.hash = a.owned_hash.clone();
@@ -2461,7 +2486,7 @@ mod tests {
         let c = d.patches.unwrap();
         assert_eq!((c.added, c.changed, c.removed), (1, 0, 1));
         assert_eq!(d.output_version_was, 1);
-        assert_eq!(d.whats_new.len(), super::WHATS_NEW_MAX);
+        assert!(d.whats_new.len() <= super::WHATS_NEW_MAX);
         assert_eq!(
             d.whats_new.len() + d.whats_new_more as usize,
             crate::output_notes(1, crate::OUTPUT_VERSION).len()
@@ -2514,6 +2539,27 @@ mod tests {
             t.lines[0].text,
             "The game updated to 4.10.1 (build 10); your text was made for 4.10.0 (build 9), so what the update added or changed shows stock text."
         );
+        // A rollback (lower build) or an unknown build is not called an update.
+        let back = StaleDetail {
+            build_was: Some(11),
+            ..d.clone()
+        };
+        let t = explain_stale(&r(&["build"]), &back);
+        assert_eq!(t.title, "Re-apply: the game build is now 10");
+        assert!(
+            t.lines[0]
+                .text
+                .starts_with("The game build changed: it is now 4.10.1 (build 10);")
+        );
+        let unknown = StaleDetail {
+            build_now: None,
+            game_now: None,
+            ..d.clone()
+        };
+        assert_eq!(
+            explain_stale(&r(&["build"]), &unknown).title,
+            "Re-apply: the game build changed"
+        );
         // The player's own change among others.
         let t = explain_stale(&r(&["build", "profile", "patches", "owned blueprints"]), &d);
         assert_eq!(t.title, "Re-apply to use your changes");
@@ -2523,7 +2569,7 @@ mod tests {
             [
                 "You changed your enhancement settings.",
                 "The text fixes (patches) changed: 2 added, 1 updated.",
-                "Your owned blueprints changed (5 now, 3 at the last apply), so the [Owned] and [BP Owned] tags change.",
+                "Your owned blueprints changed (5 now, 3 at the last apply), so the [Owned], [Missing] and [BP Owned] tags may change.",
             ]
         );
         // WHERE TO GET alone.

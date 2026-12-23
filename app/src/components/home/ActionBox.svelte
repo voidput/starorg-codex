@@ -58,12 +58,12 @@
 {#snippet items(list: NonNullable<HomeBox['items']>, label: string)}
   <!-- What changed, one line each: a real list (read as one by screen readers), no colour. -->
   <ul class="text-foreground/90 my-1 list-disc space-y-0.5 pl-4 text-[12.5px]" aria-label={label} data-testid="stale-reasons">
-    {#each list as it (it.text)}
+    {#each list as it, i (i)}
       <li>
         {it.text}
         {#if it.notes.length}
           <ul class="text-muted-foreground mt-0.5 list-[circle] space-y-0.5 pl-4">
-            {#each it.notes as n (n)}<li>{n}</li>{/each}
+            {#each it.notes as n, j (j)}<li>{n}</li>{/each}
           </ul>
         {/if}
       </li>

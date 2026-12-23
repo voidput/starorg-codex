@@ -80,23 +80,34 @@ function buildWords(game: string | null, change: number | null): string | null {
   return change != null ? `build ${change}` : null;
 }
 
-function reasonLine(reason: string, d: StaleDetail): StaleLine {
+/** Both build numbers known and the current one higher: an update, not a rollback. */
+function newerBuild(d: StaleDetail): boolean {
+  return d.build_was != null && d.build_now != null && d.build_now > d.build_was;
+}
+
+/** `known`: the detail came from the backend (false: only the builds of the summary). */
+function reasonLine(reason: string, d: StaleDetail, known: boolean): StaleLine {
   let notes: string[] = [];
   let text: string;
   switch (reason) {
     case 'build': {
       const now = buildWords(d.game_now, d.build_now);
-      const was = buildWords(d.game_was, d.build_was) ?? 'an older version';
-      text = now
-        ? `The game updated to ${now}; your text was made for ${was}, so what the update added or changed shows stock text.`
-        : `The game updated; your text was made for ${was}, so what the update added or changed shows stock text.`;
+      const was = buildWords(d.game_was, d.build_was) ?? 'an older build';
+      text =
+        now && newerBuild(d)
+          ? `The game updated to ${now}; your text was made for ${was}, so what the update added or changed shows stock text.`
+          : now
+            ? `The game build changed: it is now ${now}; your text was made for ${was}, so what changed shows stock text.`
+            : `The game build changed; your text was made for ${was}, so what changed shows stock text.`;
       break;
     }
     case 'game data':
     case 'cache':
       text = d.game_files_unread
         ? 'The game files could not be read, so it is not known whether your text still matches them.'
-        : 'The game files changed on disk with the same build number (the launcher repaired, verified or downloaded them again).';
+        : d.build_now != null && d.build_now === d.build_was
+          ? 'The game files changed on disk with the same build number (for example after a launcher repair or verify).'
+          : 'The game files changed on disk (for example after a launcher repair or verify).';
       break;
     case 'profile':
       text = 'You changed your enhancement settings.';
@@ -126,21 +137,18 @@ function reasonLine(reason: string, d: StaleDetail): StaleLine {
     case 'owned blueprints':
     case 'owned':
     case 'blueprints': {
-      const count =
-        d.owned_was == null
-          ? `${d.owned_now} now`
-          : d.owned_was === d.owned_now
-            ? `${d.owned_now} now, the same count as before but not the same ones`
-            : `${d.owned_now} now, ${d.owned_was} at the last apply`;
-      text = `Your owned blueprints changed (${count}), so the [Owned] and [BP Owned] tags change.`;
+      // No detail (an older backend): no numbers.
+      const count = !known ? '' : d.owned_was == null ? ` (${d.owned_now} now)` : ` (${d.owned_now} now, ${d.owned_was} at the last apply)`;
+      text = `Your owned blueprints changed${count}, so the [Owned], [Missing] and [BP Owned] tags may change.`;
       break;
     }
     case 'enhancer update': {
       notes = [...d.whats_new];
       if (d.whats_new_more > 0) notes.push(`and ${d.whats_new_more} more`);
       const v = `text version ${d.output_version_now}; yours is version ${d.output_version_was}`;
-      text =
-        d.output_version_was > d.output_version_now
+      text = !known
+        ? 'This app version writes different text.'
+        : d.output_version_was > d.output_version_now
           ? `This app version writes different text (${v}, from a newer app).`
           : notes.length
             ? `This app version writes different text (${v}). New since then:`
@@ -163,14 +171,16 @@ function reasonLine(reason: string, d: StaleDetail): StaleLine {
  * A stale status in words, the same as the CLI's `status` (core `apply::explain_stale`;
  * `tests/stale.test.ts` checks every case of `contract/stale.gen.json`). The title says "your
  * changes" only when the player's own change is among the reasons; otherwise it names what did
- * change. `detail` null (an older backend): the words without numbers.
+ * change. `detail` null (an older backend): the words without numbers, with the builds of the
+ * summary (`builds`) where it has them.
  */
-export function staleExplain(reasons: string[], detail: StaleDetail | null | undefined): StaleText {
-  const d = detail ?? NO_DETAIL;
+export function staleExplain(reasons: string[], detail: StaleDetail | null | undefined, builds?: Partial<StaleDetail>): StaleText {
+  const known = detail != null;
+  const d = detail ?? { ...NO_DETAIL, ...builds };
   const has = (r: string) => reasons.includes(r);
   const lines: StaleLine[] = [];
   for (const r of reasons) {
-    const l = reasonLine(r, d);
+    const l = reasonLine(r, d, known);
     if (!lines.some((x) => x.text === l.text)) lines.push(l);
   }
   const onlyObtain = reasons.length > 0 && reasons.every((r) => r === 'where to get');
@@ -178,8 +188,10 @@ export function staleExplain(reasons: string[], detail: StaleDetail | null | und
     ? 'Re-apply to use your changes'
     : has('build')
       ? d.build_now != null
-        ? `Re-apply: the game updated to build ${d.build_now}`
-        : 'Re-apply: the game updated'
+        ? newerBuild(d)
+          ? `Re-apply: the game updated to build ${d.build_now}`
+          : `Re-apply: the game build is now ${d.build_now}`
+        : 'Re-apply: the game build changed'
       : has('game data') || has('cache')
         ? 'Re-apply: the game files changed'
         : has('enhancer update')

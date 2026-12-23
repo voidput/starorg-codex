@@ -169,8 +169,8 @@ pub const OUTPUT_NOTES: &[(u32, &[&str])] = &[
         20,
         &[
             "[BP Owned] on contract titles when you own every blueprint",
-            "Carried by: which enemies carry an item",
-            "Item and contract names no longer carry stat blocks or tags",
+            "Carried by: which NPC groups carry an item",
+            "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         ],
     ),
 ];
@@ -183,6 +183,24 @@ pub fn output_notes(from: u32, to: u32) -> Vec<&'static str> {
         .filter(|(v, _)| *v > from && *v <= to)
         .flat_map(|(_, lines)| lines.iter().copied())
         .collect()
+}
+
+/// [`output_notes`] cut to at most `max` lines at a version boundary (a version's lines stay
+/// together; the newest version is always whole), and how many lines were left out.
+pub fn output_notes_capped(from: u32, to: u32, max: usize) -> (Vec<&'static str>, usize) {
+    let mut out: Vec<&'static str> = Vec::new();
+    let mut left = 0;
+    for (v, lines) in OUTPUT_NOTES.iter().rev() {
+        if *v <= from || *v > to {
+            continue;
+        }
+        if left == 0 && (out.is_empty() || out.len() + lines.len() <= max) {
+            out.extend(lines.iter().copied());
+        } else {
+            left += lines.len();
+        }
+    }
+    (out, left)
 }
 
 #[cfg(test)]
@@ -214,6 +232,19 @@ mod output_notes_tests {
         assert_eq!(
             one[0],
             "[BP Owned] on contract titles when you own every blueprint"
+        );
+        // The cap keeps a version's lines together: 20 (3 lines) fits, 19 + 18 do not both.
+        let (shown, left) = output_notes_capped(17, 20, 4);
+        assert_eq!((shown.len(), left), (4, 1));
+        let (shown, left) = output_notes_capped(18, 20, 3);
+        assert_eq!((shown.len(), left), (3, 1), "19 is not cut into");
+        let (shown, left) = output_notes_capped(1, 20, 5);
+        assert_eq!(shown.len() + left, output_notes(1, 20).len());
+        assert!(shown.len() <= 5);
+        assert_eq!(
+            output_notes_capped(19, 20, 1).0.len(),
+            3,
+            "the newest version whole"
         );
         let two = output_notes(18, 20);
         assert_eq!(two.len(), 4);

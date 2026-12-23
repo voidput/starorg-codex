@@ -27,8 +27,28 @@ test('"your changes" only when the player changed something', () => {
 });
 
 test('no detail (an older backend): the words without numbers', () => {
-  const t = staleExplain(['enhancer update', 'owned blueprints'], null);
+  const t = staleExplain(['enhancer update', 'owned blueprints', 'patches'], null);
   assert.equal(t.title, 'Re-apply: this version writes new text');
-  assert.equal(t.lines.length, 2);
+  assert.deepEqual(
+    t.lines.map((l) => l.text),
+    [
+      'This app version writes different text.',
+      'Your owned blueprints changed, so the [Owned], [Missing] and [BP Owned] tags may change.',
+      'The text fixes (patches) changed: updated, added, removed or switched on or off.',
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(t), /\d/);
   assert.equal(t.closing, 'The game shows the old text until you re-apply.');
+  // The summary's builds still name the build.
+  const b = staleExplain(['build'], null, { build_was: 1, build_now: 2, game_was: '4.10.0', game_now: '4.10.1' });
+  assert.equal(b.title, 'Re-apply: the game updated to build 2');
+});
+
+test('rollback or unknown build: not called an update', () => {
+  assert.equal(staleExplain(['build'], null, { build_was: 5, build_now: 2 }).title, 'Re-apply: the game build is now 2');
+  assert.equal(staleExplain(['build'], null).title, 'Re-apply: the game build changed');
+});
+
+test('notes under a line are unique (list keys)', () => {
+  for (const c of cases) for (const l of c.expected.lines) assert.equal(new Set(l.notes).size, l.notes.length, l.text);
 });

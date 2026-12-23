@@ -13,8 +13,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -34,8 +34,8 @@
           "text": "This app version writes different text (text version 20; yours is version 18). New since then:",
           "notes": [
             "[BP Owned] on contract titles when you own every blueprint",
-            "Carried by: which enemies carry an item",
-            "Item and contract names no longer carry stat blocks or tags",
+            "Carried by: which NPC groups carry an item",
+            "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
             "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
           ]
         }
@@ -131,8 +131,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -157,8 +157,8 @@
           "text": "This app version writes different text (text version 20; yours is version 18). New since then:",
           "notes": [
             "[BP Owned] on contract titles when you own every blueprint",
-            "Carried by: which enemies carry an item",
-            "Item and contract names no longer carry stat blocks or tags",
+            "Carried by: which NPC groups carry an item",
+            "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
             "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
           ]
         }
@@ -185,11 +185,11 @@
       "owned_now": 0
     },
     "expected": {
-      "title": "Re-apply: the game updated",
+      "title": "Re-apply: the game build changed",
       "lines": [
         {
           "reason": "build",
-          "text": "The game updated; your text was made for an older version, so what the update added or changed shows stock text.",
+          "text": "The game build changed; your text was made for an older build, so what changed shows stock text.",
           "notes": []
         }
       ],
@@ -219,7 +219,7 @@
       "lines": [
         {
           "reason": "game data",
-          "text": "The game files changed on disk with the same build number (the launcher repaired, verified or downloaded them again).",
+          "text": "The game files changed on disk (for example after a launcher repair or verify).",
           "notes": []
         }
       ],
@@ -270,8 +270,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -312,8 +312,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -396,8 +396,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -499,8 +499,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -517,7 +517,7 @@
       "lines": [
         {
           "reason": "owned blueprints",
-          "text": "Your owned blueprints changed (14 now, 12 at the last apply), so the [Owned] and [BP Owned] tags change.",
+          "text": "Your owned blueprints changed (14 now, 12 at the last apply), so the [Owned], [Missing] and [BP Owned] tags may change.",
           "notes": []
         }
       ],
@@ -547,7 +547,7 @@
       "lines": [
         {
           "reason": "owned blueprints",
-          "text": "Your owned blueprints changed (0 now), so the [Owned] and [BP Owned] tags change.",
+          "text": "Your owned blueprints changed (0 now), so the [Owned], [Missing] and [BP Owned] tags may change.",
           "notes": []
         }
       ],
@@ -581,7 +581,7 @@
       "lines": [
         {
           "reason": "owned blueprints",
-          "text": "Your owned blueprints changed (5 now, the same count as before but not the same ones), so the [Owned] and [BP Owned] tags change.",
+          "text": "Your owned blueprints changed (5 now, 5 at the last apply), so the [Owned], [Missing] and [BP Owned] tags may change.",
           "notes": []
         }
       ],
@@ -633,8 +633,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -708,8 +708,8 @@
       "output_version_now": 20,
       "whats_new": [
         "[BP Owned] on contract titles when you own every blueprint",
-        "Carried by: which enemies carry an item",
-        "Item and contract names no longer carry stat blocks or tags",
+        "Carried by: which NPC groups carry an item",
+        "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         "[N Rep] shows each faction's gain; Affinity lines in MISSION DETAILS"
       ],
       "whats_new_more": 0,
@@ -726,12 +726,12 @@
       "lines": [
         {
           "reason": "cache",
-          "text": "The game files changed on disk with the same build number (the launcher repaired, verified or downloaded them again).",
+          "text": "The game files changed on disk (for example after a launcher repair or verify).",
           "notes": []
         },
         {
           "reason": "owned",
-          "text": "Your owned blueprints changed (14 now, 12 at the last apply), so the [Owned] and [BP Owned] tags change.",
+          "text": "Your owned blueprints changed (14 now, 12 at the last apply), so the [Owned], [Missing] and [BP Owned] tags may change.",
           "notes": []
         }
       ],

@@ -2812,12 +2812,16 @@ improved enhancements" when the user had changed nothing, and users "always" had
   your changes** only with `profile`, `overrides` or `ship names` among the reasons
   (`OWN_REASONS`); otherwise it names the first of: game update (with the build), game files,
   this version writes new text, text fixes changed, owned blueprints changed, WHERE TO GET lines,
-  an older text file. The closing sentence stays "The game shows the old text until you
+  an older text file. A build is called an update only when both build numbers are known and
+  the new one is higher ("the game build is now N" / "changed" otherwise); the game-files line
+  says "same build number" only when both are known and equal and names no certain cause. The
+  app without detail from the backend (an older backend) leaves out every number but the
+  summary's builds. The closing sentence stays "The game shows the old text until you
   re-apply." (WHERE TO GET alone: "The rest of your text is in place; re-apply to add them.").
 - **Detail** (`apply::StaleDetail`, `Status.stale`, contract `ChannelSummary.stale_detail`,
   `null` when not stale or from an older backend): builds and game versions then and now, the
-  game files unreadable, the output versions, what is new (`whats_new`, at most 5, newest first,
-  `whats_new_more` counting the rest), patches added/updated/removed (`patches`, from the new
+  game files unreadable, the output versions, what is new (`whats_new`, at most 5 lines cut
+  between versions by `output_notes_capped`, newest first, `whats_new_more` counting the rest), patches added/updated/removed (`patches`, from the new
   `applied.json` `patches` list; `null` for older records) and owned blueprints then and now
   (`owned_count`, new in `applied.json`).
 - **What is new.** `starorg_core::OUTPUT_NOTES` (next to `OUTPUT_VERSION`): short player
@@ -2832,10 +2836,16 @@ improved enhancements" when the user had changed nothing, and users "always" had
     `PatchSet::output_hash(build)`: the patches an apply runs (on, inside their build range), by
     qid with content hash, rank and options on. Status still accepts the old `PatchSet::hash`
     from records before this change, so nobody is prompted once more for it.
-  - *Owned blueprints.* Only the mission generator reads the owned set (`[Owned]`/`[Missing]`
-    bullets with `mission.blueprints`, `[BP Owned]` with `title_blueprint`), so with missions
-    off (Minimal) or all three markers off a new owned set wrote the same text but still
-    asked. `Profile::uses_owned` now gates the reason and the change key.
+  - *Owned blueprints.* Only the mission generator reads the owned set: blueprint bullets look
+    ownership up when `Mission::tracks_owned` (`owned_marker || missing_marker || title_owned`;
+    it also keeps pools that differ only in what is owned apart, so `title_owned` alone changes
+    the list layout), and `[BP Owned]` needs `title_blueprint`. With missions off (Minimal) or
+    all three off a new owned set wrote the same text but still asked. `Profile::uses_owned`
+    (`missions && ((blueprints && tracks_owned) || (title_blueprint && title_owned))`) now
+    gates the reason and the change key; the generator calls the same `tracks_owned`, and
+    `tests/enhance.rs` `uses_owned_matches_what_the_owned_set_changes` generates every
+    combination of those six switches with several owned sets (including same-named
+    blueprints told apart by id) and fails if the text changes where `uses_owned` says no.
 - **Checked, not false positives.** Profile and ship-names hashes are build-stable
   (difference from defaults; §11). A fleet import's merge only appends hulls, so a repeated
   StarOrg pull leaves the ship-names hash alone. HOTFIX shares LIVE's blueprint store (#138): a

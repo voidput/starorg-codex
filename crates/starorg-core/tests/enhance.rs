@@ -2231,3 +2231,123 @@ mod variants {
         }
     }
 }
+
+/// Owns blueprints by id only (as an import that matched ids does).
+struct ById(&'static str);
+impl starorg_core::enhance::owned::OwnedBlueprints for ById {
+    fn owns(&self, bp: &starorg_core::enhance::owned::BlueprintRef<'_>) -> bool {
+        bp.id.eq_ignore_ascii_case(self.0)
+    }
+    fn known(&self) -> bool {
+        true
+    }
+}
+
+/// The fixture plus two same-named blueprints (different ids) in two pools that two variants
+/// of the bounty award: their bullets differ only in what is owned, so tracking ownership
+/// splits one list into variant sections.
+fn twin_variants() -> (GameData, StockIni) {
+    let (gd, stock) = fixture();
+    let mut v = serde_json::to_value(&gd).unwrap();
+    let bps = v["blueprints"].as_array_mut().unwrap();
+    let pistol = bps
+        .iter()
+        .find(|b| b["id"] == "bp-bp_craft_zeta_pistol_01")
+        .unwrap()
+        .clone();
+    for n in ["1", "2"] {
+        let mut b = pistol.clone();
+        b["id"] = format!("bp-twin-{n}").into();
+        b["recordName"] = format!("CraftingBlueprintRecord.BP_TWIN_{n}").into();
+        bps.push(b);
+    }
+    let pools = v["blueprintPools"].as_array_mut().unwrap();
+    for n in ["1", "2"] {
+        pools.push(serde_json::json!({ "name": format!("BP_POOL_T{n}"), "blueprints": [{ "blueprint": format!("BP_TWIN_{n}") }] }));
+    }
+    for c in v["contracts"].as_array_mut().unwrap() {
+        let pool = match c["debugName"].as_str() {
+            Some("Zeta_Bounty_Easy") => "BP_POOL_T1",
+            Some("Zeta_Bounty_Hard") => "BP_POOL_T2",
+            _ => continue,
+        };
+        c["blueprintRewards"] = serde_json::json!([{ "chance": 0.5, "pool": pool }]);
+    }
+    (serde_json::from_value(v).unwrap(), stock)
+}
+
+/// Status asks for a re-apply on a new owned set only when `Profile::uses_owned`. For every
+/// combination of the switches that touch ownership where it says no, every owned set writes
+/// the same text; a generator that starts reading the owned set under another switch fails
+/// here (the status would say "up to date" over changed text).
+#[test]
+fn uses_owned_matches_what_the_owned_set_changes() {
+    for (gd, stock) in [fixture(), twin_variants()] {
+        let sets: Vec<Box<dyn starorg_core::enhance::owned::OwnedBlueprints>> = vec![
+            Box::new(NoneOwned),
+            Box::new(owned()),
+            Box::new(ById("bp-twin-1")),
+            Box::new(OwnedList::from_names([
+                "Filler pistol",
+                "Filler rifle",
+                "Filler Wall",
+                "Filler lmg",
+                "Filler Scatter",
+            ])),
+        ];
+        let text = |g: &Generated| -> Vec<(usize, String)> {
+            g.edits
+                .iter()
+                .map(|(l, e)| (*l, e.value(stock.value_at(*l).unwrap())))
+                .collect()
+        };
+        let mut used = 0;
+        for bits in 0..64u32 {
+            let on = |i: u32| bits & (1 << i) != 0;
+            let mut p = Profile {
+                missions: on(0),
+                ..Default::default()
+            };
+            p.mission.blueprints = on(1);
+            p.mission.title_blueprint = on(2);
+            p.mission.owned_marker = on(3);
+            p.mission.missing_marker = on(4);
+            p.mission.title_owned = on(5);
+            let outs: Vec<_> = sets
+                .iter()
+                .map(|o| text(&generate(&gd, &stock, &p, o.as_ref())))
+                .collect();
+            let changes = outs.windows(2).any(|w| w[0] != w[1]);
+            assert!(
+                !changes || p.uses_owned(),
+                "switches {bits:06b}: the owned set changes the text but uses_owned is false"
+            );
+            used += usize::from(changes);
+        }
+        assert!(used > 0, "some switches show ownership");
+    }
+}
+
+/// The case the review found: list markers off, no title tag, `title_owned` on (its
+/// default): bullets still track ownership, so two variants whose pools differ only in what is
+/// owned get their own sections. That is a text change, and `uses_owned` says so.
+#[test]
+fn owned_set_splits_variants_without_markers() {
+    let (gd, stock) = twin_variants();
+    let mut p = Profile::default();
+    p.mission.owned_marker = false;
+    p.mission.missing_marker = false;
+    p.mission.title_blueprint = false;
+    assert!(p.mission.title_owned && p.uses_owned());
+    let a = added(
+        &generate(&gd, &stock, &p, &NoneOwned),
+        &stock,
+        "zeta_bounty_desc",
+    );
+    let b = added(
+        &generate(&gd, &stock, &p, &ById("bp-twin-1")),
+        &stock,
+        "zeta_bounty_desc",
+    );
+    assert_ne!(a, b, "{a}\n---\n{b}");
+}

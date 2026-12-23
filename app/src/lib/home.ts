@@ -33,24 +33,14 @@ export interface HomeBox {
   buttons: BoxButton[];
 }
 
-/** The status detail, or what the summary alone says (builds) when the backend sent none. */
-function staleDetailOf(ch: ChannelSummary): StaleDetail {
-  return (
-    ch.stale_detail ?? {
-      build_was: ch.applied_build?.change ?? null,
-      build_now: ch.build.change,
-      game_was: ch.applied_build?.game_version ?? ch.applied_build?.version ?? null,
-      game_now: ch.build.game_version ?? ch.build.version,
-      game_files_unread: false,
-      output_version_was: 0,
-      output_version_now: 0,
-      whats_new: [],
-      whats_new_more: 0,
-      patches: null,
-      owned_was: null,
-      owned_now: 0,
-    }
-  );
+/** The builds the summary alone has, for a backend that sends no stale detail. */
+function summaryBuilds(ch: ChannelSummary): Partial<StaleDetail> {
+  return {
+    build_was: ch.applied_build?.change ?? null,
+    build_now: ch.build.change,
+    game_was: ch.applied_build?.game_version ?? ch.applied_build?.version ?? null,
+    game_now: ch.build.game_version ?? ch.build.version,
+  };
 }
 
 export const LOADING_BOX: HomeBox = {
@@ -125,7 +115,7 @@ export function homeBoxes(ch: ChannelSummary, queued = false): HomeBox[] {
   }
   if (ch.set_up && !fc && ch.status.state === 'stale') {
     // What changed, one line each (core `apply::explain_stale` says the same in `status`).
-    const t = staleExplain(ch.status.reasons, staleDetailOf(ch));
+    const t = staleExplain(ch.status.reasons, ch.stale_detail, summaryBuilds(ch));
     out.push({
       kind: 'stale',
       tone: 'warn',

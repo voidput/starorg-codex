@@ -179,6 +179,14 @@ pub struct Mission {
     pub reward_em: u8,
 }
 
+impl Mission {
+    /// A setting shows ownership, so blueprint bullets look it up (the mission generator and
+    /// [`Profile::uses_owned`] share this, so status and the text cannot disagree).
+    pub fn tracks_owned(&self) -> bool {
+        self.owned_marker || self.missing_marker || self.title_owned
+    }
+}
+
 impl Default for TagStyle {
     fn default() -> Self {
         Self {
@@ -446,13 +454,14 @@ impl Profile {
     }
 
     /// Does the owned-blueprint set change any text? Only the mission generator reads it:
-    /// `[Owned]` / `[Missing]` on blueprint bullets and `[BP Owned]` on titles. With all of them
-    /// off (or missions off, as in Minimal) a new owned set writes the same text.
+    /// blueprint bullets look ownership up when [`Mission::tracks_owned`] (markers, and the
+    /// merging of pools that differ only in what is owned), and `[BP Owned]` replaces a title
+    /// tag. With missions off (as in Minimal), or none of that on, a new owned set writes the
+    /// same text. Status uses this to decide whether owned blueprints are a stale reason.
     pub fn uses_owned(&self) -> bool {
         let m = &self.mission;
         self.missions
-            && ((m.blueprints && (m.owned_marker || m.missing_marker))
-                || (m.title_blueprint && m.title_owned))
+            && ((m.blueprints && m.tracks_owned()) || (m.title_blueprint && m.title_owned))
     }
 
     /// Is a stat line on?
