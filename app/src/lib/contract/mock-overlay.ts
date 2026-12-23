@@ -10,9 +10,12 @@
  * `&overlay=on` (renders of the card): switched on and listening (the Rust sample
  * `overlay_status`). `&overlay=nopage`: the same, listening with no OBS page connected (the
  * Rust sample `overlay_status_no_page`: no stream runs for the overlay). In each demo the
- * switch, sample data and the privacy switches change the demo's state, as in a real build.
+ * switch, sample data, the privacy switches and the Look (cosmetics) change the demo's state,
+ * as in a real build: a cosmetic out of range is refused with the app's message, the size and
+ * the URL with options follow the saved values, and Reset puts the demo's own values back.
  */
 import type * as T from './types';
+import { cosmeticsValid, overlayUrl } from '../overlayCard.ts';
 
 /** The text every refused command carries (as `crate::overlay::NOT_AVAILABLE`). */
 export const OVERLAY_NOT_AVAILABLE = 'The stream overlay is not part of this build.';
@@ -33,7 +36,11 @@ const UNAVAILABLE: T.OverlayStatus = {
   views: [],
 };
 
-const SENSITIVE: readonly (keyof T.OverlayPrivacy)[] = ['location', 'ship_name', 'crime_stat', 'own_handle', 'other_names', 'shard'];
+/** As `Privacy::sensitive_on`: `own_handle` is not listed while nothing serves a handle. */
+const SENSITIVE: readonly (keyof T.OverlayPrivacy)[] = ['location', 'ship_name', 'crime_stat', 'other_names', 'shard'];
+
+/** The refusal `views::apply` gives (app/src-tauri/src/overlay/views.rs). */
+export const OVERLAY_SETTING_REFUSED = 'That overlay setting is not one the app knows, or a value is out of range.';
 
 export function overlayMockFor(param: string | null, samples: { overlay_status?: T.OverlayStatus; overlay_status_no_page?: T.OverlayStatus; overlay_status_unavailable?: T.OverlayStatus }): { sample: T.OverlayStatus | undefined; demo: T.OverlayStatus | null } {
   const s = samples.overlay_status;
@@ -45,7 +52,15 @@ export function overlayMockFor(param: string | null, samples: { overlay_status?:
 export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (code: T.ErrorCode, message: string) => never, demo?: T.OverlayStatus | null) {
   if (demo) {
     let st: T.OverlayStatus = structuredClone(demo);
+    const first = structuredClone(demo);
     const now = (): T.OverlayStatus => structuredClone(st);
+    /** The fields the app works out from a view's settings. */
+    const derive = (v: T.OverlayViewInfo) => {
+      v.size = `${v.cosmetics.w} x ${v.cosmetics.h}`;
+      v.url = overlayUrl(st.port, v.id, v.widgets, v.cosmetics, false);
+      v.url_with_options = overlayUrl(st.port, v.id, v.widgets, v.cosmetics, true);
+      v.sensitive = SENSITIVE.filter((k) => v.privacy[k]);
+    };
     const view = (id: string) => st.views.find((v) => v.id === id) ?? fail('not-found', 'No such overlay.');
     return {
       handlers: {
@@ -60,16 +75,26 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
           const r = a?.req;
           if (!r) return now();
           const v = view(r.id);
+          if (r.cosmetics) {
+            const c = { ...v.cosmetics, ...r.cosmetics };
+            if (Object.keys(r.cosmetics).some((k) => !(k in v.cosmetics)) || !cosmeticsValid(c)) fail('invalid', OVERLAY_SETTING_REFUSED);
+            v.cosmetics = c;
+          }
           if (r.privacy) v.privacy = { ...v.privacy, ...r.privacy };
-          if (r.cosmetics) v.cosmetics = { ...v.cosmetics, ...r.cosmetics };
           if (r.widgets) v.widgets = { ...v.widgets, ...r.widgets };
           if (r.alerts) v.alerts = { ...v.alerts, ...r.alerts };
-          v.sensitive = SENSITIVE.filter((k) => v.privacy[k]);
+          derive(v);
           v.changed = true;
           return now();
         },
         overlay_view_duplicate: () => now(),
-        overlay_view_reset: () => now(),
+        overlay_view_reset: (a?: { req?: T.OverlayViewRef }) => {
+          const id = a?.req?.id ?? '';
+          const orig = first.views.find((v) => v.id === id);
+          const i = st.views.findIndex((v) => v.id === id);
+          if (orig && i >= 0) st.views[i] = { ...structuredClone(orig), connected: st.views[i]!.connected };
+          return now();
+        },
         overlay_url: (a?: { req?: T.OverlayUrlRequest }) => {
           const v = view(a?.req?.id ?? '');
           return a?.req?.with_options ? v.url_with_options : v.url;

@@ -562,6 +562,22 @@ export function pct(v: number | null | undefined): string {
   return v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`;
 }
 
+/**
+ * A progress fraction as whole percent, cut rather than rounded and kept within 0..100, so a
+ * bar never reads 100 before it is done (`0.996` is 99, `1` is 100). The tiny epsilon keeps a
+ * fraction such as `0.29` at 29 (it is 28.999... in floating point). Null when not a number.
+ */
+export function pctDownValue(v: number | null | undefined): number | null {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  return Math.min(100, Math.max(0, Math.floor(v * 100 + 1e-9)));
+}
+
+/** Progress (quantum spool, calibration) as `99%`, never rounded up (`pctDownValue`); null as an em dash. */
+export function pctDown(v: number | null | undefined): string {
+  const n = pctDownValue(v);
+  return n === null ? '—' : `${n}%`;
+}
+
 /** A number with fixed decimals and an optional unit; null as an em dash. */
 export function fixed(v: number | null | undefined, digits = 0, unit = ''): string {
   if (v === null || v === undefined) return '—';

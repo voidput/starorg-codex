@@ -5,13 +5,21 @@
  */
 import type { Accent, Corner, Cosmetics, HideShow, OnOff, OverlayTheme, Stale, Style } from './types';
 
-const CORNERS: readonly Corner[] = ['tl', 'tr', 'bl', 'br', 'top', 'bottom', 'left', 'right', 'center'];
-const THEMES: readonly OverlayTheme[] = ['hud', 'dark', 'light'];
+export const CORNERS: readonly Corner[] = ['tl', 'tr', 'bl', 'br', 'top', 'bottom', 'left', 'right', 'center'];
+export const THEMES: readonly OverlayTheme[] = ['hud', 'dark', 'light'];
 const HIDE_SHOW: readonly HideShow[] = ['hide', 'show'];
-const STALE: readonly Stale[] = ['hide', 'dim'];
+export const STALE: readonly Stale[] = ['hide', 'dim'];
 const STYLES: readonly Style[] = ['graphic', 'text'];
 const ACCENTS: readonly Accent[] = ['default', 'maker'];
 const ON_OFF: readonly OnOff[] = ['on', 'off'];
+
+/**
+ * The numeric cosmetics' ranges, inclusive (`Cosmetics::valid` and `views::parse_options` in
+ * app/src-tauri/src/overlay/views.rs): the app refuses a saved value outside them, the page
+ * ignores a URL value outside them.
+ */
+export const COSMETIC_RANGE = { w: [120, 3840], h: [40, 2160], bg: [0, 100], scale: [50, 300] } as const satisfies Record<string, readonly [number, number]>;
+export type NumericCosmetic = keyof typeof COSMETIC_RANGE;
 
 /** URLs longer than this set no option. */
 export const MAX_URL = 512;
@@ -45,16 +53,16 @@ export function parseOptions(url: string, saved: Cosmetics): Cosmetics {
   for (const [k, v] of pairs) {
     switch (k) {
       case 'w':
-        c.w = num(v, 120, 3840) ?? c.w;
+        c.w = num(v, ...COSMETIC_RANGE.w) ?? c.w;
         break;
       case 'h':
-        c.h = num(v, 40, 2160) ?? c.h;
+        c.h = num(v, ...COSMETIC_RANGE.h) ?? c.h;
         break;
       case 'bg':
-        c.bg = num(v, 0, 100) ?? c.bg;
+        c.bg = num(v, ...COSMETIC_RANGE.bg) ?? c.bg;
         break;
       case 'scale':
-        c.scale = num(v, 50, 300) ?? c.scale;
+        c.scale = num(v, ...COSMETIC_RANGE.scale) ?? c.scale;
         break;
       case 'corner':
         c.corner = one(v, CORNERS) ?? c.corner;

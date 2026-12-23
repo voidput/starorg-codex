@@ -229,3 +229,14 @@ test('the mock demo changes its device list as the PC would', () => {
   assert.equal(h.lan_device_remove({ req: { id } }).devices.length, 1);
   assert.equal(h.lan_devices_clear().devices.length, 0);
 });
+
+test('a Remove that could not be saved shows beside the device list in every layout, worded as the app says', () => {
+  const section = readFileSync(new URL('../src/components/settings/LanSection.svelte', import.meta.url), 'utf8');
+  const line = section.split('\n').find((l) => l.includes('lan.removeError'))!;
+  assert.ok(line, 'the card shows lan.removeError');
+  assert.ok(!/pairingHere|devices\.length/.test(line), 'not only while pairing shows here, and with no device left too');
+  const store = readFileSync(new URL('../src/lib/stores/lan.svelte.ts', import.meta.url), 'utf8');
+  assert.match(store, /this\.removeError = this\.error;\s*this\.error = null;\s*void this\.read\(\);/, 'one alert, and the list read again');
+  const rs = readFileSync(new URL('../src-tauri/src/lan.rs', import.meta.url), 'utf8');
+  assert.match(rs, /"Removed for now; the list could not be saved, so it returns after a restart\."/);
+});

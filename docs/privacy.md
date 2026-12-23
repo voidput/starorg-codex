@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Privacy policy
@@ -533,7 +533,8 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   each device paired, renamed or removed and each change of its actions switch (by the name
   you gave it), refused pairing attempts (see Live telemetry above) and each game action a
   device pressed; never a device's address, a code or a key. (If an address you typed in
-  `config.toml` cannot be used, the "could not start" line names it.)
+  `config.toml` is not a private IPv4 address, the "could not start" line names it; a private
+  one that is not on this PC is refused without naming it.)
 - The first time it listens, Windows may ask whether to let the app accept connections on
   private networks; on Linux a firewall may block the port until you allow it.
 
@@ -554,8 +555,10 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   that changes anything.
 - What it serves, per overlay, built from an allowlist: the ship bar, shields, hull and fuel,
   speed, alerts, the tracked contract and session stats you picked. Its privacy switches:
-  earnings and mission rewards **on** by default; location, ship name, CrimeStat, your handle,
-  other players' names and the shard **off**. Your wallet balance is never served. With
+  earnings and mission rewards **on** by default (mission rewards: the blueprint count only;
+  the aUEC reward has no source yet); location, ship name, CrimeStat, other players' names and
+  the shard **off**. Your wallet balance and your handle are never served (nothing gives the
+  overlay a handle, so the card has no switch for it). With
   Location off, mission text that could name a place is hidden (today the app cannot tell
   place names apart, so a contract's title reads "Contract" and its objective is not served).
   With Other players' names off, a contract another player made reads "Player contract".

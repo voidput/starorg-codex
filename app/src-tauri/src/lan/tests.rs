@@ -2693,6 +2693,63 @@ fn turning_actions_off_fails_closed_when_the_device_list_cannot_be_saved() {
 }
 
 #[test]
+fn removing_a_device_ends_its_sessions_even_when_the_device_list_cannot_be_saved() {
+    let lan = Lan::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lan-devices.json");
+    lan.host().set_store(
+        Some(path.clone()),
+        Arc::new(crate::tokens::MemoryStore::default()),
+    );
+    let mut d = lan.pair("Test tablet");
+    d.open();
+    let now = lan.host().core.now();
+    assert!(lan.host().core.sessions.lock().unwrap().alive(now, &d.sid));
+    // The file cannot be written any more (a folder in its place).
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let lines = Arc::new(Mutex::new(Vec::<(String, bool)>::new()));
+    let l2 = lines.clone();
+    lan.host().set_activity(Arc::new(move |line: &str, warn| {
+        l2.lock().unwrap().push((line.to_owned(), warn));
+    }));
+    let err = lan.host().device_remove(&d.id).unwrap_err();
+    assert_eq!(
+        err.message,
+        crate::lan::REMOVE_UNSAVED,
+        "the failed save is reported"
+    );
+    assert!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(l, warn)| *warn && l.starts_with("LAN view: removed Test tablet for now;")),
+        "{:?}",
+        lines.lock().unwrap()
+    );
+    let now = lan.host().core.now();
+    assert!(
+        !lan.host().core.sessions.lock().unwrap().alive(now, &d.sid),
+        "its session (and so its streams) ended anyway"
+    );
+    assert_eq!(
+        d.call("telemetry_status", &json!({})).status,
+        401,
+        "the device is gone"
+    );
+    // The file can be written again: the next write of the list saves the removal too.
+    std::fs::remove_dir(&path).unwrap();
+    let other = lan.pair("Second tablet");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        saved.contains(&other.id) && !saved.contains(&d.id),
+        "{saved}"
+    );
+    assert!(!lock(&lan.host().core.devices).unsaved());
+}
+
+#[test]
 fn press_activity_names_the_device_and_action_and_no_secret() {
     let lan = Lan::new();
     let mut d = lan.pair("Test tablet");

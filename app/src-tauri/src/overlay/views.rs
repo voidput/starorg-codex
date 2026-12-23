@@ -247,13 +247,17 @@ impl Privacy {
         }
     }
 
-    /// The sensitive switches that are on (not earnings or rewards), for the warning line.
+    /// The sensitive switches that are on (not earnings or rewards), for the warning line. Your
+    /// handle only once something serves it ([`super::project::HANDLE_SERVED`]).
     pub fn sensitive_on(&self) -> Vec<&'static str> {
         [
             (self.location, "location"),
             (self.ship_name, "ship name"),
             (self.crime_stat, "CrimeStat"),
-            (self.own_handle, "your handle"),
+            (
+                self.own_handle && super::project::HANDLE_SERVED,
+                "your handle",
+            ),
             (self.other_names, "other players' names"),
             (self.shard, "shard"),
         ]
@@ -669,7 +673,7 @@ pub fn shows(c: &ViewConfig) -> Vec<String> {
         if c.privacy.shard {
             add("shard");
         }
-        if c.privacy.own_handle {
+        if c.privacy.own_handle && super::project::HANDLE_SERVED {
             add("your handle");
         }
     }
