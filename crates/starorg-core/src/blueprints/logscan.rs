@@ -487,6 +487,9 @@ impl Store {
             || self.merged_marker.is_some();
         if dirty && let Some(b) = &self.backup {
             super::repair::backup(channel_data, b)?;
+            if b.to_string_lossy().contains("-hotfix-merge") {
+                super::shared::prune_merge_backups(channel_data);
+            }
         }
         // An empty set that has no file yet is not written (a character with no blueprints
         // needs none).
@@ -528,8 +531,12 @@ impl Store {
         }
         // Last: a save stopped before here merges the old HOTFIX store again next time, which
         // changes nothing it already took.
+        // Its copy in this store first, then the one beside the old files.
         if let Some((p, m)) = &self.merged_marker {
-            fsutil::write_json(p, m).map_err(|e| format!("{}: {e}", p.display()))?;
+            let copy = super::dir(channel_data).join(super::shared::MARKER_COPY);
+            for p in [&copy, p] {
+                fsutil::write_json(p, m).map_err(|e| format!("{}: {e}", p.display()))?;
+            }
         }
         Ok(())
     }

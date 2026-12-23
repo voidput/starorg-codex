@@ -20,13 +20,15 @@
 //! old set's own reset is left behind (it already removed what it covered from the old set; it
 //! must not remove LIVE's entries); LIVE's reset still drops older names coming in. The old
 //! files are left as they are, so an older version still reads them after a downgrade; a
-//! [`MARKER`] beside them records their content hashes and every character and name merged.
+//! [`MARKER`] beside them (and a copy, [`MARKER_COPY`], in LIVE's store) records their content
+//! hashes and every character and name merged; one that exists and does not read merges
+//! nothing and is reported, and only with both gone is the old store "never merged".
 //! A copy, restore or `touch` (times only) merges nothing. When the content changes (an older
 //! version wrote them again), only names never merged come in, and a character merged before
 //! that LIVE's store no longer has (forgotten there) stays out with whatever its old set
 //! gained: what was reset, replaced or forgotten on LIVE stays so. LIVE's store is backed up
-//! first (`backups/<time>-hotfix-merge/`, the newest [`MERGE_BACKUPS_KEPT`] kept, none when
-//! nothing is added) and every file is written whole (temporary file, then renamed), the
+//! first (`backups/<time>-hotfix-merge/`, none when nothing is added; once written, the
+//! oldest and the newest are kept, [`MERGE_BACKUPS_KEPT`] in all) and every file is written whole (temporary file, then renamed), the
 //! marker last: a merge that stops half-way is simply done again. An old file, or a LIVE set
 //! it goes into, that does not read leaves both stores untouched and is reported on every
 //! scan until it is fixed or removed. While an older version holds its HOTFIX lock the merge
@@ -41,6 +43,11 @@ use std::path::{Path, PathBuf};
 
 /// Beside the old HOTFIX files once they are merged into LIVE's store.
 pub const MARKER: &str = "merged-into-live.json";
+
+/// The second copy of the [`MARKER`], in LIVE's `blueprints/`: used when the one beside the old
+/// files is gone (the HOTFIX folder copied or restored without it). Only with both gone is the
+/// old store "never merged".
+pub const MARKER_COPY: &str = "hotfix-merged.json";
 
 /// How a scan warning about an old HOTFIX file that does not read starts.
 pub const NOT_MERGED: &str =
@@ -196,19 +203,36 @@ struct Pending {
     /// Hashed.
     files: Vec<FileStamp>,
     marker: Option<Marker>,
+    /// A marker that exists but does not read: nothing is merged (a full merge could bring back
+    /// what was forgotten or reset since); reported with the [`NOT_MERGED`] prefix.
+    bad_marker: Option<String>,
     /// The content changed (or was never merged); `false`: only times changed (a copy, a
     /// restore, `touch`), nothing to merge, the marker is brought up to date.
     changed: bool,
 }
 
-fn pending_in(ch: &str, dir: &Path) -> Option<Pending> {
+/// The marker beside the old files, else its copy in LIVE's store; `Ok(None)` only when
+/// neither exists. One that exists and does not read is an error.
+fn read_marker(dir: &Path, copy: &Path) -> Result<Option<Marker>, String> {
+    for p in [dir.join(MARKER), copy.to_path_buf()] {
+        match fsutil::read_json::<Marker>(&p) {
+            Ok(Some(m)) => return Ok(Some(m)),
+            Ok(None) => {}
+            Err(e) => return Err(format!("{NOT_MERGED}: {}: {e}", p.display())),
+        }
+    }
+    Ok(None)
+}
+
+fn pending_in(ch: &str, dir: &Path, copy: &Path) -> Option<Pending> {
     let quick = stamp(dir, false);
     if quick.is_empty() {
         return None;
     }
-    let marker = fsutil::read_json::<Marker>(&dir.join(MARKER))
-        .ok()
-        .flatten();
+    let (marker, bad_marker) = match read_marker(dir, copy) {
+        Ok(m) => (m, None),
+        Err(e) => (None, Some(e)),
+    };
     if marker.as_ref().is_some_and(|m| same_stat(&m.files, &quick)) {
         return None;
     }
@@ -221,20 +245,22 @@ fn pending_in(ch: &str, dir: &Path) -> Option<Pending> {
         dir: dir.to_path_buf(),
         files,
         marker,
+        bad_marker,
         changed,
     })
 }
 
 fn pending(channel_data: &Path) -> Option<Pending> {
+    let copy = super::dir(channel_data).join(MARKER_COPY);
     old_dirs(channel_data)
         .into_iter()
-        .find_map(|(ch, dir)| pending_in(&ch, &dir))
+        .find_map(|(ch, dir)| pending_in(&ch, &dir, &copy))
 }
 
 /// An old HOTFIX store waits to be merged into this channel's store (or its marker to be
-/// brought up to date).
+/// brought up to date). Not with a marker that does not read: only a scan says so.
 pub fn is_pending(channel_data: &Path) -> bool {
-    pending(channel_data).is_some()
+    pending(channel_data).is_some_and(|p| p.bad_marker.is_none())
 }
 
 /// Read an old store file; a missing one is `None`.
@@ -271,9 +297,9 @@ fn incoming(mut set: OwnedSet, ch: &str, done: Option<&BTreeSet<String>>) -> Own
     set
 }
 
-/// Remove the oldest `*-hotfix-merge*` backups so that, with the one about to be taken, at most
-/// [`MERGE_BACKUPS_KEPT`] remain.
-fn prune_merge_backups(channel_data: &Path) {
+/// After a `hotfix-merge` backup is written ([`Store::save`]): keep the oldest (LIVE's store
+/// before the first merge) and the newest ones, [`MERGE_BACKUPS_KEPT`] in all.
+pub(crate) fn prune_merge_backups(channel_data: &Path) {
     let dir = super::dir(channel_data).join(super::repair::BACKUPS);
     let Ok(rd) = std::fs::read_dir(&dir) else {
         return;
@@ -285,8 +311,8 @@ fn prune_merge_backups(channel_data: &Path) {
         .map(|e| e.path())
         .collect();
     mine.sort();
-    let extra = (mine.len() + 1).saturating_sub(MERGE_BACKUPS_KEPT);
-    for p in mine.into_iter().take(extra) {
+    let extra = mine.len().saturating_sub(MERGE_BACKUPS_KEPT);
+    for p in mine.into_iter().skip(1).take(extra) {
         let _ = std::fs::remove_dir_all(p);
     }
 }
@@ -330,11 +356,15 @@ pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<Hotfi
         dir,
         files,
         marker,
+        bad_marker,
         changed,
     }) = pending(channel_data)
     else {
         return Ok(None);
     };
+    if let Some(e) = bad_marker {
+        return Err(e);
+    }
     let into = super::store_channel(&ch).to_string();
     let prev = marker.clone().unwrap_or(Marker {
         schema: 2,
@@ -496,7 +526,6 @@ pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<Hotfi
     }
     let merged = rep.added > 0 || rep.characters > 0 || rep.scan_records > 0;
     if merged && store.backup.is_none() {
-        prune_merge_backups(channel_data);
         store.backup = Some(super::repair::backup_dir(channel_data, "hotfix-merge"));
     }
     next.schema = 2;
@@ -530,9 +559,10 @@ pub fn take_unannounced(channel_data: &Path, store: &mut Store) -> Option<Hotfix
             scan_records: 0,
         });
     }
+    let copy = super::dir(channel_data).join(MARKER_COPY);
     old_dirs(channel_data).into_iter().find_map(|(ch, dir)| {
         let p = dir.join(MARKER);
-        let mut m = fsutil::read_json::<Marker>(&p).ok().flatten()?;
+        let mut m = read_marker(&dir, &copy).ok().flatten()?;
         if !m.unannounced || !same_stat(&m.files, &stamp(&dir, false)) {
             return None;
         }
@@ -1105,6 +1135,8 @@ mod tests {
     #[test]
     fn hotfix_merge_backups_are_bounded() {
         let l = layout();
+        save_characters(&l.live, &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")])).unwrap();
+        let first = fsutil::rfc3339(fsutil::unix_now())[..10].to_string();
         for i in 0..(MERGE_BACKUPS_KEPT + 2) {
             let list: Vec<(String, &str)> = (0..=i)
                 .map(|j| (format!("Name {j}"), "2026-11-01T01:00:00Z"))
@@ -1115,7 +1147,94 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1100));
             assert_eq!(merge(&l.live).unwrap().added, 1);
         }
-        assert_eq!(backups(&l.live).len(), MERGE_BACKUPS_KEPT);
+        let mut b = backups(&l.live);
+        b.sort();
+        assert_eq!(b.len(), MERGE_BACKUPS_KEPT);
+        assert!(
+            b[0].starts_with(&first),
+            "the pre-merge original stays: {b:?}"
+        );
+    }
+
+    /// Pruning happens when the new backup is written, never in a merge nobody saves.
+    #[test]
+    fn an_unsaved_merge_prunes_no_backup() {
+        let l = layout();
+        save_characters(&l.live, &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")])).unwrap();
+        for d in ["01", "02", "03", "04"] {
+            std::fs::create_dir_all(l.live.join(format!(
+                "blueprints/backups/2026-01-{d}T00-00-00Z-hotfix-merge"
+            )))
+            .unwrap();
+        }
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        let mut st = Store::load(&l.live).unwrap();
+        assert_eq!(merge_into(&l.live, &mut st).unwrap().unwrap().added, 1);
+        drop(st);
+        assert_eq!(backups(&l.live).len(), 4);
+    }
+
+    /// A marker that exists but does not read merges nothing (a full merge could bring back a
+    /// forgotten character) and says so; reads leave it alone.
+    #[test]
+    fn a_corrupt_marker_merges_nothing() {
+        let l = layout();
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        merge(&l.live).unwrap();
+        let primary = l.hot.join("blueprints").join(MARKER);
+        let copy = l.live.join("blueprints").join(MARKER_COPY);
+        old_a(
+            &l,
+            &[
+                ("First", "2026-11-01T01:00:00Z"),
+                ("Later", "2026-11-03T00:00:00Z"),
+            ],
+            None,
+        );
+        let refused = || {
+            assert!(!is_pending(&l.live), "reads leave it");
+            let mut st = Store::load(&l.live).unwrap();
+            let e = merge_into(&l.live, &mut st).unwrap_err();
+            assert!(e.starts_with(NOT_MERGED), "{e}");
+            assert_eq!(names(&l.live, A), ["first"]);
+        };
+        // The marker beside the old files does not read.
+        std::fs::write(&primary, "{not json").unwrap();
+        refused();
+        // It is gone and LIVE's copy does not read.
+        std::fs::remove_file(&primary).unwrap();
+        std::fs::write(&copy, "{not json").unwrap();
+        refused();
+    }
+
+    /// The old folder copied or restored without its marker: LIVE's copy says what was merged,
+    /// so a character forgotten since stays forgotten.
+    #[test]
+    fn the_marker_copy_in_lives_store_counts() {
+        let l = layout();
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        merge(&l.live).unwrap();
+        assert!(l.live.join("blueprints").join(MARKER_COPY).is_file());
+        let mut c = read_characters(&l.live).unwrap();
+        c.characters.remove(A);
+        save_characters(&l.live, &c).unwrap();
+        std::fs::remove_file(l.live.join(format!("blueprints/{A}.json"))).unwrap();
+        std::fs::remove_file(l.hot.join("blueprints").join(MARKER)).unwrap();
+        old_a(
+            &l,
+            &[
+                ("First", "2026-11-01T01:00:00Z"),
+                ("Later", "2026-11-03T00:00:00Z"),
+            ],
+            None,
+        );
+        assert_eq!(merge(&l.live), None);
+        assert!(!read_characters(&l.live).unwrap().characters.contains_key(A));
+        assert!(l.hot.join("blueprints").join(MARKER).is_file(), "put back");
+        // Both gone: never merged, so all of it comes in.
+        std::fs::remove_file(l.hot.join("blueprints").join(MARKER)).unwrap();
+        std::fs::remove_file(l.live.join("blueprints").join(MARKER_COPY)).unwrap();
+        assert_eq!(merge(&l.live).unwrap().characters, 1);
     }
 
     /// A LIVE set that does not read: nothing changes, and the warning says so.
