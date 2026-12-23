@@ -32,8 +32,15 @@ test('the index lists every pack folder with exactly its lines', () => {
 
 test('the picker: groups in order, the Test line is one the pack has', () => {
   const g = voiceGroups();
-  assert.deepEqual(g.map((x) => x.label), ['Normal female', 'Funny']);
-  assert.deepEqual(g[1]!.packs.map((p) => p.id), ['butler', 'pirate', 'surfer']);
+  assert.deepEqual(g.map((x) => x.label), ['Normal male', 'Normal female', 'Funny', 'Rude']);
+  assert.deepEqual(g[0]!.packs.map((p) => p.id), ['male']);
+  assert.deepEqual(g[1]!.packs.map((p) => p.id), ['female', 'sedona']);
+  assert.deepEqual(g[2]!.packs.map((p) => p.id), ['butler', 'gremlin', 'pirate', 'surfer']);
+  assert.deepEqual(g[3]!.packs.map((p) => p.id), ['rude']);
+  assert.ok(g[3]!.packs.every((p) => p.explicit));
+  for (const id of ['male', 'female', 'gremlin', 'rude']) {
+    for (const rule of ['missile_lock', 'missile_locked', 'missile_incoming']) assert.ok(hasLine(id, rule), `${id} ${rule}`);
+  }
   for (const p of VOICE_PACKS) {
     const l = sampleLine(p.id)!;
     assert.ok(hasLine(p.id, l.rule), p.id);
