@@ -3033,8 +3033,17 @@ mod tests {
         assert_eq!(s.refused(&d, "game-ships"), Some(Refusal::NoStamp));
         stamps::write(&d, "game-ships", stamps::LOCAL, None).unwrap();
         assert_eq!(s.refused(&d, "game-ships"), None);
-        // Same size, other bytes: not the file the stamp describes.
+        // Same size, other bytes: not the file the stamp describes. The verdict above is kept
+        // by size and modified time, and a write right after it can keep the same time (a
+        // coarse file clock, as on Windows): a later time, as a real change of the file has.
         std::fs::write(&file, "[]").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
         let r = s.refused(&d, "game-ships").unwrap();
         assert!(matches!(r, Refusal::Changed(_)), "{r:?}");
         assert!(r.needs_reading());
