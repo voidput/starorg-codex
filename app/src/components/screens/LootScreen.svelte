@@ -450,7 +450,7 @@
   // Grouped by where in it: the group header already names the container, so a row's second
   // column keeps only what is left (rarity, "always in it", a condition), and goes when empty.
   const byContainer = $derived(shownDetail?.group_by === 'container');
-  const whereOf = (d: LootDrop) => (byContainer ? dropWhere({ ...d, container: '' }) : dropWhere(d));
+  const whereOf = (d: LootDrop) => dropWhere(d, byContainer);
   const whereCol = $derived(!byContainer || drawn.some((r) => r.kind === 'drop' && whereOf(r.drop) !== ''));
   const DGRID = $derived(whereCol ? DGRID3 : DGRID2);
   /** The path above the title, without the title itself. */

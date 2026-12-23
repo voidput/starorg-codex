@@ -125,10 +125,10 @@ export function rowHasSource(r: Pick<LootSummary, 'id' | 'count' | 'npcs'> & { w
   return (sources.includes('containers') && boxes > 0) || (sources.includes('loose') && loose > 0) || (sources.includes('npcs') && npcs > 0);
 }
 
-/** The container line of a drop: `Large weapons crate · Rare · always in it`, `Helmet · can spawn wearing · if AI/NpcClass/Heavy`, `Carried · can spawn carrying`. */
-export function dropWhere(d: Pick<LootDrop, 'container' | 'rarity' | 'kind'> & { note?: string | null }): string {
+/** The container line of a drop: `Large weapons crate · Rare · always in it`, `Helmet · can spawn wearing · if AI/NpcClass/Heavy`, `Carried · can spawn carrying`; without the container when its group header already says it (`noContainer`). */
+export function dropWhere(d: Pick<LootDrop, 'container' | 'rarity' | 'kind'> & { note?: string | null }, noContainer = false): string {
   const how = d.kind === 'worn' && d.container === CARRIED_SLOT ? 'can spawn carrying' : KIND_LABEL[d.kind];
-  return [d.container, d.rarity, how, d.note].filter(Boolean).join(' · ');
+  return [noContainer ? '' : d.container, d.rarity, how, d.note].filter(Boolean).join(' · ');
 }
 
 /** The id still listed, else null (a pick hidden by the filter or gone after a refresh). */

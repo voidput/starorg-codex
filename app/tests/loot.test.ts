@@ -308,4 +308,6 @@ test('source switches: remembered, all-on means no filter, and they cut rows and
   assert.equal(t.loose, loose.total);
   const d = npcs.groups[0]!.rows![0]!;
   assert.equal(dropWhere(d), 'Carried · can spawn carrying');
+  // Grouped by container the header says the slot; the row still says carrying.
+  assert.equal(dropWhere(d, true), 'can spawn carrying');
 });
