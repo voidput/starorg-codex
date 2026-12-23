@@ -11,21 +11,28 @@
  * (telemetryAlerts.ts), so two never talk at once. A Game.log event's sound (`sound_only`) is
  * a sound only: no toast, no Alerts panel entry.
  *
- * Who plays (soundPlan.ts `playsHere`): the display window while it is open and "Play sounds in
- * the display window" is on, else the main window; never both. Both windows read the settings
+ * Who plays (soundPlan.ts `playsHere`): the display window while it is open, "Play sounds in
+ * the display window" is on and its audio runs, else the main window; never both. The display
+ * writes whether its audio runs (display.ts `DISPLAY_AUDIO_KEY`) and the main window reads it
+ * when an alert comes, so a display that waits for a tap (opened with the game, never focused)
+ * hands its sounds to the main window instead of dropping them.
+ *
+ * Both windows keep their audio running (alertSound.ts `keepAudioAlive`: a tap or key, focus,
+ * visibility and device changes) and pump the queue again on focus and visibility, since a
+ * hidden or minimised window's timers run late. Both windows read the settings
  * again the moment either changes them (`telemetry-alerts` event from configure, mute and a
  * deleted sound), so the owner and Mute agree across windows at once: no polling. The quick Mute
  * sends the switch alone (`muteAlerts`), so it never writes a window's older copy of the rest.
  * Mute, "critical only" and the volumes act on the sound only: toasts and the panel stay.
  */
 import { api, toContractError } from '@/lib/contract/client';
-import { windowLabel } from '@/lib/display';
+import { readDisplayAudio, windowLabel, writeDisplayAudio } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
 import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
 import { topFired, type FrameFire } from '@/lib/alertFrame';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
 import { sampleLine } from '@/lib/voicePacks';
-import { canPlay, forgetFile, onAudioState, playSteps, prepare, setFileLoader, stopAll, unlock } from '@/lib/alertSound';
+import { canPlay, ensureRunning, forgetFile, keepAudioAlive, onAudioState, playSteps, prepare, setFileLoader, stopAll, unlock, warmVoices } from '@/lib/alertSound';
 import { dismiss, toast } from './toast.svelte';
 
 const TOAST_MS = { info: 5000, warn: 8000, critical: 12_000 } as const;
@@ -76,9 +83,16 @@ class TelemetryAlertsState {
     setFileLoader(async (id) => bytesOf((await telemetryApi.soundData(id)).data));
   }
 
+  /** Whether this window may play sound (the choice is "In app + sound"). */
+  private wantsSound(): boolean {
+    return this.view?.settings.notifications === 'in_app_sound';
+  }
+
   private takeView(v: TelemetryAlerts): TelemetryAlerts {
     this.view = v;
     this.recent = v.recent;
+    // Sound is chosen: make the audio context now, not when the first alert comes.
+    if (v.settings.notifications === 'in_app_sound') prepare();
     if (v.settings.notifications !== 'in_app_sound' || v.settings.sounds.muted) {
       this.queue.clear();
       stopAll();
@@ -112,20 +126,48 @@ class TelemetryAlertsState {
   }
 
   /**
+   * The main window, at start: warm the speech voices, read the settings (the audio context is
+   * made once sound is chosen), follow the display and keep the audio running (a tap or key,
+   * focus, visibility, a device change). Returns the stop.
+   */
+  followInMain(): () => void {
+    this.watch();
+    warmVoices();
+    void this.refresh();
+    this.audioRunning = canPlay();
+    const offAudio = onAudioState((r) => (this.audioRunning = r));
+    const offAlive = keepAudioAlive({ wants: () => this.wantsSound(), onWake: () => this.pump() });
+    return () => {
+      offAudio();
+      offAlive();
+    };
+  }
+
+  /**
    * The display window: read the settings now and on every change, follow whether its audio
-   * runs, and let a tap anywhere start it (browsers need a gesture). Returns the stop.
+   * runs and tell the main window (`DISPLAY_AUDIO_KEY`), and let a tap anywhere start it
+   * (browsers need a gesture). Returns the stop.
    */
   followInDisplay(): () => void {
     this.inDisplay = true;
     void this.load();
     prepare();
-    this.audioRunning = canPlay();
-    const offAudio = onAudioState((r) => (this.audioRunning = r));
-    const tap = () => unlock();
-    window.addEventListener('pointerdown', tap, { capture: true });
+    const store = typeof localStorage === 'undefined' ? null : localStorage;
+    const tell = (r: boolean) => {
+      this.audioRunning = r;
+      writeDisplayAudio(store, r);
+    };
+    tell(canPlay());
+    const offAudio = onAudioState(tell);
+    const offAlive = keepAudioAlive({ onWake: () => this.pump() });
+    // Closing: the main window plays until a display says otherwise.
+    const closing = () => writeDisplayAudio(store, false);
+    window.addEventListener('pagehide', closing);
     return () => {
       offAudio();
-      window.removeEventListener('pointerdown', tap, { capture: true });
+      offAlive();
+      window.removeEventListener('pagehide', closing);
+      closing();
     };
   }
 
@@ -222,7 +264,8 @@ class TelemetryAlertsState {
 
   /** Whether this window plays (one owner; see the file doc). `quiet`: the display window. */
   private plays(quiet: boolean): boolean {
-    return playsHere(this.view?.settings.sounds.display ?? null, quiet, this.displayOpen);
+    const displayAudio = quiet ? this.audioRunning : readDisplayAudio(typeof localStorage === 'undefined' ? null : localStorage);
+    return playsHere(this.view?.settings.sounds.display ?? null, quiet, this.displayOpen, displayAudio);
   }
 
   private deliver(list: readonly TelemetryAlert[], quiet: boolean, test: boolean): void {
@@ -260,7 +303,7 @@ class TelemetryAlertsState {
     this.schedule();
   }
 
-  /** Wake `pump` when the queue may start something. */
+  /** Wake `pump` when the queue may start something (focus and visibility wake it too: timers run late in a hidden window). */
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -313,6 +356,7 @@ class TelemetryAlertsState {
   /** Play one library sound now (the library's play button), at this window's tone volume. */
   async preview(id: string): Promise<void> {
     unlock();
+    await ensureRunning();
     const s = this.view?.settings.sounds;
     const base = s ? prefsOf(s) : DEFAULT_PREFS;
     const { steps } = playbackSteps({ tone: null, speech: null, file: id, fallback_tone: 'info', voice: null }, 'critical', { ...base, muted: false, critical_only: false });
@@ -328,6 +372,8 @@ class TelemetryAlertsState {
    */
   async previewVoice(voice: string): Promise<string | null> {
     unlock();
+    // The click's resume finishes before the line plays (the first click after launch used to miss it).
+    await ensureRunning();
     const s = this.view?.settings.sounds;
     const base = s ? prefsOf(s) : DEFAULT_PREFS;
     const line = sampleLine(voice);

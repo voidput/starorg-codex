@@ -285,9 +285,12 @@ so no sink changes: they are never toasted, listed in the Alerts panel or served
 
 ## Who plays (single owner)
 
-`playsHere(displaySetting, inDisplay, displayOpen)` (over `soundOwner`): the **display
-window** when "Play sounds in the display window" is on and the display window is open;
-otherwise the **main window**. Never both. The main window follows the display's open state
+`playsHere(displaySetting, inDisplay, displayOpen, displayAudio)` (over `soundOwner`): the
+**display window** when "Play sounds in the display window" is on, the display window is open
+and its audio runs; otherwise the **main window**. Never both. The display writes whether its
+audio runs to localStorage (`starorg.telemetry.display.audio`, '0' as it closes) and the main
+window reads it when an alert comes, so a display opened with the game and never tapped hands
+its sounds to the main window instead of dropping them (unknown: the display, as before). The main window follows the display's open state
 (the existing display events). Both windows read the alert settings again the moment either
 changes them: `telemetry_alerts_configure`, `telemetry_alerts_mute` and
 `telemetry_sound_delete` emit `telemetry-alerts` (payload: the window label), so the owner and

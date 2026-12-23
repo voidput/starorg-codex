@@ -344,21 +344,28 @@ export function planOfAlert(a: Pick<TelemetryAlert, 'plan' | 'sound' | 'speech' 
 
 /**
  * Who plays on the PC, so a sound never plays twice with both windows open: the display window
- * while it is open and "Play sounds in the display window" is on, else the main window.
+ * while it is open, "Play sounds in the display window" is on and its audio runs, else the main
+ * window. `displayAudio`: whether the display's audio runs as the display last said (display.ts
+ * `readDisplayAudio`), null when it never said (then the display, as before).
+ *
+ * The handover: a display opened with the game is never focused, so its audio can wait for a
+ * tap (or the OS suspends it); while it does, the main window plays instead of nobody.
  */
-export function soundOwner(displayPlays: boolean, displayOpen: boolean): 'main' | 'display' {
-  return displayPlays && displayOpen ? 'display' : 'main';
+export function soundOwner(displayPlays: boolean, displayOpen: boolean, displayAudio: boolean | null = null): 'main' | 'display' {
+  return displayPlays && displayOpen && displayAudio !== false ? 'display' : 'main';
 }
 
 /**
  * Whether this window plays an alert (one owner, `soundOwner`). `inDisplay`: this is the display
  * window; `displayOpen`: the main window's view of whether the display is open (the display is,
  * by being this window). `displayPlays`: "Play sounds in the display window", null before the
- * settings are read (then the main window plays, as before per-alert sounds).
+ * settings are read (then the main window plays, as before per-alert sounds). `displayAudio`:
+ * whether the display's audio runs (the display's own state in the display, what it last wrote
+ * in the main window), so both windows decide on the same value.
  */
-export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean): boolean {
+export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean, displayAudio: boolean | null = null): boolean {
   if (displayPlays === null) return !inDisplay;
-  return soundOwner(displayPlays, inDisplay || displayOpen) === (inDisplay ? 'display' : 'main');
+  return soundOwner(displayPlays, inDisplay || displayOpen, displayAudio) === (inDisplay ? 'display' : 'main');
 }
 
 /** "2.4 s", "980 ms". */
