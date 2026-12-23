@@ -803,6 +803,9 @@ impl TelemetryBackend for MockBackend {
                 "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
+        // The mock build's floors, as for the mock stream.
+        self.telemetry
+            .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
         self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;

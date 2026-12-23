@@ -837,6 +837,37 @@ fn projections_keep_the_shape_of_the_types() {
 }
 
 #[test]
+fn the_quantum_floor_reaches_the_lan_device_as_the_app_has_it() {
+    let floor = starorg_telemetry::qtfloor::QtFloor {
+        id: "mockplanet".into(),
+        body: "Mock Planet".into(),
+        floor_m: 3200.0,
+        air_m: Some(3200.0),
+        min_m: Some(2000.0),
+    };
+    let frame = starorg_telemetry::frames::Frame {
+        seq: 1,
+        received_ms: 1_700_000_000_000,
+        snapshot: Default::default(),
+        raw: json!({}),
+        qt_floor: Some(floor),
+        qt_no_data: false,
+    };
+    let e = TelemetryEvent::of(
+        3,
+        starorg_telemetry::live::LiveEvent::Frame(Box::new(frame)),
+    );
+    let full = serde_json::to_value(&e).unwrap();
+    let p = project::remote_event(&e, false);
+    assert_eq!(
+        p["frame"]["qt_floor"],
+        json!({"body": "Mock Planet", "floor_m": 3200.0, "air_m": 3200.0, "min_m": 2000.0})
+    );
+    assert_eq!(p["frame"]["qt_floor"], full["frame"]["qt_floor"]);
+    assert_eq!(p["frame"]["qt_no_data"], json!(false));
+}
+
+#[test]
 fn givers_are_emptied_at_any_depth_and_the_tracked_contract_never_leaves_the_frame() {
     let v = project::scrub(json!({
         "active": [{"title": "Haul", "giver": OTHER_HANDLE, "rows": [{"giver": OTHER_HANDLE}]}],

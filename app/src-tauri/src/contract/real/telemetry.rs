@@ -88,6 +88,28 @@ impl RealBackend {
         starorg_telemetry::qtfloor::QtFloors::from_game_bodies(&doc).map(Arc::new)
     }
 
+    /// The floors for a replay of `name`: the channel the screen streamed last (the selected
+    /// one), else the recording's own channel at the first install that has it. `None` when
+    /// neither is known or its data is not read.
+    fn replay_qt_floors(
+        &self,
+        target: Option<&ChannelRef>,
+        name: &str,
+    ) -> Option<Arc<starorg_telemetry::qtfloor::QtFloors>> {
+        if let Some(t) = target {
+            return self.qt_floors_of(t);
+        }
+        let dir = self.telemetry.recordings_dir()?;
+        let channel = starorg_telemetry::record::info(&dir, name).ok()?.channel?;
+        self.installs().iter().find_map(|f| {
+            f.install.channels.iter().find(|c| c.name == channel)?;
+            self.qt_floors_of(&ChannelRef {
+                install: f.ui_id(),
+                channel: channel.clone(),
+            })
+        })
+    }
+
     /// The streamed channel's quantum floors again (after "Read game data").
     pub(super) fn telemetry_qt_floors_refresh(&self) {
         if let Some(t) = self.telemetry.target() {
@@ -914,6 +936,12 @@ impl TelemetryBackend for RealBackend {
                 "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
+        // The channel streamed before the replay replaces it (the screen's selected one); set
+        // before the first replayed frame. A failed start leaves the live stream on the same
+        // channel's floors.
+        let target = self.telemetry.target();
+        self.telemetry
+            .set_qt_floors(self.replay_qt_floors(target.as_ref(), &req.name));
         self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| err(ErrorCode::Invalid, m))?;
