@@ -129,10 +129,8 @@ impl RealBackend {
             return sel.clone();
         }
         let sel = if blueprints::dir(data).is_dir() {
-            let choice = starorg_core::state::ChannelState::load(data)
-                .ok()
-                .and_then(|s| s.active_character);
-            blueprints::select(data, choice.as_deref()).ok()
+            let choice = blueprints::active_setting(data).ok().flatten();
+            blueprints::select_setting(data, choice.as_deref()).ok()
         } else {
             None
         };

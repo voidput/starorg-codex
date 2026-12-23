@@ -1741,6 +1741,11 @@ export interface CharactersView {
   notice: string | null;
   /** File name of the last Smart Citizen export imported on this channel. */
   last_import: string | null;
+  /** The channel whose blueprints this one shares (`LIVE` for HOTFIX, a hotfix build of LIVE:
+   * one universe, one account); null when it keeps its own. */
+  shared_with: string | null;
+  /** The saved character for [Owned] tags is no longer known: the newest session's is used. */
+  setting_warning: string | null;
 }
 
 export interface SetActiveCharacter {
@@ -2198,6 +2203,8 @@ export interface StarOrgStatus {
   last_sync: string | null;
   sync_characters: SyncCharacter[];
   push_count: number;
+  /** Set when StarOrg sync does not run on this channel (LIVE and HOTFIX only): the line to show. */
+  unavailable: string | null;
 }
 
 export interface StarOrgGuildRequest {

@@ -329,6 +329,16 @@ impl RealBackend {
         a
     }
 
+    /// StarOrg sync runs for LIVE's store only (LIVE, and HOTFIX acting as LIVE): refused, with
+    /// no network call, on PTU, EPTU, TECH-PREVIEW or any other channel.
+    fn live_only(channel: &str) -> CmdResult<()> {
+        if so::syncs(channel) {
+            Ok(())
+        } else {
+            Err(err(ErrorCode::Invalid, so::SYNC_LIVE_ONLY))
+        }
+    }
+
     /// The first registered install's channel, for the sync commands (which name a
     /// channel only, like the status).
     fn sync_target(&self, channel: &str) -> CmdResult<(Found, PathBuf)> {
@@ -351,7 +361,7 @@ impl RealBackend {
         let env = s.starorg.environment;
         self.sign_out_other_envs(env)?;
         let a = self.app_file();
-        let ticked = a.sync.get(channel).cloned();
+        let ticked = a.sync_ticks(channel).cloned();
         let mut chars = Vec::new();
         let mut union: BTreeSet<String> = BTreeSet::new();
         if let Some(f) = self.installs().into_iter().find(|f| f.id.is_some())
@@ -397,6 +407,7 @@ impl RealBackend {
             last_sync: acc.last_sync.clone(),
             sync_characters: chars,
             push_count: union.len() as u32,
+            unavailable: (!so::syncs(channel)).then(|| so::SYNC_LIVE_ONLY.to_string()),
         })
     }
 
@@ -591,6 +602,7 @@ impl RealBackend {
     }
 
     pub(super) fn starorg_pull_impl(&self, req: &StarOrgPullRequest) -> CmdResult<SyncReport> {
+        Self::live_only(&req.channel)?;
         self.network_on()?;
         if !self.prefs().pull_blueprints {
             return Err(off("Pull owned blueprints"));
@@ -679,6 +691,7 @@ impl RealBackend {
     }
 
     pub(super) fn starorg_push_impl(&self, channel: &str) -> CmdResult<SyncReport> {
+        Self::live_only(channel)?;
         self.network_on()?;
         if !self.prefs().push_blueprints {
             return Err(off("Push owned blueprints"));
@@ -691,7 +704,7 @@ impl RealBackend {
             .clone()
             .unwrap_or_else(|| core_env(env).host().to_string());
         let (_f, data) = self.sync_target(channel)?;
-        let ticked = self.app_file().sync.get(channel).cloned();
+        let ticked = self.app_file().sync_ticks(channel).cloned();
         // Q22: the union of the ticked characters' sets, earliest time per name.
         let mut union: BTreeMap<String, blueprints::OwnedEntry> = BTreeMap::new();
         for g in blueprints::load_characters(&data)
@@ -817,6 +830,7 @@ impl RealBackend {
     }
 
     pub(super) fn starorg_sync_impl(&self, channel: &str) -> CmdResult<SyncRun> {
+        Self::live_only(channel)?;
         self.network_on()?;
         let p = self.prefs();
         if !p.any_network() {
@@ -908,7 +922,9 @@ impl RealBackend {
         {
             return Vec::new();
         }
+        // LIVE's store only: a note or a game exit on any other channel syncs nothing.
         let mut due: BTreeSet<String> = so::take_pending(self.dirs());
+        due.retain(|c| so::syncs(c));
         if let Some(f) = self.installs().into_iter().find(|f| f.id.is_some()) {
             let mut seen = self
                 .starorg_mem
@@ -918,12 +934,15 @@ impl RealBackend {
             for ch in &f.install.channels {
                 let t = Target::new(&f.install, f.id.clone(), ch);
                 let now = running(t.prefix.as_deref(), &ch.name, &ch.dir);
-                if seen.insert(ch.name.clone(), now) == Some(true) && !now {
+                if seen.insert(ch.name.clone(), now) == Some(true) && !now && so::syncs(&ch.name) {
                     due.insert(ch.name.clone());
                 }
             }
         }
         let mut out = Vec::new();
+        // One run per store: LIVE and HOTFIX both due (both closed, or the hook noted both)
+        // sync LIVE's store once.
+        let mut stores: BTreeSet<String> = BTreeSet::new();
         for ch in due {
             // Set-up channels only; read their logs first (when the Game.log import is on),
             // as the hook does.
@@ -933,7 +952,9 @@ impl RealBackend {
             let Some(c) = f.install.channel(&ch) else {
                 continue;
             };
-            if !self.is_set_up(&f, c) {
+            if !self.is_set_up(&f, c)
+                || !stores.insert(blueprints::store_channel(&ch).to_ascii_uppercase())
+            {
                 continue;
             }
             self.scan(&f, c);

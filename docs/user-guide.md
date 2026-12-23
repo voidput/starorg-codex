@@ -519,9 +519,37 @@ each layer comes from.
   - **Smart Citizen import.** **Import from Smart Citizen** reads its blueprint tracker export
     (`owned-blueprints.json`) into the character you choose.
   - **StarOrg Tools** (optional, off by default, needs sign-in): pull your owned list into one
-    character, push the characters you tick ([privacy](privacy.md#starorg-tools)).
+    character, push the characters you tick ([privacy](privacy.md#starorg-tools)). It covers
+    LIVE's blueprints only: on LIVE and on HOTFIX (which shares them, with the same ticked
+    characters and the same request), never on PTU, EPTU or Tech Preview, where the StarOrg
+    card says *StarOrg sync covers LIVE and HOTFIX* and nothing is sent or received, by hand or
+    after the game closes. Entries an earlier version pulled into a PTU list stay there (nothing
+    is deleted) and are not moved anywhere.
+- **HOTFIX counts for LIVE:** HOTFIX is a hotfix build of LIVE (the same universe and the same
+  account), so it has no blueprint list of its own: what you learn on HOTFIX is owned on LIVE,
+  and the other way round. Both channels read the logs of both, both show the same characters
+  and blueprints, and HOTFIX's Blueprints screen says it shares LIVE's. A blueprint learned on
+  HOTFIX makes LIVE's applied text out of date (*owned blueprints*) until you re-apply. PTU,
+  EPTU and Tech Preview are separate universes and keep their own. After updating from a
+  version that kept HOTFIX apart, the first time the app (or the CLI) reads your blueprints it
+  adds HOTFIX's old list to LIVE's, per character, keeping the earliest date (a copy of LIVE's
+  goes to `blueprints/backups/` first, and Activity says so). The old HOTFIX files stay where
+  they were, untouched, so an older version still finds them. Only what was never merged is
+  added later (when an older version wrote that list again): a copy, a restore or a re-save
+  adds nothing, and a reset, a Replace or a forgotten character stays as you left it on LIVE.
+  Reset, Re-scan with Replace and Re-import on HOTFIX change LIVE's list too, and their
+  dialogs say so. LIVE and HOTFIX also share one *Character for [Owned] tags* setting (kept
+  with LIVE's; a choice made on HOTFIX before this version counts while LIVE's is still
+  *Newest session*).
+- **Update the launch hooks with the app:** the post-exit hook runs the command-line tool. An
+  older one keeps HOTFIX apart and, when it reads LIVE's logs, drops the notes of which HOTFIX
+  logs were read; the next scan then reads those HOTFIX logs from the start once more. Nothing
+  is lost or counted twice; that one scan just takes longer. Update the command-line tool
+  together with the app.
 - **Character for [Owned] tags:** *Newest session* (the character of the newest session in this
-  channel's logs), *One character*, or *Any of my characters*. The CLI equivalent is
+  channel's logs; on LIVE and HOTFIX, in the logs of both), *One character*, or *Any of my
+  characters*. A setting naming a character that was forgotten falls back to *Newest session*,
+  and the apply says so. The CLI equivalent is
   `starorg-codex blueprints use`, or `apply --character` for one apply.
 - **Fix owned blueprints:** after a character reset or wipe, **Re-scan game logs** reads every log
   again from the start and **Re-import from Smart Citizen** imports the last export again. Both

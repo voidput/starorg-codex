@@ -53,6 +53,50 @@ fn json_of(o: &std::process::Output) -> Value {
     })
 }
 
+/// Played on HOTFIX: the post-exit hook puts the blueprint in LIVE's store (HOTFIX keeps
+/// none), LIVE goes stale and is re-applied, and HOTFIX lists LIVE's characters with a note.
+#[test]
+fn postexit_puts_hotfix_blueprints_in_lives_store() {
+    let f = Fake::new();
+    std::fs::write(
+        f.lib.join("HOTFIX/Game.log"),
+        format!(
+            "<2026-03-01T09:59:00.000Z> Log started\n{LOGIN_A}{}",
+            bp("2026-03-01T10:05:00.000Z", "Hotfix Only Pistol"),
+        ),
+    )
+    .unwrap();
+    f.setup("LIVE");
+    let (code, v) = f.json(&["apply", "--channel", "LIVE"]);
+    assert_eq!(code, 0, "{v}");
+    let (code, v) = f.json(&["hook", "postexit", "--timeout", "30"]);
+    assert_eq!(code, 0, "{v}");
+    let live = v["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["channel"] == "LIVE")
+        .unwrap();
+    assert_eq!(live["result"], "applied", "{v}");
+    assert_eq!(live["owned"]["count"], 1, "{v}");
+    let set: Value = serde_json::from_slice(
+        &std::fs::read(f.data_dir("LIVE").join("blueprints/100001.json")).unwrap(),
+    )
+    .unwrap();
+    let e = &set["entries"]["hotfix only pistol"];
+    assert_eq!(e["sources"][0]["file"], "HOTFIX/Game.log", "{set}");
+    assert!(!f.data_dir("HOTFIX").join("blueprints").exists());
+
+    let o = f.run(&["blueprints", "characters", "--channel", "HOTFIX"]);
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(
+        out.contains("Test_Pilot") && out.contains("1 owned"),
+        "{out}"
+    );
+    assert!(out.contains("HOTFIX shares LIVE's blueprints"), "{out}");
+}
+
 #[test]
 fn postexit_scans_attributes_and_reapplies() {
     let f = Fake::new();
@@ -963,4 +1007,7 @@ fn sync_set_takes_starorg_env_and_postexit_leaves_the_app_a_note() {
     )
     .unwrap();
     assert!(note.lines().any(|l| l == "LIVE"), "{note}");
+    // StarOrg sync covers LIVE's store only: HOTFIX acts as LIVE, PTU never syncs.
+    assert!(note.lines().any(|l| l == "HOTFIX"), "{note}");
+    assert!(!note.lines().any(|l| l == "PTU"), "{note}");
 }
