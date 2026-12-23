@@ -22,12 +22,17 @@
    *   which deletes the key this browser keeps; removing the device on the PC ends it there,
    *   and the page says so ("Removed on the PC") with a way back to pairing.
    * - The PC dropped away: a banner says the page is trying again and the bar's link badge
-   *   reads "Reconnecting", so the last frame is not taken for live data.
+   *   reads "Reconnecting", so the last frame is not taken for live data. The banner, "Connecting
+   *   to your PC…" and the cockpit's standby draw the PC app to game link (LinkDiagram.svelte,
+   *   lib/linkDiagram.ts); "Removed on the PC" keeps its own screen.
    * - Demo (`?backend=mock` only): `&link=lost` shows the banner, `&link=removed` the removed
    *   screen, `&pair=refused&reason=<reason>&via=qr|code` a pairing refusal's sentence,
    *   `&note=no_line|start_failed` the PC's reason for not streaming (lib/contract/mock.ts);
    *   `&actions=ready|game_actions_off|not_running` a device allowed to press (none: not
-   *   allowed), `&view=actions|device` opens that view, `&alerts=1` shows alert banners.
+   *   allowed), `&view=actions|device` opens that view, `&alerts=1` shows alert banners (and the
+   *   edge frame, critical), `&alerts=warn` a warning's banner and frame alone.
+   * - Each alert that fires with a banner blinks the page's edge in its colour for a few seconds
+   *   (AlertFrame.svelte; the most severe of an event's, a lesser one leaves a stronger frame).
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
@@ -35,6 +40,8 @@
   import RemoteAlerts from '@/components/remote/RemoteAlerts.svelte';
   import RemoteBar from '@/components/remote/RemoteBar.svelte';
   import RemoteDevice from '@/components/remote/RemoteDevice.svelte';
+  import AlertFrame from '@/components/telemetry/AlertFrame.svelte';
+  import { topFired, type FrameFire } from '@/lib/alertFrame';
   import RemotePair from '@/components/remote/RemotePair.svelte';
   import { setTransport } from '@/lib/contract/client';
   import { telemetryApi, type TelemetryAlert } from '@/lib/contract/telemetry';
@@ -44,6 +51,8 @@
   import { forgetPaired, loadPaired, savePaired, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
+  import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
+  import { LINK_DIAGRAM } from '@/lib/linkDiagram';
   import { DEFAULT_PREFS, planOfAlert, playbackSteps } from '@/lib/soundPlan';
   import { playSteps, unlock } from '@/lib/alertSound';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -64,7 +73,8 @@
   const demoVia = mock ? (params.get('via') === 'code' ? 'code' : params.get('via') === 'qr' ? 'qr' : null) : null;
   const demoActions = mock && params.get('actions') ? parseReady(params.get('actions')) : null;
   const demoView = mock ? params.get('view') : null;
-  const demoAlerts = mock && params.get('alerts') === '1';
+  const demoAlerts = mock && (params.get('alerts') === '1' || params.get('alerts') === 'warn');
+  const demoWarnOnly = mock && params.get('alerts') === 'warn';
   const base = window.location.origin;
   const storage = (() => {
     try {
@@ -98,8 +108,14 @@
   // ---- alerts: banners, and a sound only after the player turned it on here ----------------
   let banners = $state<AlertBanner[]>([]);
   let sound = $state(false);
+  /** The edge frame's latest alert (AlertFrame.svelte). */
+  let frameFire = $state.raw<FrameFire | null>(null);
   const onAlerts = (fired: TelemetryAlert[]) => {
+    // Removed on the PC: a late event from the old session shows nothing.
+    if (removed) return;
     banners = takeBanners(banners, fired, Date.now());
+    const top = topFired(fired);
+    if (top) frameFire = { ...top, seq: (frameFire?.seq ?? 0) + 1 };
     if (sound) for (const a of fired) play(a);
   };
   function play(a: TelemetryAlert) {
@@ -212,7 +228,7 @@
       // The mock reads its own query (`&telemetry=missions` and the rest).
       setTransport(createMockTransport({ ready: true }));
       actionsApi = await demoApi();
-      if (demoAlerts) onAlerts(DEMO_ALERTS);
+      if (demoAlerts) onAlerts(demoWarnOnly ? DEMO_ALERTS.filter((a) => a.severity === 'warn') : DEMO_ALERTS);
     } else {
       const t = remoteFor(p);
       setTransport(t);
@@ -226,6 +242,8 @@
   }
 
   function onPaired(p: Paired) {
+    // A new pairing starts clean: no old alert replays on its edge.
+    frameFire = null;
     savePaired(storage, p);
     paired = p;
     void connect(p);
@@ -241,6 +259,10 @@
   function onRemoved() {
     forgetPaired(storage);
     removed = true;
+    // Its alerts go with it: no banner, and no old edge to replay when a pairing mounts the
+    // frame again ("Pair again" also reloads the page).
+    frameFire = null;
+    banners = [];
   }
 
   /** The demo's PC (renders): the mock's own action list, or a few made-up ones. */
@@ -291,7 +313,10 @@
 {#snippet bar(b: ShellBar)}
   <RemoteBar page={extra ?? page} {showActions} bar={lost ? { ...b, link: { tone: 'warning', label: 'Reconnecting' } } : b} onpage={selectTab} ondevice={() => (extra = extra === 'device' ? null : 'device')} />
   {#if lost}
-    <p class="bg-warning/15 text-foreground border-warning/40 border-b px-4 py-2 text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>
+    <div class="bg-warning/15 border-warning/40 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2">
+      <p class="text-foreground min-w-0 flex-1 basis-[24ch] text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>
+      {#if LINK_DIAGRAM.pc_lost}<LinkDiagram view={LINK_DIAGRAM.pc_lost} compact />{/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -325,10 +350,14 @@
   {:else if !paired}
     <RemotePair {base} {secret} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} {demoReason} {demoVia} />
   {:else if ready}
-    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions'} />
+    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions'} />
   {:else}
-    <p class="text-muted-foreground p-4 text-[15px]" role="status">Connecting to your PC…</p>
+    <div class="grid justify-items-start gap-2 p-4">
+      <p class="text-muted-foreground text-[15px]" role="status">Connecting to your PC…</p>
+      {#if LINK_DIAGRAM.pc_connecting}<LinkDiagram view={LINK_DIAGRAM.pc_connecting} />{/if}
+    </div>
   {/if}
+  {#if paired && !removed}<AlertFrame fire={frameFire} />{/if}
 </div>
 
 <style>

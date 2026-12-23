@@ -56,6 +56,10 @@ export interface TelemetryMockData {
   contextDemo?: ContextDemo | null;
   /** A quantum floor state to show (QT_DEMO_STATES): `&qt=<state>`. */
   qtDemo?: QtDemo | null;
+  /** `&hit=1`: the hull and shields take hits (applyHitDemo), for the cockpit's damage flash. */
+  hitDemo?: boolean;
+  /** `&hold=<link state>`: the stream holds this link and sends no frame (the standby's link diagram). */
+  holdLink?: L.LinkStatus | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
   maker?: string;
   /** `&feed=stale`: the live stream stops sending frames after this many seconds, link still up (the frame goes stale). */
@@ -133,6 +137,39 @@ export function applyContextDemo(f: L.TelemetryFrame, step: ContextStep, since: 
 export const QT_DEMO_STATES = ['scm', 'low', 'clear', 'spool', 'nobody', 'travel'] as const;
 export type QtDemo = (typeof QT_DEMO_STATES)[number];
 export const QT_DEMO_FLOOR: L.TelemetryQtFloor = { body: 'Mock Planet', floor_m: 3200, air_m: 3200, min_m: 2000 };
+
+/** `?hold=<state>` in the browser preview: the link the stream holds, with no frame. */
+export function holdDemo(p: string | null): L.LinkStatus | null {
+  switch (p) {
+    case 'waiting':
+      return { state: 'game_not_running' };
+    case 'connected':
+      return { state: 'connected' };
+    case 'refused':
+      return { state: 'passphrase_refused', tried: ['USER.cfg'] };
+    case 'no_passphrase':
+      return { state: 'no_passphrase_yet' };
+    case 'unreachable':
+      return { state: 'unreachable', reason: 'Mock: the port did not answer' };
+    case 'no_schema':
+      return { state: 'no_schema', reason: 'Mock: no schema for this build' };
+    default:
+      return null;
+  }
+}
+
+/**
+ * `?hit=1` in the browser preview, for the cockpit's damage flash (lib/cockpit/damageFlash.ts):
+ * every 2 s the hull falls 6 points and the shields 12, from 62 % and full again every 16 s, so
+ * the hull goes under 25 % (and blinks) once a round. Made up, not the game's.
+ */
+export function applyHitDemo(f: L.TelemetryFrame, t: number): void {
+  const raw = f.raw as Obj;
+  const k = Math.floor(t / 2) % 8;
+  put(raw, 'vehicle.state.health', f32(0.62 - 0.06 * k));
+  put(raw, 'vehicle.state.shields.level', f32(Math.max(0, 1 - 0.12 * k)));
+  f.snapshot = snapshotFromRaw(raw);
+}
 
 /** A synthetic frame turned into one quantum floor state, `t` seconds into the stream. */
 export function applyQtDemo(f: L.TelemetryFrame, demo: QtDemo, t: number): void {
@@ -993,12 +1030,12 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           started = true;
           emit({ session: me, status: { state: 'connecting' }, frame: null, replay: null, alerts: [], gamelog: null, context: null });
           // The game closed: no frame comes, the reader still holds its last Game.log.
-          link = data.awayDemo === 'closed' ? { state: 'game_not_running' } : { state: 'connected' };
+          link = data.holdLink ? clone(data.holdLink) : data.awayDemo === 'closed' ? { state: 'game_not_running' } : { state: 'connected' };
           emit({ session: me, status: clone(link), frame: null, replay: null, alerts: [], gamelog: null, context: null });
           sendGamelog();
           return;
         }
-        if (data.awayDemo === 'closed') return;
+        if (data.awayDemo === 'closed' || data.holdLink) return;
         if (data.freezeAfterS != null && Date.now() - t0 > data.freezeAfterS * 1000) return;
         seq += 2;
         const t = (Date.now() - t0) / 1000;
@@ -1016,6 +1053,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           context = applyContextDemo(f, step, Math.round(t0 / 1000 + from));
         }
         if (data.qtDemo && f.raw.vehicle) applyQtDemo(f, data.qtDemo, t);
+        if (data.hitDemo && f.raw.vehicle) applyHitDemo(f, t);
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
       });

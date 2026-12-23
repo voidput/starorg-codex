@@ -22,6 +22,7 @@ import { api, toContractError } from '@/lib/contract/client';
 import { windowLabel } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
 import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
+import { topFired, type FrameFire } from '@/lib/alertFrame';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
 import { canPlay, forgetFile, onAudioState, playSteps, prepare, setFileLoader, stopAll, unlock } from '@/lib/alertSound';
 import { dismiss, toast } from './toast.svelte';
@@ -53,6 +54,9 @@ class TelemetryAlertsState {
   inDisplay = $state(false);
   /** This window's audio runs (browsers start it only after a tap). */
   audioRunning = $state(false);
+  /** The most severe alert of the last event that fired one, numbered (the display window's
+   *  edge frame, AlertFrame.svelte); sound-only ones and alerts with notifications off are not. */
+  fire = $state.raw<FrameFire | null>(null);
 
   settings = $derived(this.view?.settings ?? null);
   sounds = $derived(this.view?.settings.sounds ?? null);
@@ -206,6 +210,8 @@ class TelemetryAlertsState {
   /** Alerts that came with a frame; `quiet` in the display window (sound only, if it plays). */
   take(fired: readonly TelemetryAlert[], quiet = false): void {
     if (fired.length === 0) return;
+    const top = this.view?.settings.notifications === 'off' ? null : topFired(fired);
+    if (top) this.fire = { ...top, seq: (this.fire?.seq ?? 0) + 1 };
     if (!quiet) {
       const listed = fired.filter((a) => !a.sound_only);
       if (listed.length) this.recent = mergeRecent(this.recent, listed, this.view?.recent_max ?? 50);

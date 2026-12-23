@@ -3,7 +3,8 @@
    * The Live screen's cockpit (docs/user-guide.md#live-telemetry): one block that is there in
    * every state, so nothing below it remounts when the state changes. Three bodies:
    * - standby (`hero` set, no frame): what the screen waits for, one button at most, and the
-   *   three setup steps (USER.cfg line, game running, spawned);
+   *   three setup steps (USER.cfg line, game running, spawned); on the display window and a
+   *   paired device a small PC app to game diagram under the sentence (`diagram`, LinkDiagram);
    * - on foot: warnings, then Health and Oxygen large, heart rate, body temperature, gravity,
    *   and with the buttons on the on-foot controls under them (FootPad: Mobiglas, Flashlight,
    *   Helmet, Starmap, Visor wipe, Inventory, as equal lenses);
@@ -69,6 +70,8 @@
   import { Button } from '@/components/ui/button';
   import DialNotes from '@/components/telemetry/DialNotes.svelte';
   import AwayCard from '@/components/telemetry/AwayCard.svelte';
+  import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
+  import type { LinkDiagramView } from '@/lib/linkDiagram';
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
   import LampStrip from '@/components/telemetry/LampStrip.svelte';
   import QuantumStrip from '@/components/telemetry/QuantumStrip.svelte';
@@ -81,6 +84,8 @@
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
   import { qtFloorView } from '@/lib/cockpit/qtFloor';
   import { QtSpeedMeter, qtSpeedText } from '@/lib/cockpit/qtSpeed';
+  import { DamageTracker, type DamageView } from '@/lib/cockpit/damageFlash';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
   import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
@@ -104,6 +109,7 @@
     buttons = false,
     replay = false,
     stale = false,
+    diagram = null,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -131,6 +137,8 @@
     replay?: boolean;
     /** No new frame for 3 s (or the phone lost its PC): figures muted, nothing presses. */
     stale?: boolean;
+    /** The standby's link diagram (the display window and a paired device; lib/linkDiagram.ts). */
+    diagram?: LinkDiagramView | null;
     class?: string;
   } = $props();
 
@@ -213,6 +221,27 @@
   const fuelText = (v: number | null) => (seen.blind ? 'unknown' : pct(v));
   const boost = $derived(ship?.boost ?? null);
   const faces = $derived(shields.faces);
+  /** Damage on Hull and Shields (lib/cockpit/damageFlash.ts): a fall of 3 points or more flashes
+   *  the part lost; the hull going under 25 % blinks and stays critical until 30 %. Baselines
+   *  (nothing flashes): the first frame, another ship or seat or recording, the first frame after
+   *  a stale link, a seek. The trackers keep state and read the wall clock, so they are fed from
+   *  an effect (before the DOM updates, so the frame and its flash paint together), not a derived. */
+  const hullDmg = new DamageTracker(true);
+  const shieldDmg = new DamageTracker();
+  const dmgKey = $derived(`${ship?.class_name ?? ship?.name ?? ''}|${snap?.actor?.seat ?? ''}|${replay ? (telemetry.replay?.name ?? '') : ''}`);
+  let dmg = $state.raw<{ hull: DamageView; shield: DamageView } | null>(null);
+  $effect.pre(() => {
+    if (!frame || !ship || hero || awayNow) {
+      hullDmg.reset();
+      shieldDmg.reset();
+      dmg = null;
+      return;
+    }
+    const r = replay ? telemetry.replay : null;
+    const base = { seq: frame.seq, key: dmgKey, stale, at: Date.now(), replay: r ? { pos: r.position_ms, speed: r.speed } : null };
+    dmg = { hull: hullDmg.push({ ...base, value: hull }), shield: shieldDmg.push({ ...base, value: shields.off ? null : shield }) };
+  });
+  const hullCrit = $derived(dmg?.hull.critical ?? false);
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
@@ -441,6 +470,7 @@
         {#if HeroIcon}<HeroIcon class={cn('size-7', heroTone[hero.tone], hero.tone === 'info' && 'motion-safe:animate-spin')} aria-hidden="true" />{/if}
         <h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold">{hero.title}</h2>
         {#if hero.detail}<p class="text-muted-foreground max-w-prose text-[13px]">{hero.detail}</p>{/if}
+        {#if diagram}<LinkDiagram view={diagram} class="my-1" />{/if}
         {#if hero.action === 'start'}
           <Button class="mt-1" onclick={onstart} disabled={!canStart || starting}>
             <Play aria-hidden="true" />{starting ? 'Starting…' : 'Start'}
@@ -550,8 +580,8 @@
 
         <div class="ck-shipgrp grid content-start gap-3 @min-[520px]/tele:order-last @min-[520px]/tele:col-span-2 @min-[860px]/tele:order-none @min-[860px]/tele:col-span-1" role="group" aria-label="Ship">
           <div class="ck-gauges grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-2">
-            <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" />
-            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" control="shields" />
+            <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" loss={dmg?.hull.loss ?? null} lossN={dmg?.hull.n ?? 0} flicker={dmg?.hull.flicker ?? 0} critical={hullCrit} />
+            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" control="shields" loss={dmg?.shield.loss ?? null} lossN={dmg?.shield.n ?? 0} />
             <BigGauge label="Hydrogen" value={hydrogen} text={fuelText(hydrogen)} low={0.15} hue="success" />
             <BigGauge label="Quantum" value={quantum} text={fuelText(quantum)} low={0.15} hue="info" />
           </div>
