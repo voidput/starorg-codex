@@ -116,7 +116,9 @@ impl Op {
 /// max clamped to 0..1; 1 is full; none while the game sends a max of 0), `$decoys` and `$noise`
 /// (countermeasures of that type, summed; none when the frame lists no such type),
 /// `$shield_faces_down` (faces at 0 that are not tuned away), `$quantum_seen` (quantum fuel has
-/// read above 0 on this vehicle).
+/// read above 0 on this vehicle), `$qt_floor_margin` (metres above the body's estimated quantum
+/// floor, negative below it; none without a floor from the app, [`AlertEngine::set_qt_floor`],
+/// or without an altitude).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Cond {
@@ -445,6 +447,7 @@ struct Derived {
     noise: Option<f64>,
     faces_down: Option<f64>,
     quantum_seen: bool,
+    qt_margin: Option<f64>,
 }
 
 fn get<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
@@ -461,6 +464,7 @@ fn resolve<'a>(frame: &'a Value, d: &Derived, path: &str) -> Option<Val<'a>> {
             "noise" => d.noise.map(Val::Num),
             "shield_faces_down" => d.faces_down.map(Val::Num),
             "quantum_seen" => Some(Val::Bool(d.quantum_seen)),
+            "qt_floor_margin" => d.qt_margin.map(Val::Num),
             _ => None,
         };
     }
@@ -718,6 +722,8 @@ pub struct AlertEngine {
     vehicle_key: Option<String>,
     settle_until: f64,
     quantum_seen: bool,
+    /// The quantum floor of the body of the next frame, metres ([`Self::set_qt_floor`]).
+    qt_floor: Option<f64>,
     /// Each face's share at full charge (its tuning), for "face down".
     face_shares: Option<Vec<f64>>,
     /// Frame rules whose condition holds in the latest frame, in the rules' order.
@@ -910,6 +916,7 @@ impl AlertEngine {
             vehicle_key: None,
             settle_until: f64::NEG_INFINITY,
             quantum_seen: false,
+            qt_floor: None,
             face_shares: None,
             holding: Vec::new(),
         }
@@ -923,6 +930,12 @@ impl AlertEngine {
     /// frame, fired or not (sc-telemetry `active_now`): what is still going on.
     pub fn active_now(&self) -> &[String] {
         &self.holding
+    }
+
+    /// The quantum floor (metres) of the body the next frames are at, from the app's game data
+    /// ([`crate::qtfloor`]); `None`: no body, or no data. `$qt_floor_margin` reads it.
+    pub fn set_qt_floor(&mut self, floor_m: Option<f64>) {
+        self.qt_floor = floor_m.filter(|f| f.is_finite());
     }
 
     /// The stream went stale or stopped: nothing holds any more.
@@ -1030,6 +1043,10 @@ impl AlertEngine {
             }
         }
         d.quantum_seen = self.quantum_seen;
+        d.qt_margin = self
+            .qt_floor
+            .zip(crate::qtfloor::altitude_of(frame))
+            .map(|(floor, alt)| alt - floor);
         d
     }
 

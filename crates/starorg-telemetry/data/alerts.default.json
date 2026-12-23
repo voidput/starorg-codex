@@ -1049,6 +1049,29 @@
       "speech": "Refinery order ready",
       "sound": "info",
       "verified": false
+    },
+    {
+      "id": "qt_available",
+      "description": "Climbing in NAV mode, the ship passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Re-arms 250 m below that altitude",
+      "kind": "threshold",
+      "path": "$qt_floor_margin",
+      "op": ">=",
+      "value": 0,
+      "rearm": -250,
+      "when": {
+        "path": "vehicle.state.master_mode.mode",
+        "op": "==",
+        "value": "NAVIGATION"
+      },
+      "severity": "info",
+      "scope": "vehicle",
+      "cooldown_s": 60,
+      "debounce_s": 1,
+      "message": "Quantum available (est.)",
+      "speech": "Quantum available",
+      "sound": "info",
+      "verified": false,
+      "unit": "value"
     }
   ]
 }

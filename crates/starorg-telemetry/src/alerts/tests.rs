@@ -105,8 +105,8 @@ fn defaults_are_valid() {
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
     // sc-telemetry's 47 rules (37 on frames, 10 on events), every kind used, and codex's
-    // own `contract_ready` (package B) and `refinery_done`.
-    assert_eq!(rules.len(), 49);
+    // own `contract_ready` (package B), `refinery_done` and `qt_available`.
+    assert_eq!(rules.len(), 50);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
     // Off by default only where sc-telemetry has it off: the corpse rule.
@@ -1349,4 +1349,75 @@ fn event_sound_kinds_are_every_unwatched_log_event() {
     let a = event_sound("qt_route", &"x".repeat(500), 5, false);
     assert!(a.sound_only && a.plan.is_none() && a.text.chars().count() == TEXT_MAX);
     assert_eq!(a.rule, "event:qt_route");
+}
+
+/// A ship in `mode` at `alt` metres (sea level and radar alike).
+fn climbing(mode: &str, alt: f64) -> Value {
+    json!({"vehicle": {"state": {
+        "name": "Test Ship",
+        "master_mode": {"mode": format!("VEHICLE_MASTER_MODE_{mode}")},
+        "flight": {"instruments": {"altitude": alt, "radar_altitude": alt}}
+    }}})
+}
+
+#[test]
+fn qt_available_chimes_once_when_climbing_past_the_floor_in_nav() {
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some(3000.0));
+    // Below the floor, settle, then climb through it: one alert.
+    let mut f = ticks(0.0, 30, |_| climbing("NAVIGATION", 1000.0));
+    f.extend(ticks(3.0, 40, |t| {
+        climbing("NAVIGATION", 1000.0 + (t - 3.0) * 1000.0)
+    }));
+    // Hover just around the floor: within the 250 m re-arm, no repeat.
+    f.extend(ticks(7.0, 40, |t| {
+        climbing(
+            "NAVIGATION",
+            3000.0
+                + if (t * 10.0) as i64 % 2 == 0 {
+                    100.0
+                } else {
+                    -200.0
+                },
+        )
+    }));
+    let fired = run(&mut e, &f);
+    assert_eq!(fired.len(), 1, "{fired:?}");
+    assert!((5.0..6.5).contains(&fired[0].0), "{fired:?}");
+}
+
+#[test]
+fn qt_available_stays_quiet_in_scm_and_without_a_floor() {
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some(3000.0));
+    let mut f = ticks(0.0, 30, |_| climbing("SCM", 1000.0));
+    f.extend(ticks(3.0, 40, |t| {
+        climbing("SCM", 1000.0 + (t - 3.0) * 1000.0)
+    }));
+    assert!(run(&mut e, &f).is_empty(), "SCM");
+    // Switching to NAV above the floor is a baseline, not a crossing.
+    assert!(run(&mut e, &ticks(7.0, 20, |_| climbing("NAVIGATION", 5000.0))).is_empty());
+
+    let mut e = only(&["qt_available"]);
+    let mut f = ticks(0.0, 30, |_| climbing("NAVIGATION", 1000.0));
+    f.extend(ticks(3.0, 40, |t| {
+        climbing("NAVIGATION", 1000.0 + (t - 3.0) * 1000.0)
+    }));
+    assert!(
+        run(&mut e, &f).is_empty(),
+        "no floor: no body or no game data"
+    );
+}
+
+#[test]
+fn qt_available_rearms_after_dropping_well_below() {
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some(2000.0));
+    let mut f = ticks(0.0, 30, |_| climbing("NAVIGATION", 500.0));
+    f.extend(ticks(3.0, 20, |_| climbing("NAVIGATION", 2500.0)));
+    // Down 1 km (frames keep coming), back up after the cooldown.
+    f.extend(ticks(5.0, 650, |_| climbing("NAVIGATION", 1000.0)));
+    f.extend(ticks(70.0, 20, |_| climbing("NAVIGATION", 2500.0)));
+    let fired = run(&mut e, &f);
+    assert_eq!(fired.len(), 2, "{fired:?}");
 }
