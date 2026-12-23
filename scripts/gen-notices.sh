@@ -28,6 +28,13 @@ the third-party software listed below, each under its own license. This file is 
 `scripts/gen-notices.sh`; do not edit it by hand.
 
 HEAD
+  # Bundled media that is not a package: the voice packs' recorded callouts (origin only; their
+  # pack.json names each voice).
+  echo
+  echo "## Bundled voice lines"
+  echo
+  node -e 'const i=require("./app/src/assets/voice/index.json");console.log("The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice lines generated with ElevenLabs voices by the StarOrg Codex owner:");for(const p of i.packs)console.log(`- ${p.name}: ElevenLabs voice "${p.voice||p.name}"`)'
+  echo
   cat "$tmp/rust.md"
   echo
   cat "$tmp/npm.md"

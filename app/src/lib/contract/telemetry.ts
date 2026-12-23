@@ -1146,6 +1146,14 @@ export interface TelemetrySoundPlan {
   file: string | null;
   /** The severity's tone, played when the file cannot be read or decoded. */
   fallback_tone: string;
+  /** A bundled voice pack's recorded line, played instead of speaking `speech` (which stays the fallback). */
+  voice: TelemetryVoiceLine | null;
+}
+
+/** One recorded callout of a bundled voice pack (starorg_core::telemetry::sounds::VoiceLine): `app/src/assets/voice/<pack>/<rule>.ogg`. */
+export interface TelemetryVoiceLine {
+  pack: string;
+  rule: string;
 }
 
 /** What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>). */
@@ -1171,6 +1179,8 @@ export interface TelemetrySoundSettings {
   critical_only: boolean;
   /** The display window plays while it is open, instead of the main window. */
   display: boolean;
+  /** Spoken callouts' voice: `system` (this computer's) or a bundled voice pack id; null: the default (`DEFAULT_VOICE`). */
+  voice: string | null;
 }
 
 export type TelemetrySoundFormat = 'wav' | 'ogg' | 'mp3';

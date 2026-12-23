@@ -130,12 +130,13 @@ export class AlertAudioQueue {
 
   /**
    * How long `alert`, started at `startedAt`, really plays (`ms` of tone or file; its callout is
-   * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. Ignored
+   * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. A voice
+   * pack line's real end (`voiceEndMs`, from the start) replaces the callout's guess. Ignored
    * when another alert has started since.
    */
-  played(alert: TelemetryAlert, startedAt: number, ms: number): void {
+  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null): void {
     if (this.playing?.alert !== alert) return;
-    this.playing.until = startedAt + ms + speechMs(alert);
+    this.playing.until = startedAt + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : ms + speechMs(alert));
   }
 
   /** When `next` may have something again (ms), or null when nothing waits. */

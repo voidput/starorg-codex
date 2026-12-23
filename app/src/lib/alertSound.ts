@@ -1,10 +1,12 @@
 /**
  * Alert sounds, playback in the webview (live telemetry, experimental; docs/plans/specs/alert-sounds.md).
  * Plays the steps `soundPlan.ts` resolved: built-in tones made with WebAudio oscillators
- * (alertTones.ts: no audio file is shipped, nothing comes from the game), the user's own sound
- * files, and speech through the Web Speech API with this computer's own voices only
- * (`localService`): a voice that would send the text to an online service is never used, and
- * with no local voice nothing is spoken (docs/privacy.md).
+ * (alertTones.ts: no file, nothing comes from the game), the user's own sound files, recorded
+ * callouts of a voice pack bundled with the app (`app/src/assets/voice/`, local files served by
+ * the app itself; nothing is fetched from the internet), and speech through the Web Speech API
+ * with this computer's own voices only (`localService`): a voice that would send the text to an
+ * online service is never used, and with no local voice nothing is spoken (docs/privacy.md). A
+ * voice pack line that cannot load or decode is spoken by this computer's voice instead.
  *
  * - **No Tauri here.** Own files come through an injected loader (`setFileLoader`): the app's
  *   reads the library by id through one narrow command; a paired device's would fetch it from
@@ -15,7 +17,7 @@
  * - **`stopAll` stops everything**: every tone and file still sounding (not only the newest), a
  *   file still loading or decoding (it never starts), and a callout waiting for its tone or file
  *   to end (never spoken). Mute and a critical alert cutting in rely on that.
- * - **Own files never run past the cap** (`MAX_FILE_MS`, the library's 10 s): a decoded sound
+ * - **Own files and pack lines never run past the cap** (`MAX_FILE_MS`, the library's 10 s): a decoded sound
  *   longer than that is refused (its tone plays instead, with a note), and every file is
  *   stopped at the cap anyway. The library reads the length from the file's headers at import;
  *   the decoded length here is the one that binds.
@@ -24,7 +26,7 @@
  *   runs.
  */
 import { noteFreqs, toneMs, tonePattern, type TonePattern } from './alertTones.ts';
-import { FILE_GAIN, TONE_GAIN, type SoundStep } from './soundPlan.ts';
+import { FILE_GAIN, TONE_GAIN, VOICE_GAIN, type SoundStep } from './soundPlan.ts';
 
 export type { TonePattern };
 
@@ -237,6 +239,67 @@ export async function playFile(id: string, gain: number): Promise<number> {
   return ms;
 }
 
+// ---- Voice pack lines ------------------------------------------------------------------------
+
+/** Where a voice pack's line is served (the bundled file's URL), or null when this build has none. */
+export type VoiceUrl = (pack: string, rule: string) => string | null;
+
+let voiceUrl: VoiceUrl | null = null;
+
+/** Set where voice pack lines come from (voiceAssets.ts sets the bundled files). */
+export function setVoiceUrl(f: VoiceUrl | null): void {
+  voiceUrl = f;
+}
+
+/**
+ * Play pack line `pack`/`rule` at `gain` after `delayMs`; resolves to the ms it plays (at most
+ * `MAX_FILE_MS`), 0 when `stopAll` ran while it loaded; rejects when there is no such file or it
+ * cannot play (the caller speaks the words instead). Decoded lines share the own files' cache.
+ */
+export async function playVoice(pack: string, rule: string, gain: number, delayMs = 0): Promise<number> {
+  const c = audio();
+  if (!c || c.state !== 'running') return 0;
+  const url = voiceUrl?.(pack, rule);
+  if (!url) throw new Error('no such voice line');
+  const gen = generation;
+  const key = `voice:${pack}/${rule}`;
+  let buf = decoded.get(key);
+  if (buf) {
+    decoded.delete(key);
+  } else {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`voice line ${res.status}`);
+    buf = await c.decodeAudioData(await res.arrayBuffer());
+    if (buf.duration * 1000 > MAX_FILE_MS + DECODE_SLACK_MS) throw new Error(`longer than ${MAX_FILE_MS / 1000} s`);
+  }
+  decoded.set(key, buf);
+  while (decoded.size > DECODED_MAX) decoded.delete(decoded.keys().next().value!);
+  if (gen !== generation) return 0;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const g = c.createGain();
+  g.gain.value = gain;
+  src.connect(g);
+  g.connect(out(c));
+  const ms = Math.min(MAX_FILE_MS, Math.round(buf.duration * 1000));
+  const t0 = c.currentTime + delayMs / 1000;
+  src.start(t0);
+  src.stop(t0 + ms / 1000);
+  const h = {
+    stop: () => {
+      try {
+        src.stop();
+      } catch {
+        /* already stopped */
+      }
+      g.disconnect();
+      live.delete(h);
+    },
+  };
+  track(h, src);
+  return ms;
+}
+
 // ---- Speech ---------------------------------------------------------------------------------
 
 /** A voice of this computer (never an online one), or null. */
@@ -276,10 +339,14 @@ export function speak(text: string, delayMs = 0, volume = 1): boolean {
 
 // ---- Steps ----------------------------------------------------------------------------------
 
-/** What happened: how long it plays (ms) and, when an own file failed, why (its tone played). */
+/**
+ * What happened: how long the tone or file plays (ms), when an own file failed, why (its tone
+ * played), and when a voice pack line played, when it ends (ms from the start; null otherwise).
+ */
 export interface Played {
   ms: number;
   fileFailed: string | null;
+  voiceEndMs: number | null;
 }
 
 /**
@@ -290,10 +357,11 @@ export interface Played {
 export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 'warn' | 'critical' = 'info'): Promise<Played> {
   let ms = 0;
   let fileFailed: string | null = null;
+  let voiceEndMs: number | null = null;
   const gen = generation;
   for (const s of steps) {
     // Stopped while a file loaded: nothing more of this alert.
-    if (gen !== generation) return { ms: 0, fileFailed };
+    if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
     if (s.kind === 'tone') {
       const p = tonePattern(s.tone, severity);
       ms = p ? playTone(p, s.gain) : 0;
@@ -301,14 +369,26 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
       try {
         ms = await playFile(s.file, s.gain);
       } catch (e) {
-        if (gen !== generation) return { ms: 0, fileFailed };
+        if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
         fileFailed = e instanceof Error ? e.message || e.name : String(e);
         const p = tonePattern(s.fallback, severity);
         ms = p ? playTone(p, TONE_GAIN * Math.min(1, s.gain / FILE_GAIN)) : 0;
       }
     } else if (s.kind === 'speech') {
-      speak(s.text, ms ? ms + 80 : 0, s.volume);
+      const delay = ms ? ms + 80 : 0;
+      if (s.voice) {
+        try {
+          const lineMs = await playVoice(s.voice.pack, s.voice.rule, VOICE_GAIN * s.volume, delay);
+          if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
+          if (lineMs > 0) voiceEndMs = delay + lineMs;
+          continue;
+        } catch {
+          if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
+          // No such line or it cannot decode: this computer's voice says the words.
+        }
+      }
+      speak(s.text, delay, s.volume);
     }
   }
-  return { ms, fileFailed };
+  return { ms, fileFailed, voiceEndMs };
 }

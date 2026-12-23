@@ -1,6 +1,7 @@
 import './app.css';
 import { mount, type Component } from 'svelte';
 import { applyTheme } from './lib/theme';
+import './lib/voiceAssets';
 import { isDisplayWindow } from './lib/display';
 
 // Resolve data-theme etc. before the first paint (spec 9.2).

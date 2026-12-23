@@ -24,6 +24,7 @@ import type * as T from './types';
 import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
+import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -1132,6 +1133,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
       for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
       for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
+      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
       alertSettings = clone(req);
