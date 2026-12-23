@@ -15,7 +15,7 @@ import { openOverlayStream, reconnectDelay, shouldReload, SILENCE_MS, type Event
 import { dash, dashMid, faceArcs, faceHits, makerFrame, newShip, nextMaker, nextPeak, qtRing, shieldFaces, showLowMark, speedFull, systemChips, levelTone, framePos } from '../src/lib/overlay/graphic.ts';
 import { makerOfClass } from '../src/lib/makerTheme.ts';
 import type { BarData } from '../src/lib/overlay/types.ts';
-import { cosmeticNumber, cosmeticsValid, CORNER_OPTIONS, emptyApplies, footApplies, NUMBER_FIELDS, overlayBadge, overlayUrl, PRIVACY_SWITCHES, THEME_OPTIONS, STALE_OPTIONS } from '../src/lib/overlayCard.ts';
+import { AnswerOrder, PendingNumbers, cosmeticNumber, cosmeticsValid, CORNER_OPTIONS, emptyApplies, footApplies, NUMBER_FIELDS, overlayBadge, overlayUrl, PRIVACY_SWITCHES, THEME_OPTIONS, STALE_OPTIONS } from '../src/lib/overlayCard.ts';
 import { COSMETIC_RANGE, CORNERS, STALE, THEMES } from '../src/lib/overlay/options.ts';
 import { createOverlayMock, overlayMockFor, OVERLAY_NOT_AVAILABLE, OVERLAY_SETTING_REFUSED } from '../src/lib/contract/mock-overlay.ts';
 import type { OverlayStatus } from '../src/lib/contract/overlay.ts';
@@ -597,4 +597,51 @@ test('honest switches: no handle switch, rewards say blueprints only, Location s
   const project = readFileSync(new URL('../src-tauri/src/overlay/project.rs', import.meta.url), 'utf8');
   assert.match(project, /reward_auec: None,\n {4}\}\)/, 'no aUEC reward source in the projection');
   assert.match(project, /pub const HANDLE_SERVED: bool = false;/);
+});
+
+test('the overlay store applies answers in request order: an older poll or change never overwrites a newer one', () => {
+  const o = new AnswerOrder();
+  const poll = o.next();
+  const change = o.next();
+  assert.equal(o.accept(change), true, 'the change answers first');
+  assert.equal(o.accept(poll), false, 'the poll that left before it is dropped');
+  const a = o.next();
+  const b = o.next();
+  assert.equal(o.accept(a), true, 'an older answer that lands first still shows');
+  assert.equal(o.accept(b), true, 'then the newer one');
+  assert.equal(o.accept(a), false);
+  const store = readFileSync(new URL('../src/lib/stores/overlay.svelte.ts', import.meta.url), 'utf8');
+  assert.match(store, /this\.apply\(await p, n\)/);
+  assert.match(store, /this\.apply\(s, n\)/);
+  assert.match(store, /if \(!this\.order\.accept\(n\)\) return;/);
+});
+
+test('the editor sends a number against the last one sent, so typing the old value back still saves', () => {
+  const p = new PendingNumbers();
+  assert.equal(p.shouldSend('ship-bar', 'w', 1280, 1280), false, 'unchanged');
+  assert.equal(p.shouldSend('ship-bar', 'w', 1300, 1280), true);
+  p.send('ship-bar', 'w', 1300);
+  // Before the answer, the old value typed back is a change.
+  assert.equal(p.shouldSend('ship-bar', 'w', 1280, 1280), true);
+  assert.equal(p.shouldSend('ship-bar', 'w', 1300, 1280), false, 'the same value twice is sent once');
+  assert.equal(p.shouldSend('mission', 'w', 1300, 1280), true, 'per overlay');
+  p.send('ship-bar', 'w', 1280);
+  p.settled('ship-bar', 'w', 1300);
+  assert.equal(p.shouldSend('ship-bar', 'w', 1300, 1300), true, 'an older answer does not settle the newer value');
+  p.settled('ship-bar', 'w', 1280);
+  assert.equal(p.shouldSend('ship-bar', 'w', 1280, 1280), false, 'settled: back to the saved value');
+  p.send('ship-bar', 'h', 99);
+  p.clear('ship-bar');
+  assert.equal(p.shouldSend('ship-bar', 'h', 64, 64), false, 'Reset clears what was pending');
+});
+
+test('the Look section is per overlay: keyed by id, notes cleared on Reset and on picking another', () => {
+  const card = readFileSync(new URL('../src/components/settings/OverlaySection.svelte', import.meta.url), 'utf8');
+  assert.match(card, /\{#key view\.id\}[\s\S]*<section[\s\S]*<\/section>\s*\{\/key\}/);
+  assert.match(card, /onclick=\{\(\) => pick\(v\.id\)\}/);
+  assert.match(card, /onclick=\{\(\) => resetView\(view\.id\)\}/);
+  assert.match(card, /function clearNotes[\s\S]*numberNote = null;[\s\S]*lookError = null;/);
+  assert.match(card, /lookError\.id === view\.id/);
+  assert.match(card, /pending\.shouldSend\(id, key, value, saved\)/);
+  assert.match(PRIVACY_SWITCHES.find((x) => x.key === 'location')!.hint, /"Player contract"/);
 });

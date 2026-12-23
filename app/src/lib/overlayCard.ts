@@ -116,7 +116,7 @@ export const PRIVACY_SWITCHES: { key: keyof OverlayPrivacy; label: string; hint:
   {
     key: 'location',
     label: 'Location',
-    hint: 'Where you are, the quantum destination, and mission titles and objectives in full. Off: the mission tracker shows only "Contract" and its progress (the app cannot yet hide just the place names).',
+    hint: 'Where you are, the quantum destination, and mission titles and objectives in full. Off: the mission tracker shows only "Contract" and its progress (the app cannot yet hide just the place names). A contract another player made reads "Player contract" either way, unless Other players\' names is on.',
   },
   { key: 'ship_name', label: 'Ship name', hint: 'The name you gave your ship (the class shows either way).' },
   { key: 'crime_stat', label: 'CrimeStat', hint: 'Your CrimeStat level and its alerts.' },
@@ -143,4 +143,47 @@ export function overlayUrl(port: number, id: string, widgets: OverlayWidgets, c:
 /** Every value inside the range the app accepts (`Cosmetics::valid`). */
 export function cosmeticsValid(c: Pick<Cosmetics, NumericCosmetic>): boolean {
   return (Object.keys(COSMETIC_RANGE) as NumericCosmetic[]).every((k) => Number.isInteger(c[k]) && c[k] >= COSMETIC_RANGE[k][0] && c[k] <= COSMETIC_RANGE[k][1]);
+}
+
+/**
+ * Answers in the order their requests were made: `next()` numbers a request (a change or a
+ * poll), `accept(n)` says whether its answer may be applied, so an older answer (a poll that
+ * left before a change, a slow change) never overwrites a newer one. The overlay store uses it.
+ */
+export class AnswerOrder {
+  private made = 0;
+  private applied = 0;
+  next(): number {
+    return ++this.made;
+  }
+  accept(n: number): boolean {
+    if (n <= this.applied) return false;
+    this.applied = n;
+    return true;
+  }
+}
+
+/**
+ * The editor's numbers on their way to the app, per overlay and field. A typed value is sent
+ * when it differs from the last value sent and not yet answered (else from the saved one), so
+ * typing the old value back before the answer still saves it. Settled when its answer comes;
+ * cleared on Reset.
+ */
+export class PendingNumbers {
+  private sent = new Map<string, number>();
+  shouldSend(id: string, key: NumericCosmetic, value: number, saved: number): boolean {
+    const k = `${id}\u0000${key}`;
+    return value !== (this.sent.has(k) ? this.sent.get(k) : saved);
+  }
+  send(id: string, key: NumericCosmetic, value: number): void {
+    this.sent.set(`${id}\u0000${key}`, value);
+  }
+  /** The answer to `value` came (saved or refused): forget it unless a newer one was sent. */
+  settled(id: string, key: NumericCosmetic, value: number): void {
+    const k = `${id}\u0000${key}`;
+    if (this.sent.get(k) === value) this.sent.delete(k);
+  }
+  clear(id: string): void {
+    for (const k of [...this.sent.keys()]) if (k.startsWith(`${id}\u0000`)) this.sent.delete(k);
+  }
 }

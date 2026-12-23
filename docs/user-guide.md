@@ -2094,7 +2094,8 @@ game.
   overlay comes back. If OBS loaded the source before the app was running, OBS may show its own
   page instead: right-click the source and choose **Refresh** once the app is up (or tick
   **Refresh browser when scene becomes active**). How OBS behaves here has not been checked yet.
-- **N of 8 connections**: each OBS source uses one; at most 4 per overlay. A browser keeps at
+- **N of 8 overlay pages open**: each open OBS source counts one (its live event stream); at
+  most 4 per overlay. A browser keeps at
   most 6 connections to one address, so keep at most 6 overlay sources open at once (tick
   **Shutdown source when not visible**, or use **Everything**); a 7th may stay blank.
 

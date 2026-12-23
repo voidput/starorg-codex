@@ -234,7 +234,7 @@ Every reply, including SSE and crate-built errors, carries (via `Config.default_
 Caps (this instance's `Config`):
 - 16 connections, 8 streams in all (`max_streams`).
 - At most 4 streams per overlay id, done in app code: the `sse` open closure counts per id and returns `Err(reply)` (empty HTML 503) when full; the count drops when `SseSender::is_closed()` turns true.
-- The 8-stream budget is tight: `full` plus four presets across scenes with "Shutdown source when not visible" off reaches it. The drawer shows "N of 8 connections in use" and the guide recommends the shutdown option.
+- The 8-stream budget is tight: `full` plus four presets across scenes with "Shutdown source when not visible" off reaches it. The drawer shows "N of 8 overlay pages open" and the guide recommends the shutdown option.
 - 8 KiB heads, 10 s read/write timeouts, 64 queued events per stream, latest-wins for `bar`.
 
 ### Do we need a token? No

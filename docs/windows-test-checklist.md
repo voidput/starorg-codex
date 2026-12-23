@@ -209,7 +209,7 @@ Needs OBS Studio on the same PC.
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
       **Copy OBS URL** on Ship status bar and paste it into **URL** (Local file unticked), enter
       the Width and Height from **Copy size**, leave Custom CSS as it is, set Page permissions to
-      **No access to OBS Studio**. The card now says 1 of 8 connections in use.
+      **No access to OBS Studio**. The card now says 1 of 8 overlay pages open.
 - [ ] Turn on **Sample data**: the bar draws on the scene. Note whether OBS's preview shows a
       checkerboard or your scene behind it: the page must be **transparent** (no black or white
       box). Turn Sample data off again.

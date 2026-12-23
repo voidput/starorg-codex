@@ -24,7 +24,7 @@
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import type { Accent, Corner, Cosmetics, OverlayAlertFilter, OverlayMinSeverity, OverlayStatus, OverlayWidgets, Style } from '@/lib/contract/overlay';
-  import { CORNER_OPTIONS, cosmeticNumber, emptyApplies, footApplies, HIDE_SHOW_OPTIONS, NUMBER_FIELDS, overlayBadge, PRIVACY_SWITCHES, STALE_OPTIONS, THEME_OPTIONS } from '@/lib/overlayCard';
+  import { CORNER_OPTIONS, cosmeticNumber, PendingNumbers, emptyApplies, footApplies, HIDE_SHOW_OPTIONS, NUMBER_FIELDS, overlayBadge, PRIVACY_SWITCHES, STALE_OPTIONS, THEME_OPTIONS } from '@/lib/overlayCard';
   import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
@@ -56,15 +56,32 @@
     { key: 'session', label: 'Session', hint: 'Server, ping and connection; Leaving armistice only with Location on.' },
   ];
   const alertsUpdate = (id: string, alerts: Partial<OverlayAlertFilter>) => overlay.update({ id, widgets: null, cosmetics: null, privacy: null, alerts });
-  /** The app's refusal of the last Look change, shown under the fields (while it is the card's current error). */
-  let lookError = $state<string | null>(null);
+  /** The app's refusal of the last Look change of one overlay, shown under its fields (while it is the card's current error). */
+  let lookError = $state<{ id: string; text: string } | null>(null);
   /** A typed number brought inside its range: which field, and what was saved. */
   let numberNote = $state<{ id: string; key: NumericCosmetic; text: string } | null>(null);
+  /** Numbers sent and not answered yet (compared with the last sent value, not the saved one). */
+  const pending = new PendingNumbers();
   async function lookUpdate(id: string, cosmetics: Partial<Cosmetics>) {
     lookError = null;
     const ok = await overlay.update({ id, widgets: null, cosmetics, privacy: null, alerts: null });
-    if (!ok) lookError = overlay.error;
+    if (!ok && overlay.error) lookError = { id, text: overlay.error };
     return ok;
+  }
+  /** Another overlay picked, or this one reset: its notes go. */
+  function clearNotes(id?: string) {
+    numberNote = null;
+    lookError = null;
+    if (id) pending.clear(id);
+  }
+  function pick(id: string) {
+    if (id === selected) return;
+    clearNotes();
+    selected = id;
+  }
+  function resetView(id: string) {
+    clearNotes(id);
+    void overlay.reset(id);
   }
   function setNumber(id: string, key: NumericCosmetic, el: HTMLInputElement, saved: number) {
     const { value, clamped } = cosmeticNumber(key, el.value);
@@ -77,7 +94,9 @@
     }
     el.value = String(value);
     numberNote = clamped ? { id, key, text: `${f.label} goes from ${lo} to ${hi} ${f.unit}; set to ${value}.` } : null;
-    if (value !== saved) void lookUpdate(id, { [key]: value });
+    if (!pending.shouldSend(id, key, value, saved)) return;
+    pending.send(id, key, value);
+    void lookUpdate(id, { [key]: value }).finally(() => pending.settled(id, key, value));
   }
   const STYLES: [Style, string][] = [
     ['graphic', 'Graphic'],
@@ -129,25 +148,27 @@
         <ToneBadge tone={badge.tone} label={badge.label} />
         <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
         <Button size="sm" variant="outline" disabled={Number(port) === s.port} onclick={() => void save(s.enabled)}>Save port</Button>
-        <span class="text-muted-foreground">{s.streams} of {s.max_streams} connections in use</span>
+        <span class="text-muted-foreground">{s.streams} of {s.max_streams} overlay pages open</span>
       </div>
       {#if port.trim() !== '' && Number(port) !== s.port}<p class="text-warning">Changing the port changes every OBS URL: paste the new URL into each Browser Source after saving.</p>{/if}
       {#if s.error}<p class="text-warning">{s.error}</p>{/if}
       {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
       {:else if s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground" role="status">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
-      {#if overlay.error && overlay.error !== lookError}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
+      {#if overlay.error && overlay.error !== lookError?.text}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {#if s.sample}<p class="bg-warning/10 text-warning rounded-md px-3 py-2" role="status">Overlays are showing sample data. It turns itself off after 5 minutes.</p>{/if}
       {#if sensitiveAny.length}<p class="text-warning">Stream overlay shows: {[...new Set(sensitiveAny)].join(', ').replaceAll('_', ' ')}</p>{/if}
 
       <div class="flex flex-wrap gap-1" role="group" aria-label="Overlays">
         {#each s.views as v (v.id)}
-          <Button size="sm" variant={v.id === view?.id ? 'secondary' : 'ghost'} aria-pressed={v.id === view?.id} onclick={() => (selected = v.id)}>
+          <Button size="sm" variant={v.id === view?.id ? 'secondary' : 'ghost'} aria-pressed={v.id === view?.id} onclick={() => pick(v.id)}>
             {v.name}{v.connected.pages ? ` (${v.connected.pages})` : ''}
           </Button>
         {/each}
       </div>
 
       {#if view}
+        <!-- Keyed by overlay: inputs (and a value typed but not yet sent) never carry over to another overlay. -->
+        {#key view.id}
         <section class="grid gap-2 rounded-lg border p-3" aria-label={view.name}>
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-[14px] font-semibold">{view.name}</h3>
@@ -162,7 +183,7 @@
             <Button size="sm" variant="outline" onclick={() => void copy('size', view.size.replace(' x ', 'x'))}>{copied === 'size' ? 'Copied' : 'Copy size'}</Button>
             <Button size="sm" variant="outline" disabled={!view.widgets.alerts || view.connected.pages === 0} title={view.connected.pages === 0 ? 'Open the overlay in OBS first: a test alert is shown only on open pages.' : undefined} onclick={() => void overlay.testAlert(view.id)}>Test alert</Button>
             {#if !view.custom && freeSlot(s)}<Button size="sm" variant="ghost" onclick={() => void overlay.duplicate(view.id, freeSlot(s)!)}>Duplicate as custom</Button>{/if}
-            {#if view.changed || view.custom}<Button size="sm" variant="ghost" onclick={() => void overlay.reset(view.id)}>{view.custom ? 'Remove' : 'Reset'}</Button>{/if}
+            {#if view.changed || view.custom}<Button size="sm" variant="ghost" onclick={() => resetView(view.id)}>{view.custom ? 'Remove' : 'Reset'}</Button>{/if}
           </div>
           <fieldset class="grid gap-2">
             <legend class="mb-1 font-medium">Look</legend>
@@ -216,7 +237,7 @@
             {#if footApplies(view.widgets)}{@render choice('On foot', HIDE_SHOW_OPTIONS, view.cosmetics.foot, (v) => void lookUpdate(view.id, { foot: v }))}{/if}
             {#if emptyApplies(view.widgets)}{@render choice('No contract', HIDE_SHOW_OPTIONS, view.cosmetics.empty, (v) => void lookUpdate(view.id, { empty: v }))}{/if}
             <p class="text-muted-foreground">When data stops: hide the overlay, or keep it dimmed.{footApplies(view.widgets) ? ' On foot: hide the ship bar, or show health and oxygen.' : ''}{emptyApplies(view.widgets) ? ' No contract: hide the tracker, or say "No tracked contract".' : ''}</p>
-            {#if lookError && overlay.error === lookError}<p class="text-destructive" role="alert">{lookError}</p>{/if}
+            {#if lookError && lookError.id === view.id && overlay.error === lookError.text}<p class="text-destructive" role="alert">{lookError.text}</p>{/if}
           </fieldset>
           <fieldset class="grid gap-1">
             <legend class="mb-1 font-medium">What this overlay may show</legend>
@@ -238,6 +259,7 @@
             </fieldset>
           {/if}
         </section>
+        {/key}
       {/if}
 
       <div class="flex flex-wrap gap-2">

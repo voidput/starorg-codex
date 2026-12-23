@@ -146,7 +146,7 @@ and the passphrase. There is no route that changes anything and none that presse
 ## Limits
 
 - 16 connections and 8 event streams in all; 4 streams per overlay id. Over the cap a page gets
-  an empty 503 and retries. The card shows "N of 8 connections in use".
+  an empty 503 and retries. The card shows "N of 8 overlay pages open": the event streams, one per open OBS source.
 - The ship values are sent at most 4 times a second, the slower parts every 2 s, a heartbeat
   every 15 s.
 - Live telemetry's stream runs for the overlay only while an OBS page is open, and stops 10 s
