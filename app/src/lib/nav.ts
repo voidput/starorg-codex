@@ -44,7 +44,7 @@ export const NAV: NavGroup[] = [
       { id: 'shops', label: 'Shops', description: 'What each shop sells, by category, from UEX market data', key: '' },
       { id: 'commodities', label: 'Commodities', description: 'Every tradable resource: refined form, quality, where it is mined, kiosk prices', key: '' },
       { id: 'mining', label: 'Mining', description: 'Where each resource spawns, its quality there and how hard it is to mine', key: '' },
-      { id: 'loot', label: 'Loot', description: 'What drops in each loot area, and where each item drops, with rough odds per box', key: '' },
+      { id: 'loot', label: 'Loot', description: 'What drops in each loot area or on each NPC, and where each item drops, with rough odds', key: '' },
       { id: 'wikelo', label: 'Wikelo', description: "Wikelo's trades: what each gives and everything to bring, down to raw materials", key: '' },
     ],
   },

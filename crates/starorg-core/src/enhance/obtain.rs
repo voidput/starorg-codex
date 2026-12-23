@@ -5,8 +5,13 @@
 //!
 //! The block goes after everything else on the key: when a stat block (or a quest hint)
 //! already owns it, the Engine extends that edit ([`super::Category::extends`]). Lines
-//! (`lines_off = ["obtain.loot", ...]`): `shops`, `sell`, `loot`, `craft`, `rewards`,
-//! `mined`, `quality`. A line with nothing to say is left out; nothing at all means no block.
+//! (`lines_off = ["obtain.loot", ...]`): `shops`, `sell`, `loot`, `carried`, `craft`,
+//! `rewards`, `mined`, `quality`. A line with nothing to say is left out; nothing at all means
+//! no block.
+//!
+//! `carried` (`Carried by:`) names the NPC groups whose bodies can hold the item (worn, in
+//! the pockets, or by their record's name), by who they are, never where: the data does not
+//! say where an NPC spawns.
 //!
 //! The `sell` line is the only one with prices (commodity kiosks, from UEX). Prices go stale
 //! between applies, so it needs its own switch (`obtain_prices`, on only in Everything), the
@@ -20,8 +25,8 @@ use super::profile::{ObtainMode, Profile, em};
 use super::{Category, Claim, Engine, Payload, format};
 use crate::ini::{IniError, StockIni};
 use crate::model::{
-    Blueprint, GameData, ItemObtain, LootHint, MinedHint, ObtainHints, QualityHint, SellHint,
-    ShopHint, loc_key,
+    Blueprint, CarrierHint, GameData, ItemObtain, LootHint, MinedHint, ObtainHints, QualityHint,
+    SellHint, ShopHint, loc_key,
 };
 use std::collections::BTreeMap;
 
@@ -29,7 +34,7 @@ use std::collections::BTreeMap;
 pub const LINE_CATEGORY: &str = "obtain";
 /// Line names, in block order.
 pub const LINES: &[&str] = &[
-    "shops", "sell", "loot", "craft", "rewards", "mined", "quality",
+    "shops", "sell", "loot", "carried", "craft", "rewards", "mined", "quality",
 ];
 /// The unit of a commodity price.
 pub const PRICE_UNIT: &str = "aUEC/SCU";
@@ -352,6 +357,36 @@ fn loot(l: &LootHint, detailed: bool) -> String {
     s
 }
 
+/// `First Legion`, in Detailed with the best odds per body: `First Legion · 35%`.
+/// One group: its name; in Detailed also its side's tag and, when only some of its records
+/// carry the item, how many (`Covalex (security, 5 of 28 types)`), then the chance when under
+/// 100% (`up to ` when its records differ): `Outlaws (2 of 9 types) · up to 50%`.
+fn carrier(c: &CarrierHint, detailed: bool) -> String {
+    let who = clean(&c.who);
+    if !detailed || who.is_empty() {
+        return who;
+    }
+    let mut marks = Vec::new();
+    if let Some(t) = c.tag.as_deref().map(clean).filter(|t| !t.is_empty()) {
+        marks.push(t);
+    }
+    if c.of > c.npcs && c.npcs > 0 {
+        marks.push(format!("{} of {} types", c.npcs, c.of));
+    }
+    let mut s = if marks.is_empty() {
+        who
+    } else {
+        format!("{who} ({})", marks.join(", "))
+    };
+    if let Some(o) = c.odds.filter(|o| o.is_finite() && *o > 0.0) {
+        let pct = odds(o.min(1.0));
+        if pct != "100%" {
+            s = format!("{s} · {}{pct}", if c.up_to { "up to " } else { "" });
+        }
+    }
+    s
+}
+
 fn kinds(mined: &[MinedHint]) -> Option<String> {
     let k = distinct(mined.iter().filter_map(|m| opt(&m.kind)));
     (!k.is_empty()).then(|| k.join("/"))
@@ -454,6 +489,16 @@ pub fn block(
     } else {
         0
     };
+    let carried_all: Vec<String> = if on("carried") {
+        distinct(info.carried.iter().map(|c| carrier(c, detailed)))
+    } else {
+        Vec::new()
+    };
+    let carried_extra = if on("carried") {
+        info.carried_count().saturating_sub(info.carried.len())
+    } else {
+        0
+    };
     let craft = on("craft") && !crafted.blueprints.is_empty();
     let rewards: Vec<String> = if on("rewards") {
         crafted
@@ -485,6 +530,9 @@ pub fn block(
         if !loot_all.is_empty() || loot_extra > 0 {
             let rarity = info.loot.iter().find_map(|l| opt(&l.rarity));
             parts.push(with_paren("Loot".into(), rarity.into_iter().collect()));
+        }
+        if !carried_all.is_empty() || carried_extra > 0 {
+            parts.push("Carried by NPCs".into());
         }
         if craft {
             parts.push("Craft [BP]".into());
@@ -526,6 +574,18 @@ pub fn block(
         ));
     } else if loot_extra > 0 {
         lines.push(format!("{} {loot_extra} containers", label("Loot")));
+    }
+    if !carried_all.is_empty() {
+        lines.push(format!(
+            "{} {}",
+            label("Carried by"),
+            top(&carried_all, carried_extra, list_sep)
+        ));
+    } else if carried_extra > 0 {
+        lines.push(format!(
+            "{} {carried_extra} kinds of NPC",
+            label("Carried by")
+        ));
     }
     if craft {
         let n = crafted.blueprints.len();
@@ -944,6 +1004,153 @@ mod tests {
             )
             .as_deref(),
             Some("<EM3>WHERE TO GET</EM3>\\n<EM4>Loot:</EM4> 4 containers")
+        );
+    }
+
+    fn who(name: &str, odds: f64, npcs: usize) -> CarrierHint {
+        CarrierHint {
+            who: name.into(),
+            odds: Some(odds),
+            npcs,
+            ..Default::default()
+        }
+    }
+
+    /// A made-up access token: lying loose in one kind of place and carried by five gangs.
+    fn token() -> ItemObtain {
+        ItemObtain {
+            loot: vec![LootHint {
+                contents: "Lying loose".into(),
+                place: Some("Glass mines / Fern Hollow".into()),
+                odds: Some(0.07),
+                ..Default::default()
+            }],
+            carried: vec![
+                who("Zebra Club", 1.0, 15),
+                CarrierHint {
+                    tag: Some("security".into()),
+                    of: 40,
+                    ..who("Orchid Ring", 1.0, 15)
+                },
+                CarrierHint {
+                    up_to: true,
+                    of: 9,
+                    ..who("Velvet Hand", 0.35, 5)
+                },
+                who("Quiet Order", 0.35, 5),
+            ],
+            carried_total: 5,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn carried_line_per_mode_with_loot() {
+        let none = Crafted::default();
+        assert_eq!(
+            block(&token(), &none, &profile(ObtainMode::Short), None).as_deref(),
+            Some("<EM4>Get:</EM4> Loot · Carried by NPCs")
+        );
+        assert_eq!(
+            block(&token(), &none, &profile(ObtainMode::Normal), None).as_deref(),
+            Some(
+                "<EM3>WHERE TO GET</EM3>\\n\
+                 <EM4>Loot:</EM4> Lying loose at Glass mines / Fern Hollow\\n\
+                 <EM4>Carried by:</EM4> Zebra Club, Orchid Ring, Velvet Hand +2"
+            )
+        );
+        assert_eq!(
+            block(&token(), &none, &profile(ObtainMode::Detailed), None).as_deref(),
+            Some(
+                "<EM3>WHERE TO GET</EM3>\\n\
+                 <EM4>Loot:</EM4> Lying loose at Glass mines / Fern Hollow · 7%\\n\
+                 <EM4>Carried by:</EM4> Zebra Club  |  Orchid Ring (security, 15 of 40 types)  |  Velvet Hand (5 of 9 types) · up to 35%  |  +2"
+            )
+        );
+        for mode in [ObtainMode::Short, ObtainMode::Normal, ObtainMode::Detailed] {
+            let b = block(&token(), &none, &profile(mode), None).unwrap();
+            let suffix = format!("\\n\\n{b}");
+            assert_eq!(
+                check::check_generated("Opens grade 2 doors.", "Opens grade 2 doors.", "", &suffix),
+                Ok(()),
+                "{suffix}"
+            );
+        }
+        // The line has its own switch.
+        let mut p = profile(ObtainMode::Normal);
+        p.lines_off.insert("obtain.carried".into());
+        assert_eq!(
+            block(&token(), &none, &p, None).as_deref(),
+            Some(
+                "<EM3>WHERE TO GET</EM3>\\n<EM4>Loot:</EM4> Lying loose at Glass mines / Fern Hollow"
+            )
+        );
+    }
+
+    #[test]
+    fn an_item_only_npcs_carry_gets_a_block() {
+        let none = Crafted::default();
+        let only = ItemObtain {
+            carried: vec![who("Zebra Club", 0.5, 3)],
+            ..Default::default()
+        };
+        assert_eq!(
+            block(&only, &none, &profile(ObtainMode::Normal), None).as_deref(),
+            Some("<EM3>WHERE TO GET</EM3>\\n<EM4>Carried by:</EM4> Zebra Club")
+        );
+        assert_eq!(
+            block(&only, &none, &profile(ObtainMode::Short), None).as_deref(),
+            Some("<EM4>Get:</EM4> Carried by NPCs")
+        );
+        // Only a count of groups: still said.
+        let counted = ItemObtain {
+            carried_total: 4,
+            ..Default::default()
+        };
+        assert_eq!(
+            block(&counted, &none, &profile(ObtainMode::Normal), None).as_deref(),
+            Some("<EM3>WHERE TO GET</EM3>\\n<EM4>Carried by:</EM4> 4 kinds of NPC")
+        );
+        // Names are data: tags and variables are taken out.
+        let odd = ItemObtain {
+            carried: vec![who("<EM1>Bad</EM1> ~mission(x) %", 0.5, 1)],
+            ..Default::default()
+        };
+        assert_eq!(
+            block(&odd, &none, &profile(ObtainMode::Normal), None).as_deref(),
+            Some("<EM3>WHERE TO GET</EM3>\\n<EM4>Carried by:</EM4> EM1 Bad /EM1 mission(x)")
+        );
+    }
+
+    /// A short-described chip (no stats block owns its key) gets the block, as any item
+    /// with a description key and sources does: no item type is left out.
+    #[test]
+    fn a_short_chip_description_gets_where_to_get() {
+        let s = StockIni::parse(
+            "\u{feff}item_desc_token_grade_2=Opens grade 2 doors.\r\n"
+                .to_string()
+                .into_bytes(),
+        );
+        let h = ObtainHints {
+            items: BTreeMap::from([("zz_token_mid".to_string(), token())]),
+            desc: BTreeMap::from([(
+                "zz_token_mid".to_string(),
+                "@item_desc_token_grade_2".to_string(),
+            )]),
+            prices_fetched: None,
+        };
+        let p = Profile::default();
+        let out = generate_with(&GameData::default(), &s, &p, &NoneOwned, None, Some(&h));
+        assert_eq!(out.count(Category::ObtainHints), 1);
+        let line = s.find("item_desc_token_grade_2").unwrap();
+        let text = out.edits[&line].value(s.value_at(line).unwrap());
+        assert!(
+            text.starts_with("Opens grade 2 doors.\\n\\n<EM3>WHERE TO GET</EM3>\\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("<EM4>Carried by:</EM4> Zebra Club, Orchid Ring"),
+            "{text}"
         );
     }
 

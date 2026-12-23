@@ -311,16 +311,13 @@ const COSMETIC_TYPES: &[&str] = &[
     "mobiglas",
 ];
 
-/// The gear slot of an item in a port: from the item's type when its record is known (a
-/// carried item of another type is `Carried`), else from the port name; `None` for anything
-/// that is no personal gear (an ATLS's ship gun, vehicle hardpoints, props in hand).
+/// The gear slot of an item in a port: from the item's type when its record is known, else
+/// from the port name. A known item no type slot names is `Carried` when it sits in an
+/// inventory (no port: food, a token, an access chip in the backpack) and no gear in a port
+/// (an ATLS's ship gun, vehicle hardpoints, props in hand): `None`.
 fn slot_of(port: &str, info: Option<&ItemInfo>) -> Option<&'static str> {
     match info {
-        Some(i) => type_slot(i).or_else(|| {
-            const CARRIED: &[&str] = &["misc", "food", "drink", "gadget", "currency"];
-            (port.is_empty() && CARRIED.contains(&i.ty.to_ascii_lowercase().as_str()))
-                .then_some("Carried")
-        }),
+        Some(i) => type_slot(i).or_else(|| port.is_empty().then_some("Carried")),
         None => port_slot(port),
     }
 }
@@ -1905,6 +1902,58 @@ mod tests {
         let core = by("ai_core");
         assert!(close(core.chance, 0.25));
         assert_eq!(core.name, None, "a placeholder name is no name");
+    }
+
+    /// Synthetic: a kit with three item groups, each gated on one tag and each putting one
+    /// token chip (a type no slot names) in the backpack's inventory: an actor gets only the
+    /// chip of the tag it holds, as a carried item, always.
+    #[test]
+    fn a_tag_gated_inventory_chip_is_carried_by_the_actors_with_that_tag() {
+        let chip_in_pack = |class: &str| {
+            manual(json!([{"_Type_": "SItemPortLoadoutEntryParams", "itemPortName": "Armor_Torso",
+                "entityClassName": "", "entityClassReference": null, "loadout": manual(json!([
+                    {"_Type_": "SItemPortLoadoutEntryParams", "itemPortName": "backpack", "entityClassName": "",
+                     "entityClassReference": null, "loadout": {"_Type_": "SItemPortLoadoutManualParams", "entries": [],
+                        "InventoryItems": [{"_Type_": "SLoadoutInventoryItem", "entityClassName": "",
+                            "entityClassReference": format!("{ROOT}entities/scitem/characters/{class}.json"), "amount": 1}]}}]))}]))
+        };
+        let set = RecordSet::new(vec![
+            tag_db(),
+            item("zz_token_dim", "RemovableChip", "UNDEFINED", false),
+            item("zz_token_bright", "RemovableChip", "UNDEFINED", false),
+            item("zz_token_lost", "RemovableChip", "UNDEFINED", true),
+            item("rifle", "WeaponPersonal", "Medium", false),
+            kit(
+                "token_foes",
+                json!([
+                    group("PrimaryWeapon", &[], json!([manual(json!([entry("wep_stocked_2", "rifle")]))])),
+                    group("Item", &[CQC_GUID], json!([chip_in_pack("zz_token_dim")])),
+                    group("Item", &[FEMALE_GUID], json!([chip_in_pack("zz_token_bright")])),
+                    // An unlootable chip stays out.
+                    group("Item", &[MISSION_GUID], json!([chip_in_pack("zz_token_lost")])),
+                ]),
+            ),
+            tagged("Foe_Dim", random(&["token_foes"]), &[CQC_GUID], &[]),
+            tagged("Foe_Bright", random(&["token_foes"]), &[FEMALE_GUID], &[]),
+            tagged("Foe_Plain", random(&["token_foes"]), &[], &[]),
+            tagged("Foe_Lost", random(&["token_foes"]), &[MISSION_GUID], &[]),
+        ]);
+        let (l, f) = (loc(), files());
+        let body = DOMAIN.parse(&ParseContext::new(&set, &l, &f)).unwrap();
+        let d: NpcLoadouts = serde_json::from_value(Value::Object(body)).unwrap();
+        let chips = |class: &str| -> Vec<(String, String, f64)> {
+            actor_of(&d, class)
+                .items
+                .iter()
+                .filter(|i| i.item.starts_with("zz_token"))
+                .map(|i| (i.item.clone(), i.slot.clone(), i.chance))
+                .collect()
+        };
+        assert_eq!(chips("Foe_Dim"), [("zz_token_dim".to_string(), "Carried".to_string(), 1.0)]);
+        assert_eq!(chips("Foe_Bright"), [("zz_token_bright".to_string(), "Carried".to_string(), 1.0)]);
+        assert!(chips("Foe_Plain").is_empty());
+        assert!(chips("Foe_Lost").is_empty());
+        assert!(item_of(actor_of(&d, "Foe_Plain"), "rifle").is_some());
     }
 
     #[test]

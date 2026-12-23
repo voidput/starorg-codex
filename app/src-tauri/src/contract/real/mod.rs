@@ -2688,6 +2688,16 @@ impl Backend for RealBackend {
                     o.ms as f64 / 1000.0
                 ),
             );
+            // Why some lines are missing (the NPC loadouts not read yet): a note, not a
+            // warning.
+            for n in &o.notes {
+                self.log(
+                    LogLevel::Info,
+                    Some(JobKind::Apply),
+                    Some(&name),
+                    &format!("{name}: where to get: {n}"),
+                );
+            }
         }
         let data = t.data_dir(self.dirs());
         let out = convert::report(&r, Some(&backup::backups_dir(&data)));

@@ -58,8 +58,16 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         json!({"actors": [
             {"class": "PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt", "name": "Generic criminal grunt",
              "faction": "genericcriminal", "lootable": true, "wear": {"min": 0.0, "max": 0.5}, "fixed": [], "groups": [],
-             "items": [{"item": "behr_lmg_ballistic_01", "slot": "Primary weapon", "chance": 0.5}]}
-        ], "groups": [], "byItem": {"behr_lmg_ballistic_01": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"]}, "byLootTable": {}}),
+             "items": [{"item": "behr_lmg_ballistic_01", "slot": "Primary weapon", "chance": 0.5},
+                       {"item": "zz_thin_shirt", "slot": "Torso", "chance": 0.15},
+                       {"item": "zz_thick_coat", "slot": "Torso", "chance": 0.3}]},
+            {"class": "PU_Human-Glasstown-Shopkeeper-Male_01", "name": "Glasstown shopkeeper",
+             "lootable": true, "wear": {"min": 0.0, "max": 0.5}, "fixed": [], "groups": [],
+             "items": [{"item": "zz_town_hat", "slot": "Head", "chance": 1.0}]}
+        ], "groups": [], "byItem": {"behr_lmg_ballistic_01": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"],
+            "zz_thin_shirt": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"],
+            "zz_thick_coat": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"],
+            "zz_town_hat": ["PU_Human-Glasstown-Shopkeeper-Male_01"]}, "byLootTable": {}}),
     );
     d.insert(
         "game-mining",
@@ -761,6 +769,12 @@ fn loot_screen_reads_only_cached_data() {
     assert_eq!(fs9.record.as_ref().unwrap().guid, "id-fs9");
     assert_eq!(fs9.rows().next().unwrap().name, "Caves");
     assert_eq!(fs9.groups[0].label, "Caves");
+    // The tool did not read the NPC loadouts either: `carriedBy` says they are not read.
+    let by = &ok(&s, "where_found", json!({"item": "FS-9 LMG"}))["results"][0]["carriedBy"];
+    assert!(
+        by["unavailable"].as_str().unwrap().contains("not read"),
+        "{by}"
+    );
     // Reading the lists again extracts nothing more; the worn gear is not read yet.
     assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
     assert_eq!(areas.gear, LootDataState::Missing);
@@ -776,18 +790,34 @@ fn loot_screen_reads_only_cached_data() {
     let grunt = areas
         .rows
         .iter()
-        .find(|r| starorg_mcp::loot::is_gear(&r.id))
+        .find(|r| starorg_mcp::loot::is_gear(&r.id) && r.id.ends_with("_Grunt"))
         .unwrap();
-    assert_eq!(grunt.name, "NPCs (worn gear): Grunt");
+    assert_eq!(grunt.name, "Grunt (Criminals)");
     let fs9 = t.loot_detail(Some("LIVE"), LootView::Items, "behr_lmg_ballistic_01", &q);
     assert!(
         fs9.group(starorg_mcp::loot::GEAR_KIND).is_some(),
         "{:?}",
         fs9.groups
     );
-    // Cached: no second extraction.
+    // The tools now name the NPCs that carry it (no place: the data has none).
+    let s = starorg_mcp::server(w.config(), None);
+    let found = ok(&s, "where_found", json!({"item": "FS-9 LMG"}));
+    let by = &found["results"][0]["carriedBy"];
+    assert_eq!(by["total"], 1, "{by}");
+    assert_eq!(by["groups"][0]["via"][0], "worn");
+    assert!(by["groups"][0]["chance"].as_f64().unwrap() > 0.0);
+    assert!(
+        by["where"]
+            .as_str()
+            .unwrap()
+            .contains("not in the game data")
+    );
+    let how = ok(&s, "how_to_obtain", json!({"item": "FS-9 LMG"}));
+    assert_eq!(how["results"][0]["carriedBy"], *by);
+    // Cached: no second extraction (how_to_obtain read its reward datasets).
+    let runs = w.fake.runs.load(Ordering::SeqCst);
     t.warm_npc_gear("LIVE").unwrap();
-    assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs + 1);
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
     assert!(t.warm_npc_gear("NOPE").is_err());
 }
 
@@ -1865,6 +1895,67 @@ fn obtain_hints_keep_what_did_not_fail() {
     assert_eq!(c.warnings.len(), 2, "{:?}", c.warnings);
     // An unknown channel is an error.
     assert!(t.obtain_hints("NOPE").is_err());
+}
+
+/// The NPC loadouts are read by "Read game data" (and an apply); a build that only reads the
+/// cache may not have them: hints built without them
+/// are complete (a note, not a warning), so they are stored and the background job does
+/// not build them again after every game exit; once the loadouts appear they are built
+/// again with the carried-by lines.
+#[test]
+fn obtain_hints_without_npc_loadouts_are_kept_and_rebuilt_when_they_appear() {
+    use std::sync::atomic::AtomicBool;
+    struct NoGear(Arc<FakeExtractor>, Arc<AtomicBool>);
+    impl Extractor for NoGear {
+        fn extract(&self, p4k: &Path, d: &str, out: &Path) -> Result<Measurement, String> {
+            if d == "game-npc-loadouts" && !self.1.load(Ordering::SeqCst) {
+                return Err("not this time".into());
+            }
+            self.0.extract(p4k, d, out)
+        }
+    }
+    let w = World::new();
+    let allow = Arc::new(AtomicBool::new(false));
+    let cfg = || {
+        let mut c = w.config();
+        c.extractor = Arc::new(NoGear(w.fake.clone(), allow.clone()));
+        c
+    };
+    let t = starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(cfg()));
+    let b = t.obtain_hints("LIVE").unwrap();
+    assert!(b.warnings.is_empty(), "{:?}", b.warnings);
+    assert_eq!(b.notes.len(), 1, "{:?}", b.notes);
+    assert!(b.notes[0].starts_with("carried-by lines left out"));
+    assert!(b.hints.items.values().all(|o| o.carried.is_empty()));
+    // Stored: a restart reads it, nothing is built again.
+    assert!(t.stored_obtain_hints("LIVE").is_some());
+    let fresh = starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(cfg()));
+    let runs = w.fake.runs.load(Ordering::SeqCst);
+    assert_eq!(
+        fresh.obtain_hints_with("LIVE", false).unwrap().notes.len(),
+        1
+    );
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
+    // "Read game data" reads the loadouts: the same tools build the hints again, now with
+    // the carried-by lines, and drop the note.
+    allow.store(true, Ordering::SeqCst);
+    t.warm_npc_gear("LIVE").unwrap();
+    let again = t.obtain_hints_with("LIVE", false).unwrap();
+    assert!(again.notes.is_empty(), "{:?}", again.notes);
+    assert!(again.warnings.is_empty(), "{:?}", again.warnings);
+    assert!(
+        again.hints.items.values().any(|o| !o.carried.is_empty()),
+        "no carried line"
+    );
+    // A line alone makes a block only over the item's bar (an item of no known type: 25%);
+    // a town NPC's hat has no line, so no entry at all.
+    let items = &again.hints.items;
+    assert!(items.values().all(|o| !o.is_empty()));
+    assert!(items.contains_key("zz_thick_coat"));
+    assert!(!items.contains_key("zz_thin_shirt"));
+    assert!(!items.contains_key("zz_town_hat"));
+    // A restart reads the new answer from disk.
+    assert!(fresh.stored_obtain_hints("LIVE").unwrap().notes.is_empty());
 }
 
 /// The launch hooks' budget: one deadline for every dataset of the obtain hints, not one

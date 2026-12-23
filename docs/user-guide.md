@@ -220,18 +220,36 @@ data** button. A dataset that could not be read is named there and in Activity.
   (Nyx): where the access card, the decryption keys and the passcode disk are found and where to
   use them. Each hint is skipped when CIG changes that item's text.
 - **Where to get:** a WHERE TO GET block after the description (and after its stats block) of
-  items and commodities, from the game files: loot containers, crafting from a blueprint,
-  contract rewards, mining places and ore quality. Names are never changed: an item whose
-  description in the game files is its own name (a few mining modules) gets no block, so its
-  name stays clean in lists and in the "Received Blueprint" notification.
+  items and commodities, from the game files: loot containers, the NPCs that carry the item,
+  crafting from a blueprint, contract rewards, mining places and ore quality. Names are never
+  changed: an item whose description in the game files is its own name (a few mining modules)
+  gets no block, so its name stays clean in lists and in the "Received Blueprint" notification.
   On ship components, ship weapons and missiles the block has no colours: the vehicle loadout
   screen prints colour tags as written.
-  - *Detail*: **Short** is one line, `Get: Loot (Rare) · Craft [BP] · Reward`; **Normal** is the
-    header and one line per source with the top 3 places, `+N` for the rest
+  - *Detail*: **Short** is one line, `Get: Loot (Rare) · Carried by NPCs · Craft [BP] · Reward`;
+    **Normal** is the header and one line per source with the top 3 places, `+N` for the rest
     (`Loot: Weapons rack (Rare) at Bunkers, Locker (Common) at Caves +3`); **Detailed** adds
     star systems, rough odds per box (`· 21%`, estimates), the quality spread and places with
     their own quality range.
-  - Each line (*Loot containers*, *Crafting from a blueprint*, *Contract rewards*, *Mining
+  - **Carried by** names the NPC groups whose bodies can hold the item, outlaws before
+    security, likeliest first (`Carried by: First Legion, Outlaws, Covalex +8`). Detailed marks
+    security companies, says how many of a group's NPC types carry it when not all do, and
+    adds the estimated chance per body when under 100% (`up to` when they differ):
+    `Covalex (security)`, `First Legion (5 of 28 types) · 17%`, `Outlaws (3 of 12 types) · up
+    to 50%`. A group is the gang or company a combatant's record names (its name from the
+    game's text when there is one, else the record's words: `FirstLegion` -> `First Legion`;
+    the generic ones are `Outlaws` and `Security`; enemies whose gang nothing names are
+    `Hostile NPCs`), else the NPC's faction; a faction and a gang of the same name are one
+    group. It covers what an
+    NPC's loadout gives it (worn, wielded, or in its backpack: the security passes, each
+    elite door-keycard combatant carrying the pass of its level) and what its body loot table
+    rolls. Town NPCs (civilians, shop staff) and groups under 1% are left out of the line; an
+    item only they carry gets no line. An item with no other source gets a block from this
+    line only when its best chance is at least 25% (clothing) or 10% (armour, weapons, the
+    rest). Where these NPCs spawn is not in the game data, so the line names no place. It
+    needs the NPC loadouts, which **Read game data** and an apply extract; when they are not
+    there yet the apply says so in a note (`where to get: carried-by lines left out`).
+  - Each line (*Loot containers*, *Carried by NPCs*, *Crafting from a blueprint*, *Contract rewards*, *Mining
     places*, *Ore quality*, and the shops and sell prices below) can be switched off; a line with nothing to say is left out, and an
     item with no source gets no block.
   - *Add shops from my UEX files* (off by default): shop stock is in no game file, so shop names
@@ -794,6 +812,11 @@ tables and where they spawn). It reads only what is already read: while the loot
 is missing the screen says so and offers **Read game data** (the same job as in Enhancements and
 Shops; nothing is written to the game). Nothing loads before you open the screen.
 
+**Show** under the search switches sources on and off: **Containers** (crates, boxes, racks),
+**Loose** (items lying loose) and **NPCs** (body loot, worn gear and what an NPC's name says it
+carries: the enemy drops). Off hides the rows with nothing from the sources left on, in both
+lists, and the drops from it in the detail; the app remembers the switches.
+
 Both lists are collapsible trees, closed until you open a branch (the app remembers which
 branches you opened, per list). Each branch shows how many rows it holds and the best odds
 below it. Typing in the search filters the tree and opens every branch with a match; the
@@ -848,7 +871,10 @@ typing a few letters jumps to the next row starting with them.
   only the fallback when it qualifies for none (inferred from how the data pairs them, not stated
   by it). An NPC whose outfit a mission picks lists each outfit at its full chance with the
   condition beside it (`if outfit picked by the mission (Outfits/S42/Work)`); a condition this
-  version cannot read says `if condition not read`. An NPC whose body cannot be looted (a
+  version cannot read says `if condition not read`. What a loadout puts in an NPC's inventory
+  is in its **Carried** slot (`can spawn carrying`): an elite door-keycard combatant carries
+  the security pass of its level there. Combatants sit under the gang or company their
+  record's name says instead of their faction. An NPC whose body cannot be looted (a
   Vanduul pilot) has no row. Missions can also change outfits. The worn gear comes from
   its own dataset, which **Read game data** adds: a build read before it says "not read yet"
   above the area list and offers **Read game data** again.

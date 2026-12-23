@@ -6,7 +6,7 @@
  */
 import type * as T from './types';
 import { defaultGroupBy, groupDrops } from '../lootgroups.ts';
-import { isGear, slotRank } from '../loot.ts';
+import { dropSource, isGear, slotRank, sourcesParam } from '../loot.ts';
 
 export interface LootMockData {
   areas: T.LootList;
@@ -49,6 +49,7 @@ export function mockLootDetail(
   filter: string | null = null,
   groupBy: T.LootGroupBy | null = null,
   groups: string[] | null = null,
+  sources: T.LootSource[] | null = null,
 ): T.LootDetail {
   if (!ready) return emptyDetail('missing', view);
   const by = groupBy ?? defaultGroupBy(view);
@@ -59,9 +60,10 @@ export function mockLootDetail(
   const out = structuredClone(hit);
   const words = (filter ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   // The mock's details are never capped, so its one group holds every drop.
-  const rows = (out.groups[0]?.rows ?? []).filter((d) => !words.length || matches(d, words));
+  const only = sourcesParam(sources);
+  const rows = (out.groups[0]?.rows ?? []).filter((d) => (!words.length || matches(d, words)) && (!only || only.includes(dropSource(view, hit.entry?.id ?? '', d))));
   out.group_by = by;
-  out.groups = groupDrops(rows, by, groups, words.length > 0, view === 'areas' && isGear(hit.entry?.id) ? slotRank : undefined);
+  out.groups = groupDrops(rows, by, groups, words.length > 0 || only !== null, view === 'areas' && isGear(hit.entry?.id) ? slotRank : undefined);
   out.total = rows.length;
   return out;
 }

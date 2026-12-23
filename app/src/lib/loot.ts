@@ -2,7 +2,7 @@
  * The Loot screen's pure helpers: rough-odds text, the list search and group filter, and
  * labels for how an item is there. The lists' trees are in loottree.ts.
  */
-import type { LootDrop, LootDropKind, LootGroupBy, LootSummary, LootView } from './contract/types';
+import type { LootDrop, LootDropKind, LootGroupBy, LootSource, LootSummary, LootView } from './contract/types';
 
 /**
  * Rough odds per spawned box as a short percentage: whole numbers from 10% (`51%`, `100%`),
@@ -19,12 +19,14 @@ export function oddsText(n: number): string {
 /** Lower-case words of a query. */
 export const queryWords = (q: string): string[] => q.toLowerCase().split(/\s+/).filter(Boolean);
 
-/** Rows whose name, tree path, group or id hold every word of `query`, in `group` when set. */
-export function filterSummaries(rows: readonly LootSummary[] | null | undefined, query: string, group: string): LootSummary[] {
+/** Rows whose name, tree path, group or id hold every word of `query`, in `group` when set, with a drop from one of `sources` when given (`rowHasSource`). */
+export function filterSummaries(rows: readonly LootSummary[] | null | undefined, query: string, group: string, sources?: readonly LootSource[] | null): LootSummary[] {
   if (!Array.isArray(rows)) return [];
   const words = queryWords(query);
+  const only = sourcesParam(sources);
   return rows.filter((r) => {
     if (group && r.group !== group) return false;
+    if (only && !rowHasSource(r, only)) return false;
     if (!words.length) return true;
     const path = Array.isArray(r.path) ? r.path.join(' ') : '';
     const hay = `${r.name} ${path} ${r.group} ${r.id}`.toLowerCase();
@@ -50,9 +52,83 @@ export function groupsOf(rows: readonly LootSummary[] | null | undefined): { gro
 /** How the item is there, beside the container: a rack always holds it, an NPC can spawn wearing it (a loot roll or a loose spot, whose container says "Lying loose", needs no word). */
 export const KIND_LABEL: Record<LootDropKind, string> = { loot: '', fixed: 'always in it', loose: '', worn: 'can spawn wearing' };
 
-/** The container line of a drop: `Large weapons crate · Rare · always in it`, `Helmet · can spawn wearing · if AI/NpcClass/Heavy`. */
-export function dropWhere(d: Pick<LootDrop, 'container' | 'rarity' | 'kind'> & { note?: string | null }): string {
-  return [d.container, d.rarity, KIND_LABEL[d.kind], d.note].filter(Boolean).join(' · ');
+/** The worn-gear slot of what a loadout puts in an NPC's inventory (`slot_of` in npc_loadouts.rs): carried, not worn. */
+export const CARRIED_SLOT = 'Carried';
+
+/** The Loot screen's source switches, in order, with their labels and hints. */
+export const LOOT_SOURCES: readonly { id: LootSource; label: string; hint: string }[] = [
+  { id: 'containers', label: 'Containers', hint: 'Crates, boxes and racks in loot areas' },
+  { id: 'loose', label: 'Loose', hint: 'Items lying loose in loot areas' },
+  { id: 'npcs', label: 'NPCs', hint: 'NPC bodies: what they carry and wear (enemy drops)' },
+];
+const ALL_SOURCES: readonly LootSource[] = LOOT_SOURCES.map((s) => s.id);
+const SOURCES_KEY = 'starorg.loot.sources';
+
+/** The sources to ask for: null when all are on (no filter), else the known ones in order (none: an empty list). */
+export function sourcesParam(sources: readonly LootSource[] | null | undefined): LootSource[] | null {
+  if (!Array.isArray(sources)) return null;
+  const on = ALL_SOURCES.filter((s) => sources.includes(s));
+  return on.length === ALL_SOURCES.length ? null : on;
+}
+
+/** Parse remembered sources (a JSON list); anything else: all of them. */
+export function parseSources(raw: string | null): LootSource[] {
+  try {
+    const v: unknown = raw === null ? null : JSON.parse(raw);
+    if (!Array.isArray(v)) return [...ALL_SOURCES];
+    const on = ALL_SOURCES.filter((s) => v.includes(s));
+    return on.length ? on : [...ALL_SOURCES];
+  } catch {
+    return [...ALL_SOURCES];
+  }
+}
+
+/** The remembered source switches (storage blocked or nothing saved: all on). */
+export function loadSources(storage?: Pick<Storage, 'getItem'> | null): LootSource[] {
+  try {
+    const s = storage === undefined ? (globalThis.localStorage ?? null) : storage;
+    return parseSources(s?.getItem(SOURCES_KEY) ?? null);
+  } catch {
+    return [...ALL_SOURCES];
+  }
+}
+
+/** Remember the source switches (storage blocked: they still apply for this session). */
+export function saveSources(sources: readonly LootSource[], storage?: Pick<Storage, 'setItem'> | null): void {
+  try {
+    const s = storage === undefined ? (globalThis.localStorage ?? null) : storage;
+    s?.setItem(SOURCES_KEY, JSON.stringify(ALL_SOURCES.filter((x) => sources.includes(x))));
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** One source switched on or off, the rest kept, in order; the last one on stays on (no switch on would list nothing while the detail showed everything). */
+export function toggledSource(sources: readonly LootSource[], s: LootSource): LootSource[] {
+  const next = ALL_SOURCES.filter((x) => (x === s ? !sources.includes(x) : sources.includes(x)));
+  return next.length ? next : ALL_SOURCES.filter((x) => sources.includes(x));
+}
+
+/** Where a drop comes from (as `LootScreen::detail` sorts them): an NPC row (body loot or worn gear, the entry in the areas view, the drop in the items view), a loose spot, else a container. */
+export function dropSource(view: LootView, entryId: string, d: Pick<LootDrop, 'id' | 'kind'>): LootSource {
+  const npcRow = view === 'areas' ? entryId : d.id;
+  if (isNpc(npcRow) || isGear(npcRow)) return 'npcs';
+  return d.kind === 'loose' ? 'loose' : 'containers';
+}
+
+/** Whether a list row has a drop from one of `sources`: an NPC row (areas) only NPCs; a place its containers or loose spots; an item any of them by its counts. */
+export function rowHasSource(r: Pick<LootSummary, 'id' | 'count' | 'npcs'> & { worn?: number; loose?: number }, sources: readonly LootSource[]): boolean {
+  if (isNpc(r.id) || isGear(r.id)) return sources.includes('npcs');
+  const loose = Math.max(0, r.loose ?? 0);
+  const npcs = Math.max(0, r.npcs ?? 0) + Math.max(0, r.worn ?? 0);
+  const boxes = r.count - loose - npcs;
+  return (sources.includes('containers') && boxes > 0) || (sources.includes('loose') && loose > 0) || (sources.includes('npcs') && npcs > 0);
+}
+
+/** The container line of a drop: `Large weapons crate · Rare · always in it`, `Helmet · can spawn wearing · if AI/NpcClass/Heavy`, `Carried · can spawn carrying`; without the container when its group header already says it (`noContainer`). */
+export function dropWhere(d: Pick<LootDrop, 'container' | 'rarity' | 'kind'> & { note?: string | null }, noContainer = false): string {
+  const how = d.kind === 'worn' && d.container === CARRIED_SLOT ? 'can spawn carrying' : KIND_LABEL[d.kind];
+  return [noContainer ? '' : d.container, d.rarity, how, d.note].filter(Boolean).join(' · ');
 }
 
 /** The id still listed, else null (a pick hidden by the filter or gone after a refresh). */
@@ -113,7 +189,7 @@ export function groupPer(view: LootView, entry: (Pick<LootSummary, 'id' | 'count
   return rowPer(view, entry);
 }
 
-/** Where an item is found, places, NPC bodies and NPC types wearing it counted apart: `3 areas`, `2 NPCs`, `3 areas, 1 NPC, worn by 2 NPC types`. */
+/** Where an item is found, places, NPC bodies and NPC types wearing or carrying it (worn-gear rows) counted apart: `3 areas`, `2 NPCs`, `3 areas, 1 NPC, on 2 NPC types`. */
 export function placesText(r: Pick<LootSummary, 'count' | 'npcs'> & { worn?: number }): string {
   const worn = Math.max(0, Math.min(r.worn ?? 0, r.count));
   const npcs = Math.max(0, Math.min(r.npcs ?? 0, r.count - worn));
@@ -122,7 +198,7 @@ export function placesText(r: Pick<LootSummary, 'count' | 'npcs'> & { worn?: num
   const parts = [];
   if (areas > 0 || (npcs === 0 && worn === 0)) parts.push(plural(areas, 'area', 'areas'));
   if (npcs > 0) parts.push(plural(npcs, 'NPC', 'NPCs'));
-  if (worn > 0) parts.push(`worn by ${plural(worn, 'NPC type', 'NPC types')}`);
+  if (worn > 0) parts.push(`on ${plural(worn, 'NPC type', 'NPC types')}`);
   return parts.join(', ');
 }
 

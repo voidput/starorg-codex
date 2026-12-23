@@ -4367,8 +4367,8 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
 fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> Vec<PreviewItem> {
     use starorg_core::enhance::obtain::{Crafted, Reward, block};
     use starorg_core::model::{
-        Blueprint, ItemObtain, LootHint, MinedHint, QualityHint, QualityOverride, SellHint,
-        ShopHint,
+        Blueprint, CarrierHint, ItemObtain, LootHint, MinedHint, QualityHint, QualityOverride,
+        SellHint, ShopHint,
     };
     let core = super::real::convert::profile_from(p);
     let s = |v: &str| Some(v.to_string());
@@ -4401,6 +4401,25 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
             loot("Footlocker", "Common", "Distribution centres", 0.01),
         ],
         loot_total: 6,
+        // NPC groups (synthetic gangs, outlaws first) whose bodies can carry it, two of four
+        // listed.
+        carried: vec![
+            CarrierHint {
+                who: "Zebra Club".into(),
+                odds: Some(0.25),
+                npcs: 12,
+                ..Default::default()
+            },
+            CarrierHint {
+                who: "Orchid Ring".into(),
+                odds: Some(0.1),
+                npcs: 4,
+                of: 15,
+                tag: Some("security".into()),
+                ..Default::default()
+            },
+        ],
+        carried_total: 4,
         ..Default::default()
     };
     let bp = Blueprint::default();

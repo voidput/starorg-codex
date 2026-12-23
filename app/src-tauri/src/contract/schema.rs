@@ -206,12 +206,13 @@ pub fn profile_schema() -> ProfileSchema {
             cat(
                 CategoryId::Obtain,
                 "Where to get",
-                "A WHERE TO GET block in item and commodity descriptions: shops, sell prices, loot, crafting, rewards and mining.",
+                "A WHERE TO GET block in item and commodity descriptions: shops, sell prices, loot, NPCs that carry it, crafting, rewards and mining.",
                 "obtain",
                 &[
                     ("shops", "Shops (from your UEX files)"),
                     ("sell", "Best sell prices (from your UEX files)"),
                     ("loot", "Loot containers"),
+                    ("carried", "Carried by NPCs"),
                     ("craft", "Crafting from a blueprint"),
                     ("rewards", "Contract rewards"),
                     ("mined", "Mining places"),
