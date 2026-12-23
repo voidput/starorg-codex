@@ -92,4 +92,7 @@ pub mod validate;
 /// affinity scope, the reputation line and title tag counting the standing scope only
 /// (`rep_affinity`; a contract that gains no standing keeps its tag from the affinity). Both
 /// off: the text of 18.
-pub const OUTPUT_VERSION: u32 = 19;
+/// 20 = WHERE TO GET `Carried by:` line (`obtain.carried`, on wherever WHERE TO GET is): the
+/// NPC groups whose bodies can hold the item (worn, body loot, or by the record's name),
+/// odds per body in Detailed.
+pub const OUTPUT_VERSION: u32 = 20;

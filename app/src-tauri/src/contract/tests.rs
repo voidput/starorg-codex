@@ -2177,13 +2177,17 @@ fn preview_has_where_to_get_samples_that_follow_mode_and_lines() {
     );
     assert!(!gun.contains('%') && !gun.contains("Center Mass"), "{gun}");
     assert!(gun.contains("<EM4>Craft:</EM4>") && gun.contains("Synthetic Recovery [BP]"));
+    assert!(
+        gun.contains("<EM4>Carried by:</EM4> Zebra Club, Orchid Ring +2"),
+        "{gun}"
+    );
     assert!(ore.contains("<EM4>Mined:</EM4> Lyria") && ore.contains("<EM4>Quality:</EM4>"));
     // Short: one Get: line.
     p.obtain_mode = ObtainMode::Short;
     let s = get(&p);
     assert!(
         s[0].result
-            .contains("<EM4>Get:</EM4> Loot (Rare) · Craft [BP] · Reward")
+            .contains("<EM4>Get:</EM4> Loot (Rare) · Carried by NPCs · Craft [BP] · Reward")
     );
     assert!(!s[0].result.contains("WHERE TO GET"));
     // Detailed with shops: odds and shop names, never prices.

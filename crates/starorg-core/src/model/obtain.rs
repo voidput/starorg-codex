@@ -72,6 +72,11 @@ pub struct ItemObtain {
     pub loot: Vec<LootHint>,
     /// How many containers hold it in all (`loot` may be cut short); 0 means `loot.len()`.
     pub loot_total: usize,
+    /// NPCs whose bodies can carry it (worn, in the pockets, or by their record's name),
+    /// grouped by who they are, likeliest first.
+    pub carried: Vec<CarrierHint>,
+    /// How many such groups in all (`carried` may be cut short); 0 means `carried.len()`.
+    pub carried_total: usize,
     /// Mining places, richest first.
     pub mined: Vec<MinedHint>,
     /// Ore quality spread, when the item is a mined resource.
@@ -89,11 +94,18 @@ impl ItemObtain {
         self.loot_total.max(self.loot.len())
     }
 
+    /// NPC groups in all: `carried_total`, never fewer than the listed ones.
+    pub fn carried_count(&self) -> usize {
+        self.carried_total.max(self.carried.len())
+    }
+
     pub fn is_empty(&self) -> bool {
         self.shops.is_empty()
             && self.sells.is_empty()
             && self.loot.is_empty()
             && self.loot_total == 0
+            && self.carried.is_empty()
+            && self.carried_total == 0
             && self.mined.is_empty()
             && self.quality.is_none()
     }
@@ -141,6 +153,20 @@ pub struct LootHint {
     pub system: Option<String>,
     /// Chance per container, 0 to 1 (an estimate; shown only in Detailed).
     pub odds: Option<f64>,
+}
+
+/// A group of NPCs that can carry the item: one gang, company or faction, its variants
+/// together.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CarrierHint {
+    /// Who they are (`First Legion`, `Criminals`).
+    pub who: String,
+    /// The best chance one body holds the item, 0 to 1 (an estimate; shown only in
+    /// Detailed).
+    pub odds: Option<f64>,
+    /// NPC records in the group.
+    pub npcs: usize,
 }
 
 /// A place the resource is mined.
@@ -221,6 +247,20 @@ mod tests {
         i.loot_total = 4;
         assert!(!i.is_empty());
         assert_eq!(i.loot_count(), 4);
+        let mut c = ItemObtain {
+            carried_total: 2,
+            ..Default::default()
+        };
+        assert!(!c.is_empty());
+        assert_eq!(c.carried_count(), 2);
+        c.carried_total = 0;
+        c.carried.push(CarrierHint {
+            who: "Zebra Club".into(),
+            odds: Some(0.5),
+            npcs: 3,
+        });
+        assert!(!c.is_empty());
+        assert_eq!(c.carried_count(), 1);
     }
 
     #[test]
