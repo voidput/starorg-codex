@@ -179,6 +179,12 @@
         </Alert.Description>
       </Alert.Root>
     {/if}
+    {#if v?.shared_with}
+      <p class="text-muted-foreground flex items-center gap-1.5 text-[12px]" data-testid="bp-shared-store">
+        <Info class="size-3.5 shrink-0" aria-hidden="true" />
+        <span><ChannelBadge channel={v.channel} /> shares <ChannelBadge channel={v.shared_with} />'s blueprints: it is a hotfix build of the same universe, so what you learn on either counts for both.</span>
+      </p>
+    {/if}
 
     <BlueprintFinder
       target={app.target}
@@ -196,14 +202,14 @@
         Ownership sources
         <Button variant="ghost" size="sm" class="normal-case" onclick={() => setSources(false)}>Hide</Button>
       </h2>
-      {#if v}<p class="text-muted-foreground text-[12px] xl:col-span-2">[Owned] tags on <ChannelBadge channel={v.channel} /> use <span class="text-foreground font-medium">{v.active.mode === 'union' ? `any of ${v.characters.length} characters` : name(v.active.resolved)}</span> · kept per character and channel; PTU progress is not LIVE progress.</p>{/if}
+      {#if v}<p class="text-muted-foreground text-[12px] xl:col-span-2">[Owned] tags on <ChannelBadge channel={v.channel} /> use <span class="text-foreground font-medium">{v.active.mode === 'union' ? `any of ${v.characters.length} characters` : name(v.active.resolved)}</span> · {#if v.shared_with}{v.channel} shares {v.shared_with}'s blueprints (same universe and account): what you learn on either counts for both.{:else}kept per character and channel; PTU progress is not LIVE progress.{/if}</p>{/if}
     {#if !v}
       {#if !error}<Skeleton class="h-28 w-full" /><Skeleton class="h-28 w-full" />{/if}
     {:else}
       <CollapsibleCard key="blueprints.character" class="min-w-0 scroll-mt-3" id="bp-characters">
         <Card.Header>
           <Card.Title class="flex items-center gap-2">Character for [Owned] tags <ChannelBadge channel={v.channel} /></Card.Title>
-          <Card.Description>Which character's blueprints are marked as owned on {v.channel}. Characters come from the game logs (last scan {fmtDateTime(v.last_scan)}).</Card.Description>
+          <Card.Description>Which character's blueprints are marked as owned on {v.channel}. Characters come from the game logs{v.shared_with ? ` of ${v.channel} and ${v.shared_with}` : ''} (last scan {fmtDateTime(v.last_scan)}).</Card.Description>
         </Card.Header>
         <Card.Content class="grid gap-3">
           <Segmented

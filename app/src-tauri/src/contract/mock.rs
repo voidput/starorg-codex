@@ -4021,6 +4021,7 @@ fn characters_view(c: &MockChannel) -> CharactersView {
         last_scan: Some("2026-11-14T19:40:00Z".into()),
         notice: None,
         last_import: c.last_import.clone(),
+        shared_with: crate::contract::shared_with(&c.summary.channel),
     }
 }
 

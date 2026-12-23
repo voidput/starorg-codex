@@ -1683,10 +1683,7 @@ impl RealBackend {
     // -----------------------------------------------------------------------------------
 
     fn blueprint_lock(&self, id: &str, ch: &Channel) -> CmdResult<lock::Lock> {
-        let p = self.dirs().locks().join(format!(
-            "{id}-{}-blueprints.lock",
-            ch.name.to_ascii_uppercase()
-        ));
+        let p = self.dirs().blueprint_lock(id, &ch.name);
         lock::try_lock(&p).map_err(|e| busy_or(e, &format!("{} blueprint store", ch.name)))
     }
 
@@ -1726,7 +1723,14 @@ impl RealBackend {
             None,
         );
         let repaired = r.repaired.as_ref().filter(|x| x.changed());
-        if r.disabled && repaired.is_none() {
+        for w in r
+            .warnings
+            .iter()
+            .filter(|w| w.starts_with(blueprints::shared::NOT_MERGED))
+        {
+            self.log(LogLevel::Warn, Some(JobKind::Import), Some(&ch.name), w);
+        }
+        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() {
             return;
         }
         if let Err(e) = store.save(&data) {
@@ -1751,6 +1755,15 @@ impl RealBackend {
                         .as_ref()
                         .map_or_else(|| "-".into(), |b| b.display().to_string())
                 ),
+            );
+            self.forget_tables(f, ch);
+        }
+        if let Some(m) = &r.hotfix_merge {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &m.summary(),
             );
             self.forget_tables(f, ch);
         }
@@ -1861,7 +1874,8 @@ impl RealBackend {
     }
 
     /// One channel's part of the finder: its catalogue and every character's owned set, read
-    /// from the channel data folder as stored (ownership is per channel and per character).
+    /// from the channel data folder as stored (ownership is per character and per store: HOTFIX
+    /// reads LIVE's, see `blueprints::store_channel`).
     fn finder_input(&self, f: &Found, ch: &Channel, current: bool) -> bp_finder::ChannelInput {
         let mut inp = bp_finder::ChannelInput {
             channel: ch.name.clone(),
@@ -2011,6 +2025,7 @@ impl RealBackend {
                 last_scan: None,
                 notice: None,
                 last_import: None,
+                shared_with: crate::contract::shared_with(&ch.name),
             });
         }
         let chars = blueprints::load_characters(&data).map_err(io)?;
@@ -2078,6 +2093,7 @@ impl RealBackend {
             last_import: bp_import::last_import(&data)
                 .smart_citizen
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())),
+            shared_with: crate::contract::shared_with(&ch.name),
         })
     }
 

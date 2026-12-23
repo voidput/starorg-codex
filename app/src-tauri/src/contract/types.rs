@@ -1967,6 +1967,10 @@ pub struct CharactersView {
     /// reads it again without the picker).
     #[serde(default)]
     pub last_import: Option<String>,
+    /// The channel whose blueprints this one shares (`LIVE` for HOTFIX, a hotfix build of LIVE:
+    /// one universe, one account); `None` when the channel keeps its own.
+    #[serde(default)]
+    pub shared_with: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

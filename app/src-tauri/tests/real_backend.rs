@@ -1186,6 +1186,96 @@ fn smart_citizen_import_dry_run_reports_and_writes_nothing() {
     assert_eq!(again.rows, all.rows);
 }
 
+/// HOTFIX blueprints count for LIVE. The store an older version kept for HOTFIX is merged into
+/// LIVE's on the first read (old files left, a marker beside them, Activity says so), HOTFIX
+/// shows LIVE's characters with a note, LIVE goes stale for the owned blueprints, and a
+/// blueprint in HOTFIX's log lands in LIVE's store.
+#[test]
+fn hotfix_blueprints_count_for_live() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    let hot = f.lib.join("HOTFIX");
+    std::fs::create_dir_all(hot.join("Data")).unwrap();
+    std::fs::write(hot.join("Data.p4k"), b"fake archive").unwrap();
+    std::fs::write(
+        hot.join("build_manifest.id"),
+        manifest("sc-alpha-4.10.1", 13165950, "4.10.201.1"),
+    )
+    .unwrap();
+    let s = f.setup_live();
+    let (r, _) = f.apply(false);
+    assert_eq!(r.result, ApplyResult::Applied, "{r:?}");
+
+    let old = f.dirs.channel_dir(&s.install, "HOTFIX").join("blueprints");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(
+        old.join("characters.json"),
+        r#"{"characters": {"300003": {"account_id": "900", "name": "Test_Pilot", "last_seen": "2026-03-01T10:00:00.000Z"}}, "repair": 1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        old.join("300003.json"),
+        r#"{"schema": 1, "geid": "300003", "entries": {"fake rifle kestrel": {"name": "Fake Rifle Kestrel",
+            "sources": [{"kind": "log", "time": "2026-03-01T10:05:00.000Z", "file": "Game.log"}]}}}"#,
+    )
+    .unwrap();
+    let hot_ref = ChannelRef {
+        install: f.install_id(),
+        channel: "HOTFIX".into(),
+    };
+    let v = f.backend.list_characters(hot_ref.clone()).unwrap();
+    assert_eq!(v.shared_with.as_deref(), Some("LIVE"));
+    assert_eq!(v.characters.len(), 1, "{v:?}");
+    assert_eq!(v.characters[0].owned, 1);
+    let l = f.backend.list_characters(f.live()).unwrap();
+    assert_eq!(l.shared_with, None);
+    assert_eq!(l.characters[0].owned, 1);
+    let live_bp = f.dirs.channel_dir(&s.install, "LIVE").join("blueprints");
+    assert!(live_bp.join("300003.json").is_file());
+    assert!(old.join("300003.json").is_file(), "the old file stays");
+    assert!(old.join("merged-into-live.json").is_file());
+    assert!(
+        f.backend
+            .activity(50)
+            .unwrap()
+            .iter()
+            .any(|e| e.message.contains("HOTFIX blueprints now count for LIVE")),
+        "Activity says so"
+    );
+    assert!(matches!(
+        f.backend.channel_status(f.live()).unwrap().status,
+        ApplyState::Stale { ref reasons } if reasons.iter().any(|r| r == "owned blueprints")
+    ));
+
+    // Played on HOTFIX: its log goes to LIVE's store, read from either channel's screen.
+    std::fs::write(
+        hot.join("Game.log"),
+        format!(
+            "{LOGIN}<2026-03-03T10:00:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: Fake Pistol: \" [62] to queue. New queue size: 3, MissionId: [0] [Team_CoreGameplayFeatures][Missions][Comms]\n"
+        ),
+    )
+    .unwrap();
+    let l = f.backend.list_characters(f.live()).unwrap();
+    assert_eq!(l.characters[0].owned, 2, "{l:?}");
+    let names: Vec<String> = f
+        .backend
+        .owned_blueprints(CharacterRequest {
+            target: hot_ref,
+            character: "300003".into(),
+        })
+        .unwrap()
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
+    assert_eq!(names, ["Fake Pistol", "Fake Rifle Kestrel"]);
+    assert!(
+        !old.join("scan.json").exists(),
+        "nothing more goes to HOTFIX's own folder"
+    );
+}
+
 /// The store v0.2.0 left after a character reset: the same account and name under an old
 /// geid holding the import, the new geid (the newest session) empty. On first load the
 /// store is backed up and merged once, Activity says so, the channel shows stale for the
