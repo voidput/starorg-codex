@@ -208,7 +208,8 @@ data** button. A dataset that could not be read is named there and in Activity.
     whole line* colours the full line); **[Missing]** marks one they do not own (off by
     default, only when an owned set is known).
   - In titles, **[BP]** when a contract can reward a blueprint, **[BP?]** when only some of its
-    variants can, and **[BP Owned]** when you own every blueprint it can award. A **[BP?]**
+    variants can, and **[BP Owned]** when you own every blueprint it can award (on by default;
+    it needs an owned set, so until one is known titles keep [BP] / [BP?]). A **[BP?]**
     contract also says why under its BLUEPRINTS list: "Not every offer with this title awards
     one" (only some variants award a blueprint) or "Awarded by chance: 25–50%".
   - Which character counts is set on the Blueprints screen (below).

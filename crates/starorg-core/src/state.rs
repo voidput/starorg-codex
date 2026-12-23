@@ -95,8 +95,9 @@ enum Was {
 /// The colour/marker settings (added after 0.2.0, plus the two EM settings 0.2.0 already
 /// had) with their schema-1 defaults. A schema-1 file holding one of these at that value
 /// most likely never chose it (the whole table was written on every save), so the
-/// migration drops it and the current default applies. `owned_em` is the one whose
-/// default changed (0 to 4); dropping the others leaves the effective value as it was.
+/// migration drops it and the current default applies. `owned_em` (0 to 4) and
+/// `title_owned` (off to on, 1.13) are the ones whose default changed; dropping the others
+/// leaves the effective value as it was.
 const SCHEMA1_DEFAULTS: &[(&[&str], Was)] = &[
     (&["mission", "header_em"], Was::Int(3)),
     (&["mission", "label_em"], Was::Int(4)),
@@ -521,7 +522,8 @@ mod tests {
     }
 
     /// A schema-1 file as the app wrote it before schema 2: every key, `owned_em` at the
-    /// old default 0, plus two real choices.
+    /// old default 0, plus real choices (`title_owned = true` was one until it became the
+    /// default).
     const SCHEMA1: &str = "preset = \"recommended\"\nschema = 1\n[enhance]\nbranding = true\ncolour_test = false\nships = true\n[enhance.mission]\nheader_em = 3\nlabel_em = 4\nmax_list = 25\nmissing_em = 0\nmissing_marker = false\nowned_em = 0\nowned_line = false\nreward_em = 0\ntitle_bp_em = 4\ntitle_owned = true\ntitle_rep_em = 2\nvariant_em = 4\n[patches]\ndisabled = [\"p1\"]\n";
 
     fn parse(s: &str) -> Profile {
@@ -554,14 +556,15 @@ mod tests {
                 "mission.reward_em",
                 "colour_test",
                 "mission.max_list",
+                "mission.title_owned",
                 "ships",
             ])
         );
         assert_eq!(p.schema(), PROFILE_SCHEMA);
-        // Truly sparse: only the real choices are left, exactly as saved.
+        // Truly sparse: only the real choices are left, exactly as saved (`title_owned =
+        // true` is the default now, so it goes too).
         let expect: toml::Table =
-            toml::from_str("branding = true\n[mission]\ntitle_owned = true\ntitle_rep_em = 2\n")
-                .unwrap();
+            toml::from_str("branding = true\n[mission]\ntitle_rep_em = 2\n").unwrap();
         assert_eq!(p.table["enhance"].as_table().unwrap(), &expect);
         assert_eq!(p.disabled_patches(), vec!["p1".to_string()]);
         // Readers already saw the migrated settings: owned_em follows the new default.
@@ -612,6 +615,36 @@ mod tests {
         assert_eq!(r.table["enhance"].as_table().unwrap().len(), 2);
     }
 
+    /// `[BP Owned]` (`title_owned`) became on by default in 1.13.
+    #[test]
+    fn bp_owned_default_reaches_only_those_who_left_it() {
+        let owned = |s: &str| parse(s).enhance().unwrap().mission.title_owned;
+        // Never touched (no key, any schema): on now.
+        assert!(owned("schema = 3\npreset = \"recommended\"\n"));
+        assert!(owned("schema = 3\n[enhance]\nbranding = true\n"));
+        // Switched on before 1.13 (saved as a choice): still on, reads fine, and now equal
+        // to the default, so it hashes as the default.
+        let on = parse("schema = 3\n[enhance.mission]\ntitle_owned = true\n");
+        assert!(on.enhance().unwrap().mission.title_owned);
+        assert_eq!(on.hash(), parse("schema = 3\n").hash());
+        // Switched off after 1.13 (sparse files hold only choices): stays off.
+        let mut off = parse("schema = 3\n[enhance.mission]\ntitle_owned = false\n");
+        assert!(off.migrate().is_none());
+        assert!(!off.enhance().unwrap().mission.title_owned);
+        assert_ne!(off.hash(), parse("schema = 3\n").hash());
+        // A schema-2 `false` was a choice too (that build already wrote only differences).
+        assert!(!owned(
+            "schema = 2\n[enhance.mission]\ntitle_owned = false\n"
+        ));
+        // A schema-1 file wrote every key, so its `false` was the old default: follows on.
+        let mut s1 = parse("schema = 1\n[enhance.mission]\ntitle_owned = false\n");
+        assert!(s1.enhance().unwrap().mission.title_owned);
+        assert_eq!(
+            s1.migrate().unwrap().followed,
+            keys(&["mission.title_owned"])
+        );
+    }
+
     #[test]
     fn later_schemas_keep_a_deliberate_old_default() {
         // Saved by this build: owned_em = 0 is a choice (sparse files only hold choices).
@@ -644,8 +677,8 @@ mod tests {
         let read = p.hash();
         p.migrate();
         assert_eq!(p.hash(), read);
-        // The same choices written sparse by hand hash the same: only branding,
-        // title_owned and title_rep_em differ from the defaults.
+        // The same choices written sparse by hand hash the same: only branding and
+        // title_rep_em differ from the defaults (title_owned = true is the default).
         let sparse = parse(
             "schema = 2\n[enhance]\nbranding = true\n[enhance.mission]\ntitle_owned = true\ntitle_rep_em = 2\n",
         );

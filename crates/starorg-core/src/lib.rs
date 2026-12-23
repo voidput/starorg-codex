@@ -92,4 +92,6 @@ pub mod validate;
 /// affinity scope, the reputation line and title tag counting the standing scope only
 /// (`rep_affinity`; a contract that gains no standing keeps its tag from the affinity). Both
 /// off: the text of 18.
-pub const OUTPUT_VERSION: u32 = 19;
+/// 20 = `[BP Owned]` (`title_owned`) is on by default: a title whose every awardable blueprint
+/// is owned reads `[BP Owned]` in place of `[BP]` / `[BP?]` once an owned set is known.
+pub const OUTPUT_VERSION: u32 = 20;

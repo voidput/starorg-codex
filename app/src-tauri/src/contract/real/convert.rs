@@ -660,7 +660,7 @@ mod tests {
         q.preset = None;
         q.branding = true;
         q.mission.owned_em = 0;
-        q.mission.title_owned = true;
+        q.mission.title_owned = false;
         store_profile(&mut file, &q).unwrap();
         let enh = file.table["enhance"].as_table().unwrap();
         assert_eq!(enh.keys().collect::<Vec<_>>(), ["branding", "mission"]);
@@ -687,6 +687,34 @@ mod tests {
         store_profile(&mut old, &q).unwrap();
         assert_eq!(old.schema(), state::PROFILE_SCHEMA);
         assert_eq!(old.table["enhance"], file.table["enhance"]);
+    }
+
+    /// `[BP Owned]` is on by default (1.13). Switched off, it is saved as `title_owned =
+    /// false` and still off after a restart (the file read back from disk); switched on
+    /// again, the key goes, as for any default.
+    #[test]
+    fn bp_owned_off_survives_a_restart() {
+        let t = tempfile::tempdir().unwrap();
+        let mut file = state::Profile::preset("recommended").unwrap();
+        let mut p = profile_of(&file).unwrap();
+        assert!(p.mission.title_owned);
+        p.mission.title_owned = false;
+        store_profile(&mut file, &p).unwrap();
+        file.save(t.path()).unwrap();
+        let text = std::fs::read_to_string(state::Profile::path(t.path())).unwrap();
+        assert!(text.contains("title_owned = false"), "{text}");
+        let mut back = state::Profile::load_file(&state::Profile::path(t.path())).unwrap();
+        assert!(back.migrate().is_none());
+        let read = profile_of(&back).unwrap();
+        assert!(!read.mission.title_owned);
+        // Off the preset now: a custom profile over Recommended, otherwise as asked.
+        assert_eq!(read, Profile { preset: None, ..p });
+        // On again: nothing left to store but the preset.
+        let mut on = read.clone();
+        on.mission.title_owned = true;
+        store_profile(&mut back, &on).unwrap();
+        assert!(!back.table.contains_key("enhance"));
+        assert!(profile_of(&back).unwrap().mission.title_owned);
     }
 
     /// Every style of every element of every tag kind saves and reads back, over every
