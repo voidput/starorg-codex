@@ -464,6 +464,14 @@ const subContrast = (arg) => {
     await page.locator('[data-fullscreen]').tap();
     await page.waitForTimeout(300);
     if (!/did not open/.test((await page.locator('.rb').textContent()) ?? '')) fail('behaviour', 'a refused full screen says nothing');
+    // A failed exit (the page full screen, leaving rejected): it says it did not close.
+    await page.evaluate(() => {
+      Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: true, get: () => document.documentElement });
+      Document.prototype.exitFullscreen = () => Promise.reject(new TypeError('refused'));
+    });
+    await page.locator('[data-fullscreen]').tap();
+    await page.waitForTimeout(300);
+    if (!/did not close/.test((await page.locator('.rb').textContent()) ?? '')) fail('behaviour', 'a failed exit from full screen does not say it did not close');
     if (fsErrors.length) fail('behaviour', `full screen page errors: ${fsErrors.join(' | ')}`);
     await ctx.close();
     // A press shows its answer; a dangerous one is not offered (pressed on the PC only).

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { hex, hmacSha256, utf8 } from '../src/lib/remote/hmac.ts';
 import { authorization, sessionKey } from '../src/lib/remote/protocol.ts';
 import { REMOTE_SERVED, STATUS_FIRST_MS, createRemoteTransport, parseSse, unpairedTransport } from '../src/lib/remote/transport.ts';
-import { BANNERS_MAX, BANNER_MS, FULLSCREEN_REFUSED, LAN_NOTES, fullscreenButton, NAME_MAX, PairFailure, RECONNECT_MS, STOPPED_ON_DEVICE, cleanDeviceName, lanNoteOf, pairFailText, pairFailureOf, pairRefusal, reconnectDelay, remoteHero, takeBanners, type PairReason } from '../src/lib/remote/view.ts';
+import { BANNERS_MAX, BANNER_MS, FULLSCREEN_EXIT_FAILED, FULLSCREEN_REFUSED, LAN_NOTES, fullscreenButton, fullscreenFailText, NAME_MAX, PairFailure, RECONNECT_MS, STOPPED_ON_DEVICE, cleanDeviceName, lanNoteOf, pairFailText, pairFailureOf, pairRefusal, reconnectDelay, remoteHero, takeBanners, type PairReason } from '../src/lib/remote/view.ts';
 import { demoActionsApi, parseReady, pressFeedback, readyText, showActionsTab, type ActionsReady } from '../src/lib/remote/actions.ts';
 import type { TelemetryAlert } from '../src/lib/contract/telemetry.ts';
 import { passphraseHelp } from '../src/lib/telemetry.ts';
@@ -415,4 +415,21 @@ test('remote view: the full screen button only where the browser has the Fullscr
   // Not a window control's word (the render checks the paired page has none of those).
   for (const a of [false, true]) assert.doesNotMatch(fullscreenButton(true, a).label, /Fullscreen/);
   assert.ok(FULLSCREEN_REFUSED.length < 40);
+  // A failed exit says it did not close, a failed request that it did not open.
+  assert.equal(fullscreenFailText(false), FULLSCREEN_REFUSED);
+  assert.equal(fullscreenFailText(true), FULLSCREEN_EXIT_FAILED);
+  assert.match(FULLSCREEN_EXIT_FAILED, /did not close/);
+  assert.ok(FULLSCREEN_EXIT_FAILED.length < 40);
+});
+
+test('remote view: removal or a new pairing clears the edge frame and banners (no replay)', () => {
+  const app = readFileSync(new URL('../src/RemoteApp.svelte', import.meta.url), 'utf8');
+  const fn = (name: string) => app.slice(app.indexOf(`function ${name}(`), app.indexOf('\n  }\n', app.indexOf(`function ${name}(`)));
+  assert.match(fn('onRemoved'), /frameFire = null;/);
+  assert.match(fn('onRemoved'), /banners = \[\];/);
+  assert.match(fn('onPaired'), /frameFire = null;/);
+  // A late event after removal shows nothing.
+  assert.match(app, /const onAlerts = \(fired: TelemetryAlert\[\]\) => \{\s*\/\/[^\n]*\n\s*if \(removed\) return;/);
+  // "Pair again" is a fresh page.
+  assert.match(fn('unpair'), /window\.location\.replace/);
 });

@@ -218,6 +218,10 @@ export function fullscreenButton(enabled: unknown, active: boolean): FullscreenB
 
 /** The short note when the browser refused full screen (a failed request is never thrown on). */
 export const FULLSCREEN_REFUSED = 'Full screen did not open here.';
+/** The note when leaving full screen failed (the page stays full screen). */
+export const FULLSCREEN_EXIT_FAILED = 'Full screen did not close here.';
+/** The note for a failed tap: by whether it was leaving full screen or entering it. */
+export const fullscreenFailText = (exiting: boolean): string => (exiting ? FULLSCREEN_EXIT_FAILED : FULLSCREEN_REFUSED);
 
 /** How long an alert banner stays (the PC's toast times). */
 export const BANNER_MS = { info: 5000, warn: 8000, critical: 12_000 } as const;

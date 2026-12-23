@@ -14,7 +14,7 @@
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minimize from '@lucide/svelte/icons/minimize';
   import Smartphone from '@lucide/svelte/icons/smartphone';
-  import { FULLSCREEN_REFUSED, fullscreenButton } from '@/lib/remote/view';
+  import { fullscreenButton, fullscreenFailText } from '@/lib/remote/view';
   import type { ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import { DISPLAY_PAGES, DISPLAY_PAGE_LABELS } from '@/lib/display';
   import { cn } from '@/lib/utils';
@@ -55,15 +55,18 @@
   });
   function toggleFullscreen() {
     fsNote = null;
+    // Leaving or entering: a failure says which (it did not close, or did not open).
+    const exiting = !!document.fullscreenElement;
+    const failed = fullscreenFailText(exiting);
     let p: Promise<void> | void;
     try {
-      p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+      p = exiting ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     } catch {
-      fsNote = FULLSCREEN_REFUSED;
+      fsNote = failed;
       return;
     }
     // Older engines return nothing; a refusal rejects: swallowed with the note.
-    void Promise.resolve(p).catch(() => (fsNote = FULLSCREEN_REFUSED));
+    void Promise.resolve(p).catch(() => (fsNote = failed));
   }
 
   let list = $state<HTMLDivElement | null>(null);

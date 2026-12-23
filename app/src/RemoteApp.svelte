@@ -111,6 +111,8 @@
   /** The edge frame's latest alert (AlertFrame.svelte). */
   let frameFire = $state.raw<FrameFire | null>(null);
   const onAlerts = (fired: TelemetryAlert[]) => {
+    // Removed on the PC: a late event from the old session shows nothing.
+    if (removed) return;
     banners = takeBanners(banners, fired, Date.now());
     const top = topFired(fired);
     if (top) frameFire = { ...top, seq: (frameFire?.seq ?? 0) + 1 };
@@ -240,6 +242,8 @@
   }
 
   function onPaired(p: Paired) {
+    // A new pairing starts clean: no old alert replays on its edge.
+    frameFire = null;
     savePaired(storage, p);
     paired = p;
     void connect(p);
@@ -255,6 +259,10 @@
   function onRemoved() {
     forgetPaired(storage);
     removed = true;
+    // Its alerts go with it: no banner, and no old edge to replay when a pairing mounts the
+    // frame again ("Pair again" also reloads the page).
+    frameFire = null;
+    banners = [];
   }
 
   /** The demo's PC (renders): the mock's own action list, or a few made-up ones. */
