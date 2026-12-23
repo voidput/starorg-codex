@@ -63,9 +63,10 @@ function audio(): AudioContext | null {
   return ctx;
 }
 
-/** Make the audio context now (it stays suspended until a gesture), so its state can be shown. */
+/** Make the audio context now (it stays suspended until a gesture), so its state can be shown; warm the speech voices. */
 export function prepare(): void {
   audio();
+  warmVoices();
 }
 
 /** Follow whether sound can play (the context runs); returns the stop. */
@@ -99,6 +100,7 @@ function out(c: AudioContext): AudioNode {
 
 /** Call from a click: lets later alerts make a sound. */
 export function unlock(): void {
+  warmVoices();
   const c = audio();
   if (c && c.state === 'suspended') void c.resume().catch(() => {});
 }
@@ -305,10 +307,45 @@ export async function playVoice(pack: string, rule: string, gain: number, notBef
 
 // ---- Speech ---------------------------------------------------------------------------------
 
+/** The last non-empty voice list seen (Chromium and WebView2 often list none until `voiceschanged`). */
+let knownVoices: SpeechSynthesisVoice[] = [];
+let warming = false;
+
+function readVoices(): SpeechSynthesisVoice[] {
+  try {
+    const v = globalThis.speechSynthesis?.getVoices() ?? [];
+    if (v.length) knownVoices = v;
+  } catch {
+    /* no speech here */
+  }
+  return knownVoices;
+}
+
+/**
+ * Ask for this computer's voices early and keep the list current (`voiceschanged`), so the
+ * first spoken alert of a session finds a voice that loads late instead of playing the stand-in
+ * tone. Safe to call often (one listener). `prepare`, `unlock` and the LAN view page call it.
+ */
+export function warmVoices(): void {
+  readVoices();
+  if (warming) return;
+  const synth = globalThis.speechSynthesis;
+  if (!synth?.addEventListener) return;
+  warming = true;
+  // The browser says the list changed: take it as it is now, even empty (a voice was removed).
+  synth.addEventListener('voiceschanged', () => {
+    try {
+      knownVoices = synth.getVoices();
+    } catch {
+      knownVoices = [];
+    }
+  });
+}
+
 /** A voice of this computer (never an online one), or null. */
 function localVoice(): SpeechSynthesisVoice | null {
   try {
-    const voices = globalThis.speechSynthesis?.getVoices() ?? [];
+    const voices = readVoices();
     const local = voices.filter((v) => v.localService);
     const lang = navigator.language?.slice(0, 2);
     return local.find((v) => v.lang?.startsWith(lang)) ?? local.find((v) => v.lang?.startsWith('en')) ?? local[0] ?? null;
