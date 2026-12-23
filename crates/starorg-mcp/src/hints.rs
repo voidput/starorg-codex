@@ -97,12 +97,14 @@ impl ObtainSource for ToolsObtain {
                 Some(b) => ObtainFetch {
                     hints: Some(b.hints.clone()),
                     warnings: Vec::new(),
+                    notes: b.notes.clone(),
                 },
                 None => ObtainFetch {
                     hints: None,
                     warnings: vec![format!(
                         "WHERE TO GET left out: not built yet for this build; {OBTAIN_LATER}"
                     )],
+                    notes: Vec::new(),
                 },
             };
         }
@@ -113,10 +115,12 @@ impl ObtainSource for ToolsObtain {
             Ok(b) => ObtainFetch {
                 hints: Some(b.hints.clone()),
                 warnings: b.warnings.clone(),
+                notes: b.notes.clone(),
             },
             Err(e) => ObtainFetch {
                 hints: None,
                 warnings: vec![format!("WHERE TO GET left out: {e}")],
+                notes: Vec::new(),
             },
         }
     }

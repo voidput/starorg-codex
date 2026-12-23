@@ -523,6 +523,9 @@ pub fn build(g: &GlobalOpts, a: &BuildArgs) -> ExitCode {
                 o.items,
                 o.ms as f64 / 1000.0
             );
+            for n in &o.notes {
+                println!("  where to get: {n}");
+            }
         }
         if !generated.edits.is_empty() || !generated.added.is_empty() {
             println!(

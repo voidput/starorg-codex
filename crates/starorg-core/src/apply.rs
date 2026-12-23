@@ -921,6 +921,9 @@ pub struct ObtainFetch {
     pub hints: Option<crate::model::ObtainHints>,
     /// One line per dataset group that failed (its lines are left out).
     pub warnings: Vec<String>,
+    /// Lines left out for a reason that is not a failure (a dataset not read yet): said in
+    /// the apply's summary, not as a warning.
+    pub notes: Vec<String>,
 }
 
 /// A source of obtain hints: the caller that can run the dataset workers (the CLI and the
@@ -950,6 +953,9 @@ impl std::fmt::Debug for ObtainProvider {
 pub struct ObtainStats {
     pub ms: u64,
     pub items: usize,
+    /// [`ObtainFetch::notes`]: why some lines are missing (not a warning).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// The obtain hints for `gd` under `profile`: asked from `source` only when the profile
@@ -989,6 +995,7 @@ pub fn obtain_hints(
     let stats = ObtainStats {
         ms: t.elapsed().as_millis() as u64,
         items: hints.as_ref().map_or(0, |h| h.items.len()),
+        notes: fetched.notes.clone(),
     };
     (hints, warnings, Some(stats))
 }
@@ -1990,12 +1997,13 @@ mod tests {
     fn obtain_hints_are_asked_only_when_on_and_get_their_desc_keys() {
         use super::{ObtainFetch, ObtainProvider, ObtainSource, obtain_hints};
         use crate::model::{GameData, ItemObtain, ObtainHints};
-        struct Fixed(Option<ObtainHints>, Vec<String>);
+        struct Fixed(Option<ObtainHints>, Vec<String>, Vec<String>);
         impl ObtainSource for Fixed {
             fn fetch(&self, _: &str) -> ObtainFetch {
                 ObtainFetch {
                     hints: self.0.clone(),
                     warnings: self.1.clone(),
+                    notes: self.2.clone(),
                 }
             }
         }
@@ -2007,7 +2015,7 @@ mod tests {
             items: [("gun".to_string(), ItemObtain::default())].into(),
             ..Default::default()
         };
-        let src = ObtainProvider(std::sync::Arc::new(Fixed(Some(hints), vec![])));
+        let src = ObtainProvider(std::sync::Arc::new(Fixed(Some(hints), vec![], vec![])));
         let mut p = crate::enhance::profile::Profile {
             obtain: true,
             ..Default::default()
@@ -2021,10 +2029,23 @@ mod tests {
         assert_eq!(obtain_hints(&gd, &p, Some(&src), "LIVE").2, None);
         // A failing source: warnings only.
         p.obtain = true;
-        let bad = ObtainProvider(std::sync::Arc::new(Fixed(None, vec!["x failed".into()])));
+        let bad = ObtainProvider(std::sync::Arc::new(Fixed(
+            None,
+            vec!["x failed".into()],
+            vec![],
+        )));
         let (h, w, _) = obtain_hints(&gd, &p, Some(&bad), "LIVE");
         assert!(h.is_none());
         assert_eq!(w[0].kind, "obtain-hints");
+        // A note is said in the stats, never as a warning.
+        let noted = ObtainProvider(std::sync::Arc::new(Fixed(
+            Some(ObtainHints::default()),
+            vec![],
+            vec!["carried-by lines left out".into()],
+        )));
+        let (_, w, s) = obtain_hints(&gd, &p, Some(&noted), "LIVE");
+        assert_eq!(s.unwrap().notes, ["carried-by lines left out"]);
+        assert!(w.iter().all(|w| !w.detail.contains("carried-by")), "{w:?}");
         // Hints but a GameData without description keys (an old cache entry).
         let (_, w, _) = obtain_hints(&GameData::default(), &p, Some(&src), "LIVE");
         assert!(w[0].detail.contains("no description keys"), "{w:?}");

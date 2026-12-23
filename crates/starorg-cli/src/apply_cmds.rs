@@ -257,6 +257,9 @@ pub(crate) fn print_reports(
                     o.items,
                     o.ms as f64 / 1000.0
                 );
+                for n in &o.notes {
+                    println!("  where to get: {n}");
+                }
             }
             for p in &r.patches {
                 println!("  patch {}: {}", p.id, p.state);
