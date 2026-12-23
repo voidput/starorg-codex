@@ -27,7 +27,10 @@
    *   screen, `&pair=refused&reason=<reason>&via=qr|code` a pairing refusal's sentence,
    *   `&note=no_line|start_failed` the PC's reason for not streaming (lib/contract/mock.ts);
    *   `&actions=ready|game_actions_off|not_running` a device allowed to press (none: not
-   *   allowed), `&view=actions|device` opens that view, `&alerts=1` shows alert banners.
+   *   allowed), `&view=actions|device` opens that view, `&alerts=1` shows alert banners (and the
+   *   edge frame, critical), `&alerts=warn` a warning's banner and frame alone.
+   * - Each alert that fires with a banner blinks the page's edge in its colour for a few seconds
+   *   (AlertFrame.svelte; the most severe of an event's, a lesser one leaves a stronger frame).
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
@@ -35,6 +38,8 @@
   import RemoteAlerts from '@/components/remote/RemoteAlerts.svelte';
   import RemoteBar from '@/components/remote/RemoteBar.svelte';
   import RemoteDevice from '@/components/remote/RemoteDevice.svelte';
+  import AlertFrame from '@/components/telemetry/AlertFrame.svelte';
+  import { topFired, type FrameFire } from '@/lib/alertFrame';
   import RemotePair from '@/components/remote/RemotePair.svelte';
   import { setTransport } from '@/lib/contract/client';
   import { telemetryApi, type TelemetryAlert } from '@/lib/contract/telemetry';
@@ -64,7 +69,8 @@
   const demoVia = mock ? (params.get('via') === 'code' ? 'code' : params.get('via') === 'qr' ? 'qr' : null) : null;
   const demoActions = mock && params.get('actions') ? parseReady(params.get('actions')) : null;
   const demoView = mock ? params.get('view') : null;
-  const demoAlerts = mock && params.get('alerts') === '1';
+  const demoAlerts = mock && (params.get('alerts') === '1' || params.get('alerts') === 'warn');
+  const demoWarnOnly = mock && params.get('alerts') === 'warn';
   const base = window.location.origin;
   const storage = (() => {
     try {
@@ -98,8 +104,12 @@
   // ---- alerts: banners, and a sound only after the player turned it on here ----------------
   let banners = $state<AlertBanner[]>([]);
   let sound = $state(false);
+  /** The edge frame's latest alert (AlertFrame.svelte). */
+  let frameFire = $state.raw<FrameFire | null>(null);
   const onAlerts = (fired: TelemetryAlert[]) => {
     banners = takeBanners(banners, fired, Date.now());
+    const top = topFired(fired);
+    if (top) frameFire = { ...top, seq: (frameFire?.seq ?? 0) + 1 };
     if (sound) for (const a of fired) play(a);
   };
   function play(a: TelemetryAlert) {
@@ -212,7 +222,7 @@
       // The mock reads its own query (`&telemetry=missions` and the rest).
       setTransport(createMockTransport({ ready: true }));
       actionsApi = await demoApi();
-      if (demoAlerts) onAlerts(DEMO_ALERTS);
+      if (demoAlerts) onAlerts(demoWarnOnly ? DEMO_ALERTS.filter((a) => a.severity === 'warn') : DEMO_ALERTS);
     } else {
       const t = remoteFor(p);
       setTransport(t);
@@ -329,6 +339,7 @@
   {:else}
     <p class="text-muted-foreground p-4 text-[15px]" role="status">Connecting to your PC…</p>
   {/if}
+  {#if paired && !removed}<AlertFrame fire={frameFire} />{/if}
 </div>
 
 <style>

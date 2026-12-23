@@ -1,0 +1,80 @@
+/**
+ * The alert edge frame (AlertFrame.svelte; docs/user-guide.md, Live telemetry): a 5 px border
+ * round the whole window in the colour of the alert that fired, on the display window and on
+ * LAN view's paired page. Pure rules, unit-tested in tests/alertframe.test.ts.
+ *
+ * As the telemetry tile of the touch-display widgets does it: the edge steps between bright and
+ * dim every 170 ms a fixed number of times (critical 8, warning 4, info 2: so 4, 2 and 1 bright
+ * blinks), then holds still, dim, until the alert's own time is up (6, 5, 4 s), then it goes.
+ * Nothing loops. Under `prefers-reduced-motion` it does not blink: the edge shows steady for the
+ * same time.
+ *
+ * It follows alerts as they fire, never frames: the PC's rules fire an alert again only after
+ * its own cooldown, so a repeating alert restarts the frame at that pace and no faster. A newer
+ * alert as severe or more restarts it in its colour; a lesser one while it shows leaves it.
+ */
+import type { AlertSeverity, TelemetryAlert } from './contract/telemetry.ts';
+
+/** Steps of the blink (bright, dim, bright...), by severity. */
+export const FRAME_PULSES: Readonly<Record<AlertSeverity, number>> = { critical: 8, warn: 4, info: 2 };
+/** One step of the blink. */
+export const PULSE_STEP_MS = 170;
+/** How long the frame shows in all, blink included. */
+export const FRAME_SHOW_MS: Readonly<Record<AlertSeverity, number>> = { critical: 6000, warn: 5000, info: 4000 };
+
+const RANK: Readonly<Record<AlertSeverity, number>> = { info: 0, warn: 1, critical: 2 };
+const known = (s: unknown): s is AlertSeverity => s === 'info' || s === 'warn' || s === 'critical';
+
+/** An alert that fired, as the frame takes it; `seq` rises with each one handed over. */
+export interface FrameFire {
+  seq: number;
+  rule: string;
+  severity: AlertSeverity;
+}
+
+/** The frame showing: its colour, which fire started it, and when it goes (ms). */
+export interface FrameShown {
+  seq: number;
+  rule: string;
+  severity: AlertSeverity;
+  until: number;
+}
+
+/** How the frame moves: steps of the blink (0: none), the step's length, the whole time shown. */
+export interface FrameMotion {
+  pulses: number;
+  stepMs: number;
+  showMs: number;
+}
+
+/**
+ * The most severe of the alerts that fired with one event (the first of the most severe), or
+ * null when none shows: a Game.log event's sound (`sound_only`) has no banner and no frame.
+ */
+export function topFired(fired: readonly Pick<TelemetryAlert, 'rule' | 'severity' | 'sound_only'>[]): { rule: string; severity: AlertSeverity } | null {
+  let top: { rule: string; severity: AlertSeverity } | null = null;
+  for (const a of Array.isArray(fired) ? fired : []) {
+    if (a.sound_only || !known(a.severity)) continue;
+    const sev: AlertSeverity = a.severity;
+    if (!top || RANK[sev] > RANK[top.severity]) top = { rule: a.rule, severity: sev };
+  }
+  return top;
+}
+
+/**
+ * The frame after `fire` at `now`: the same fire again (its `seq` already shown) changes
+ * nothing; a lesser alert while a more severe frame still shows leaves that frame; otherwise the
+ * new alert's frame starts over. A frame whose time is up is gone (null).
+ */
+export function nextFrame(cur: FrameShown | null, fire: FrameFire | null, now: number): FrameShown | null {
+  const live = cur && cur.until > now ? cur : null;
+  if (!fire || !known(fire.severity)) return live;
+  if (live && fire.seq === live.seq) return live;
+  if (live && RANK[fire.severity] < RANK[live.severity]) return live;
+  return { seq: fire.seq, rule: fire.rule, severity: fire.severity, until: now + FRAME_SHOW_MS[fire.severity] };
+}
+
+/** The frame's motion for a severity; `reduced`: no blink, steady for the same time. */
+export function frameMotion(severity: AlertSeverity, reduced: boolean): FrameMotion {
+  return { pulses: reduced ? 0 : FRAME_PULSES[severity], stepMs: PULSE_STEP_MS, showMs: FRAME_SHOW_MS[severity] };
+}
