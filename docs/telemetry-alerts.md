@@ -1,7 +1,7 @@
 ---
 title: Live telemetry alerts
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Live telemetry alerts
@@ -62,7 +62,7 @@ user's own.
 
 ## Default rules
 
-49 rules: 37 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+50 rules: 38 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -117,6 +117,7 @@ is a reasonable guess, not observed behaviour.
 | `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
 | `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
 | `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
+| `qt_available` | `$qt_floor_margin` ≥ 0 in NAV (re-arms at −250) | info | vehicle | 60 s | on | no |
 
 Notes on the table:
 
@@ -152,6 +153,14 @@ Notes on the table:
   arrive in the same second at login and each gets its toast (the game writes one
   `Added notification` line per notice; its repeats are other lines, not read). Spec:
   [telemetry-refinery-atc](plans/specs/telemetry-refinery-atc.md).
+- `qt_available` is codex's own: "Quantum available (est.)" once a ship in NAV climbs past the
+  estimated quantum floor of the planet or moon it is at. `$qt_floor_margin` is the frame's
+  altitude (`altitude`, else `radar_altitude`) minus that floor, which the app hands the engine
+  per frame (`AlertEngine::set_qt_floor`) from the streamed build's `game-bodies`
+  ([telemetry-qt-floor](telemetry-qt-floor.md)); with no body or no data it has no value and
+  the rule stays silent. It re-arms 250 m below the floor, so hovering at the floor does not
+  repeat it; switching to NAV above the floor is a baseline, not a crossing. Unverified: the
+  floor is modelled and has never been checked in flight.
 
 ## Kept different from sc-telemetry on purpose
 

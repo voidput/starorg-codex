@@ -2,7 +2,7 @@
 title: "Live telemetry page: more live info (ship, location, farm, session, long-term stats)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Live telemetry page: more live info (ship, location, farm, session, long-term stats)
@@ -212,6 +212,29 @@ the snapshot field of the same name. Ring size and interval do not change.
 
 The "Off:" list carries the note "The game reports these as off. A ship without the part
 reads off too." because the frame cannot tell the two apart.
+
+### Quantum floor and jump speed (1.13.0)
+
+- **Quantum floor** (truth: [telemetry-qt-floor](../../telemetry-qt-floor.md)): `Frame.qt_floor`
+  (`{ body, floor_m, air_m, min_m }`, Rust `starorg_telemetry::qtfloor`), set by the host per
+  frame from the streamed build's cached `game-bodies` and the frame's location hierarchy.
+  `lib/cockpit/qtFloor.ts` turns altitude, floor, master mode, operator mode, vehicle type,
+  quantum state and spool into the Altitude cell's second line and the quantum card's "Too low"
+  phase. The cell stays one readout: the line is 11 px under the value, so the pair row keeps
+  its height beside the NAV / SCM buttons (checked at 2560x720 and 1280x360). Hidden without a
+  floor, an altitude, a spaceship or the pilot's instruments, and while a jump aligns or
+  travels. Alert: `qt_available` (`$qt_floor_margin`, appended to the default rules).
+- **Jump speed**: while `quantum.state` is `traveling` the speed cell shows the jump's speed
+  (`lib/cockpit/qtSpeed.ts`): the frame's `speed` when over 5,000 m/s, else the slope of
+  `remaining_distance_m` over arrival time across 2 s (est.), else distance / ETA (est.);
+  "212K km/s", "640 km/s", "4.2 km/s", m/s below. Not on the quantum card: its line is full.
+  UNVERIFIED: no real frame has carried the distance or the ETA yet.
+
+| Value | Tab | Component | New or existing |
+|---|---|---|---|
+| QT min / to QT / QT clear line | Now, display window, LAN view | `Cockpit.svelte` Altitude cell | existing |
+| "Too low" phase with climb, spool and calibration bars | Now, display window, LAN view | `QuantumStrip.svelte` | existing |
+| Jump speed in km/s | Now, display window, LAN view | `Cockpit.svelte` speed | existing |
 
 ### Mock values
 
