@@ -330,7 +330,7 @@ function presetProfile(p: T.Preset): T.Profile {
       label_em: 4,
       title_bp_em: 4,
       title_rep_em: 4,
-      title_owned: false,
+      title_owned: true,
       owned_em: 4,
       owned_line: false,
       missing_marker: false,

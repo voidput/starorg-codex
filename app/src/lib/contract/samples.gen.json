@@ -6538,7 +6538,7 @@
       "key": "mission_TitleSYN_Recovery",
       "label": "Mission title",
       "original": "Synthetic Recovery Contract",
-      "result": "Synthetic Recovery Contract <EM4>[BP]</EM4> <EM4>[100 / 150 Rep]</EM4>"
+      "result": "Synthetic Recovery Contract <EM4>[BP Owned]</EM4> <EM4>[100 / 150 Rep]</EM4>"
     },
     {
       "category": "missions",
@@ -18691,7 +18691,7 @@
       "title_blueprint": true,
       "title_bp_em": 4,
       "title_em": true,
-      "title_owned": false,
+      "title_owned": true,
       "title_rep_em": 4,
       "title_rep_factions": true,
       "title_reputation": true,

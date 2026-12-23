@@ -90,7 +90,10 @@ test('marker summary of the sample profile: one line, every marker', () => {
   assert.equal(emWord(2), 'EM2');
   const s = markerSummary(p);
   assert.deepEqual(s.map((x) => x.label), ['[Owned]', '[Missing]', '[BP Owned]']);
-  // samples (Recommended): blueprint list on, [Owned] on and blue (EM4), [Missing] off, [BP Owned] off.
+  // samples (Recommended): blueprint list on, [Owned] on and blue (EM4), [Missing] off,
+  // [BP Owned] on (the default since 1.13) and blue.
+  assert.equal(markerLine(p), '[Owned] blue · [Missing] off · [BP Owned] blue');
+  p.mission.title_owned = false;
   assert.equal(markerLine(p), '[Owned] blue · [Missing] off · [BP Owned] off');
 });
 

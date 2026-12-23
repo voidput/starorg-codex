@@ -766,7 +766,7 @@
             <Card.Header><Card.Title>In contract titles</Card.Title><Card.Description>Tags after a contract's title in the mobiGlas list.</Card.Description></Card.Header>
             <Card.Content class="grid gap-1">
               <SwitchRow id="m-bp" size="sm" disabled={off} label="[BP] when the contract can reward a blueprint" hint="[BP?] when only some of its variants can." checked={d.mission.title_blueprint} onchange={(v) => edit((p) => (p.mission.title_blueprint = v))} />
-              <SwitchRow id="m-bp-owned" size="sm" disabled={off || !d.mission.title_blueprint} label="[BP Owned] when you own every blueprint it can award" hint="In place of [BP] or [BP?]; uses the owned set from Blueprints." checked={d.mission.title_owned} onchange={(v) => edit((p) => (p.mission.title_owned = v))} />
+              <SwitchRow id="m-bp-owned" size="sm" disabled={off || !d.mission.title_blueprint} label="[BP Owned] when you own every blueprint it can award" hint="In place of [BP] or [BP?]; uses the owned set from Blueprints, so titles keep plain [BP] until one is known." checked={d.mission.title_owned} onchange={(v) => edit((p) => (p.mission.title_owned = v))} />
               <div class={cn("grid gap-1 pt-1", NEST)}>
                 {@render emRow('title_bp_em', '[BP] / [BP Owned] colour', off || !d.mission.title_em || !d.mission.title_blueprint)}
                 {#if !off && !d.mission.title_em}

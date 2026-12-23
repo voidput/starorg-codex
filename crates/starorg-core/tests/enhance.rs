@@ -659,18 +659,64 @@ fn colour_settings_on_markers_titles_and_lists() {
 fn bp_owned_title_tag() {
     let (gd, stock) = fixture();
     let all = OwnedList::from_names(["Filler pistol", "Filler rifle", "Filler Wall"]);
-    // Off by default: owning everything changes nothing in the title.
-    let g = generate(&gd, &stock, &Profile::default(), &all);
-    assert_eq!(
-        value(&g, &stock, "zeta_haul_title").as_deref(),
-        Some("Filler Haul <EM4>[BP]</EM4> <EM4>[150 Rep]</EM4>")
-    );
+    // On by default: owning everything the contract can award shows in the title.
     let mut p = Profile::default();
-    p.mission.title_owned = true;
+    assert!(p.mission.title_owned);
     let g = generate(&gd, &stock, &p, &all);
     assert_eq!(
         value(&g, &stock, "zeta_haul_title").as_deref(),
         Some("Filler Haul <EM4>[BP Owned]</EM4> <EM4>[150 Rep]</EM4>")
+    );
+    // Switched off: owning everything changes nothing in the title.
+    let mut off = Profile::default();
+    off.mission.title_owned = false;
+    let g = generate(&gd, &stock, &off, &all);
+    assert_eq!(
+        value(&g, &stock, "zeta_haul_title").as_deref(),
+        Some("Filler Haul <EM4>[BP]</EM4> <EM4>[150 Rep]</EM4>")
+    );
+    // No owned set known (a new user): the plain tags, never [BP Owned].
+    let g = generate(&gd, &stock, &p, &NoneOwned);
+    assert_eq!(
+        value(&g, &stock, "zeta_haul_title").as_deref(),
+        Some("Filler Haul <EM4>[BP]</EM4> <EM4>[150 Rep]</EM4>")
+    );
+    let empty = OwnedList::from_names(Vec::<&str>::new());
+    let g = generate(&gd, &stock, &p, &empty);
+    assert!(
+        !value(&g, &stock, "zeta_haul_title")
+            .unwrap()
+            .contains("[BP Owned]")
+    );
+    // `[BP?]` (only some variants award a blueprint): owning every blueprint of every
+    // variant puts the owned tag in its place, as the setting says; one missing keeps it.
+    let g = generate(&gd, &stock, &p, &all);
+    assert!(
+        value(&g, &stock, "zeta_bounty_title")
+            .unwrap()
+            .contains("[BP?]")
+    );
+    let every = OwnedList::from_names([
+        "Filler pistol",
+        "Filler rifle",
+        "Filler Wall",
+        "Filler lmg",
+        "Filler Scatter",
+    ]);
+    let g = generate(&gd, &stock, &p, &every);
+    assert!(
+        value(&g, &stock, "zeta_bounty_title")
+            .unwrap()
+            .contains("[BP Owned]")
+    );
+    // Without the blueprint title tag there is no owned tag either.
+    let mut no_bp = Profile::default();
+    no_bp.mission.title_blueprint = false;
+    let g = generate(&gd, &stock, &no_bp, &all);
+    assert!(
+        !value(&g, &stock, "zeta_haul_title")
+            .unwrap()
+            .contains("[BP")
     );
     // Something still to get: the usual tag.
     let g = generate(&gd, &stock, &p, &owned());
