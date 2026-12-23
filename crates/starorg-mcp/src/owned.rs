@@ -6,7 +6,6 @@
 
 use crate::store::{ChannelSource, ToolError, ToolResult};
 use starorg_core::blueprints::{self, normalize};
-use starorg_core::state::ChannelState;
 use starorg_gamedata::query::obtain::BlueprintLike;
 use std::collections::BTreeSet;
 
@@ -18,6 +17,8 @@ pub struct OwnedView {
     names: BTreeSet<String>,
     ids: BTreeSet<String>,
     pub count: usize,
+    /// The stored setting named a character no longer known: `auto` was used instead.
+    pub warnings: Vec<String>,
 }
 
 impl OwnedView {
@@ -41,14 +42,19 @@ pub fn select(ch: &ChannelSource, who: &str) -> ToolResult<OwnedView> {
             ch.name
         )));
     };
-    let choice = match who.trim() {
-        "" | "active" => ChannelState::load(dir)
-            .ok()
-            .and_then(|s| s.active_character),
-        other => Some(other.to_string()),
-    };
-    let sel = blueprints::select(dir, choice.as_deref()).map_err(ToolError)?;
-    let chars = blueprints::load_characters(dir).map_err(ToolError)?;
+    // Read only: never merges an old HOTFIX store (the app or a launch hook does); says so.
+    let (sel, chars) = blueprints::shared::read_only(|| {
+        let sel = match who.trim() {
+            "" | "active" => {
+                let setting = blueprints::active_setting(dir).ok().flatten();
+                blueprints::select_setting(dir, setting.as_deref())
+            }
+            other => blueprints::select(dir, Some(other)),
+        }?;
+        Ok::<_, String>((sel, blueprints::load_characters(dir)?))
+    })
+    .map_err(ToolError)?;
+    let pending = blueprints::shared::is_pending(dir);
     let characters = sel
         .characters
         .iter()
@@ -62,6 +68,12 @@ pub fn select(ch: &ChannelSource, who: &str) -> ToolResult<OwnedView> {
     Ok(OwnedView {
         characters,
         count: sel.count,
+        warnings: sel
+            .warnings
+            .into_iter()
+            .filter(|w| w.starts_with(blueprints::SETTING_GONE))
+            .chain(pending.then(|| blueprints::shared::NOT_MERGED_YET.to_string()))
+            .collect(),
         names: sel.names,
         ids: sel.ids,
     })
@@ -71,6 +83,7 @@ pub fn select(ch: &ChannelSource, who: &str) -> ToolResult<OwnedView> {
 mod tests {
     use super::*;
     use starorg_core::blueprints::{Characters, OwnedSet, Source};
+    use starorg_core::state::ChannelState;
 
     #[test]
     fn marks_blueprints_a_character_owns() {
@@ -115,10 +128,64 @@ mod tests {
         assert!(!b.owns(&bp("FS-9 LMG")), "a named pick never falls back");
         assert!(select(&ch, "any").unwrap().owns(&bp("FS-9 LMG")));
         assert!(select(&ch, "Nobody").is_err());
+        assert!(active.warnings.is_empty());
+        // A setting naming a forgotten character (say, on the channel sharing the store):
+        // `active` falls back to auto and says so.
+        let mut st = ChannelState::load(dir.path()).unwrap();
+        st.active_character = Some("999".into());
+        st.save(dir.path()).unwrap();
+        let gone = select(&ch, "active").unwrap();
+        assert_eq!(gone.characters, ["Pilot_A"]);
+        assert!(
+            gone.warnings[0].starts_with(blueprints::SETTING_GONE),
+            "{gone:?}"
+        );
         let unset = ChannelSource {
             data_dir: None,
             ..ch
         };
         assert!(select(&unset, "any").is_err());
+    }
+
+    /// MCP never merges an old HOTFIX store (nothing written); it says what is left out.
+    #[test]
+    fn an_old_hotfix_store_is_not_merged_but_said() {
+        let t = tempfile::tempdir().unwrap();
+        let live = t.path().join("channels/i/LIVE");
+        let hot = t.path().join("channels/i/HOTFIX");
+        let mut chars = Characters::default();
+        chars.seen("111", None, "Pilot_A", Some("2026-11-01T00:00:00Z"));
+        std::fs::create_dir_all(&live).unwrap();
+        blueprints::save_characters(&live, &chars).unwrap();
+        let old = blueprints::own_dir(&hot);
+        std::fs::create_dir_all(&old).unwrap();
+        starorg_core::fsutil::write_json(&old.join("characters.json"), &chars).unwrap();
+        let before: Vec<_> = std::fs::read_dir(&old)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        let ch = ChannelSource {
+            name: "HOTFIX".into(),
+            p4k: hot.join("Data.p4k"),
+            build: None,
+            dir: hot.clone(),
+            data_dir: Some(hot.clone()),
+            dump_only: false,
+        };
+        let v = select(&ch, "active").unwrap();
+        assert!(
+            v.warnings
+                .iter()
+                .any(|w| w == blueprints::shared::NOT_MERGED_YET),
+            "{v:?}"
+        );
+        let after: Vec<_> = std::fs::read_dir(&old)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(before, after, "no marker written");
+        assert!(blueprints::shared::is_pending(&live));
     }
 }

@@ -1007,4 +1007,7 @@ fn sync_set_takes_starorg_env_and_postexit_leaves_the_app_a_note() {
     )
     .unwrap();
     assert!(note.lines().any(|l| l == "LIVE"), "{note}");
+    // StarOrg sync covers LIVE's store only: HOTFIX acts as LIVE, PTU never syncs.
+    assert!(note.lines().any(|l| l == "HOTFIX"), "{note}");
+    assert!(!note.lines().any(|l| l == "PTU"), "{note}");
 }
