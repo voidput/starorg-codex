@@ -252,13 +252,14 @@ export function setVoiceUrl(f: VoiceUrl | null): void {
 }
 
 /**
- * Play pack line `pack`/`rule` at `gain` after `delayMs`; resolves to the ms it plays (at most
- * `MAX_FILE_MS`), 0 when `stopAll` ran while it loaded; rejects when there is no such file or it
+ * Play pack line `pack`/`rule` at `gain`, not before `notBefore` (a `performance.now()` time;
+ * loading counts toward the wait); resolves to the ms it plays (at most `MAX_FILE_MS`), 0 only
+ * when `stopAll` ran while it loaded; rejects when there is no such file, no running audio or it
  * cannot play (the caller speaks the words instead). Decoded lines share the own files' cache.
  */
-export async function playVoice(pack: string, rule: string, gain: number, delayMs = 0): Promise<number> {
+export async function playVoice(pack: string, rule: string, gain: number, notBefore = 0): Promise<number> {
   const c = audio();
-  if (!c || c.state !== 'running') return 0;
+  if (!c || c.state !== 'running') throw new Error('audio is not running');
   const url = voiceUrl?.(pack, rule);
   if (!url) throw new Error('no such voice line');
   const gen = generation;
@@ -282,7 +283,7 @@ export async function playVoice(pack: string, rule: string, gain: number, delayM
   src.connect(g);
   g.connect(out(c));
   const ms = Math.min(MAX_FILE_MS, Math.round(buf.duration * 1000));
-  const t0 = c.currentTime + delayMs / 1000;
+  const t0 = c.currentTime + Math.max(0, notBefore - performance.now()) / 1000;
   src.start(t0);
   src.stop(t0 + ms / 1000);
   const h = {
@@ -359,6 +360,7 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
   let fileFailed: string | null = null;
   let voiceEndMs: number | null = null;
   const gen = generation;
+  const start = performance.now();
   for (const s of steps) {
     // Stopped while a file loaded: nothing more of this alert.
     if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
@@ -378,9 +380,10 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
       const delay = ms ? ms + 80 : 0;
       if (s.voice) {
         try {
-          const lineMs = await playVoice(s.voice.pack, s.voice.rule, VOICE_GAIN * s.volume, delay);
+          const lineMs = await playVoice(s.voice.pack, s.voice.rule, VOICE_GAIN * s.volume, start + delay);
           if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
-          if (lineMs > 0) voiceEndMs = delay + lineMs;
+          // Its real start: after the tone, or later when the line took longer to load.
+          if (lineMs > 0) voiceEndMs = Math.round(Math.max(delay, performance.now() - start)) + lineMs;
           continue;
         } catch {
           if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
