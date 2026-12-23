@@ -84,6 +84,8 @@
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
   import { qtFloorView } from '@/lib/cockpit/qtFloor';
   import { QtSpeedMeter, qtSpeedText } from '@/lib/cockpit/qtSpeed';
+  import { DamageTracker, hullCritical } from '@/lib/cockpit/damageFlash';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
   import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
@@ -219,6 +221,23 @@
   const fuelText = (v: number | null) => (seen.blind ? 'unknown' : pct(v));
   const boost = $derived(ship?.boost ?? null);
   const faces = $derived(shields.faces);
+  /** Damage on Hull and Shields (lib/cockpit/damageFlash.ts): a fall of 3 points or more flashes
+   *  the part lost; the hull going under 25 % blinks. Baselines (nothing flashes): the first
+   *  frame, another ship or seat or recording, the first frame after a stale link, a seek. */
+  const hullDmg = new DamageTracker(true);
+  const shieldDmg = new DamageTracker();
+  const dmgKey = $derived(`${ship?.class_name ?? ship?.name ?? ''}|${snap?.actor?.seat ?? ''}|${replay ? (telemetry.replay?.name ?? '') : ''}`);
+  const dmg = $derived.by(() => {
+    if (!frame || !ship || hero || awayNow) {
+      hullDmg.reset();
+      shieldDmg.reset();
+      return null;
+    }
+    const r = replay ? telemetry.replay : null;
+    const base = { seq: frame.seq, key: dmgKey, stale, at: Date.now(), replay: r ? { pos: r.position_ms, speed: r.speed } : null };
+    return { hull: hullDmg.push({ ...base, value: hull }), shield: shieldDmg.push({ ...base, value: shields.off ? null : shield }) };
+  });
+  const hullCrit = $derived(hullCritical(hull));
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
@@ -557,8 +576,8 @@
 
         <div class="ck-shipgrp grid content-start gap-3 @min-[520px]/tele:order-last @min-[520px]/tele:col-span-2 @min-[860px]/tele:order-none @min-[860px]/tele:col-span-1" role="group" aria-label="Ship">
           <div class="ck-gauges grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-2">
-            <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" />
-            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" control="shields" />
+            <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" loss={dmg?.hull.loss ?? null} lossN={dmg?.hull.n ?? 0} flicker={dmg?.hull.flicker ?? 0} critical={hullCrit} />
+            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" control="shields" loss={dmg?.shield.loss ?? null} lossN={dmg?.shield.n ?? 0} />
             <BigGauge label="Hydrogen" value={hydrogen} text={fuelText(hydrogen)} low={0.15} hue="success" />
             <BigGauge label="Quantum" value={quantum} text={fuelText(quantum)} low={0.15} hue="info" />
           </div>

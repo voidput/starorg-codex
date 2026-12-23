@@ -56,6 +56,8 @@ export interface TelemetryMockData {
   contextDemo?: ContextDemo | null;
   /** A quantum floor state to show (QT_DEMO_STATES): `&qt=<state>`. */
   qtDemo?: QtDemo | null;
+  /** `&hit=1`: the hull and shields take hits (applyHitDemo), for the cockpit's damage flash. */
+  hitDemo?: boolean;
   /** `&hold=<link state>`: the stream holds this link and sends no frame (the standby's link diagram). */
   holdLink?: L.LinkStatus | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
@@ -154,6 +156,19 @@ export function holdDemo(p: string | null): L.LinkStatus | null {
     default:
       return null;
   }
+}
+
+/**
+ * `?hit=1` in the browser preview, for the cockpit's damage flash (lib/cockpit/damageFlash.ts):
+ * every 2 s the hull falls 6 points and the shields 12, from 62 % and full again every 16 s, so
+ * the hull goes under 25 % (and blinks) once a round. Made up, not the game's.
+ */
+export function applyHitDemo(f: L.TelemetryFrame, t: number): void {
+  const raw = f.raw as Obj;
+  const k = Math.floor(t / 2) % 8;
+  put(raw, 'vehicle.state.health', f32(0.62 - 0.06 * k));
+  put(raw, 'vehicle.state.shields.level', f32(Math.max(0, 1 - 0.12 * k)));
+  f.snapshot = snapshotFromRaw(raw);
 }
 
 /** A synthetic frame turned into one quantum floor state, `t` seconds into the stream. */
@@ -1038,6 +1053,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           context = applyContextDemo(f, step, Math.round(t0 / 1000 + from));
         }
         if (data.qtDemo && f.raw.vehicle) applyQtDemo(f, data.qtDemo, t);
+        if (data.hitDemo && f.raw.vehicle) applyHitDemo(f, t);
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
       });
