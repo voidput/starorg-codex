@@ -1256,4 +1256,13 @@ impl BridgeHost {
             streams: g.live.as_ref().map_or(0, |l| l.server.open_streams()),
         }
     }
+
+    /// Tests: the connections the running server counts as open (0 when none runs).
+    #[cfg(test)]
+    pub fn open_connections(&self) -> usize {
+        lock(&self.inner)
+            .live
+            .as_ref()
+            .map_or(0, |l| l.server.open_connections())
+    }
 }

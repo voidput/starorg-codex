@@ -984,10 +984,11 @@ fn status_does_not_wait_while_the_server_stops() {
     // An idle connection keeps the stop waiting (up to 2 s).
     let _idle = connect(s.port);
     let bridge = s.b.telemetry_host().bridge().clone();
+    // Counted by the server (accepted by its thread), not only by the system: a stop before
+    // that has nothing to wait for.
     until("the idle connection is open", || {
-        bridge.status().port.is_some()
+        bridge.open_connections() == 1
     });
-    std::thread::sleep(Duration::from_millis(100));
     let b2 = bridge.clone();
     let stopping = std::thread::spawn(move || {
         let t = Instant::now();
