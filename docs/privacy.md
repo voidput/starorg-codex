@@ -120,6 +120,10 @@ Tools.
 | Pull fleet/hangar (off) | Only the request with your token (`GET /api/fleet/hangar`); ship names, counts and your ship names go into Ships. |
 | Sync automatically after game exit (off) | Runs the switches above when the game closes, instead of only when you press Sync now. |
 
+Owned-blueprint sync covers LIVE's list only: it runs on LIVE and on HOTFIX (which shares
+LIVE's list; the request is the same and names no channel), never on PTU, EPTU or Tech
+Preview, where nothing is sent or received, by hand or after the game closes.
+
 The owned list belongs to your account, so there is no org to pick: the blueprint routes are
 `…/crafting/me/blueprints`. Only a server older than 2.3.0 lacks them; there the app uses the
 org route (`…/guilds/{id}/my-blueprints`, which carries the Discord id of one of your orgs with

@@ -859,9 +859,7 @@ fn blueprint_summary(data: &Path) -> Value {
         .filter_map(|g| blueprints::load_set(data, g).ok())
         .map(|s| s.entries.len())
         .sum();
-    let setting = ChannelState::load(data)
-        .ok()
-        .and_then(|s| s.active_character);
+    let setting = blueprints::active_setting(data).ok().flatten();
     json!({
         "characters": chars.characters.len(),
         "owned_entries": owned,

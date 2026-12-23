@@ -775,8 +775,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     foreign_tool: tool,
   });
   const oldBuild: T.Build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' };
+  /** StarOrg sync covers LIVE's store only: LIVE, and HOTFIX acting as LIVE. */
+  const SYNC_LIVE_ONLY = 'StarOrg sync covers LIVE and HOTFIX';
+  const syncs = (channel: string) => ['LIVE', 'HOTFIX'].includes(channel.toUpperCase());
+  const liveOnly = (channel: string) => {
+    if (!syncs(channel)) fail('invalid', SYNC_LIVE_ONLY);
+  };
   const starorgView = (channel: string) => {
     const c = chans.get(`${installs[0]!.id}/${channel}`);
+    starorg.unavailable = syncs(channel) ? null : SYNC_LIVE_ONLY;
     const chars = SAMPLES.list_characters.characters;
     const ticked = new Set(starorg.sync_characters.length ? starorg.sync_characters.filter((x) => x.ticked).map((x) => x.id) : chars.map((x) => x.id));
     starorg.sync_characters = chars.map((x) => ({ id: x.id, name: x.name, ticked: ticked.has(x.id), owned: c?.owned.get(x.id)?.length ?? 0 }));
@@ -794,6 +801,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     characters: SAMPLES.list_characters.characters.filter((x) => !c.forgotten.has(x.id)).map((x) => ({ ...x, owned: c.owned.get(x.id)?.length ?? 0 })),
     active: clone(c.active),
     last_import: c.lastImport ?? null,
+    shared_with: c.summary.channel === 'HOTFIX' ? 'LIVE' : null,
+    setting_warning: null,
     // `&bpnotice=1`: two characters share a name (the real backend's wording).
     notice: params.get('bpnotice')
       ? '2 characters are named Pilot_A on different accounts in the game logs, so their blueprints are kept apart. To mark blueprints from all of them, choose Any of my characters; or re-import from Smart Citizen into your current character (the newest).'
@@ -1691,6 +1700,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const c = chan(req.target);
       if (req.mode === 'manual' && !SAMPLES.list_characters.characters.some((x) => x.id === req.character)) fail('invalid', 'Pick one of the characters found in the logs.');
       c.active = { ...c.active, mode: req.mode, character: req.mode === 'manual' ? req.character : null };
+      // LIVE and HOTFIX share one setting, as they share the blueprints.
+      for (const other of ['LIVE', 'HOTFIX']) {
+        const o = req.target.channel.toUpperCase() === 'HOTFIX' || req.target.channel.toUpperCase() === 'LIVE' ? chans.get(`${req.target.install}/${other}`) : undefined;
+        if (o && o !== c) o.active = { ...o.active, mode: c.active.mode, character: c.active.character };
+      }
       return charactersView(c);
     },
     owned_blueprints: ({ req }) => clone(chan(req.target).owned.get(req.character) ?? []),
@@ -1890,6 +1904,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return starorgView(req.channel);
     },
     starorg_pull: ({ req }) => {
+      liveOnly(req.channel);
       const guild = starorgGuild();
       if (!settings.starorg.pull_blueprints) syncOff('Pull owned blueprints');
       if (!CHARACTER_IDS.includes(req.character)) fail('invalid', 'Pick one of the characters found in the logs.');
@@ -1910,6 +1925,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return { direction: 'pull', channel: req.channel, guild, character: req.character, added, already, unmatched: ['Retired Sample Visor'], sent: 0, time: NOW };
     },
     starorg_push: ({ channel }) => {
+      liveOnly(channel);
       const guild = starorgGuild();
       if (!settings.starorg.push_blueprints) syncOff('Push owned blueprints');
       const sent = starorgView(channel).push_count;
@@ -1918,6 +1934,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return { direction: 'push', channel, guild, character: null, added: [], already: 0, unmatched: [], sent, time: NOW };
     },
     starorg_sync: async ({ channel }) => {
+      liveOnly(channel);
       starorgGuild();
       const p = settings.starorg;
       if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');

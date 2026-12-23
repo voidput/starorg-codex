@@ -457,6 +457,7 @@ impl MockBackend {
                 last_sync: None,
                 sync_characters: Vec::new(),
                 push_count: 0,
+                unavailable: None,
             },
             hooks: HooksStatus {
                 supported: true,
@@ -1161,7 +1162,21 @@ fn offers(c: &MockChannel) -> RestoreOffers {
     }
 }
 
+/// StarOrg sync runs for LIVE's store only (LIVE and HOTFIX), as in the real backend.
+fn live_only(channel: &str) -> CmdResult<()> {
+    if starorg_core::starorg::syncs(channel) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            ErrorCode::Invalid,
+            starorg_core::starorg::SYNC_LIVE_ONLY,
+        ))
+    }
+}
+
 fn starorg_view(s: &mut MockState, channel: &str) {
+    s.starorg.unavailable = (!starorg_core::starorg::syncs(channel))
+        .then(|| starorg_core::starorg::SYNC_LIVE_ONLY.to_string());
     let key = (INSTALL_ID.to_string(), channel.to_string());
     let owned = s
         .channels
@@ -2779,7 +2794,7 @@ impl Backend for MockBackend {
     }
 
     fn set_active_character(&self, req: SetActiveCharacter) -> CmdResult<CharactersView> {
-        self.with_channel(&req.target, |c, _| {
+        self.with_channel(&req.target, |c, s| {
             if req.mode == CharacterMode::Manual
                 && !req
                     .character
@@ -2797,6 +2812,16 @@ impl Backend for MockBackend {
             } else {
                 None
             };
+            // LIVE and HOTFIX share one setting, as they share the blueprints.
+            for other in starorg_core::blueprints::store_channels(&req.target.channel) {
+                if let Some(o) = s
+                    .channels
+                    .get_mut(&(req.target.install.clone(), other.clone()))
+                {
+                    o.active.mode = c.active.mode;
+                    o.active.character = c.active.character.clone();
+                }
+            }
             Ok(characters_view(c))
         })
     }
@@ -3218,6 +3243,7 @@ impl Backend for MockBackend {
     }
 
     fn starorg_pull(&self, req: StarOrgPullRequest) -> CmdResult<SyncReport> {
+        live_only(&req.channel)?;
         let guild = self.starorg_guild()?;
         if !self.lock().settings.starorg.pull_blueprints {
             return Err(sync_off("Pull owned blueprints"));
@@ -3283,6 +3309,7 @@ impl Backend for MockBackend {
     }
 
     fn starorg_push(&self, channel: String) -> CmdResult<SyncReport> {
+        live_only(&channel)?;
         let guild = self.starorg_guild()?;
         if !self.lock().settings.starorg.push_blueprints {
             return Err(sync_off("Push owned blueprints"));
@@ -3312,6 +3339,7 @@ impl Backend for MockBackend {
     }
 
     fn starorg_sync(&self, channel: String) -> CmdResult<SyncRun> {
+        live_only(&channel)?;
         self.starorg_guild()?;
         let p = self.lock().settings.starorg.clone();
         if !(p.push_blueprints || p.pull_blueprints || p.pull_fleet) {
@@ -4021,6 +4049,8 @@ fn characters_view(c: &MockChannel) -> CharactersView {
         last_scan: Some("2026-11-14T19:40:00Z".into()),
         notice: None,
         last_import: c.last_import.clone(),
+        shared_with: crate::contract::shared_with(&c.summary.channel),
+        setting_warning: None,
     }
 }
 

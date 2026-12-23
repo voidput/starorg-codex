@@ -52,6 +52,13 @@ use std::sync::Arc;
 use tauri::Emitter;
 use types::*;
 
+/// The channel whose blueprints `channel` shares (`LIVE` for HOTFIX), `None` when it keeps its
+/// own ([`starorg_core::blueprints::store_channel`]). Both backends say it the same way.
+pub fn shared_with(channel: &str) -> Option<String> {
+    let owner = starorg_core::blueprints::store_channel(channel);
+    (owner != channel).then(|| owner.to_string())
+}
+
 /// Called with each progress update of a long job.
 pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 

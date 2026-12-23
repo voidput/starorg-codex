@@ -224,7 +224,12 @@ previous page as `cursor`. Answers are compact JSON.
 `owned_by` is a character name, `active` (the channel's character setting; default the newest
 session's character, or the most recent one that owns something when that one owns nothing) or
 `any`. The answer names the characters, never their ids; `any` lists
-every character name in the owned-blueprint store.
+every character name in the owned-blueprint store. HOTFIX answers from LIVE's store (a hotfix
+build of LIVE: one universe, one account), and `active` is LIVE's setting there too; PTU and
+EPTU from their own. The server never merges the separate HOTFIX list an older version kept: until
+the app or a launch hook has read the blueprints once after an update, `ownedBy.warnings` says
+those are not counted yet. A setting that names a character no longer known falls back to the
+default, and `ownedBy.warnings` says so.
 
 ### Names, typos and ship weapons
 

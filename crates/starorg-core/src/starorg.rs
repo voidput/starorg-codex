@@ -107,6 +107,18 @@ impl SyncPrefs {
     }
 }
 
+/// The channel whose store StarOrg sync covers: LIVE's (LIVE, and HOTFIX acting as LIVE).
+pub const SYNC_STORE: &str = "LIVE";
+
+/// What the app shows, and a refused call says, on any other channel.
+pub const SYNC_LIVE_ONLY: &str = "StarOrg sync covers LIVE and HOTFIX";
+
+/// StarOrg sync (push, pull, the Sync run, the automatic one) runs for this channel: its
+/// blueprint store is LIVE's. PTU, EPTU, TECH-PREVIEW and any other channel never sync.
+pub fn syncs(channel: &str) -> bool {
+    crate::blueprints::store_channel(channel).eq_ignore_ascii_case(SYNC_STORE)
+}
+
 /// The post-exit hook's note to the app: these channels want a sync.
 pub fn mark_pending(dirs: &AppDirs, channels: &[String]) -> std::io::Result<()> {
     let mut all = read_pending(dirs);
@@ -183,6 +195,8 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(t.path());
         mark_pending(&dirs, &["LIVE".into()]).unwrap();
+        assert!(syncs("LIVE") && syncs("hotfix"));
+        assert!(!syncs("PTU") && !syncs("EPTU") && !syncs("TECH-PREVIEW"));
         mark_pending(&dirs, &["PTU".into(), "LIVE".into()]).unwrap();
         let p = take_pending(&dirs);
         assert_eq!(p.into_iter().collect::<Vec<_>>(), ["LIVE", "PTU"]);
