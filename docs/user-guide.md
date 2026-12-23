@@ -229,16 +229,19 @@ data** button. A dataset that could not be read is named there and in Activity.
     (`Loot: Weapons rack (Rare) at Bunkers, Locker (Common) at Caves +3`); **Detailed** adds
     star systems, rough odds per box (`· 21%`, estimates), the quality spread and places with
     their own quality range.
-  - **Carried by** names the NPC groups whose bodies can hold the item, likeliest first
-    (`Carried by: Covalex, First Legion, Foxwell Enforcement +8`; Detailed adds the estimated
-    chance per body, `Covalex · 50%`). A group is the gang or company an NPC's record names
-    (its name from the game's text when there is one, else the record's words: `FirstLegion`
-    -> `First Legion`), else the NPC's faction. It covers what an NPC wears, what its body loot
-    table rolls, and a body-loot set its record's name spells but no table gives it (the
-    security passes: an elite NPC named `..._DoorAccessKeycard_<gang>` carries a pass, the
-    `_MediumSec` and `_HighSec` ones the level 2 and 3 pass). Where these NPCs spawn is not in
-    the game data, so the line names no place. It needs the NPC loadouts, which **Read game
-    data** and an apply read.
+  - **Carried by** names the NPC groups whose bodies can hold the item, outlaws before
+    security, likeliest first (`Carried by: First Legion, Outlaws, Covalex +8`; Detailed adds
+    the estimated chance per body and marks security companies: `Covalex (security) · 100%`,
+    `some Outlaws · up to 50%` when only some of a group's NPCs carry it or at different
+    chances). A group is the gang or company a combatant's record names (its name from the
+    game's text when there is one, else the record's words: `FirstLegion` -> `First Legion`;
+    the generic ones are `Outlaws` and `Security`), else the NPC's faction. It covers what an
+    NPC's loadout gives it (worn, wielded, or in its backpack: the security passes, each
+    elite door-keycard combatant carrying the pass of its level) and what its body loot table
+    rolls. Town NPCs (civilians, shop staff) and groups under 1% are left out of the line; an
+    item only they carry gets no line. Where these NPCs spawn is not in the game data, so the
+    line names no place. It needs the NPC loadouts, which **Read game data** and an apply
+    read.
   - Each line (*Loot containers*, *Carried by NPCs*, *Crafting from a blueprint*, *Contract rewards*, *Mining
     places*, *Ore quality*, and the shops and sell prices below) can be switched off; a line with nothing to say is left out, and an
     item with no source gets no block.
@@ -833,12 +836,10 @@ typing a few letters jumps to the next row starting with them.
   only the fallback when it qualifies for none (inferred from how the data pairs them, not stated
   by it). An NPC whose outfit a mission picks lists each outfit at its full chance with the
   condition beside it (`if outfit picked by the mission (Outfits/S42/Work)`); a condition this
-  version cannot read says `if condition not read`. An NPC whose record's name spells a
-  body-loot set its own loot table never rolls (an elite `..._DoorAccessKeycard_FirstLegion`
-  and the security passes) lists that set's items in a **Carried (by its name)** slot, each
-  marked `inferred from the NPC record's name`, at the set's weights (a base NPC: level 1 pass
-  50%, level 2 35%, level 3 15%; a `_HighSec` one: the level 3 pass); such NPCs sit under the
-  gang or company their name says instead of their faction. An NPC whose body cannot be looted (a
+  version cannot read says `if condition not read`. What a loadout puts in an NPC's inventory
+  is in its **Carried** slot (`can spawn carrying`): an elite door-keycard combatant carries
+  the security pass of its level there. Combatants sit under the gang or company their
+  record's name says instead of their faction. An NPC whose body cannot be looted (a
   Vanduul pilot) has no row. Missions can also change outfits. The worn gear comes from
   its own dataset, which **Read game data** adds: a build read before it says "not read yet"
   above the area list and offers **Read game data** again.

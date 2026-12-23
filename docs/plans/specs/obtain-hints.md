@@ -143,32 +143,37 @@ pub struct ItemObtain {
 ### As built (phase 5): Carried by NPCs (2026-12-22)
 
 - **Line `carried`** (`obtain.carried`, after `loot`): `ItemObtain.carried` (`CarrierHint`:
-  who, odds per body, NPC count) and `carried_total`. Normal `Carried by: A, B, C +N`,
-  Detailed `A · 50%  |  ...`, Short part `Carried by NPCs`; a block with only a count says
-  `N kinds of NPC`. `OUTPUT_VERSION` 19 -> 20.
+  who, odds per body, NPC count, `tag` (`security`), `some`, `up_to`) and `carried_total`.
+  Normal `Carried by: A, B, C +N`, Detailed `A · 50%  |  some B (security) · up to 35%  |
+  ...`, Short part `Carried by NPCs`; a block with only a count says `N kinds of NPC`.
+  `OUTPUT_VERSION` 19 -> 20.
+- **Extractor:** a loadout's inventory entry (no port) whose item record is known is kept in
+  the `Carried` slot (`slot_of`), tag gating as for any group. On LIVE 5.0 that adds only the
+  security passes: each elite door-keycard combatant picks the group its level tag allows,
+  which puts that level's pass in its backpack. The dataset's code key changed, so it is
+  extracted again once.
 - **Filler:** `starorg_mcp::carried::Carriers` over `game-npc-loadouts` (lootable actors, test
-  and template actors left out), the loot index and the bulk body hits: worn gear (loadout
-  chance), body-loot tables (`bodies_all`) and named carries
-  (`starorg_gamedata::query::carried`). Grouped by who: the gang or company in the record's
-  name through the string table's `<Token>_RepUI_Name`, else the name's words (`FirstLegion`
-  -> `First Legion`), else the faction label. Groups best first, then NPC count, then name;
-  capped at `MAX_CARRIED` (12). Cached per build (`carriers`, keyed on the loadouts dataset).
-  No loadouts: no line, and a warning in the hints answer.
-- **Named carries** (inferred): an actor whose class-name tokens contain a body-loot
-  archetype's key (`V3LootArchetype_DoorAccessKeycard` -> `DoorAccessKeycard`) and whose own
-  table does not roll it carries one pick of it. Only archetypes some `_Actor_` table rolls
-  count (so `Clothing`, `Food` tokens in names do not). Chance: the actor table's slot odds for
-  that archetype (a priority slot: 1), times the entry share; a level word in the name
-  (`MediumSec`) that matches exactly one entry's name narrows it to that entry at 100%.
-  Why: on LIVE 5.0 the pass-carrying elite NPCs all use the generic actor table; the table
-  that rolls the passes is referenced by no actor. Only the record's name links them.
+  and template actors left out) and the bulk body hits: loadout items (`worn`) and body-loot
+  tables (`body`, `bodies_all`). Grouped by who: a `V2_Combatant_<side>_..._<gang>` record by
+  its gang word, variant words stripped while the shorter record exists
+  (`starorg_gamedata::query::npc_who`), named through `<word>_RepUI_Name`, else the words;
+  `Generic...` -> `Outlaws`/`Security`. Others by faction (a civilian faction's non-town
+  NPCs by role), else role, else `Other NPCs`. Outlaw and other groups before security, then
+  best, NPC count, name. Hints read each group's non-town records only (`is_town`: civilians,
+  populace, staff, workers, mission givers, non-fighting city archetypes, wealth civilians)
+  and leave out groups under 1% there (`HINT_FLOOR`); capped at
+  `MAX_CARRIED` (12). Cached per build (`carriers`, keyed on the loadouts and string-table
+  files; tools never extract either).
+- **No loadouts:** no line and a note (`BuiltHints.notes`), not a warning: the hints are
+  complete and stored, and built again once the loadouts appear (the in-memory answer is keyed
+  on the loadouts file too). A deadline check sits between the loot pass and reading them.
 - **Places:** no dataset ties an NPC to a place or mission, so the line names none, and
   `carriedBy` says so.
-- **Tools:** `where_found` and `how_to_obtain` add `carriedBy` (groups with who, chance, NPC
-  count, via `worn`/`body`/`named`, up to 5 classes; total; `where`; assumptions), read only
-  when the loadouts are cached. Loot screen: named carries as `carried` drops in the
-  worn-gear row's `Carried (by its name)` slot; source switches. See
-  [enemy drops](../../enemy-drops.md).
+- **Tools:** `where_found` and `how_to_obtain` add `carriedBy` (groups with who, side, town,
+  chance, upTo, npcs of of, via `worn`/`body`, up to 5 classes; total; `where`; assumptions);
+  `{"unavailable": ...}` while the loadouts are not cached. Loot screen: inventory items in
+  the worn-gear row's `Carried` slot; source switches (the last one on stays on; a picked row
+  they hide closes its detail). See [enemy drops](../../enemy-drops.md).
 
 ## Text
 
