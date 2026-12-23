@@ -36,8 +36,8 @@
    * Relay settings open in a side drawer (RelayDrawer.svelte, `relay.panelOpen`): docked beside
    * the page when it is wide (the page makes room), over it when narrow. "Telemetry settings"
    * opens the quick settings the same way (QuickSettingsDrawer.svelte, `telePanels.quickOpen`):
-   * notifications, sound, the bridge, and a link to all of Settings -> Live telemetry. In a
-   * build with LAN view (`lan.available`) "Pair a device" opens the pairing drawer the same way
+   * notifications, sound, the bridge, and a link to all of Settings -> Live telemetry. With LAN
+   * view in the build (`lan.available`: every shipped one) "Pair a device" opens the pairing drawer the same way
    * (PairDrawer.svelte, `telePanels.pairOpen`). One drawer at a time: opening one closes the
    * others.
    *

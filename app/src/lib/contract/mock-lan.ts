@@ -1,14 +1,18 @@
 /**
- * LAN view in the in-browser mock: a build without it, as every shipped build is
- * (`crate::lan::LAN_AVAILABLE`). `lan_status` answers the Rust sample `lan_status_unavailable`,
- * every other command fails with `not-implemented` and the text the Rust side uses. No JSON
- * import here, so node can load it.
+ * LAN view in the in-browser mock. No JSON import here, so node can load it.
  *
- * `?lan=pairing` (renders of the developer card) and `&lan=on` (a build with LAN view, for the
- * Settings tree renders): a listening host with a pairing window open (the Rust samples
- * `lan_status` and `lan_pair_qr`, a fixed fake URL), and Cancel closes it. `&lan=disabled`: the
- * same build with LAN view turned off (the "Pair a device" drawer's "Turn on LAN view"); turning
- * it on listens with no window open, and "Pair a device" opens the sample's. All go through the
+ * By default: a shipped build (every one has LAN view, `crate::lan::LAN_AVAILABLE`) on first
+ * run: LAN view off, no device paired. Turning it on listens with no window open, and "Pair a
+ * device" opens the sample's.
+ * `?lan=unavailable`: a build without it (`--no-default-features`): `lan_status` answers the
+ * Rust sample `lan_status_unavailable`, every other command fails with `not-implemented` and
+ * the text the Rust side uses.
+ *
+ * `?lan=pairing` (renders of the LAN view card) and `&lan=on` (for the Settings tree renders):
+ * a listening host with a pairing window open (the Rust samples `lan_status` and
+ * `lan_pair_qr`, a fixed fake URL), and Cancel closes it. `&lan=disabled`: LAN view turned off
+ * with paired devices (the "Pair a device" drawer's "Turn on LAN view"); turning it on listens
+ * with no window open, and "Pair a device" opens the sample's. All go through the
  * demo, so an open window always has its QR code, as in a real build. The demo's window closes
  * two minutes after it opens (the sample's own time is long past), so the countdown shows.
  * Each window the demo opens has a code of its own, so "New code" shows a change.
@@ -21,7 +25,7 @@
 import type * as T from './types';
 
 /** The text every refused command carries (as `crate::lan::NOT_AVAILABLE`). */
-export const LAN_NOT_AVAILABLE = 'LAN view is not available in this version.';
+export const LAN_NOT_AVAILABLE = 'LAN view is not part of this build.';
 
 const UNAVAILABLE: T.LanStatus = {
   available: false,
@@ -50,6 +54,8 @@ export interface LanDemo {
   start?: T.LanStatus;
   /** `&lan=expiring`: the first window runs out after this many ms, with no device asking. */
   expiresInMs?: number;
+  /** No paired device (the default: first run). */
+  noDevices?: boolean;
 }
 
 /** `s` with LAN view turned off: nothing listens, no window, no request. */
@@ -58,16 +64,20 @@ function turnedOff(s: T.LanStatus): T.LanStatus {
 }
 
 /** The mock's LAN view for the `lan` URL parameter: the sample to answer and the demo, if any. */
+/** The `lan` URL values with a demo of their own; any other value but `unavailable` is first run. */
+const DEMOS = ['pairing', 'on', 'disabled', 'expired', 'expiring'];
+
 export function lanMockFor(param: string | null, samples: { lan_status?: T.LanStatus; lan_status_unavailable?: T.LanStatus; lan_pair_qr?: T.LanPairQr | null }): { sample: T.LanStatus | undefined; demo: LanDemo | null } {
   const s = samples.lan_status;
   const start = (): Partial<LanDemo> => {
     if (!s) return {};
     if (param === 'disabled') return { start: turnedOff(s) };
+    if (!DEMOS.includes(param ?? '')) return { start: { ...turnedOff(s), devices: [] }, noDevices: true };
     if (param === 'expired') return { start: { ...s, pairing: null, request: null, pair_ended: 'expired' } };
     if (param === 'expiring') return { start: { ...s, request: null }, expiresInMs: 3000 };
     return {};
   };
-  const demo = (param === 'pairing' || param === 'on' || param === 'disabled' || param === 'expired' || param === 'expiring') && s ? { status: s, qr: samples.lan_pair_qr ?? null, ...start() } : null;
+  const demo = param !== 'unavailable' && s ? { status: s, qr: samples.lan_pair_qr ?? null, ...start() } : null;
   return { sample: demo ? samples.lan_status : samples.lan_status_unavailable, demo };
 }
 
@@ -90,7 +100,7 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
     };
     let st = fresh(demo.start ?? demo.status, demo.expiresInMs);
     const second: T.LanDevice = { id: '8899aabbccddeeff', name: 'Test phone', added_ms: Date.now() - 3 * 86_400_000, last_seen_ms: Date.now() - 2 * 3_600_000, allow_actions: true, paired_by: 'code', connected: false };
-    st = { ...st, devices: [...st.devices, second] };
+    if (!demo.noDevices) st = { ...st, devices: [...st.devices, second] };
     // The PC's side of a window running out: gone, and said so.
     const now = (): T.LanStatus => {
       if (st.pairing && !st.request && Date.now() >= st.pairing.expires_ms) st = { ...st, pairing: null, pair_ended: 'expired' };

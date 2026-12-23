@@ -141,15 +141,39 @@ fn fake_qr(l: &LanStatus) -> LanPairQr {
     }
 }
 
-/// Every shipped build is one without the `lan` feature.
+/// A build without the `lan` feature (`--no-default-features`).
 #[test]
 #[cfg(not(feature = "lan"))]
 fn not_available_in_this_build() {
-    const { assert!(!crate::lan::LAN_AVAILABLE, "no shipped build has LAN view") };
+    const {
+        assert!(
+            !crate::lan::LAN_AVAILABLE,
+            "a build without the lan feature"
+        )
+    };
     assert!(!MockBackend::default().lan_host().available());
 }
 
-/// A host without LAN view (every shipped build), in any build.
+/// Every shipped build has the `lan` feature (it is in `default`): LAN view there, and off.
+#[test]
+#[cfg(feature = "lan")]
+fn available_in_this_build_and_off_until_turned_on() {
+    const {
+        assert!(
+            crate::lan::LAN_AVAILABLE,
+            "every shipped build has LAN view"
+        )
+    };
+    let b = MockBackend::default();
+    assert!(b.lan_host().available());
+    let s = b.lan_status().unwrap();
+    assert!(s.available);
+    assert!(!s.settings.enabled);
+    assert_eq!(s.state, LanState::Off);
+    assert_eq!(s.streams, 0);
+}
+
+/// A host without LAN view (a build without the feature), in any build.
 #[test]
 fn not_available_on_the_mock() {
     let b = MockBackend::default().with_lan_available(false);
@@ -212,6 +236,51 @@ fn configure_checks_the_port_and_address_and_waits_for_telemetry() {
     assert!(s.url.is_none() && b.lan_host().addr().is_none());
     let s = set(false, None, 8767).unwrap();
     assert_eq!(s.state, LanState::Off);
+}
+
+/// LAN view refuses the stream overlay's port (the default 8768 and a configured one), as the
+/// overlay refuses LAN view's; a clash already saved does not keep the switch from going off.
+#[test]
+fn configure_refuses_the_overlay_port() {
+    let mut b = MockBackend::default();
+    b.telemetry
+        .set_lan(crate::lan::LanHost::loopback_for_tests());
+    let set = |enabled: bool, port: u16| {
+        b.lan_configure(LanConfigureRequest {
+            settings: LanSettings {
+                enabled,
+                bind: None,
+                port,
+            },
+        })
+    };
+    let overlay = b.tele().overlay.port;
+    assert_eq!(overlay, 8768, "the overlay's default");
+    let e = set(true, overlay).unwrap_err();
+    assert_eq!(e.code, super::types::ErrorCode::Invalid);
+    assert!(e.message.contains("stream overlay"), "{}", e.message);
+    let e = set(false, overlay).unwrap_err();
+    assert_eq!(
+        e.code,
+        super::types::ErrorCode::Invalid,
+        "a new port is checked even off"
+    );
+    assert_eq!(b.lan_prefs(), starorg_core::config::LanPrefs::default());
+
+    // The overlay moved to 9000: that is refused now, 8768 is free.
+    b.tele().overlay.port = 9000;
+    assert!(set(true, 9000).is_err());
+    assert!(set(false, 8768).is_ok());
+
+    // A clash typed into config.toml (LAN view on the overlay's port): turning off still works.
+    b.tele().lan = starorg_core::config::LanPrefs {
+        enabled: true,
+        bind: None,
+        port: 9000,
+    };
+    let s = set(false, 9000).unwrap();
+    assert_eq!(s.state, LanState::Off);
+    assert!(!b.lan_prefs().enabled);
 }
 
 /// No typed address: the PC's own address is used, looked up at every start; a VPN's is
@@ -332,7 +401,7 @@ fn a_gone_automatic_address_is_looked_up_again() {
     assert!(b.lan_host().addr().is_none());
 }
 
-/// [`super::tests::ipc_on`] on a mock without LAN view (every shipped build), in any build.
+/// [`super::tests::ipc_on`] on a mock without LAN view (a build without the feature), in any build.
 #[test]
 fn lan_over_ipc_without_lan_view() {
     let off = || MockBackend::default().with_lan_available(false);
@@ -373,12 +442,12 @@ fn the_main_window_csp_allows_data_images_only() {
     assert_eq!(csp["img-src"], json!("'self' data:"));
     assert_eq!(csp["default-src"], json!("'self'"));
     assert_eq!(csp["script-src"], json!("'self'"));
-    // The QR code is drawn by the one pairing panel (the developer card and the "Pair a device"
+    // The QR code is drawn by the one pairing panel (the LAN view card and the "Pair a device"
     // drawer both mount it) from the data URL the shared LAN store makes.
     let read = |p: &str| std::fs::read_to_string(root.join("../src").join(p)).unwrap();
     for p in [
         "components/settings/PairingPanel.svelte",
-        "components/settings/LanDevSection.svelte",
+        "components/settings/LanSection.svelte",
         "components/telemetry/PairDrawer.svelte",
     ] {
         assert!(
@@ -435,11 +504,13 @@ fn nothing_lan_related_in_the_cli_or_mcp_server() {
         let toml = std::fs::read_to_string(root.join(krate).join("Cargo.toml")).unwrap();
         assert!(!toml.contains("starorg-lan"), "{krate} depends on it");
     }
-    // The app's own feature is off by default: no shipped build has LAN view.
+    // The app's own feature is in `default`: every shipped build has LAN view (off until the
+    // user turns it on). The relay stays out of it.
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app
         .lines()
         .find(|l| l.trim_start().starts_with("default ="))
         .expect("a default feature list");
-    assert!(!default.contains("lan"), "{default}");
+    assert!(default.contains("\"lan\""), "{default}");
+    assert!(!default.contains("relay"), "{default}");
 }

@@ -1,6 +1,6 @@
 // LAN view's "Pair a device" drawer and the privacy lines while LAN view listens
 // (src/lib/lanView.ts, src/lib/telemetry.ts liveNote, mock-lan.ts `&lan=disabled`), and source
-// checks that the drawer and the developer card share one pairing panel and one LAN state.
+// checks that the drawer and the LAN view card share one pairing panel and one LAN state.
 // Synthetic values only (the Rust samples' fake URL). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,9 +82,9 @@ test('the mock: LAN view off, turned on, then a pairing window with its code and
 
 test('one pairing panel and one LAN state behind the card and the drawer', () => {
   const panel = src('components/settings/PairingPanel.svelte');
-  const card = src('components/settings/LanDevSection.svelte');
+  const card = src('components/settings/LanSection.svelte');
   const drawer = src('components/telemetry/PairDrawer.svelte');
-  for (const [name, s] of [['LanDevSection', card], ['PairDrawer', drawer]] as const) {
+  for (const [name, s] of [['LanSection', card], ['PairDrawer', drawer]] as const) {
     assert.match(s, /<PairingPanel\b/, name);
     assert.ok(!s.includes('lanApi.'), `${name} goes through the shared store`);
     assert.ok(!s.includes('pairQr'), `${name} keeps no QR copy`);
@@ -127,7 +127,7 @@ test('leaving the page with the Pair drawer open closes it and the pairing windo
 });
 
 test('on Sharing the shared LAN error shows once: in the drawer while it is open', () => {
-  const card = src('components/settings/LanDevSection.svelte');
+  const card = src('components/settings/LanSection.svelte');
   assert.match(card, /\{#if lan\.error && pairingHere\}<p[^>]*role="alert"/);
   assert.match(card, /const pairingHere = \$derived\(!\(drawer && telePanels\.pairOpen\)\);/);
   assert.match(src('components/telemetry/PairDrawer.svelte'), /\{#if lan\.error\}<p[^>]*role="alert"/);

@@ -2,8 +2,8 @@
   /**
    * "Pair a device" (Live telemetry's status strip, Cockpit > Sharing): opens and closes the
    * page's pairing drawer (`telePanels.pairOpen`, PairDrawer.svelte). Opening it also opens a
-   * pairing window when LAN view listens and none is open. Shown only in a build with LAN view
-   * (`lan.available`; the page decides).
+   * pairing window when LAN view listens and none is open. Shown in every shipped build; hidden
+   * in a build without LAN view (`lan.available`; the page decides).
    */
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import { Button } from '@/components/ui/button';

@@ -42,9 +42,18 @@ test('the mock never shows an open pairing window without its QR code', () => {
     assert.ok(h.lan_status().available, param);
     if (h.lan_status().pairing) assert.deepEqual(h.lan_pair_qr(), samples.lan_pair_qr, param);
   }
+  // By default (any other value): a shipped build on first run, LAN view off, no device.
   for (const param of [null, 'off', 'bogus']) {
     const { sample, demo } = lanMockFor(param, samples);
-    assert.equal(demo, null);
-    assert.equal(createLanMock(sample, fail, demo).handlers.lan_status().available, false, String(param));
+    const st = createLanMock(sample, fail, demo).handlers.lan_status();
+    assert.equal(st.available, true, String(param));
+    assert.equal(st.settings.enabled, false, String(param));
+    assert.equal(st.state, 'off', String(param));
+    assert.equal(st.pairing, null, String(param));
+    assert.deepEqual(st.devices, [], String(param));
   }
+  // `unavailable`: a build without LAN view.
+  const { sample, demo } = lanMockFor('unavailable', samples);
+  assert.equal(demo, null);
+  assert.equal(createLanMock(sample, fail, demo).handlers.lan_status().available, false);
 });

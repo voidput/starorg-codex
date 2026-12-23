@@ -111,7 +111,7 @@ test('tree: child ids unique per category, anchors unique overall', () => {
   }
   assert.deepEqual(
     SETTINGS_CATEGORIES.find((c) => c.id === 'telemetry')!.children.map((ch) => ch.label),
-    ['Connection', 'Data and recording', 'Display window', 'Relay', 'Alerts and sounds', 'Bridge', 'LAN view'],
+    ['Connection', 'Data and recording', 'Display window', 'Relay', 'Alerts and sounds', 'Bridge', 'LAN view', 'Stream overlay'],
   );
 });
 
@@ -146,6 +146,24 @@ test('tree: the LAN view section and its entries only in a build with LAN view',
   }
   // Not a Developer mode setting: a build without LAN view never counts it as hidden.
   assert.equal(hiddenDevCount('telemetry', false), 0);
+});
+
+test('tree: the stream overlay is a Live telemetry section in every build, reached by search and deep links', () => {
+  // Shown with or without the relay and LAN view: its card says "Not part of this build" itself.
+  for (const [relay, lan] of [[false, false], [true, true]] as const) {
+    assert.equal(visibleChildren('telemetry', relay, lan).find((ch) => ch.id === 'overlay')?.anchor, 'stream-overlay');
+    assert.ok(visibleNodes(['telemetry'], relay, lan).includes('telemetry/overlay'));
+  }
+  assert.equal(categoryOfSection('stream-overlay'), 'telemetry');
+  assert.equal(categoryOfSection('overlay-on'), 'telemetry');
+  // The switch first; the card when the switch is not shown (a build without the overlay).
+  assert.deepEqual(revealChain('overlay-on'), ['overlay-on', 'stream-overlay']);
+  for (const q of ['obs', 'stream overlay', 'browser source', 'crimestat']) {
+    const hits = searchSettings(q, false, false, false).hits;
+    assert.ok(hits.some((e) => e.sec === 'Stream overlay'), q);
+  }
+  assert.equal(searchSettings('obs', false).hits[0]?.id, 'overlay', 'the switch ranks first');
+  assert.ok(!SETTINGS_INDEX.some((e) => e.sec === 'Stream overlay' && (e.dev || e.lan || e.relay)), 'no build flag: every shipped build has it');
 });
 
 test('reveal: a search result lands on its own control first, then its fallbacks', () => {
@@ -195,7 +213,8 @@ test('tree keys: Up/Down wrap, Right expands or enters, Left collapses or goes u
   const tele = visibleNodes(['telemetry'], true);
   assert.ok(tele.includes('telemetry/relay'));
   assert.ok(!visibleNodes(['telemetry'], false).includes('telemetry/relay'));
-  assert.deepEqual(stepTree(tele, 'telemetry/bridge', 'ArrowDown'), { focus: 'look' });
+  assert.deepEqual(stepTree(tele, 'telemetry/bridge', 'ArrowDown'), { focus: 'telemetry/overlay' }, 'no LAN view in this build');
+  assert.deepEqual(stepTree(tele, 'telemetry/overlay', 'ArrowDown'), { focus: 'look' });
 });
 
 test('search: telemetry settings open the Live telemetry branch', () => {

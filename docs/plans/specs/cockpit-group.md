@@ -2,7 +2,7 @@
 title: Cockpit group in the sidebar
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Cockpit group in the sidebar
@@ -55,7 +55,7 @@ User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#
 |---|---|---|---|
 | Connection, Data and recording, Alerts and sounds | Settings > Live telemetry | Quick settings drawer (some) | unchanged |
 | Bridge | `BridgeSection` over `lib/stores/bridge` | Settings > Live telemetry and Cockpit > Sharing | the same component, the same store |
-| LAN view (incl. pairing, QR) | `LanDevSection` and the "Pair a device" drawer (`PairDrawer`), both over `lib/stores/lan` | Settings > Live telemetry, Cockpit > Sharing, the Live page's and Sharing's "Pair a device" drawer | one store (reads Rust every 2 s while shown), one `PairingPanel` for the window and the accept prompt |
+| LAN view (incl. pairing, QR) | `LanSection` (a titled card) and the "Pair a device" drawer (`PairDrawer`), both over `lib/stores/lan` | Settings > Live telemetry, Cockpit > Sharing, the Live page's and Sharing's "Pair a device" drawer | one store (reads Rust every 2 s while shown), one `PairingPanel` for the window and the accept prompt |
 | Relay | `RelaySection` over `lib/stores/relay` | the Live page's Relay settings drawer and Cockpit > Sharing | the same component, the same store; Settings' "Open relay settings" now opens Sharing |
 | Display window mode | `DisplayModeSetting` (Rust + `starorg.telemetry.display.frame`) | Settings > Live telemetry and Cockpit > Display window | the same component (`label` prop: "Window mode" on the page) |
 | Display window monitor, fullscreen at open | Cockpit > Display window only | Settings links there | `starorg.telemetry.display.window` (the display's own saved geometry) |
@@ -97,7 +97,9 @@ and `app.settingsSection` deep links land where they did.
 ## Sharing page (`SharingScreen.svelte`)
 
 Bridge, Relay (if `relay.available`), LAN view (if `lan.available`), then the line "OBS
-overlay: planned for a later release" (no feature). An intro says they are the same settings
+overlay: planned for a later release" (no feature). Since replaced by the Stream overlay (OBS)
+card (`OverlaySection.svelte`); LAN view and the overlay are in every shipped build since
+2026-12-22. An intro says they are the same settings
 as Settings > Live telemetry, with a link there.
 
 **Pair a device** (if `lan.available`): a button at the top of Sharing and in the Live telemetry

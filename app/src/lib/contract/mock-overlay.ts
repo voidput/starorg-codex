@@ -1,18 +1,21 @@
 /**
- * The stream overlay in the in-browser mock: a build without it, as every shipped build is
- * (`crate::overlay::OVERLAY_AVAILABLE`). `overlay_status` answers the Rust sample
- * `overlay_status_unavailable`, every other command fails with `not-implemented` and the text
- * the Rust side uses. No JSON import here, so node can load it.
+ * The stream overlay in the in-browser mock. No JSON import here, so node can load it.
  *
- * `&overlay=on` (renders of the card): a build with the overlay, switched on and listening (the
- * Rust sample `overlay_status`); the switch, sample data and the privacy switches change the
- * demo's state, as in a real build. `&overlay=nopage`: the same, listening with no OBS page
- * connected (the Rust sample `overlay_status_no_page`: no stream runs for the overlay).
+ * By default: a shipped build (every one has the overlay, `crate::overlay::OVERLAY_AVAILABLE`)
+ * with the overlay switched off (the Rust sample `overlay_status`, turned off, no page
+ * connected). `&overlay=unavailable`: a build without it (`--no-default-features`):
+ * `overlay_status` answers the Rust sample `overlay_status_unavailable`, every other command
+ * fails with `not-implemented` and the text the Rust side uses.
+ *
+ * `&overlay=on` (renders of the card): switched on and listening (the Rust sample
+ * `overlay_status`). `&overlay=nopage`: the same, listening with no OBS page connected (the
+ * Rust sample `overlay_status_no_page`: no stream runs for the overlay). In each demo the
+ * switch, sample data and the privacy switches change the demo's state, as in a real build.
  */
 import type * as T from './types';
 
 /** The text every refused command carries (as `crate::overlay::NOT_AVAILABLE`). */
-export const OVERLAY_NOT_AVAILABLE = 'The stream overlay is not available in this version.';
+export const OVERLAY_NOT_AVAILABLE = 'The stream overlay is not part of this build.';
 
 const UNAVAILABLE: T.OverlayStatus = {
   available: false,
@@ -33,7 +36,9 @@ const UNAVAILABLE: T.OverlayStatus = {
 const SENSITIVE: readonly (keyof T.OverlayPrivacy)[] = ['location', 'ship_name', 'crime_stat', 'own_handle', 'other_names', 'shard'];
 
 export function overlayMockFor(param: string | null, samples: { overlay_status?: T.OverlayStatus; overlay_status_no_page?: T.OverlayStatus; overlay_status_unavailable?: T.OverlayStatus }): { sample: T.OverlayStatus | undefined; demo: T.OverlayStatus | null } {
-  const demo = (param === 'on' ? samples.overlay_status : param === 'nopage' ? samples.overlay_status_no_page : null) ?? null;
+  const s = samples.overlay_status;
+  const off = (o: T.OverlayStatus): T.OverlayStatus => ({ ...o, enabled: false, state: 'off', streams: 0, sample: false, sample_ends_ms: null, views: o.views.map((v) => ({ ...v, connected: { pages: 0 } })) });
+  const demo = (param === 'unavailable' ? null : param === 'on' ? s : param === 'nopage' ? samples.overlay_status_no_page : s && off(s)) ?? null;
   return { sample: demo ?? samples.overlay_status_unavailable, demo };
 }
 

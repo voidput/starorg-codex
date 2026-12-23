@@ -1,11 +1,12 @@
 /**
- * LAN view's words for the "Pair a device" drawer, the developer card and the privacy lines
+ * LAN view's words for the "Pair a device" drawer, the LAN view card and the privacy lines
  * (docs/plans/specs/telemetry-lan-view.md). Pure, so node can test it.
  */
 import type { LanDevice, LanPairEnded, LanStatus } from './contract/lan';
+import type { StatusTone } from './format';
 
 /**
- * Paired devices on the network can view the live data now: a build with LAN view, listening.
+ * Paired devices on the network can view the live data now: LAN view on and listening.
  * The privacy lines ("Nothing leaves this PC") change while this holds.
  */
 export function lanSharing(s: Pick<LanStatus, 'available' | 'state'> | null | undefined): boolean {
@@ -78,6 +79,19 @@ export function lanStateText(s: Pick<LanStatus, 'state' | 'settings' | 'telemetr
     case 'failed':
       return 'LAN view could not start.';
   }
+}
+
+/**
+ * LAN view as a short badge and one sentence, for the Live page's Telemetry settings drawer
+ * (the badge's tone also colours the LAN view card's): "Off", "Listening at
+ * 192.168.1.20:8766.", or why it does not listen. Waiting for Live telemetry is news, not a
+ * problem; no address, a port in use or a failure is.
+ */
+export function lanStatusLine(s: Pick<LanStatus, 'state' | 'settings' | 'telemetry_on' | 'address'>): { tone: StatusTone; label: string; text: string } {
+  if (!s.settings.enabled || s.state === 'off') return { tone: 'muted', label: 'Off', text: 'Nothing is served on your network.' };
+  if (s.state === 'listening') return { tone: 'success', label: 'Listening', text: s.address ? `Listening at ${s.address}:${s.settings.port}.` : 'Listening.' };
+  if (s.state === 'waiting_for_telemetry') return { tone: 'info', label: 'Waiting', text: lanStateText(s) };
+  return { tone: 'warning', label: 'Not listening', text: lanStateText(s) };
 }
 
 const MIN = 60_000;

@@ -308,11 +308,11 @@ const shots = [
       m.scrollTop += document.getElementById('tele-remember').getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
     });
   }, '&telemetry=on&port=notice'],
-  // LAN view's developer card (docs/plans/specs/telemetry-lan-view.md) with a pairing window
+  // LAN view's card (docs/plans/specs/telemetry-lan-view.md) with a pairing window
   // open: the QR code (black on white in both themes) above the URL text. `?lan=pairing` only.
   ['settings-lan-pairing', 'settings', async (p) => {
     await p.locator('[data-cat="telemetry"]').click();
-    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    const card = p.getByRole('region', { name: 'LAN view', exact: true });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
     await card.evaluate((el) => {
       const m = document.getElementById('main');
@@ -339,7 +339,7 @@ const shots = [
     await p.getByRole('searchbox', { name: 'Find a setting' }).fill('volume');
     await p.getByText(/Live telemetry › Alerts and sounds/).first().waitFor();
   }, '&telemetry=on&alerts=sound'],
-  // A build with LAN view (`&lan=on`): its rail child and its card at the end of the branch.
+  // LAN view listening (`&lan=on`): its rail child and its card at the end of the branch.
   ['settings-tree-lan', 'settings', async (p) => {
     await p.locator('[data-cat="telemetry"]').click();
     await p.locator('#lan-view').waitFor();
@@ -423,13 +423,13 @@ const shots = [
     await p.waitForTimeout(400);
   }, '&telemetry=missions'],
   ['cockpit-sharing', 'tele-sharing', async (p) => {
-    await p.getByText('Coming in a later release.').waitFor();
+    await p.locator('#overlay-on').waitFor();
     await p.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
   }, '&telemetry=on&lan=pairing'],
   // The Stream overlay (OBS) card in a build with it (`&overlay=on`): the switch, the overlays
   // and the selected one's rows, scrolled so its Look row (style, frame colours) is in view.
   ['cockpit-sharing-overlay', 'tele-sharing', async (p) => {
-    const card = p.locator('#sharing-obs');
+    const card = p.locator('#stream-overlay');
     const look = card.getByRole('group', { name: 'Style' });
     await look.waitFor();
     await card.evaluate((el) => {
@@ -438,9 +438,9 @@ const shots = [
     });
   }, '&telemetry=on&overlay=on'],
   ['cockpit-sharing-lan', 'tele-sharing', async (p) => {
-    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    const card = p.getByRole('region', { name: 'LAN view', exact: true });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
-    await p.getByText('Coming in a later release.').scrollIntoViewIfNeeded();
+    await p.locator('#overlay-on').scrollIntoViewIfNeeded();
     await card.evaluate((el) => {
       const m = document.getElementById('main');
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
@@ -514,27 +514,27 @@ const shots = [
   }, '&telemetry=on&lan=expiring'],
   ['settings-lan-new-code-waits', 'settings', async (p) => {
     await p.locator('[data-cat="telemetry"]').click();
-    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    const card = p.getByRole('region', { name: 'LAN view', exact: true });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
     await newCodeWaits(card);
     await scrollTo(card);
   }, '&lan=pairing'],
   ['settings-lan-new-code', 'settings', async (p) => {
     await p.locator('[data-cat="telemetry"]').click();
-    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    const card = p.getByRole('region', { name: 'LAN view', exact: true });
     await newCodeRenews(card);
     await scrollTo(card);
   }, '&lan=expiring'],
   ['settings-lan-expired', 'settings', async (p) => {
     await p.locator('[data-cat="telemetry"]').click();
-    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    const card = p.getByRole('region', { name: 'LAN view', exact: true });
     await card.locator('[data-pairing-expired="expired"]').waitFor();
     if (await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).count()) throw new Error('a dead QR under Code expired');
     await scrollTo(card);
   }, '&lan=expired'],
   ['settings-lan-expired-closed', 'settings', async (p) => {
     await p.locator('[data-cat="telemetry"]').click();
-    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    const card = p.getByRole('region', { name: 'LAN view', exact: true });
     await card.locator('[data-pairing-expired]').getByRole('button', { name: 'Close' }).click();
     await card.locator('[data-pairing-expired]').waitFor({ state: 'detached' });
     await scrollTo(card);

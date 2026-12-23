@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
-   * Stream overlay (OBS), COCKPIT > Sharing (docs/plans/specs/obs-overlay.md). In a build
-   * without the app's `overlay` cargo feature (every shipped build) it is one line: coming in a
-   * later release; nothing is read or listening. In a build with it: the switch (off by
-   * default) and port, the overlays (presets and custom copies) with what each shows, its
-   * privacy switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test
-   * alert, the OBS steps and the privacy notes.
+   * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), the same component on COCKPIT >
+   * Sharing and Settings > Live telemetry (rail child `overlay`, anchor `stream-overlay`). Every shipped
+   * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
+   * and port, the overlays (presets and custom copies) with what each shows, its privacy
+   * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert, the
+   * OBS steps and the privacy notes. In a build without the feature (`--no-default-features`)
+   * it is one line saying so; nothing is read or listening.
    *
    * State: the one shared overlay store (`overlay`, kept fresh while this card shows); only the
    * typed port and the selected overlay are this card's own.
@@ -73,26 +74,24 @@
   const sensitiveAny = $derived(overlay.status?.views.flatMap((v) => v.sensitive) ?? []);
 
   async function copy(what: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = what;
-      setTimeout(() => (copied === what ? (copied = null) : null), 2000);
-    } catch {
-      overlay.error = 'Could not copy; select the text and copy it yourself.';
-    }
+    if (!(await overlay.copy(text))) return;
+    copied = what;
+    setTimeout(() => (copied === what ? (copied = null) : null), 2000);
   }
+  /** The title takes focus when Settings jumps here (as every Settings card's title). */
+  const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
   const save = (enabled: boolean) => overlay.configure(enabled, Number(port));
 </script>
 
-<Card.Root id="sharing-obs" aria-labelledby="sharing-obs-title">
+<Card.Root id="stream-overlay" aria-labelledby="stream-overlay-title">
   <Card.Header>
-    <Card.Title id="sharing-obs-title">Stream overlay (OBS)</Card.Title>
+    <Card.Title id="stream-overlay-title" tabindex={-1} class={titleCls}>Stream overlay (OBS)</Card.Title>
     <Card.Description>Ship status, alerts, the tracked contract and session stats as a transparent OBS Browser Source, served only on this PC.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3 text-[12.5px]">
-    {#if !overlay.status?.available}
-      <p class="text-muted-foreground">Coming in a later release.</p>
-    {:else}
+    {#if overlay.status && !overlay.status.available}
+      <p class="text-muted-foreground">Not part of this build.</p>
+    {:else if overlay.status}
       {@const s = overlay.status}
       {@const badge = overlayBadge(s)}
       <SwitchRow id="overlay-on" label="Stream overlay" hint="Off by default. Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open." checked={s.enabled} onchange={(v) => void save(v)} />
@@ -195,7 +194,7 @@
         </ol>
       </details>
 
-      <p class="text-muted-foreground">The overlay runs only on this PC (127.0.0.1). OBS draws it into your stream, so anything you switch on here is visible to everyone watching. The URL holds no password and no private settings, so showing it on stream is safe. Your balance is never shown.</p>
+      <p class="text-muted-foreground">The overlay runs only on this PC (127.0.0.1): programs on this PC, such as OBS, can read what it serves; other computers cannot reach it. OBS draws it into your stream, so anything you switch on here is visible to everyone watching. The URL holds no password and no private settings, so showing it on stream is safe. Your balance is never shown.</p>
       <p class="text-muted-foreground">Alerts follow your Notifications setting: with Notifications Off, only Test alert shows.</p>
       <p class="text-muted-foreground">StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies.</p>
     {/if}

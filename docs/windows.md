@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Windows
@@ -224,6 +224,26 @@ hold 2942 to 2945 all.
 | Warning about `GRPC_CLIENT_SERVER_EXTERNAL` | Remove it: `reg delete HKCU\Environment /F /V GRPC_CLIENT_SERVER_EXTERNAL`, then restart the launcher |
 | "USER.cfg is read-only" | Clear the Read-only box in the file's Properties; the app does not change it |
 | "saved as UTF-16" | Open `USER.cfg` in Notepad and save it as UTF-8 |
+
+### LAN view, the stream overlay and the firewall
+
+Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-tablet),
+[stream overlay](user-guide.md#stream-overlay-obs)).
+
+- **LAN view** listens on this PC's private network address (port 8766 unless you change it).
+  The first time it listens, Windows Defender Firewall may ask whether StarOrg Codex may
+  communicate on networks: tick **Private networks** only and press **Allow**. Leave **Public
+  networks** unticked. If you pressed Cancel, or a phone cannot reach the PC, allow
+  `starorg-codex-app.exe` for Private networks in Windows Security -> Firewall & network
+  protection -> Allow an app through firewall, and check that Windows treats your home
+  network as **Private** (Settings -> Network & internet -> your connection -> Network
+  profile type).
+- **Stream overlay (OBS)** listens on `127.0.0.1` only (port 8768 unless you change it): OBS
+  on the same PC reaches it without a firewall question.
+- **Microsoft Store version:** the package is a full-trust desktop app (`runFullTrust`), so it
+  listens like the direct download and needs no extra package capability. Windows may ask the
+  firewall question again after a Store update, because the app's folder changes with each
+  version; this has not been checked on a real Store install yet.
 
 ## Troubleshooting
 

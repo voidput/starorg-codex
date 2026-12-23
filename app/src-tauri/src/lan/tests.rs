@@ -661,24 +661,16 @@ fn want_follows_the_switches_and_refuses_bad_addresses() {
     let home = || Some(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)));
     let never = || -> Option<IpAddr> { panic!("no lookup for a typed address or while off") };
     let mut p = starorg_core::config::LanPrefs::default();
-    assert_eq!(
-        want(&p, true, 8765, 8766, never),
-        Ok(None),
-        "off by default"
-    );
+    assert_eq!(want(&p, true, PORTS, never), Ok(None), "off by default");
     p.enabled = true;
-    assert_eq!(
-        want(&p, false, 8765, 8766, never),
-        Ok(None),
-        "telemetry off"
-    );
+    assert_eq!(want(&p, false, PORTS, never), Ok(None), "telemetry off");
     p.port = 8767;
     assert_eq!(
-        want(&p, true, 8765, 8766, home),
+        want(&p, true, PORTS, home),
         Ok(Some((IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)), 8767))),
         "automatic by default"
     );
-    assert_eq!(want(&p, true, 8765, 8766, || None), Err(NO_NETWORK.into()));
+    assert_eq!(want(&p, true, PORTS, || None), Err(NO_NETWORK.into()));
     for bad in [
         "0.0.0.0",
         "127.0.0.1",
@@ -689,18 +681,52 @@ fn want_follows_the_switches_and_refuses_bad_addresses() {
         "x",
     ] {
         p.bind = Some(bad.into());
-        assert!(want(&p, true, 8765, 8766, never).is_err(), "{bad}");
+        assert!(want(&p, true, PORTS, never).is_err(), "{bad}");
     }
     p.bind = Some("192.168.1.20".into());
     assert_eq!(
-        want(&p, true, 8765, 8766, never),
+        want(&p, true, PORTS, never),
         Ok(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), 8767))),
         "a typed address wins"
     );
     p.port = 8765;
+    assert!(want(&p, true, PORTS, never).is_err(), "the game's port");
+    p.port = 8768;
     assert!(
-        want(&p, true, 8765, 8766, never).is_err(),
-        "the game's port"
+        want(&p, true, PORTS, never).is_err(),
+        "the stream overlay's port"
+    );
+}
+
+/// The game's telemetry port, the bridge's and the stream overlay's, as `want` takes them.
+const PORTS: (u16, u16, u16) = (8765, 8766, 8768);
+
+#[test]
+fn lan_port_problem_refuses_the_other_servers_ports() {
+    use crate::contract::lan::lan_port_problem;
+    assert!(
+        lan_port_problem(80, 64444, 8765, 8768).is_some(),
+        "system port"
+    );
+    assert!(
+        lan_port_problem(64444, 64444, 8765, 8768).is_some(),
+        "the game's"
+    );
+    assert!(
+        lan_port_problem(8765, 64444, 8765, 8768).is_some(),
+        "the bridge's"
+    );
+    let overlay = lan_port_problem(8768, 64444, 8765, 8768);
+    assert_eq!(
+        overlay.as_deref(),
+        Some("Port 8768 is the stream overlay's port; pick another one.")
+    );
+    // A configured overlay port, not only the default.
+    assert!(lan_port_problem(9000, 64444, 8765, 9000).is_some());
+    assert!(lan_port_problem(8768, 64444, 8765, 9000).is_none());
+    assert!(
+        lan_port_problem(8766, 64444, 8765, 8768).is_none(),
+        "LAN view's default"
     );
 }
 

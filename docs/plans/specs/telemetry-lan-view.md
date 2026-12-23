@@ -2,17 +2,20 @@
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
 
-**Not available in any shipped build yet.** The app crate's `lan` cargo feature
-(`crate::lan::LAN_AVAILABLE`) is off in `default` and in every release build: without it the host
-never opens a socket, never reads the device file or the keyring entry, `lan_status` answers
-`available: false`, every other `lan_*` command fails with `not-implemented`, and the window
-shows no LAN control. Tests reach a server only on `127.0.0.1`, through the `test-loopback`
-feature of `crates/starorg-lan`, which only the app crate's dev-dependency turns on.
+**In every shipped build, off until the user turns it on** (owner, 2026-12-22: "i need obs and
+lan released"). The app crate's `lan` cargo feature (`crate::lan::LAN_AVAILABLE`) is in its
+`default`, so the installers and the Store's `.msix` have it; the `[lan]` switch is off unless
+the user turns it on, and nothing listens until then. A build without the feature
+(`--no-default-features`, kept compiling and tested in CI) never opens a socket, never reads the
+device file or the keyring entry, `lan_status` answers `available: false`, every other `lan_*`
+command fails with `not-implemented`, and the window shows no LAN control. Tests reach a server
+only on `127.0.0.1`, through the `test-loopback` feature of `crates/starorg-lan`, which only the
+app crate's dev-dependency turns on.
 
 ## Scope and fixed decisions
 
@@ -66,7 +69,7 @@ quits (`TelemetryHost::shutdown`). A port in use is an error, never another port
   automatic" while listening and "Address: ..." otherwise (a failed bind or a refused typed
   address: nothing listens there). The pairing URL is the bound address.
 
-## Bind rules (implemented and unit-tested now; no shipped build can reach them)
+## Bind rules (implemented and unit-tested)
 
 - `starorg_lan::bind_allowed`: a private IPv4 address only (10/8, 172.16/12, 192.168/16).
   Refused: `0.0.0.0`, loopback, link-local, shared address space (100.64/10), any public
@@ -371,9 +374,10 @@ interpretation for the owner to weigh.
 
 ## Not verified
 
-- No real phone or tablet has opened the page; no LAN address has been bound outside unit tests
-  (no build can). Firewall prompts (Windows), default-deny firewalls (Linux) and the Store
-  package's firewall rule after an update are untested.
+- No real phone or tablet has opened the page; no LAN address has been bound outside unit tests.
+  Firewall prompts (Windows), default-deny firewalls (Linux) and the Store package's firewall
+  rule after an update are untested (the user docs say what to expect: `docs/windows.md`,
+  `docs/linux.md`).
 - Safari and Chrome on phones: streaming `fetch` bodies, `localStorage` on a plain-HTTP origin,
   and the page's look at real sizes (renders are headless Chromium).
 - Actions from a device (stage 5): pressed only through the mock backend's synthetic game in
@@ -382,7 +386,13 @@ interpretation for the owner to weigh.
   chunk: not the in-browser mock, not the window's IPC bridge), about 600 KB with the fonts,
   sent uncompressed; load time on a slow Wi-Fi is not measured.
 
-## Sentences that must change before stage 4 ships (not edited in this run)
+## Sentences that had to change before it shipped
+
+Done with the release (2026-12-22): `docs/privacy.md` has a Network table row and a section
+"LAN view (off by default)", and its Live telemetry exceptions no longer say "no shipped build";
+`docs/user-guide.md` has "LAN view (phone or tablet)"; `docs/windows.md` and `docs/linux.md`
+have the firewall notes; the in-app privacy lines already switch while LAN view listens
+(`lib/telemetry.ts`, `lanSharing`). The list as it was:
 
 - `docs/privacy.md` "Network" intro: "Turn both off and the app's own code makes **no network
   request**." (true, but needs a line that LAN view, when on, listens on the home network.)
@@ -442,7 +452,7 @@ interpretation for the owner to weigh.
    (`src/lan/qr.rs`, the `qrcode` crate, MIT OR Apache-2.0, default features off, SVG only, an
    optional dependency of the app crate behind the `lan` feature; a dev-dependency for tests),
    error correction M, a quiet zone of 4 modules, black on white in both themes; `null` while
-   no window is open. The developer card shows it at 200 px in a white padded box as an
+   no window is open. The LAN view card shows it at 200 px in a white padded box as an
    `<img>` data URL (never markup; the main window's CSP gained `img-src data:` for it), the
    URL text below it, and asks again for each new window; it goes when the window closes,
    expires, is cancelled or used. The secret is never logged, never in Activity, and `Debug`
@@ -450,9 +460,11 @@ interpretation for the owner to weigh.
    small reader (format bits, mask, zigzag, blocks, segments), and check a new window gives a
    new code and none without a window.
    **Device list: done** with stage 5 (below).
-   Not started: a list of every interface to pick from, Live-page chip, rail
-   text, firewall texts, turning the `lan` feature on (needs the owner's yes; of the two small
-   dependencies it needed, `qrcode` is now in, behind the feature).
+   Not started: a list of every interface to pick from, Live-page chip, rail text.
+   **Turned on (2026-12-22, owner's yes):** `lan` is in the app crate's `default`; `qrcode` is
+   in the shipped tree (THIRD_PARTY_NOTICES.md). The card lost its "Developer build only" line
+   and says what LAN view is, the port, who can reach it and the Windows firewall question
+   (`LAN_ABOUT`, `lib/lanAddress.ts`); firewall texts are in the user docs.
 5. **Done** (owner ask 2026-12-21): the paired-device list on the PC (name, online or last
    seen, when and how paired, Rename, Remove, Remove all, "Allow actions" with a confirmation;
    `LanDeviceList.svelte` on the LAN view card), the action routes and their gate ("Game
@@ -464,4 +476,4 @@ interpretation for the owner to weigh.
    `lan/devices.rs` (a failed save rolls back, except a revoke, which fails closed; also over the
    socket in `lan/tests.rs`), `lanremote.test.ts`, `lanpair.test.ts`. Not
    verified: a real phone (touch, audio after a tap).
-6. Not started: user docs and real-device checks.
+6. User docs: done with the release (above). Real-device checks: not started.

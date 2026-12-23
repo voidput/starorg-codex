@@ -16,6 +16,7 @@ import { dash, dashMid, faceArcs, faceHits, makerFrame, newShip, nextMaker, next
 import { makerOfClass } from '../src/lib/makerTheme.ts';
 import type { BarData } from '../src/lib/overlay/types.ts';
 import { overlayBadge } from '../src/lib/overlayCard.ts';
+import { createOverlayMock, overlayMockFor, OVERLAY_NOT_AVAILABLE } from '../src/lib/contract/mock-overlay.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('../../fixtures/overlay-url-options.json', import.meta.url), 'utf8'));
 
@@ -482,4 +483,25 @@ test('the card waits for an OBS page while listening with none (the stream runs 
   assert.deepEqual(overlayBadge({ ...none, no_channel: true }), { tone: 'warning', label: `Listening on 127.0.0.1:${none.port}, no game channel` });
   assert.deepEqual(overlayBadge(samples.overlay_status_waiting), { tone: 'info', label: 'Waiting for Live telemetry' });
   assert.deepEqual(overlayBadge(samples.overlay_status_port_in_use), { tone: 'warning', label: 'Port in use' });
+});
+
+test('the in-browser mock: a shipped build has the overlay, off; `unavailable` is a build without it', () => {
+  const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
+  const fail = (code: string, message: string): never => {
+    throw new Error(`${code}: ${message}`);
+  };
+  for (const param of [null, 'bogus']) {
+    const { sample, demo } = overlayMockFor(param, samples);
+    const st = createOverlayMock(sample, fail, demo).handlers.overlay_status();
+    assert.equal(st.available, true, String(param));
+    assert.equal(st.enabled, false, String(param));
+    assert.equal(st.state, 'off', String(param));
+    assert.equal(st.streams, 0, String(param));
+    assert.ok(st.views.every((v) => v.connected.pages === 0), String(param));
+  }
+  const { sample, demo } = overlayMockFor('unavailable', samples);
+  assert.equal(demo, null);
+  const h = createOverlayMock(sample, fail, demo).handlers;
+  assert.equal(h.overlay_status().available, false);
+  assert.throws(() => h.overlay_configure(), new RegExp(OVERLAY_NOT_AVAILABLE));
 });

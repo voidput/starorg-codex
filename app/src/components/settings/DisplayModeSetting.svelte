@@ -7,6 +7,7 @@
    * next open; the display's bar has the same choice. The same component sits in Settings and on
    * Cockpit > Display window (docs/plans/specs/cockpit-group.md): one setting, read from the
    * display's own state, never copied. `more`: a line under the hint (Settings links the page).
+   * `stack`: the choice under the text, not beside it (the Live page's narrow settings drawer).
    */
   import type { Snippet } from 'svelte';
   import Segmented from '@/components/common/Segmented.svelte';
@@ -14,8 +15,9 @@
   import { telemetryApi, type DisplayStatus } from '@/lib/contract/telemetry';
   import { DISPLAY_MODE_LABELS, type DisplayMode } from '@/lib/display';
   import { savedFrame, setDisplayMode } from '@/lib/displayWindow';
+  import { cn } from '@/lib/utils';
 
-  let { more, label = 'Telemetry display window' }: { more?: Snippet; /** The row's name (the Cockpit page names the window in its card). */ label?: string } = $props();
+  let { more, label = 'Telemetry display window', stack = false }: { more?: Snippet; /** The row's name (the Cockpit page names the window in its card). */ label?: string; stack?: boolean } = $props();
 
   let status = $state<DisplayStatus>({ open: false, mode: null });
   let chosen = $state<DisplayMode>(savedFrame());
@@ -61,7 +63,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-display-mode" data-setting-row>
-  <div class="grid min-w-48 flex-1 gap-0.5">
+  <div class={cn('grid min-w-48 flex-1 gap-0.5', stack && 'basis-full')}>
     <span id="tele-display-mode-label" class="text-[12.5px] font-medium">{label}</span>
     <span class="text-muted-foreground text-[12px]">
       Windowed has a title bar and edges to resize it; Borderless suits a touch panel (drag its bar to move it, its edges to resize it with a mouse).{status.open ? ' Applies to the open window now.' : ' Used the next time it opens; Fullscreen is in its bar.'}

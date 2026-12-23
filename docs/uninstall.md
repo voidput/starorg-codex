@@ -1,7 +1,7 @@
 ---
 title: Uninstall
 tags: [docs]
-updated: 2026-11-15
+updated: 2026-12-22
 ---
 
 # Uninstall
@@ -101,6 +101,18 @@ skipped this, delete the entries for `starorg-codex` (account `starorg-tools-<en
 in to) in Credential Manager (Windows Credentials)
 or with your keyring app (for example Seahorse) on Linux.
 
+### Used LAN view?
+
+Only if you turned on **Settings -> Live telemetry -> LAN view** and paired a device. Press
+**Remove all** under its device list before you uninstall: it forgets every paired device and
+deletes the pairing secret from the system keyring. Uninstalling does not do that; if you
+skipped it, delete the entry for `starorg-codex` (account `lan-master`) in Credential Manager
+(Windows Credentials) or with your keyring app on Linux, and the paired device list
+(`lan-devices.json` in the config folder, below). On Windows, the firewall rule you allowed
+for the app also stays: remove it under Windows Security -> Firewall & network protection ->
+Allow an app through firewall. The stream overlay stores nothing but its settings in
+`config.toml`.
+
 ### Used the local MCP server?
 
 The app never edits your AI client's settings; you added the entry yourself
@@ -169,7 +181,7 @@ no longer want; **keep the data folder if you may still need a backup** of a gam
 
 | Folder | Holds |
 |---|---|
-| `~/.config/starorg-codex/` | Settings and profiles (`config.toml`), the StarOrg Tools token file if there was no keyring (`starorg-tokens/`) |
+| `~/.config/starorg-codex/` | Settings and profiles (`config.toml`), the LAN view paired device list (`lan-devices.json`), the StarOrg Tools token file if there was no keyring (`starorg-tokens/`) |
 | `~/.local/share/starorg-codex/` | **Backups** of game files (per install and channel), the `USER.cfg` records Remove uses, your patches, blueprints, fleet and ship names, launch hook script backups (`hooks/backups/`), update state |
 | `~/.cache/starorg-codex/` | Extracted game text and game data, the Developer mode asset cache (`assets/`), MCP datasets (`mcp/`). Safe to delete, rebuilt when needed |
 | `~/.local/share/tools.starorg.codex/`, `~/.cache/tools.starorg.codex/` | The app window's storage (remembered layout and filters) |
@@ -182,7 +194,7 @@ no longer want; **keep the data folder if you may still need a backup** of a gam
 
 | Folder | Holds |
 |---|---|
-| `%APPDATA%\StarOrg Tools\Codex\config\` | Settings and profiles (`config.toml`), the StarOrg Tools token file if there was no keyring (`starorg-tokens\`) |
+| `%APPDATA%\StarOrg Tools\Codex\config\` | Settings and profiles (`config.toml`), the LAN view paired device list (`lan-devices.json`), the StarOrg Tools token file if there was no keyring (`starorg-tokens\`) |
 | `%APPDATA%\StarOrg Tools\Codex\data\` | **Backups** of game files (per install and channel), the `USER.cfg` records Remove uses, your patches, blueprints, fleet and ship names, update state |
 | `%LOCALAPPDATA%\StarOrg Tools\Codex\cache\` | Extracted game text and game data, the Developer mode asset cache (`assets\`), MCP datasets (`mcp\`). Safe to delete, rebuilt when needed |
 | `%LOCALAPPDATA%\tools.starorg.codex\` | The app window's storage (WebView2) |

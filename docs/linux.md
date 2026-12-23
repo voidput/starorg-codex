@@ -1,7 +1,7 @@
 ---
 title: Linux
 tags: [docs]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Linux
@@ -406,6 +406,7 @@ is not on your `PATH` it prints the exact line to add for your shell (bash, zsh,
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. On some older WebKitGTK builds, `--safe-gpu` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn it off: try the app without them (and unset the variable). Otherwise check that the GPU driver is installed and working. "Export .glb" works either way; open the file in Blender |
 | Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage cannot play sounds on most distros (it bundles GStreamer 1.20 without plugins and cannot use the system's): use the .deb, .rpm or a source build. Exporting the sound works everywhere |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |
+| LAN view: a phone or tablet cannot open the page (it waits, then times out) | LAN view must be on with Live telemetry on (the card shows the address in use), and the device on the same network. A firewall that blocks incoming connections must let the port through on your home network only: `sudo ufw allow from 192.168.0.0/16 to any port 8766 proto tcp` (ufw; use your network's range), or `sudo firewall-cmd --zone=home --add-port=8766/tcp` with your connection in the `home` zone (firewalld; add `--permanent` to keep it). Use the port shown on the card if you changed it. The stream overlay (127.0.0.1 only) needs no firewall rule |
 | Blueprints shows your character twice, or missions mark nothing `[Owned]` | A character reset gives a new id. Same account and name are merged on their own (the store is backed up first under the channel's `blueprints/backups/`). Otherwise: Blueprints -> Fix owned blueprints -> Re-scan game logs or Re-import from Smart Citizen into your current character, or choose "Any of my characters"; then re-apply. Command line: `starorg-codex blueprints rescan --dry-run`, `blueprints reimport --character <name> --dry-run` |
 | The game wiped your blueprints but the app still marks them `[Owned]` | Blueprints -> Fix owned blueprints -> Reset blueprints, pick the character (and the day of the wipe if you have played since); then re-apply. Old logs do not bring them back. Command line: `starorg-codex blueprints reset --character <name> --dry-run` |
 

@@ -13,10 +13,10 @@
 //! - Every device is paired on purpose: the PC opens a pairing window, the device proves it
 //!   saw the code, and the player accepts it on the PC ([`LanPairRequest`]). Each device can
 //!   be removed alone; "Remove all" also replaces the one secret in the keyring.
-//! - Not in this version: without the app's `lan` feature ([`crate::lan::LAN_AVAILABLE`], off
-//!   in every shipped build) `lan_status` says `available: false` and nothing else, every
-//!   command that would change something fails with `not-implemented`, and no socket is ever
-//!   opened. The window shows no LAN control.
+//! - A build without the app's `lan` feature ([`crate::lan::LAN_AVAILABLE`]; it is in
+//!   `default`, so every shipped build has it): `lan_status` says `available: false` and
+//!   nothing else, every command that would change something fails with `not-implemented`,
+//!   and no socket is ever opened. The window shows no LAN control.
 
 use super::types::*;
 use super::{BackendState, run};
@@ -264,9 +264,15 @@ pub struct LanDeviceRef {
     pub id: String,
 }
 
-/// Why a port cannot be LAN view's: below 1024, the game's telemetry port or the bridge's.
-/// `live_port` is read at call time (it can change).
-pub fn lan_port_problem(port: u16, live_port: u16, bridge_port: u16) -> Option<String> {
+/// Why a port cannot be LAN view's: below 1024, the game's telemetry port, the bridge's or the
+/// stream overlay's (all read at call time: they can change). The overlay refuses LAN view's
+/// port the same way ([`crate::overlay::overlay_port_problem`]).
+pub fn lan_port_problem(
+    port: u16,
+    live_port: u16,
+    bridge_port: u16,
+    overlay_port: u16,
+) -> Option<String> {
     if port < 1024 {
         return Some(format!(
             "Port {port} is reserved by the system; pick 1024 to 65535."
@@ -282,6 +288,11 @@ pub fn lan_port_problem(port: u16, live_port: u16, bridge_port: u16) -> Option<S
             "Port {port} is the telemetry bridge's port; pick another one."
         ));
     }
+    if port == overlay_port {
+        return Some(format!(
+            "Port {port} is the stream overlay's port; pick another one."
+        ));
+    }
     None
 }
 
@@ -294,8 +305,9 @@ pub trait LanBackend {
     fn lan_prefs(&self) -> starorg_core::config::LanPrefs;
     /// Save `[lan]`.
     fn lan_save(&self, prefs: &starorg_core::config::LanPrefs) -> CmdResult<()>;
-    /// Live telemetry's switch and port, and the bridge's port (for [`lan_port_problem`]).
-    fn lan_telemetry(&self) -> (bool, u16, u16);
+    /// Live telemetry's switch and port, the bridge's port and the stream overlay's (for
+    /// [`lan_port_problem`]).
+    fn lan_telemetry(&self) -> (bool, u16, u16, u16);
     /// One Activity line (start, stop, pairing, removal; never a request).
     fn lan_activity(&self, _line: &str, _warn: bool) {}
 
@@ -306,10 +318,11 @@ pub trait LanBackend {
             return;
         }
         let prefs = self.lan_prefs();
-        let (telemetry_on, live_port, bridge_port) = self.lan_telemetry();
+        let (telemetry_on, live_port, bridge_port, overlay_port) = self.lan_telemetry();
         let once = || {
             let found = || host.find_address();
-            match crate::lan::want(&prefs, telemetry_on, live_port, bridge_port, found) {
+            let ports = (live_port, bridge_port, overlay_port);
+            match crate::lan::want(&prefs, telemetry_on, ports, found) {
                 Ok(want) => host.sync(want),
                 Err(reason) => host.refuse(&reason),
             }
@@ -336,14 +349,19 @@ pub trait LanBackend {
 
     /// Save the switch, address and port; the server follows at once. A port Settings
     /// refuses and a typed address that is not a private IPv4 address are refused here; no
-    /// address (`null` or blank) is automatic and stores no key.
+    /// address (`null` or blank) is automatic and stores no key. As with the overlay, a refused
+    /// port is let through when the switch goes off with the saved port unchanged (a clash
+    /// typed into `config.toml` must not keep LAN view from turning off).
     fn lan_configure(&self, req: LanConfigureRequest) -> CmdResult<LanStatus> {
         if !self.lan_host().available() {
             return Err(crate::lan::not_available());
         }
         let s = req.settings;
-        let (_, live_port, bridge_port) = self.lan_telemetry();
-        if let Some(p) = lan_port_problem(s.port, live_port, bridge_port) {
+        let saved_port = self.lan_prefs().port;
+        let (_, live_port, bridge_port, overlay_port) = self.lan_telemetry();
+        if (s.enabled || s.port != saved_port)
+            && let Some(p) = lan_port_problem(s.port, live_port, bridge_port, overlay_port)
+        {
             return Err(AppError::new(ErrorCode::Invalid, p));
         }
         let bind = match s.bind.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
