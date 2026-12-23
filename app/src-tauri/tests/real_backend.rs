@@ -712,11 +712,12 @@ fn change_key_follows_the_settings_and_an_automatic_apply_says_so() {
 
 /// A dataset build folder holding one stamped dataset, last used `secs` ago.
 fn aged_dataset_folder(dir: &std::path::Path, secs: u64) {
-    std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(dir.join("game-ships.json"), "{}").unwrap();
+    let keyed = starorg_mcp::stamps::data_dir(dir);
+    std::fs::create_dir_all(&keyed).unwrap();
+    std::fs::write(starorg_mcp::stamps::file(dir, "game-ships"), "{}").unwrap();
     starorg_mcp::stamps::write(dir, "game-ships", starorg_mcp::stamps::LOCAL, None).unwrap();
     let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
-    for e in std::fs::read_dir(dir).unwrap().flatten() {
+    for e in std::fs::read_dir(&keyed).unwrap().flatten() {
         std::fs::File::options()
             .write(true)
             .open(e.path())
@@ -724,15 +725,17 @@ fn aged_dataset_folder(dir: &std::path::Path, secs: u64) {
             .set_modified(t)
             .unwrap();
     }
-    let mut o = std::fs::File::options();
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        o.write(true).custom_flags(0x0200_0000);
+    for d in [&keyed, dir] {
+        let mut o = std::fs::File::options();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            o.write(true).custom_flags(0x0200_0000);
+        }
+        #[cfg(not(windows))]
+        o.read(true);
+        o.open(d).unwrap().set_modified(t).unwrap();
     }
-    #[cfg(not(windows))]
-    o.read(true);
-    o.open(dir).unwrap().set_modified(t).unwrap();
 }
 
 /// "Clean up old game data caches" in the real backend: what stays is judged from every
@@ -821,8 +824,8 @@ fn a_refused_dataset_is_outdated_and_activity_says_why() {
             dump_only: false,
         },
     );
-    std::fs::create_dir_all(&live).unwrap();
-    std::fs::write(live.join("game-commodities.json"), "{}").unwrap();
+    std::fs::create_dir_all(starorg_mcp::stamps::data_dir(&live)).unwrap();
+    std::fs::write(starorg_mcp::stamps::file(&live, "game-commodities"), "{}").unwrap();
     let mut stamp =
         starorg_mcp::stamps::write(&live, "game-commodities", starorg_mcp::stamps::LOCAL, None)
             .unwrap();
@@ -3496,9 +3499,9 @@ fn a_cached_build_diff_compares_only_the_datasets_both_hold() {
     };
     // Stamped as this build's code would (an unstamped dataset is not served).
     let put = |dir: &std::path::Path, name: &str, body: &str| {
-        std::fs::create_dir_all(dir).unwrap();
-        std::fs::write(dir.join(name), body).unwrap();
         let d = name.strip_suffix(".json").unwrap();
+        std::fs::create_dir_all(starorg_mcp::stamps::data_dir(dir)).unwrap();
+        std::fs::write(starorg_mcp::stamps::file(dir, d), body).unwrap();
         starorg_mcp::stamps::write(dir, d, starorg_mcp::stamps::LOCAL, None).unwrap();
     };
     let current = mcp.join(format!("4.10.200.58746-{fp}"));

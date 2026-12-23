@@ -670,7 +670,8 @@ Every reader treats an older file as migrated, and the app rewrites it once:
 1. schema 1 only: each colour/marker key (`header_em`, `label_em`, `title_bp_em`, `title_rep_em`,
    `title_owned`, `owned_em`, `owned_line`, `missing_marker`, `missing_em`, `variant_em`,
    `reward_em`, `colour_test`) still at its schema-1 default is dropped, so it follows the
-   current default; only `owned_em` changes its effective value;
+   current default; only `owned_em` (0 to 4) and `title_owned` (off to on, 1.13) change their
+   effective value;
 2. every other `[enhance]` key equal to the **current** default of the file's preset is
    dropped too (`max_list = 25`, `title_em = true`, tag settings, …). Nothing changes now, but
    a later default change reaches it. A tag style compares as read (not listed = `medium`).
@@ -1228,8 +1229,9 @@ exist in stock but their look is **not verified in game**, so no default uses th
 Marker scheme (short, ASCII only: the game font has no check mark in stock text):
 
 - Title: `[BP]` every variant awards a pool at 100 %; `[BP?]` only some variants or a chance;
-  `[BP Owned]` (opt-in `title_owned`) the character owns every blueprint the title's contracts
-  can award, so there is nothing left to get. `[N Rep]` as before; `[250 / 425 Rep]` (each
+  `[BP Owned]` (`title_owned`, on by default since 1.13; it was opt-in before) the character
+  owns every blueprint the title's contracts can award, so there is nothing left to get; in
+  place of `[BP]` or `[BP?]`, and never without a known owned set (none known: plain tags). `[N Rep]` as before; `[250 / 425 Rep]` (each
   faction, guild first) with `title_rep_factions`, and the affinity scope apart with
   `rep_affinity`, both on by default ([mission-rep-toggles](mission-rep-toggles.md)).
 - Bullets: `- [tag] Name [Owned]` (`owned_marker`, default on); `- [tag] Name [Missing]`

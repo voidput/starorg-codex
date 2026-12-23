@@ -6538,7 +6538,7 @@
       "key": "mission_TitleSYN_Recovery",
       "label": "Mission title",
       "original": "Synthetic Recovery Contract",
-      "result": "Synthetic Recovery Contract <EM4>[BP]</EM4> <EM4>[100 / 150 Rep]</EM4>"
+      "result": "Synthetic Recovery Contract <EM4>[BP Owned]</EM4> <EM4>[100 / 150 Rep]</EM4>"
     },
     {
       "category": "missions",
@@ -18691,7 +18691,7 @@
       "title_blueprint": true,
       "title_bp_em": 4,
       "title_em": true,
-      "title_owned": false,
+      "title_owned": true,
       "title_rep_em": 4,
       "title_rep_factions": true,
       "title_reputation": true,
@@ -37196,6 +37196,28 @@
         "threshold": null,
         "unit": null,
         "verified": false
+      },
+      {
+        "cooldown_s": 300.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 300.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, a ship with a quantum drive passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Silent on arriving at a body or moving to another one; re-arms 250 m or 15 % of that altitude below it, whichever is deeper",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
+        "verified": false
       }
     ],
     "settings": {
@@ -38362,6 +38384,28 @@
         "sound": "info",
         "threshold": null,
         "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 300.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 300.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, a ship with a quantum drive passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Silent on arriving at a body or moving to another one; re-arms 250 m or 15 % of that altitude below it, whichever is deeper",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
         "verified": false
       }
     ],
@@ -39546,6 +39590,28 @@
         "sound": "info",
         "threshold": null,
         "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 300.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 300.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, a ship with a quantum drive passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Silent on arriving at a body or moving to another one; re-arms 250 m or 15 % of that altitude below it, whichever is deeper",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
         "verified": false
       }
     ],
@@ -41332,6 +41398,8 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "qt_floor": null,
+      "qt_no_data": false,
       "raw": {
         "actor": {
           "state": {
@@ -41708,6 +41776,8 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "qt_floor": null,
+      "qt_no_data": false,
       "raw": {
         "actor": {
           "state": {

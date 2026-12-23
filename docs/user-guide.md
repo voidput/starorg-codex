@@ -208,7 +208,8 @@ data** button. A dataset that could not be read is named there and in Activity.
     whole line* colours the full line); **[Missing]** marks one they do not own (off by
     default, only when an owned set is known).
   - In titles, **[BP]** when a contract can reward a blueprint, **[BP?]** when only some of its
-    variants can, and **[BP Owned]** when you own every blueprint it can award. A **[BP?]**
+    variants can, and **[BP Owned]** when you own every blueprint it can award (on by default;
+    it needs an owned set, so until one is known titles keep [BP] / [BP?]). A **[BP?]**
     contract also says why under its BLUEPRINTS list: "Not every offer with this title awards
     one" (only some variants award a blueprint) or "Awarded by chance: 25–50%".
   - Which character counts is set on the Blueprints screen (below).
@@ -1100,11 +1101,36 @@ Each tab lists its own **Not active** rows. What the panels show:
     signal;
   - a quantum strip while the drive aligns, travels, cools down or spools: spool and
     calibration bars, and the destination, time to arrival and distance when the frame sends
-    them;
+    them. In NAV mode below the quantum floor (below), with a quantum drive, it opens with an
+    amber **Too low: climb 1.4 km** and a **Climb** bar that fills as you climb, the spool and
+    calibration bars beside it; spooling down there it reads **Blocked by atmosphere (est.)**
+    where the body's air sets the floor, else **Too low for quantum (est.)**, instead of
+    looking ready;
   - speed (with **LANDED** beside it on the ground, **GEAR DOWN** in flight with the gear
     down, **GEAR MOVING** while it moves), vertical speed, G with a G-load bar (0 to 10 G, a
     tick at the session's peak), **Peak G**, **Heading** (on this page also a heading tape),
-    **Altitude** (*No ground below* in deep space), mode and gear;
+    **Altitude** (*No ground below* in deep space), mode and gear. During a quantum jump the
+    speed is the jump's own, in thousands of km/s (*212K km/s*; km/s or m/s while it is slow).
+    The game's speed instrument keeps the last flight speed then, so the app works it out from
+    how fast the remaining distance falls (over the last 2 seconds; distance over time to
+    arrival until it has two readings) and marks it *est.*;
+  - the **quantum floor** under **Altitude**, at a planet or moon whose game data this build
+    has read (**Read game data**): the lowest altitude your quantum drive may engage at, the
+    higher of the build's minimum altitude and where the body's air thins out to the pressure
+    limit from the game data. In SCM a grey *QT min 3.2 km est.*; in NAV an amber *↑ 1.4 km
+    to QT est.* below it and a green *QT clear est.* above it (made-up numbers). It is an **estimate**: the
+    altitude where the air thins out is modelled from the game files and has never been
+    checked in flight, the game measures altitude from a datum the model does not apply, and
+    weather and terrain can move the real limit by a few km on some bodies. The line's tooltip
+    says where the number comes from. Hidden on foot, in deep space, at a place that is not a
+    planet or moon (gas giants and their stations included: the air model means nothing for a
+    body without a surface), in another seat
+    and while a jump aligns or travels. Before this build's game data is read, the Altitude
+    tooltip says so and points to **Read game data**. With Notifications on,
+    the **Quantum available** alert (info, a soft chime with In app + sound) sounds once when
+    a ship with a quantum drive climbs past the floor in NAV (not on arriving at a body, nor on
+    moving to another one); it waits until you drop 250 m or 15 % of the floor below it,
+    whichever is deeper, and 5 minutes before it can sound again, and Mute and Critical only silence it as any other;
   - **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own colour, with a
     **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
     F2... while the order is not confirmed for every ship; *Off* with the emitters off);
@@ -2123,11 +2149,17 @@ game install found nothing is listed.
 
 Two copies of the app (say the installed release, which the launch hooks run, and a test
 build) share one cache folder by default. Each dataset there is stamped with the code that
-wrote it, and each copy only uses its own: so each one keeps asking to read game data again
-(the screens say "Game data of LIVE needs reading again for this version", and Activity says
-which dataset and why), and each one's tidying removes what the other wrote ("made by other
-code"). **Read game data** in the copy you are using fixes it for that copy. To stop the two
-from undoing each other, start the second copy with its own cache folder instead:
+wrote it and each copy only uses its own; copies whose code for a dataset is the same share
+it. Since the version after 1.12.0 each copy keeps its own files beside the other's (and its own
+WHERE TO GET lines), so after each has read game data once both stay ready; another copy's
+files go once that copy has not used them for 7 days (its launch hooks count as use). An
+update takes over the data the previous version read when the code that reads it is the same,
+so it is not read again. A copy of 1.12.0 or earlier still keeps
+one file per dataset: two such copies keep reading game data again for each other ("Game data
+of LIVE needs reading again for this version", Activity says which dataset and why, and
+"made by other code" when one removes the other's). **Read game data** in the copy you are
+using fixes it for that copy. To keep them apart entirely, start the second copy with its own
+cache folder:
 
 ```sh
 STARORG_CACHE_DIR="$HOME/.cache/starorg-codex-test" ./starorg-codex-app   # Linux
@@ -2181,7 +2213,7 @@ once per game build. Each dataset is extracted from `Data.p4k` on this computer 
 worker, and stamped with the code that wrote it. After an app update only the datasets whose
 extraction code changed are read again; the rest stay. The cache keeps the current build and
 the previous one per channel (for Developer mode's Diff), and removes older builds and copies
-written by older app code by itself; channels no longer installed go with **Clean up old game
+written by other app versions once they go unused by itself; channels no longer installed go with **Clean up old game
 data caches**. Activity says what it removed ([Storage](#storage)). When a screen says "Game
 data of LIVE needs reading again for this version", the data is cached but another version of
 StarOrg Codex read it (see [Running two versions side by side](#running-two-versions-side-by-side));

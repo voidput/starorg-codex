@@ -45,6 +45,15 @@ export function staleWords(reasons: string[]): string {
   return words.join(', ');
 }
 
+/** Stale only because the WHERE TO GET lines were left out of the last apply (their game data
+ *  was not read yet; core `apply::STALE_OBTAIN`): nothing the player changed. */
+export function onlyObtainMissing(reasons: string[]): boolean {
+  return reasons.length > 0 && reasons.every((r) => r === 'where to get');
+}
+
+/** Why a channel stale only for {@link onlyObtainMissing} wants a re-apply. */
+export const OBTAIN_MISSING = 'The WHERE TO GET lines were not ready at the last apply (the game data was still being read).';
+
 /** Log message prefixes from the launch hooks. */
 const LOG_PREFIX: [RegExp, string][] = [
   [/^prelaunch:\s*/, 'Before launch: '],

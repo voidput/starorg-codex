@@ -193,7 +193,7 @@ impl RealBackend {
 
     /// The Shops screen's tools and channel: the install's (the Sources card's, sharing its
     /// dataset cache) when `target` resolves, else tools over the UEX folder alone.
-    fn shop_tools(
+    pub(super) fn shop_tools(
         &self,
         target: Option<&ChannelRef>,
     ) -> (Arc<starorg_mcp::tools::Tools>, Option<String>) {

@@ -1425,7 +1425,7 @@ fn every_cached_data_screen_tells_outdated_from_not_read() {
         "game-loot",
         "game-ship-components",
     ] {
-        std::fs::remove_file(dir.join(format!("{d}.json"))).unwrap();
+        std::fs::remove_file(starorg_mcp::stamps::file(&dir, d)).unwrap();
     }
     let t = fresh();
     assert_eq!(t.wikelo_list(Some("LIVE")).state, WikeloState::Missing);
@@ -1525,7 +1525,7 @@ fn a_cached_dataset_this_version_cannot_use_is_outdated_not_unread() {
     );
 
     // Stamped for this version but not loadable into its types (another shape): outdated too.
-    let file = dir.join("game-commodities.json");
+    let file = starorg_mcp::stamps::file(&dir, "game-commodities");
     std::fs::write(&file, r#"{"resources": 5}"#).unwrap();
     starorg_mcp::stamps::write(&dir, "game-commodities", starorg_mcp::stamps::LOCAL, None).unwrap();
     assert_eq!(store.refused(&dir, "game-commodities"), None);
@@ -1763,9 +1763,14 @@ fn obtain_hints_cover_items_and_mined_resources() {
     let file = std::fs::read_dir(&dir)
         .unwrap()
         .flatten()
-        .map(|e| e.path().join("obtain-hints.json"))
+        .map(|e| {
+            starorg_mcp::stamps::data_dir(&e.path()).join(format!(
+                "obtain-hints.{}.json",
+                starorg_mcp::stamps::hints_key()
+            ))
+        })
         .find(|p| p.exists())
-        .expect("obtain-hints.json in the build folder");
+        .expect("obtain-hints.<key>.json in the build folder's keyed folder");
     struct NoExtract;
     impl Extractor for NoExtract {
         fn extract(&self, _: &Path, d: &str, _: &Path) -> Result<Measurement, String> {
@@ -1811,6 +1816,44 @@ fn obtain_hints_cover_items_and_mined_resources() {
     let none = t.obtain_hints("LIVE").unwrap();
     assert!(none.hints.items.values().all(|i| i.sells.is_empty()));
     assert!(none.hints.prices_fetched.is_none() && none.sell_match.is_none());
+}
+
+/// Owner report 2026-12-22: the installed 1.11 (its launch hooks read only stored WHERE TO
+/// GET hints) and a newer build sharing the cache folder each made the other's stored hints
+/// "not built yet" again (one hints file, tagged with every stamp in the folder), so every
+/// channel stayed stale. Two versions of the code now build their hints once each and keep
+/// them while the other reads and builds its own.
+#[test]
+fn two_code_versions_keep_their_where_to_get_hints_built() {
+    let w = World::new();
+    let fresh = || starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(w.config()));
+    let versions = ["1.11", "1.12"];
+    for v in versions {
+        starorg_mcp::stamps::with_code_variant(v, || {
+            assert!(fresh().stored_obtain_hints("LIVE").is_none(), "{v}");
+            let b = fresh().obtain_hints("LIVE").unwrap();
+            assert!(b.warnings.is_empty(), "{v}: {:?}", b.warnings);
+        });
+    }
+    let runs = w.fake.runs.load(Ordering::SeqCst);
+    for _ in 0..2 {
+        for v in versions {
+            starorg_mcp::stamps::with_code_variant(v, || {
+                let t = fresh();
+                let stored = t.stored_obtain_hints("LIVE");
+                assert!(
+                    stored.is_some(),
+                    "{v}: the hooks would leave WHERE TO GET out"
+                );
+                assert_eq!(t.obtain_hints("LIVE").unwrap().hints, stored.unwrap().hints);
+            });
+        }
+    }
+    assert_eq!(
+        w.fake.runs.load(Ordering::SeqCst),
+        runs,
+        "nothing extracted again"
+    );
 }
 
 #[test]
@@ -1954,7 +1997,9 @@ fn obtain_hints_share_one_deadline_and_stop_a_slow_worker() {
     for d in walk(&w.root.join("cache")) {
         let name = d.file_name().unwrap().to_string_lossy().into_owned();
         assert!(
-            !name.starts_with("game-") && !name.contains(".tmp") && name != "obtain-hints.json",
+            !name.starts_with("game-")
+                && !name.contains(".tmp")
+                && !name.starts_with("obtain-hints"),
             "{} left behind",
             d.display()
         );
@@ -2288,4 +2333,75 @@ fn online_tools_are_listed_only_online() {
     let r = ok(&s, "wiki_search", json!({"query": "gladius"}));
     assert_eq!(r["results"][0]["title"], "Gladius");
     assert!(r["licence"].as_str().unwrap().contains("CC BY-SA"));
+}
+
+/// Set the modified time of every file under `dir` to `secs` ago.
+fn age_files(dir: &Path, secs: u64) {
+    let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            age_files(&p, secs);
+        } else {
+            std::fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        }
+    }
+}
+
+/// Review of the per-version cache: a version whose launch hooks read only its stored hints
+/// for 8 days keeps them when another version then runs and tidies (its datasets were in
+/// use, not idle).
+#[test]
+fn a_version_that_only_reads_its_stored_hints_keeps_them_past_a_week() {
+    let w = World::new();
+    let fresh = || starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(w.config()));
+    let v = |n: &str, f: &dyn Fn()| starorg_mcp::stamps::with_code_variant(n, f);
+    v("installed", &|| {
+        assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+        assert!(fresh().stored_obtain_hints("LIVE").is_some());
+    });
+    age_files(&w.root.join("cache/LIVE"), 8 * 24 * 3600);
+    // The hook runs: it reads the stored hints only.
+    v("installed", &|| {
+        assert!(fresh().stored_obtain_hints("LIVE").is_some(), "hook");
+    });
+    v("dev", &|| {
+        assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+    });
+    v("installed", &|| {
+        assert!(
+            fresh().stored_obtain_hints("LIVE").is_some(),
+            "the installed version's hooks would leave WHERE TO GET out again"
+        );
+    });
+}
+
+/// Review of the per-version cache: three dev builds in a row while the installed version is
+/// idle for 2 hours leave the installed version's hints alone (a copy used within the week
+/// is never evicted by count).
+#[test]
+fn three_dev_builds_in_a_row_leave_an_idle_installed_version_alone() {
+    let w = World::new();
+    let fresh = || starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(w.config()));
+    let v = |n: &str, f: &dyn Fn()| starorg_mcp::stamps::with_code_variant(n, f);
+    v("installed", &|| {
+        assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+    });
+    age_files(&w.root.join("cache/LIVE"), 2 * 3600);
+    for d in ["dev1", "dev2", "dev3"] {
+        v(d, &|| {
+            assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+        });
+    }
+    v("installed", &|| {
+        assert!(
+            fresh().stored_obtain_hints("LIVE").is_some(),
+            "installed hints gone after three dev builds, 2 h idle"
+        );
+    });
 }

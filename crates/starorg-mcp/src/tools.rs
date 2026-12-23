@@ -433,7 +433,8 @@ fn datasets_tool(ctx: &Ctx<'_>) -> ToolResult<Value> {
     let rows: Vec<Value> = crate::worker::extractable()
         .into_iter()
         .map(|d| {
-            let cached = dir.join(format!("{d}.json")).is_file();
+            let cached = crate::stamps::file(&dir, d).is_file()
+                || crate::stamps::legacy_file(&dir, d).is_file();
             let mut row = json!({"dataset": d.trim_start_matches("game-"), "cached": cached});
             // Collections only for what is here already: listing never downloads or extracts.
             if cached && let Ok(v) = ctx.store.json_in(ctx.ch, &dir, d, false) {
@@ -2368,17 +2369,23 @@ fn status(store: &Store) -> ToolResult<Value> {
                 .cached_builds(ch)
                 .into_iter()
                 .map(|(name, dir)| {
-                    let mut ds: Vec<String> = std::fs::read_dir(&dir)
+                    // What this version may serve there (its own files, or an earlier
+                    // version's stamped for its code).
+                    let mut ds: Vec<String> = crate::stamps::listed(&dir)
                         .into_iter()
-                        .flatten()
-                        .flatten()
-                        .filter_map(|e| e.file_name().into_string().ok())
-                        .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
-                        .filter(|n| n.starts_with("game-"))
+                        .map(|(d, _)| d.to_string())
                         .collect();
                     ds.sort();
+                    // This version's extractions, by dataset (other versions sharing the
+                    // folder record theirs under their own keys).
+                    let extraction: std::collections::BTreeMap<String, _> =
+                        Store::measurements(&dir)
+                            .into_iter()
+                            .filter(|(k, m)| *k == crate::stamps::stem(&m.dataset))
+                            .map(|(_, m)| (m.dataset.clone(), m))
+                            .collect();
                     json!({"build": name, "current": dir == current, "datasets": ds,
-                           "extraction": Store::measurements(&dir)})
+                           "extraction": extraction})
                 })
                 .collect();
             json!({"channel": ch.name, "build": ch.build,
@@ -2583,7 +2590,9 @@ impl Tools {
                     .map_err(|e| ToolError(format!("{DATASET}: {e}")))
             })
             .map_err(|e| {
-                if !ctx.dir.join(format!("{DATASET}.json")).is_file() {
+                if !crate::stamps::file(&ctx.dir, DATASET).is_file()
+                    && !crate::stamps::legacy_file(&ctx.dir, DATASET).is_file()
+                {
                     return CommodityDataState::NotRead;
                 }
                 // A refused file is said by the store already (asking again costs no hashing:
@@ -2686,6 +2695,12 @@ impl Tools {
             state: CommodityDataState::Ready,
             commodity,
         }
+    }
+
+    /// `game-bodies` of the channel's current build, cached data only (never an extraction;
+    /// `None` while it is not read): the Live cockpit's quantum floor per planet and moon.
+    pub fn cached_bodies(&self, channel: &str) -> Option<Arc<Value>> {
+        self.cached_ctx(Some(channel))?.json("game-bodies").ok()
     }
 
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
@@ -3097,7 +3112,11 @@ impl Tools {
     /// build (and the UEX files' stamp), without working anything out: cheap.
     pub fn stored_obtain_hints(&self, channel: &str) -> Option<Arc<crate::hints::BuiltHints>> {
         let ctx = Ctx::for_channel(&self.store, Some(channel)).ok()?;
-        read_hints(&ctx.dir, &hints_tag(&ctx)).map(Arc::new)
+        let b = read_hints(&ctx.dir, &hints_tag(&ctx))?;
+        // The launch hooks read only this: the datasets it was built from are in use too, or
+        // another version's tidying would take them for unused.
+        self.store.mark_datasets_used(&ctx.dir);
+        Some(Arc::new(b))
     }
 
     /// [`Self::obtain_hints_with`] that stops by `deadline` (the launch hooks' budget):
@@ -3127,6 +3146,7 @@ impl Tools {
                 // A complete answer is kept on disk too, so a restart does not build it again.
                 let tag = hints_tag(&ctx);
                 if let Some(b) = read_hints(&ctx.dir, &tag) {
+                    ctx.store.mark_datasets_used(&ctx.dir);
                     return Ok(b);
                 }
                 let b = build_hints(&ctx);
@@ -3181,8 +3201,12 @@ impl Tools {
     }
 }
 
-/// File of [`Tools::obtain_hints`]' complete answer in the build folder.
-const HINTS_FILE: &str = "obtain-hints.json";
+/// File of [`Tools::obtain_hints`]' complete answer in the build folder's keyed folder:
+/// `by-code/obtain-hints.<key>.json` ([`crate::stamps::hints_key`]), one per version of the
+/// code, so versions sharing the cache folder never replace each other's.
+fn hints_file(dir: &Path) -> std::path::PathBuf {
+    crate::stamps::data_dir(dir).join(format!("obtain-hints.{}.json", crate::stamps::hints_key()))
+}
 
 /// What the hints on disk were built from: the code that builds them (`HINTS_CODE`, see
 /// `build.rs`), the stamps of the build's datasets (a dataset extracted again or taken from
@@ -3203,9 +3227,15 @@ struct HintsOnDisk {
 }
 
 fn read_hints(dir: &Path, tag: &str) -> Option<crate::hints::BuiltHints> {
-    let bytes = std::fs::read(dir.join(HINTS_FILE)).ok()?;
+    let file = hints_file(dir);
+    let bytes = std::fs::read(&file).ok()?;
     let d: HintsOnDisk = serde_json::from_slice(&bytes).ok()?;
-    (d.tag == tag && d.hints.warnings.is_empty()).then_some(d.hints)
+    let ok = d.tag == tag && d.hints.warnings.is_empty();
+    // Last used, for tidying (another version's hints go once unused for a while).
+    if ok {
+        starorg_core::fsutil::touch(&file);
+    }
+    ok.then_some(d.hints)
 }
 
 /// Best effort: a folder that cannot be written only costs the next start a rebuild.
@@ -3217,8 +3247,17 @@ fn write_hints(dir: &Path, tag: &str, hints: &crate::hints::BuiltHints) {
     let Ok(bytes) = serde_json::to_vec(&d) else {
         return;
     };
-    let tmp = dir.join(format!("{HINTS_FILE}.tmp"));
-    if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, dir.join(HINTS_FILE)).is_err() {
+    let file = hints_file(dir);
+    if file
+        .parent()
+        .is_none_or(|p| std::fs::create_dir_all(p).is_err())
+    {
+        return;
+    }
+    let mut tmp = file.clone().into_os_string();
+    tmp.push(format!(".tmp-{}", std::process::id()));
+    let tmp = std::path::PathBuf::from(tmp);
+    if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &file).is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
 }

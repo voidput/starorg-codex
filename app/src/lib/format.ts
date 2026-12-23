@@ -1,5 +1,5 @@
 import type { ApplyState, BackupReason, Build, JobKind, PatchState, StringSource } from './contract/types';
-import { staleWords } from './messages.ts';
+import { OBTAIN_MISSING, onlyObtainMissing, staleWords } from './messages.ts';
 
 /** Short build label: "4.10.0 · 13165946". */
 export function buildLabel(b: Build): string {
@@ -33,7 +33,9 @@ export function statusView(s: ApplyState, setUp: boolean): { label: string; tone
     case 'stale':
       return s.reasons.includes('build')
         ? { label: 'Game updated', tone: 'warning', hint: 'The game was patched; re-apply to match the new build.' }
-        : { label: 'Re-apply needed', tone: 'warning', hint: `Changed since the last apply: ${staleWords(s.reasons)}.` };
+        : onlyObtainMissing(s.reasons)
+          ? { label: 'Re-apply needed', tone: 'warning', hint: `${OBTAIN_MISSING} Re-apply to add them.` }
+          : { label: 'Re-apply needed', tone: 'warning', hint: `Changed since the last apply: ${staleWords(s.reasons)}.` };
     case 'changed-by-another-tool':
       return { label: s.tool ? `Changed by ${s.tool}` : 'Changed by another tool', tone: 'info', hint: 'A text file from another tool is in place.' };
     case 'not-applied':

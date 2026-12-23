@@ -1,6 +1,17 @@
 //! Dataset stamps: what each cached dataset was made by.
 //!
-//! Beside every `<dataset>.json` of a build folder sits `<dataset>.stamp`, a small JSON file:
+//! **Layout.** A build folder keeps its datasets in [`DIR`] (`<build folder>/by-code/`), one
+//! file per dataset and code key: `<dataset>.<key>.json` ([`file`], key [`file_key`]: the
+//! dataset's [`code_of`] and prebuilt rule, for the search index the keys of its inputs).
+//! Two versions of the app (the installed app, its launch-hook CLI, an MCP server of another
+//! build) that share the cache folder therefore keep a copy each of a dataset whose code
+//! differs between them and share the one whose code is the same; neither replaces or judges
+//! the other's file. Versions before this layout kept `<dataset>.json` and its stamp in the
+//! build folder itself ([`legacy_file`]); such a file stamped for this code is taken over
+//! ([`adopt`]: a hard link, or a copy, the earlier version keeps its own), the rest is left to
+//! that version and to tidying (`crate::store::Store::tidy`).
+//!
+//! Beside every `<dataset>.<key>.json` sits `<dataset>.<key>.stamp`, a small JSON file:
 //! the key the dataset was written under ([`expected_code`]), where it came from (`local`:
 //! extracted from this computer's `Data.p4k`; `dump:<tag>@r<n>-<commit12>`, or
 //! `dump:<tag>@<commit12>` for a dump without a checked revision: a verified prebuilt dataset
@@ -100,6 +111,27 @@ fn raw_code(dataset: &str) -> Option<&'static str> {
         .map(|(_, c)| *c)
 }
 
+thread_local! {
+    /// [`with_code_variant`]'s variant on this thread.
+    static VARIANT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `f` as another version of the code would (tests only: every [`code_of`] on this
+/// thread mixes `variant` in, so two "versions" can share one cache folder in one process).
+#[doc(hidden)]
+pub fn with_code_variant<T>(variant: &str, f: impl FnOnce() -> T) -> T {
+    let before = VARIANT.with(|v| v.replace(Some(variant.to_string())));
+    struct Restore(Option<String>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let b = self.0.take();
+            VARIANT.with(|v| *v.borrow_mut() = b);
+        }
+    }
+    let _r = Restore(before);
+    f()
+}
+
 /// The code key of a dataset: the hash of the code that writes it (`build.rs`), the cache
 /// format and the stamp format. A dataset `build.rs` does not know gets a key of every
 /// dataset's code, so it is still extracted again whenever any of that code changes.
@@ -109,6 +141,9 @@ pub fn code_of(dataset: &str) -> String {
         "{}:{STAMP_FORMAT}:{dataset}:",
         crate::store::CACHE_FORMAT
     ));
+    if let Some(v) = VARIANT.with(|v| v.borrow().clone()) {
+        h.update(format!("variant {v}:"));
+    }
     match raw_code(dataset) {
         Some(c) => h.update(c),
         None => {
@@ -145,15 +180,86 @@ pub fn expected_code(dir: &Path, dataset: &str, source: &str) -> String {
     hex(&h.finalize()[..8])
 }
 
-/// `<dir>/<dataset>.stamp`.
+/// The keyed datasets' folder of a build folder (see the module docs).
+pub const DIR: &str = "by-code";
+
+/// `<dir>/by-code`.
+pub fn data_dir(dir: &Path) -> PathBuf {
+    dir.join(DIR)
+}
+
+/// Every dataset a build folder can hold: the extractable ones and the search index.
+pub fn datasets() -> Vec<&'static str> {
+    let mut v = crate::worker::extractable();
+    v.push(starorg_gamedata::search_index::NAME);
+    v
+}
+
+/// The key in a dataset's file name: its [`code_of`] and the rule a prebuilt copy is taken
+/// under ([`crate::prebuilt::rule_key`]), both fixed by this code; for the search index, the
+/// keys of the two files it is built from. Versions that agree on it share the file.
+pub fn file_key(dataset: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(code_of(dataset));
+    if dataset == starorg_gamedata::search_index::NAME {
+        for input in ["game-item-tags", "game-ships"] {
+            h.update(format!(";{}", file_key(input)));
+        }
+    } else {
+        h.update(format!(";{}", crate::prebuilt::rule_key(dataset)));
+    }
+    hex(&h.finalize()[..8])
+}
+
+/// `<dataset>.<key>`: a dataset's file name without its extension.
+pub fn stem(dataset: &str) -> String {
+    format!("{dataset}.{}", file_key(dataset))
+}
+
+/// The key of this code's obtain hints file in a build folder: the code that builds them
+/// (`HINTS_CODE`) and every dataset's [`file_key`].
+pub fn hints_key() -> String {
+    let mut h = Sha256::new();
+    h.update(env!("HINTS_CODE"));
+    for d in datasets() {
+        h.update(format!(";{d}={}", file_key(d)));
+    }
+    hex(&h.finalize()[..8])
+}
+
+/// `<dir>/by-code/<dataset>.<key>.json`: this code's file of a dataset.
+pub fn file(dir: &Path, dataset: &str) -> PathBuf {
+    data_dir(dir).join(format!("{}.json", stem(dataset)))
+}
+
+/// `<dir>/by-code/<dataset>.<key>.stamp`.
 pub fn path(dir: &Path, dataset: &str) -> PathBuf {
+    data_dir(dir).join(format!("{}{EXT}", stem(dataset)))
+}
+
+/// `<dir>/<dataset>.json`: where versions before the keyed layout kept a dataset.
+pub fn legacy_file(dir: &Path, dataset: &str) -> PathBuf {
+    dir.join(format!("{dataset}.json"))
+}
+
+/// `<dir>/<dataset>.stamp`: the stamp of a [`legacy_file`].
+pub fn legacy_path(dir: &Path, dataset: &str) -> PathBuf {
     dir.join(format!("{dataset}{EXT}"))
+}
+
+fn read_at(stamp: &Path) -> Option<Stamp> {
+    let b = std::fs::read(stamp).ok()?;
+    serde_json::from_slice(&b).ok()
 }
 
 /// The stamp beside a dataset, as written (current or not).
 pub fn read(dir: &Path, dataset: &str) -> Option<Stamp> {
-    let b = std::fs::read(path(dir, dataset)).ok()?;
-    serde_json::from_slice(&b).ok()
+    read_at(&path(dir, dataset))
+}
+
+/// The stamp of a dataset's [`legacy_file`], as written.
+pub fn read_legacy(dir: &Path, dataset: &str) -> Option<Stamp> {
+    read_at(&legacy_path(dir, dataset))
 }
 
 /// SHA-256 of bytes, lower-case hex.
@@ -167,7 +273,7 @@ pub fn file_sum(file: &Path) -> std::io::Result<(String, u64)> {
     Ok((sha256(&bytes), bytes.len() as u64))
 }
 
-/// Stamp `<dir>/<dataset>.json` as it is now, from `source`. `expect`: the SHA-256 of what
+/// Stamp this code's file of a dataset ([`file`]) as it is now, from `source`. `expect`: the SHA-256 of what
 /// the writer wrote; when the file on disk is another (a second process replaced it
 /// meanwhile) nothing is stamped and this fails. Written with a temp file and a rename.
 pub fn write(
@@ -176,7 +282,7 @@ pub fn write(
     source: &str,
     expect: Option<&str>,
 ) -> std::io::Result<Stamp> {
-    let (sha256, bytes) = file_sum(&dir.join(format!("{dataset}.json")))?;
+    let (sha256, bytes) = file_sum(&file(dir, dataset))?;
     if let Some(e) = expect
         && e != sha256
     {
@@ -200,7 +306,7 @@ pub fn write(
 fn put(dir: &Path, dataset: &str, s: &Stamp) -> std::io::Result<()> {
     let text = serde_json::to_vec_pretty(s).map_err(std::io::Error::other)?;
     let target = path(dir, dataset);
-    let tmp = dir.join(format!("{dataset}{EXT}.tmp-{}", std::process::id()));
+    let tmp = data_dir(dir).join(format!("{}{EXT}.tmp-{}", stem(dataset), std::process::id()));
     std::fs::write(&tmp, text)?;
     if let Err(e) = starorg_core::fsutil::rename_retry(&tmp, &target) {
         let _ = std::fs::remove_file(&tmp);
@@ -209,7 +315,8 @@ fn put(dir: &Path, dataset: &str, s: &Stamp) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Replace `<dir>/<dataset>.json` with `new_file` (a finished temp file in `dir`) and its
+/// Replace this code's file of a dataset ([`file`]) with `new_file` (a finished temp file in
+/// [`data_dir`]) and its
 /// stamp from `source` as one pair: the stamp names the new file as `next` first, the file
 /// is renamed into place, then the stamp names it alone. At every step the stamp vouches for
 /// the file on disk, the old one or the new one ([`keyed`]); a failed rename leaves the old
@@ -230,7 +337,7 @@ pub fn swap(
         dump_ref: dump_ref.map(str::to_string),
         next: None,
     };
-    let file = dir.join(format!("{dataset}.json"));
+    let file = file(dir, dataset);
     if let Some(mut old) = read(dir, dataset).filter(|_| file.is_file()) {
         old.next = Some(Box::new(new.clone()));
         if let Err(e) = put(dir, dataset, &old) {
@@ -259,10 +366,21 @@ pub fn set_dump_ref(dir: &Path, dataset: &str, dump_ref: &str) -> std::io::Resul
 /// The stamp when its key is the one expected now (file not checked; while [`swap`] runs,
 /// the stamp of whichever file has the size on disk).
 pub fn keyed(dir: &Path, dataset: &str) -> Option<Stamp> {
-    let s = read(dir, dataset)?;
-    let len = std::fs::metadata(dir.join(format!("{dataset}.json")))
-        .ok()
-        .map(|m| m.len());
+    keyed_at(dir, dataset, read(dir, dataset)?, &file(dir, dataset))
+}
+
+/// [`keyed`] of a dataset's [`legacy_file`] and its stamp.
+pub fn legacy_keyed(dir: &Path, dataset: &str) -> Option<Stamp> {
+    keyed_at(
+        dir,
+        dataset,
+        read_legacy(dir, dataset)?,
+        &legacy_file(dir, dataset),
+    )
+}
+
+fn keyed_at(dir: &Path, dataset: &str, s: Stamp, file: &Path) -> Option<Stamp> {
+    let len = std::fs::metadata(file).ok().map(|m| m.len());
     effective(s, len).filter(|s| s.code == expected_code(dir, dataset, &s.source))
 }
 
@@ -276,17 +394,37 @@ fn effective(mut s: Stamp, len: Option<u64>) -> Option<Stamp> {
     }
 }
 
-/// Why `<dir>/<dataset>.json` is not current: missing, no stamp, a stamp of another key, or
-/// a file other than the one stamped. `Ok` with the stamp when it may be served (the caller
-/// adds its own rules for prebuilt datasets, [`crate::store::Store::is_current`]). Reads and
-/// hashes the file.
+/// Why this code's file of a dataset ([`file`]) is not current: missing, no stamp, a stamp
+/// of another key, or a file other than the one stamped. `Ok` with the stamp when it may be
+/// served (the caller adds its own rules for prebuilt datasets,
+/// [`crate::store::Store::is_current`]). Reads and hashes the file.
 pub fn current(dir: &Path, dataset: &str) -> Result<Stamp, String> {
-    let file = dir.join(format!("{dataset}.json"));
+    current_at(dir, dataset, &file(dir, dataset), &path(dir, dataset))
+}
+
+/// [`current`] of a dataset's [`legacy_file`] (the layout before keys): its stamp must name
+/// this code's key for it.
+pub fn legacy_current(dir: &Path, dataset: &str) -> Result<Stamp, String> {
+    current_at(
+        dir,
+        dataset,
+        &legacy_file(dir, dataset),
+        &legacy_path(dir, dataset),
+    )
+}
+
+fn current_at(dir: &Path, dataset: &str, file: &Path, stamp: &Path) -> Result<Stamp, String> {
     if !file.is_file() {
         return Err(format!("{dataset} is not cached"));
     }
-    let mut s = read(dir, dataset).ok_or_else(|| format!("{dataset} has no stamp"))?;
-    let (sha, bytes) = file_sum(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut s = read_at(stamp).ok_or_else(|| format!("{dataset} has no stamp"))?;
+    // Neither the stamp nor the one a swap is putting in place names this code: no need to
+    // hash the file (another version's, often large).
+    let names = |x: &Stamp| x.code == expected_code(dir, dataset, &x.source);
+    if !names(&s) && !s.next.as_deref().is_some_and(names) {
+        return Err(format!("{dataset} was made by other code"));
+    }
+    let (sha, bytes) = file_sum(file).map_err(|e| format!("{}: {e}", file.display()))?;
     // While a swap runs: the new file's stamp once it is in place.
     if let Some(n) = s.next.take()
         && n.bytes == bytes
@@ -303,10 +441,50 @@ pub fn current(dir: &Path, dataset: &str) -> Result<Stamp, String> {
     Ok(s)
 }
 
-/// [`current`] when the file's size alone matches its stamp (no hashing), and a prebuilt
-/// dataset is not one [`crate::prebuilt::known_bad`]: for listings.
-pub fn looks_current(dir: &Path, dataset: &str) -> bool {
-    let Some(s) = keyed(dir, dataset) else {
+/// Take over a dataset's [`legacy_file`] whose stamp `s` ([`legacy_current`]) names this
+/// code: a hard link to it (a copy where links are not possible) is put in place as this
+/// code's file with its stamp, as one pair ([`swap`]). The legacy file and its stamp stay for
+/// the version that wrote them.
+pub fn adopt(dir: &Path, dataset: &str, s: &Stamp) -> std::io::Result<Stamp> {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    std::fs::create_dir_all(data_dir(dir))?;
+    let tmp = data_dir(dir).join(format!(
+        "{}.json.tmp-adopt-{}-{}",
+        stem(dataset),
+        std::process::id(),
+        N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    ));
+    let from = legacy_file(dir, dataset);
+    if std::fs::hard_link(&from, &tmp).is_err()
+        && let Err(e) = std::fs::copy(&from, &tmp)
+    {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    let (sha, _) = file_sum(&tmp)?;
+    // Used now, for tidying and the storage cap (a link keeps the earlier file's time).
+    crate::store::touch_file(&tmp);
+    if sha != s.sha256 {
+        // Replaced by its version meanwhile.
+        let _ = std::fs::remove_file(&tmp);
+        return Err(std::io::Error::other(format!(
+            "{dataset}.json was replaced while it was taken over"
+        )));
+    }
+    swap(dir, dataset, &tmp, &s.source, s.dump_ref.as_deref())
+}
+
+/// A stamp's key names this code ([`expected_code`]), its file has the stamped size, and a
+/// prebuilt one is not [`crate::prebuilt::known_bad`] (no hashing).
+fn looks(dir: &Path, dataset: &str, s: Option<Stamp>, file: &Path) -> bool {
+    let len = std::fs::metadata(file)
+        .ok()
+        .filter(std::fs::Metadata::is_file)
+        .map(|m| m.len());
+    let Some(s) = s
+        .and_then(|s| effective(s, len))
+        .filter(|s| s.code == expected_code(dir, dataset, &s.source))
+    else {
         return false;
     };
     if s.dump_tag()
@@ -314,25 +492,40 @@ pub fn looks_current(dir: &Path, dataset: &str) -> bool {
     {
         return false;
     }
-    std::fs::metadata(dir.join(format!("{dataset}.json")))
-        .is_ok_and(|m| m.is_file() && m.len() == s.bytes)
+    len == Some(s.bytes)
 }
 
-/// A digest of every stamp in a folder (code and file of each dataset): a value built from
-/// the folder's datasets is current while this is the same.
-pub fn digest(dir: &Path) -> String {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
+/// [`current`] when the file's size alone matches its stamp (no hashing), and a prebuilt
+/// dataset is not one [`crate::prebuilt::known_bad`]: for listings.
+pub fn looks_current(dir: &Path, dataset: &str) -> bool {
+    looks(dir, dataset, read(dir, dataset), &file(dir, dataset))
+}
+
+/// The datasets of a build folder this code may serve, as [`looks_current`] judges them,
+/// with their files: this code's file, else a [`legacy_file`] stamped for this code (not
+/// taken over yet; read only, for listings of an older build). Search index included.
+pub fn listed(dir: &Path) -> Vec<(&'static str, PathBuf)> {
+    datasets()
         .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().to_str().map(str::to_string))
-        .filter(|n| n.ends_with(EXT))
-        .collect();
-    names.sort();
+        .filter_map(|d| {
+            if looks_current(dir, d) {
+                Some((d, file(dir, d)))
+            } else {
+                let f = legacy_file(dir, d);
+                looks(dir, d, read_legacy(dir, d), &f).then_some((d, f))
+            }
+        })
+        .collect()
+}
+
+/// A digest of this code's stamps in a build folder (code and file of each dataset): a value
+/// built from the folder's datasets is current while this is the same. Other versions'
+/// files and stamps do not count: their writes never make this code's values stale.
+pub fn digest(dir: &Path) -> String {
     let mut h = Sha256::new();
-    for n in names {
-        if let Some(s) = read(dir, n.trim_end_matches(EXT)) {
-            h.update(format!("{n}={}:{}:{};", s.code, s.sha256, s.source));
+    for d in datasets() {
+        if let Some(s) = read(dir, d) {
+            h.update(format!("{d}={}:{}:{};", s.code, s.sha256, s.source));
         }
     }
     hex(&h.finalize()[..8])
@@ -341,6 +534,12 @@ pub fn digest(dir: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Write this code's file of `dataset` in build folder `d`.
+    fn put_file(d: &Path, dataset: &str, body: &str) {
+        std::fs::create_dir_all(data_dir(d)).unwrap();
+        std::fs::write(file(d, dataset), body).unwrap();
+    }
 
     fn modules(dataset: &str) -> &'static str {
         DATASET_MODULES
@@ -400,7 +599,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let d = t.path();
         assert!(current(d, "game-loot").is_err());
-        std::fs::write(d.join("game-loot.json"), "{}").unwrap();
+        put_file(d, "game-loot", "{}");
         assert!(current(d, "game-loot").unwrap_err().contains("no stamp"));
         // Another process's file: not stamped.
         assert!(write(d, "game-loot", LOCAL, Some("00")).is_err());
@@ -410,7 +609,7 @@ mod tests {
         assert!(looks_current(d, "game-loot"));
         let before = digest(d);
         // Replaced since: refused.
-        std::fs::write(d.join("game-loot.json"), "{ }").unwrap();
+        put_file(d, "game-loot", "{ }");
         assert!(
             current(d, "game-loot")
                 .unwrap_err()
@@ -437,7 +636,7 @@ mod tests {
         assert_ne!(dump.code, code_of("game-loot"));
         assert!(current(d, "game-loot").is_ok());
         // A known-bad dump is never listed.
-        std::fs::write(d.join("game-ships.json"), "{}").unwrap();
+        put_file(d, "game-ships", "{}");
         write(d, "game-ships", "dump:4.10.200.58746", None).unwrap();
         assert!(!looks_current(d, "game-ships"));
     }
@@ -447,19 +646,19 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let d = t.path();
         let src = |r: &str| dump_source("4.10.201.48085", r);
-        std::fs::write(d.join("game-loot.json"), "{\"v\":1}").unwrap();
+        put_file(d, "game-loot", "{\"v\":1}");
         let old = write(d, "game-loot", &src("r2-aaaaaaaaaaaa"), None).unwrap();
         // Swapped in: the new pair, with its ref.
-        std::fs::write(d.join("new.tmp"), "{\"v\":22}").unwrap();
+        std::fs::write(data_dir(d).join("new.tmp"), "{\"v\":22}").unwrap();
         let new = swap(
             d,
             "game-loot",
-            &d.join("new.tmp"),
+            &data_dir(d).join("new.tmp"),
             &src("r3-bbbbbbbbbbbb"),
             Some("ref3"),
         )
         .unwrap();
-        assert!(!d.join("new.tmp").exists());
+        assert!(!data_dir(d).join("new.tmp").exists());
         assert_eq!(current(d, "game-loot").unwrap(), new);
         assert_eq!(
             keyed(d, "game-loot").unwrap().dump_ref.as_deref(),
@@ -468,21 +667,30 @@ mod tests {
         // A crash after the stamp named `next` but before the rename: the old pair holds.
         let mut pending = old.clone();
         pending.next = Some(Box::new(new.clone()));
-        std::fs::write(d.join("game-loot.json"), "{\"v\":1}").unwrap();
+        put_file(d, "game-loot", "{\"v\":1}");
         put(d, "game-loot", &pending).unwrap();
         assert_eq!(current(d, "game-loot").unwrap(), old);
         assert_eq!(keyed(d, "game-loot").unwrap().source, old.source);
         // ... and after the rename, before the final stamp: the new pair holds.
-        std::fs::write(d.join("game-loot.json"), "{\"v\":22}").unwrap();
+        put_file(d, "game-loot", "{\"v\":22}");
         assert_eq!(current(d, "game-loot").unwrap(), new);
         assert_eq!(keyed(d, "game-loot").unwrap().source, new.source);
         // Neither file: refused.
-        std::fs::write(d.join("game-loot.json"), "{\"v\":333}").unwrap();
+        put_file(d, "game-loot", "{\"v\":333}");
         assert!(current(d, "game-loot").is_err());
         // A failed swap (no temp file): the old pair is untouched.
-        std::fs::write(d.join("game-loot.json"), "{\"v\":1}").unwrap();
+        put_file(d, "game-loot", "{\"v\":1}");
         put(d, "game-loot", &old).unwrap();
-        assert!(swap(d, "game-loot", &d.join("gone.tmp"), &src("r4-c"), None).is_err());
+        assert!(
+            swap(
+                d,
+                "game-loot",
+                &data_dir(d).join("gone.tmp"),
+                &src("r4-c"),
+                None
+            )
+            .is_err()
+        );
         assert_eq!(current(d, "game-loot").unwrap(), old);
         // The ref moves on its own when the same revision was pushed again.
         set_dump_ref(d, "game-loot", "ref3b").unwrap();
@@ -493,19 +701,93 @@ mod tests {
         assert!(current(d, "game-loot").is_ok());
     }
 
+    /// A stamp file for `file` as a version before the keyed layout wrote it, with `code`.
+    fn legacy_stamp(d: &Path, dataset: &str, code: String) {
+        let (sha256, bytes) = file_sum(&legacy_file(d, dataset)).unwrap();
+        let s = Stamp {
+            code,
+            source: LOCAL.into(),
+            bytes,
+            sha256,
+            dump_ref: None,
+            next: None,
+        };
+        std::fs::write(legacy_path(d, dataset), serde_json::to_vec(&s).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn each_code_version_has_its_own_file_and_takes_over_a_legacy_one_stamped_for_it() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        let index = starorg_gamedata::search_index::NAME;
+        let ours = file(d, "game-loot");
+        let theirs = with_code_variant("other", || file(d, "game-loot"));
+        assert_ne!(ours, theirs);
+        assert_eq!(ours.parent(), theirs.parent());
+        assert_eq!(ours.parent(), Some(data_dir(d).as_path()));
+        assert_eq!(
+            file(d, "game-loot"),
+            ours,
+            "the variant ends with its closure"
+        );
+        assert_ne!(file_key(index), with_code_variant("x", || file_key(index)));
+        assert_ne!(hints_key(), with_code_variant("x", hints_key));
+        // A legacy file stamped for this code: taken over, the legacy pair stays.
+        std::fs::write(legacy_file(d, "game-loot"), "{}").unwrap();
+        legacy_stamp(d, "game-loot", expected_code(d, "game-loot", LOCAL));
+        assert_eq!(listed(d), vec![("game-loot", legacy_file(d, "game-loot"))]);
+        let s = legacy_current(d, "game-loot").unwrap();
+        assert!(
+            with_code_variant("other", || legacy_current(d, "game-loot"))
+                .unwrap_err()
+                .contains("other code")
+        );
+        let new = adopt(d, "game-loot", &s).unwrap();
+        assert_eq!(current(d, "game-loot").unwrap(), new);
+        assert_eq!(
+            (new.code.as_str(), new.sha256.as_str()),
+            (s.code.as_str(), s.sha256.as_str())
+        );
+        assert!(legacy_file(d, "game-loot").is_file() && legacy_path(d, "game-loot").is_file());
+        assert_eq!(listed(d), vec![("game-loot", ours.clone())]);
+        // Another version's writes leave this code's digest alone.
+        let before = digest(d);
+        with_code_variant("other", || {
+            put_file(d, "game-loot", "[]");
+            write(d, "game-loot", LOCAL, None).unwrap();
+            assert!(current(d, "game-loot").is_ok());
+        });
+        assert_eq!(digest(d), before);
+        assert!(current(d, "game-loot").is_ok());
+        // Replaced by its version between the check and the take-over: refused, nothing left.
+        std::fs::write(legacy_file(d, "game-mining"), "{}").unwrap();
+        legacy_stamp(d, "game-mining", expected_code(d, "game-mining", LOCAL));
+        let s = legacy_current(d, "game-mining").unwrap();
+        std::fs::write(legacy_file(d, "game-mining"), "[]").unwrap();
+        assert!(adopt(d, "game-mining", &s).is_err());
+        assert!(!file(d, "game-mining").exists());
+        assert!(
+            std::fs::read_dir(data_dir(d))
+                .unwrap()
+                .flatten()
+                .all(|e| !e.file_name().to_string_lossy().contains(".tmp-")),
+            "no temp file left"
+        );
+    }
+
     #[test]
     fn the_search_index_is_bound_to_the_files_it_was_built_from() {
         let t = tempfile::tempdir().unwrap();
         let d = t.path();
         let name = starorg_gamedata::search_index::NAME;
         for f in ["game-item-tags", "game-ships", name] {
-            std::fs::write(d.join(format!("{f}.json")), "{}").unwrap();
+            put_file(d, f, "{}");
         }
         write(d, "game-item-tags", LOCAL, None).unwrap();
         write(d, "game-ships", LOCAL, None).unwrap();
         write(d, name, DERIVED, None).unwrap();
         assert!(current(d, name).is_ok());
-        std::fs::write(d.join("game-ships.json"), "{\"v\":2}").unwrap();
+        put_file(d, "game-ships", "{\"v\":2}");
         write(d, "game-ships", LOCAL, None).unwrap();
         assert!(current(d, name).is_err(), "ships changed: built again");
     }

@@ -146,7 +146,7 @@ pub struct ItemObtain {
   who, odds per body, NPC count, `tag` (`security`), `some`, `up_to`) and `carried_total`.
   Normal `Carried by: A, B, C +N`, Detailed `A · 50%  |  some B (security) · up to 35%  |
   ...`, Short part `Carried by NPCs`; a block with only a count says `N kinds of NPC`.
-  `OUTPUT_VERSION` 19 -> 20.
+  `OUTPUT_VERSION` 19 -> 20 (one bump with the `[BP Owned]` default).
 - **Extractor:** a loadout's inventory entry (no port) whose item record is known is kept in
   the `Carried` slot (`slot_of`), tag gating as for any group. On LIVE 5.0 that adds only the
   security passes: each elite door-keycard combatant picks the group its level tag allows,
@@ -225,7 +225,12 @@ all means no block.
   folder, tagged with `HINTS_CODE` (`starorg-mcp/build.rs`: a hash of the gamedata, data, mcp
   and core sources), the digest of the folder's dataset stamps and the UEX stamp; a restart
   reads it instead of building again. A
-  partial answer (a dataset group failed) is never written.
+  partial answer (a dataset group failed) is never written. Since 2026-12-22 it is
+  `by-code/obtain-hints.<key>.json`, one per version of the code, and the digest covers only
+  that version's stamps: app versions sharing the cache made each other's hints stale
+  ([mcp](../../mcp.md), "One file per version of the code"). Serving them marks the datasets
+  they were built from used, so another version's tidying keeps a hook-only version's data.
+  Known follow-ups from the review of that change, not done: F5, F9 and F10.
 - The dataset cache keys each dataset on its own code key (stamps, [mcp](../../mcp.md)), not
   the app version (it keyed the whole folder on `DATASET_CODE` before 2026-11-25).
 - Debug builds optimise dependencies and the extraction and hints crates (`opt-level = 2`).
