@@ -163,8 +163,39 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   line the PC's plan names. The overlay plays no sound. The app's CSP allows `connect-src
   'self'` for this (its own bundled files only).
 - **Licence.** Origin only: "Voice lines generated with ElevenLabs voices (...)" in About ->
-  Credits and in THIRD_PARTY_NOTICES.md (`scripts/gen-notices.sh`). Redistribution terms depend
-  on the owner's ElevenLabs plan: open question, no licence is claimed.
+  Credits and in THIRD_PARTY_NOTICES.md (`scripts/gen-notices.sh`). The owner generated the
+  lines on a paid ElevenLabs plan and cleared them for shipping in 1.13.0.
+
+### Adding a voice pack
+
+Packs are bundled with the app only (the index is compiled into both the Rust side and the
+webview); a user cannot add one at run time.
+
+1. **Write the lines.** One per rule id in `crates/starorg-telemetry/data/alerts.default.json`
+   that has a `speech` (the rules without one never speak). Short: an alert callout, ideally
+   under 4 s, `check` flags over 5 s; the key word (missile, hull, oxygen) early. Cover the three
+   missile stages (`missile_lock` someone is locking, `missile_locked` locked, `missile_incoming`
+   fired) with lines that say which stage. Never a number or other live value: a rule whose
+   callout carries one (`boost_low`, `hydrogen_low`: `{pct_words}`) gets a fixed line ("Boost
+   low."). A rule left out is spoken by this computer's voice.
+2. **Record** one file per line, named `<rule id>.mp3|wav|ogg|flac`, in a folder with the words
+   in `LINES.md` (the table of the bundled packs) or `lines.tsv` (`rule id<TAB>line`).
+3. **Build:** `python3 scripts/voice_packs.py build SRC ID --name "Name" --category
+   male|female|funny|rude --author "..." --voice "..." [--explicit]`. It stops on a file with no
+   rule, lists rules without a line, trims, normalises to -14 LUFS with true peak at or below
+   -1 dBFS, encodes Ogg Vorbis q5 48 kHz mono, writes `pack.json` and `LINES.md` and runs
+   `index`. Needs ffmpeg.
+4. **Check:** `python3 scripts/voice_packs.py check ID` (duration, loudness and peak per clip),
+   then listen to every clip.
+5. **Credit and ship:** `scripts/gen-notices.sh` (the voice goes into THIRD_PARTY_NOTICES.md and
+   About -> Credits from `pack.json`), add the pack to the lists in this section and the user
+   guide, update `app/tests/voicepacks.test.ts` (the picker's group order), run the gates and
+   commit the folder with `index.json`.
+
+Rules: only voices whose licence allows shipping the recordings in the app, with `--author`
+and `--voice` naming who made them and with what; `--explicit` for any strong language (the
+pack is marked in the picker, is never the default and is never picked for the user); a new
+pack never becomes `DEFAULT_VOICE` without the owner's decision.
 
 ## Own sound library
 
