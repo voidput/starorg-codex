@@ -63,6 +63,7 @@ impl ObtainSource for FileObtain {
                         warnings: vec![format!(
                             "WHERE TO GET left out: not built yet for this build; {OBTAIN_LATER}"
                         )],
+                        notes: Vec::new(),
                     };
                 }
             } else {
@@ -74,6 +75,7 @@ impl ObtainSource for FileObtain {
             Ok(h) => ObtainFetch {
                 hints: Some(h),
                 warnings: Vec::new(),
+                notes: Vec::new(),
             },
             Err(e) => ObtainFetch {
                 hints: None,
@@ -81,6 +83,7 @@ impl ObtainSource for FileObtain {
                     "WHERE TO GET left out: {}: {e}",
                     self.file.display()
                 )],
+                notes: Vec::new(),
             },
         }
     }

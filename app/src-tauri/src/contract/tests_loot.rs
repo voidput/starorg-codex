@@ -62,8 +62,104 @@ fn ask(
         filter: filter.map(str::to_string),
         group_by,
         groups: groups.map(|g| g.iter().map(|k| k.to_string()).collect()),
+        sources: None,
     })
     .unwrap()
+}
+
+fn from_sources(b: &MockBackend, view: LootView, id: &str, sources: &[LootSource]) -> LootDetail {
+    b.loot_detail(LootDetailRequest {
+        target: Some(live()),
+        view,
+        id: id.into(),
+        filter: None,
+        group_by: Some(LootGroupBy::None),
+        groups: None,
+        sources: Some(sources.to_vec()),
+    })
+    .unwrap()
+}
+
+#[test]
+fn loot_tokens_carried_by_gang_foes_and_lying_loose() {
+    let b = MockBackend::default();
+    read_live(&b);
+    let low = detail(&b, LootView::Items, "syn_access_token_low");
+    let kinds: Vec<(LootDropKind, &str)> = rows(&low)
+        .iter()
+        .map(|r| (r.kind, r.group.as_str()))
+        .collect();
+    assert!(
+        kinds.iter().any(|(k, _)| *k == LootDropKind::Loose),
+        "{kinds:?}"
+    );
+    let carried: Vec<&LootDrop> = rows(&low)
+        .into_iter()
+        .filter(|r| r.kind == LootDropKind::Worn && r.container == "Carried")
+        .collect();
+    // ZebraClub's base foe only: the HighTier one carries the high token, OrchidRing's
+    // the mid one.
+    assert_eq!(carried.len(), 1, "{kinds:?}");
+    assert!(carried.iter().all(|r| (r.odds - 1.0).abs() < 1e-9));
+    // The gang sits in the tree (two rows) or, alone, in the row's name.
+    let at = |r: &&&LootDrop, gang: &str| r.group.contains(gang) || r.name.contains(gang);
+    assert!(carried.iter().any(|r| at(&r, "Zebra Club Syndicate")));
+    let mid = detail(&b, LootView::Items, "syn_access_token_mid");
+    assert!(rows(&mid).iter().any(|r| r.container == "Carried"
+        && (r.group.contains("Orchid Ring") || r.name.contains("Orchid Ring"))));
+    // The source switches split them.
+    let npcs = from_sources(
+        &b,
+        LootView::Items,
+        "syn_access_token_low",
+        &[LootSource::Npcs],
+    );
+    assert_eq!(npcs.total, 1);
+    let loose = from_sources(
+        &b,
+        LootView::Items,
+        "syn_access_token_low",
+        &[LootSource::Loose],
+    );
+    assert!(rows(&loose).iter().all(|r| r.kind == LootDropKind::Loose));
+    assert_eq!(loose.total + npcs.total, low.total);
+    // The token's summary counts its loose spots.
+    let items = list(&b, Some(live()), LootView::Items);
+    let row = items
+        .rows
+        .iter()
+        .find(|r| r.id == "syn_access_token_low")
+        .unwrap();
+    assert_eq!(row.loose, loose.total);
+    // The foe's row lists what its loadout carries.
+    let foe = items_of_foe(&b);
+    assert!(foe.iter().any(|r| r.container == "Carried"), "{foe:?}");
+}
+
+fn is_gear_row(r: &LootSummary) -> bool {
+    starorg_mcp::loot::is_gear(&r.id)
+}
+
+fn items_of_foe(b: &MockBackend) -> Vec<LootDrop> {
+    let areas = list(b, Some(live()), LootView::Areas);
+    let foe = areas
+        .rows
+        .iter()
+        .find(|r| is_gear_row(r) && r.name.contains("Orchid Ring"))
+        .unwrap_or_else(|| {
+            panic!(
+                "{:?}",
+                areas
+                    .rows
+                    .iter()
+                    .map(|r| (&r.path, &r.name))
+                    .collect::<Vec<_>>()
+            )
+        });
+    rows(&detail(b, LootView::Areas, &foe.id))
+        .into_iter()
+        .cloned()
+        .collect()
 }
 
 fn rows(d: &LootDetail) -> Vec<&LootDrop> {
@@ -125,10 +221,14 @@ fn loot_worn_gear_rows_by_faction_with_links() {
         gear,
         [
             "NPCs (worn gear) > Grunt 02 (Nine Tails)",
+            "NPCs (worn gear) > Light elite (Orchid Ring)",
             "NPCs (worn gear) > Civilians > Levski 01",
             "NPCs (worn gear) > Civilians > Levski 02",
             "NPCs (worn gear) > Criminals > Ace pilot",
             "NPCs (worn gear) > Criminals > Grunt 01",
+            // Combatants sit under the gang their record's name says (from the string table).
+            "NPCs (worn gear) > Zebra Club Syndicate > Heavy elite",
+            "NPCs (worn gear) > Zebra Club Syndicate > Heavy elite high tier",
         ],
         "{gear:?}"
     );
@@ -153,7 +253,9 @@ fn loot_worn_gear_rows_by_faction_with_links() {
     let ration = d.rows().find(|r| r.id == "syn_food_ration_chili").unwrap();
     assert_eq!(ration.note.as_deref(), Some("if AI/NpcClass/Heavy"));
     let body = detail(&b, LootView::Areas, "npc:V3LootTable_Actor_Grunt");
-    assert_eq!(body.npc.unwrap().worn_gear[0].id, grunt.id);
+    // (The elite foes share the grunt table: their rows link there too.)
+    let worn = body.npc.unwrap().worn_gear;
+    assert!(worn.iter().any(|l| l.id == grunt.id), "{worn:?}");
     // By item: the helmet is worn by the grunts, under the worn-gear kind.
     let it = ask(
         &b,
@@ -257,6 +359,7 @@ fn loot_npc_bodies_are_areas_and_item_sources() {
         [
             "NPCs (body loot) > Ace pilot",
             "NPCs (body loot) > Mendo Ren",
+            // An actor table no NPC uses still lists what it rolls.
             "NPCs (body loot) > Ground combat > Grunt",
             "NPCs (body loot) > Ground combat > Soldier",
             "NPCs (body loot) > Ground combat > Soldier (with council scrip)",
@@ -457,6 +560,10 @@ fn loot_unions_match_types_ts() {
                 LootDropKind::Loose,
                 LootDropKind::Worn,
             ]),
+        ),
+        (
+            "LootSource",
+            names(&[LootSource::Containers, LootSource::Loose, LootSource::Npcs]),
         ),
         (
             "LootGroupBy",

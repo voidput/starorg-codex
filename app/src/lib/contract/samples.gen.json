@@ -6559,7 +6559,7 @@
       "key": "item_DescSYN_Rifle",
       "label": "Weapon (where to get)",
       "original": "A synthetic laser rifle used for testing.",
-      "result": "A synthetic laser rifle used for testing.\\n\\n--- STATS ---\\nDamage: 18 energy  |  DPS: 150\\nFire rate: 500 rpm\\nMagazine: 45\\n\\n<EM3>WHERE TO GET</EM3>\\n<EM4>Buy:</EM4> Center Mass (Area18, Stanton)  |  Skutters (GrimHEX, Stanton)\\n<EM4>Loot:</EM4> Weapons rack (Rare) at Bunkers · 21%  |  Weapon crate (Uncommon) at Derelict outposts · 6%  |  Locker (Common) at Caves · 2%  |  +3\\n<EM4>Craft:</EM4> from blueprint\\n<EM4>Reward:</EM4> Synthetic Recovery [BP]"
+      "result": "A synthetic laser rifle used for testing.\\n\\n--- STATS ---\\nDamage: 18 energy  |  DPS: 150\\nFire rate: 500 rpm\\nMagazine: 45\\n\\n<EM3>WHERE TO GET</EM3>\\n<EM4>Buy:</EM4> Center Mass (Area18, Stanton)  |  Skutters (GrimHEX, Stanton)\\n<EM4>Loot:</EM4> Weapons rack (Rare) at Bunkers · 21%  |  Weapon crate (Uncommon) at Derelict outposts · 6%  |  Locker (Common) at Caves · 2%  |  +3\\n<EM4>Carried by:</EM4> Zebra Club · 25%  |  Orchid Ring (security, 4 of 15 types) · 10%  |  +2\\n<EM4>Craft:</EM4> from blueprint\\n<EM4>Reward:</EM4> Synthetic Recovery [BP]"
     },
     {
       "category": "obtain-hints",
@@ -19495,6 +19495,7 @@
       "count": 61,
       "group": "Asteroid bases",
       "id": "v3slotpreset_asteroidbase",
+      "loose": 0,
       "name": "Asteroid bases",
       "npcs": 0,
       "path": [],
@@ -20011,6 +20012,7 @@
       "count": 15,
       "group": "NPCs (body loot)",
       "id": "npc:LootTable_Actor_AcePilot",
+      "loose": 0,
       "name": "Ace pilot",
       "npcs": 0,
       "path": [
@@ -20211,6 +20213,7 @@
       "count": 4,
       "group": "NPCs (worn gear)",
       "id": "gear:PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_AcePilot",
+      "loose": 0,
       "name": "Ace pilot",
       "npcs": 0,
       "path": [
@@ -20315,54 +20318,37 @@
     "view": "areas"
   },
   "loot_detail_item": {
-    "all": 2,
+    "all": 1,
     "entry": {
-      "best": 0.0888888888888889,
-      "count": 2,
-      "group": "Ship components",
-      "id": "SYN_Aegis_Shell_Shield",
-      "name": "Aegis Shell Shield",
+      "best": 1.0,
+      "count": 1,
+      "group": "Other",
+      "id": "syn_access_token_high",
+      "loose": 0,
+      "name": "Access Token (High)",
       "npcs": 0,
       "path": [
-        "Ship components",
-        "Shields"
+        "Other",
+        "Miscellaneous"
       ],
-      "worn": 0
+      "worn": 1
     },
     "group_by": "place",
     "groups": [
       {
-        "best": 0.0888888888888889,
+        "best": 1.0,
         "count": 1,
-        "key": "Asteroid bases",
-        "label": "Asteroid bases",
+        "key": "NPCs (worn gear)",
+        "label": "NPCs (worn gear)",
         "rows": [
           {
-            "container": "Ship component crate S2",
-            "group": "Asteroid bases",
-            "id": "v3slotpreset_asteroidbase",
-            "kind": "loot",
-            "name": "Asteroid bases",
+            "container": "Carried",
+            "group": "NPCs (worn gear) › Zebra Club Syndicate",
+            "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
+            "kind": "worn",
+            "name": "Heavy elite high tier",
             "note": null,
-            "odds": 0.0888888888888889,
-            "rarity": null
-          }
-        ]
-      },
-      {
-        "best": 0.0888888888888889,
-        "count": 1,
-        "key": "Derelicts",
-        "label": "Derelicts",
-        "rows": [
-          {
-            "container": "Ship component crate S3",
-            "group": "Derelicts",
-            "id": "v3slotpreset_spacederelict_large",
-            "kind": "loot",
-            "name": "Derelicts: Space large",
-            "note": null,
-            "odds": 0.0888888888888889,
+            "odds": 1.0,
             "rarity": null
           }
         ]
@@ -20370,11 +20356,11 @@
     ],
     "npc": null,
     "record": {
-      "class_name": "SYN_Aegis_Shell_Shield",
-      "guid": "54000000-0000-4000-8000-000000000011"
+      "class_name": "syn_access_token_high",
+      "guid": "57000000-0000-4000-8000-000000000002"
     },
     "state": "ready",
-    "total": 2,
+    "total": 1,
     "view": "items"
   },
   "loot_list": {
@@ -20386,6 +20372,7 @@
         "count": 61,
         "group": "Asteroid bases",
         "id": "v3slotpreset_asteroidbase",
+        "loose": 0,
         "name": "Asteroid bases",
         "npcs": 0,
         "path": [],
@@ -20396,6 +20383,7 @@
         "count": 48,
         "group": "Caves",
         "id": "caves/loot_caves_unoccupied",
+        "loose": 0,
         "name": "Unoccupied",
         "npcs": 0,
         "path": [
@@ -20405,9 +20393,10 @@
       },
       {
         "best": 0.51,
-        "count": 51,
+        "count": 52,
         "group": "Caves",
         "id": "caves/loot_caves_occupied_rock",
+        "loose": 2,
         "name": "Rock",
         "npcs": 0,
         "path": [
@@ -20421,6 +20410,7 @@
         "count": 42,
         "group": "Caves",
         "id": "caves/loot_caves_occupied_sand_pyro",
+        "loose": 0,
         "name": "Sand Pyro",
         "npcs": 0,
         "path": [
@@ -20434,6 +20424,7 @@
         "count": 42,
         "group": "Contested zones",
         "id": "contestedzone_vault_executive",
+        "loose": 0,
         "name": "Contested zones: Vault executive",
         "npcs": 0,
         "path": [],
@@ -20444,6 +20435,7 @@
         "count": 51,
         "group": "Derelict outposts",
         "id": "lootgeneration_slotpreset_derelictoutpost",
+        "loose": 0,
         "name": "Derelict outposts",
         "npcs": 0,
         "path": [],
@@ -20454,6 +20446,7 @@
         "count": 13,
         "group": "Derelicts",
         "id": "v3slotpreset_spacederelict_large",
+        "loose": 0,
         "name": "Derelicts: Space large",
         "npcs": 0,
         "path": [],
@@ -20464,6 +20457,7 @@
         "count": 42,
         "group": "Distribution centres",
         "id": "v3slotpreset_distributioncentres_highsecurity",
+        "loose": 0,
         "name": "High security",
         "npcs": 0,
         "path": [
@@ -20476,6 +20470,7 @@
         "count": 48,
         "group": "Distribution centres",
         "id": "v3slotpreset_distributioncentres_lowsecurity",
+        "loose": 0,
         "name": "Low security",
         "npcs": 0,
         "path": [
@@ -20488,6 +20483,7 @@
         "count": 48,
         "group": "Distribution centres",
         "id": "distributioncentre_multiconfig_cargowing",
+        "loose": 0,
         "name": "General",
         "npcs": 0,
         "path": [
@@ -20501,6 +20497,7 @@
         "count": 51,
         "group": "Distribution centres",
         "id": "distributioncentre_multiconfig_cargowing_high",
+        "loose": 0,
         "name": "High security",
         "npcs": 0,
         "path": [
@@ -20514,6 +20511,7 @@
         "count": 48,
         "group": "Junk sites",
         "id": "lootgeneration_slotpreset_junksites",
+        "loose": 0,
         "name": "Junk sites",
         "npcs": 0,
         "path": [],
@@ -20524,6 +20522,7 @@
         "count": 15,
         "group": "NPCs (body loot)",
         "id": "npc:LootTable_Actor_AcePilot",
+        "loose": 0,
         "name": "Ace pilot",
         "npcs": 0,
         "path": [
@@ -20536,6 +20535,7 @@
         "count": 39,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_SOO_MendoRen",
+        "loose": 0,
         "name": "Mendo Ren",
         "npcs": 0,
         "path": [
@@ -20548,6 +20548,7 @@
         "count": 12,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_Grunt",
+        "loose": 0,
         "name": "Grunt",
         "npcs": 0,
         "path": [
@@ -20561,6 +20562,7 @@
         "count": 6,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_Soldier",
+        "loose": 0,
         "name": "Soldier",
         "npcs": 0,
         "path": [
@@ -20574,6 +20576,7 @@
         "count": 7,
         "group": "NPCs (body loot)",
         "id": "npc:V3LootTable_Actor_Soldier_CouncilScrip",
+        "loose": 0,
         "name": "Soldier (with council scrip)",
         "npcs": 0,
         "path": [
@@ -20587,7 +20590,21 @@
         "count": 3,
         "group": "NPCs (worn gear)",
         "id": "gear:PU_Human-NineTails-Grunt-Male-Grunt_02",
+        "loose": 0,
         "name": "Grunt 02 (Nine Tails)",
+        "npcs": 0,
+        "path": [
+          "NPCs (worn gear)"
+        ],
+        "worn": 0
+      },
+      {
+        "best": 1.0,
+        "count": 2,
+        "group": "NPCs (worn gear)",
+        "id": "gear:V2_Combatant_Lawful_Light_Elite_OrchidRing",
+        "loose": 0,
+        "name": "Light elite (Orchid Ring)",
         "npcs": 0,
         "path": [
           "NPCs (worn gear)"
@@ -20599,6 +20616,7 @@
         "count": 1,
         "group": "NPCs (worn gear)",
         "id": "gear:NPC_Archetypes-Male-Human-Civilians-Levski-Civilian_Levski_01",
+        "loose": 0,
         "name": "Levski 01",
         "npcs": 0,
         "path": [
@@ -20612,6 +20630,7 @@
         "count": 1,
         "group": "NPCs (worn gear)",
         "id": "gear:NPC_Archetypes-Male-Human-Civilians-Levski-Civilian_Levski_02",
+        "loose": 0,
         "name": "Levski 02",
         "npcs": 0,
         "path": [
@@ -20625,6 +20644,7 @@
         "count": 4,
         "group": "NPCs (worn gear)",
         "id": "gear:PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_AcePilot",
+        "loose": 0,
         "name": "Ace pilot",
         "npcs": 0,
         "path": [
@@ -20638,6 +20658,7 @@
         "count": 6,
         "group": "NPCs (worn gear)",
         "id": "gear:PU_Human-Criminal-Grunt-Female-Grunt_01",
+        "loose": 0,
         "name": "Grunt 01",
         "npcs": 0,
         "path": [
@@ -20647,10 +20668,39 @@
         "worn": 0
       },
       {
+        "best": 1.0,
+        "count": 2,
+        "group": "NPCs (worn gear)",
+        "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub",
+        "loose": 0,
+        "name": "Heavy elite",
+        "npcs": 0,
+        "path": [
+          "NPCs (worn gear)",
+          "Zebra Club Syndicate"
+        ],
+        "worn": 0
+      },
+      {
+        "best": 1.0,
+        "count": 2,
+        "group": "NPCs (worn gear)",
+        "id": "gear:V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
+        "loose": 0,
+        "name": "Heavy elite high tier",
+        "npcs": 0,
+        "path": [
+          "NPCs (worn gear)",
+          "Zebra Club Syndicate"
+        ],
+        "worn": 0
+      },
+      {
         "best": 0.75,
         "count": 6,
         "group": "Security Post Kareah",
         "id": "lootgeneration_slotpreset_kareah",
+        "loose": 0,
         "name": "General (classic)",
         "npcs": 0,
         "path": [
@@ -20663,6 +20713,7 @@
         "count": 48,
         "group": "Security Post Kareah",
         "id": "lootgeneration_multislotpreset_kareah",
+        "loose": 0,
         "name": "General (multi)",
         "npcs": 0,
         "path": [
@@ -20675,6 +20726,7 @@
         "count": 6,
         "group": "Underground facilities",
         "id": "lootgeneration_slotpreset_ugfs",
+        "loose": 0,
         "name": "Underground facilities",
         "npcs": 0,
         "path": [],
@@ -20685,6 +20737,7 @@
         "count": 48,
         "group": "Other",
         "id": "v3slotpreset_loot_generic",
+        "loose": 0,
         "name": "Other: Generic",
         "npcs": 0,
         "path": [],
@@ -25375,7 +25428,7 @@
         "lines": []
       },
       {
-        "blurb": "A WHERE TO GET block in item and commodity descriptions: shops, sell prices, loot, crafting, rewards and mining.",
+        "blurb": "A WHERE TO GET block in item and commodity descriptions: shops, sell prices, loot, NPCs that carry it, crafting, rewards and mining.",
         "id": "obtain",
         "label": "Where to get",
         "lines": [
@@ -25390,6 +25443,10 @@
           {
             "key": "obtain.loot",
             "label": "Loot containers"
+          },
+          {
+            "key": "obtain.carried",
+            "label": "Carried by NPCs"
           },
           {
             "key": "obtain.craft",

@@ -471,8 +471,11 @@ export type LootDataState = 'ready' | 'missing' | 'outdated';
 /** Which Loot list: loot areas, or items that drop in one. */
 export type LootView = 'areas' | 'items';
 
-/** How the item is there: rolled by a loot table, held by a rack, lying loose, or worn or wielded by an NPC (its loadout). */
+/** How the item is there: rolled by a loot table, held by a rack, lying loose, or worn, wielded or carried by an NPC (its loadout). */
 export type LootDropKind = 'loot' | 'fixed' | 'loose' | 'worn';
+
+/** Where a drop comes from, for the Loot screen's source switches: a container (crate, rack), a loose spot, or an NPC body (its pockets, its loadout). */
+export type LootSource = 'containers' | 'loose' | 'npcs';
 
 /** How a detail's drops are grouped: by container ("Where in it"), by the top level of the other list's tree (an area's kind of place, an item's category), or one flat group. */
 export type LootGroupBy = 'container' | 'place' | 'none';
@@ -494,6 +497,8 @@ export interface LootDetailRequest {
   group_by?: LootGroupBy | null;
   /** Group keys whose rows to answer (opening a group); null: the default ones (the first and a few small ones, or a filter's matches). */
   groups?: string[] | null;
+  /** Only drops from these sources; null (or all three): every drop. */
+  sources?: LootSource[] | null;
 }
 
 /** One row of a Loot list: an area or an item (summary only). */
@@ -511,6 +516,8 @@ export interface LootSummary {
   npcs: number;
   /** Items: how many of `count` are NPC worn-gear rows ("NPCs (worn gear)"); areas: 0. */
   worn: number;
+  /** How many of `count` are loose spots (lying loose in an area). */
+  loose: number;
   /** Best rough odds per spawned box (or NPC body), 0 to 1. */
   best: number;
 }

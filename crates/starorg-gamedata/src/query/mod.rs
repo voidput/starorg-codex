@@ -9,6 +9,7 @@
 //! | Module | Ports |
 //! |---|---|
 //! | [`bodies`] | (ours) a mining place's body: radius, gravity, air (`game-bodies`) |
+//! | [`npc_who`] | (ours) who an NPC is by its record's name: a combatant's side and gang |
 //! | [`commodities`] | (ours) the commodity browser: resource list, one resource in full, kiosk prices |
 //! | [`types`] | `query/types.ts` (the dataset shapes it reads) |
 //! | [`fuzzy`] | `query/fuzzy.ts` (scorer, ranking; entries come from [`crate::search_index`]) |
@@ -29,6 +30,7 @@ pub mod commodities;
 pub mod fuzzy;
 pub mod mined;
 pub mod mining;
+pub mod npc_who;
 pub mod obtain;
 pub mod quality;
 pub mod sells;

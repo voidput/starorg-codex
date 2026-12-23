@@ -11,6 +11,7 @@
 //! - [`shops`]: the shop browser (what each UEX terminal sells, by category);
 //! - [`commodities`]: the commodity browser (every tradable resource, one in full on request);
 //! - [`hints`]: the same rows as obtain hints for `global.ini` descriptions;
+//! - [`carried`]: NPCs that carry an item (worn, body loot, named), grouped by who they are;
 //! - [`loot`]: the Loot screen (every loot area with what drops there, every item with where);
 //!   [`loot_tree`] places each row in the screen's trees and names it there;
 //! - [`stdio`] (the CLI's `starorg-codex mcp`) and `http` (feature `http`, the app's
@@ -20,6 +21,7 @@
 //! Read-only throughout: no tool writes game files or app settings, and nothing here opens
 //! a network connection (the HTTP transport only listens on 127.0.0.1).
 
+pub mod carried;
 pub mod commodities;
 pub mod extract;
 pub mod hints;
