@@ -2125,6 +2125,218 @@ fn a_slow_start_never_holds_up_another_sync_and_the_last_change_wins() {
     });
 }
 
+/// The PC's Live page starts while a sync pass starts the background stream for a device:
+/// the pass is held (until let go) inside its slow start (`in_start`) or between its start and
+/// its let-go of the stream, and the window starts meanwhile. Afterwards the window holds the
+/// stream and gets its frames: the pass never let go of the window's sink, nor started over it.
+fn a_window_starting_during_a_background_start(in_start: bool) {
+    use crate::contract::mock_telemetry::StartHook;
+    use crate::contract::telemetry::{ScreenHolds, Sink, TelemetryEvent, start_for};
+    use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let (paused_tx, paused) = mpsc::channel::<()>();
+    let paused_tx = Mutex::new(paused_tx);
+    let go = Arc::new((Mutex::new(false), Condvar::new()));
+    let g = go.clone();
+    let pause = move || {
+        let _ = paused_tx.lock().unwrap().send(());
+        let (m, c) = &*g;
+        let mut open = m.lock().unwrap();
+        while !*open {
+            open = c.wait(open).unwrap();
+        }
+    };
+    if in_start {
+        // Only the first start (the pass's) is slow.
+        let first = AtomicBool::new(true);
+        lan.b.tele().start_hook = StartHook(Some(Arc::new(move || {
+            if first.swap(false, Ordering::SeqCst) {
+                pause();
+            }
+            Ok(())
+        })));
+    } else {
+        host.on_background_started(pause);
+    }
+    let mut d = lan.pair("Phone");
+    let (_c, _) = d.events();
+    paused
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the device's sync pass is starting the stream");
+    let (over_tx, over) = mpsc::channel();
+    host.on_sync_release(move || {
+        let _ = over_tx.send(());
+    });
+    let (tx, events) = mpsc::channel::<TelemetryEvent>();
+    let tx = Mutex::new(tx);
+    let sink: Sink = Arc::new(move |e| {
+        let _ = tx.lock().unwrap().send(e);
+    });
+    let b = lan.b.clone();
+    let returned = Arc::new(AtomicBool::new(false));
+    let r = returned.clone();
+    let window = std::thread::spawn(move || {
+        let st =
+            start_for(&*b, &ScreenHolds::default(), "main", ptu(), sink).map(|st| st.streaming);
+        r.store(true, Ordering::SeqCst);
+        st
+    });
+    // Time for the window's start to get under way: without the start gate it went through
+    // now, inside the pass's start (or between its start and its let-go, where the pass's
+    // own-sink let-go alone would still keep the window's events: hence this check).
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(
+        !returned.load(Ordering::SeqCst),
+        "the window's start waits for the pass's let-go"
+    );
+    {
+        let (m, c) = &*go;
+        *m.lock().unwrap() = true;
+        c.notify_all();
+    }
+    over.recv_timeout(Duration::from_secs(5))
+        .expect("the sync pass is over");
+    let streaming = window.join().unwrap().unwrap();
+    assert_eq!(streaming, Some(ptu()));
+    assert!(host.attached(), "the window holds the stream");
+    // From now on, frames still reach the window.
+    while events.try_recv().is_ok() {}
+    let t0 = Instant::now();
+    loop {
+        match events.recv_timeout(Duration::from_millis(100)) {
+            Ok(e) if e.frame.is_some() => break,
+            _ => assert!(
+                t0.elapsed() < Duration::from_secs(5),
+                "the window gets no frames"
+            ),
+        }
+    }
+    assert_eq!(
+        host.background(),
+        Some(ptu()),
+        "still wanted for the device"
+    );
+}
+
+#[test]
+fn a_window_starting_during_a_slow_background_start_keeps_its_events() {
+    a_window_starting_during_a_background_start(true);
+}
+
+#[test]
+fn a_window_starting_before_the_background_start_lets_go_keeps_its_events() {
+    a_window_starting_during_a_background_start(false);
+}
+
+/// A window's slow start (a schema or exe scan) holds the start gate: Stop, a Settings save and
+/// the bridge's switch each return at once (their sync pass finds the gate held and leaves
+/// itself asked for), and once the start is over that pass runs: the bridge listens and takes
+/// the stream on when the window lets go.
+#[test]
+fn stop_and_settings_do_not_wait_for_a_window_s_slow_start() {
+    use crate::contract::mock_telemetry::StartHook;
+    use crate::contract::telemetry::{
+        ScreenHolds, TelemetryBackend, TelemetryBridgeSettings, TelemetryConfigureRequest,
+        TelemetrySettings, start_for,
+    };
+    use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    host.bridge()
+        .attach_backend(Arc::downgrade(&lan.b) as BackendRef);
+    let (paused_tx, paused) = mpsc::channel::<()>();
+    let paused_tx = Mutex::new(paused_tx);
+    let (go_tx, go) = mpsc::channel::<()>();
+    let go = Mutex::new(go);
+    let first = AtomicBool::new(true);
+    lan.b.tele().start_hook = StartHook(Some(Arc::new(move || {
+        if first.swap(false, Ordering::SeqCst) {
+            let _ = paused_tx.lock().unwrap().send(());
+            let _ = go.lock().unwrap().recv();
+        }
+        Ok(())
+    })));
+    let b = lan.b.clone();
+    let window = std::thread::spawn(move || {
+        start_for(
+            &*b,
+            &ScreenHolds::default(),
+            "main",
+            ptu(),
+            Arc::new(|_| {}),
+        )
+        .map(|st| st.streaming)
+    });
+    paused
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the window's start is under way");
+    let bridge_port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let prompt = |what: &str, f: Box<dyn FnOnce(&MockBackend) -> bool + Send>| {
+        let b = lan.b.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(f(&b));
+        });
+        let ok = rx
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap_or_else(|_| panic!("{what} waits for the window's start"));
+        assert!(ok, "{what} failed");
+    };
+    prompt("Stop", Box::new(|b| b.telemetry_stop().is_ok()));
+    prompt(
+        "a Settings save",
+        Box::new(|b| {
+            b.telemetry_configure(TelemetryConfigureRequest {
+                target: Some(ptu()),
+                settings: TelemetrySettings {
+                    enabled: true,
+                    port: 2942,
+                    triggers: false,
+                    record: false,
+                    gamelog: false,
+                    people: false,
+                    sessions: false,
+                    missions: false,
+                },
+                replace_other: false,
+            })
+            .is_ok()
+        }),
+    );
+    prompt(
+        "the bridge's switch",
+        Box::new(move |b| {
+            b.telemetry_bridge_configure(TelemetryBridgeSettings {
+                enabled: true,
+                port: bridge_port,
+            })
+            .is_ok()
+        }),
+    );
+    assert_eq!(
+        host.bridge().status().port,
+        None,
+        "not before the start is over"
+    );
+    go_tx.send(()).unwrap();
+    let streaming = window.join().unwrap().unwrap();
+    assert_eq!(streaming, Some(ptu()));
+    // The pass left for later ran once the window's start let go.
+    until("the bridge listens", || {
+        host.bridge().status().port == Some(bridge_port)
+    });
+    assert_eq!(host.background(), Some(ptu()), "wanted for the bridge");
+    assert!(host.attached(), "the window still holds the stream");
+    assert!(host.start_gate_free());
+}
+
 /// Three wrong codes close the window: the third hears `locked`, the PC's panel says so, the
 /// real code hears `locked`, Activity warns once and the PC is told at once.
 #[test]
