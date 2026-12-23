@@ -31,6 +31,7 @@
 //! loopback bind keep everything else out (the spec's "Do we need a token? No").
 
 pub mod alert_text;
+pub mod obs;
 pub mod project;
 pub mod views;
 

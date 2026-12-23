@@ -4695,6 +4695,7 @@ dependencies = [
 name = "starorg-codex-app"
 version = "1.13.0"
 dependencies = [
+ "base64 0.22.1",
  "dbus",
  "keyring",
  "open",
@@ -4702,6 +4703,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "starorg-bridge",
  "starorg-core",
  "starorg-data",
@@ -4719,6 +4721,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "tungstenite",
  "windows",
  "windows-registry",
 ]
