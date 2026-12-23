@@ -934,6 +934,7 @@ pub fn mock_qt_floors() -> starorg_telemetry::qtfloor::QtFloors {
             name: Some("mock planet".into()),
             label: "Mock Planet".into(),
             air_m: Some(3200.0),
+            gas_giant: false,
         }],
     }
 }

@@ -34,7 +34,7 @@ the Mining tab uses (`query/bodies.rs` `place_body`). `starorg_telemetry::qtfloo
 reads it from the dataset; a new build's extraction brings new floors on its own.
 
 LIVE 5.0.205 holds 30 bodies with a star map record (Stanton 17 including `ellis3`, Pyro 12, Nyx 1).
-Examples from that build's data: Hurston 7.1 km (air), microTech 3.5 km (air), Daymar 2.0 km
+Examples from that build's data (gas giants left out, below): Hurston 7.1 km (air), microTech 3.5 km (air), Daymar 2.0 km
 (the minimum; its air thins out at 233 m), Yela 2.0 km (no air).
 
 ## Which body
@@ -46,6 +46,12 @@ frame's place, `actor.state.location.hierarchy` (outer to inner: system, star, p
 station or zone): the innermost entry that is a body, by its `id` against the star map record
 (`Stanton2b` = `StarMapObject.Stanton2b`), else by its display name against the body's name
 (case and spaces folded). A moon wins over its planet; a station or zone is passed over.
+
+Gas giants (`gasGiant` in the dataset: Crusader, Pyro V) get no floor: nobody lands there, and
+their modelled air puts it 100 km and more up (117 km at Crusader on LIVE 5.0.205), a "climb"
+that would only be noise at their orbital stations. When the innermost body of the place is a
+gas giant (a station in its orbit names it), nothing shows and `qt_available` stays silent; its
+moons keep their own floors.
 
 No floor (the line is hidden) when the frame has no location block (older builds; a minority
 of frames carry it), names no body (deep space, a Lagrange point, a belt), names one the data

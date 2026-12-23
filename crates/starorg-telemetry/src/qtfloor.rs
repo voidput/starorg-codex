@@ -15,6 +15,9 @@
 //! station or zone), each with an `id` (`Stanton2b`) and a `display_name` (`Daymar`).
 //! [`QtFloors::floor_of`] takes the innermost entry that is a body: by `id` against the star
 //! map record (`StarMapObject.Stanton2b`), else by display name against the body's name.
+//! A gas giant has no floor: nobody lands there, and its modelled air puts the floor 100 km and
+//! more up, a "climb" that would only be noise at its orbital stations. The innermost body
+//! being a gas giant (a station names its gas giant) hides the floor.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -31,6 +34,8 @@ pub struct QtBody {
     /// Metres above the radius where the modelled pressure falls to the quantum ceiling (0:
     /// never above it). `None`: the dataset has no model for the body.
     pub air_m: Option<f64>,
+    /// `gasGiant`: no floor is given at it (nor at anything it is the innermost body of).
+    pub gas_giant: bool,
 }
 
 /// The floors of one build.
@@ -93,46 +98,58 @@ impl QtFloors {
                             name: name.map(fold),
                             label: name.unwrap_or(id).to_owned(),
                             air_m,
+                            gas_giant: b.get("gasGiant").and_then(Value::as_bool) == Some(true),
                         })
                     })
                     .collect()
             })
             .unwrap_or_default();
-        (!bodies.is_empty()).then_some(Self { min_m, bodies })
+        bodies
+            .iter()
+            .any(|b| !b.gas_giant)
+            .then_some(Self { min_m, bodies })
     }
 
     /// The floor of the innermost body the frame's place names, `None` when it names none
-    /// (deep space, a build without the location block, a body the data does not know).
+    /// (deep space, a build without the location block, a body the data does not know) or
+    /// that body is a gas giant.
     pub fn floor_of(&self, frame: &Value) -> Option<QtFloor> {
         let hierarchy = frame
             .pointer("/actor/state/location/hierarchy")
             .and_then(Value::as_array)?;
-        hierarchy.iter().rev().find_map(|n| {
-            let id = n.get("id").and_then(Value::as_str).map(str::trim);
-            let shown = n
-                .get("display_name")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-            let by_id = id
-                .filter(|s| !s.is_empty())
-                .and_then(|id| self.bodies.iter().find(|b| b.id.eq_ignore_ascii_case(id)));
-            let body = by_id.or_else(|| {
-                let want = fold(shown?);
-                self.bodies
-                    .iter()
-                    .find(|b| b.name.as_deref() == Some(want.as_str()))
-            })?;
-            let floor_m = self.min_m.unwrap_or(0.0).max(body.air_m.unwrap_or(0.0));
-            Some(QtFloor {
-                body: shown
-                    .map(|s| s.chars().take(48).collect())
-                    .unwrap_or_else(|| body.label.clone()),
-                floor_m,
-                air_m: body.air_m,
-                min_m: self.min_m,
-            })
+        let (body, shown) = hierarchy.iter().rev().find_map(|n| self.body_at(n))?;
+        if body.gas_giant {
+            return None;
+        }
+        let floor_m = self.min_m.unwrap_or(0.0).max(body.air_m.unwrap_or(0.0));
+        Some(QtFloor {
+            body: shown
+                .map(|s| s.chars().take(48).collect())
+                .unwrap_or_else(|| body.label.clone()),
+            floor_m,
+            air_m: body.air_m,
+            min_m: self.min_m,
         })
+    }
+
+    /// The body one hierarchy entry names, with the entry's own display name.
+    fn body_at<'a>(&'a self, n: &'a Value) -> Option<(&'a QtBody, Option<&'a str>)> {
+        let id = n.get("id").and_then(Value::as_str).map(str::trim);
+        let shown = n
+            .get("display_name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let by_id = id
+            .filter(|s| !s.is_empty())
+            .and_then(|id| self.bodies.iter().find(|b| b.id.eq_ignore_ascii_case(id)));
+        let body = by_id.or_else(|| {
+            let want = fold(shown?);
+            self.bodies
+                .iter()
+                .find(|b| b.name.as_deref() == Some(want.as_str()))
+        })?;
+        Some((body, shown))
     }
 }
 
@@ -161,6 +178,10 @@ mod tests {
              "atmosphere": {"model": {"quantumPressureAltitude": 300}}},
             {"key": "mock1b", "name": "Bare Rock", "starmapRecord": "StarMapObject.Mock1b",
              "atmosphere": {"pressure": 0}},
+            {"key": "mock2", "name": "Mock Giant", "starmapRecord": "StarMapObject.Mock2", "gasGiant": true,
+             "atmosphere": {"model": {"quantumPressureAltitude": 117000}}},
+            {"key": "mock2a", "name": "Giant Moon", "starmapRecord": "StarMapObject.Mock2a",
+             "atmosphere": {"model": {"quantumPressureAltitude": 900}}},
             {"key": "skybox", "atmosphere": {}}
         ]})
     }
@@ -179,9 +200,10 @@ mod tests {
         assert_eq!(f.min_m, Some(2000.0));
         assert_eq!(
             f.bodies.len(),
-            3,
+            5,
             "a row without a star map record is skipped"
         );
+        assert!(f.bodies[3].gas_giant && !f.bodies[4].gas_giant);
         assert_eq!(f.bodies[1].name.as_deref(), Some("mock moon"));
         assert_eq!(f.bodies[2].air_m, None);
         assert_eq!(QtFloors::from_game_bodies(&json!({"bodies": []})), None);
@@ -234,6 +256,39 @@ mod tests {
         assert_eq!(n.floor_m, 6100.0);
         // Ids are case-insensitive.
         assert!(f.floor_of(&at(&[("MOCK1A", "x")])).is_some());
+    }
+
+    #[test]
+    fn a_gas_giant_has_no_floor_nor_its_stations_but_its_moons_do() {
+        let f = QtFloors::from_game_bodies(&doc()).unwrap();
+        assert_eq!(
+            f.floor_of(&at(&[
+                ("MockSystem", "Mock System"),
+                ("Mock2", "Mock Giant")
+            ])),
+            None
+        );
+        // A station in its orbit names the gas giant as its innermost body.
+        assert_eq!(
+            f.floor_of(&at(&[
+                ("Mock2", "Mock Giant"),
+                ("RR_MOCK_LEO", "Mock Station")
+            ])),
+            None
+        );
+        // By name too.
+        assert_eq!(f.floor_of(&at(&[("", "Mock Giant")])), None);
+        // Its moon has its own floor.
+        let m = f
+            .floor_of(&at(&[("Mock2", "Mock Giant"), ("Mock2a", "Giant Moon")]))
+            .unwrap();
+        assert_eq!(m.floor_m, 2000.0);
+        // Only gas giants: nothing to say.
+        assert_eq!(
+            QtFloors::from_game_bodies(&json!({"quantumMinimumAltitude": 2000,
+                "bodies": [{"starmapRecord": "StarMapObject.G", "gasGiant": true}]})),
+            None
+        );
     }
 
     #[test]
