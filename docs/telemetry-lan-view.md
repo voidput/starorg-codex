@@ -194,8 +194,11 @@ do not count toward the block: any web page on a paired phone can cause them.
   again and the master secret is deleted; a new one is made at the next pairing).
 - Remove, or turning **Allow actions** off, ends that device's sessions and closes its event
   streams at once. Its next request is `401`; a press already on its way is checked again just
-  before the game. A revoke stays in effect in memory even when `lan-devices.json` cannot be
-  written. The page shows "Removed on the PC" with a way back to pairing.
+  before the game. A revoke or a Remove stays in effect in memory even when `lan-devices.json`
+  cannot be written. A Remove that could not be saved says so beside the device list ("Removed
+  for now; the list could not be saved, so it returns after a restart"), writes a warning line
+  to Activity, and is saved by the next write of the list. The page shows "Removed on the PC"
+  with a way back to pairing.
 - Activity: `LAN view: paired <name>`, `removed <name>`, `removed all devices (N) and replaced
   the pairing secret`, renames and each change of the actions switch.
 
