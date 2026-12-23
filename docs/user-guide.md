@@ -221,7 +221,9 @@ data** button. A dataset that could not be read is named there and in Activity.
   use them. Each hint is skipped when CIG changes that item's text.
 - **Where to get:** a WHERE TO GET block after the description (and after its stats block) of
   items and commodities, from the game files: loot containers, crafting from a blueprint,
-  contract rewards, mining places and ore quality. Names are never changed.
+  contract rewards, mining places and ore quality. Names are never changed: an item whose
+  description in the game files is its own name (a few mining modules) gets no block, so its
+  name stays clean in lists and in the "Received Blueprint" notification.
   On ship components, ship weapons and missiles the block has no colours: the vehicle loadout
   screen prints colour tags as written.
   - *Detail*: **Short** is one line, `Get: Loot (Rare) · Craft [BP] · Reward`; **Normal** is the

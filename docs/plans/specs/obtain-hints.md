@@ -75,6 +75,12 @@ pub struct ItemObtain {
   `ObtainHints::fill_descs` merges both at apply time; a resource owns its key, so the
   rock, hand-held mineral and cargo box entities that reuse `items_commodities_*_desc` do
   not contest it.
+- **Never on a name (2026-12-23).** A few items' description reference is their own name key
+  (LIVE 5.0.205: three mining modules). The block went into the name and showed wherever the
+  game names the item, the `Received Blueprint: %s` notification included. The engine now
+  leaves any key some record uses as a name alone for description categories (coverage
+  reason `name-key`, spec v1 section 6.2); such an item gets no block. A well-formed
+  description is a separate key, and the notification shows only the name.
 - **Filler:** `Tools::obtain_hints` (`starorg-mcp/src/hints.rs`), items from item-tags (loot
   areas and UEX shops) and resources with a quality spread (belts, spots, quality).
   `BulkObtain` in `query::obtain` answers every item at once (same rows as `obtain`; a
