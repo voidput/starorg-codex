@@ -143,9 +143,10 @@ pub struct ItemObtain {
 ### As built (phase 5): Carried by NPCs (2026-12-22)
 
 - **Line `carried`** (`obtain.carried`, after `loot`): `ItemObtain.carried` (`CarrierHint`:
-  who, odds per body, NPC count, `tag` (`security`), `some`, `up_to`) and `carried_total`.
-  Normal `Carried by: A, B, C +N`, Detailed `A · 50%  |  some B (security) · up to 35%  |
-  ...`, Short part `Carried by NPCs`; a block with only a count says `N kinds of NPC`.
+  who, odds per body, NPC count `npcs` of the group's `of`, `tag` (`security`), `up_to`) and
+  `carried_total`. Normal `Carried by: A, B, C +N`, Detailed `A  |  B (security, 5 of 28
+  types) · up to 35%  |  ...` (the type count only when not all carry it, the chance only
+  under 100%), Short part `Carried by NPCs`; a block with only a count says `N kinds of NPC`.
   `OUTPUT_VERSION` 19 -> 20 (one bump with the `[BP Owned]` default).
 - **Extractor:** a loadout's inventory entry (no port) whose item record is known is kept in
   the `Carried` slot (`slot_of`), tag gating as for any group. On LIVE 5.0 that adds only the
@@ -157,14 +158,24 @@ pub struct ItemObtain {
   tables (`body`, `bodies_all`). Grouped by who: a `V2_Combatant_<side>_..._<gang>` record by
   its gang word, variant words stripped while the shorter record exists
   (`starorg_gamedata::query::npc_who`), named through `<word>_RepUI_Name`, else the words;
-  `Generic...` -> `Outlaws`/`Security`. Others by faction (a civilian faction's non-town
-  NPCs by role), else role, else `Other NPCs`. Outlaw and other groups before security, then
-  best, NPC count, name. Hints read each group's non-town records only (`is_town`: civilians,
-  populace, staff, workers, mission givers, non-fighting city archetypes, wealth civilians)
-  and leave out groups under 1% there (`HINT_FLOOR`); capped at
+  `Generic...` -> `Outlaws`/`Security`. `PU_Human_Enemy_GroundCombat_NPC_<gang>_...` by its
+  gang word (`enemy_gang`): string table, an org name or faction label spelt as the word, an
+  acronym, generic words -> `Outlaws`/`Security`, else `Hostile NPCs`. Others by faction (a
+  civilian faction's non-town NPCs by role; fighters `Hostile NPCs`), else role, else
+  `Other NPCs`. Groups are keyed by name (a faction and a gang of one name merge, the gang's
+  side kept). `DummyPlayer` and `_EA` records are left out; `missiongiver` is read before
+  `boss`. Outlaw and other groups before security, then best, NPC count, name. Hints read
+  each group's non-town records only (`is_town`: populace, civilian archetypes and their
+  pilots, non-fighting city archetypes, wealth civilians; civilians, staff, workers and
+  mission givers by role only outside hostile factions and outlaw words) and leave out groups
+  under 1% there (`HINT_FLOOR`). A line alone makes a block only when its best chance is at
+  least 25% (clothing, unknown type) or 10% (`alone_floor`); an item with no line gets no
+  entry. Capped at
   `MAX_CARRIED` (12). Cached per build (`carriers`, keyed on the loadouts and string-table
   files; tools never extract either).
-- **No loadouts:** no line and a note (`BuiltHints.notes`), not a warning: the hints are
+- **No loadouts:** no line and a note (`BuiltHints.notes` -> `ObtainFetch.notes` ->
+  `ObtainStats.notes`, printed in the CLI apply summary and logged by the app), not a
+  warning: the hints are
   complete and stored, and built again once the loadouts appear (the in-memory answer is keyed
   on the loadouts file too). A deadline check sits between the loot pass and reading them.
 - **Places:** no dataset ties an NPC to a place or mission, so the line names none, and

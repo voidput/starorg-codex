@@ -231,18 +231,23 @@ data** button. A dataset that could not be read is named there and in Activity.
     star systems, rough odds per box (`· 21%`, estimates), the quality spread and places with
     their own quality range.
   - **Carried by** names the NPC groups whose bodies can hold the item, outlaws before
-    security, likeliest first (`Carried by: First Legion, Outlaws, Covalex +8`; Detailed adds
-    the estimated chance per body and marks security companies: `Covalex (security) · 100%`,
-    `some Outlaws · up to 50%` when only some of a group's NPCs carry it or at different
-    chances). A group is the gang or company a combatant's record names (its name from the
+    security, likeliest first (`Carried by: First Legion, Outlaws, Covalex +8`). Detailed marks
+    security companies, says how many of a group's NPC types carry it when not all do, and
+    adds the estimated chance per body when under 100% (`up to` when they differ):
+    `Covalex (security)`, `First Legion (5 of 28 types) · 17%`, `Outlaws (3 of 12 types) · up
+    to 50%`. A group is the gang or company a combatant's record names (its name from the
     game's text when there is one, else the record's words: `FirstLegion` -> `First Legion`;
-    the generic ones are `Outlaws` and `Security`), else the NPC's faction. It covers what an
+    the generic ones are `Outlaws` and `Security`; enemies whose gang nothing names are
+    `Hostile NPCs`), else the NPC's faction; a faction and a gang of the same name are one
+    group. It covers what an
     NPC's loadout gives it (worn, wielded, or in its backpack: the security passes, each
     elite door-keycard combatant carrying the pass of its level) and what its body loot table
     rolls. Town NPCs (civilians, shop staff) and groups under 1% are left out of the line; an
-    item only they carry gets no line. Where these NPCs spawn is not in the game data, so the
-    line names no place. It needs the NPC loadouts, which **Read game data** and an apply
-    read.
+    item only they carry gets no line. An item with no other source gets a block from this
+    line only when its best chance is at least 25% (clothing) or 10% (armour, weapons, the
+    rest). Where these NPCs spawn is not in the game data, so the line names no place. It
+    needs the NPC loadouts, which **Read game data** and an apply extract; when they are not
+    there yet the apply says so in a note (`where to get: carried-by lines left out`).
   - Each line (*Loot containers*, *Carried by NPCs*, *Crafting from a blueprint*, *Contract rewards*, *Mining
     places*, *Ore quality*, and the shops and sell prices below) can be switched off; a line with nothing to say is left out, and an
     item with no source gets no block.

@@ -19,7 +19,8 @@ An NPC's body can hold an item two ways (`via` in the MCP answer):
 | `worn` | Its loadout (`game-npc-loadouts`): suit, armour, weapons, grenades, medpens, and what the loadout puts in its inventory (a security pass in the backpack) | The loadout's estimate: even picks between options, gated options decided from the NPC's tags |
 | `body` | Its actor loot table (`lootTable` on the record) | One pick of the table: slot share (or 1 for a priority slot) x chance to exist x an even pick in the slot's pool |
 
-Only lootable actors count; test, template and feature-test actors and body parts are left out.
+Only lootable actors count; test, template and feature-test actors, the player stand-in
+(`DummyPlayer`), Arena Commander records (`_EA`) and body parts are left out.
 
 ## Inventory items: the security passes
 
@@ -43,15 +44,28 @@ Hundreds of near-identical NPC records collapse into a few groups
    gangs or variants is kept. A `Generic...` gang is its side's own label: `Outlaws` or
    `Security`. Others are named through the string table's `<word>_RepUI_Name` when it has
    one, else the word split (`FirstLegion` -> `First Legion`).
-2. **Everyone else** by faction (`Criminals`, `Nine Tails`), else by what they do
-   (`Ground combat`, `Pilots`), else `Other NPCs`. The civilian factions hold enemies too
-   (security forces, raiders): only their town NPCs are `Civilians`, the rest go by what they
-   do. No group is ever called `No faction`.
-3. **Town NPCs** are, by their record's words, civilians, populace, shop and bar staff,
-   workers, mission givers, city archetypes that do not fight (city guards, a surgeon) and
-   civilians by wealth (`V2_Male_LowWealth_...`), outside any gang. They count in their group,
-   but the in-game line reads only the group's other records (`outsideTown` in the answer;
-   `town` when only they carry the item).
+2. **Ground-combat enemies** named `PU_Human_Enemy_GroundCombat_NPC_<gang>_<role>` belong to
+   the gang of their first word. It is named the same way, then by a string-table name or a
+   faction spelt as the word (`CitizensforProsperity` -> `Citizens for Prosperity`); an
+   acronym stays as it is; `pyro_outlaw`, `Security_Unlawful` and `GenericCriminal` are
+   `Outlaws`, `Security_Lawful` is `Security`; a single word nothing names is
+   `Hostile NPCs`.
+3. **Everyone else** by faction (`Criminals`, `Nine Tails`), else by what they do (`Pilots`,
+   `Mission givers`; fighters with nothing else to go by are `Hostile NPCs`), else
+   `Other NPCs`. The civilian factions hold enemies too (security forces, raiders): only
+   their town NPCs are `Civilians`, the rest go by what they do. No group is ever called
+   `No faction`. A mission giver named `...RegenBoss` is a mission giver, not a boss.
+4. **One group per name.** A faction and a gang of the same name (the `Nine Tails` faction
+   and the `Nine Tails` combatants) are one group, with the gang's side; its records, chance
+   and counts are merged.
+5. **Town NPCs** are, by their record's words, populace, civilian archetypes (their pilots
+   too), city archetypes that do not fight (city guards, a surgeon), civilians by wealth
+   (`V2_Male_LowWealth_...`), and civilians, shop and bar staff, workers and mission givers,
+   outside any gang. The role words count only when the record's faction is not a hostile one
+   (Criminals, Nine Tails, Headhunters, Rough & Ready, XenoThreat, ...) and its words do not
+   say outlaw, criminal or pirate: a gang's cook or engineer still fights. Town NPCs count in
+   their group, but the in-game line reads only the group's other records (`outsideTown` in
+   the answer; `town` when only they carry the item).
 
 Outlaw groups (and every non-security group) come before security ones, then best chance
 first. A group's chance is the best of its records that carry the item; the answer also says
@@ -62,12 +76,17 @@ how many of its records carry it (`npcs` of `of`) and whether they differ (`upTo
 The `Carried by:` line shows up to 12 groups and counts the rest:
 
 - town NPCs are left out, so a city civilian's shirt gets no WHERE TO GET block from this
-  line; a group that has both reads only its other records (chance, `some`, `up to`);
+  line; a group that has both reads only its other records (chance, counts, `up to`);
 - a group whose best chance is under 1% is left out; an item whose every group is under that
   gets no line;
-- Detailed marks a security company (`Covalex (security)`), says `some` when only part of the
-  group's records carry the item (`some Outlaws`) and `up to` when they carry it at different
-  chances (`up to 50%`).
+- a line alone (an item with no shop, loot or other line) makes a WHERE TO GET block only
+  when its best chance is at least 25% for clothing (and items of no known type) and 10% for
+  armour, weapons and the rest; an item that has a block anyway keeps the 1% floor;
+- Normal names the groups only. Detailed marks a security company and, when only part of
+  the group's records (NPC types) carry the item, how many: `First Legion (5 of 28 types)`,
+  `Covalex (security, 2 of 9 types)`. The chance follows only when it is under 100%, with
+  `up to` when the records carry it at different chances: `Outlaws (3 of 12 types) · up to
+  50%`. A group whose every record always carries it is just its name.
 
 The MCP answer and the Loot screen keep every group, town NPCs included.
 
@@ -79,9 +98,11 @@ The MCP answer and the Loot screen keep every group, town NPCs included.
   floor; loadout picks are assumed even.
 - **Gangs depend on naming.** Only combatant records spell their gang; a record named another
   way falls back to its faction.
-- **Needs the NPC loadouts.** Read game data or an apply reads them; tools never extract them
-  (nor the string table) and answer `carriedBy: {"unavailable": ...}` until they are cached.
-  Hints built without them are complete (a note, not a warning) and are built again once the
+- **Needs the NPC loadouts.** Read game data and an apply extract them; a preview, the launch
+  hooks and the MCP tools read only the cache (tools answer
+  `carriedBy: {"unavailable": ...}` until they are cached). Hints built without them are
+  complete: the apply says why in a note (`where to get: carried-by lines left out: ...`, in
+  the CLI summary and the app's log), not a warning, and they are built again once the
   loadouts appear.
 
 ## Where it lives
