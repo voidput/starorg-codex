@@ -802,6 +802,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     active: clone(c.active),
     last_import: c.lastImport ?? null,
     shared_with: c.summary.channel === 'HOTFIX' ? 'LIVE' : null,
+    setting_warning: null,
     // `&bpnotice=1`: two characters share a name (the real backend's wording).
     notice: params.get('bpnotice')
       ? '2 characters are named Pilot_A on different accounts in the game logs, so their blueprints are kept apart. To mark blueprints from all of them, choose Any of my characters; or re-import from Smart Citizen into your current character (the newest).'

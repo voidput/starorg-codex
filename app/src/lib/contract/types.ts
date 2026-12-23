@@ -1744,6 +1744,8 @@ export interface CharactersView {
   /** The channel whose blueprints this one shares (`LIVE` for HOTFIX, a hotfix build of LIVE:
    * one universe, one account); null when it keeps its own. */
   shared_with: string | null;
+  /** The saved character for [Owned] tags is no longer known: the newest session's is used. */
+  setting_warning: string | null;
 }
 
 export interface SetActiveCharacter {

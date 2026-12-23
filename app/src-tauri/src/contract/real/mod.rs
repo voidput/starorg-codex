@@ -2062,6 +2062,7 @@ impl RealBackend {
                 notice: None,
                 last_import: None,
                 shared_with: crate::contract::shared_with(&ch.name),
+                setting_warning: None,
             });
         }
         let chars = blueprints::load_characters(&data).map_err(io)?;
@@ -2088,10 +2089,20 @@ impl RealBackend {
         });
         let setting = blueprints::active_setting(&data).ok().flatten();
         // A setting written before a merge names the old geid: show the kept one.
+        let mut setting_warning = None;
         let (mode, character) = match setting.as_deref() {
             None => (CharacterMode::Auto, None),
             Some("any") => (CharacterMode::Union, None),
-            Some(g) => (CharacterMode::Manual, Some(chars.canonical(g))),
+            Some(g) if chars.characters.contains_key(&chars.canonical(g)) => {
+                (CharacterMode::Manual, Some(chars.canonical(g)))
+            }
+            // Forgotten (perhaps on the channel sharing the store): auto, as an apply does.
+            Some(_) => {
+                setting_warning = blueprints::select_setting(&data, setting.as_deref())
+                    .ok()
+                    .and_then(|s| s.warnings.into_iter().next());
+                (CharacterMode::Auto, None)
+            }
         };
         let pick = blueprints::auto_character(&data, &chars).unwrap_or_default();
         Ok(CharactersView {
@@ -2128,6 +2139,7 @@ impl RealBackend {
                 .smart_citizen
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())),
             shared_with: crate::contract::shared_with(&ch.name),
+            setting_warning,
         })
     }
 
@@ -3999,7 +4011,12 @@ impl Backend for RealBackend {
             Err(e) => return Err(io(e)),
         }
         blueprints::save_characters(&data, &chars).map_err(io)?;
-        // The shared setting, and HOTFIX's own (kept for a downgrade), drop a setting naming it.
+        // The shared setting goes back to auto, marked as set, so an older HOTFIX pick does not
+        // take over; HOTFIX's own value (kept for a downgrade) drops it too.
+        if blueprints::active_setting(&data).map_err(io)?.as_deref() == Some(req.character.as_str())
+        {
+            blueprints::set_active_setting(&data, None).map_err(io)?;
+        }
         for name in blueprints::store_channels(&ch.name) {
             let d = self.dirs().channel_dir(&id, &name);
             let mut st = ChannelState::load(&d).map_err(io)?;

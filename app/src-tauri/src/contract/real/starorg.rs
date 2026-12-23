@@ -940,6 +940,9 @@ impl RealBackend {
             }
         }
         let mut out = Vec::new();
+        // One run per store: LIVE and HOTFIX both due (both closed, or the hook noted both)
+        // sync LIVE's store once.
+        let mut stores: BTreeSet<String> = BTreeSet::new();
         for ch in due {
             // Set-up channels only; read their logs first (when the Game.log import is on),
             // as the hook does.
@@ -949,7 +952,9 @@ impl RealBackend {
             let Some(c) = f.install.channel(&ch) else {
                 continue;
             };
-            if !self.is_set_up(&f, c) {
+            if !self.is_set_up(&f, c)
+                || !stores.insert(blueprints::store_channel(&ch).to_ascii_uppercase())
+            {
                 continue;
             }
             self.scan(&f, c);

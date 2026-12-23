@@ -1971,6 +1971,10 @@ pub struct CharactersView {
     /// one universe, one account); `None` when the channel keeps its own.
     #[serde(default)]
     pub shared_with: Option<String>,
+    /// The saved "character for [Owned] tags" names a character no longer known: what the
+    /// screen says (the newest session's character is used, as an apply does).
+    #[serde(default)]
+    pub setting_warning: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

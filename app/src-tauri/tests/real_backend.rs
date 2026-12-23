@@ -1774,6 +1774,14 @@ fn starorg_sync_runs_for_live_and_hotfix_only() {
         v["sync"].get("HOTFIX").is_none() && v["sync"].get("LIVE").is_some(),
         "{app_json}"
     );
+
+    // LIVE and HOTFIX both due after one game exit: LIVE's store syncs once.
+    let hot_dir = f.dirs.channel_dir(&f.install_id(), "HOTFIX");
+    std::fs::create_dir_all(&hot_dir).unwrap();
+    std::fs::write(hot_dir.join("channel.toml"), "consent = true\n").unwrap();
+    starorg_core::starorg::mark_pending(&f.dirs, &["LIVE".into(), "HOTFIX".into()]).unwrap();
+    let runs = f.backend.auto_tick_with(&|_, _, _| false);
+    assert_eq!(runs.len(), 1, "{runs:?}");
 }
 
 /// One "character for [Owned] tags" for LIVE and HOTFIX. A setting naming a character the
@@ -1811,6 +1819,17 @@ fn live_and_hotfix_share_the_character_setting() {
         "{:?}",
         r.warnings
     );
+    // The Blueprints screen says the same, on either channel.
+    for c in [f.live(), hot_ref.clone()] {
+        let v = f.backend.list_characters(c).unwrap();
+        assert_eq!(v.active.mode, CharacterMode::Auto);
+        assert!(
+            v.setting_warning
+                .as_deref()
+                .is_some_and(|w| w.contains("no longer known")),
+            "{v:?}"
+        );
+    }
 
     // Set on HOTFIX: LIVE shows it too.
     let v = f.backend.list_characters(hot_ref.clone()).unwrap();
@@ -1825,7 +1844,15 @@ fn live_and_hotfix_share_the_character_setting() {
     let l = f.backend.list_characters(f.live()).unwrap();
     assert_eq!(l.active.mode, CharacterMode::Manual);
     assert_eq!(l.active.character.as_deref(), Some(id.as_str()));
-    // Forgotten on HOTFIX: the setting is cleared, LIVE still applies.
+    // As an older version left it: LIVE's value without the shared mark, and an older HOTFIX
+    // pick (`any`). Forgotten on HOTFIX: the setting goes back to auto, and the old HOTFIX
+    // pick does not take over; LIVE still applies.
+    let live_dir = f.dirs.channel_dir(&s.install, "LIVE");
+    let mut st = starorg_core::state::ChannelState::load(&live_dir).unwrap();
+    st.active_character = Some(id.clone());
+    st.active_character_shared = false;
+    st.save(&live_dir).unwrap();
+    std::fs::write(hot_dir.join("channel.toml"), "active_character = \"any\"\n").unwrap();
     f.backend
         .forget_character(CharacterRequest {
             target: hot_ref,

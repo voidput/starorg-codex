@@ -4050,6 +4050,7 @@ fn characters_view(c: &MockChannel) -> CharactersView {
         notice: None,
         last_import: c.last_import.clone(),
         shared_with: crate::contract::shared_with(&c.summary.channel),
+        setting_warning: None,
     }
 }
 

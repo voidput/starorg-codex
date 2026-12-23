@@ -210,6 +210,7 @@
         <Card.Header>
           <Card.Title class="flex items-center gap-2">Character for [Owned] tags <ChannelBadge channel={v.channel} /></Card.Title>
           <Card.Description>Which character's blueprints are marked as owned on {v.channel}. Characters come from the game logs{v.shared_with ? ` of ${v.channel} and ${v.shared_with}` : ''} (last scan {fmtDateTime(v.last_scan)}).{v.shared_with ? ` One setting for both: a choice here is set on ${v.shared_with} too.` : ''}</Card.Description>
+          {#if v.setting_warning}<p class="text-warning text-[12px]" role="status" data-testid="bp-setting-warning">{v.setting_warning}</p>{/if}
         </Card.Header>
         <Card.Content class="grid gap-3">
           <Segmented
