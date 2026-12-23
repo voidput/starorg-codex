@@ -7,24 +7,46 @@
    * - Notifications: Off / In app / In app + sound.
    * - With sound: Mute (the strip's Mute button's call), Critical alerts only, the master volume
    *   (shown while dragging, saved on release), and a link to every alert sound in Settings.
+   * - LAN view (only in a build with it, `lan.available`): the switch, one status line, the
+   *   paired devices, "Pair a device" (opens the page's pairing drawer, PairDrawer.svelte, which
+   *   closes this one: one drawer at a time) and a link to the LAN view card in Settings.
+   * - Stream overlay (only in a build with it, `overlay.available`): the switch, one status
+   *   line, an overlay and "Copy browser source link" (its OBS URL, `overlay.copy`, as the card's
+   *   Copy OBS URL) and a link to the overlay card in Settings.
+   * - Telemetry display: Open / Close it (`displayWin`, the strip button's store), "Open the
+   *   display when the game starts" (`autoOpenSetting`, as Cockpit > Display window) and its
+   *   window mode (DisplayModeSetting, the same component as Settings and Cockpit > Display
+   *   window); a link to Cockpit > Display window for its monitor and page.
    * - Bridge: serve telemetry to programs on this PC, and allow key presses from it, each with
    *   its warning; the dangerous actions are chosen in Settings.
    * The Live telemetry mode and channel are not here: they change USER.cfg and ask first, so they
-   * stay in Settings ("All telemetry settings").
+   * stay in Settings ("All telemetry settings"). The LAN address and port, the overlay's port,
+   * its overlays and privacy switches stay on their cards too.
    */
   import { untrack } from 'svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import MonitorUp from '@lucide/svelte/icons/monitor-up';
+  import Smartphone from '@lucide/svelte/icons/smartphone';
+  import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
   import Segmented from '@/components/common/Segmented.svelte';
+  import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { TelemetryNotifications } from '@/lib/contract/telemetry';
   import { BRIDGE_WARNING, TRIGGERS_WARNING, bridgeView, triggersNote } from '@/lib/bridge';
   import { NOTIFICATION_MODES } from '@/lib/telemetryAlerts';
+  import { lanStatusLine, pairedText } from '@/lib/lanView';
+  import { overlayStatusLine } from '@/lib/overlayCard';
   import { app } from '@/lib/stores/app.svelte';
   import { bridge } from '@/lib/stores/bridge.svelte';
+  import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
+  import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import { lan } from '@/lib/stores/lan.svelte';
+  import { overlay } from '@/lib/stores/overlay.svelte';
   import { telePanels } from '@/lib/stores/telePanels.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
 
@@ -34,6 +56,10 @@
     if (!telemetryAlerts.view) void telemetryAlerts.load();
   });
   $effect(() => untrack(() => bridge.watch()));
+  // Counted watches: the page keeps LAN view and the display fresh too; this only adds a count.
+  $effect(() => untrack(() => lan.watch()));
+  $effect(() => untrack(() => overlay.watch()));
+  $effect(() => untrack(() => displayWin.watch()));
 
   const s = $derived(telemetryAlerts.settings);
   const sounds = $derived(s?.sounds ?? null);
@@ -66,8 +92,46 @@
     app.go('settings');
   }
 
+  // LAN view: the shared store, as the card and the pairing drawer.
+  const lst = $derived(lan.status);
+  const lline = $derived(lst ? lanStatusLine(lst) : null);
+  const setLan = (on: boolean) => lst && on !== lst.settings.enabled && void lan.configure({ ...lst.settings, enabled: on });
+  /** The page's pairing drawer opens (the page closes this one), with a pairing window when LAN view listens. */
+  function pairDevice() {
+    telePanels.pairOpen = true;
+    void lan.beginPairing();
+  }
+
+  // Stream overlay: the shared store, as the card.
+  const ost = $derived(overlay.status);
+  const oline = $derived(ost?.available ? overlayStatusLine(ost) : null);
+  const views = $derived(Array.isArray(ost?.views) ? ost.views : []);
+  let pickedView = $state('ship-bar');
+  const view = $derived(views.find((v) => v.id === pickedView) ?? views[0] ?? null);
+  const viewOptions = $derived(views.map((v) => ({ id: v.id, label: v.name })));
+  let copied = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => () => {
+    if (copyTimer) clearTimeout(copyTimer);
+  });
+  async function copyLink() {
+    if (!view || !(await overlay.copy(view.url))) return;
+    copied = true;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => (copied = false), 2000);
+  }
+
+  // Telemetry display: "Open the display when the game starts" is saved in this window's storage.
+  let autoError = $state<string | null>(null);
+  const setAutoOpen = (on: boolean) => (autoError = autoOpenSetting.set('open', on) ? null : 'Not saved: this window cannot store settings.');
+  function openDisplayPage() {
+    telePanels.quickOpen = false;
+    app.go('tele-display');
+  }
+
   const LINK = 'text-primary focus-visible:ring-ring/60 inline-flex w-fit items-center gap-1 rounded-sm text-left text-[12px] outline-none hover:underline focus-visible:ring-2 pointer-coarse:min-h-11';
   const ROW = 'pointer-coarse:min-h-11 pointer-coarse:items-center';
+  const BTN = 'w-fit pointer-coarse:min-h-11';
 </script>
 
 <div class="min-h-0 flex-1 overflow-y-auto px-4 text-[12px]" data-quick-settings>
@@ -119,6 +183,100 @@
       {/if}
     {/if}
     {#if error}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{error}</p>{/if}
+  </section>
+
+  {#if lan.available && lst}
+    <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-lan">
+      <div class="grid gap-0.5">
+        <h3 id="{uid}-lan" class="text-[13px] font-semibold">LAN view</h3>
+        <p class="text-muted-foreground">Live telemetry on your own phone or tablet on this network.</p>
+      </div>
+      <SwitchRow
+        id="{uid}-lan-on"
+        size="sm"
+        class={ROW}
+        label="LAN view"
+        hint="Only devices you pair here can see the data."
+        checked={lst.settings.enabled}
+        onchange={setLan}
+      />
+      {#if lline}
+        <div class="flex flex-wrap items-center gap-2" role="status">
+          <ToneBadge tone={lline.tone} label={lline.label} />
+          <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{lline.text}</span>
+        </div>
+      {/if}
+      {#if lst.error}<p class="text-warning [overflow-wrap:anywhere]">{lst.error}</p>{/if}
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <Button size="sm" variant="outline" class={BTN} onclick={pairDevice}><Smartphone aria-hidden="true" /> Pair a device</Button>
+        <span class="text-muted-foreground">{pairedText(lst.devices)}</span>
+      </div>
+      {#if lan.error && !telePanels.pairOpen}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{lan.error}</p>{/if}
+      <button type="button" class={LINK} onclick={() => openSettings('lan-view')}>LAN view settings: address, port and devices <ArrowRight class="size-3" aria-hidden="true" /></button>
+    </section>
+  {/if}
+
+  {#if ost?.available}
+    <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-overlay">
+      <div class="grid gap-0.5">
+        <h3 id="{uid}-overlay" class="text-[13px] font-semibold">Stream overlay</h3>
+        <p class="text-muted-foreground">Ship status and alerts as an OBS Browser Source, served only on this PC.</p>
+      </div>
+      <SwitchRow
+        id="{uid}-overlay-on"
+        size="sm"
+        class={ROW}
+        label="Stream overlay"
+        hint="Anything it shows is visible to everyone watching your stream."
+        checked={ost.enabled}
+        onchange={(on) => on !== ost.enabled && void overlay.configure(on, ost.port)}
+      />
+      {#if oline}
+        <div class="flex flex-wrap items-center gap-2" role="status">
+          <ToneBadge tone={oline.tone} label={oline.label} />
+          <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{oline.text}</span>
+        </div>
+      {/if}
+      {#if view}
+        <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3">
+          <label for="{uid}-overlay-view" class="font-medium">Overlay</label>
+          <SelectField id="{uid}-overlay-view" ariaLabel="Overlay to copy" class="w-full min-w-0 pointer-coarse:min-h-11" options={viewOptions} value={view.id} onchange={(id) => (pickedView = id)} />
+        </div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Button size="sm" class={BTN} onclick={() => void copyLink()}>{copied ? 'Copied' : 'Copy browser source link'}</Button>
+          <span class="text-muted-foreground">Size <span class="mono">{view.size}</span></span>
+        </div>
+        <span class="sr-only" role="status">{copied ? `${view.name} link copied` : ''}</span>
+      {/if}
+      {#if overlay.error}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{overlay.error}</p>{/if}
+      <button type="button" class={LINK} onclick={() => openSettings('stream-overlay')}>Stream overlay settings: overlays, privacy and port <ArrowRight class="size-3" aria-hidden="true" /></button>
+    </section>
+  {/if}
+
+  <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-display">
+    <div class="grid gap-0.5">
+      <h3 id="{uid}-display" class="text-[13px] font-semibold">Telemetry display</h3>
+      <p class="text-muted-foreground">The second window for a touch panel or another screen.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="outline" class={BTN} disabled={displayWin.busy} onclick={() => void displayWin.toggle()}>
+        <MonitorUp aria-hidden="true" />
+        {displayWin.open ? 'Close telemetry display' : 'Open telemetry display'}
+      </Button>
+      <span class="text-muted-foreground" role="status">{displayWin.open ? 'Open' : 'Closed'}</span>
+    </div>
+    <SwitchRow
+      id="{uid}-display-auto"
+      size="sm"
+      class={ROW}
+      label="Open it when the game starts"
+      hint="Once per game, where and how it last opened, without taking the focus from the game."
+      checked={autoOpenSetting.open}
+      onchange={setAutoOpen}
+    />
+    {#if autoError}<p class="text-destructive" role="alert">{autoError}</p>{/if}
+    <DisplayModeSetting label="Window mode" stack />
+    <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: monitor, first page and more <ArrowRight class="size-3" aria-hidden="true" /></button>
   </section>
 
   <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-bridge">
