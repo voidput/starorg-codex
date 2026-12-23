@@ -99,5 +99,7 @@ pub mod validate;
 /// blocks, WHERE TO GET and contract title tags no longer go into a key the game shows as an
 /// entity's name (an item whose description reference points at its name key, a contract title
 /// key that also names a vehicle; coverage reason `name-key`): that name reads as stock again,
-/// and an item takes its name tag.
+/// and an item takes its name tag. Variants sharing a description key whose `Carried by:` lines
+/// differ show the groups all of them share, so the shared WHERE TO GET block is written again
+/// (it was left stock as contested).
 pub const OUTPUT_VERSION: u32 = 20;
