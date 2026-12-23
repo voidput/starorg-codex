@@ -2935,7 +2935,12 @@ fn sound_library_round_trip_and_delete_falls_back() {
     };
     let p = test("missile_locked").unwrap();
     assert_eq!((p.tone, p.voice.unwrap().pack), (None, "santa".to_string()));
-    assert_eq!(test("hull_half").unwrap().voice, None);
+    // The default (fresh: the warn tone alone), not the gone pack's speech.
+    let p = test("hull_half").unwrap();
+    assert_eq!(
+        (p.tone.as_deref(), p.speech.as_deref(), p.voice),
+        (Some("warn"), None, None)
+    );
     assert!(
         b.telemetry_alerts().unwrap().settings.sounds.rules["hull_half"].pack()
             == Some("gone_pack")

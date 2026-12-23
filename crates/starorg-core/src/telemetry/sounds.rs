@@ -337,12 +337,18 @@ impl SoundSettings {
             .and_then(super::voice::pack)
             .and_then(|p| p.lines.get(id))
             .cloned();
+        let blank = |s: &String| !s.trim().is_empty();
+        // A blank callout counts as none (as in soundPlan.ts): the toast text, then the line.
         let words = |alone: bool| {
             speech
                 .map(str::to_string)
-                .or_else(|| (own.is_some() || alone).then(|| text.to_string()))
-                .filter(|s| !s.trim().is_empty())
-                .or_else(|| line_words.clone().filter(|s| !s.trim().is_empty()))
+                .filter(blank)
+                .or_else(|| {
+                    (own.is_some() || alone)
+                        .then(|| text.to_string())
+                        .filter(blank)
+                })
+                .or_else(|| line_words.clone().filter(blank))
         };
         let mut plan = plan_of(choice, severity, words)?;
         let v = choice.pack().unwrap_or(self.effective_voice());

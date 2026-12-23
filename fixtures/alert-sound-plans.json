@@ -456,6 +456,53 @@
         "Joined"
       ],
       "plan": null
+    },
+    {
+      "name": "a blank callout counts as none: an own Spoken choice says the toast",
+      "sounds": {
+        "rules": {
+          "hull_half": "speech"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "   ",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "Hull 50%",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "a recorded voice with a blank callout and blank toast: the line's own words",
+      "sounds": {
+        "rules": {
+          "hull_half": "voice:santa"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "  ",
+        "  "
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "Hull at half. The sleigh's seen worse!",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": {
+          "pack": "santa",
+          "rule": "hull_half"
+        }
+      }
     }
   ]
 }
