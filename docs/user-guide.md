@@ -1075,7 +1075,9 @@ Each tab lists its own **Not active** rows. What the panels show:
   - the game's ten cockpit lamps (power, weapons, thrusters, shields, coolers, quantum drive,
     radar, proximity, hit, missile), each with its state in words (OK, OFF, CAUTION, WARNING,
     and *flashing*, drawn as a still striped band, never a blink), so colour is never the only
-    signal;
+    signal. The missile lamp says its stage instead: **LOCK** (being locked), **LOCKED** (locked
+    with a missile) and **INBOUND** (missile fired); those meanings are read from the order the
+    lamp goes through in recorded fights, not confirmed by the game;
   - a quantum strip while the drive aligns, travels, cools down or spools: spool and
     calibration bars, and the destination, time to arrival and distance when the frame sends
     them;
@@ -1249,8 +1251,7 @@ checked only while the Live telemetry screen is open and reading.
 - **What plays.** Each severity (Info, Warning, Critical) has a sound: *Silent*, one of ten
   tones the app makes itself, *Spoken callout*, a tone then the callout, or one of **your
   sounds**. A rule can have its own (its **Sound** under **Rules**); **Default** on the rule
-  goes back to the severity's. **Test** plays exactly what the alert would. Spoken callouts use
-  your computer's own voices only, and the part says so when it finds none. Before this
+  goes back to the severity's. **Test** plays exactly what the alert would. Before this
   change, the same alerts made the same sounds: an old **Spoken callouts** switch became *tone
   then spoken* on each severity.
 - **Volume on this PC**: Volume, then Tones and own sounds and Spoken callouts as a share of it.
@@ -1281,7 +1282,8 @@ All of these are saved in `config.toml` (`[experimental]`, `telemetry_sound_*`; 
 its default is not written). The rules (after sc-telemetry): boost low and
 empty, hydrogen low and critical (only with engines on), quantum fuel low, shields low, a
 shield face down (a face you tuned away does not count), shield emitters lost, hull at 50 % and
-25 %, missile, hit and proximity warnings, oxygen and health low, radiation, unbreathable air
+25 %, the missile stages (lock warning, missile locked, missile inbound; see
+[telemetry-alerts](telemetry-alerts.md)), hit and proximity warnings, oxygen and health low, radiation, unbreathable air
 on foot, gear down at speed, and high G with G-safe off. Each fires once when its condition
 starts, never on what already holds when the stream starts or a ship appears, then waits out
 its cooldown, and arms again only past its re-arm point (boost low fires at 25 % and again only

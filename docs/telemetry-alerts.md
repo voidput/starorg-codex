@@ -78,8 +78,9 @@ is a reasonable guess, not observed behaviour.
 | `shield_emitters_lost` | `vehicle.state.power.shield_emitters` == false and `vehicle.state.power.shield_generators` == true | critical | vehicle | 15 s | on | no |
 | `hull_half` | `vehicle.state.health` ≤ 0.5 (re-arms at 0.6) | warn | vehicle | 30 s | on | no |
 | `hull_critical` | `vehicle.state.health` ≤ 0.25 (re-arms at 0.35); silences hull_half | critical | vehicle | 30 s | on | no |
-| `missile_warning` | `vehicle.state.annunciators.misl` enters MAJOR_ON, MAJOR_FLASHING | critical | vehicle | 5 s | on | yes |
-| `missile_lock` | `vehicle.state.annunciators.misl` enters MINOR_ON, MINOR_FLASHING from NOMINAL, OFF | warn | vehicle | 10 s | on | no |
+| `missile_lock` | stage 1, lock warning: `vehicle.state.annunciators.misl` enters MINOR_ON, MINOR_FLASHING from NOMINAL, OFF | warn | vehicle | 10 s | on | no |
+| `missile_locked` | stage 2, missile locked: `misl` enters MAJOR_ON from NOMINAL, OFF, MINOR_ON, MINOR_FLASHING | warn | vehicle | 5 s | on | no |
+| `missile_incoming` | stage 3, missile inbound: `misl` enters MAJOR_FLASHING | critical | vehicle | 5 s | on | no |
 | `hit_warning` | `vehicle.state.annunciators.hit` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 15 s | on | yes |
 | `proximity_warning` | `vehicle.state.annunciators.prox` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 10 s | on | yes |
 | `oxygen_low` | `$oxygen` ≤ 0.25 (re-arms at 0.35) | critical | any | 30 s | on | no |
@@ -120,11 +121,21 @@ is a reasonable guess, not observed behaviour.
 
 Notes on the table:
 
-- `missile_lock` is unverified. In 20 local recordings `misl` only ever went NOMINAL ->
-  MAJOR_ON / MAJOR_FLASHING; MINOR was never observed, so "MINOR = being locked" is a guess. It
-  fires only when `misl` reaches MINOR from NOMINAL or OFF (the last value outside the MINOR
-  set): easing off MAJOR to MINOR is not a new lock. The game exposes no missile type, size,
-  tracking, count or shooter.
+- **Missile stages** (`missile_lock` -> `missile_locked` -> `missile_incoming`). The game
+  exposes only the missile lamp `misl` (NOMINAL, OFF, MINOR_ON, MINOR_FLASHING, MAJOR_ON,
+  MAJOR_FLASHING): no target, missile type, size, count or shooter. What is known: two combat
+  recordings go NOMINAL -> MAJOR_ON -> MAJOR_FLASHING, and in 20 local recordings MINOR was
+  never seen. What is a guess: MINOR = being locked (stage 1), MAJOR_ON = locked with a missile
+  (stage 2), MAJOR_FLASHING = missile fired (stage 3). The states are real; their meaning is
+  inferred from the order, so all three are marked unverified. Stage 1 fires only from NOMINAL
+  or OFF and stage 2 only from below MAJOR (easing off MAJOR to MINOR, or flashing back to
+  steady, is not a new lock); stage 3 fires on every entry into MAJOR_FLASHING. Each stage has
+  its own cooldown, so stage 1's 10 s never silences stage 2, and stage 3 supersedes the other
+  two. Stage 2 is a warning and stage 3 critical, so stage 3 cuts in over a stage 2 still
+  sounding; a lower stage still waiting to play is dropped when a higher one arrives. These
+  replace `missile_warning` (lamp -> any MAJOR, critical) of 1.12: a saved change to it (on or
+  off, cooldown, its own sound) is read as the same change to `missile_locked` and
+  `missile_incoming`. With "Critical alerts only", stage 2 no longer sounds (stage 3 does).
 - `server_fps_low`, `ping_high` and `packet_loss` read the `game.debug` block, which only a
   debug display setting fills. No real frame has carried it yet: unverified, silent without it.
 - `you_died` and `you_down` need the frames' own game events (`GAME_EVENT_TYPE_ACTOR_DEAD`,

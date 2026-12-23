@@ -359,6 +359,7 @@ pub fn read(t: Option<&toml::Table>) -> SoundSettings {
             .unwrap_or_default()
     };
     s.rules = map(KEY_RULES);
+    super::migrate_rule_ids(&mut s.rules);
     s.events = map(KEY_EVENTS);
     s
 }

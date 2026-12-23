@@ -1,5 +1,5 @@
 {
-  "$comment": "Default alert rules: a port of sc-telemetry's sctelemetry/data/alerts.default.json at 9d74f91 (same owner, MIT), same ids, order and values. Read by starorg_telemetry::alerts; the user's changes live in config.toml [experimental.telemetry_alerts.<id>] (enabled, cooldown_s, value, rearm), never in a rules file. verified=false: the rule's data source never changed in a recording, so the trigger is a reasonable guess. unit: how the UI shows a threshold (fraction: 0..1 as a percentage). Event rules match a Game.log event kind (starorg_telemetry::gamelog::EventKind, snake_case) or a frame's game event (actor_dead) and its typed fields (match), never its text. No settings block: delivery (tones, speech) is the app's.",
+  "$comment": "Default alert rules: a port of sc-telemetry's sctelemetry/data/alerts.default.json at 9d74f91 (same owner, MIT), same ids, order and values. Read by starorg_telemetry::alerts; the user's changes live in config.toml [experimental.telemetry_alerts.<id>] (enabled, cooldown_s, value, rearm), never in a rules file. verified=false: the rule's data source never changed in a recording, so the trigger is a reasonable guess (the missile stages: the states were seen, their meaning is inferred). unit: how the UI shows a threshold (fraction: 0..1 as a percentage). Event rules match a Game.log event kind (starorg_telemetry::gamelog::EventKind, snake_case) or a frame's game event (actor_dead) and its typed fields (match), never its text. No settings block: delivery (tones, speech) is the app's.",
   "version": 1,
   "rules": [
     {
@@ -251,26 +251,8 @@
       "unit": "fraction"
     },
     {
-      "id": "missile_warning",
-      "description": "Missile annunciator goes MAJOR",
-      "kind": "transition",
-      "path": "vehicle.state.annunciators.misl",
-      "to": [
-        "MAJOR_ON",
-        "MAJOR_FLASHING"
-      ],
-      "severity": "critical",
-      "scope": "vehicle",
-      "cooldown_s": 5,
-      "debounce_s": 0,
-      "message": "Missile warning",
-      "speech": "Missile warning",
-      "sound": "critical",
-      "verified": true
-    },
-    {
       "id": "missile_lock",
-      "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+      "description": "Stage 1 of 3, being locked: the missile annunciator goes MINOR from NOMINAL or OFF (a guess: MINOR was never seen in a recording)",
       "kind": "transition",
       "path": "vehicle.state.annunciators.misl",
       "to": [
@@ -285,9 +267,56 @@
       "scope": "vehicle",
       "cooldown_s": 10,
       "debounce_s": 0,
-      "message": "Missile lock",
-      "speech": "Missile lock",
+      "message": "Lock warning",
+      "speech": "Lock warning",
       "sound": "warn",
+      "verified": false
+    },
+    {
+      "id": "missile_locked",
+      "description": "Stage 2 of 3, locked with a missile: the missile annunciator goes MAJOR_ON from NOMINAL, OFF or MINOR (seen first in two combat recordings; that it means a missile lock is inferred)",
+      "kind": "transition",
+      "path": "vehicle.state.annunciators.misl",
+      "to": [
+        "MAJOR_ON"
+      ],
+      "from": [
+        "NOMINAL",
+        "OFF",
+        "MINOR_ON",
+        "MINOR_FLASHING"
+      ],
+      "severity": "warn",
+      "scope": "vehicle",
+      "cooldown_s": 5,
+      "debounce_s": 0,
+      "supersedes": [
+        "missile_lock"
+      ],
+      "message": "Missile locked",
+      "speech": "Missile locked",
+      "sound": "warn",
+      "verified": false
+    },
+    {
+      "id": "missile_incoming",
+      "description": "Stage 3 of 3, missile fired: the missile annunciator goes MAJOR_FLASHING (seen after MAJOR_ON in two combat recordings; that it means a missile in flight is inferred)",
+      "kind": "transition",
+      "path": "vehicle.state.annunciators.misl",
+      "to": [
+        "MAJOR_FLASHING"
+      ],
+      "severity": "critical",
+      "scope": "vehicle",
+      "cooldown_s": 5,
+      "debounce_s": 0,
+      "supersedes": [
+        "missile_locked",
+        "missile_lock"
+      ],
+      "message": "Missile inbound",
+      "speech": "Missile inbound",
+      "sound": "critical",
       "verified": false
     },
     {

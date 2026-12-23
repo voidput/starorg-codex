@@ -34,6 +34,24 @@ export function estDuration(a: TelemetryAlert): number {
   return (a.plan?.file ? 3000 : 600) + speechMs(a);
 }
 
+/**
+ * Rules that escalate one another, lowest stage first: the missile stages (lock, locked,
+ * inbound; docs/telemetry-alerts.md). A higher stage drops a lower one still waiting and cuts
+ * in over one still sounding, whatever their severities, so a callout never plays out of order
+ * and the highest stage is never held back by a lower one.
+ */
+export const ESCALATIONS: readonly (readonly string[])[] = [['missile_lock', 'missile_locked', 'missile_incoming']];
+
+/** Whether rule `a` is a higher stage than rule `b` of the same escalation. */
+export function escalates(a: string, b: string): boolean {
+  for (const ladder of ESCALATIONS) {
+    const i = ladder.indexOf(a);
+    const j = ladder.indexOf(b);
+    if (i >= 0 && j >= 0) return i > j;
+  }
+  return false;
+}
+
 export interface Queued {
   alert: TelemetryAlert;
   /** When it was queued (ms, the queue's clock). */
@@ -43,7 +61,8 @@ export interface Queued {
 /**
  * sc-telemetry's AudioScheduler: one alert plays at a time and starts at least `gapMs` after the
  * last. Highest severity first, then oldest. A critical alert cuts off a lower one that is still
- * playing and skips the gap unless the last one was critical too. At most `max` wait; anything
+ * playing and skips the gap unless the last one was critical too; a higher stage of an
+ * escalation (`ESCALATIONS`) cuts off and skips the gap for a lower stage too. At most `max` wait; anything
  * older than `ttlMs` is dropped, and a newer alert of the same rule replaces a waiting one.
  */
 export class AlertAudioQueue {
@@ -67,7 +86,8 @@ export class AlertAudioQueue {
 
   submit(alert: TelemetryAlert, now: number): void {
     if (!hasSound(alert)) return;
-    this.queue = this.queue.filter((q) => q.alert.rule !== alert.rule);
+    // A newer alert of the same rule replaces a waiting one; a higher stage drops lower ones.
+    this.queue = this.queue.filter((q) => q.alert.rule !== alert.rule && !escalates(alert.rule, q.alert.rule));
     this.queue.push({ alert, t: now });
     while (this.queue.length > this.max) {
       // Drop the least important, oldest first.
@@ -96,11 +116,12 @@ export class AlertAudioQueue {
     const sev = RANK[top.alert.severity];
     const busy = this.playing && now < this.playing.until ? RANK[this.playing.severity] : null;
     const lastSev = this.playing ? RANK[this.playing.severity] : -1;
+    const higherStage = !!this.playing && escalates(top.alert.rule, this.playing.alert.rule);
     let preempt = false;
     if (busy !== null) {
-      if (sev <= busy || sev < RANK.critical) return null;
+      if (!higherStage && (sev <= busy || sev < RANK.critical)) return null;
       preempt = true;
-    } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev)) return null;
+    } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev) && !higherStage) return null;
     this.queue = this.queue.filter((q) => q !== top);
     this.lastStart = now;
     this.playing = { alert: top.alert, severity: top.alert.severity, until: now + estDuration(top.alert) };

@@ -74,8 +74,13 @@ test('lamp levels: all six enum names, an unknown one, and only the keys the fra
     [
       ['Power', 'OFF'],
       ['Radar', 'UNKNOWN'],
-      ['Missile', 'WARNING'],
+      ['Missile', 'INBOUND'],
     ],
+  );
+  // The missile lamp's three stages: lock, locked, inbound; unlit lamps keep their words.
+  assert.deepEqual(
+    lampViews(([['misl', 'minor', false], ['misl', 'minor', true], ['misl', 'major', false], ['misl', 'major', true], ['misl', 'nominal', false], ['hit', 'major', false]] as const).map(([key, level, flashing]) => ({ key, level, flashing }))).map((l) => l.word),
+    ['LOCK', 'LOCK', 'LOCKED', 'INBOUND', 'OK', 'WARNING'],
   );
   assert.deepEqual(lampViews(null), []);
 });
@@ -156,7 +161,7 @@ test('warnings: lit lamps first with their tone and "(flashing)", then threshold
     [
       ['lamp-shld', 'Shields', 'warning'],
       ['lamp-prox', 'Proximity (flashing)', 'warning'],
-      ['lamp-misl', 'Missile (flashing)', 'destructive'],
+      ['lamp-misl', 'Missile inbound', 'destructive'],
       ['fuel', 'Hydrogen low', 'warning'],
     ],
   );

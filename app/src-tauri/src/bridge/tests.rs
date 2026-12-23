@@ -674,7 +674,7 @@ fn alerts_reach_the_event_list_recent_and_the_stream_as_toasts() {
     assert_eq!(j["recent"][0]["id"], json!(2), "newest first");
     // Live only on the stream: a new alert comes as a named toast, then the snapshot.
     let (_, blocks) = sse(s.port, 3, || {
-        hub.push_alerts(&[alert("missile_warning", "Missile warning")]);
+        hub.push_alerts(&[alert("missile_incoming", "Missile inbound")]);
     });
     let named: Vec<&String> = blocks
         .iter()
@@ -684,7 +684,7 @@ fn alerts_reach_the_event_list_recent_and_the_stream_as_toasts() {
     let toast = data_of(named[0]);
     assert_eq!(toast["kind"], json!("toast"));
     assert_eq!(toast["seq"], json!(3));
-    assert_eq!(toast["alert"]["rule"], json!("missile_warning"));
+    assert_eq!(toast["alert"]["rule"], json!("missile_incoming"));
     assert_eq!(toast["alert"]["boot"], json!(boot));
     assert!(toast.get("play").is_none() && toast.get("target").is_none());
 }
@@ -705,7 +705,7 @@ fn nothing_while_notifications_is_off() {
     );
     assert!(!j["rules"].as_array().unwrap().is_empty());
     let (_, blocks) = sse(s.port, 2, || {
-        hub.push_alerts(&[alert("missile_warning", "Missile warning")]);
+        hub.push_alerts(&[alert("missile_incoming", "Missile inbound")]);
     });
     assert!(blocks.iter().all(|b| b.starts_with("data: ")), "{blocks:?}");
 }

@@ -62,6 +62,38 @@ test('one alert at a time, critical first and cutting in', () => {
   assert.ok(small.wakeAt(3)! >= 2003);
 });
 
+test('missile stages: each once in order, a higher stage cuts in and drops a waiting lower one', () => {
+  // 1 -> 2 -> 3 while each is still sounding: stage 2 (warn) cuts off stage 1 (warn), stage 3 cuts off stage 2.
+  const q2 = new AlertAudioQueue(2000, 6, 10_000);
+  q2.submit(alert('missile_lock', 'warn'), 0);
+  assert.equal(q2.next(0)?.alert.rule, 'missile_lock');
+  q2.submit(alert('missile_locked', 'warn'), 300);
+  const s2 = q2.next(300);
+  assert.equal(s2?.alert.rule, 'missile_locked');
+  assert.equal(s2?.preempt, true, 'a higher stage cuts in at the same severity');
+  q2.submit(alert('missile_incoming', 'critical'), 600);
+  const s3 = q2.next(600);
+  assert.equal(s3?.alert.rule, 'missile_incoming');
+  assert.equal(s3?.preempt, true);
+  assert.equal(q2.size, 0);
+  // A lower stage waiting behind something else is dropped when a higher one arrives: stage 3
+  // plays first and stage 2 never plays after it.
+  const q3 = new AlertAudioQueue(2000, 6, 10_000);
+  q3.submit(alert('hull_critical', 'critical'), 0);
+  q3.next(0);
+  q3.submit(alert('missile_locked', 'warn'), 100);
+  q3.submit(alert('missile_incoming', 'critical'), 200);
+  assert.equal(q3.size, 1);
+  assert.equal(q3.next(3000)?.alert.rule, 'missile_incoming');
+  assert.equal(q3.next(9000), null);
+  // A lower stage never cuts in over a higher one.
+  const q4 = new AlertAudioQueue(2000, 6, 10_000);
+  q4.submit(alert('missile_locked', 'warn'), 0);
+  q4.next(0);
+  q4.submit(alert('missile_lock', 'warn'), 100);
+  assert.equal(q4.next(100), null);
+});
+
 test("an own file's real length holds the next alert back", () => {
   const file = (rule: string): TelemetryAlert => ({ ...alert(rule, 'warn', null), plan: { tone: null, speech: null, file: '0123456789abcdef', fallback_tone: 'warn' } });
   const q = new AlertAudioQueue(2000, 6, 60_000);

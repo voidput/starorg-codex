@@ -105,8 +105,9 @@ fn defaults_are_valid() {
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
     // sc-telemetry's 47 rules (37 on frames, 10 on events), every kind used, and codex's
-    // own `contract_ready` (package B) and `refinery_done`.
-    assert_eq!(rules.len(), 49);
+    // own `contract_ready` (package B) and `refinery_done`; sc-telemetry's one MAJOR missile
+    // rule is two of codex's three missile stages (lock, locked, inbound).
+    assert_eq!(rules.len(), 50);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
     // Off by default only where sc-telemetry has it off: the corpse rule.
@@ -225,15 +226,15 @@ fn missing_data_never_fires() {
 
 #[test]
 fn transitions_edges_and_composites() {
-    let ann = |s: &str| json!({"vehicle": {"state": {"name": "X", "annunciators": {"misl": s}}}});
-    let mut e = only(&["missile_warning"]);
-    let mut f = ticks(0.0, 20, |_| ann("ANNUNCIATOR_STATE_OFF"));
-    f.extend(ticks(2.0, 5, |_| ann("ANNUNCIATOR_STATE_MAJOR_ON")));
-    f.extend(ticks(2.5, 5, |_| ann("ANNUNCIATOR_STATE_MAJOR_FLASHING"))); // still in the set
-    f.extend(ticks(3.0, 80, |_| ann("ANNUNCIATOR_STATE_OFF")));
-    f.extend(ticks(11.0, 2, |_| ann("ANNUNCIATOR_STATE_MAJOR_ON")));
+    let mut e = only(&["hit_warning"]);
+    let hit = |s: &str| json!({"vehicle": {"state": {"name": "X", "annunciators": {"hit": s}}}});
+    let mut f = ticks(0.0, 20, |_| hit("ANNUNCIATOR_STATE_OFF"));
+    f.extend(ticks(2.0, 5, |_| hit("ANNUNCIATOR_STATE_MAJOR_ON")));
+    f.extend(ticks(2.5, 5, |_| hit("ANNUNCIATOR_STATE_MAJOR_FLASHING"))); // still in the set
+    f.extend(ticks(3.0, 160, |_| hit("ANNUNCIATOR_STATE_OFF")));
+    f.extend(ticks(19.0, 2, |_| hit("ANNUNCIATOR_STATE_MAJOR_ON")));
     let fired: Vec<f64> = run(&mut e, &f).into_iter().map(|(t, _)| t).collect();
-    assert_eq!(fired, vec![2.0, 11.0]);
+    assert_eq!(fired, vec![2.0, 19.0]);
 
     // Stepping out into vacuum fires on entry (on_entry), after its 1.5 s debounce.
     let seated = json!({"actor": {"environment": {"breathable_atmosphere": false}},
@@ -543,7 +544,7 @@ fn default_missile_lock_minor_only_from_nominal() {
             "annunciators": {"misl": format!("ANNUNCIATOR_STATE_{s}")}}}})
     };
     let go = |states: &[&str]| -> Vec<String> {
-        let mut e = only0(&["missile_lock", "missile_warning"]);
+        let mut e = only0(&MISSILE_STAGES);
         let frames: Vec<Value> = states.iter().map(|s| ann(s)).collect();
         steps(&mut e, &frames)
             .into_iter()
@@ -557,16 +558,127 @@ fn default_missile_lock_minor_only_from_nominal() {
     );
     assert_eq!(
         go(&["NOMINAL", "MINOR_ON", "MAJOR_ON", "MINOR_ON", "NOMINAL"]),
-        ["missile_lock", "missile_warning"]
+        ["missile_lock", "missile_locked"]
     );
     // Easing off MAJOR is not a new lock.
     assert_eq!(
         go(&["NOMINAL", "MAJOR_ON", "MINOR_FLASHING"]),
-        ["missile_warning"]
+        ["missile_locked"]
     );
     assert_eq!(go(&["OFF", "MINOR_ON"]), ["missile_lock"]);
     // MINOR at baseline.
     assert!(go(&["MINOR_ON", "MINOR_ON"]).is_empty());
+}
+
+/// The three missile stages (lock, locked, inbound) on the lamp `misl`.
+const MISSILE_STAGES: [&str; 3] = ["missile_lock", "missile_locked", "missile_incoming"];
+
+fn misl(s: &str) -> Value {
+    json!({"vehicle": {"state": {"name": "X",
+        "annunciators": {"misl": format!("ANNUNCIATOR_STATE_{s}")}}}})
+}
+
+/// `(t, state)` steps after a 2 s NOMINAL baseline (the last one held 5 s), the real
+/// cooldowns: (t, rule) fired.
+fn missile_run(seq: &[(f64, &str)]) -> Vec<(f64, String)> {
+    let mut e = only(&MISSILE_STAGES);
+    let mut f = ticks(0.0, 20, |_| misl("NOMINAL"));
+    // Each state holds (a frame every 0.1 s) until the next step.
+    for (i, (t, s)) in seq.iter().enumerate() {
+        let end = seq.get(i + 1).map_or(t + 5.0, |n| n.0);
+        let n = ((end - t) * 10.0).round() as usize;
+        f.extend(ticks(*t, n, |_| misl(s)));
+    }
+    run(&mut e, &f)
+        .into_iter()
+        .map(|(t, id)| ((t * 10.0).round() / 10.0, id))
+        .collect()
+}
+
+fn at(v: &[(f64, &str)]) -> Vec<(f64, String)> {
+    v.iter().map(|(t, s)| (*t, (*s).to_owned())).collect()
+}
+
+#[test]
+fn missile_stages_escalate_once_each_in_order() {
+    // 1 -> 2 -> 3: each stage once, in order.
+    assert_eq!(
+        missile_run(&[
+            (2.0, "MINOR_ON"),
+            (3.0, "MAJOR_ON"),
+            (4.0, "MAJOR_FLASHING")
+        ]),
+        at(&[
+            (2.0, "missile_lock"),
+            (3.0, "missile_locked"),
+            (4.0, "missile_incoming")
+        ])
+    );
+    // The recorded order (two combat recordings): NOMINAL -> MAJOR_ON -> MAJOR_FLASHING.
+    assert_eq!(
+        missile_run(&[(2.0, "MAJOR_ON"), (2.6, "MAJOR_FLASHING"), (5.0, "NOMINAL")]),
+        at(&[(2.0, "missile_locked"), (2.6, "missile_incoming")])
+    );
+    // Straight to MAJOR_FLASHING: stage 3 only.
+    assert_eq!(
+        missile_run(&[(2.0, "MAJOR_FLASHING")]),
+        at(&[(2.0, "missile_incoming")])
+    );
+    // Back from fired to locked is not a new lock.
+    assert_eq!(
+        missile_run(&[
+            (2.0, "MAJOR_ON"),
+            (3.0, "MAJOR_FLASHING"),
+            (4.0, "MAJOR_ON")
+        ]),
+        at(&[(2.0, "missile_locked"), (3.0, "missile_incoming")])
+    );
+}
+
+#[test]
+fn missile_stages_respect_cooldowns_and_never_hold_back_stage_3() {
+    // Dropping back and locking again inside stage 2's 5 s: it waits for the cooldown and
+    // fires then, as it still holds.
+    assert_eq!(
+        missile_run(&[(2.0, "MAJOR_ON"), (3.0, "NOMINAL"), (4.0, "MAJOR_ON")]),
+        at(&[(2.0, "missile_locked"), (7.0, "missile_locked")])
+    );
+    // A stage 2 waiting for its cooldown never fires once the missile is in the air, and the
+    // stage 3 that follows is not held back by it (its own cooldown is separate).
+    assert_eq!(
+        missile_run(&[
+            (2.0, "MAJOR_ON"),
+            (3.0, "NOMINAL"),
+            (4.0, "MAJOR_ON"),
+            (4.5, "MAJOR_FLASHING")
+        ]),
+        at(&[(2.0, "missile_locked"), (4.5, "missile_incoming")])
+    );
+    // Stage 1's 10 s cooldown never silences stage 2: separate rules.
+    assert_eq!(
+        missile_run(&[
+            (2.0, "MINOR_ON"),
+            (3.0, "NOMINAL"),
+            (4.0, "MINOR_ON"),
+            (5.0, "MAJOR_ON")
+        ]),
+        at(&[(2.0, "missile_lock"), (5.0, "missile_locked")])
+    );
+    // A second missile after the first: stage 3 again once its 5 s are over.
+    assert_eq!(
+        missile_run(&[
+            (2.0, "MAJOR_FLASHING"),
+            (3.0, "MAJOR_ON"),
+            (4.0, "MAJOR_FLASHING"),
+            (8.0, "MAJOR_ON"),
+            (13.0, "MAJOR_FLASHING")
+        ]),
+        at(&[
+            (2.0, "missile_incoming"),
+            (7.0, "missile_incoming"),
+            (13.0, "missile_incoming")
+        ])
+    );
 }
 
 #[test]
@@ -1350,3 +1462,4 @@ fn event_sound_kinds_are_every_unwatched_log_event() {
     assert!(a.sound_only && a.plan.is_none() && a.text.chars().count() == TEXT_MAX);
     assert_eq!(a.rule, "event:qt_route");
 }
+
