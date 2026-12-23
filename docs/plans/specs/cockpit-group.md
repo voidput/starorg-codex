@@ -2,7 +2,7 @@
 title: Cockpit group in the sidebar
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Cockpit group in the sidebar
@@ -97,7 +97,9 @@ and `app.settingsSection` deep links land where they did.
 ## Sharing page (`SharingScreen.svelte`)
 
 Bridge, Relay (if `relay.available`), LAN view (if `lan.available`), then the line "OBS
-overlay: planned for a later release" (no feature). An intro says they are the same settings
+overlay: planned for a later release" (no feature). Since replaced by the Stream overlay (OBS)
+card (`OverlaySection.svelte`); LAN view and the overlay are in every shipped build since
+2026-12-22. An intro says they are the same settings
 as Settings > Live telemetry, with a link there.
 
 **Pair a device** (if `lan.available`): a button at the top of Sharing and in the Live telemetry

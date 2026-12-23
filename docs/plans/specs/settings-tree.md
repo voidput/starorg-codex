@@ -2,7 +2,7 @@
 title: Settings tree, Live telemetry quick settings and the bridge's root page
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Settings tree, Live telemetry quick settings and the bridge's root page
@@ -152,9 +152,9 @@ no longer in `NOT_SERVED`; `/favicon.ico`, `/missions` and `/stats` still answer
 - **PR #115** (`feat/telemetry-lan-view`, merged in): `LanDevSection` left McpCard and sits at
   the end of `TelemetryCategory.svelte` in a headerless card (section `#lan-view`), with the rail
   child `lan` -> `lan-view` and two index entries (`sec: 'LAN view'`). All three show only in a
-  build with LAN view (`lan_status` available; `lib/stores/lan.svelte.ts`, read once), never a
-  shipped one, so they carry `lan: true` rather than `dev: true` (a shipped build would count
-  them as hidden developer settings). The mock's `&lan=on` answers the available sample; render
+  build with LAN view (`lan_status` available; `lib/stores/lan.svelte.ts`, read once), then
+  never a shipped one (every shipped build has it since 2026-12-22), so they carry `lan: true`
+  rather than `dev: true` (a shipped build would count them as hidden developer settings). The mock's `&lan=on` answers the available sample; render
   shot `settings-tree-lan`.
 - The display's "turn it on" strings (now in `DisplayShell.svelte`, shared by the display window
   and LAN view's paired page) say "Settings > Live telemetry" (Missions: "Settings > Live
