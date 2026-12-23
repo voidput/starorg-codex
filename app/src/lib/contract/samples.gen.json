@@ -37139,6 +37139,28 @@
         "threshold": null,
         "unit": null,
         "verified": false
+      },
+      {
+        "cooldown_s": 60.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 60.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, the ship passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Re-arms 250 m below that altitude",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
+        "verified": false
       }
     ],
     "settings": {
@@ -38305,6 +38327,28 @@
         "sound": "info",
         "threshold": null,
         "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 60.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 60.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, the ship passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Re-arms 250 m below that altitude",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
         "verified": false
       }
     ],
@@ -39489,6 +39533,28 @@
         "sound": "info",
         "threshold": null,
         "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 60.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 60.0,
+        "default_enabled": true,
+        "default_rearm": -250.0,
+        "default_threshold": 0.0,
+        "description": "Climbing in NAV mode, the ship passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Re-arms 250 m below that altitude",
+        "enabled": true,
+        "id": "qt_available",
+        "kind": "threshold",
+        "message": "Quantum available (est.)",
+        "op": ">=",
+        "path": "$qt_floor_margin",
+        "rearm": -250.0,
+        "scope": "vehicle",
+        "severity": "info",
+        "sound": "info",
+        "threshold": 0.0,
+        "unit": "value",
         "verified": false
       }
     ],
@@ -41275,6 +41341,7 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "qt_floor": null,
       "raw": {
         "actor": {
           "state": {
@@ -41651,6 +41718,7 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "qt_floor": null,
       "raw": {
         "actor": {
           "state": {
