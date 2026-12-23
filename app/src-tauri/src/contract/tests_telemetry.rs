@@ -2439,6 +2439,40 @@ fn two_windows(
     (app, main, display, seen)
 }
 
+/// The windows' labels that [`two_windows`]'s listener heard, once `done` holds for them.
+///
+/// Tauri runs Rust listeners under a `try_lock` of its handler map: an emit that meets
+/// another thread's emit (here the mock stream's `TELEMETRY_EVENT`s) is queued, and only the
+/// next emit that reaches a listener delivers it, after its own event. So a status event can
+/// come late, or after the next command's. Emitting a marker (left out of the result) until
+/// one is heard and `done` holds delivers the queue in order; checked after each command, the
+/// order is the commands'.
+fn heard(
+    app: &tauri::App<tauri::test::MockRuntime>,
+    seen: &std::sync::Mutex<Vec<String>>,
+    done: impl Fn(&[String]) -> bool,
+) -> Vec<String> {
+    const MARK: &str = "(test: deliver the queue)";
+    let marks = || seen.lock().unwrap().iter().filter(|l| *l == MARK).count();
+    let before = marks();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        status_changed(app.handle(), MARK);
+        let got: Vec<String> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| *l != MARK)
+            .cloned()
+            .collect();
+        if marks() > before && done(&got) {
+            return got;
+        }
+        assert!(std::time::Instant::now() < deadline, "heard only {got:?}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// A command invoked from window `w`.
 fn invoke(w: &MockWindow, cmd: &str, body: Value) -> Value {
     use tauri::test::{INVOKE_KEY, get_ipc_response};
@@ -2514,25 +2548,37 @@ fn the_last_window_out_stops_the_stream() {
 
 #[test]
 fn stop_is_for_every_window_and_each_change_is_announced() {
-    let (_app, main, display, seen) = two_windows(on_ptu());
+    let (app, main, display, seen) = two_windows(on_ptu());
+    // Each command's announcement is waited for before the next command (`heard`).
+    let mut n = 0;
+    let mut announced = || {
+        n += 1;
+        heard(&app, &seen, |s| s.len() >= n)
+    };
     let req = json!({ "req": ptu() });
     invoke(&main, "telemetry_start", req.clone());
+    announced();
     invoke(&display, "telemetry_start", req);
+    announced();
     let r = invoke(&main, "telemetry_stop", json!({}));
     assert_eq!(r["streaming"], Value::Null);
+    announced();
     let d = invoke(&display, "telemetry_status", json!({}));
     assert_eq!(d["streaming"], Value::Null, "stopped for the display too");
     // Recording is the main window's (the display may not call it: display.rs `guard`).
     invoke(&main, "telemetry_record", json!({ "req": { "on": true } }));
+    announced();
     invoke(&display, "telemetry_release", json!({}));
+    announced();
     invoke(
         &main,
         "telemetry_configure",
         json!({ "req": { "target": ptu(), "settings": on(false), "replace_other": false } }),
     );
+    announced();
     // Read-only commands are not announced.
     invoke(&main, "telemetry_status", json!({}));
-    let seen = seen.lock().unwrap().clone();
+    let seen = heard(&app, &seen, |s| s.len() >= 6);
     assert_eq!(
         seen,
         [
@@ -2659,11 +2705,15 @@ fn a_window_joining_gets_the_context_and_game_log_at_once() {
 
 #[test]
 fn the_display_window_destroyed_releases_its_hold() {
-    let (_app, main, display, seen) = two_windows(on_ptu());
+    let (app, main, display, seen) = two_windows(on_ptu());
     let req = json!({ "req": ptu() });
+    // Each announcement is waited for before the next command (`heard`).
     invoke(&main, "telemetry_start", req.clone());
+    heard(&app, &seen, |s| !s.is_empty());
     invoke(&display, "telemetry_start", req);
+    heard(&app, &seen, |s| s.len() >= 2);
     invoke(&main, "telemetry_release", json!({}));
+    heard(&app, &seen, |s| s.len() >= 3);
     let open = invoke(&main, "telemetry_display_status", json!({}));
     assert_eq!(open["open"], json!(true));
     // The user closes the display: no JS runs, Rust lets go for it.
@@ -2681,20 +2731,12 @@ fn the_display_window_destroyed_releases_its_hold() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while !seen
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|l| l == "telemetry-display")
-        || seen.lock().unwrap().last().map(String::as_str) != Some("telemetry-display")
-    {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the release is announced"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let seen = heard(&app, &seen, |s| s.len() >= 4);
+    assert_eq!(
+        seen.last().map(String::as_str),
+        Some("telemetry-display"),
+        "the release is announced: {seen:?}"
+    );
 }
 
 #[test]

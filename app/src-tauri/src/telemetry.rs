@@ -784,10 +784,24 @@ pub struct TelemetryHost {
     sync_gate: Arc<Mutex<()>>,
     /// A sync was asked for since the last pass began.
     sync_pending: Arc<AtomicBool>,
+    /// Held while the stream is started for someone: a window's start or replay
+    /// ([`Self::start_gate`], waited for), and the sync pass's look at the stream through its
+    /// start and its let-go ([`Self::try_start_gate`], never waited for). So a window's start
+    /// never lands between the pass's start and its let-go (it would lose its events), and the
+    /// pass never starts or stops over a window that just started. Stop, Settings and every
+    /// other sync never wait for it: a pass that finds it held leaves the sync asked for and
+    /// returns, and the window's start, once it lets go, runs that sync
+    /// (`contract::telemetry::start_for`). A window's start may wait for the pass's slow
+    /// start (a schema read); it runs off the UI thread (`contract::run`).
+    start_gate: Arc<Mutex<()>>,
     /// Tests: run once just before the sync gate is let go (the window in which a sync that
     /// finds the gate held must still be acted on).
     #[cfg(test)]
     sync_release_hook: Arc<Mutex<Option<SyncHook>>>,
+    /// Tests: run once by the sync pass between its start of the background stream and its
+    /// let-go ([`Self::background_started`]).
+    #[cfg(test)]
+    background_start_hook: Arc<Mutex<Option<SyncHook>>>,
 }
 
 /// Tests: see `TelemetryHost::sync_release_hook`.
@@ -1083,8 +1097,11 @@ impl TelemetryHost {
             dial: DialState::default(),
             sync_gate: Arc::default(),
             sync_pending: Arc::default(),
+            start_gate: Arc::default(),
             #[cfg(test)]
             sync_release_hook: Arc::default(),
+            #[cfg(test)]
+            background_start_hook: Arc::default(),
         }
     }
 
@@ -1214,6 +1231,51 @@ impl TelemetryHost {
     #[cfg(test)]
     pub fn on_sync_release(&self, hook: impl FnOnce() + Send + 'static) {
         *lock(&self.sync_release_hook) = Some(Box::new(hook));
+    }
+
+    /// The start gate (see `start_gate`), waited for: a window's start or replay only. Taken
+    /// before any other lock of the host's or the backend's and never while holding one;
+    /// nothing that runs under it takes it again or waits for a sync.
+    pub fn start_gate(&self) -> MutexGuard<'_, ()> {
+        lock(&self.start_gate)
+    }
+
+    /// The start gate if it is free, never waiting: the sync pass (see `start_gate`).
+    pub fn try_start_gate(&self) -> Option<MutexGuard<'_, ()>> {
+        match self.start_gate.try_lock() {
+            Ok(g) => Some(g),
+            Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        }
+    }
+
+    /// No window's start or replay holds the start gate now.
+    pub fn start_gate_free(&self) -> bool {
+        self.try_start_gate().is_some()
+    }
+
+    /// A sync was asked for and no pass has taken it up yet (see `sync_gate`).
+    pub fn sync_is_pending(&self) -> bool {
+        self.sync_pending.load(Ordering::SeqCst)
+    }
+
+    /// Tests: run `hook` once, the next time a sync pass has started the background stream
+    /// and is about to let go of it.
+    #[cfg(test)]
+    pub fn on_background_started(&self, hook: impl FnOnce() + Send + 'static) {
+        *lock(&self.background_start_hook) = Some(Box::new(hook));
+    }
+
+    /// The sync pass started the background stream (tests: runs the hook of
+    /// [`Self::on_background_started`]).
+    pub fn background_started(&self) {
+        #[cfg(test)]
+        {
+            let hook = lock(&self.background_start_hook).take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
     }
 
     /// Swap LAN view's host (tests: an available one on loopback); its tap replaces the old.
@@ -2125,6 +2187,16 @@ impl TelemetryHost {
         lock(&self.state).sink.is_some()
     }
 
+    /// Tests: the stream of `target` runs for a background consumer alone and its start is
+    /// over. The sync pass that starts it (`bridge_sync_pass`) starts it with a sink of its own
+    /// and detaches that sink after, so the channel alone, seen from another thread, does not
+    /// say the start is over (a window would still seem attached).
+    #[cfg(test)]
+    pub(crate) fn runs_detached(&self, target: &ChannelRef) -> bool {
+        let r = lock(&self.state);
+        r.target.as_ref() == Some(target) && r.sink.is_none()
+    }
+
     /// The channel streamed to the screen (`None` while none is attached).
     pub fn screen_target(&self) -> Option<ChannelRef> {
         let r = lock(&self.state);
@@ -2146,7 +2218,23 @@ impl TelemetryHost {
     /// events then reach the hub (and the history, alerts and relay) but no window, and its
     /// recording, if any, ends. False (nothing changed) otherwise; the caller stops it then.
     pub fn detach(&self) -> bool {
+        self.detach_if(None)
+    }
+
+    /// The sync pass lets go of the stream it started for a background consumer with its own
+    /// sink `own`, as [`Self::detach`] does; a window's sink (a window that took the stream over
+    /// meanwhile) is never let go: then nothing changes and the stream is kept (true).
+    pub fn detach_own(&self, own: &Sink) -> bool {
+        self.detach_if(Some(own))
+    }
+
+    fn detach_if(&self, own: Option<&Sink>) -> bool {
         let mut r = lock(&self.state);
+        if let Some(own) = own
+            && r.sink.as_ref().is_some_and(|s| !Arc::ptr_eq(s, own))
+        {
+            return true;
+        }
         let keep = !r.closed
             && r.replay.is_none()
             && r.source.is_some()

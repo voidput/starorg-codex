@@ -443,7 +443,7 @@ fn the_overlay_keeps_the_pages_stream_when_the_live_page_closes() {
     let host = b.telemetry_host().clone();
     let _obs = open_page(&b, "ship-bar");
     // Started for the overlay's page with the Live page closed: PTU carries the telemetry line.
-    until("started for the page", || host.target() == Some(ptu()));
+    until("started for the page", || host.runs_detached(&ptu()));
     assert!(!host.attached());
     assert!(!b.overlay_status().unwrap().no_channel);
     // The Live page takes it over, then closes: the stream goes on for the overlay.
@@ -514,7 +514,7 @@ fn the_overlay_holds_the_stream_only_while_a_page_is_connected() {
     );
 
     let page = open_page(&b, "ship-bar");
-    until("started for the page", || host.target() == Some(ptu()));
+    until("started for the page", || host.runs_detached(&ptu()));
     assert!(!host.attached());
     let session = host.session();
     frames_go_on(&b);
@@ -551,7 +551,7 @@ fn a_sync_during_the_grace_keeps_the_overlay_s_stream() {
     let b = streaming_overlay(true);
     let host = b.telemetry_host().clone();
     let page = open_page(&b, "ship-bar");
-    until("started for the page", || host.target() == Some(ptu()));
+    until("started for the page", || host.runs_detached(&ptu()));
     let holds = ScreenHolds::default();
     start_for(&*b, &holds, "main", ptu(), page_sink()).unwrap();
     let session = host.session();
