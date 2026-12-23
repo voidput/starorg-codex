@@ -25,6 +25,12 @@ class LanView {
   qr = $state<{ url: string; src: string } | null>(null);
   /** The last refused change's message; cleared by the next change. */
   error = $state<string | null>(null);
+  /**
+   * A Remove the app refused, or did only in memory (the list could not be saved: the device
+   * comes back after a restart). Shown beside the device list (LanSection), not as `error`, so
+   * it is there in every layout and announced once; cleared by the next change.
+   */
+  removeError = $state<string | null>(null);
   /** Paired devices on the network can view the live data now. */
   sharing = $derived(lanSharing(this.status));
 
@@ -104,6 +110,7 @@ class LanView {
   /** Runs a change; its answer is the new status. False (and `error` set) when refused. */
   async run(p: Promise<LanStatus>): Promise<boolean> {
     this.error = null;
+    this.removeError = null;
     try {
       this.apply(await p);
       return true;
@@ -138,8 +145,15 @@ class LanView {
     return this.run(lanApi.decide(request, accept));
   }
 
-  remove(id: string) {
-    return this.run(lanApi.remove(id));
+  /** Remove a device. Refused (or removed only in memory): `removeError`, and the list is read again. */
+  async remove(id: string): Promise<boolean> {
+    const ok = await this.run(lanApi.remove(id));
+    if (!ok) {
+      this.removeError = this.error;
+      this.error = null;
+      void this.read();
+    }
+    return ok;
   }
 
   rename(id: string, name: string) {

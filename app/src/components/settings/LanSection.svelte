@@ -83,6 +83,8 @@
       <!-- With the drawer open the drawer shows the one shared error: announced once, not twice. -->
       {#if lan.error && pairingHere}<p class="text-destructive text-[12px]" role="alert">{lan.error}</p>{/if}
       {#if pairingHere}<PairingPanel />{/if}
+      <!-- A refused Remove (or one kept only in memory) beside the list, in every layout and with no device left. -->
+      {#if lan.removeError}<p class="text-destructive text-[12px]" role="alert" data-lan-remove-error>{lan.removeError}</p>{/if}
       {#if s.devices.length}<LanDeviceList devices={s.devices} />{/if}
     </Card.Content>
   </Card.Root>

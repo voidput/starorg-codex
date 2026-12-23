@@ -2708,9 +2708,25 @@ fn removing_a_device_ends_its_sessions_even_when_the_device_list_cannot_be_saved
     // The file cannot be written any more (a folder in its place).
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
-    assert!(
-        lan.host().device_remove(&d.id).is_err(),
+    let lines = Arc::new(Mutex::new(Vec::<(String, bool)>::new()));
+    let l2 = lines.clone();
+    lan.host().set_activity(Arc::new(move |line: &str, warn| {
+        l2.lock().unwrap().push((line.to_owned(), warn));
+    }));
+    let err = lan.host().device_remove(&d.id).unwrap_err();
+    assert_eq!(
+        err.message,
+        crate::lan::REMOVE_UNSAVED,
         "the failed save is reported"
+    );
+    assert!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(l, warn)| *warn && l.starts_with("LAN view: removed Test tablet for now;")),
+        "{:?}",
+        lines.lock().unwrap()
     );
     let now = lan.host().core.now();
     assert!(
@@ -2722,6 +2738,15 @@ fn removing_a_device_ends_its_sessions_even_when_the_device_list_cannot_be_saved
         401,
         "the device is gone"
     );
+    // The file can be written again: the next write of the list saves the removal too.
+    std::fs::remove_dir(&path).unwrap();
+    let other = lan.pair("Second tablet");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        saved.contains(&other.id) && !saved.contains(&d.id),
+        "{saved}"
+    );
+    assert!(!lock(&lan.host().core.devices).unsaved());
 }
 
 #[test]

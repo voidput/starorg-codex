@@ -1642,6 +1642,8 @@ impl LanHost {
     /// Remove a device: its sessions and streams end now. `Ok(Some(name))` when it was there.
     /// A failed save still ends them: the device is already gone from memory
     /// ([`devices::Devices::remove`] fails closed), so its open streams must not keep running.
+    /// The error then says so ([`REMOVE_UNSAVED`]) and Activity gets the line; the next write
+    /// of the device list saves the removal.
     pub fn device_remove(&self, id: &str) -> Result<Option<String>, AppError> {
         if !self.core.available {
             return Err(not_available());
@@ -1649,7 +1651,16 @@ impl LanHost {
         let removed = lock(&self.core.devices).remove(id);
         self.core.end_device(id);
         self.core.emit();
-        removed.map_err(|e| AppError::new(ErrorCode::Internal, e))
+        removed.map_err(|e| {
+            self.core.activity(
+                &format!(
+                    "LAN view: removed {} for now; {}, so it comes back after a restart",
+                    e.name, e.error
+                ),
+                true,
+            );
+            AppError::new(ErrorCode::Internal, REMOVE_UNSAVED)
+        })
     }
 
     /// Remove every device and replace the master secret. Returns how many there were.
@@ -1671,6 +1682,11 @@ impl LanHost {
         Ok(n)
     }
 }
+
+/// A device removed in memory whose removal could not be written (the card shows it beside the
+/// device list).
+pub const REMOVE_UNSAVED: &str =
+    "Removed for now; the list could not be saved, so it returns after a restart.";
 
 /// What a paired device never gets, for the PC's card.
 pub const NEVER_SERVED: &[&str] = &[
