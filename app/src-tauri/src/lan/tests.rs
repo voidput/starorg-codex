@@ -1465,10 +1465,12 @@ fn a_device_s_stream_starts_and_holds_the_live_stream_until_the_last_one_leaves(
     assert!(host.target().is_none(), "paired, no stream open yet");
     let (mut c, head) = d.events();
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    until("the stream starts for the device", || {
-        host.target() == Some(ptu())
-    });
-    assert!(!host.attached(), "no window holds it");
+    // Its start over: the sync pass starts it with a sink of its own and lets go after
+    // (`runs_detached`), so it ends with no window holding it.
+    until(
+        "the stream starts for the device, no window holding it",
+        || host.runs_detached(&ptu()),
+    );
     assert_eq!(host.background(), Some(ptu()));
     // The device gets frames without the PC's Live page.
     let (got, _) = read_until(&mut c, |s| s.contains("\"frame\":{"));
@@ -1509,7 +1511,7 @@ fn a_device_that_reconnects_quickly_keeps_the_stream() {
     let host = lan.b.telemetry_host().clone();
     let mut d = lan.pair("Phone");
     let (c, _) = d.events();
-    until("started", || host.target() == Some(ptu()));
+    until("started", || host.runs_detached(&ptu()));
     let session = host.session();
     drop(c);
     until("gone", || lan.host().open_streams() == 0);
@@ -2113,11 +2115,14 @@ fn a_slow_start_never_holds_up_another_sync_and_the_last_change_wins() {
         Ok(true),
         "Settings did not wait for the slow start"
     );
+    // The extra pass stops LAN view before it records that nothing wants the stream: all of
+    // it is waited for, not the first sign.
     until("the last change wins", || {
-        host.target().is_none() && lan.host().addr().is_none()
+        host.target().is_none()
+            && lan.host().addr().is_none()
+            && host.background().is_none()
+            && lan.host().stream_note().is_none()
     });
-    assert!(host.background().is_none());
-    assert!(lan.host().stream_note().is_none());
 }
 
 /// Three wrong codes close the window: the third hears `locked`, the PC's panel says so, the
@@ -2235,7 +2240,7 @@ fn a_stale_release_does_not_stop_the_stream_early() {
     let host = lan.b.telemetry_host().clone();
     let mut d = lan.pair("Phone");
     let (c, _) = d.events();
-    until("started", || host.target() == Some(ptu()));
+    until("started", || host.runs_detached(&ptu()));
     drop(c);
     until("gone", || lan.host().open_streams() == 0);
     let t0 = Instant::now();
@@ -2270,7 +2275,7 @@ fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
     let host = lan.b.telemetry_host().clone();
     let mut d = lan.pair("Phone");
     let (_c, _) = d.events();
-    until("started for the device", || host.target() == Some(ptu()));
+    until("started for the device", || host.runs_detached(&ptu()));
     assert!(host.bridge().status().port.is_none(), "the bridge is off");
     let mut s = lan.b.telemetry_status().unwrap().settings;
     s.enabled = false;
@@ -2282,9 +2287,13 @@ fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
         })
         .unwrap();
     assert!(host.target().is_none(), "stopped with Live telemetry off");
-    assert!(host.background().is_none());
-    assert_eq!(lan.host().open_streams(), 0, "LAN view stopped");
-    assert!(lan.host().stream_note().is_none());
+    // The rest is the sync's, which may be another pass of a sync still holding the gate
+    // (Settings never waits for one): done soon after.
+    until("LAN view stopped and nothing wanted any more", || {
+        host.background().is_none()
+            && lan.host().open_streams() == 0
+            && lan.host().stream_note().is_none()
+    });
     // A late release or hold changes nothing.
     std::thread::sleep(Duration::from_millis(500));
     assert!(host.target().is_none());
@@ -2352,7 +2361,7 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
     };
     let mut d = lan.pair("Phone");
     let (c, _) = d.events();
-    until("started for the device", || host.target() == Some(ptu()));
+    until("started for the device", || host.runs_detached(&ptu()));
     let session = host.session();
 
     // (1) The overlay on with a page, then off, while the device holds: the stream stays.

@@ -2125,6 +2125,16 @@ impl TelemetryHost {
         lock(&self.state).sink.is_some()
     }
 
+    /// Tests: the stream of `target` runs for a background consumer alone and its start is
+    /// over. The sync pass that starts it (`bridge_sync_pass`) starts it with a sink of its own
+    /// and detaches that sink after, so the channel alone, seen from another thread, does not
+    /// say the start is over (a window would still seem attached).
+    #[cfg(test)]
+    pub(crate) fn runs_detached(&self, target: &ChannelRef) -> bool {
+        let r = lock(&self.state);
+        r.target.as_ref() == Some(target) && r.sink.is_none()
+    }
+
     /// The channel streamed to the screen (`None` while none is attached).
     pub fn screen_target(&self) -> Option<ChannelRef> {
         let r = lock(&self.state);
