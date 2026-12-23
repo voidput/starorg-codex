@@ -37,13 +37,16 @@ test('modes, shops and line switches change the block', () => {
   p.obtain_shops = false;
   p.obtain_prices = false;
   const [gun, ore] = obtainPreview(p, stats);
-  assert.ok(gun!.result.endsWith('\\n\\nGet: Loot (Rare) · Craft [BP] · Reward'), gun!.result);
+  assert.ok(gun!.result.endsWith('\\n\\nGet: Loot (Rare) · Carried by NPCs · Craft [BP] · Reward'), gun!.result);
   assert.ok(ore!.result.endsWith('Get: Mined (ship) at Lyria, Aaron Halo, Pyro I +1 · Quality most near 500'), ore!.result);
   p.obtain_mode = 'normal';
   const [g2] = obtainPreview(p, stats);
   assert.ok(g2!.result.includes('WHERE TO GET\\nLoot: Weapons rack (Rare) at Bunkers, Weapon crate (Uncommon) at Derelict outposts, Locker (Common) at Caves +3'), g2!.result);
+  assert.ok(g2!.result.includes('\\nCarried by: Zebra Club, Orchid Ring +2\\n'), g2!.result);
   assert.ok(!g2!.result.includes('Buy:') && !g2!.result.includes('%'));
-  p.lines_off = ['obtain.loot', 'obtain.craft', 'obtain.rewards'];
+  p.lines_off = ['obtain.carried'];
+  assert.ok(!obtainPreview(p, stats)[0]!.result.includes('Carried by'));
+  p.lines_off = ['obtain.loot', 'obtain.carried', 'obtain.craft', 'obtain.rewards'];
   assert.deepEqual(
     obtainPreview(p, stats).map((i) => i.key),
     ['items_commodities_SYN_ore_desc'],

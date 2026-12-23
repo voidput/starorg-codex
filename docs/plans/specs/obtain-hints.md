@@ -2,7 +2,7 @@
 title: "Obtain hints: where to get it, in item and commodity descriptions"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-11-22
+updated: 2026-12-22
 ---
 
 # Obtain hints: where to get it, in item and commodity descriptions
@@ -140,16 +140,62 @@ pub struct ItemObtain {
 | Normal | `Sell: ~9.6k aUEC/SCU at HUR-L2, ~9.2k at Rod's Fuel, ~9k at TDD Area 18 +4 (UEX, 21 Nov)` |
 | Detailed | `Sell: ~9.6k aUEC/SCU at HUR-L2 (HUR-L2 Faithful Dream Station, Stanton)  \|  ...  \|  +4 (UEX, 21 Nov)` |
 
+### As built (phase 5): Carried by NPCs (2026-12-22)
+
+- **Line `carried`** (`obtain.carried`, after `loot`): `ItemObtain.carried` (`CarrierHint`:
+  who, odds per body, NPC count `npcs` of the group's `of`, `tag` (`security`), `up_to`) and
+  `carried_total`. Normal `Carried by: A, B, C +N`, Detailed `A  |  B (security, 5 of 28
+  types) · up to 35%  |  ...` (the type count only when not all carry it, the chance only
+  under 100%), Short part `Carried by NPCs`; a block with only a count says `N kinds of NPC`.
+  `OUTPUT_VERSION` 19 -> 20 (one bump with the `[BP Owned]` default).
+- **Extractor:** a loadout's inventory entry (no port) whose item record is known is kept in
+  the `Carried` slot (`slot_of`), tag gating as for any group. On LIVE 5.0 that adds only the
+  security passes: each elite door-keycard combatant picks the group its level tag allows,
+  which puts that level's pass in its backpack. The dataset's code key changed, so it is
+  extracted again once.
+- **Filler:** `starorg_mcp::carried::Carriers` over `game-npc-loadouts` (lootable actors, test
+  and template actors left out) and the bulk body hits: loadout items (`worn`) and body-loot
+  tables (`body`, `bodies_all`). Grouped by who: a `V2_Combatant_<side>_..._<gang>` record by
+  its gang word, variant words stripped while the shorter record exists
+  (`starorg_gamedata::query::npc_who`), named through `<word>_RepUI_Name`, else the words;
+  `Generic...` -> `Outlaws`/`Security`. `PU_Human_Enemy_GroundCombat_NPC_<gang>_...` by its
+  gang word (`enemy_gang`): string table, an org name or faction label spelt as the word, an
+  acronym, generic words -> `Outlaws`/`Security`, else `Hostile NPCs`. Others by faction (a
+  civilian faction's non-town NPCs by role; fighters `Hostile NPCs`), else role, else
+  `Other NPCs`. Groups are keyed by name (a faction and a gang of one name merge, the gang's
+  side kept). `DummyPlayer` and `_EA` records are left out; `missiongiver` is read before
+  `boss`. Outlaw and other groups before security, then best, NPC count, name. Hints read
+  each group's non-town records only (`is_town`: populace, civilian archetypes and their
+  pilots, non-fighting city archetypes, wealth civilians; civilians, staff, workers and
+  mission givers by role only outside hostile factions and outlaw words) and leave out groups
+  under 1% there (`HINT_FLOOR`). A line alone makes a block only when its best chance is at
+  least 25% (clothing, unknown type) or 10% (`alone_floor`); an item with no line gets no
+  entry. Capped at
+  `MAX_CARRIED` (12). Cached per build (`carriers`, keyed on the loadouts and string-table
+  files; tools never extract either).
+- **No loadouts:** no line and a note (`BuiltHints.notes` -> `ObtainFetch.notes` ->
+  `ObtainStats.notes`, printed in the CLI apply summary and logged by the app), not a
+  warning: the hints are
+  complete and stored, and built again once the loadouts appear (the in-memory answer is keyed
+  on the loadouts file too). A deadline check sits between the loot pass and reading them.
+- **Places:** no dataset ties an NPC to a place or mission, so the line names none, and
+  `carriedBy` says so.
+- **Tools:** `where_found` and `how_to_obtain` add `carriedBy` (groups with who, side, town,
+  chance, upTo, npcs of of, via `worn`/`body`, up to 5 classes; total; `where`; assumptions);
+  `{"unavailable": ...}` while the loadouts are not cached. Loot screen: inventory items in
+  the worn-gear row's `Carried` slot; source switches (the last one on stays on; a picked row
+  they hide closes its detail). See [enemy drops](../../enemy-drops.md).
+
 ## Text
 
 Header and labels use the mission EM styles (`mission.header_em`, `label_em`). Lines:
-`shops`, `sell`, `loot`, `craft`, `rewards`, `mined`, `quality`, each switchable
+`shops`, `sell`, `loot`, `carried`, `craft`, `rewards`, `mined`, `quality`, each switchable
 (`lines_off = ["obtain.loot", ...]`). A line with nothing to say is left out; no sources at
 all means no block.
 
 | Mode | Shape |
 |---|---|
-| Short | one line: `Get: Buy · Loot (Rare) · Craft [BP]`; ores `Get: Mined (hand) at Lyria, Pyro I · Quality avg 500` |
+| Short | one line: `Get: Buy · Loot (Rare) · Carried by NPCs · Craft [BP]`; ores `Get: Mined (hand) at Lyria, Pyro I · Quality avg 500` |
 | Normal | header + one line per source, top 3 places, `+N` for the rest, no odds |
 | Detailed | places with system, loot odds per box, quality spread and place overrides, top 3 per line |
 

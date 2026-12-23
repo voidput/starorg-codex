@@ -111,7 +111,7 @@ export function obtainPreview(p: Profile, stats: Stats): PreviewItem[] {
   };
   const out: PreviewItem[] = [];
 
-  // Rifle: two shops, four of six loot containers, a blueprint and a contract reward.
+  // Rifle: two shops, four of six loot containers, two of four NPC groups, a blueprint and a contract reward.
   const shops = p.obtain_shops && on('shops') ? [['Center Mass', 'Area18'], ['Skutters', 'GrimHEX']].map(([t, place]) => `${t} (${place}${detailed ? ', Stanton' : ''})`) : [];
   const boxes: [string, string, string, number][] = [
     ['Weapons rack', 'Rare', 'Bunkers', 21],
@@ -120,6 +120,13 @@ export function obtainPreview(p: Profile, stats: Stats): PreviewItem[] {
     ['Footlocker', 'Common', 'Distribution centres', 1],
   ];
   const loot = on('loot') ? boxes.map(([c, r, at, o]) => `${c} (${r}) at ${at}${detailed ? ` · ${o}%` : ''}`) : [];
+  // Outlaw gangs first; Detailed marks a security company and how many of a group's NPC types
+  // carry it when not all do, and gives the chance when under 100%.
+  const gangs: [string, string, number][] = [
+    ['Zebra Club', '', 25],
+    ['Orchid Ring', ' (security, 4 of 15 types)', 10],
+  ];
+  const carried = on('carried') ? gangs.map(([who, tag, o]) => (detailed ? `${who}${tag} · ${o}%` : who)) : [];
   const craft = on('craft');
   const rewards = on('rewards') ? ['Synthetic Recovery [BP]'] : [];
   const parts: string[] = [];
@@ -131,6 +138,10 @@ export function obtainPreview(p: Profile, stats: Stats): PreviewItem[] {
   if (loot.length) {
     parts.push('Loot (Rare)');
     lines.push(`${label('Loot')} ${top(loot, 2, sep)}`);
+  }
+  if (carried.length) {
+    parts.push('Carried by NPCs');
+    lines.push(`${label('Carried by')} ${top(carried, 2, sep)}`);
   }
   if (craft) {
     parts.push('Craft [BP]');

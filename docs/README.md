@@ -14,6 +14,7 @@ updated: 2026-12-21
 - [Privacy policy](privacy.md)
 - [Updates: check, install, signing](updates.md)
 - [Local MCP server (experimental)](mcp.md)
+- [Enemy drops: which NPCs carry an item, and how far the data goes](enemy-drops.md)
 - [Live telemetry alerts: rules, when they fire, what differs from sc-telemetry](telemetry-alerts.md)
 - [Quantum floor: the cockpit's lowest altitude for quantum travel, how it is estimated and its limits](telemetry-qt-floor.md)
 - [Live telemetry control states: the action-state map, what a button shows, ship capabilities](telemetry-controls.md)
