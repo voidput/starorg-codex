@@ -177,10 +177,7 @@ fn reset_cmd(
 }
 
 pub(crate) fn blueprint_lock(c: &Ctx, id: &str, ch: &Channel) -> Result<Lock, String> {
-    let p = c.dirs.locks().join(format!(
-        "{id}-{}-blueprints.lock",
-        ch.name.to_ascii_uppercase()
-    ));
+    let p = c.dirs.blueprint_lock(id, &ch.name);
     lock::try_lock(&p).map_err(|e| match e {
         LockError::Held(_) => format!("{}: another blueprint scan is running", ch.name),
         other => other.to_string(),
@@ -255,6 +252,9 @@ pub(crate) fn print_scan(g: &GlobalOpts, ch: &str, store: &Store, r: &ScanReport
         return;
     }
     print_repairs(ch, store, r);
+    if let Some(m) = &r.hotfix_merge {
+        println!("{ch}: {}", m.summary());
+    }
     if r.disabled {
         println!(
             "{ch}: Game.log import is off (starorg-codex sync set --import-game-log on); no log read"
@@ -592,6 +592,13 @@ fn characters(g: &GlobalOpts, channel: &str) -> ExitCode {
         }
         for w in active.iter().flat_map(|a| a.warnings.iter()) {
             eprintln!("warning: {w}");
+        }
+        let owner = blueprints::store_channel(&ch.name);
+        if !owner.eq_ignore_ascii_case(&ch.name) {
+            println!(
+                "note: {} shares {owner}'s blueprints (same universe and account)",
+                ch.name
+            );
         }
         println!(
             "setting: {}; unattributed blueprints: {unattributed}",
