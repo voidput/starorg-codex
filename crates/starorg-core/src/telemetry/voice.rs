@@ -111,7 +111,7 @@ mod tests {
             files.sort();
             let lines: Vec<&String> = p.lines.keys().collect();
             assert_eq!(lines, files.iter().collect::<Vec<_>>(), "{}", p.id);
-            for (rule, _) in &p.lines {
+            for rule in p.lines.keys() {
                 assert!(super::super::valid_rule_id(rule), "{}/{rule}", p.id);
             }
             assert!(dir.join(&p.id).join("pack.json").is_file());
