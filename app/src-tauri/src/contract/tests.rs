@@ -2787,6 +2787,17 @@ fn preview_shows_marker_colours_and_the_colour_test() {
 }
 
 #[test]
+fn hotfix_says_it_shares_lives_blueprints() {
+    let b = MockBackend::default();
+    set_up(&b);
+    let v = b.list_characters(hotfix()).unwrap();
+    assert_eq!(v.shared_with.as_deref(), Some("LIVE"));
+    assert_eq!(b.list_characters(live()).unwrap().shared_with, None);
+    assert_eq!(shared_with("PTU"), None);
+    assert_eq!(shared_with("HOTFIX").as_deref(), Some("LIVE"));
+}
+
+#[test]
 fn preview_title_shows_bp_owned_when_it_is_on() {
     let b = MockBackend::default();
     let mut p = b.preset_profile(Preset::Recommended).unwrap();

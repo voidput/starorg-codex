@@ -1967,6 +1967,14 @@ pub struct CharactersView {
     /// reads it again without the picker).
     #[serde(default)]
     pub last_import: Option<String>,
+    /// The channel whose blueprints this one shares (`LIVE` for HOTFIX, a hotfix build of LIVE:
+    /// one universe, one account); `None` when the channel keeps its own.
+    #[serde(default)]
+    pub shared_with: Option<String>,
+    /// The saved "character for [Owned] tags" names a character no longer known: what the
+    /// screen says (the newest session's character is used, as an apply does).
+    #[serde(default)]
+    pub setting_warning: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2625,6 +2633,10 @@ pub struct StarOrgStatus {
     pub sync_characters: Vec<SyncCharacter>,
     /// Size of the union that a push would send.
     pub push_count: u32,
+    /// Set when StarOrg sync does not run on this channel (it covers LIVE's store only: LIVE
+    /// and HOTFIX): the one line to show instead of the sync controls.
+    #[serde(default)]
+    pub unavailable: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

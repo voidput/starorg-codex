@@ -1719,6 +1719,9 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     if let Some(o) = &owner {
         v["ownedBy"] = json!({"characters": o.characters, "owned": o.count});
+        if !o.warnings.is_empty() {
+            v["ownedBy"]["warnings"] = json!(o.warnings);
+        }
     }
     if !corpus.shops_loaded {
         v["notes"] = json!([NO_UEX]);

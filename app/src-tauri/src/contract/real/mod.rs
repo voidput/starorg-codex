@@ -227,6 +227,42 @@ impl RealConfig {
     }
 }
 
+impl AppFile {
+    /// The characters ticked for a StarOrg push from `channel`'s blueprint store (`None`: all).
+    /// Kept under the store's channel (LIVE for HOTFIX: one store, one choice); a list an
+    /// older version kept under HOTFIX counts only while LIVE has none.
+    fn sync_ticks(&self, channel: &str) -> Option<&Vec<String>> {
+        let channels = blueprints::store_channels(channel);
+        channels.iter().find_map(|c| self.sync.get(c))
+    }
+
+    /// Mutable [`Self::sync_ticks`], moved under the store's channel first.
+    fn sync_ticks_mut(&mut self, channel: &str) -> Option<&mut Vec<String>> {
+        let key = blueprints::store_channel(channel).to_string();
+        if !self.sync.contains_key(&key)
+            && let Some(old) = blueprints::store_channels(channel)
+                .iter()
+                .skip(1)
+                .find_map(|c| self.sync.get(c).cloned())
+        {
+            self.sync.insert(key.clone(), old);
+        }
+        for c in blueprints::store_channels(channel).iter().skip(1) {
+            self.sync.remove(c);
+        }
+        self.sync.get_mut(&key)
+    }
+
+    /// Set the ticks for `channel`'s store.
+    fn set_sync_ticks(&mut self, channel: &str, ticked: Vec<String>) {
+        for c in blueprints::store_channels(channel).iter().skip(1) {
+            self.sync.remove(c);
+        }
+        self.sync
+            .insert(blueprints::store_channel(channel).to_string(), ticked);
+    }
+}
+
 /// App-only settings beside `config.toml` (the core never reads them).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct AppFile {
@@ -1683,10 +1719,7 @@ impl RealBackend {
     // -----------------------------------------------------------------------------------
 
     fn blueprint_lock(&self, id: &str, ch: &Channel) -> CmdResult<lock::Lock> {
-        let p = self.dirs().locks().join(format!(
-            "{id}-{}-blueprints.lock",
-            ch.name.to_ascii_uppercase()
-        ));
+        let p = self.dirs().blueprint_lock(id, &ch.name);
         lock::try_lock(&p).map_err(|e| busy_or(e, &format!("{} blueprint store", ch.name)))
     }
 
@@ -1726,7 +1759,14 @@ impl RealBackend {
             None,
         );
         let repaired = r.repaired.as_ref().filter(|x| x.changed());
-        if r.disabled && repaired.is_none() {
+        for w in r
+            .warnings
+            .iter()
+            .filter(|w| w.starts_with(blueprints::shared::NOT_MERGED))
+        {
+            self.log(LogLevel::Warn, Some(JobKind::Import), Some(&ch.name), w);
+        }
+        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() {
             return;
         }
         if let Err(e) = store.save(&data) {
@@ -1751,6 +1791,15 @@ impl RealBackend {
                         .as_ref()
                         .map_or_else(|| "-".into(), |b| b.display().to_string())
                 ),
+            );
+            self.forget_tables(f, ch);
+        }
+        if let Some(m) = &r.hotfix_merge {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &m.summary(),
             );
             self.forget_tables(f, ch);
         }
@@ -1861,7 +1910,8 @@ impl RealBackend {
     }
 
     /// One channel's part of the finder: its catalogue and every character's owned set, read
-    /// from the channel data folder as stored (ownership is per channel and per character).
+    /// from the channel data folder as stored (ownership is per character and per store: HOTFIX
+    /// reads LIVE's, see `blueprints::store_channel`).
     fn finder_input(&self, f: &Found, ch: &Channel, current: bool) -> bp_finder::ChannelInput {
         let mut inp = bp_finder::ChannelInput {
             channel: ch.name.clone(),
@@ -1936,7 +1986,7 @@ impl RealBackend {
             return;
         }
         let mut a = self.app_file();
-        let Some(ticked) = a.sync.get_mut(channel) else {
+        let Some(ticked) = a.sync_ticks_mut(channel) else {
             return;
         };
         let mut next: Vec<String> = Vec::new();
@@ -2011,6 +2061,8 @@ impl RealBackend {
                 last_scan: None,
                 notice: None,
                 last_import: None,
+                shared_with: crate::contract::shared_with(&ch.name),
+                setting_warning: None,
             });
         }
         let chars = blueprints::load_characters(&data).map_err(io)?;
@@ -2035,14 +2087,22 @@ impl RealBackend {
                 v[0].name
             )
         });
-        let setting = ChannelState::load(&data)
-            .ok()
-            .and_then(|s| s.active_character);
+        let setting = blueprints::active_setting(&data).ok().flatten();
         // A setting written before a merge names the old geid: show the kept one.
+        let mut setting_warning = None;
         let (mode, character) = match setting.as_deref() {
             None => (CharacterMode::Auto, None),
             Some("any") => (CharacterMode::Union, None),
-            Some(g) => (CharacterMode::Manual, Some(chars.canonical(g))),
+            Some(g) if chars.characters.contains_key(&chars.canonical(g)) => {
+                (CharacterMode::Manual, Some(chars.canonical(g)))
+            }
+            // Forgotten (perhaps on the channel sharing the store): auto, as an apply does.
+            Some(_) => {
+                setting_warning = blueprints::select_setting(&data, setting.as_deref())
+                    .ok()
+                    .and_then(|s| s.warnings.into_iter().next());
+                (CharacterMode::Auto, None)
+            }
         };
         let pick = blueprints::auto_character(&data, &chars).unwrap_or_default();
         Ok(CharactersView {
@@ -2078,6 +2138,8 @@ impl RealBackend {
             last_import: bp_import::last_import(&data)
                 .smart_citizen
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())),
+            shared_with: crate::contract::shared_with(&ch.name),
+            setting_warning,
         })
     }
 
@@ -3656,11 +3718,16 @@ impl Backend for RealBackend {
             Ok(Choice::Character(g)) => Some(g),
             Err(e) => return Err(err(ErrorCode::Invalid, e.to_string())),
         };
-        let mut st = ChannelState::load(&data).map_err(io)?;
-        st.active_character = value;
-        st.save(&data).map_err(io)?;
-        apply::forget_one_off_character(&data).map_err(io)?;
-        self.forget_tables(&f, ch);
+        // One setting for LIVE and HOTFIX (LIVE's `channel.toml`).
+        blueprints::set_active_setting(&data, value).map_err(io)?;
+        for d in blueprints::store_data_dirs(&data) {
+            apply::forget_one_off_character(&d).map_err(io)?;
+        }
+        for name in blueprints::store_channels(&ch.name) {
+            if let Ok(other) = f.channel(&name) {
+                self.forget_tables(&f, other);
+            }
+        }
         self.characters_view(&f, ch)
     }
 
@@ -3944,12 +4011,23 @@ impl Backend for RealBackend {
             Err(e) => return Err(io(e)),
         }
         blueprints::save_characters(&data, &chars).map_err(io)?;
-        let mut st = ChannelState::load(&data).map_err(io)?;
-        if st.active_character.as_deref() == Some(req.character.as_str()) {
-            st.active_character = None;
-            st.save(&data).map_err(io)?;
+        // The shared setting goes back to auto, marked as set, so an older HOTFIX pick does not
+        // take over; HOTFIX's own value (kept for a downgrade) drops it too.
+        if blueprints::active_setting(&data).map_err(io)?.as_deref() == Some(req.character.as_str())
+        {
+            blueprints::set_active_setting(&data, None).map_err(io)?;
         }
-        self.forget_tables(&f, ch);
+        for name in blueprints::store_channels(&ch.name) {
+            let d = self.dirs().channel_dir(&id, &name);
+            let mut st = ChannelState::load(&d).map_err(io)?;
+            if st.active_character.as_deref() == Some(req.character.as_str()) {
+                st.active_character = None;
+                st.save(&d).map_err(io)?;
+            }
+            if let Ok(other) = f.channel(&name) {
+                self.forget_tables(&f, other);
+            }
+        }
         self.log(
             LogLevel::Info,
             None,
@@ -4234,7 +4312,7 @@ impl Backend for RealBackend {
 
     fn set_sync_characters(&self, req: SyncCharactersRequest) -> CmdResult<StarOrgStatus> {
         let mut a = self.app_file();
-        a.sync.insert(req.channel.clone(), req.ticked);
+        a.set_sync_ticks(&req.channel, req.ticked);
         self.save_app_file(&a)?;
         self.starorg_view(&req.channel)
     }
@@ -4465,6 +4543,39 @@ mod tests {
     use super::{check_profile, convert, migration_note, user_patch_id};
     use crate::contract::types::Preset;
     use starorg_core::state::Migration;
+
+    /// StarOrg push ticks follow the blueprint store: HOTFIX reads LIVE's; LIVE's list wins
+    /// over one an older version kept under HOTFIX, which is adopted when LIVE has none.
+    #[test]
+    fn sync_ticks_are_kept_per_store() {
+        let mut a = super::AppFile::default();
+        assert_eq!(a.sync_ticks("HOTFIX"), None, "none: every character");
+        a.sync.insert("HOTFIX".into(), vec!["2".into()]);
+        assert_eq!(
+            a.sync_ticks("LIVE"),
+            Some(&vec!["2".to_string()]),
+            "adopted"
+        );
+        a.sync.insert("LIVE".into(), vec!["1".into()]);
+        assert_eq!(
+            a.sync_ticks("HOTFIX"),
+            Some(&vec!["1".to_string()]),
+            "LIVE wins"
+        );
+        a.sync_ticks_mut("HOTFIX").unwrap().push("3".into());
+        assert!(!a.sync.contains_key("HOTFIX"));
+        assert_eq!(a.sync["LIVE"], ["1", "3"]);
+        a.set_sync_ticks("HOTFIX", vec![]);
+        assert_eq!(a.sync_ticks("LIVE"), Some(&Vec::new()));
+        a.set_sync_ticks("PTU", vec!["9".into()]);
+        assert_eq!(a.sync_ticks("PTU"), Some(&vec!["9".to_string()]));
+        assert_eq!(a.sync_ticks("LIVE"), Some(&Vec::new()));
+        // Only HOTFIX had a list: moved under LIVE on the first change.
+        let mut b = super::AppFile::default();
+        b.sync.insert("HOTFIX".into(), vec!["2".into()]);
+        b.sync_ticks_mut("LIVE").unwrap().clear();
+        assert_eq!(b.sync.keys().collect::<Vec<_>>(), ["LIVE"]);
+    }
 
     /// The block calls the found CLI by its absolute path; `PATH` only when none was found.
     #[cfg(unix)]

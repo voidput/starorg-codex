@@ -19191,6 +19191,8 @@
     "last_import": null,
     "last_scan": "2026-11-14T19:40:00Z",
     "notice": null,
+    "setting_warning": null,
+    "shared_with": null,
     "unattributed": 1
   },
   "list_overrides": [
@@ -29185,6 +29187,7 @@
       }
     ],
     "token_store": "keyring",
+    "unavailable": null,
     "user": "pilot_a_discord"
   },
   "set_uex_token": {
@@ -35296,6 +35299,7 @@
       }
     ],
     "token_store": "keyring",
+    "unavailable": null,
     "user": "pilot_a_discord"
   },
   "starorg_sync": {

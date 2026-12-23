@@ -284,9 +284,7 @@ pub fn current_inputs(
     );
     let (overrides_bytes, overrides, overrides_bad) =
         state::load_overrides(&data).map_err(|e| e.to_string())?;
-    let setting = ChannelState::load(&data)
-        .map_err(|e| e.to_string())?
-        .active_character;
+    let setting = blueprints::active_setting(&data).map_err(|e| e.to_string())?;
     let one_off = match character {
         Some(c) => Some(c.to_string()),
         // A one-off pick from the last apply holds while the channel setting is unchanged.
@@ -297,7 +295,11 @@ pub fn current_inputs(
             .and_then(|a| a.owned_choice),
     };
     let choice = one_off.clone().or_else(|| setting.clone());
-    let owned = blueprints::select(&data, choice.as_deref())?;
+    // A stored choice naming a forgotten character falls back to auto; a typed one must exist.
+    let owned = match character {
+        Some(_) => blueprints::select(&data, choice.as_deref())?,
+        None => blueprints::select_setting(&data, choice.as_deref())?,
+    };
     let ship_names = crate::fleet::store::effective(&ctx.dirs, &profile);
     Ok(Inputs {
         ship_names_hash: ship_names.hash(),
@@ -1166,7 +1168,12 @@ pub fn apply(ctx: &Ctx, t: &Target<'_>, opts: &ApplyOpts, source: &dyn GameSourc
     };
     r.owned = Some(inputs.owned.clone());
     for w in &inputs.owned.warnings {
-        r.warnings.push(Warning::new("owned-unread", w.clone()));
+        let code = if w.starts_with(blueprints::SETTING_GONE) {
+            "owned-setting-unknown"
+        } else {
+            "owned-unread"
+        };
+        r.warnings.push(Warning::new(code, w.clone()));
     }
     if inputs.owned.ambiguous > 0 {
         r.warnings.push(Warning::new(
