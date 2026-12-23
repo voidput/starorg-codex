@@ -2693,6 +2693,38 @@ fn turning_actions_off_fails_closed_when_the_device_list_cannot_be_saved() {
 }
 
 #[test]
+fn removing_a_device_ends_its_sessions_even_when_the_device_list_cannot_be_saved() {
+    let lan = Lan::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lan-devices.json");
+    lan.host().set_store(
+        Some(path.clone()),
+        Arc::new(crate::tokens::MemoryStore::default()),
+    );
+    let mut d = lan.pair("Test tablet");
+    d.open();
+    let now = lan.host().core.now();
+    assert!(lan.host().core.sessions.lock().unwrap().alive(now, &d.sid));
+    // The file cannot be written any more (a folder in its place).
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(
+        lan.host().device_remove(&d.id).is_err(),
+        "the failed save is reported"
+    );
+    let now = lan.host().core.now();
+    assert!(
+        !lan.host().core.sessions.lock().unwrap().alive(now, &d.sid),
+        "its session (and so its streams) ended anyway"
+    );
+    assert_eq!(
+        d.call("telemetry_status", &json!({})).status,
+        401,
+        "the device is gone"
+    );
+}
+
+#[test]
 fn press_activity_names_the_device_and_action_and_no_secret() {
     let lan = Lan::new();
     let mut d = lan.pair("Test tablet");

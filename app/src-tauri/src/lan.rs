@@ -1640,16 +1640,16 @@ impl LanHost {
     }
 
     /// Remove a device: its sessions and streams end now. `Ok(Some(name))` when it was there.
+    /// A failed save still ends them: the device is already gone from memory
+    /// ([`devices::Devices::remove`] fails closed), so its open streams must not keep running.
     pub fn device_remove(&self, id: &str) -> Result<Option<String>, AppError> {
         if !self.core.available {
             return Err(not_available());
         }
-        let name = lock(&self.core.devices)
-            .remove(id)
-            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
+        let removed = lock(&self.core.devices).remove(id);
         self.core.end_device(id);
         self.core.emit();
-        Ok(name)
+        removed.map_err(|e| AppError::new(ErrorCode::Internal, e))
     }
 
     /// Remove every device and replace the master secret. Returns how many there were.
