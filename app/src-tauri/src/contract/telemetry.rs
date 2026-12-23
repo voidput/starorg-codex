@@ -748,6 +748,8 @@ pub struct TelemetryAlertRule {
     /// `fraction` (0..1, shown as a percentage), `count` or `value`.
     pub unit: Option<String>,
     pub message: String,
+    /// Its spoken callout, or none (the Sounds settings tell which alerts speak).
+    pub speech: Option<String>,
     /// Tone id, or none.
     pub sound: Option<String>,
     /// Its data source was seen changing in a recording.

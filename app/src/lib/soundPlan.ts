@@ -15,7 +15,7 @@
  */
 import type { AlertSeverity, TelemetryAlert, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings, TelemetryVoiceLine } from './contract/telemetry';
 import { TONE_LABELS } from './alertTones.ts';
-import { effectiveVoice, hasLine } from './voicePacks.ts';
+import { effectiveVoice, hasLine, voiceGroups, voicePack, type VoicePack } from './voicePacks.ts';
 
 export type { TelemetrySoundChoice as SoundChoice, TelemetrySoundPlan as SoundPlan, TelemetrySoundSettings as SoundSettings };
 
@@ -47,9 +47,11 @@ function planOf(choice: TelemetrySoundChoice, severity: string, words: (alone: b
       p = { tone: choice.tone, speech: null, file: null, fallback_tone, voice: null };
       break;
     case 'speech':
+    case 'voice':
       p = { tone: null, speech: words(true), file: null, fallback_tone, voice: null };
       break;
     case 'tone_speech':
+    case 'tone_voice':
       p = { tone: choice.tone, speech: words(false), file: null, fallback_tone, voice: null };
       break;
     case 'file':
@@ -67,15 +69,32 @@ const nonEmpty = (s: string | null | undefined): string | null => (s && s.trim()
  * was picked for this rule or is "Spoken" alone (so the migrated defaults speak what they spoke).
  * With speech and a voice pack that has a line for the rule, `voice` names that line (it plays
  * instead of the words; the words stay the fallback). No line: this computer's voice speaks.
+ * The pack is the rule's own "Recorded voice" choice, else the callout voice; an own choice
+ * naming a pack that is gone or has no line for the rule is passed over (the rule's default).
  */
 export function planRule(s: TelemetrySoundSettings, id: string, severity: string, hasTone: boolean, speech: string | null, text: string): TelemetrySoundPlan | null {
-  const own = s.rules[id];
+  const own = usableOwn(s.rules[id], id);
   const choice = own ?? (hasTone ? severityChoice(s, severity) : null);
   if (!choice) return null;
-  const p = planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null));
-  const v = effectiveVoice(s.voice);
+  const pack = choicePack(choice);
+  // A recorded line always has its words: the last resort when the alert has none.
+  const lineWords = pack ? nonEmpty(voicePack(pack)?.lines[id]) : null;
+  const p = planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null) ?? lineWords);
+  const v = pack ?? effectiveVoice(s.voice);
   if (p?.speech && hasLine(v, id)) p.voice = { pack: v, rule: id };
   return p;
+}
+
+/** The voice pack a choice names (a rule's own "Recorded voice"), or null. */
+export function choicePack(c: TelemetrySoundChoice): string | null {
+  return c.kind === 'voice' || c.kind === 'tone_voice' ? c.pack : null;
+}
+
+/** A rule's own choice, unless it names a pack that is gone or has no line for the rule. */
+function usableOwn(c: TelemetrySoundChoice | undefined, id: string): TelemetrySoundChoice | null {
+  if (!c) return null;
+  const pack = choicePack(c);
+  return pack === null || hasLine(pack, id) ? c : null;
 }
 
 /** A Game.log event of `kind`: silent unless chosen; speech says `text`. */
@@ -107,7 +126,10 @@ export function withEventChoice(s: TelemetrySoundSettings, kind: string, c: Tele
   return { ...s, events };
 }
 
-/** A choice as a `<select>` value: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>` (config.toml's form). */
+/**
+ * A choice as a `<select>` value: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>`,
+ * `voice:<pack>`, `tone_voice:<tone>:<pack>` (config.toml's form).
+ */
 export function choiceKey(c: TelemetrySoundChoice): string {
   switch (c.kind) {
     case 'silent':
@@ -118,6 +140,10 @@ export function choiceKey(c: TelemetrySoundChoice): string {
       return `${c.kind}:${c.tone}`;
     case 'file':
       return `file:${c.file}`;
+    case 'voice':
+      return `voice:${c.pack}`;
+    case 'tone_voice':
+      return `tone_voice:${c.tone}:${c.pack}`;
   }
 }
 
@@ -129,12 +155,28 @@ export function parseChoiceKey(k: string): TelemetrySoundChoice | null {
   if (!v) return null;
   if (kind === 'tone' || kind === 'tone_speech') return { kind, tone: v };
   if (kind === 'file') return { kind, file: v };
+  if (kind === 'voice') return v.includes(':') ? null : { kind, pack: v };
+  if (kind === 'tone_voice') {
+    const [tone, pack, ...rest] = v.split(':');
+    return tone && pack && rest.length === 0 ? { kind, tone, pack } : null;
+  }
   return null;
 }
 
-/** "Siren + spoken", "Spoken", "Silent", "Own: Klaxon" (`files`: library id -> name). */
+/** A pack's name in a sound menu: explicit packs are marked, as in the Callout voice picker. */
+export function packLabel(p: Pick<VoicePack, 'name' | 'explicit'>): string {
+  return `${p.name}${p.explicit ? ' (explicit language)' : ''}`;
+}
+
+/** "Siren + spoken", "Spoken", "Silent", "Own: Klaxon", "Santa", "Siren + Santa" (`files`: library id -> name). */
 export function choiceLabel(c: TelemetrySoundChoice, files: Record<string, string> = {}): string {
   switch (c.kind) {
+    case 'voice':
+    case 'tone_voice': {
+      const p = voicePack(c.pack);
+      const name = p ? packLabel(p) : 'missing voice';
+      return c.kind === 'voice' ? name : `${TONE_LABELS[c.tone] ?? c.tone} + ${name}`;
+    }
     case 'silent':
       return 'Silent';
     case 'speech':
@@ -146,6 +188,37 @@ export function choiceLabel(c: TelemetrySoundChoice, files: Record<string, strin
     case 'file':
       return `Own: ${files[c.file] ?? 'missing sound'}`;
   }
+}
+
+/** One "Recorded voice" group of a rule's Sound menu: the Callout voice picker's category, its packs with a line for the rule. */
+export interface RuleVoiceGroup {
+  label: string;
+  packs: VoicePack[];
+}
+
+/**
+ * The bundled packs that have a recorded line for rule `id`, grouped and ordered as the Callout
+ * voice picker groups them (empty groups left out). Never chosen for the user: only listed.
+ */
+export function ruleVoiceGroups(id: string): RuleVoiceGroup[] {
+  return voiceGroups()
+    .map((g) => ({ label: g.label, packs: g.packs.filter((p) => hasLine(p.id, id)) }))
+    .filter((g) => g.packs.length > 0);
+}
+
+/**
+ * The tone of a rule's "tone, then recorded voice" entries (one tone, so the menu stays short):
+ * the tone the rule plays now (its own choice's, else its default's), else its severity's.
+ */
+export function voiceComboTone(own: TelemetrySoundChoice | null, dflt: TelemetrySoundChoice, severity: string): string {
+  for (const c of [own, dflt]) if (c && (c.kind === 'tone' || c.kind === 'tone_speech' || c.kind === 'tone_voice')) return c.tone;
+  return severityToneId(severity);
+}
+
+/** A rule's own pack choice that plays the default instead (the pack is gone or has no line for it). */
+export function packUnavailable(c: TelemetrySoundChoice | null, id: string): boolean {
+  const pack = c ? choicePack(c) : null;
+  return pack !== null && !hasLine(pack, id);
 }
 
 /** One device's playback preferences: the PC's from config.toml, a paired device's from its own storage. */

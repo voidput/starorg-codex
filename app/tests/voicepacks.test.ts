@@ -1,10 +1,11 @@
 // Voice packs (docs/plans/specs/alert-sounds.md "Voice packs"): the bundled index, the picker's
-// groups, the Test line, the default against the Rust constant, and the playback step. Run: npm test.
+// groups, the Test line, the default against the Rust constant, the playback step, and a rule's own
+// recorded voice (its Sound menu, resolution, fallback). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CATEGORY_LABEL, DEFAULT_VOICE, effectiveVoice, hasLine, sampleLine, SYSTEM_VOICE, voiceCredits, voiceGroups, voicePack, VOICE_PACKS } from '../src/lib/voicePacks.ts';
-import { DEFAULT_PREFS, migratedSounds, planRule, playbackSteps } from '../src/lib/soundPlan.ts';
+import { choiceKey, choiceLabel, DEFAULT_PREFS, migratedSounds, packLabel, packUnavailable, parseChoiceKey, planRule, playbackSteps, ruleVoiceGroups, voiceComboTone, withRuleChoice } from '../src/lib/soundPlan.ts';
 import { CREDITS } from '../src/lib/legal.ts';
 
 const dir = new URL('../src/assets/voice/', import.meta.url);
@@ -65,4 +66,48 @@ test('a pack line rides the speech step at the spoken-callouts volume; no line: 
   assert.deepEqual(playbackSteps(noLine, 'warn', DEFAULT_PREFS).steps[1], { kind: 'speech', text: 'Lock warning', volume: 1 });
   // Spoken callouts at 0: neither the line nor the words.
   assert.equal(playbackSteps(withLine, 'critical', { ...DEFAULT_PREFS, speech_volume: 0 }).steps.length, 1);
+});
+
+test('a rule\'s Sound menu lists only the packs with a line for it, grouped as the Callout voice picker', () => {
+  const g = ruleVoiceGroups('missile_incoming');
+  assert.deepEqual(g.map((x) => x.label), ['Normal male', 'Normal female', 'Funny', 'Rude']);
+  assert.deepEqual(g.flatMap((x) => x.packs.map((p) => p.id)), ['male', 'female', 'sedona', 'butler', 'gremlin', 'narrator', 'pirate', 'santa', 'surfer', 'rude']);
+  // A rule only the full packs speak: The Butler and the other partial packs are not offered.
+  const cold = ruleVoiceGroups('body_cold').flatMap((x) => x.packs.map((p) => p.id));
+  assert.ok(cold.includes('santa') && !cold.includes('butler'));
+  for (const id of cold) assert.ok(hasLine(id, 'body_cold'), id);
+  // A rule no pack has a line for: no group at all.
+  assert.deepEqual(ruleVoiceGroups('session_join'), []);
+  // Explicit packs are marked, as in the picker.
+  assert.equal(packLabel(voicePack('rude')!), 'Angry Al (explicit language)');
+  assert.equal(packLabel(voicePack('santa')!), 'Santa');
+  assert.equal(choiceLabel({ kind: 'voice', pack: 'santa' }), 'Santa');
+  assert.equal(choiceLabel({ kind: 'tone_voice', tone: 'siren', pack: 'rude' }), 'Siren + Angry Al (explicit language)');
+  assert.equal(choiceLabel({ kind: 'voice', pack: 'gone_pack' }), 'missing voice');
+});
+
+test('the tone of the "tone, then recorded voice" entries follows what the rule plays', () => {
+  assert.equal(voiceComboTone(null, { kind: 'tone', tone: 'warn' }, 'warn'), 'warn');
+  assert.equal(voiceComboTone({ kind: 'tone_speech', tone: 'siren' }, { kind: 'tone', tone: 'warn' }, 'warn'), 'siren');
+  assert.equal(voiceComboTone({ kind: 'tone_voice', tone: 'chime', pack: 'santa' }, { kind: 'tone', tone: 'warn' }, 'warn'), 'chime');
+  assert.equal(voiceComboTone({ kind: 'voice', pack: 'santa' }, { kind: 'silent' }, 'critical'), 'critical', 'no tone anywhere: the severity\'s');
+});
+
+test('a rule\'s own pack plays its line whatever the callout voice; no line or gone: the default', () => {
+  const s = { ...migratedSounds(true), voice: 'butler' };
+  const santa = withRuleChoice(s, 'body_cold', { kind: 'voice', pack: 'santa' });
+  const p = planRule(santa, 'body_cold', 'warn', true, 'Getting cold', 'Body cold')!;
+  assert.deepEqual(p, { tone: null, speech: 'Getting cold', file: null, fallback_tone: 'warn', voice: { pack: 'santa', rule: 'body_cold' } });
+  const combo = withRuleChoice(s, 'body_cold', { kind: 'tone_voice', tone: 'pulse', pack: 'santa' });
+  assert.equal(planRule(combo, 'body_cold', 'warn', true, 'Getting cold', 'x')!.tone, 'pulse');
+  const dflt = planRule(s, 'body_cold', 'warn', true, 'Getting cold', 'x');
+  for (const pack of ['butler', 'gone_pack']) {
+    const own = withRuleChoice(s, 'body_cold', { kind: 'voice', pack });
+    assert.ok(packUnavailable(own.rules.body_cold!, 'body_cold'), pack);
+    assert.deepEqual(planRule(own, 'body_cold', 'warn', true, 'Getting cold', 'x'), dflt, `${pack}: the default`);
+  }
+  assert.equal(packUnavailable({ kind: 'voice', pack: 'santa' }, 'body_cold'), false);
+  // Keys round-trip; malformed ones are refused.
+  for (const c of [{ kind: 'voice', pack: 'santa' }, { kind: 'tone_voice', tone: 'siren', pack: 'santa' }] as const) assert.deepEqual(parseChoiceKey(choiceKey(c)), c);
+  for (const bad of ['voice:', 'voice:a:b', 'tone_voice:siren', 'tone_voice::santa', 'tone_voice:siren:santa:x']) assert.equal(parseChoiceKey(bad), null, bad);
 });

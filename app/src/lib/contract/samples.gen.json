@@ -36192,6 +36192,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost {pct_words} percent",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -36214,6 +36215,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost depleted",
         "threshold": 0.01,
         "unit": "fraction",
         "verified": true
@@ -36236,6 +36238,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hydrogen {pct_words} percent",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": true
@@ -36258,6 +36261,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hydrogen critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": true
@@ -36280,6 +36284,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Quantum fuel low",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": false
@@ -36302,6 +36307,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shields low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -36324,6 +36330,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shield face down",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -36346,6 +36353,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Shield emitters offline",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -36368,6 +36376,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hull fifty percent",
         "threshold": 0.5,
         "unit": "fraction",
         "verified": false
@@ -36390,6 +36399,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hull critical",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -36412,6 +36422,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Lock warning",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -36434,6 +36445,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Missile locked",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -36456,6 +36468,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Missile inbound",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -36478,6 +36491,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Taking hits",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -36500,6 +36514,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Proximity",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -36522,6 +36537,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Oxygen low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -36544,6 +36560,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Health fifty",
         "threshold": 50.0,
         "unit": "value",
         "verified": false
@@ -36566,6 +36583,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Health low",
         "threshold": 30.0,
         "unit": "value",
         "verified": true
@@ -36588,6 +36606,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Food low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -36610,6 +36629,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Food critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -36632,6 +36652,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Drink low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -36654,6 +36675,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Drink critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -36676,6 +36698,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Radiation detected",
         "threshold": 0.3,
         "unit": "value",
         "verified": false
@@ -36698,6 +36721,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Radiation critical",
         "threshold": 0.7,
         "unit": "value",
         "verified": false
@@ -36720,6 +36744,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature low",
         "threshold": 35.0,
         "unit": "value",
         "verified": false
@@ -36742,6 +36767,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hypothermia",
         "threshold": 34.0,
         "unit": "value",
         "verified": false
@@ -36764,6 +36790,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature high",
         "threshold": 39.0,
         "unit": "value",
         "verified": false
@@ -36786,6 +36813,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hyperthermia",
         "threshold": 40.0,
         "unit": "value",
         "verified": false
@@ -36808,6 +36836,7 @@
         "scope": "on_foot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Unbreathable atmosphere",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -36830,6 +36859,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Gear down, overspeed",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -36852,6 +36882,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "G load",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -36874,6 +36905,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Decoys empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -36896,6 +36928,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Noise empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -36918,6 +36951,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "CrimeStat raised",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -36940,6 +36974,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "CrimeStat high",
         "threshold": 3.0,
         "unit": "count",
         "verified": false
@@ -36962,6 +36997,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Server FPS low",
         "threshold": 10.0,
         "unit": "value",
         "verified": false
@@ -36984,6 +37020,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "High ping",
         "threshold": 200.0,
         "unit": "value",
         "verified": false
@@ -37006,6 +37043,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Packet loss",
         "threshold": 2.0,
         "unit": "value",
         "verified": false
@@ -37028,6 +37066,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Leaving armistice",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37050,6 +37089,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37072,6 +37112,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37094,6 +37135,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37116,6 +37158,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37138,6 +37181,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37160,6 +37204,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Arrived",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37182,6 +37227,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You died",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37204,6 +37250,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You are down",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37226,6 +37273,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37248,6 +37296,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37270,6 +37319,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Refinery order ready",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37292,6 +37342,7 @@
         "scope": "vehicle",
         "severity": "info",
         "sound": "info",
+        "speech": "Quantum available",
         "threshold": 0.0,
         "unit": "value",
         "verified": false
@@ -37404,6 +37455,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost {pct_words} percent",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -37426,6 +37478,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost depleted",
         "threshold": 0.01,
         "unit": "fraction",
         "verified": true
@@ -37448,6 +37501,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hydrogen {pct_words} percent",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": true
@@ -37470,6 +37524,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hydrogen critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": true
@@ -37492,6 +37547,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Quantum fuel low",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": false
@@ -37514,6 +37570,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shields low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -37536,6 +37593,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shield face down",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -37558,6 +37616,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Shield emitters offline",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37580,6 +37639,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hull fifty percent",
         "threshold": 0.6,
         "unit": "fraction",
         "verified": false
@@ -37602,6 +37662,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hull critical",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -37624,6 +37685,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Lock warning",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37646,6 +37708,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Missile locked",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37668,6 +37731,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Missile inbound",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -37690,6 +37754,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Taking hits",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37712,6 +37777,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Proximity",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -37734,6 +37800,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Oxygen low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -37756,6 +37823,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Health fifty",
         "threshold": 50.0,
         "unit": "value",
         "verified": false
@@ -37778,6 +37846,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Health low",
         "threshold": 30.0,
         "unit": "value",
         "verified": true
@@ -37800,6 +37869,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Food low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -37822,6 +37892,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Food critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -37844,6 +37915,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Drink low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -37866,6 +37938,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Drink critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -37888,6 +37961,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Radiation detected",
         "threshold": 0.3,
         "unit": "value",
         "verified": false
@@ -37910,6 +37984,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Radiation critical",
         "threshold": 0.7,
         "unit": "value",
         "verified": false
@@ -37932,6 +38007,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature low",
         "threshold": 35.0,
         "unit": "value",
         "verified": false
@@ -37954,6 +38030,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hypothermia",
         "threshold": 34.0,
         "unit": "value",
         "verified": false
@@ -37976,6 +38053,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature high",
         "threshold": 39.0,
         "unit": "value",
         "verified": false
@@ -37998,6 +38076,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hyperthermia",
         "threshold": 40.0,
         "unit": "value",
         "verified": false
@@ -38020,6 +38099,7 @@
         "scope": "on_foot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Unbreathable atmosphere",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38042,6 +38122,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Gear down, overspeed",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38064,6 +38145,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "G load",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38086,6 +38168,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Decoys empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -38108,6 +38191,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Noise empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -38130,6 +38214,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "CrimeStat raised",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -38152,6 +38237,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "CrimeStat high",
         "threshold": 3.0,
         "unit": "count",
         "verified": false
@@ -38174,6 +38260,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Server FPS low",
         "threshold": 10.0,
         "unit": "value",
         "verified": false
@@ -38196,6 +38283,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "High ping",
         "threshold": 200.0,
         "unit": "value",
         "verified": false
@@ -38218,6 +38306,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Packet loss",
         "threshold": 2.0,
         "unit": "value",
         "verified": false
@@ -38240,6 +38329,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Leaving armistice",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38262,6 +38352,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38284,6 +38375,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38306,6 +38398,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38328,6 +38421,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38350,6 +38444,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38372,6 +38467,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Arrived",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38394,6 +38490,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You died",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38416,6 +38513,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You are down",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38438,6 +38536,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38460,6 +38559,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38482,6 +38582,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Refinery order ready",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38504,6 +38605,7 @@
         "scope": "vehicle",
         "severity": "info",
         "sound": "info",
+        "speech": "Quantum available",
         "threshold": 0.0,
         "unit": "value",
         "verified": false
@@ -38540,6 +38642,11 @@
         "rules": {
           "g_load": {
             "kind": "tone_speech",
+            "tone": "siren"
+          },
+          "missile_incoming": {
+            "kind": "tone_voice",
+            "pack": "santa",
             "tone": "siren"
           }
         },
@@ -38633,6 +38740,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost {pct_words} percent",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -38655,6 +38763,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost depleted",
         "threshold": 0.01,
         "unit": "fraction",
         "verified": true
@@ -38677,6 +38786,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hydrogen {pct_words} percent",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": true
@@ -38699,6 +38809,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hydrogen critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": true
@@ -38721,6 +38832,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Quantum fuel low",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": false
@@ -38743,6 +38855,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shields low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -38765,6 +38878,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shield face down",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -38787,6 +38901,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Shield emitters offline",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38809,6 +38924,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hull fifty percent",
         "threshold": 0.6,
         "unit": "fraction",
         "verified": false
@@ -38831,6 +38947,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hull critical",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -38853,6 +38970,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Lock warning",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38875,6 +38993,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Missile locked",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38897,6 +39016,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Missile inbound",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -38919,6 +39039,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Taking hits",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38941,6 +39062,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Proximity",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -38963,6 +39085,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Oxygen low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -38985,6 +39108,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Health fifty",
         "threshold": 50.0,
         "unit": "value",
         "verified": false
@@ -39007,6 +39131,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Health low",
         "threshold": 30.0,
         "unit": "value",
         "verified": true
@@ -39029,6 +39154,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Food low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -39051,6 +39177,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Food critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -39073,6 +39200,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Drink low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -39095,6 +39223,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Drink critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -39117,6 +39246,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Radiation detected",
         "threshold": 0.3,
         "unit": "value",
         "verified": false
@@ -39139,6 +39269,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Radiation critical",
         "threshold": 0.7,
         "unit": "value",
         "verified": false
@@ -39161,6 +39292,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature low",
         "threshold": 35.0,
         "unit": "value",
         "verified": false
@@ -39183,6 +39315,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hypothermia",
         "threshold": 34.0,
         "unit": "value",
         "verified": false
@@ -39205,6 +39338,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature high",
         "threshold": 39.0,
         "unit": "value",
         "verified": false
@@ -39227,6 +39361,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hyperthermia",
         "threshold": 40.0,
         "unit": "value",
         "verified": false
@@ -39249,6 +39384,7 @@
         "scope": "on_foot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Unbreathable atmosphere",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -39271,6 +39407,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Gear down, overspeed",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39293,6 +39430,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "G load",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39315,6 +39453,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Decoys empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -39337,6 +39476,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Noise empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -39359,6 +39499,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "CrimeStat raised",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -39381,6 +39522,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "CrimeStat high",
         "threshold": 3.0,
         "unit": "count",
         "verified": false
@@ -39403,6 +39545,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Server FPS low",
         "threshold": 10.0,
         "unit": "value",
         "verified": false
@@ -39425,6 +39568,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "High ping",
         "threshold": 200.0,
         "unit": "value",
         "verified": false
@@ -39447,6 +39591,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Packet loss",
         "threshold": 2.0,
         "unit": "value",
         "verified": false
@@ -39469,6 +39614,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Leaving armistice",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39491,6 +39637,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39513,6 +39660,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39535,6 +39683,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39557,6 +39706,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39579,6 +39729,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39601,6 +39752,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Arrived",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39623,6 +39775,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You died",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -39645,6 +39798,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You are down",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -39667,6 +39821,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -39689,6 +39844,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": false
@@ -39711,6 +39867,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Refinery order ready",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -39733,6 +39890,7 @@
         "scope": "vehicle",
         "severity": "info",
         "sound": "info",
+        "speech": "Quantum available",
         "threshold": 0.0,
         "unit": "value",
         "verified": false
@@ -39769,6 +39927,11 @@
         "rules": {
           "g_load": {
             "kind": "tone_speech",
+            "tone": "siren"
+          },
+          "missile_incoming": {
+            "kind": "tone_voice",
+            "pack": "santa",
             "tone": "siren"
           }
         },
