@@ -1,11 +1,11 @@
 /**
- * LAN view's words for the "Pair a device" drawer, the developer card and the privacy lines
+ * LAN view's words for the "Pair a device" drawer, the LAN view card and the privacy lines
  * (docs/plans/specs/telemetry-lan-view.md). Pure, so node can test it.
  */
 import type { LanDevice, LanPairEnded, LanStatus } from './contract/lan';
 
 /**
- * Paired devices on the network can view the live data now: a build with LAN view, listening.
+ * Paired devices on the network can view the live data now: LAN view on and listening.
  * The privacy lines ("Nothing leaves this PC") change while this holds.
  */
 export function lanSharing(s: Pick<LanStatus, 'available' | 'state'> | null | undefined): boolean {

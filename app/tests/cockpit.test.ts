@@ -107,7 +107,9 @@ test('Sharing embeds the same sections as Settings, and the stream overlay card'
   assert.ok(sharing.includes('<RelaySection />'));
   assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelaySection />'), 'the drawer keeps it too');
   assert.ok(sharing.includes('<OverlaySection />'));
-  assert.ok(src('components/settings/OverlaySection.svelte').includes('Coming in a later release.'), 'a build without the overlay says so');
+  const overlayCard = src('components/settings/OverlaySection.svelte');
+  assert.ok(overlayCard.includes('Not part of this build.'), 'a build without the overlay says so');
+  assert.ok(!/later release/i.test(overlayCard), 'every shipped build has the overlay: no "later release"');
   assert.ok(sharing.includes('{#if relay.available}') && sharing.includes('{#if lan.available}'));
 });
 

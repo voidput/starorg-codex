@@ -32,11 +32,12 @@
  * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
- * LAN view: `&lan=on` or `&lan=pairing` (a build with LAN view, a pairing window open with its
- * QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (the same build with
- * LAN view turned off: the "Pair a device" drawer's "Turn on LAN view").
- * Stream overlay: `&overlay=on` (a build with it, switched on and listening: the COCKPIT >
- * Sharing card and Settings > Advanced > Experimental).
+ * LAN view (off, no device paired, by default): `&lan=on` or `&lan=pairing` (a pairing window
+ * open with its QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (LAN
+ * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
+ * `&lan=unavailable` (a build without LAN view: no LAN control).
+ * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
+ * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
@@ -1092,13 +1093,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
   );
 
-  // LAN view (mock-lan.ts): not available in this version, as in every shipped build;
-  // `?lan=pairing` and `&lan=on` answer a build with LAN view with a pairing window open, its
-  // QR code included (the Settings card, for renders).
+  // LAN view (mock-lan.ts): off, no device paired, as a shipped build on first run;
+  // `?lan=pairing` and `&lan=on` answer with a pairing window open, its QR code included (the
+  // Settings card, for renders); `&lan=unavailable` is a build without LAN view.
   const lanArgs = lanMockFor(params.get('lan'), SAMPLES);
   const lan = createLanMock(lanArgs.sample, (c, m) => fail(c, m), lanArgs.demo);
-  // Stream overlay (mock-overlay.ts): not available, as in every shipped build; `&overlay=on`
-  // answers a build with it, switched on and listening (the Settings card, for renders).
+  // Stream overlay (mock-overlay.ts): switched off, as a shipped build on first run;
+  // `&overlay=on` answers switched on and listening (the card, for renders);
+  // `&overlay=unavailable` is a build without the overlay.
   const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
   const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
 

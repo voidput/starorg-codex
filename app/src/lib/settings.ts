@@ -20,7 +20,7 @@ export interface SettingsChild {
   fallback?: string;
   /** Only in a build with the relay (`RelayStatus.available`). */
   relay?: boolean;
-  /** Only in a build with LAN view (`LanStatus.available`). */
+  /** Only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
 }
 
@@ -123,7 +123,7 @@ export interface SettingEntry {
   dev?: boolean;
   /** Shown only in a build with the relay (`RelayStatus.available`; off in release builds for now). */
   relay?: boolean;
-  /** Shown only in a build with LAN view (`LanStatus.available`; never a shipped build). */
+  /** Shown only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
   anchor: string;
   fallback?: string;

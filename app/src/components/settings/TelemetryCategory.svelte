@@ -9,8 +9,8 @@
    * - Alerts and sounds (card `telemetry-alerts`): TelemetryAlertsSection, while a channel is
    *   offered.
    * - Bridge: BridgeSection (its own heading, section `telemetry-bridge`).
-   * - LAN view: LanDevSection (its own heading, section `lan-view`), only in a build with LAN
-   *   view (`lan_status` available; never a shipped one).
+   * - LAN view: LanDevSection (its own heading, section `lan-view`), in every shipped build
+   *   (hidden in a build without LAN view: `lan_status` not available).
    * The sections keep their own insides; this file only places them.
    */
   import * as Card from '@/components/ui/card';

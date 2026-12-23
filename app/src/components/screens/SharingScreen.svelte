@@ -4,11 +4,11 @@
    * game's own window, on one page.
    * - Bridge: BridgeSection, programs on this PC (Stream Deck keys, dashboards).
    * - Relay: RelaySection, your team's relay (a build with the relay only; `relay.available`).
-   * - LAN view: LanDevSection, a phone or tablet on your network, pairing with its QR code (a
-   *   build with LAN view only; `lan.available`).
-   * - Stream overlay (OBS): OverlaySection; "coming in a later release" in a build without the
-   *   `overlay` feature (every shipped build).
-   * "Pair a device" (a build with LAN view only) opens the pairing drawer (PairDrawer.svelte,
+   * - LAN view: LanDevSection, a phone or tablet on your network, pairing with its QR code
+   *   (every shipped build; hidden in a build without LAN view, `lan.available`).
+   * - Stream overlay (OBS): OverlaySection (every shipped build; "Not part of this build" in a
+   *   build without the `overlay` feature).
+   * "Pair a device" (hidden in a build without LAN view) opens the pairing drawer (PairDrawer.svelte,
    * `telePanels.pairOpen`), the same drawer as on the Live telemetry page; the LAN view card's
    * own "Pair a device" opens it too, and its pairing then shows there, not twice.
    * Ownership: these are the SAME components as Settings > Live telemetry (Bridge, LAN view) and

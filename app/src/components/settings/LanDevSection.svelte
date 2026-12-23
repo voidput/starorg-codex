@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
-   * LAN view, developer card (docs/plans/specs/telemetry-lan-view.md). Renders nothing unless
-   * `lan_status` says `available`, which no shipped build does (the app's `lan` cargo feature):
-   * users never see it. For a build with the feature: the switch, the address (automatic: the
-   * app finds this PC's; or a typed one, cleared by "Use automatic") and port, "Pair a device"
-   * with its pairing window and a device's Accept / Decline (PairingPanel.svelte), and the
-   * paired devices (LanDeviceList.svelte: Rename, Remove, Remove all, "Allow actions").
+   * LAN view card (docs/plans/specs/telemetry-lan-view.md). Every shipped build has it (the
+   * app's `lan` cargo feature, in `default`); it renders nothing when `lan_status` says it is
+   * not `available` (a build without the feature). What it is, off until the user turns it on,
+   * who can reach it and the firewall question; the switch, the address (automatic: the app
+   * finds this PC's; or a typed one, cleared by "Use automatic") and port, "Pair a device" with
+   * its pairing window and a device's Accept / Decline (PairingPanel.svelte), and the paired
+   * devices (LanDeviceList.svelte: Rename, Remove, Remove all, "Allow actions").
    *
    * State: the one shared LAN state (`lan`, kept fresh while this card shows); only the typed
    * address and port are this card's own, until saved.
@@ -20,7 +21,7 @@
   import PairingPanel from '@/components/settings/PairingPanel.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { telePanels } from '@/lib/stores/telePanels.svelte';
-  import { LAN_REACH, lanAddressLabel, lanAddressText } from '@/lib/lanAddress';
+  import { LAN_ABOUT, LAN_REACH, lanAddressLabel, lanAddressText } from '@/lib/lanAddress';
 
   let { drawer = false }: { drawer?: boolean } = $props();
 
@@ -52,12 +53,12 @@
 
 {#if lan.status?.available}
   {@const s = lan.status}
-  <section class="grid gap-2" id="lan-view" aria-label="LAN view (developer)">
+  <section class="grid gap-2" id="lan-view" aria-label="LAN view">
     <div class="flex flex-wrap items-center gap-2">
       <h3 class="text-[14px] font-semibold">LAN view</h3>
       <ToneBadge tone={s.state === 'listening' ? 'success' : s.error ? 'warning' : 'muted'} label={s.state.replaceAll('_', ' ')} />
-      <span class="text-muted-foreground text-[12px]">Developer build only.</span>
     </div>
+    <p class="text-muted-foreground text-[12px]">{LAN_ABOUT}</p>
     <div class="flex flex-wrap items-end gap-2">
       <label class="grid gap-1 text-[12px]">Address <Input class="h-8 w-40" bind:value={bind} placeholder="Automatic" /></label>
       <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>

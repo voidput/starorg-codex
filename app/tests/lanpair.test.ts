@@ -1,6 +1,6 @@
 // LAN view's "Pair a device" drawer and the privacy lines while LAN view listens
 // (src/lib/lanView.ts, src/lib/telemetry.ts liveNote, mock-lan.ts `&lan=disabled`), and source
-// checks that the drawer and the developer card share one pairing panel and one LAN state.
+// checks that the drawer and the LAN view card share one pairing panel and one LAN state.
 // Synthetic values only (the Rust samples' fake URL). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
