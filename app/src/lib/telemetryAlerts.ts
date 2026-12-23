@@ -237,3 +237,67 @@ export function heldRules(view: { rules: readonly TelemetryAlertRule[]; active: 
     .map((r) => ({ id: r.id, text: r.description.split(' (')[0]!.trim() || r.description, description: r.description, severity: r.severity }))
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
 }
+
+/** What the player needs from its host: the steps of an alert, and the audio itself (alertSound.ts). */
+export interface PlayerHost {
+  /** The steps this device plays for an alert (soundPlan.ts `playbackSteps`); empty: nothing. */
+  steps(alert: TelemetryAlert): import('./soundPlan.ts').SoundStep[];
+  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null }>;
+  stopAll(): void;
+  now?: () => number;
+}
+
+/**
+ * The queue with its timer (`AlertAudioQueue` driven): what a page that plays alert sounds
+ * runs, so one alert plays at a time, critical alerts and higher stages cut in (`stopAll`
+ * first) and the next waits for the real length. The LAN view page uses it.
+ */
+export class AlertPlayer {
+  readonly queue = new AlertAudioQueue();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly host: PlayerHost;
+
+  constructor(host: PlayerHost) {
+    this.host = host;
+  }
+
+  private now(): number {
+    return this.host.now?.() ?? Date.now();
+  }
+
+  submit(list: readonly TelemetryAlert[]): void {
+    for (const a of list) this.queue.submit(a, this.now());
+    this.pump();
+  }
+
+  /** Stop everything and forget what waits (sound turned off). */
+  stop(): void {
+    this.queue.clear();
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.host.stopAll();
+  }
+
+  pump(): void {
+    const now = this.now();
+    const n = this.queue.next(now);
+    if (n) {
+      const steps = this.host.steps(n.alert);
+      if (steps.length) {
+        if (n.preempt) this.host.stopAll();
+        void this.host.play(steps, n.alert.severity).then((p) => {
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs);
+          this.schedule();
+        });
+      }
+    }
+    this.schedule();
+  }
+
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const at = this.queue.wakeAt(this.now());
+    if (at !== null) this.timer = setTimeout(() => this.pump(), Math.max(50, at - this.now()));
+  }
+}

@@ -45,7 +45,8 @@
   import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import { DEFAULT_PREFS, planOfAlert, playbackSteps } from '@/lib/soundPlan';
-  import { playSteps, unlock } from '@/lib/alertSound';
+  import { playSteps, stopAll, unlock } from '@/lib/alertSound';
+  import { AlertPlayer } from '@/lib/telemetryAlerts';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
@@ -100,19 +101,25 @@
   let sound = $state(false);
   const onAlerts = (fired: TelemetryAlert[]) => {
     banners = takeBanners(banners, fired, Date.now());
-    if (sound) for (const a of fired) play(a);
+    if (sound) player.submit(fired);
   };
-  function play(a: TelemetryAlert) {
-    const p = planOfAlert(a);
-    // An own sound file stays on the PC: its severity's tone plays instead.
-    const plan = p ? { ...p, file: null, tone: p.tone ?? (p.file ? p.fallback_tone : null) } : null;
-    const { steps } = playbackSteps(plan, a.severity, DEFAULT_PREFS);
-    if (steps.length) void playSteps(steps, a.severity);
-  }
+  // One alert at a time, as in the app's windows: critical alerts and higher missile stages cut in.
+  const player = new AlertPlayer({
+    steps(a) {
+      const p = planOfAlert(a);
+      // An own sound file stays on the PC: its severity's tone plays instead.
+      const plan = p ? { ...p, file: null, tone: p.tone ?? (p.file ? p.fallback_tone : null) } : null;
+      return playbackSteps(plan, a.severity, DEFAULT_PREFS).steps;
+    },
+    play: (steps, severity) => playSteps(steps, severity),
+    stopAll,
+  });
   function setSound(on: boolean) {
     if (on) unlock();
+    else player.stop();
     sound = on;
   }
+  onDestroy(() => player.stop());
   const dismiss = (rule: string) => (banners = banners.filter((b) => b.rule !== rule));
   // Gone banners leave on their own.
   $effect(() => {

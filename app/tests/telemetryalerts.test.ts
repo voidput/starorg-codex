@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlertAudioQueue, NOTIFICATION_MODES, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
+import { AlertAudioQueue, AlertPlayer, NOTIFICATION_MODES, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import { migratedSounds } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
@@ -110,6 +110,30 @@ test('a higher missile stage cuts in ahead of an older alert of its severity tha
   q2.submit(alert('hull_critical', 'critical'), 100);
   q2.submit(alert('missile_locked', 'warn'), 200);
   assert.equal(q2.next(200)?.alert.rule, 'hull_critical');
+});
+
+test('the player (the LAN view page): one alert at a time, a critical cuts in and stops the one playing', async () => {
+  let now = 0;
+  const played: string[] = [];
+  let stops = 0;
+  const p = new AlertPlayer({
+    steps: (a) => [{ kind: 'tone', tone: a.severity, gain: 0.5 }],
+    play: async (steps) => {
+      played.push(steps.length ? String(now) : '');
+      return { ms: 1500, voiceEndMs: null };
+    },
+    stopAll: () => stops++,
+    now: () => now,
+  });
+  p.submit([alert('a', 'warn'), alert('b', 'warn')]);
+  assert.equal(played.length, 1, 'one at a time');
+  now = 100;
+  p.submit([alert('c', 'critical')]);
+  assert.equal(played.length, 2, 'the critical one cut in');
+  assert.equal(stops, 1, 'after stopping the one playing');
+  await new Promise((r) => setTimeout(r, 0));
+  p.stop();
+  assert.equal(p.queue.next(10_000), null, 'stop forgets what waits');
 });
 
 test("an own file's real length holds the next alert back", () => {
