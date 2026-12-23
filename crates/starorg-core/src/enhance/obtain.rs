@@ -1493,6 +1493,32 @@ mod tests {
         assert_eq!(cov.left_for(super::super::Reason::NameKey), 1);
         // Other descriptions are unchanged.
         assert!(out.edits.contains_key(&s.find("item_Descagri").unwrap()));
+        // An item only NPCs carry: no `Carried by:` line in its name either.
+        h.items.insert(
+            "behr_rifle_01".into(),
+            ItemObtain {
+                carried: vec![who("Zebra Club", 1.0, 15)],
+                ..Default::default()
+            },
+        );
+        let g = GameData {
+            contracts: Vec::new(),
+            blueprints: Vec::new(),
+            ..g
+        };
+        let plain = generate_with(&g, &s, &Profile::default(), &NoneOwned, None, Some(&h));
+        assert!(
+            !plain
+                .edits
+                .contains_key(&s.find("item_Namebehr_rifle_01").unwrap())
+        );
+        // The same hints on its real description key do write the line.
+        h.desc
+            .insert("behr_rifle_01".into(), "@item_Descbehr_rifle_01".into());
+        let out = generate_with(&g, &s, &Profile::default(), &NoneOwned, None, Some(&h));
+        let line = s.find("item_Descbehr_rifle_01").unwrap();
+        let text = out.edits[&line].value(s.value_at(line).unwrap());
+        assert!(text.contains("Carried by:"), "{text}");
     }
 
     #[test]

@@ -102,10 +102,11 @@ impl Category {
         }
     }
 
-    /// Writes into description keys (stat blocks, hints): never into a key the game shows as
-    /// a name ([`Reason::NameKey`]). Name tags, mission titles, ship names and missing names
-    /// write names on purpose.
-    pub fn describes(&self) -> bool {
+    /// Never writes into a key the game shows as an entity's name ([`Reason::NameKey`]):
+    /// description text (stat blocks, hints) and contract title tags (a title key that also
+    /// names a vehicle would show `[20 Rep]` in that vehicle's name). Name tags, ship names and
+    /// missing names write names on purpose.
+    pub fn spares_names(&self) -> bool {
         matches!(
             self,
             Self::Ships
@@ -113,6 +114,7 @@ impl Category {
                 | Self::ShipWeapons
                 | Self::FpsWeapons
                 | Self::Missiles
+                | Self::MissionTitles
                 | Self::MissionDescriptions
                 | Self::QuestHints
                 | Self::ObtainHints
@@ -237,9 +239,10 @@ pub enum Reason {
     /// Stock is only `~mission(...)` placeholders the game fills in at run time
     /// ([`check::is_runtime_mission_value`]); added text would break the mission's text.
     RuntimeText,
-    /// A description generator was offered a key the game shows as a name (an item whose
-    /// description reference points at a name key): a stat block or a WHERE TO GET block
-    /// there would show in every list, notification and title that names it.
+    /// A description generator or the title tags were offered a key the game shows as an
+    /// entity's name (an item whose description reference points at a name key, a contract
+    /// title key that also names a vehicle): the text would show in every list, notification
+    /// and title that names it.
     NameKey,
 }
 
@@ -536,7 +539,8 @@ impl<'a> Engine<'a> {
         // Text placed after (or above) a description never goes into a name: CIG points a
         // few descriptions at the item's own name key (or another record's), and the game
         // shows that key wherever it names the thing ("Received Blueprint: %s", lists, HUD).
-        if cat.describes() && self.is_name_key(self.stock.key_at(line).unwrap_or(key)) {
+        // Likewise a contract title key that is also an entity's name gets no title tag.
+        if cat.spares_names() && self.is_name_key(self.stock.key_at(line).unwrap_or(key)) {
             self.left(cat, Reason::NameKey);
             return false;
         }
