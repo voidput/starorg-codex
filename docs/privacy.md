@@ -528,7 +528,8 @@ switch, an address you typed (none: automatic) and the port are saved in `config
 - Activity notes that LAN view started listening (with its port), stopped or could not start,
   each device paired, renamed or removed and each change of its actions switch (by the name
   you gave it), refused pairing attempts (see Live telemetry above) and each game action a
-  device pressed; never an address, a code or a key.
+  device pressed; never a device's address, a code or a key. (If an address you typed in
+  `config.toml` cannot be used, the "could not start" line names it.)
 - The first time it listens, Windows may ask whether to let the app accept connections on
   private networks; on Linux a firewall may block the port until you allow it.
 

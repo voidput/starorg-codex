@@ -4,8 +4,8 @@
  * panel (PairingPanel), and the privacy lines that must not say "Nothing leaves this PC" while
  * paired devices can view the live data (`sharing`).
  *
- * `lan_status` says `available` only in a build with the app's `lan` cargo feature, never a
- * shipped one. The Settings rail's "LAN view" child, its search entries, its card and the
+ * `lan_status` says `available` only in a build with the app's `lan` cargo feature (every
+ * shipped one). The Settings rail's "LAN view" child, its search entries, its card and the
  * "Pair a device" buttons show only then. `ensure()` reads it once; `watch()` keeps `status`
  * fresh (every 2 s and on each `lan` event) while at least one view needs it, and stops asking
  * in a build without LAN view, which answers the same forever. One status, one QR code and one
@@ -68,7 +68,7 @@ class LanView {
     let stale = false;
     const read = () =>
       void this.read().then((s) => {
-        // A build without LAN view (every shipped one) answers the same forever: stop asking.
+        // A build without LAN view (`--no-default-features`) answers the same forever: stop asking.
         if (!stale && s && !s.available) clearInterval(id);
       });
     read();

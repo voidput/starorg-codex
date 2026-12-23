@@ -1940,7 +1940,7 @@ telemetry page.
    are refused). The card shows the address in use. The app never picks another port: a port
    in use is shown as such.
 2. Press **Pair a device**, scan the QR code with the phone's camera (or open the address shown
-   and type the code), and **Accept** on the PC once the 4-digit check numbers match. Only
+   and type the code; the QR code is the safer of the two), and **Accept** on the PC once the 4-digit check numbers match. Only
    paired devices get any data; any other device on the network sees only the pairing page.
 3. Remove a device, or **Remove all**, on the PC at any time. Turn LAN view off and nothing
    listens.

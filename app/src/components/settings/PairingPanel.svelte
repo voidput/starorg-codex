@@ -81,7 +81,7 @@
   {#if blocked}<span id={hintId} class="text-muted-foreground text-[12px]">New code: answer the device first.</span>{/if}
 {/snippet}
 {#if ended}
-  <div class="bg-muted/40 grid gap-1.5 rounded-md p-2 text-[13px]" data-pairing-expired={ended}>
+  <div class="bg-muted/40 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-md p-2 text-[13px]" data-pairing-expired={ended}>
     <p role="status">{pairEndedText(ended)}</p>
     <div class="flex flex-wrap items-center gap-2">
       {@render newCode('default')}
@@ -90,12 +90,12 @@
     </div>
   </div>
 {:else if pairing}
-  <div class="bg-muted/40 grid gap-1.5 rounded-md p-2 text-[13px]" data-pairing>
+  <div class="bg-muted/40 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-md p-2 text-[13px]" data-pairing>
     {#if qr}
       <div class="w-fit rounded-md bg-white p-2">
         <img src={qr.src} width={qrSize} height={qrSize} class="block" style="width: {qrSize}px; height: {qrSize}px" alt="QR code for pairing; scan with the device camera" />
       </div>
-      <p>Scan it with the device's camera, or open on the device: <span class="mono break-all select-all">{pairing.url}</span></p>
+      <p class="min-w-0">Scan it with the device's camera, or open on the device: <span class="mono break-all select-all">{pairing.url}</span></p>
     {:else}
       <p>Open on the device: <span class="mono break-all select-all">{pairing.url}</span></p>
     {/if}
