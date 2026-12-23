@@ -183,8 +183,11 @@ Source: `app/src-tauri/src/deeplink.rs` (`parse_overlay_link`, `receive_overlay`
 
 ## Not verified
 
-- The three links have not been opened through the system yet (`xdg-open`, a Windows
-  `start`), only handed to the handler in tests.
+- The three links on Windows (a `start`, the plugin's buttons in OBS on Windows). On Linux
+  they were opened through the system on 2026-12-23 (`xdg-open`, and the OBS plugin's three
+  buttons in OBS 33) against a debug build with the overlay on: sample data on, a repeat (no
+  change), a test alert, sample data off, and a link with a query (ignored). With the app
+  closed, the link starts the app and is then ignored (the overlay is not listening yet).
 - No run in a real OBS yet: CEF's behaviour (transparency with OBS's default custom CSS, what
   a failed first load draws, reconnects after an app restart, the connection limit, CPU at
   4 Hz) is untested. The renders use Chromium with a stand-in stream.
