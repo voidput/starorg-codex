@@ -56,9 +56,9 @@ fn stdio_server_lists_tools_and_answers_from_the_cache() {
             "4.10.200.58746-{}",
             starorg_mcp::store::Store::fingerprint(&p4k)
         ));
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(starorg_mcp::stamps::data_dir(&dir)).unwrap();
     std::fs::write(
-        dir.join("game-strings-english.json"),
+        starorg_mcp::stamps::file(&dir, "game-strings-english"),
         json!({"language": "english", "strings": {"item_NameA": "Filler Alpha"}}).to_string(),
     )
     .unwrap();

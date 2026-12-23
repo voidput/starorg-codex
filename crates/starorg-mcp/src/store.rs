@@ -2,7 +2,9 @@
 //!
 //! A tool asks for the datasets it needs by name. The first time a build needs one it is
 //! extracted by a worker process ([`crate::worker`]) into
-//! `<cache>/<CHANNEL>/<build>-<fingerprint>/<dataset>.json` (or, in the app with the setting
+//! `<cache>/<CHANNEL>/<build>-<fingerprint>/by-code/<dataset>.<key>.json`, one file per
+//! version of the code ([`crate::stamps`]; the layout before keys is taken over when its stamp
+//! names this code) (or, in the app with the setting
 //! on, taken from a verified prebuilt dump of the same build, [`crate::prebuilt`]);
 //! afterwards it is read from there. The fingerprint covers the archive's size and
 //! modification time and the cache format, so a patched `Data.p4k` gets a folder of its own.
@@ -44,9 +46,21 @@ pub const KEEP_BUILDS: usize = 2;
 /// process may have just written it and not stamped it yet).
 const UNSTAMPED_GRACE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
-/// A dataset stamped by other code is left alone this long (another version of the app or
-/// the command-line tool may share the folder and still use it).
-const OTHER_CODE_GRACE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+/// Another version's datasets and hints in a build folder (another version of the app, its
+/// launch-hook CLI or an MCP server sharing the cache folder) always stay while used this
+/// recently (served, or the stored hints built from them served:
+/// [`Store::mark_datasets_used`]). A launch hook runs only when the game starts, so a day is
+/// too short.
+pub const OTHER_CODE_UNUSED: std::time::Duration = KEEP_UNUSED;
+
+/// Per dataset, this many of other versions' copies (the most recently used) stay for
+/// [`OTHER_CODE_UNUSED`]; more go once unused for [`OTHER_CODE_SPARE_UNUSED`]. Bounds the
+/// copies a series of dev builds or updates leaves behind without evicting one in use.
+pub const KEEP_OTHER_CODES: usize = 5;
+
+/// Beyond [`KEEP_OTHER_CODES`] per dataset, another version's copy goes once unused this long.
+pub const OTHER_CODE_SPARE_UNUSED: std::time::Duration =
+    std::time::Duration::from_secs(48 * 60 * 60);
 
 /// Another folder of the current build (another install of it) stays while used this
 /// recently.
@@ -64,7 +78,7 @@ pub const RECENT_USE: std::time::Duration = UNSTAMPED_GRACE;
 /// Tidying ([`Sweep::Auto`]) leaves a build older than the previous one while used this
 /// recently: another install with the same channel at that build, or a server started
 /// before a patch, may be reading or extracting into it.
-pub const OLD_BUILD_UNUSED: std::time::Duration = OTHER_CODE_GRACE;
+pub const OLD_BUILD_UNUSED: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// Parsed builds kept in memory.
 const MEM_BUILDS: usize = 2;
@@ -297,25 +311,51 @@ pub fn hold_build(dir: &Path) -> Option<starorg_core::lock::Lock> {
 }
 
 /// Mark a cached build folder as used now, for the storage cap (which goes by a folder's
-/// newest file): its `measurements.json`, else its first dataset file.
+/// newest file): its keyed `measurements.json`, else its first keyed dataset file, else the
+/// same of the layout before keys ([`stamps::DIR`]).
 pub fn mark_used(dir: &Path) {
-    let m = dir.join("measurements.json");
-    let file = if m.is_file() {
-        Some(m)
+    let keyed = stamps::data_dir(dir).join("measurements.json");
+    let legacy = dir.join("measurements.json");
+    // Never another version's dataset: its time is that version's sign of use.
+    let f = if keyed.is_file() {
+        Some(keyed)
+    } else if let Some(f) = stamps::datasets()
+        .into_iter()
+        .map(|d| stamps::file(dir, d))
+        .find(|f| f.is_file())
+    {
+        Some(f)
+    } else if legacy.is_file() {
+        Some(legacy)
     } else {
-        let mut names: Vec<String> = std::fs::read_dir(dir)
+        stamps::datasets()
             .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| e.file_name().to_str().map(str::to_string))
-            .filter(|n| is_dataset_file(n))
-            .collect();
-        names.sort();
-        names.first().map(|n| dir.join(n))
+            .filter(|d| stamps::legacy_keyed(dir, d).is_some())
+            .map(|d| stamps::legacy_file(dir, d))
+            .find(|f| f.is_file())
     };
-    if let Some(f) = file {
-        starorg_core::fsutil::touch(&f);
+    if let Some(f) = f {
+        touch_file(&f);
     }
+}
+
+/// Set a file's modified time to now (marks it used).
+pub fn touch_file(f: &Path) {
+    starorg_core::fsutil::touch(f);
+}
+
+/// The dataset and key of a keyed dataset file name (`game-loot.<16 hex>.json`), not the
+/// search index.
+fn keyed_dataset(name: &str) -> Option<(&str, &str)> {
+    let (d, key) = keyed_name(name, ".json")?;
+    (d.starts_with("game-") && d != search_index::NAME).then_some((d, key))
+}
+
+/// `<name>.<16 hex><ext>` -> (`name`, key).
+fn keyed_name<'a>(file: &'a str, ext: &str) -> Option<(&'a str, &'a str)> {
+    let (name, key) = file.strip_suffix(ext)?.rsplit_once('.')?;
+    (!name.is_empty() && key.len() == 16 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then_some((name, key))
 }
 
 /// The game version of a build folder name (`<build>-<fingerprint>`): the name without its
@@ -341,21 +381,24 @@ fn version_key(v: &str) -> Vec<u64> {
         .collect()
 }
 
-/// A dataset file of a build folder: `game-*.json`, not the derived search index.
+/// A dataset file of a build folder in the layout before keys: `game-*.json`, not the derived
+/// search index.
 pub fn is_dataset_file(name: &str) -> bool {
     name.strip_suffix(".json")
         .is_some_and(|n| n.starts_with("game-") && n != search_index::NAME)
 }
 
-/// Why a cached build folder is not complete, `None` when it is: a dataset its
-/// `measurements.json` says was extracted whose file is gone, or no dataset at all.
+/// Why a cached build folder is not complete, `None` when it is: a dataset this code's
+/// measurements say was extracted whose file is gone, or no dataset at all (of any version).
 pub fn incomplete(dir: &Path) -> Option<String> {
     if !dir.is_dir() {
         return Some("the cache folder is gone".into());
     }
     let missing: Vec<String> = Store::measurements(dir)
-        .into_keys()
-        .filter(|d| d != search_index::NAME && !dir.join(format!("{d}.json")).is_file())
+        .into_iter()
+        .filter(|(k, m)| *k == stamps::stem(&m.dataset))
+        .map(|(_, m)| m.dataset)
+        .filter(|d| d != search_index::NAME && !stamps::file(dir, d).is_file())
         .map(|d| format!("{d}.json"))
         .collect();
     if !missing.is_empty() {
@@ -365,11 +408,18 @@ pub fn incomplete(dir: &Path) -> Option<String> {
             if missing.len() == 1 { "is" } else { "are" }
         ));
     }
-    let any = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|e| e.file_name().to_str().is_some_and(is_dataset_file));
+    let names = |d: &Path| {
+        std::fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().map(str::to_string))
+            .collect::<Vec<_>>()
+    };
+    let any = names(dir).iter().any(|n| is_dataset_file(n))
+        || names(&stamps::data_dir(dir))
+            .iter()
+            .any(|n| keyed_dataset(n).is_some());
     (!any).then(|| "nothing was extracted for this build before it was replaced".into())
 }
 
@@ -578,11 +628,13 @@ fn plan_channel(
     let mut out = Vec::new();
     for (used, n, p) in others {
         let why = if versions.iter().any(|v| v == build_version(&n)) {
-            let stamped = std::fs::read_dir(&p)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|e| e.file_name().to_string_lossy().ends_with(stamps::EXT));
+            let stamped = [p.clone(), stamps::data_dir(&p)].iter().any(|d| {
+                std::fs::read_dir(d)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|e| e.file_name().to_string_lossy().ends_with(stamps::EXT))
+            });
             if !stamped {
                 // Another process may be writing its first dataset there right now.
                 if !Store::older_than(used, UNSTAMPED_GRACE) {
@@ -923,19 +975,22 @@ impl Store {
         removed
     }
 
-    /// When a build folder was last written or read: the newest of the folder and its
-    /// files (reading marks a file used, [`mark_used`]).
+    /// When a build folder was last written or read: the newest of the folder, its files and
+    /// its keyed folder's files (reading marks a file used, [`mark_used`]).
     fn last_used(dir: &Path) -> std::time::SystemTime {
         let t = |m: std::io::Result<std::fs::Metadata>| {
             m.and_then(|m| m.modified())
                 .unwrap_or(std::time::UNIX_EPOCH)
         };
-        std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| t(e.metadata()))
-            .fold(t(std::fs::metadata(dir)), std::cmp::max)
+        let newest = |d: &Path| {
+            std::fs::read_dir(d)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| t(e.metadata()))
+                .fold(t(std::fs::metadata(d)), std::cmp::max)
+        };
+        std::cmp::max(newest(dir), newest(&stamps::data_dir(dir)))
     }
 
     fn older_than(t: std::time::SystemTime, age: std::time::Duration) -> bool {
@@ -948,9 +1003,10 @@ impl Store {
     /// - the channel's old build folders ([`plan_channel`], [`Sweep::Auto`]): other folders
     ///   of the same build with no stamp or unused for [`KEEP_UNUSED`], and builds older than
     ///   the previous one (the most recently used other build stays, for Diff);
-    /// - in `current`, datasets whose stamp names other code go once a day old (another
-    ///   version of the app may share the folder), unstamped ones and leftover temp files
-    ///   after an hour;
+    /// - in `current`, other versions' datasets and hints by the rules of
+    ///   [`Self::tidy_folder`] (kept while used within [`OTHER_CODE_UNUSED`]; stamped files
+    ///   of the layout before keys never on their own), unstamped ones and leftover temp
+    ///   files after an hour;
     /// - once per run, the other channels of this store the same way ([`old_caches`]); never
     ///   a channel it does not know (another install's, or one no longer installed: the
     ///   store knows one install, so it cannot tell them apart);
@@ -976,56 +1032,18 @@ impl Store {
                 gone.push(format!("{} ({})", label(&o.folder), o.why));
             }
         }
-        // Datasets of other code in the current folder; stamps without their dataset;
-        // leftover temp files.
-        let mut stale: Vec<String> = Vec::new();
-        let names: Vec<String> = std::fs::read_dir(current)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| e.file_name().to_str().map(str::to_string))
-            .collect();
-        let age = |f: &Path| {
-            std::fs::metadata(f)
-                .and_then(|m| m.modified())
-                .unwrap_or_else(|_| std::time::SystemTime::now())
-        };
-        for n in &names {
-            let file = current.join(n);
-            if n.contains(".tmp-") {
-                if Self::older_than(age(&file), UNSTAMPED_GRACE) {
-                    let _ = std::fs::remove_file(&file);
-                }
-                continue;
-            }
-            let Some(d) = n.strip_suffix(".json").filter(|d| d.starts_with("game-")) else {
-                continue;
-            };
-            let grace = match stamps::read(current, d) {
-                Some(s) if s.code == stamps::expected_code(current, d, &s.source) => continue,
-                Some(_) => OTHER_CODE_GRACE,
-                None => UNSTAMPED_GRACE,
-            };
-            if !Self::older_than(age(&file), grace) {
-                continue;
-            }
-            if std::fs::remove_file(&file).is_ok() {
-                let _ = std::fs::remove_file(stamps::path(current, d));
-                stale.push(d.to_string());
-            }
-        }
-        for n in &names {
-            if let Some(d) = n.strip_suffix(stamps::EXT)
-                && !current.join(format!("{d}.json")).exists()
-            {
-                let _ = std::fs::remove_file(current.join(n));
-            }
-        }
-        if !stale.is_empty() {
-            Self::forget_measurements(current, &stale);
+        let (legacy, keyed) = Self::tidy_folder(current);
+        if !legacy.is_empty() {
             gone.push(format!(
-                "{} from {} (made by other code)",
-                stale.join(", "),
+                "{} from {} (the layout before code keys, unused)",
+                legacy.join(", "),
+                label(&cur_name)
+            ));
+        }
+        if !keyed.is_empty() {
+            gone.push(format!(
+                "{} from {} (other app versions' copies, unused)",
+                keyed.join(", "),
                 label(&cur_name)
             ));
         }
@@ -1049,6 +1067,145 @@ impl Store {
         }
     }
 
+    /// Modified time of a file (now when it cannot be read: never judged old).
+    fn modified(f: &Path) -> std::time::SystemTime {
+        std::fs::metadata(f)
+            .and_then(|m| m.modified())
+            .unwrap_or_else(|_| std::time::SystemTime::now())
+    }
+
+    /// Tidy the files of one build folder ([`Self::tidy`]). The layout before keys, in the
+    /// folder itself (the files of versions up to 1.12.0, before [`stamps::DIR`]): temp files
+    /// and an unstamped dataset after an hour, stamps without their dataset; a stamped
+    /// dataset never (those versions never mark a dataset used when their hooks read the
+    /// stored hints, so there is no sign of use: it goes with the folder). The keyed folder:
+    /// this code's files never; another version's dataset or hints once unused for
+    /// [`OTHER_CODE_UNUSED`], beyond the newest [`KEEP_OTHER_CODES`] per dataset once unused
+    /// for [`OTHER_CODE_SPARE_UNUSED`]; an unstamped one, a temp file or an extraction's
+    /// staging folder after an hour; stamps without their dataset. Returns what went: (layout
+    /// before keys, keyed).
+    fn tidy_folder(current: &Path) -> (Vec<String>, Vec<String>) {
+        let names = |d: &Path| -> Vec<String> {
+            std::fs::read_dir(d)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| e.file_name().to_str().map(str::to_string))
+                .collect()
+        };
+        let remove = |p: &Path| {
+            if p.is_dir() {
+                std::fs::remove_dir_all(p).is_ok()
+            } else {
+                std::fs::remove_file(p).is_ok()
+            }
+        };
+        // The layout before keys.
+        let mut legacy: Vec<String> = Vec::new();
+        let top = names(current);
+        for n in &top {
+            let file = current.join(n);
+            if n.contains(".tmp-") {
+                if file.is_file() && Self::older_than(Self::modified(&file), UNSTAMPED_GRACE) {
+                    let _ = std::fs::remove_file(&file);
+                }
+                continue;
+            }
+            let Some(d) = n.strip_suffix(".json").filter(|d| d.starts_with("game-")) else {
+                continue;
+            };
+            if stamps::legacy_path(current, d).is_file() {
+                continue;
+            }
+            if Self::older_than(Self::modified(&file), UNSTAMPED_GRACE)
+                && std::fs::remove_file(&file).is_ok()
+            {
+                legacy.push(d.to_string());
+            }
+        }
+        for n in &top {
+            if let Some(d) = n.strip_suffix(stamps::EXT)
+                && !stamps::legacy_file(current, d).exists()
+            {
+                let _ = std::fs::remove_file(current.join(n));
+            }
+        }
+        if !legacy.is_empty() {
+            let mut all = Self::measurements_in(current);
+            all.retain(|k, _| !legacy.contains(k));
+            Self::write_measurements_in(current, &all);
+        }
+        // The keyed folder.
+        let keyed_dir = stamps::data_dir(current);
+        let inside = names(&keyed_dir);
+        let hints = stamps::hints_key();
+        // Other versions' files per dataset (or `obtain-hints`): (last used, stem, file).
+        let mut others: BTreeMap<String, Vec<(std::time::SystemTime, String, PathBuf)>> =
+            BTreeMap::new();
+        let mut keyed: Vec<String> = Vec::new();
+        for n in &inside {
+            let file = keyed_dir.join(n);
+            if n.contains(".tmp-") {
+                // A staging folder's time is its last file's: its newest entry counts.
+                if Self::older_than(Self::last_used(&file), UNSTAMPED_GRACE) {
+                    remove(&file);
+                }
+                continue;
+            }
+            let Some((name, key)) = keyed_name(n, ".json") else {
+                continue;
+            };
+            let mine = if name == "obtain-hints" {
+                key == hints
+            } else {
+                stamps::file_key(name) == key
+            };
+            if mine {
+                continue;
+            }
+            let stem = format!("{name}.{key}");
+            let stamped = name == "obtain-hints"
+                || keyed_dir.join(format!("{stem}{}", stamps::EXT)).is_file();
+            let used = Self::modified(&file);
+            if !stamped {
+                if Self::older_than(used, UNSTAMPED_GRACE) && std::fs::remove_file(&file).is_ok() {
+                    keyed.push(stem);
+                }
+                continue;
+            }
+            others
+                .entry(name.to_string())
+                .or_default()
+                .push((used, stem, file));
+        }
+        for (_, mut copies) in others {
+            copies.sort_by_key(|c| std::cmp::Reverse(c.0));
+            for (i, (used, stem, file)) in copies.into_iter().enumerate() {
+                let grace = if i < KEEP_OTHER_CODES {
+                    OTHER_CODE_UNUSED
+                } else {
+                    OTHER_CODE_SPARE_UNUSED
+                };
+                if Self::older_than(used, grace) && std::fs::remove_file(&file).is_ok() {
+                    let _ = std::fs::remove_file(keyed_dir.join(format!("{stem}{}", stamps::EXT)));
+                    keyed.push(stem);
+                }
+            }
+        }
+        for n in &inside {
+            if let Some(stem) = n.strip_suffix(stamps::EXT)
+                && !keyed_dir.join(format!("{stem}.json")).exists()
+            {
+                let _ = std::fs::remove_file(keyed_dir.join(n));
+            }
+        }
+        if !keyed.is_empty() {
+            Self::forget_measurements(current, &keyed);
+        }
+        keyed.sort();
+        (legacy, keyed)
+    }
+
     fn touch(&self, dir: &Path) {
         let mut m = lock(&self.mem);
         m.recent.retain(|d| d != dir);
@@ -1062,19 +1219,28 @@ impl Store {
         }
     }
 
+    /// What each extraction of a build folder cost, by file stem (`<dataset>.<key>`,
+    /// [`stamps::stem`]; every version sharing the folder records its own): the keyed
+    /// folder's `measurements.json`.
     pub fn measurements(dir: &Path) -> BTreeMap<String, Measurement> {
-        std::fs::read(dir.join("measurements.json"))
+        Self::measurements_in(&stamps::data_dir(dir))
+    }
+
+    /// `<folder>/measurements.json`.
+    fn measurements_in(folder: &Path) -> BTreeMap<String, Measurement> {
+        std::fs::read(folder.join("measurements.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
 
-    fn write_measurements(dir: &Path, all: &BTreeMap<String, Measurement>) {
+    fn write_measurements_in(folder: &Path, all: &BTreeMap<String, Measurement>) {
         // Temp file and rename: a run stopped half-way never leaves a torn file.
         if let Ok(text) = serde_json::to_string_pretty(all) {
-            let tmp = dir.join(format!("measurements.json.tmp-{}", std::process::id()));
+            let tmp = folder.join(format!("measurements.json.tmp-{}", std::process::id()));
             if std::fs::write(&tmp, text).is_err()
-                || starorg_core::fsutil::rename_retry(&tmp, &dir.join("measurements.json")).is_err()
+                || starorg_core::fsutil::rename_retry(&tmp, &folder.join("measurements.json"))
+                    .is_err()
             {
                 let _ = std::fs::remove_file(&tmp);
             }
@@ -1082,18 +1248,28 @@ impl Store {
     }
 
     fn record_measurement(dir: &Path, m: &Measurement) {
-        let mut all = Self::measurements(dir);
-        all.insert(m.dataset.clone(), m.clone());
-        Self::write_measurements(dir, &all);
+        Self::record_measurement_as(dir, &stamps::stem(&m.dataset), m);
     }
 
-    /// Drop `datasets` from a folder's `measurements.json` (their files were removed).
-    fn forget_measurements(dir: &Path, datasets: &[String]) {
-        let mut all = Self::measurements(dir);
+    /// Record `m` under the file stem `stem`.
+    fn record_measurement_as(dir: &Path, stem: &str, m: &Measurement) {
+        let folder = stamps::data_dir(dir);
+        if std::fs::create_dir_all(&folder).is_err() {
+            return;
+        }
+        let mut all = Self::measurements_in(&folder);
+        all.insert(stem.to_string(), m.clone());
+        Self::write_measurements_in(&folder, &all);
+    }
+
+    /// Drop file `stems` from a build folder's measurements (their files were removed).
+    fn forget_measurements(dir: &Path, stems: &[String]) {
+        let folder = stamps::data_dir(dir);
+        let mut all = Self::measurements_in(&folder);
         let before = all.len();
-        all.retain(|k, _| !datasets.contains(k));
+        all.retain(|k, _| !stems.contains(k));
         if all.len() != before {
-            Self::write_measurements(dir, &all);
+            Self::write_measurements_in(&folder, &all);
         }
     }
 
@@ -1106,12 +1282,13 @@ impl Store {
         }
     }
 
-    /// `<dir>/<dataset>.json` may be served: its stamp's key is the one expected now and it
-    /// describes this file ([`stamps::current`]); a dataset taken from a dump also needs the
-    /// prebuilt setting on and its tag not [`crate::prebuilt::known_bad`]. A file checked in
-    /// full once in this run is checked by size, modified time and stamp after that.
+    /// This code's file of a dataset in build folder `dir` ([`stamps::file`]) may be served:
+    /// its stamp's key is the one expected now and it describes this file
+    /// ([`stamps::current`]); a dataset taken from a dump also needs the prebuilt setting on
+    /// and its tag not [`crate::prebuilt::known_bad`]. A file checked in full once in this run
+    /// is checked by size, modified time and stamp after that.
     pub fn is_current(&self, dir: &Path, dataset: &str) -> bool {
-        let file = dir.join(format!("{dataset}.json"));
+        let file = stamps::file(dir, dataset);
         let Some(s) = stamps::keyed(dir, dataset) else {
             return false;
         };
@@ -1216,6 +1393,20 @@ impl Store {
         }
     }
 
+    /// Mark this version's dataset files of build folder `dir` used (they keep their check):
+    /// a value built from them (the stored WHERE TO GET hints, all a launch hook reads) was
+    /// served, so another version's tidying ([`Self::tidy_folder`]) must not take them for
+    /// unused. A touch per file (a few dozen), cheaper than having tidying parse every other
+    /// version's hints file to learn which datasets it was built from.
+    pub fn mark_datasets_used(&self, dir: &Path) {
+        for d in stamps::datasets() {
+            let f = stamps::file(dir, d);
+            if f.is_file() {
+                self.mark_file_used(&f);
+            }
+        }
+    }
+
     /// Mark a served dataset file used (the storage cap's LRU order), keeping its check.
     fn mark_file_used(&self, path: &Path) {
         starorg_core::fsutil::touch(path);
@@ -1235,26 +1426,102 @@ impl Store {
 
     /// Remember a stamp just written as checked in full.
     fn verified(&self, dir: &Path, dataset: &str, s: &stamps::Stamp) {
-        let file = dir.join(format!("{dataset}.json"));
+        let file = stamps::file(dir, dataset);
         let mtime = std::fs::metadata(&file).and_then(|m| m.modified()).ok();
         lock(&self.mem)
             .verified
             .insert(file, (s.bytes, mtime, s.sha256.clone()));
     }
 
-    /// Stamp a dataset just written; `expect`: the SHA-256 of what was written (another
-    /// process's file is never stamped).
-    fn stamp(
+    /// Put `staged` (a finished file in the keyed folder) in place as this code's file of
+    /// `dataset` with its stamp from `source`, as one pair ([`stamps::swap`]); `expect`: the
+    /// SHA-256 the writer reported (anything else is refused and removed).
+    fn put_in_place(
         &self,
         dir: &Path,
         dataset: &str,
+        staged: &Path,
         source: &str,
         expect: Option<&str>,
-    ) -> ToolResult<()> {
-        let s = stamps::write(dir, dataset, source, expect)
-            .map_err(|e| ToolError(format!("{dataset}: writing its stamp: {e}")))?;
+    ) -> Result<stamps::Stamp, String> {
+        if let Some(e) = expect {
+            let (sha, _) =
+                stamps::file_sum(staged).map_err(|x| format!("{}: {x}", staged.display()))?;
+            if sha != e {
+                let _ = std::fs::remove_file(staged);
+                return Err("the file written is not the one the worker reported".into());
+            }
+        }
+        let s = stamps::swap(dir, dataset, staged, source, None)
+            .map_err(|e| format!("putting it in place: {e}"))?;
         self.verified(dir, dataset, &s);
-        Ok(())
+        Ok(s)
+    }
+
+    /// The search index built from this code's item-tags and ships files of `dir`, written
+    /// to a temp file in the keyed folder (as `search_index::write_search_index` builds it
+    /// from a folder of the layout before keys).
+    fn write_search_index(&self, dir: &Path) -> Result<PathBuf, String> {
+        let read = |d: &str| Self::read_json(&stamps::file(dir, d)).map_err(|e| e.0);
+        let (tags, ships) = (read("game-item-tags")?, read("game-ships")?);
+        let items = tags.get("items").and_then(Value::as_array);
+        let vehicles = ships.get("vehicles").and_then(Value::as_array);
+        let (Some(items), Some(vehicles)) = (items, vehicles) else {
+            return Err("item-tags or ships holds no items or vehicles".into());
+        };
+        // `tags._build ?? ships._build`.
+        let build = tags
+            .get("_build")
+            .filter(|b| !b.is_null())
+            .or_else(|| ships.get("_build"))
+            .cloned();
+        let doc = search_index::build_search_index(items, vehicles, build);
+        let body = search_index::serialize(&doc);
+        let tmp = stamps::data_dir(dir).join(format!(
+            "{}.json.tmp-{}",
+            stamps::stem(search_index::NAME),
+            std::process::id()
+        ));
+        std::fs::write(&tmp, body).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("{}: {e}", tmp.display())
+        })?;
+        Ok(tmp)
+    }
+
+    /// Take over this dataset's file of the layout before keys when its stamp names this code
+    /// and it may be served ([`stamps::adopt`]: a hard link or a copy; the earlier version
+    /// keeps its own). Its measurement comes along. `true` when this code's file is current
+    /// now.
+    fn adopt(&self, ch: &ChannelSource, dir: &Path, dataset: &str) -> bool {
+        let Ok(s) = stamps::legacy_current(dir, dataset) else {
+            return false;
+        };
+        if let Some(tag) = s.dump_tag()
+            && (!self.dumps_allowed() || crate::prebuilt::known_bad(tag, dataset).is_some())
+        {
+            return false;
+        }
+        let _g = lock(&self.extracting);
+        if self.is_current(dir, dataset) {
+            return true;
+        }
+        let Ok(new) = stamps::adopt(dir, dataset, &s) else {
+            return false;
+        };
+        self.verified(dir, dataset, &new);
+        if let Some(m) = Self::measurements_in(dir).get(dataset) {
+            Self::record_measurement(dir, m);
+        }
+        self.say_once(
+            format!("adopted:{}", dir.display()),
+            format!(
+                "MCP: {} {}: kept the datasets an earlier version read for this code (older cache layout)",
+                ch.name,
+                dir.file_name().unwrap_or_default().to_string_lossy()
+            ),
+        );
+        self.is_current(dir, dataset)
     }
 
     pub(crate) fn say_once(&self, key: String, msg: String) {
@@ -1315,8 +1582,11 @@ impl Store {
             starorg_gamedata::output::to_js_json(&doc).into_bytes()
         };
         static N: AtomicUsize = AtomicUsize::new(0);
-        let tmp = dir.join(format!(
-            "{dataset}.json.tmp-dump-{}-{}",
+        let keyed_dir = stamps::data_dir(dir);
+        std::fs::create_dir_all(&keyed_dir).map_err(|e| format!("{}: {e}", keyed_dir.display()))?;
+        let tmp = keyed_dir.join(format!(
+            "{}.json.tmp-dump-{}-{}",
+            stamps::stem(dataset),
             std::process::id(),
             N.fetch_add(1, Ordering::SeqCst)
         ));
@@ -1339,12 +1609,21 @@ impl Store {
             // is never kept over, or built from, older ones.
             self.ensure_file(ch, dir, "game-item-tags")?;
             self.ensure_file(ch, dir, "game-ships")?;
+            if self.is_current(dir, dataset) || self.adopt(ch, dir, dataset) {
+                return Ok(());
+            }
             let _g = lock(&self.extracting);
             if !self.is_current(dir, dataset) {
-                search_index::write_search_index(dir)
+                let staged = self
+                    .write_search_index(dir)
                     .map_err(|e| ToolError(format!("building the search index: {e}")))?;
-                self.stamp(dir, dataset, stamps::DERIVED, None)?;
+                self.put_in_place(dir, dataset, &staged, stamps::DERIVED, None)
+                    .map_err(|e| ToolError(format!("{dataset}: {e}")))?;
             }
+            return Ok(());
+        }
+        // Kept by an earlier version for this very code: taken over.
+        if !self.is_current(dir, dataset) && self.adopt(ch, dir, dataset) {
             return Ok(());
         }
         // A dump republished since: taken again from its new revision.
@@ -1358,8 +1637,9 @@ impl Store {
                 )),
             }
         }
-        let file = dir.join(format!("{dataset}.json"));
-        std::fs::create_dir_all(dir).map_err(|e| ToolError(format!("{}: {e}", dir.display())))?;
+        let keyed_dir = stamps::data_dir(dir);
+        std::fs::create_dir_all(&keyed_dir)
+            .map_err(|e| ToolError(format!("{}: {e}", keyed_dir.display())))?;
         let build = ch.build.as_deref().unwrap_or("unknown build");
         // A prebuilt copy first, outside the extraction lock (a slow download never holds up
         // another dataset's extraction), into a temp file: the served copy stays until the
@@ -1445,7 +1725,27 @@ impl Store {
             ch.name
         ));
         self.reading(ch, dataset, ReadStep::Extracting);
-        let m = match self.cfg.extractor.extract(&ch.p4k, dataset, dir) {
+        // The worker writes `<staging>/<dataset>.json`, a folder of its own beside this code's
+        // file; the file and its stamp are then put in place as a pair.
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let staging = keyed_dir.join(format!(
+            "{}.tmp-x{}-{}",
+            stamps::stem(dataset),
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::create_dir_all(&staging);
+        let result = self.cfg.extractor.extract(&ch.p4k, dataset, &staging);
+        let staged = staging.join(format!("{dataset}.json"));
+        let placed = result.and_then(|m| {
+            if !staged.is_file() {
+                return Err("the worker wrote no file".to_string());
+            }
+            self.put_in_place(dir, dataset, &staged, stamps::LOCAL, m.sha256.as_deref())
+                .map(|_| m)
+        });
+        let _ = std::fs::remove_dir_all(&staging);
+        let m = match placed {
             Ok(m) => m,
             // The new revision refused and no extraction: the older one still holds.
             Err(e) if outdated.is_some() && self.is_current(dir, dataset) => {
@@ -1466,10 +1766,6 @@ impl Store {
                 .map(|b| format!(", worker peak {} MB", b / (1 << 20)))
                 .unwrap_or_default()
         ));
-        if !file.is_file() {
-            return tool_err(format!("{dataset}: the worker wrote no file"));
-        }
-        self.stamp(dir, dataset, stamps::LOCAL, m.sha256.as_deref())?;
         self.recorded(dir, &m);
         self.reading(ch, dataset, ReadStep::Done);
         Ok(())
@@ -1556,10 +1852,13 @@ impl Store {
     ) -> ToolResult<PathBuf> {
         if extract {
             self.ensure(ch, dir, dataset)?;
+        } else if !self.is_current(dir, dataset) {
+            // Read only (an older build's folder): kept by an earlier version for this code.
+            self.adopt(ch, dir, dataset);
         }
-        let path = dir.join(format!("{dataset}.json"));
+        let path = stamps::file(dir, dataset);
         let folder = dir.file_name().unwrap_or_default().to_string_lossy();
-        if !path.is_file() {
+        if !path.is_file() && !stamps::legacy_file(dir, dataset).is_file() {
             return tool_err(format!("{dataset} is not cached for {folder}"));
         }
         if let Some(why) = self.refused(dir, dataset).map(|r| r.describe(dataset)) {
@@ -1583,9 +1882,20 @@ impl Store {
     /// remembered by its and its stamp's size and modified time, so asking again (a screen
     /// refresh) does not hash it again.
     pub fn refused(&self, dir: &Path, dataset: &str) -> Option<Refusal> {
-        let file = dir.join(format!("{dataset}.json"));
+        // This code's file; without one, the file of the layout before keys (another
+        // version's, or this code's not taken over yet).
+        let keyed_file = stamps::file(dir, dataset);
+        let legacy = !keyed_file.is_file();
+        let (file, stamp_file) = if legacy {
+            (
+                stamps::legacy_file(dir, dataset),
+                stamps::legacy_path(dir, dataset),
+            )
+        } else {
+            (keyed_file, stamps::path(dir, dataset))
+        };
         let meta = std::fs::metadata(&file).ok().filter(|m| m.is_file())?;
-        let stamp_meta = std::fs::metadata(stamps::path(dir, dataset)).ok();
+        let stamp_meta = std::fs::metadata(&stamp_file).ok();
         let seen = (
             meta.len(),
             meta.modified().ok(),
@@ -1597,13 +1907,23 @@ impl Store {
         {
             return Some(r.clone());
         }
-        if self.is_current(dir, dataset) {
+        if !legacy && self.is_current(dir, dataset) {
             return None;
         }
-        let Some(stamp) = stamps::read(dir, dataset) else {
+        let read = if legacy {
+            stamps::read_legacy(dir, dataset)
+        } else {
+            stamps::read(dir, dataset)
+        };
+        let Some(stamp) = read else {
             return Some(Refusal::NoStamp);
         };
-        if stamps::keyed(dir, dataset).is_none() {
+        let named = if legacy {
+            stamps::legacy_keyed(dir, dataset)
+        } else {
+            stamps::keyed(dir, dataset)
+        };
+        if named.is_none() {
             return Some(Refusal::OtherCode);
         }
         if let Some(tag) = stamp.dump_tag() {
@@ -1617,12 +1937,19 @@ impl Store {
                 });
             }
         }
-        match stamps::current(dir, dataset) {
+        let current = if legacy {
+            stamps::legacy_current(dir, dataset)
+        } else {
+            stamps::current(dir, dataset)
+        };
+        match current {
             Err(why) => {
                 let r = Refusal::Changed(why);
                 lock(&self.mem).refusals.insert(file, (seen, r.clone()));
                 Some(r)
             }
+            // An earlier version's file stamped for this code: taken over when read.
+            Ok(_) if legacy => None,
             Ok(_) => Some(Refusal::Replacing),
         }
     }
@@ -1690,7 +2017,7 @@ impl Store {
     ) -> ToolResult<Arc<T>> {
         let stamp: Vec<FileStamp> = datasets
             .iter()
-            .map(|d| file_stamp(&dir.join(format!("{d}.json"))))
+            .map(|d| file_stamp(&stamps::file(dir, d)))
             .collect();
         let key = (dir.to_path_buf(), name);
         let current = lock(&self.mem).typed_files.get(&key) == Some(&stamp);
@@ -2090,13 +2417,15 @@ mod tests {
         assert_eq!(get(&s)["x"], 1);
         assert_eq!(fake.0.load(Ordering::SeqCst), before + 1);
         assert_eq!(source(&s).as_deref(), Some("local"));
-        assert!(
-            std::fs::read_dir(&d)
-                .unwrap()
-                .flatten()
-                .all(|e| !e.file_name().to_string_lossy().contains(".tmp-")),
-            "no temp file left"
-        );
+        for folder in [d.clone(), stamps::data_dir(&d)] {
+            assert!(
+                std::fs::read_dir(&folder)
+                    .unwrap()
+                    .flatten()
+                    .all(|e| !e.file_name().to_string_lossy().contains(".tmp-")),
+                "no temp file left"
+            );
+        }
     }
 
     /// An extractor that always fails.
@@ -2166,7 +2495,7 @@ mod tests {
         assert_eq!(red.calls.load(Ordering::SeqCst), 1);
         let d = s.build_dir(s.channel(Some("LIVE")).unwrap());
         assert_eq!(
-            std::fs::read_to_string(d.join("game-weapons.json")).unwrap(),
+            std::fs::read_to_string(stamps::file(&d, "game-weapons")).unwrap(),
             r#"{"x": 2}"#
         );
     }
@@ -2276,9 +2605,9 @@ mod tests {
         let s = store(dir.path(), fake.clone());
         let live = s.channel(Some("LIVE")).unwrap();
         let d = s.build_dir(live);
-        std::fs::create_dir_all(&d).unwrap();
+        std::fs::create_dir_all(stamps::data_dir(&d)).unwrap();
         // Taken before KNOWN_BAD named it (4.10.200.58746 game-ships).
-        std::fs::write(d.join("game-ships.json"), "{}").unwrap();
+        std::fs::write(stamps::file(&d, "game-ships"), "{}").unwrap();
         stamps::write(&d, "game-ships", "dump:4.10.200.58746", None).unwrap();
         assert!(!s.is_current(&d, "game-ships"));
         s.json(live, "game-ships").unwrap();
@@ -2293,7 +2622,7 @@ mod tests {
         let v = s.json(live, "game-missions").unwrap();
         assert_eq!(v["_filled"]["fields"][0], "description");
         assert!(
-            d.join("game-strings-english.json").is_file(),
+            stamps::file(&d, "game-strings-english").is_file(),
             "read locally first"
         );
         assert!(s.is_current(&d, "game-missions"));
@@ -2317,7 +2646,8 @@ mod tests {
         assert_eq!(v["missions"][0]["descriptionKey"], "k");
         let d = s.build_dir(live);
         assert!(
-            !d.join("game-strings-english.json").exists(),
+            !stamps::file(&d, "game-strings-english").exists()
+                && !stamps::legacy_file(&d, "game-strings-english").exists(),
             "no string table extracted"
         );
         assert_eq!(fake.0.load(Ordering::SeqCst), 0, "nothing extracted");
@@ -2345,7 +2675,7 @@ mod tests {
         assert_eq!(fake.0.load(Ordering::SeqCst), 1);
         let d = s.build_dir(live);
         assert!(d.starts_with(dir.path().join("cache").join("LIVE")));
-        assert!(Store::measurements(&d).contains_key("game-missions"));
+        assert!(Store::measurements(&d).contains_key(&stamps::stem("game-missions")));
         // A second store over the same cache reads the file, no new extraction.
         let s2 = store(dir.path(), fake.clone());
         s2.json(s2.channel(Some("LIVE")).unwrap(), "game-missions")
@@ -2495,20 +2825,25 @@ mod tests {
         ] {
             std::fs::create_dir_all(d).unwrap();
         }
-        std::fs::write(twin.join("game-ships.json"), "{}").unwrap();
+        std::fs::create_dir_all(stamps::data_dir(&twin)).unwrap();
+        std::fs::write(stamps::file(&twin, "game-ships"), "{}").unwrap();
         stamps::write(&twin, "game-ships", stamps::LOCAL, None).unwrap();
         let ago = |s| std::time::SystemTime::now() - std::time::Duration::from_secs(s);
         set_dir_mtime(&older, ago(3 * 24 * 3600));
         set_dir_mtime(&again, ago(7200));
         set_dir_mtime(&prev_copy, ago(2 * 24 * 3600));
         set_dir_mtime(&prev, ago(3600));
-        // The current folder: one current dataset, one of other code, one unstamped for
-        // hours, one just written and not stamped yet, a lone stamp, the hints file.
+        // The current folder: this code's dataset (keyed); of the layout before keys, one of
+        // other code unused for 8 days, one used two days ago (another app version, its launch
+        // hook, still using the folder), one unstamped for hours, one just written and not
+        // stamped yet, a lone stamp, the hints file and temp files.
+        std::fs::create_dir_all(stamps::data_dir(&current)).unwrap();
+        std::fs::write(stamps::file(&current, "game-ships"), "{}").unwrap();
+        stamps::write(&current, "game-ships", stamps::LOCAL, None).unwrap();
+        legacy(&current, "game-loot", "{}", Some("ffffffffffffffff"));
+        legacy(&current, "game-mining", "{}", Some("ffffffffffffffff"));
         let put = |n: &str| std::fs::write(current.join(n), "{}").unwrap();
         for n in [
-            "game-ships.json",
-            "game-loot.json",
-            "game-mining.json",
             "game-law.json",
             "game-ammo.json",
             "obtain-hints.json",
@@ -2516,16 +2851,6 @@ mod tests {
             "game-salvage.json.tmp-456",
         ] {
             put(n);
-        }
-        stamps::write(&current, "game-ships", stamps::LOCAL, None).unwrap();
-        for d in ["game-loot", "game-mining"] {
-            let mut other = stamps::write(&current, d, stamps::LOCAL, None).unwrap();
-            other.code = "ffffffffffffffff".into();
-            std::fs::write(
-                stamps::path(&current, d),
-                serde_json::to_vec(&other).unwrap(),
-            )
-            .unwrap();
         }
         let set_age = |n: &str, secs| {
             std::fs::File::options()
@@ -2535,23 +2860,23 @@ mod tests {
                 .set_modified(ago(secs))
                 .unwrap();
         };
-        // Other code a day and more old goes; younger (another app version still using the
-        // folder) stays. Unstamped for hours goes. An old temp file goes, a fresh one stays.
-        set_age("game-loot.json", 2 * 24 * 3600);
+        // Stamped (by any code) stays, even unused for a week: versions of that layout leave
+        // no sign of use when their hooks read stored hints; it goes with the folder.
+        // Unstamped for hours goes. An old temp file goes, a fresh one stays.
+        set_age("game-loot.json", 8 * DAY);
+        set_age("game-mining.json", 2 * DAY);
         set_age("game-law.json", 2 * 3600);
         set_age("game-cargo.json.tmp-123", 2 * 3600);
-        std::fs::write(stamps::path(&current, "game-gone"), "{}").unwrap();
-        Store::record_measurement(
-            &current,
-            &Measurement {
-                dataset: "game-loot".into(),
-                seconds: 1.0,
-                peak_rss_bytes: None,
-                bytes: 2,
-                warnings: 0,
-                sha256: None,
-            },
-        );
+        std::fs::write(stamps::legacy_path(&current, "game-gone"), "{}").unwrap();
+        let m = Measurement {
+            dataset: "game-loot".into(),
+            seconds: 1.0,
+            peak_rss_bytes: None,
+            bytes: 2,
+            warnings: 0,
+            sha256: None,
+        };
+        Store::write_measurements_in(&current, &BTreeMap::from([("game-loot".to_string(), m)]));
         // A reader holds the oldest build.
         let held = hold_build(&older).unwrap();
         let second = hold_build(&older).expect("readers share the lock");
@@ -2576,7 +2901,7 @@ mod tests {
         );
         assert!(
             current.join("game-mining.json").is_file(),
-            "other code, but recent"
+            "other code, but used two days ago"
         );
         assert!(!current.join("game-cargo.json.tmp-123").exists());
         assert!(current.join("game-salvage.json.tmp-456").exists());
@@ -2590,21 +2915,20 @@ mod tests {
             odd.is_dir() && ptu.is_dir() && uex.is_dir(),
             "not ours to remove"
         );
-        assert!(current.join("game-ships.json").is_file());
+        assert!(stamps::file(&current, "game-ships").is_file());
         assert!(
             current.join("game-ammo.json").is_file(),
             "young, maybe not stamped yet"
         );
         assert!(current.join("obtain-hints.json").is_file());
-        for gone in [
-            "game-loot.json",
-            "game-loot.stamp",
-            "game-law.json",
-            "game-gone.stamp",
-        ] {
+        for gone in ["game-law.json", "game-gone.stamp"] {
             assert!(!current.join(gone).exists(), "{gone}");
         }
-        assert!(!Store::measurements(&current).contains_key("game-loot"));
+        assert!(
+            current.join("game-loot.json").is_file() && current.join("game-loot.stamp").is_file(),
+            "stamped, unused for 8 days: stays with the folder"
+        );
+        assert!(Store::measurements_in(&current).contains_key("game-loot"));
         {
             let said = said.lock().unwrap();
             assert!(
@@ -2612,7 +2936,11 @@ mod tests {
                     .any(|m| m.contains("4.10.200.58746-deadbeef (an older copy of this build)")),
                 "{said:?}"
             );
-            assert!(said.iter().any(|m| m.contains("game-law, game-loot") || m.contains("game-loot, game-law")), "{said:?}");
+            assert!(
+                said.iter()
+                    .any(|m| m.contains("game-law from") && !m.contains("game-loot")),
+                "{said:?}"
+            );
         }
         // Once per run.
         drop(held);
@@ -2698,8 +3026,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
         let d = dir.path().join("b");
-        std::fs::create_dir_all(&d).unwrap();
-        let file = d.join("game-ships.json");
+        std::fs::create_dir_all(stamps::data_dir(&d)).unwrap();
+        let file = stamps::file(&d, "game-ships");
         std::fs::write(&file, "{}").unwrap();
         assert_eq!(s.refused(&d, "game-none"), None, "not there: not read");
         assert_eq!(s.refused(&d, "game-ships"), Some(Refusal::NoStamp));
@@ -2742,19 +3070,10 @@ mod tests {
 
     /// A build folder with one stamped dataset, last used `secs` ago.
     fn aged_build(dir: &Path, secs: u64) {
-        std::fs::create_dir_all(dir).unwrap();
-        std::fs::write(dir.join("game-ships.json"), "{}").unwrap();
+        std::fs::create_dir_all(stamps::data_dir(dir)).unwrap();
+        std::fs::write(stamps::file(dir, "game-ships"), "{}").unwrap();
         stamps::write(dir, "game-ships", stamps::LOCAL, None).unwrap();
-        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
-        for e in std::fs::read_dir(dir).unwrap().flatten() {
-            std::fs::File::options()
-                .write(true)
-                .open(e.path())
-                .unwrap()
-                .set_modified(t)
-                .unwrap();
-        }
-        set_dir_mtime(dir, t);
+        age_all(dir, secs);
     }
 
     const DAY: u64 = 24 * 3600;
@@ -3038,12 +3357,8 @@ mod tests {
         assert!(old_caches(&cache, &keep, Sweep::Now, None).is_empty());
         let c = remove_old_caches(&cache, &keep, Sweep::Now, None);
         assert!(c.removed.is_empty(), "{c:?}");
-        assert!(target_build.join("game-ships.json").is_file());
-        assert!(
-            target_chan
-                .join("4.11.0.1-01010101/game-ships.json")
-                .is_file()
-        );
+        assert!(stamps::file(&target_build, "game-ships").is_file());
+        assert!(stamps::file(&target_chan.join("4.11.0.1-01010101"), "game-ships").is_file());
         assert!(l.join("4.0.0.1-0b0b0b0b").is_symlink() && cache.join("EPTU").is_symlink());
     }
 
@@ -3069,23 +3384,415 @@ mod tests {
     fn mark_used_touches_a_file_with_or_without_measurements() {
         let dir = tempfile::tempdir().unwrap();
         let b = dir.path().join("b");
-        std::fs::create_dir_all(&b).unwrap();
-        let f = b.join("game-ships.json");
-        std::fs::write(&f, "{}").unwrap();
         let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-        std::fs::File::options()
-            .write(true)
-            .open(&f)
-            .unwrap()
-            .set_modified(past)
-            .unwrap();
+        let mtime = |f: &Path| std::fs::metadata(f).unwrap().modified().unwrap();
+        // Another version's datasets only (the layout before keys, and keyed of other code):
+        // never touched, their time is that version's sign of use.
+        legacy(&b, "game-ships", "{}", Some("0000000000000000"));
+        let theirs = stamps::with_code_variant("other", || {
+            std::fs::create_dir_all(stamps::data_dir(&b)).unwrap();
+            std::fs::write(stamps::file(&b, "game-ships"), "{}").unwrap();
+            stamps::file(&b, "game-ships")
+        });
+        age_all(&b, 3600);
         mark_used(&b);
-        let t = std::fs::metadata(&f).unwrap().modified().unwrap();
         assert!(
-            t > past,
-            "no measurements.json: the dataset file is touched"
+            mtime(&stamps::legacy_file(&b, "game-ships"))
+                <= past + std::time::Duration::from_secs(5)
         );
-        assert!(!b.join("measurements.json").exists(), "nothing is created");
+        assert!(mtime(&theirs) <= past + std::time::Duration::from_secs(5));
+        // This version's file: touched.
+        std::fs::write(stamps::file(&b, "game-ships"), "{}").unwrap();
+        age_all(&b, 3600);
+        mark_used(&b);
+        assert!(
+            mtime(&stamps::file(&b, "game-ships")) > past + std::time::Duration::from_secs(5),
+            "no measurements.json: this version's dataset file is touched"
+        );
+        assert!(mtime(&theirs) <= past + std::time::Duration::from_secs(5));
+        assert!(
+            !stamps::data_dir(&b).join("measurements.json").exists()
+                && !b.join("measurements.json").exists(),
+            "nothing is created"
+        );
+    }
+
+    /// Set the modified time of every file and folder below `dir` (and `dir`) to `secs` ago.
+    fn age_all(dir: &Path, secs: u64) {
+        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                age_all(&p, secs);
+            } else {
+                std::fs::File::options()
+                    .write(true)
+                    .open(&p)
+                    .unwrap()
+                    .set_modified(t)
+                    .unwrap();
+            }
+        }
+        set_dir_mtime(dir, t);
+    }
+
+    /// A dataset as a version before the keyed layout left it: `<dataset>.json` in the build
+    /// folder with `<dataset>.stamp` beside it, its key `code` (`None`: this code's key).
+    fn legacy(dir: &Path, dataset: &str, body: &str, code: Option<&str>) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(stamps::legacy_file(dir, dataset), body).unwrap();
+        let s = stamps::Stamp {
+            code: code.map_or_else(
+                || stamps::expected_code(dir, dataset, stamps::LOCAL),
+                str::to_string,
+            ),
+            source: stamps::LOCAL.into(),
+            bytes: body.len() as u64,
+            sha256: stamps::sha256(body.as_bytes()),
+            dump_ref: None,
+            next: None,
+        };
+        std::fs::write(
+            stamps::legacy_path(dir, dataset),
+            serde_json::to_vec(&s).unwrap(),
+        )
+        .unwrap();
+    }
+
+    /// Owner report 2026-12-22: the installed 1.11 (app and launch-hook CLI) and a newer
+    /// build sharing one cache folder removed each other's datasets ("removed game-loot, ...
+    /// (made by other code)"), so each re-extracted and its WHERE TO GET hints were never
+    /// current. Two code versions over one folder now keep a copy each: neither removes the
+    /// other's while it is used now and then, neither extracts again, and the stamps each
+    /// one's hints are tagged with do not move when the other one writes.
+    #[test]
+    fn two_code_versions_sharing_a_cache_keep_each_others_datasets() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let runs = || fake.0.load(Ordering::SeqCst);
+        let sets = ["game-loot", "game-item-sources", "game-commodities"];
+        let versions = ["1.11", "1.12"];
+        let read_all = |v: &str| {
+            stamps::with_code_variant(v, || {
+                let s = store(dir.path(), fake.clone());
+                let live = s.channel(Some("LIVE")).unwrap();
+                for d in sets {
+                    s.json(live, d).unwrap();
+                }
+                s.build_dir(live)
+            })
+        };
+        let d = read_all(versions[0]);
+        assert_eq!(runs(), 3);
+        let digest = |v: &str| stamps::with_code_variant(v, || stamps::digest(&d));
+        let first = digest(versions[0]);
+        assert_eq!(read_all(versions[1]), d, "one build folder for both");
+        assert_eq!(runs(), 6, "the other version reads its own copy once");
+        assert_eq!(digest(versions[0]), first, "its writes leave ours alone");
+        let both = (digest(versions[0]), digest(versions[1]));
+        assert_ne!(both.0, both.1);
+        // Used two days ago (a launch hook runs only when the game starts): each version's
+        // next runs, in turn, remove nothing of the other's and extract nothing again.
+        age_all(&d, 2 * DAY);
+        for _ in 0..3 {
+            for v in versions {
+                read_all(v);
+            }
+        }
+        assert_eq!(runs(), 6);
+        assert_eq!((digest(versions[0]), digest(versions[1])), both);
+        for v in versions {
+            stamps::with_code_variant(v, || {
+                let s = store(dir.path(), fake.clone());
+                for ds in sets {
+                    assert!(s.is_current(&d, ds), "{v} {ds}");
+                    assert_eq!(s.refused(&d, ds), None, "{v} {ds}");
+                }
+            });
+        }
+    }
+
+    /// The first run of the keyed layout over a cache an earlier version filled: a dataset
+    /// whose stamp names this code is taken over as it is (no extraction), and the earlier
+    /// version's file stays where it is for that version. One of other code is extracted,
+    /// and the other version's file is left alone too. What this cannot prove: that 1.12.0's
+    /// keys equal this build's (the key format here is this build's own); that was measured
+    /// by building both (docs/mcp.md), and holds only while the extraction code is unchanged.
+    #[test]
+    fn a_dataset_of_the_old_layout_stamped_for_this_code_is_adopted_not_extracted() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let runs = || fake.0.load(Ordering::SeqCst);
+        let s = store(dir.path(), fake.clone());
+        let live = s.channel(Some("LIVE")).unwrap();
+        let d = s.build_dir(live);
+        legacy(&d, "game-loot", r#"{"x": 7}"#, None);
+        std::fs::write(
+            d.join("measurements.json"),
+            serde_json::to_vec(&serde_json::json!({"game-loot": {
+                "dataset": "game-loot", "seconds": 1.5, "peakRssBytes": null,
+                "bytes": 8, "warnings": 0}}))
+            .unwrap(),
+        )
+        .unwrap();
+        legacy(&d, "game-mining", r#"{"x": 8}"#, Some("0000000000000000"));
+        // Stamped by an earlier version whose code differs (its key computed under that
+        // code, not this one): refused here as other code, adopted by that version only.
+        let theirs = stamps::with_code_variant("1.12.0", || {
+            stamps::expected_code(&d, "game-law", stamps::LOCAL)
+        });
+        legacy(&d, "game-law", r#"{"x": 6}"#, Some(&theirs));
+        assert_eq!(s.refused(&d, "game-law"), Some(Refusal::OtherCode));
+        assert!(
+            stamps::legacy_current(&d, "game-law")
+                .unwrap_err()
+                .contains("other code")
+        );
+        stamps::with_code_variant("1.12.0", || {
+            assert!(stamps::legacy_current(&d, "game-law").is_ok());
+        });
+        // Adoptable: not refused, not "being replaced".
+        assert_eq!(s.refused(&d, "game-loot"), None);
+        assert_eq!(s.json(live, "game-loot").unwrap()["x"], 7);
+        assert_eq!(runs(), 0, "taken over, not extracted");
+        assert!(stamps::file(&d, "game-loot").is_file());
+        assert!(s.is_current(&d, "game-loot"));
+        assert_eq!(s.source_of(&d, "game-loot").as_deref(), Some("local"));
+        assert_eq!(
+            std::fs::read_to_string(stamps::legacy_file(&d, "game-loot")).unwrap(),
+            r#"{"x": 7}"#,
+            "the earlier version keeps its file"
+        );
+        assert!(stamps::legacy_path(&d, "game-loot").is_file());
+        assert!(Store::measurements(&d).contains_key(&stamps::stem("game-loot")));
+        // Other code: extracted for this version, the other version's file untouched.
+        assert_eq!(s.json(live, "game-mining").unwrap()["x"], 1);
+        assert_eq!(runs(), 1);
+        assert_eq!(
+            std::fs::read_to_string(stamps::legacy_file(&d, "game-mining")).unwrap(),
+            r#"{"x": 8}"#
+        );
+        // An older build's folder (Diff) is read only: taken over too, nothing extracted.
+        let old = s.channel_cache(live).join("4.9.0.1-0b0b0b0b");
+        legacy(&old, "game-weapons", r#"{"x": 9}"#, None);
+        legacy(&old, "game-ammo", r#"{"x": 9}"#, Some("0000000000000000"));
+        assert_eq!(
+            s.json_in(live, &old, "game-weapons", false).unwrap()["x"],
+            9
+        );
+        let e = s.json_in(live, &old, "game-ammo", false).unwrap_err();
+        assert!(e.0.contains("other code"), "{}", e.0);
+        assert_eq!(runs(), 1);
+        // The earlier version removing its file later leaves the copy taken over.
+        std::fs::remove_file(stamps::legacy_file(&d, "game-loot")).unwrap();
+        let s2 = store(dir.path(), fake.clone());
+        assert_eq!(s2.json(live, "game-loot").unwrap()["x"], 7);
+        assert_eq!(runs(), 1);
+    }
+
+    /// The keyed layout's tidying: another version's datasets and hints stay while it uses
+    /// them; once unused for [`OTHER_CODE_UNUSED`] they go, and beyond the newest
+    /// [`KEEP_OTHER_CODES`] per dataset once unused for [`OTHER_CODE_SPARE_UNUSED`]. The
+    /// earlier layout's stamped files stay (they go with the folder). This code's files never
+    /// go.
+    #[test]
+    fn tidying_the_keyed_layout_keeps_other_versions_in_use_and_bounds_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let said = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = said.clone();
+        let s = store(dir.path(), fake.clone())
+            .with_notify(Arc::new(move |m| log.lock().unwrap().push(m)));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let d = s.build_dir(live);
+        let keyed = stamps::data_dir(&d);
+        // Other versions' copies of game-loot: eight of them, used 2 h to 6 h, 47 h, 3 days
+        // and 8 days ago (three dev builds in a row never evict one in use); of game-ships
+        // one used 2 days ago; a hints file of another version unused
+        // for 8 days and one used an hour ago.
+        let other = |ds: &str, key: &str, age: u64, stamped: bool| {
+            let stem = format!("{ds}.{key}");
+            std::fs::create_dir_all(&keyed).unwrap();
+            let f = keyed.join(format!("{stem}.json"));
+            std::fs::write(&f, "{}").unwrap();
+            if stamped {
+                std::fs::write(keyed.join(format!("{stem}{}", stamps::EXT)), "{}").unwrap();
+            }
+            Store::record_measurement_as(
+                &d,
+                &stem,
+                &Measurement {
+                    dataset: ds.into(),
+                    seconds: 1.0,
+                    peak_rss_bytes: None,
+                    bytes: 2,
+                    warnings: 0,
+                    sha256: None,
+                },
+            );
+            let t = std::time::SystemTime::now() - std::time::Duration::from_secs(age);
+            for p in [f, keyed.join(format!("{stem}{}", stamps::EXT))] {
+                if p.is_file() {
+                    std::fs::File::options()
+                        .write(true)
+                        .open(&p)
+                        .unwrap()
+                        .set_modified(t)
+                        .unwrap();
+                }
+            }
+        };
+        other("game-loot", "1111111111111111", 2 * 3600, true);
+        other("game-loot", "2222222222222222", 3 * 3600, true);
+        other("game-loot", "3333333333333333", 4 * 3600, true);
+        other("game-loot", "4444444444444444", 8 * DAY, true);
+        other("game-loot", "aaaa111111111111", 5 * 3600, true);
+        other("game-loot", "aaaa222222222222", 6 * 3600, true);
+        other("game-loot", "aaaa333333333333", 47 * 3600, true);
+        other("game-loot", "aaaa444444444444", 3 * DAY, true);
+        other("game-ships", "5555555555555555", 2 * DAY, true);
+        // Not stamped: another process may stamp it in a moment, or it was left half-done.
+        other("game-ammo", "6666666666666666", 60, false);
+        other("game-armor", "7777777777777777", 2 * 3600, false);
+        other("obtain-hints", "8888888888888888", 8 * DAY, false);
+        other("obtain-hints", "9999999999999999", 3600, false);
+        // Leftovers: an extraction's staging folder from a crash, a fresh one, a lone stamp.
+        let staging_old = keyed.join("game-law.aaaaaaaaaaaaaaaa.tmp-x1-0");
+        let staging_new = keyed.join("game-law.aaaaaaaaaaaaaaaa.tmp-x2-0");
+        for p in [&staging_old, &staging_new] {
+            std::fs::create_dir_all(p).unwrap();
+            std::fs::write(p.join("game-law.json"), "{}").unwrap();
+        }
+        age_all(&staging_old, 2 * 3600);
+        std::fs::write(keyed.join("game-gone.bbbbbbbbbbbbbbbb.stamp"), "{}").unwrap();
+        // The earlier layout: a dataset of other code used 2 days ago, one unused for 8 days
+        // (both stay: those versions leave no sign of use), one with no stamp for hours.
+        legacy(&d, "game-cargo", "{}", Some("0000000000000000"));
+        legacy(&d, "game-salvage", "{}", Some("0000000000000000"));
+        std::fs::write(stamps::legacy_file(&d, "game-law"), "{}").unwrap();
+        let set_age = |p: &Path, secs: u64| {
+            std::fs::File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        set_age(&stamps::legacy_file(&d, "game-cargo"), 2 * DAY);
+        set_age(&stamps::legacy_file(&d, "game-salvage"), 8 * DAY);
+        set_age(&stamps::legacy_file(&d, "game-law"), 2 * 3600);
+        // This version reads game-loot (its own copy, then tidying).
+        s.json(live, "game-loot").unwrap();
+        let has = |ds: &str, key: &str| keyed.join(format!("{ds}.{key}.json")).is_file();
+        assert!(stamps::file(&d, "game-loot").is_file(), "ours");
+        for k in [
+            "1111111111111111",
+            "2222222222222222",
+            "3333333333333333",
+            "aaaa111111111111",
+            "aaaa222222222222",
+        ] {
+            assert!(has("game-loot", k), "one of the newest five: {k}");
+        }
+        assert!(
+            has("game-loot", "aaaa333333333333"),
+            "beyond the newest five, but used within 48 hours"
+        );
+        assert!(
+            !has("game-loot", "aaaa444444444444"),
+            "beyond the newest five, unused for 3 days"
+        );
+        assert!(!has("game-loot", "4444444444444444"), "unused for 8 days");
+        assert!(
+            !keyed
+                .join(format!("game-loot.4444444444444444{}", stamps::EXT))
+                .exists()
+        );
+        assert!(has("game-ships", "5555555555555555"), "used two days ago");
+        assert!(
+            has("game-ammo", "6666666666666666"),
+            "young, maybe not stamped yet"
+        );
+        assert!(
+            !has("game-armor", "7777777777777777"),
+            "unstamped for hours"
+        );
+        assert!(!has("obtain-hints", "8888888888888888"));
+        assert!(has("obtain-hints", "9999999999999999"));
+        assert!(!staging_old.exists() && staging_new.is_dir());
+        assert!(!keyed.join("game-gone.bbbbbbbbbbbbbbbb.stamp").exists());
+        assert!(
+            stamps::legacy_file(&d, "game-cargo").is_file(),
+            "used two days ago"
+        );
+        assert!(
+            stamps::legacy_file(&d, "game-salvage").is_file()
+                && stamps::legacy_path(&d, "game-salvage").is_file(),
+            "stamped: goes with the folder only"
+        );
+        assert!(
+            !stamps::legacy_file(&d, "game-law").exists(),
+            "no stamp, for hours"
+        );
+        let m = Store::measurements(&d);
+        assert!(m.contains_key("game-loot.1111111111111111"));
+        assert!(!m.contains_key("game-loot.4444444444444444"));
+        assert!(!m.contains_key("game-loot.aaaa444444444444"));
+        assert!(m.contains_key("game-loot.3333333333333333"));
+        let said = said.lock().unwrap();
+        assert!(
+            said.iter()
+                .any(|m| m.contains("game-loot") && m.contains("other app versions")),
+            "{said:?}"
+        );
+    }
+
+    /// A build folder that holds only the keyed layout counts as stamped (not "an older
+    /// copy of this build" an hour after its last use), its use is seen below the keyed
+    /// folder, and [`mark_used`] and [`incomplete`] look there.
+    #[test]
+    fn a_keyed_build_folder_is_stamped_used_and_complete() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let s = store(dir.path(), fake.clone());
+        let live = s.channel(Some("LIVE")).unwrap();
+        let ch = s.channel_cache(live);
+        // Another install of the same build, used 2 hours ago, written by this layout.
+        let twin = ch.join("4.10.200.58746-0badc0de");
+        let ds = stamps::file(&twin, "game-ships");
+        std::fs::create_dir_all(ds.parent().unwrap()).unwrap();
+        std::fs::write(&ds, "{}").unwrap();
+        stamps::write(&twin, "game-ships", stamps::LOCAL, None).unwrap();
+        age_all(&twin, 2 * 3600);
+        assert_eq!(incomplete(&twin), None);
+        let before = Store::last_used(&twin);
+        mark_used(&twin);
+        assert!(
+            Store::last_used(&twin) > before,
+            "a file below the keyed folder"
+        );
+        age_all(&twin, 2 * 3600);
+        s.json(live, "game-loot").unwrap();
+        assert!(twin.is_dir(), "stamped and used within a week: stays");
+        // A measured dataset of this version gone: incomplete says which.
+        Store::record_measurement(
+            &twin,
+            &Measurement {
+                dataset: "game-weapons".into(),
+                seconds: 1.0,
+                peak_rss_bytes: None,
+                bytes: 2,
+                warnings: 0,
+                sha256: None,
+            },
+        );
+        assert!(
+            incomplete(&twin)
+                .unwrap()
+                .starts_with("game-weapons.json is missing")
+        );
+        // The storage cap counts the keyed folder with its build folder.
+        assert!(starorg_core::storage::usage(&twin).bytes >= 2);
     }
 
     #[test]

@@ -282,12 +282,37 @@ no MCP tool answers from it yet.
 A tool loads only the datasets it needs, on first use. The first question about a build
 extracts each needed dataset from `Data.p4k` (read only) in a **separate short-lived worker
 process** (`starorg-codex mcp-extract-worker` / `starorg-codex-app mcp-extract-worker`, one
-dataset per process), which writes `<cache>/mcp/<CHANNEL>/<build>-<fingerprint>/<dataset>.json`
-and records its cost in `measurements.json` beside it. Later questions read the JSON. The
-fingerprint covers the archive's size and time and the cache format, so a game patch gets a
-folder of its own.
+dataset per process), into a staging folder; the file is then put in place as
+`<cache>/mcp/<CHANNEL>/<build>-<fingerprint>/by-code/<dataset>.<key>.json` and its cost recorded
+in `by-code/measurements.json`. Later questions read the JSON. The fingerprint covers the
+archive's size and time and the cache format, so a game patch gets a folder of its own.
 
-**Stamps.** Beside each `<dataset>.json` is `<dataset>.stamp`: the key it was written under,
+**One file per version of the code.** `<key>` (16 hex) is a hash of the dataset's code key
+below (and, for a prebuilt dataset, the rule it may be taken under; for the search index, the
+keys of the item-tags and ships files it is built from). Several versions of the app share one
+cache folder (the installed app, its launch-hook CLI, a newer build, an MCP server): versions
+whose code for a dataset is the same read and write the same file, versions whose code differs
+each keep their own, so none re-extracts or removes what another still uses. The stored WHERE
+TO GET hints are per version too (`by-code/obtain-hints.<key>.json`, the key a hash of
+`HINTS_CODE` and every dataset's key), and their tag hashes only this version's stamps.
+
+*Up to 1.12.0* (the layout before keys) each dataset was `<dataset>.json` with `<dataset>.stamp`
+in the build folder itself, one per dataset for all versions, and the hints were one
+`obtain-hints.json`: two versions with different code replaced each other's files on every run,
+removed each other's datasets a day later, and made each other's stored hints stale, so the
+launch hooks kept leaving the WHERE TO GET lines out. A dataset of that layout whose stamp names
+this version's key is taken over, not extracted again: hard-linked (copied where links are not
+possible) into `by-code` with its stamp and measurement, as a pair; the file stays for the
+older version. Older versions never look inside `by-code`. A stamp names this version's key
+only while the code that writes the dataset is unchanged, so the takeover saves the
+extraction only for those datasets: from 1.12.0 to this release all 30 dataset keys are the
+same (checked by building both, 2026-12-22), so a 1.12.0 cache is taken over whole. A later
+change to the extraction code (or to a starorg-core module the keys hash) re-extracts the
+datasets it covers as any app update does. Until 1.12.0's files go with their folder, a
+dataset taken over by a hard link counts twice toward the cache size on disk, as on Windows
+a copy does.
+
+**Stamps.** Beside each `by-code/<dataset>.<key>.json` is `<dataset>.<key>.stamp`: the key it was written under,
 where it came from (`local`: extracted from this computer's `Data.p4k`;
 `dump:<tag>@r<n>-<commit12>`, or `dump:<tag>@<commit12>` for a dump without a checked
 revision: a prebuilt dataset of the same build, below, with `dumpRef`, the tag's ref it was read
@@ -296,10 +321,9 @@ swapped in as a pair with its stamp: the stamp first names the new file as `next
 file is renamed into place, then the stamp names it alone, so a crash at any step leaves a stamp
 that vouches for the file on disk (old or new). A dataset is served only while its stamp is current: its key is the one
 this app expects now, and the file is the one stamped (a worker reports the SHA-256 of what it
-wrote, and only that file is stamped, so two app versions sharing a folder never vouch for each
-other's files). Anything else (no stamp, as in a folder from before stamps; another key; a
-replaced file) is extracted again, and an older build's folder (Diff) serves only datasets
-stamped for this app. The key of a dataset is a hash of the code that writes it and nothing
+wrote, and only that file is put in place). Anything else (no stamp; another key; a replaced
+file) is extracted again, and an older build's folder (Diff) serves only datasets stamped for
+this app (its own, or one of the layout before keys it takes over). The key of a dataset is a hash of the code that writes it and nothing
 else (`crates/starorg-mcp/build.rs`): its domain module, the modules that module uses (followed
 through `crate::` and `super::` paths, nested `use` groups included), the shared extraction
 core (`domain`, `pipeline`, `source`, `output` and what they use, starorg-data's `extract` and
@@ -311,7 +335,7 @@ row and `ROW_RULES` for single rows); the
 search index's adds the SHA-256 of the item-tags and ships files it was built from. So an app
 update re-extracts only the datasets whose code changed: a change to `domains/ships.rs`
 re-extracts `game-ships` (and so the search index), a change to `query/obtain.rs` re-extracts
-nothing (it only rebuilds the obtain hints, which key on `HINTS_CODE` and the folder's
+nothing (it only rebuilds the obtain hints, which key on `HINTS_CODE` and this version's
 stamps), and a change to `records.rs` or the StarBreaker pin re-extracts everything. The
 generated `dataset_codes.rs` (in the build's `OUT_DIR`) lists each key with the modules it
 covers.
@@ -323,8 +347,19 @@ extraction lock), in the channel's cache:
   were not used for 7 days (another install of the same build keeps its folder while used);
 - of the other builds, the most recently used folder stays (the previous build, for Diff) and
   the rest go;
-- in the current folder, datasets stamped by other code go once a day old (another app version
-  may still use the folder), unstamped datasets and leftover temp files after an hour.
+- in the current folder's `by-code`, this version's files stay; another version's dataset or
+  hints go once not used for 7 days (read or written; serving the stored WHERE TO GET hints,
+  all a launch hook reads, marks the datasets they were built from used too), and beyond the
+  five most recently used copies of each dataset once not used for 48 hours (a series of dev
+  builds or updates leaves no pile, and never evicts a version in use); unstamped files, stamps
+  without their file, leftover temp files and staging folders go after an hour;
+- in the current folder itself (the layout before keys), a stamped dataset never goes on its
+  own: versions up to 1.12.0 leave no sign of use when their hooks read the stored hints, so it
+  goes with its build folder; unstamped ones and temp files go after an hour.
+
+A version up to 1.12.0 still tidies by its own rules: it never looks inside `by-code`, so at
+worst it removes a whole build folder (an older build's, or a second folder of the same build
+it sees as from before stamps); the next question extracts that build again.
 
 A folder being read (Diff) is skipped until the next run. Only `<CHANNEL>/<build>-<fingerprint>`
 folders are touched: never the UEX folder, another channel, user data or anything outside the

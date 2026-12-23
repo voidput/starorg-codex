@@ -4,7 +4,7 @@
  */
 import type { ChannelSummary, LogEntry, LogLevel } from './contract/types';
 import { foreignBefore, foreignBeforeApply, foreignOf } from './foreign.ts';
-import { logText, staleWords } from './messages.ts';
+import { logText, OBTAIN_MISSING, onlyObtainMissing, staleWords } from './messages.ts';
 import { buildText, sameBuild } from './format.ts';
 
 export type BoxTone = 'ok' | 'warn' | 'setup' | 'info' | 'error';
@@ -111,13 +111,21 @@ export function homeBoxes(ch: ChannelSummary, queued = false): HomeBox[] {
             body: `Your text was made for ${ch.applied_build ? buildText(ch.applied_build) : 'an older version'}. Until you re-apply, items added in the update show stock text.`,
             buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
           }
-        : {
-            kind: 'stale',
-            tone: 'warn',
-            title: 'Re-apply to use your changes',
-            body: `Changed since the last apply: ${staleWords(ch.status.reasons)}. The game shows the old text until you re-apply.`,
-            buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
-          },
+        : onlyObtainMissing(ch.status.reasons)
+          ? {
+              kind: 'stale',
+              tone: 'warn',
+              title: 'Re-apply to add the WHERE TO GET lines',
+              body: `${OBTAIN_MISSING} The rest of your text is in place; re-apply to add them.`,
+              buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
+            }
+          : {
+              kind: 'stale',
+              tone: 'warn',
+              title: 'Re-apply to use your changes',
+              body: `Changed since the last apply: ${staleWords(ch.status.reasons)}. The game shows the old text until you re-apply.`,
+              buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
+            },
     );
   }
   if (ch.set_up && !fc && ch.status.state === 'not-applied' && !ch.interrupted_apply) {
