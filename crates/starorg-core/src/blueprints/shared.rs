@@ -31,6 +31,7 @@ use super::logscan::{CutName, SCAN_PARSER, SCAN_RULE, ScanState, Store};
 use super::{CHARACTERS_JSON, Characters, OwnedSet, SCAN_JSON, SOURCE_LOG, UNATTRIBUTED_JSON};
 use crate::fsutil;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Beside the old HOTFIX files once they are merged into LIVE's store.
@@ -40,12 +41,19 @@ pub const MARKER: &str = "merged-into-live.json";
 pub const NOT_MERGED: &str =
     "the HOTFIX blueprints were not merged into LIVE's, both are as they were";
 
+/// Most `backups/<time>-hotfix-merge/` copies kept; older ones go when a new one is taken.
+pub const MERGE_BACKUPS_KEPT: usize = 3;
+
 /// One old file as it was when merged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileStamp {
     pub name: String,
     pub size: u64,
     pub mtime_ns: u128,
+    /// SHA-256 of the content: what decides whether the file changed (size and time only spare
+    /// hashing an unchanged file).
+    #[serde(default)]
+    pub sha256: String,
 }
 
 /// [`MARKER`]'s content.
@@ -54,13 +62,22 @@ pub struct Marker {
     pub schema: u32,
     /// The store it went to, e.g. `LIVE`.
     pub into: String,
-    /// RFC 3339, UTC.
+    /// RFC 3339, UTC, of the last merge.
     pub merged_at: String,
-    /// The old files as merged; a change to any of them merges again.
+    /// The old files as last merged; a change of content merges again.
     pub files: Vec<FileStamp>,
-    /// Characters LIVE's store did not have.
+    /// Old-store character ids already merged. One that LIVE's store no longer has was
+    /// forgotten there and is not brought back.
+    #[serde(default)]
+    pub merged_characters: BTreeSet<String>,
+    /// Entry keys already merged, per old-store character id (`""`: unattributed). A merge
+    /// adds only keys not in here, so what was reset, re-scanned away or forgotten in LIVE's
+    /// store since stays gone.
+    #[serde(default)]
+    pub merged: BTreeMap<String, BTreeSet<String>>,
+    /// Characters LIVE's store did not have, last merge.
     pub characters: usize,
-    /// Blueprints (names) LIVE's store did not have, over every set.
+    /// Blueprints (names) LIVE's store did not have, over every set, last merge.
     pub added: usize,
     /// Merged by a read ([`ensure_merged`]), which tells no one: the next scan reports it
     /// ([`ScanReport::hotfix_merge`](super::logscan::ScanReport::hotfix_merge)) and clears this.
@@ -112,8 +129,9 @@ fn old_dirs(channel_data: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-/// The JSON files of an old store folder (the marker aside), sorted by name.
-fn stamp(dir: &Path) -> Vec<FileStamp> {
+/// The JSON files of an old store folder (the marker aside), sorted by name; `hash` fills in
+/// their content hashes.
+fn stamp(dir: &Path, hash: bool) -> Vec<FileStamp> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -133,10 +151,16 @@ fn stamp(dir: &Path) -> Vec<FileStamp> {
                 .ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map_or(0, |d| d.as_nanos());
+            let sha256 = if hash {
+                fsutil::sha256_file(&e.path()).unwrap_or_default()
+            } else {
+                String::new()
+            };
             Some(FileStamp {
                 name,
                 size: m.len(),
                 mtime_ns,
+                sha256,
             })
         })
         .collect();
@@ -144,22 +168,66 @@ fn stamp(dir: &Path) -> Vec<FileStamp> {
     out
 }
 
-/// An old store not merged yet (or changed since): its channel, folder and files.
-fn pending(channel_data: &Path) -> Option<(String, PathBuf, Vec<FileStamp>)> {
-    old_dirs(channel_data).into_iter().find_map(|(ch, dir)| {
-        let files = stamp(&dir);
-        if files.is_empty() {
-            return None;
-        }
-        let done = fsutil::read_json::<Marker>(&dir.join(MARKER))
-            .ok()
-            .flatten()
-            .is_some_and(|m| m.files == files);
-        (!done).then_some((ch, dir, files))
+/// Same files with the same size and time.
+fn same_stat(a: &[FileStamp], b: &[FileStamp]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.name == y.name && x.size == y.size && x.mtime_ns == y.mtime_ns)
+}
+
+/// Same files with the same content.
+fn same_content(a: &[FileStamp], b: &[FileStamp]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.name == y.name && !x.sha256.is_empty() && x.sha256 == y.sha256)
+}
+
+/// An old store whose files are not as the marker last saw them.
+struct Pending {
+    ch: String,
+    dir: PathBuf,
+    /// Hashed.
+    files: Vec<FileStamp>,
+    marker: Option<Marker>,
+    /// The content changed (or was never merged); `false`: only times changed (a copy, a
+    /// restore, `touch`), nothing to merge, the marker is brought up to date.
+    changed: bool,
+}
+
+fn pending_in(ch: &str, dir: &Path) -> Option<Pending> {
+    let quick = stamp(dir, false);
+    if quick.is_empty() {
+        return None;
+    }
+    let marker = fsutil::read_json::<Marker>(&dir.join(MARKER))
+        .ok()
+        .flatten();
+    if marker.as_ref().is_some_and(|m| same_stat(&m.files, &quick)) {
+        return None;
+    }
+    let files = stamp(dir, true);
+    let changed = !marker
+        .as_ref()
+        .is_some_and(|m| same_content(&m.files, &files));
+    Some(Pending {
+        ch: ch.to_string(),
+        dir: dir.to_path_buf(),
+        files,
+        marker,
+        changed,
     })
 }
 
-/// An old HOTFIX store waits to be merged into this channel's store.
+fn pending(channel_data: &Path) -> Option<Pending> {
+    old_dirs(channel_data)
+        .into_iter()
+        .find_map(|(ch, dir)| pending_in(&ch, &dir))
+}
+
+/// An old HOTFIX store waits to be merged into this channel's store (or its marker to be
+/// brought up to date).
 pub fn is_pending(channel_data: &Path) -> bool {
     pending(channel_data).is_some()
 }
@@ -184,14 +252,101 @@ fn own_log_files(set: &mut OwnedSet, ch: &str) {
     }
 }
 
+/// An old set as it goes into LIVE's: re-keyed, its log files named as its channel's, only the
+/// keys not merged before, and without its own reset. That reset already removed what it
+/// covered from the old set; it must not remove what LIVE's set holds (LIVE's own reset still
+/// counts for what comes in, through [`OwnedSet::absorb`]).
+fn incoming(mut set: OwnedSet, ch: &str, done: Option<&BTreeSet<String>>) -> OwnedSet {
+    set.rekey();
+    own_log_files(&mut set, ch);
+    set.reset_at = None;
+    if let Some(done) = done {
+        set.entries.retain(|k, _| !done.contains(k));
+    }
+    set
+}
+
+/// Remove the oldest `*-hotfix-merge*` backups so that, with the one about to be taken, at most
+/// [`MERGE_BACKUPS_KEPT`] remain.
+fn prune_merge_backups(channel_data: &Path) {
+    let dir = super::dir(channel_data).join(super::repair::BACKUPS);
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return;
+    };
+    let mut mine: Vec<PathBuf> = rd
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| e.file_name().to_string_lossy().contains("-hotfix-merge"))
+        .map(|e| e.path())
+        .collect();
+    mine.sort();
+    let extra = (mine.len() + 1).saturating_sub(MERGE_BACKUPS_KEPT);
+    for p in mine.into_iter().take(extra) {
+        let _ = std::fs::remove_dir_all(p);
+    }
+}
+
+/// The lock an older version takes on its own HOTFIX store (`<id>-HOTFIX-blueprints.lock`),
+/// for a channel data folder laid out as the app's.
+fn old_lock_path(channel_data: &Path, ch: &str) -> Option<PathBuf> {
+    let (locks, id, _) = layout(channel_data)?;
+    Some(locks.join(format!("{id}-{}-blueprints.lock", ch.to_ascii_uppercase())))
+}
+
 /// Merge the old HOTFIX store into `store` (this channel's store, LIVE's for LIVE or HOTFIX)
-/// when it has not been, or changed since (see the module docs). The caller holds the store's
-/// lock and saves `store`; the save backs LIVE's store up first and writes the [`MARKER`] last.
-/// `Ok(None)`: nothing to merge. `Err`: an old file does not read; `store` is unchanged.
+/// when its content changed since the last merge (see the module docs). The caller holds the
+/// store's lock and saves `store`; the save backs LIVE's store up first (when anything is
+/// merged) and writes the [`MARKER`] last.
+///
+/// Only what was never merged comes in: characters not merged before (one merged before that
+/// LIVE's store no longer has was forgotten there and stays forgotten, with whatever its old
+/// set gained since), and per character the entry keys not merged before.
+///
+/// `Ok(None)`: nothing new (the marker may still be brought up to date), or an older version
+/// holds the old store's lock (the next read or scan tries again). `Err`: an old file, or one
+/// of LIVE's sets it would go into, does not read; `store` is unchanged.
 pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<HotfixMerge>, String> {
-    let Some((ch, dir, files)) = pending(channel_data) else {
+    let Some((ch, _)) = old_dirs(channel_data)
+        .into_iter()
+        .find(|(_, d)| !stamp(d, false).is_empty())
+    else {
         return Ok(None);
     };
+    // An older version may be writing its HOTFIX store right now.
+    let _old = match old_lock_path(channel_data, &ch) {
+        Some(p) => match crate::lock::try_lock(&p) {
+            Ok(l) => Some(l),
+            Err(_) => return Ok(None),
+        },
+        None => None,
+    };
+    let Some(Pending {
+        ch,
+        dir,
+        files,
+        marker,
+        changed,
+    }) = pending(channel_data)
+    else {
+        return Ok(None);
+    };
+    let into = super::store_channel(&ch).to_string();
+    let prev = marker.clone().unwrap_or(Marker {
+        schema: 2,
+        into: into.clone(),
+        merged_at: String::new(),
+        files: Vec::new(),
+        merged_characters: BTreeSet::new(),
+        merged: BTreeMap::new(),
+        characters: 0,
+        added: 0,
+        unannounced: false,
+    });
+    if !changed {
+        store.merged_marker = Some((dir.join(MARKER), Marker { files, ..prev }));
+        return Ok(None);
+    }
+
     // Everything is read before anything changes: a file that does not read changes nothing.
     let chars: Characters = read_old(&dir.join(CHARACTERS_JSON))?.unwrap_or_default();
     let mut sets = Vec::new();
@@ -207,32 +362,58 @@ pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<Hotfi
     // Only spares reading its logs again: a scan state that does not read is left out.
     let scan: Option<ScanState> = fsutil::read_json(&dir.join(SCAN_JSON)).ok().flatten();
 
-    let into = super::store_channel(&ch).to_string();
+    // Which old characters come in, and where: a character merged before that LIVE's store
+    // no longer has stays out.
+    let mut plan: Vec<(String, String, bool)> = Vec::new(); // (old id, LIVE id, new to LIVE)
+    for g in chars.characters.keys() {
+        let id = super::clean_id(g).unwrap_or_else(|| g.clone());
+        let k = store.characters.canonical(&id);
+        let known = store.characters.characters.contains_key(&k);
+        if !known && prev.merged_characters.contains(g) {
+            continue;
+        }
+        plan.push((g.clone(), k, !known));
+    }
+    // LIVE's sets the merge goes into, all read first.
+    let unread = |e: String| format!("{NOT_MERGED}: LIVE's store: {e}");
+    for (_, k, _) in &plan {
+        if !store.sets.contains_key(k) && super::set_path(channel_data, k).is_ok() {
+            let s = super::load_set(channel_data, k).map_err(unread)?;
+            store.sets.insert(k.clone(), s);
+        }
+    }
+    if store.unattributed.is_none() {
+        store.unattributed = Some(super::load_unattributed(channel_data).map_err(unread)?);
+    }
+
     let mut rep = HotfixMerge {
         from: ch.clone(),
         into: into.clone(),
         ..HotfixMerge::default()
     };
-    if store.backup.is_none() {
-        store.backup = Some(super::repair::backup_dir(channel_data, "hotfix-merge"));
-    }
-    for (g, c) in chars.characters {
-        let id = super::clean_id(&g).unwrap_or(g);
-        let k = store.characters.canonical(&id);
-        match store.characters.characters.get_mut(&k) {
-            Some(mine) => {
-                if c.last_seen > mine.last_seen {
-                    mine.name = c.name;
-                    mine.last_seen = c.last_seen;
-                }
-                if mine.account_id.is_none() {
-                    mine.account_id = c.account_id;
-                }
-            }
-            None => {
-                store.characters.characters.insert(k, c);
-                rep.characters += 1;
-            }
+    let mut next = prev.clone();
+    let mut chars_changed = false;
+    let mut old_chars = chars.characters;
+    for (g, k, new) in &plan {
+        let c = old_chars
+            .remove(g)
+            .expect("planned from the old characters");
+        next.merged_characters.insert(g.clone());
+        if *new {
+            store.characters.characters.insert(k.clone(), c);
+            rep.characters += 1;
+            chars_changed = true;
+            continue;
+        }
+        let mine = store.characters.characters.get_mut(k).expect("known above");
+        if c.last_seen > mine.last_seen {
+            mine.name = c.name;
+            mine.last_seen = c.last_seen;
+            chars_changed = true;
+        }
+        if mine.account_id.is_none() && c.account_id.is_some() {
+            mine.account_id = c.account_id;
+            chars_changed = true;
         }
     }
     for (from, to) in chars.aliases {
@@ -244,22 +425,42 @@ pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<Hotfi
         let to = store.characters.canonical(&to);
         if to != from {
             store.characters.aliases.insert(from, to);
+            chars_changed = true;
         }
     }
-    store.mark_characters();
-    for (g, mut set) in sets {
-        let id = super::clean_id(&g).unwrap_or(g);
-        let k = store.characters.canonical(&id);
-        set.rekey();
-        own_log_files(&mut set, &ch);
+    if chars_changed {
+        store.mark_characters();
+    }
+    let targets: BTreeMap<&String, &String> = plan.iter().map(|(g, k, _)| (g, k)).collect();
+    for (g, set) in sets {
+        let Some(k) = targets.get(&g).map(|k| (*k).clone()) else {
+            continue;
+        };
+        let all: BTreeSet<String> = {
+            let mut s = set.clone();
+            s.rekey();
+            s.entries.into_keys().collect()
+        };
+        let mut set = incoming(set, &ch, prev.merged.get(&g));
+        next.merged.entry(g).or_default().extend(all);
+        if set.entries.is_empty() {
+            continue;
+        }
         set.geid = Some(k.clone());
         rep.added += store.set_mut(channel_data, &k)?.absorb(set);
     }
-    if let Some(mut un) = unattributed.filter(|u| !u.entries.is_empty() || u.reset_at.is_some()) {
-        un.rekey();
-        own_log_files(&mut un, &ch);
-        un.geid = None;
-        rep.added += store.unattributed_mut(channel_data)?.absorb(un);
+    if let Some(un) = unattributed {
+        let all: BTreeSet<String> = {
+            let mut s = un.clone();
+            s.rekey();
+            s.entries.into_keys().collect()
+        };
+        let mut un = incoming(un, &ch, prev.merged.get(""));
+        next.merged.entry(String::new()).or_default().extend(all);
+        if !un.entries.is_empty() {
+            un.geid = None;
+            rep.added += store.unattributed_mut(channel_data)?.absorb(un);
+        }
     }
     if let Some(st) = scan {
         let before = (store.scan.files.len(), store.scan.cut.len());
@@ -288,29 +489,46 @@ pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<Hotfi
             store.mark_scan();
         }
     }
-    store.merged_marker = Some((
-        dir.join(MARKER),
-        Marker {
-            schema: 1,
-            into,
-            merged_at: fsutil::rfc3339(fsutil::unix_now()),
-            files,
-            characters: rep.characters,
-            added: rep.added,
-            unannounced: false,
-        },
-    ));
-    Ok(Some(rep))
+    let merged = rep.added > 0 || rep.characters > 0 || rep.scan_records > 0;
+    if merged && store.backup.is_none() {
+        prune_merge_backups(channel_data);
+        store.backup = Some(super::repair::backup_dir(channel_data, "hotfix-merge"));
+    }
+    next.schema = 2;
+    next.into = into;
+    next.files = files;
+    if merged {
+        next.merged_at = fsutil::rfc3339(fsutil::unix_now());
+        next.characters = rep.characters;
+        next.added = rep.added;
+        next.unannounced = false;
+    }
+    store.merged_marker = Some((dir.join(MARKER), next));
+    Ok(merged.then_some(rep))
 }
 
 /// A merge a read did and nobody reported yet ([`Marker::unannounced`]), as [`merge_into`]
 /// would have reported it; `store`'s next save marks it reported. For a scan, after a
 /// [`merge_into`] that found nothing to merge.
 pub fn take_unannounced(channel_data: &Path, store: &mut Store) -> Option<HotfixMerge> {
+    if let Some((_, m)) = &mut store.merged_marker {
+        if !m.unannounced {
+            return None;
+        }
+        m.unannounced = false;
+        let from = old_dirs(channel_data).into_iter().next()?.0;
+        return Some(HotfixMerge {
+            from,
+            into: m.into.clone(),
+            characters: m.characters,
+            added: m.added,
+            scan_records: 0,
+        });
+    }
     old_dirs(channel_data).into_iter().find_map(|(ch, dir)| {
         let p = dir.join(MARKER);
         let mut m = fsutil::read_json::<Marker>(&p).ok().flatten()?;
-        if !m.unannounced || m.files != stamp(&dir) {
+        if !m.unannounced || !same_stat(&m.files, &stamp(&dir, false)) {
             return None;
         }
         m.unannounced = false;
@@ -326,8 +544,9 @@ pub fn take_unannounced(channel_data: &Path, store: &mut Store) -> Option<Hotfix
     })
 }
 
-/// The blueprint lock of a channel data folder laid out as `<data>/channels/<id>/<CHANNEL>`.
-fn lock_path(channel_data: &Path) -> Option<PathBuf> {
+/// `(<data>/locks, install id, channel)` of a channel data folder laid out as
+/// `<data>/channels/<id>/<CHANNEL>`.
+fn layout(channel_data: &Path) -> Option<(PathBuf, &str, &str)> {
     let ch = channel_data.file_name()?.to_str()?;
     let install = channel_data.parent()?;
     let id = install.file_name()?.to_str()?;
@@ -335,7 +554,12 @@ fn lock_path(channel_data: &Path) -> Option<PathBuf> {
     if channels.file_name()? != crate::appdirs::CHANNELS {
         return None;
     }
-    let locks = crate::appdirs::locks_in(channels.parent()?);
+    Some((crate::appdirs::locks_in(channels.parent()?), id, ch))
+}
+
+/// The blueprint lock of a channel data folder laid out as the app's.
+fn lock_path(channel_data: &Path) -> Option<PathBuf> {
+    let (locks, id, ch) = layout(channel_data)?;
     Some(crate::appdirs::blueprint_lock_in(&locks, id, ch))
 }
 
@@ -354,10 +578,12 @@ pub fn ensure_merged(channel_data: &Path) -> Result<Option<HotfixMerge>, String>
     };
     let mut store = Store::load(channel_data)?;
     let r = merge_into(channel_data, &mut store)?;
-    if let Some((_, m)) = &mut store.merged_marker {
+    if let Some((_, m)) = &mut store.merged_marker
+        && r.is_some()
+    {
         m.unannounced = true;
     }
-    if r.is_some() {
+    if store.merged_marker.is_some() {
         store.save(channel_data)?;
     }
     Ok(r)
@@ -436,6 +662,30 @@ mod tests {
         let r = merge_into(data, &mut st).unwrap();
         st.save(data).unwrap();
         r
+    }
+
+    fn backups(data: &Path) -> Vec<String> {
+        std::fs::read_dir(data.join("blueprints/backups"))
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The old store's set for `A`, with these names (log, dated) and an optional reset.
+    fn old_a(l: &Layout, list: &[(&str, &str)], reset: Option<&str>) {
+        let mut s = set(A, &[]);
+        for (n, t) in list {
+            s.add(n, src(SOURCE_LOG, t, None));
+        }
+        s.reset_at = reset.map(Into::into);
+        old_hotfix(
+            &l.hot,
+            &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")]),
+            &[s],
+        );
     }
 
     fn names(data: &Path, g: &str) -> Vec<String> {
@@ -625,9 +875,11 @@ mod tests {
         let after = std::fs::read(l.live.join(format!("blueprints/{A}.json"))).unwrap();
         assert!(!is_pending(&l.live) && !is_pending(&l.hot));
         assert_eq!(merge(&l.live), None, "merged once");
-        // A save that stopped before the marker: merged again, nothing new.
+        // A save that stopped before the marker: merged again, nothing new, no backup.
         std::fs::remove_file(l.hot.join("blueprints").join(MARKER)).unwrap();
-        assert_eq!(merge(&l.live).unwrap().added, 0);
+        assert_eq!(merge(&l.live), None);
+        assert!(!is_pending(&l.live));
+        assert_eq!(backups(&l.live).len(), 1);
         assert_eq!(
             std::fs::read(l.live.join(format!("blueprints/{A}.json"))).unwrap(),
             after
@@ -635,36 +887,242 @@ mod tests {
     }
 
     #[test]
-    fn an_old_file_written_again_after_a_downgrade_is_merged_again() {
+    fn an_old_file_written_again_after_a_downgrade_brings_only_its_new_names() {
         let l = layout();
-        let c = chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")]);
-        old_hotfix(
-            &l.hot,
-            &c,
-            &[set(
-                A,
-                &[("First", src(SOURCE_LOG, "2026-11-01T01:00:00Z", None))],
-            )],
-        );
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
         merge(&l.live).unwrap();
         // The older version reads its own HOTFIX folder and adds a blueprint there.
-        old_hotfix(
-            &l.hot,
-            &c,
-            &[set(
-                A,
-                &[
-                    ("First", src(SOURCE_LOG, "2026-11-01T01:00:00Z", None)),
-                    (
-                        "Second Blueprint Name",
-                        src(SOURCE_LOG, "2026-11-02T01:00:00Z", None),
-                    ),
-                ],
-            )],
+        old_a(
+            &l,
+            &[
+                ("First", "2026-11-01T01:00:00Z"),
+                ("Second Blueprint Name", "2026-11-02T01:00:00Z"),
+            ],
+            None,
         );
         assert!(is_pending(&l.live));
         assert_eq!(merge(&l.live).unwrap().added, 1);
         assert_eq!(names(&l.live, A), ["first", "second blueprint name"]);
+    }
+
+    /// A copy, a restore or `touch` changes times only: nothing is merged, no backup.
+    #[test]
+    fn a_touched_old_store_merges_nothing() {
+        let l = layout();
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        merge(&l.live).unwrap();
+        let f = l.hot.join(format!("blueprints/{A}.json"));
+        let body = std::fs::read(&f).unwrap();
+        std::fs::remove_file(&f).unwrap();
+        std::fs::write(&f, &body).unwrap();
+        let t = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&f)
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
+        // LIVE's store dropped the name since (a rescan, a Replace): it stays dropped.
+        let mut live = load_set(&l.live, A).unwrap();
+        live.entries.clear();
+        save_set(&l.live, &live).unwrap();
+        let before = backups(&l.live);
+        assert!(is_pending(&l.live), "times changed: looked at");
+        assert_eq!(merge(&l.live), None);
+        assert!(!is_pending(&l.live), "marker brought up to date");
+        assert!(names(&l.live, A).is_empty());
+        assert_eq!(backups(&l.live), before, "no new backup");
+    }
+
+    /// A reset in LIVE's store keeps what the old store had from coming back, dated or not.
+    #[test]
+    fn a_reset_in_lives_store_stays_after_the_old_store_is_touched() {
+        let l = layout();
+        let mut s = set(
+            A,
+            &[("Dated", src(SOURCE_LOG, "2026-11-01T01:00:00Z", None))],
+        );
+        s.add(
+            "Undated",
+            Source {
+                kind: SOURCE_SMART_CITIZEN.into(),
+                time: None,
+                file: None,
+            },
+        );
+        old_hotfix(
+            &l.hot,
+            &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")]),
+            &[s.clone()],
+        );
+        merge(&l.live).unwrap();
+        assert_eq!(names(&l.live, A), ["dated", "undated"]);
+        let mut live = load_set(&l.live, A).unwrap();
+        live.entries.clear();
+        live.reset_at = Some("2026-12-01T00:00:00Z".into());
+        save_set(&l.live, &live).unwrap();
+        // The old store is written again with the same names (a key order, a rewrite).
+        s.entries.get_mut("dated").unwrap().favorite = true;
+        old_hotfix(
+            &l.hot,
+            &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")]),
+            &[s],
+        );
+        assert_eq!(merge(&l.live), None);
+        assert!(names(&l.live, A).is_empty());
+    }
+
+    /// A character forgotten in LIVE's store stays forgotten: what its old set gains later
+    /// stays in the old store (still there, for a downgrade).
+    #[test]
+    fn a_forgotten_character_is_not_brought_back() {
+        let l = layout();
+        save_characters(&l.live, &chars(&[(B, "Alt_B", "2026-11-01T00:00:00Z")])).unwrap();
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        merge(&l.live).unwrap();
+        let mut c = read_characters(&l.live).unwrap();
+        c.characters.remove(A);
+        save_characters(&l.live, &c).unwrap();
+        std::fs::remove_file(l.live.join(format!("blueprints/{A}.json"))).unwrap();
+        old_a(
+            &l,
+            &[
+                ("First", "2026-11-01T01:00:00Z"),
+                ("Later", "2026-11-03T00:00:00Z"),
+            ],
+            None,
+        );
+        assert_eq!(merge(&l.live), None);
+        assert!(!read_characters(&l.live).unwrap().characters.contains_key(A));
+        assert!(!l.live.join(format!("blueprints/{A}.json")).exists());
+        assert!(!is_pending(&l.live));
+    }
+
+    /// A character still known gets only the names never merged before.
+    #[test]
+    fn a_known_character_gets_only_never_merged_names() {
+        let l = layout();
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        merge(&l.live).unwrap();
+        let mut live = load_set(&l.live, A).unwrap();
+        live.entries.clear();
+        save_set(&l.live, &live).unwrap();
+        old_a(
+            &l,
+            &[
+                ("First", "2026-11-01T01:00:00Z"),
+                ("Later", "2026-11-03T00:00:00Z"),
+            ],
+            None,
+        );
+        assert_eq!(merge(&l.live).unwrap().added, 1);
+        assert_eq!(names(&l.live, A), ["later"]);
+    }
+
+    /// The old store's reset covered only what HOTFIX had: LIVE's own entries stay.
+    #[test]
+    fn a_reset_in_the_old_store_keeps_lives_entries() {
+        let l = layout();
+        save_characters(&l.live, &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")])).unwrap();
+        let mut live = set(
+            A,
+            &[
+                ("Live One", src(SOURCE_LOG, "2026-11-01T01:00:00Z", None)),
+                ("Live Two", src(SOURCE_LOG, "2026-11-02T01:00:00Z", None)),
+            ],
+        );
+        live.add(
+            "Imported",
+            Source {
+                kind: SOURCE_SMART_CITIZEN.into(),
+                time: None,
+                file: None,
+            },
+        );
+        save_set(&l.live, &live).unwrap();
+        old_a(
+            &l,
+            &[("Hotfix Later", "2026-11-10T00:00:00Z")],
+            Some("2026-11-05T00:00:00Z"),
+        );
+        assert_eq!(merge(&l.live).unwrap().added, 1);
+        assert_eq!(
+            names(&l.live, A),
+            ["hotfix later", "imported", "live one", "live two"]
+        );
+        assert_eq!(load_set(&l.live, A).unwrap().reset_at, None);
+    }
+
+    /// LIVE's own reset still drops older names coming from the old store.
+    #[test]
+    fn a_reset_in_lives_store_drops_older_old_store_names() {
+        let l = layout();
+        save_characters(&l.live, &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")])).unwrap();
+        let mut live = set(
+            A,
+            &[("Live Later", src(SOURCE_LOG, "2026-11-10T00:00:00Z", None))],
+        );
+        live.reset_at = Some("2026-11-05T00:00:00Z".into());
+        save_set(&l.live, &live).unwrap();
+        old_a(
+            &l,
+            &[
+                ("Hotfix Old", "2026-11-01T00:00:00Z"),
+                ("Hotfix New", "2026-11-06T00:00:00Z"),
+            ],
+            None,
+        );
+        assert_eq!(merge(&l.live).unwrap().added, 1);
+        assert_eq!(names(&l.live, A), ["hotfix new", "live later"]);
+    }
+
+    #[test]
+    fn hotfix_merge_backups_are_bounded() {
+        let l = layout();
+        for i in 0..(MERGE_BACKUPS_KEPT + 2) {
+            let list: Vec<(String, &str)> = (0..=i)
+                .map(|j| (format!("Name {j}"), "2026-11-01T01:00:00Z"))
+                .collect();
+            let list: Vec<(&str, &str)> = list.iter().map(|(n, t)| (n.as_str(), *t)).collect();
+            old_a(&l, &list, None);
+            // Backups are named by the second.
+            std::thread::sleep(std::time::Duration::from_millis(1100));
+            assert_eq!(merge(&l.live).unwrap().added, 1);
+        }
+        assert_eq!(backups(&l.live).len(), MERGE_BACKUPS_KEPT);
+    }
+
+    /// A LIVE set that does not read: nothing changes, and the warning says so.
+    #[test]
+    fn an_unreadable_live_set_merges_nothing() {
+        let l = layout();
+        save_characters(&l.live, &chars(&[(A, "Pilot_A", "2026-11-01T00:00:00Z")])).unwrap();
+        std::fs::create_dir_all(l.live.join("blueprints")).unwrap();
+        std::fs::write(l.live.join(format!("blueprints/{A}.json")), "{not json").unwrap();
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        let mut st = Store::load(&l.live).unwrap();
+        let e = merge_into(&l.live, &mut st).unwrap_err();
+        assert!(e.starts_with(NOT_MERGED), "{e}");
+        assert!(st.merged_marker.is_none() && st.backup.is_none());
+        assert!(is_pending(&l.live));
+    }
+
+    /// An older version writing its HOTFIX store holds its own lock: try again later.
+    #[test]
+    fn an_old_writer_holding_its_lock_defers_the_merge() {
+        let l = layout();
+        old_a(&l, &[("First", "2026-11-01T01:00:00Z")], None);
+        let p = old_lock_path(&l.live, "HOTFIX").unwrap();
+        assert!(
+            p.ends_with("locks/i-HOTFIX-blueprints.lock"),
+            "{}",
+            p.display()
+        );
+        let held = crate::lock::try_lock(&p).unwrap();
+        assert_eq!(merge(&l.live), None);
+        assert!(is_pending(&l.live));
+        drop(held);
+        assert_eq!(merge(&l.live).unwrap().added, 1);
     }
 
     #[test]
@@ -778,5 +1236,58 @@ mod tests {
         st.save(&l.live).unwrap();
         let mut st = Store::load(&l.live).unwrap();
         assert_eq!(take_unannounced(&l.live, &mut st), None);
+    }
+
+    /// One "character for [Owned] tags" for LIVE and HOTFIX, kept in LIVE's `channel.toml`.
+    #[test]
+    fn hotfix_and_live_share_one_character_setting() {
+        use crate::blueprints::{active_setting, set_active_setting};
+        use crate::state::ChannelState;
+        let put = |d: &Path, v: Option<&str>| {
+            std::fs::create_dir_all(d).unwrap();
+            let mut st = ChannelState::load(d).unwrap();
+            st.active_character = v.map(Into::into);
+            st.save(d).unwrap();
+        };
+        // HOTFIX installed alone: nothing set, then a choice on HOTFIX lands in LIVE's file,
+        // which is not marked set up.
+        let l = layout();
+        assert_eq!(active_setting(&l.hot).unwrap(), None);
+        set_active_setting(&l.hot, Some(A.into())).unwrap();
+        let live = ChannelState::load(&l.live).unwrap();
+        assert_eq!(live.active_character.as_deref(), Some(A));
+        assert!(!live.consent && live.setup_time.is_none());
+        assert!(!l.hot.join(crate::state::CHANNEL_TOML).exists());
+        assert_eq!(active_setting(&l.live).unwrap().as_deref(), Some(A));
+        // Back to auto on LIVE: HOTFIX follows.
+        set_active_setting(&l.live, None).unwrap();
+        assert_eq!(active_setting(&l.hot).unwrap(), None);
+
+        // From an older version: LIVE's saved value wins.
+        let l = layout();
+        put(&l.live, Some(A));
+        put(&l.hot, Some(B));
+        assert_eq!(active_setting(&l.hot).unwrap().as_deref(), Some(A));
+        // LIVE on auto, HOTFIX explicit: HOTFIX's is adopted ...
+        let l = layout();
+        put(&l.live, None);
+        put(&l.hot, Some(B));
+        assert_eq!(active_setting(&l.live).unwrap().as_deref(), Some(B));
+        assert_eq!(active_setting(&l.hot).unwrap().as_deref(), Some(B));
+        // ... until the shared setting is set: then HOTFIX's own key is ignored (and kept).
+        set_active_setting(&l.live, None).unwrap();
+        assert_eq!(active_setting(&l.hot).unwrap(), None);
+        assert_eq!(
+            ChannelState::load(&l.hot)
+                .unwrap()
+                .active_character
+                .as_deref(),
+            Some(B)
+        );
+        // PTU keeps its own.
+        let ptu = l.live.with_file_name("PTU");
+        put(&ptu, Some(A));
+        assert_eq!(active_setting(&ptu).unwrap().as_deref(), Some(A));
+        assert_eq!(active_setting(&l.live).unwrap(), None);
     }
 }
