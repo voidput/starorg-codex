@@ -575,7 +575,7 @@ test("the in-browser mock: a Look change saves, refuses out of range with the ap
   assert.equal(v.url_with_options, 'http://127.0.0.1:8768/o/mission?v=1&w=640&h=200&corner=tr&theme=dark&bg=40&scale=150&stale=dim&style=graphic&anim=on&empty=show');
   assert.equal(v.url, 'http://127.0.0.1:8768/o/mission');
   for (const bad of [{ w: 119 }, { h: 2161 }, { bg: 101 }, { scale: 301 }, { nope: 1 }]) {
-    assert.throws(() => up(bad), new RegExp(OVERLAY_SETTING_REFUSED.replace(/[.,]/g, '\\$&')), JSON.stringify(bad));
+    assert.throws(() => up(bad), (e: unknown) => e instanceof Error && e.message.includes(OVERLAY_SETTING_REFUSED), JSON.stringify(bad));
   }
   assert.equal(one(h.overlay_status(), 'mission').size, '640 x 200', 'a refused change keeps the saved values');
   st = h.overlay_view_reset({ req: { id: 'mission' } } as never);
