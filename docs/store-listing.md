@@ -1,7 +1,7 @@
 ---
 title: Microsoft Store listing (draft)
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Microsoft Store listing (draft)
@@ -54,6 +54,10 @@ How it works
 Privacy: no account, no telemetry, no analytics. With the default settings the app makes no
 network request at all.
 
+Optional, each off until you turn it on: LAN view shows Live telemetry on your own phone or
+tablet on your home network (plain HTTP, paired devices only, and Windows may ask to allow it
+on private networks), and the stream overlay serves OBS Browser Sources on this PC only.
+
 StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium
 group of companies. All content in this app not authored by its host or users are property of
 their respective owners. Star Citizen®, Roberts Space Industries® and Cloud Imperium® are
@@ -77,6 +81,7 @@ Requires a Star Citizen installation.
 - Works with LIVE, PTU, EPTU, HOTFIX and other channels
 - Skips changes while the game or a launcher update is running
 - No account, no telemetry; offline by default
+- Optional LAN view for your phone or tablet, and an OBS stream overlay (both off by default)
 
 ## Search terms
 

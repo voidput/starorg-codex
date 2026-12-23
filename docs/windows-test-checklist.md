@@ -1,7 +1,7 @@
 ---
 title: Windows test checklist (real install)
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Windows test checklist (real install)
@@ -160,6 +160,74 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 - [ ] **Close the game first** (the app refuses USER.cfg changes while it runs). Make
       `USER.cfg` read-only (Properties), then choose Off: the error names the Read-only
       attribute and the file is unchanged. Clear it again.
+
+## 8c. LAN view (skip if you have no phone or tablet on the same Wi-Fi)
+
+Needs a phone on the same home Wi-Fi as the PC, and the game running for the action steps.
+
+- [ ] Settings -> Network & internet -> your connection: note the **Network profile type**. It
+      should be **Private**.
+- [ ] Turn on Live telemetry. On Settings -> Live telemetry -> **LAN view**, press **Turn on**.
+      The card shows "Address in use: 192.168.x.x (private address), automatic" and the port
+      (8766). Activity says `LAN view: listening (port 8766)`.
+- [ ] Firewall prompt: the first time it listens, Windows Defender Firewall asks about
+      StarOrg Codex. Note the exact text, tick **Private networks** only, press **Allow**.
+      Store build: after a Store update, note whether the question comes back.
+- [ ] With a VPN on (if you have one): note the address the card shows. A 10.x address from
+      the VPN is the known limit; type the home address and press Turn on again.
+- [ ] Pair a phone: press **Pair a device**. A QR code, a URL, a code `XXXX-XXXX` and
+      "Closes in ..." show. Scan the QR with the phone's camera; the page opens and asks for a
+      name. The PC shows "<name> asks to pair. Check number NNNN" and the phone the same 4
+      digits. Press **Accept**: the phone shows the Cockpit page; the device is in the list.
+- [ ] Pair once more with the typed code (open the plain URL, type the code). A wrong code is
+      refused with a message; 3 wrong codes close the window.
+- [ ] View: Cockpit, Missions and Session update while flying. No wallet balance, player name,
+      file path, Start/Stop or setting appears. Turn the phone sideways: no cut-off text.
+      Close the Live telemetry page on the PC: the phone keeps updating.
+- [ ] Allow actions: in the device list turn **Allow actions** on for the phone and confirm
+      "Allow actions from <name>?". Turn on **Allow game actions**. An Actions tab appears on
+      the phone within a few seconds.
+- [ ] Press: tap a harmless action (lights). It happens in game, the button shows Sent, and
+      Activity says `LAN view: <name> pressed v_lights: ...`. Tap fast many times: some are
+      refused, and Activity gets one line plus a count, not a flood.
+- [ ] A dangerous action is refused: self destruct, eject and power off are only under
+      "Pressed on the PC only" and cannot be tapped. Turn **Allow game actions** off: the
+      phone's Actions page shows why and no buttons.
+- [ ] Revoke: turn **Allow actions** off; the phone's next tap is refused and the Actions tab
+      goes. Press **Remove**: the phone shows "Removed on the PC" at once and Activity says
+      `LAN view: removed <name>`. **Remove all** (confirm): every device must pair again.
+- [ ] Turn LAN view off: Activity says `LAN view: stopped (port 8766)` and the phone shows its
+      reconnect banner.
+
+## 8d. Stream overlay (OBS) (skip if you do not use OBS)
+
+Needs OBS Studio on the same PC.
+
+- [ ] Turn on Live telemetry. On COCKPIT -> Sharing -> **Stream overlay (OBS)** turn the switch
+      on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page". No firewall
+      question appears.
+- [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
+      **Copy OBS URL** on Ship status bar and paste it into **URL** (Local file unticked), enter
+      the Width and Height from **Copy size**, leave Custom CSS as it is, set Page permissions to
+      **No access to OBS Studio**. The card now says 1 of 8 connections in use.
+- [ ] Turn on **Sample data**: the bar draws on the scene. Note whether OBS's preview shows a
+      checkerboard or your scene behind it: the page must be **transparent** (no black or white
+      box). Turn Sample data off again.
+- [ ] Add **Mission tracker** and **Alert pop-ups** the same way. Press **Test alert** on Alert
+      pop-ups: one card slides in and leaves after a few seconds.
+- [ ] Switch states: on Ship status bar turn **Location** on: the card warns "Stream overlay
+      shows: location" and, in flight, the place appears; turn it off: it goes within a few seconds. On
+      Mission tracker with a contract tracked and Location off: it shows "Contract" and the
+      progress only. Change **Look** -> **Theme** to Light and **Plate opacity** to 60: the open
+      source follows without a refresh. Type 99999 into Width: the card says it set 3840.
+      Press **Reset**: the defaults come back.
+- [ ] Restart the app while OBS runs: quit StarOrg Codex from the tray, wait 10 s (the sources
+      go blank), start it again. The sources draw again by themselves within about 10 s. If one
+      stays blank or shows an OBS error page, note it, then right-click -> **Refresh**.
+- [ ] Turn the overlay off: every source goes blank; the card says Off. Turn it on again: they
+      come back.
+- [ ] Leave the sources open for 30 minutes in a scene: note OBS's CPU in Task Manager, and
+      that the values still update.
 
 ## 9. Odds and ends
 

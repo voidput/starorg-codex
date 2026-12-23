@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex
 tags: [docs]
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # StarOrg Codex
@@ -17,6 +17,8 @@ updated: 2026-12-21
 - [[telemetry-qt-floor|Quantum floor: the cockpit's lowest altitude for quantum travel, how it is estimated and its limits]] ([plain](telemetry-qt-floor.md))
 - [[telemetry-controls|Live telemetry control states: the action-state map, what a button shows, ship capabilities]] ([plain](telemetry-controls.md))
 - [[telemetry-bridge|Telemetry bridge: the local HTTP routes the app serves, and the ones it does not]] ([plain](telemetry-bridge.md))
+- [[telemetry-lan-view|LAN view: Live telemetry on your phone or tablet, pairing, what a device sees, action gates]] ([plain](telemetry-lan-view.md))
+- [[telemetry-overlay|Stream overlay (OBS): Browser Sources on this PC, what each switch serves, limits]] ([plain](telemetry-overlay.md))
 - [[telemetry-missions|Live telemetry missions: contracts, cooldowns, earnings, server health and stats]] ([plain](telemetry-missions.md))
 - [[uninstall|Uninstall: back to stock, remove, delete data]] ([plain](uninstall.md))
 

@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # User guide
@@ -2007,8 +2007,9 @@ game.
    hide per scene; **Everything** puts the ship bar, alerts, mission and session on one
    full-screen source instead. **Duplicate as custom** makes your own copy (up to four).
 3. Check **What this overlay may show**. On every overlay, earnings and mission rewards are on;
-   location, ship name, CrimeStat, your handle, other players' names and the shard are off. Your
-   wallet balance is never shown.
+   location, ship name, CrimeStat, other players' names and the shard are off. Mission rewards
+   shows the number of blueprints a contract rewards (the aUEC reward is not shown yet). Your
+   wallet balance and your handle are never shown.
 4. Press **Copy OBS URL**, and **Copy size** for the width and height. **Copy URL with options**
    writes the size, corner, theme, background and scale into the URL, for one source shown at
    different sizes in different scenes.
@@ -2030,6 +2031,16 @@ game.
     red), whatever the maker's colour. Maker colours pulled from the game by AdobeWan AVS.
   - **Motion**: on by default. Off stops the LOW pulse, the flash when a shield face takes a
     hit and the slide of new alerts. It is also off when your system asks for less motion.
+  - **Width** and **Height** (120 to 3840 and 40 to 2160 px): the layout box; enter the same
+    numbers in the OBS source (**Copy size**). **Corner**: where the widgets sit in the box.
+    **Theme**: HUD, Dark or Light. **Plate opacity** (0 to 100 %; 0 draws no plate, outlined
+    text). **Scale** (50 to 300 %): text and spacing; when it does not fit the box the overlay
+    lowers it by itself, never below half.
+  - **When data stops**: hide the overlay, or keep it dimmed. **On foot** (overlays with the
+    whole ship bar): hide the bar, or show health and oxygen. **No contract** (overlays with the
+    mission tracker): hide it, or say "No tracked contract".
+  - Each change is saved at once and reaches open OBS sources. A number outside its range is
+    brought inside it, and the card says so. **Reset** puts every setting of a preset back.
   - The speed dial has no fixed top speed (the game does not say it): it fills up to the
     highest speed seen in this ship since the source opened, at least 300 m/s, and prints that
     value at the end of the arc. The small dial in the ship bar shows the number only.
@@ -2041,8 +2052,8 @@ game.
   kinds: Ship, Combat, Missions and Session (Session is off by default; Leaving armistice shows
   only with Location on).
 - Alerts follow your **Notifications** setting: with Notifications Off, only Test alert shows.
-- With Location off, a contract's title reads "Contract" when the app cannot tell place names
-  apart. With **Other players' names** off, contracts made by other players read "Player
+- With Location off, the mission tracker shows "Contract" with its progress and time left, but
+  no title or objective: the app cannot yet tell place names apart in mission text. With **Other players' names** off, contracts made by other players read "Player
   contract" and their objective is not shown.
 - **Listening on 127.0.0.1:8768, no game channel**: no game channel is set up for Live telemetry
   yet, so the overlay has nothing to show. Set one up under Settings → Live telemetry. Or open

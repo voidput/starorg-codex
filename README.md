@@ -52,6 +52,12 @@ desktop app for Windows and Linux, plus the `starorg-codex` command-line tool.
 
 ![Explorer item finder](docs/assets/screenshots/explorer-item-finder.png)
 
+**Live telemetry sharing** (each off until you turn it on)
+- LAN view: the Live telemetry display on your own phone or tablet on your home network,
+  paired devices only, game actions only per device you allow ([details](docs/telemetry-lan-view.md))
+- Stream overlay (OBS): transparent Browser Source pages of ship status, alerts, the tracked
+  contract and session stats, served on `127.0.0.1` only ([details](docs/telemetry-overlay.md))
+
 **Privacy**
 - No account, no telemetry. With the default settings the app makes two kinds of network
   request, both to public GitHub repositories: prebuilt game data of your exact build from
