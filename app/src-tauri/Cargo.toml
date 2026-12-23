@@ -19,7 +19,7 @@ name = "starorg-codex-app"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 starorg-core.workspace = true
@@ -29,7 +29,9 @@ thiserror.workspace = true
 # tray-icon: Settings -> Window (close/minimize to tray, start minimized; src/tray.rs). On
 # Linux the icon needs libayatana-appindicator3 (or libappindicator3) at run time, loaded with
 # dlopen; without it the app has no tray and the window behaves as without the switches.
-tauri = { version = "2", features = ["tray-icon"] }
+# Same minor as @tauri-apps/api and @tauri-apps/cli in app/package.json (and tauri-build above):
+# they bump together.
+tauri = { version = "2.13.1", features = ["tray-icon"] }
 starorg-data.workspace = true
 toml.workspace = true
 # Experimental local MCP server (Settings -> Experimental; docs/mcp.md): the loopback
@@ -138,7 +140,7 @@ lan = ["dep:qrcode"]
 overlay = []
 
 [dev-dependencies]
-tauri = { version = "2", features = ["test"] }
+tauri = { version = "2.13.1", features = ["test"] }
 # A loopback-only LAN server for the LAN view tests; never in a shipped build.
 starorg-lan = { workspace = true, features = ["test-loopback"] }
 # The pairing QR code's tests in every build (the `lan` feature's dependency above).
