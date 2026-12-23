@@ -49,6 +49,9 @@
    * est." grey in SCM; in NAV amber "↑ 1.4 km to QT est." below it, green "QT clear est." above)
    * and in NAV below the floor the quantum card opens with its "Too low" phase. Hidden on foot,
    * without a body or without the build's game data.
+   * During a jump the speed cell shows the travel speed ("212K km/s", lib/cockpit/qtSpeed.ts),
+   * marked "est." when derived from the remaining distance (not repeated on the quantum card:
+   * its line is full with the destination, arrival and distance).
    * Always: the G-load bar with its peak tick under G, LANDED / GEAR DOWN beside the speed, gear
    * moving drawn as busy, the "Off:" switches as chips, a heading tape (page layout only), and a
    * stale link (`stale`: no new frame for 3 s, or the phone lost its PC) mutes the figures and
@@ -77,6 +80,7 @@
   import { controls } from '@/lib/stores/controls.svelte';
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
   import { qtFloorView } from '@/lib/cockpit/qtFloor';
+  import { QtSpeedMeter, qtSpeedText } from '@/lib/cockpit/qtSpeed';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
   import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
@@ -188,6 +192,17 @@
     }),
   );
   const qfTone = { muted: 'text-muted-foreground', warning: 'text-warning', success: 'text-success' } as const;
+  /** A jump's travel speed (the frame's speed keeps the flight speed then); null outside a jump. */
+  const qtMeter = new QtSpeedMeter();
+  const qtSpeed = $derived.by(() => {
+    const q = ship?.quantum;
+    if (!frame || !q) {
+      qtMeter.reset();
+      return null;
+    }
+    return qtMeter.push({ t_ms: frame.received_ms, seq: frame.seq, state: q.state, distance_m: q.distance_m, eta_s: q.eta_s, destination: q.destination, speed: ship?.speed ?? null });
+  });
+  const qtSpeedShown = $derived(qtSpeed ? qtSpeedText(qtSpeed.mps) : null);
   const gearText = $derived(ship?.gear ?? '—');
   const hull = $derived(ship?.hull ?? null);
   const shields = $derived(shieldView(ship));
@@ -500,8 +515,13 @@
           <div>
             <div class="text-muted-foreground text-[12px]">Speed</div>
             <div class="flex flex-wrap items-baseline gap-1.5">
-              <span class="ck-speed mono text-[44px] leading-none font-semibold break-words">{speedText}</span>
-              <span class="text-muted-foreground text-[12px]">m/s</span>
+              {#if qtSpeedShown && qtSpeed}
+                <span class="ck-speed mono text-[44px] leading-none font-semibold break-words">{qtSpeedShown.value}</span>
+                <span class="text-muted-foreground text-[12px]">{qtSpeedShown.unit}{#if qtSpeed.est}{' '}<span title="Estimated from the remaining distance of the jump">est.</span>{/if}</span>
+              {:else}
+                <span class="ck-speed mono text-[44px] leading-none font-semibold break-words">{speedText}</span>
+                <span class="text-muted-foreground text-[12px]">m/s</span>
+              {/if}
               {#if groundPill}<span class={cn('mono ml-auto self-center rounded-md border px-1.5 py-0.5 text-[11.5px] font-semibold tracking-wider', groundPill.cls)} aria-busy={groundPill.text === 'GEAR MOVING' || undefined}>{groundPill.text}</span>{/if}
             </div>
           </div>
