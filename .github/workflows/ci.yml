@@ -67,15 +67,15 @@ jobs:
         run: |
           cargo clippy --all-targets --locked --features relay -- -D warnings
           cargo test --locked --features relay --lib relay
-      # LAN view (app/src-tauri/src/lan.rs, docs/plans/specs/telemetry-lan-view.md): not in any
-      # shipped build yet (the `lan` feature is not in `default`). This keeps the build that turns
-      # it on clean and its tests green.
-      - name: LAN view feature
+      # LAN view and the stream overlay (src/lan.rs, src/overlay.rs) are in `default`, so in every
+      # shipped build and in the checks above. This keeps the build without them
+      # (`--no-default-features`: no LAN or overlay control, no socket) clean and its tests green.
+      - name: Without LAN view and the overlay
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri
         run: |
-          cargo clippy --all-targets --locked --features lan -- -D warnings
-          cargo test --locked --features lan --lib lan
+          cargo clippy --all-targets --locked --no-default-features -- -D warnings
+          cargo test --locked --no-default-features --lib
       # Microsoft Store flavour (docs/windows.md): never asks GitHub, no updater; with "Check for
       # updates" on it asks the Microsoft Store through Windows. On windows-latest this compiles
       # and lints the cfg(all(windows, feature = "store")) Store query (src/update/store_probe.rs).
