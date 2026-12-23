@@ -2150,10 +2150,11 @@ game.
    writes the size, corner, theme, background and scale into the URL, for one source shown at
    different sizes in different scenes.
 5. Put it into OBS, in one click or by hand (under the overlay, **Add <overlay> to OBS**):
-   - **Add to OBS** makes a Browser Source named **StarOrg Codex overlay** in the scene OBS
-     shows now, with the overlay's address and size (and **Control audio via OBS** ticked while
-     the overlay plays alert sounds). Pressed again, with this or another overlay picked, it
-     changes that same source instead of adding a second one. It needs OBS 28 or newer with its
+   - **Add to OBS** makes a Browser Source named **StarOrg Codex: <overlay name>** in the
+     scene OBS shows now, with the overlay's address and size (and **Control audio via OBS**
+     ticked while the overlay plays alert sounds). Each overlay has its own source: pressed
+     again for the same overlay, it updates that overlay's source (found by its address, so
+     renaming it in OBS or in the app is fine) and never changes another overlay's. It needs OBS 28 or newer with its
      WebSocket server on: in OBS, **Tools** > **WebSocket Server Settings** > **Enable WebSocket
      server**. The port there (4455 unless you changed it) goes into **WebSocket port**, and the
      password (**Show Connect Info**) into **Password**; leave it empty if OBS has none. The app
@@ -2166,7 +2167,7 @@ game.
    - What the card says when it does not work: **Could not reach OBS** (OBS is not running, or
      its WebSocket server is off or on another port), **OBS asks for a password**, **OBS did not
      accept the password**, **This OBS is too old** (OBS 27 or older: add it by hand), or that OBS
-     has a source of that name that is not a Browser source (rename it in OBS).
+     has another source with that name (rename it in OBS).
    - **Or add it by hand**: in OBS, under **Sources**, **+** then **Browser**. Leave **Local
      file** unticked and paste the address (**Copy address**) into **URL**. Set **Width** and
      **Height** to the numbers shown (**Copy size**). Tick **Control audio via OBS** when the

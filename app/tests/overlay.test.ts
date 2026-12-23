@@ -22,8 +22,8 @@ import type { OverlayStatus } from '../src/lib/contract/overlay.ts';
 import { overlaySteps, soundAlert } from '../src/lib/overlay/sound.ts';
 import type { AlertData } from '../src/lib/overlay/types.ts';
 import { allowSpeech, canSpeak } from '../src/lib/alertSound.ts';
-import { obsPortValue } from '../src/lib/overlayCard.ts';
-import { OBS_SOURCE_NAME } from '../src/lib/contract/mock-overlay.ts';
+import { obsPortValue, obsSourceName } from '../src/lib/overlayCard.ts';
+import { OBS_SOURCE_PREFIX } from '../src/lib/contract/mock-overlay.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('../../fixtures/overlay-url-options.json', import.meta.url), 'utf8'));
 
@@ -720,7 +720,8 @@ test('the card: the sound switch, its notes, and Add to OBS with the by-hand ste
   assert.match(obs, /type="password"/);
   assert.match(obs, /autocomplete="off"/);
   for (const t of [sec, obs]) assert.ok(!t.includes('\u2014'), 'no em dash');
-  assert.equal(OBS_SOURCE_NAME, 'StarOrg Codex overlay');
+  assert.equal(OBS_SOURCE_PREFIX, 'StarOrg Codex');
+  assert.match(obs, /obsSourceName\(view\.id, view\.name\)/);
 });
 
 test('Add to OBS: the port is a whole number 1-65535', () => {
@@ -741,11 +742,19 @@ test('the in-browser mock: Add to OBS creates, then updates; a build without the
   assert.ok(first.created && first.info.password_saved);
   const again = h.overlay_obs_add({ req: { id: 'alerts', port: 4455, password: null, remember: true } });
   assert.ok(!again.created && again.message.includes('Updated'));
+  // Another overlay gets its own source.
+  const other = h.overlay_obs_add({ req: { id: 'ship-bar', port: 4455, password: null, remember: true } });
+  assert.ok(other.created && other.source_name !== first.source_name, other.source_name);
+  assert.equal(obsSourceName('my-1', '  A\tb\u0007 '), 'StarOrg Codex: A b');
+  assert.equal(obsSourceName('my-1', ' '), 'StarOrg Codex: my-1');
+  assert.equal([...obsSourceName('x', 'y'.repeat(200))].length, 15 + 64);
   assert.equal(h.overlay_obs_forget().password_saved, false);
   assert.throws(() => h.overlay_obs_add({ req: { id: 'alerts', port: 0, password: null, remember: false } }), /invalid/);
   const off = overlayMockFor('unavailable', samples);
   assert.throws(() => createOverlayMock(off.sample, fail, off.demo).handlers.overlay_obs_info(), new RegExp(OVERLAY_NOT_AVAILABLE));
   // The Rust samples carry the same name and no password.
-  assert.equal(samples.overlay_obs_info.source_name, OBS_SOURCE_NAME);
+  assert.equal(samples.overlay_obs_info.source_prefix, OBS_SOURCE_PREFIX);
+  // The TS name matches the one Rust gave (`obs::source_name`).
+  assert.equal(samples.overlay_obs_added.source_name, obsSourceName('alerts', 'Alert pop-ups'));
   assert.ok(!JSON.stringify(samples.overlay_obs_added).includes('password":"'));
 });

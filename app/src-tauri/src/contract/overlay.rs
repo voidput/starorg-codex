@@ -199,8 +199,9 @@ pub struct OverlayObsInfo {
     pub password_saved: bool,
     /// Where it is kept, when it is.
     pub password_store: Option<TokenStoreKind>,
-    /// The Browser Source's name in OBS.
-    pub source_name: String,
+    /// What the app's Browser Sources in OBS are named with ("StarOrg Codex"); each overlay
+    /// has its own, "StarOrg Codex: <overlay name>".
+    pub source_prefix: String,
 }
 
 /// `overlay_obs_add`: create (or update) the Browser Source of overlay `id` in OBS. `password`:
@@ -231,10 +232,12 @@ impl std::fmt::Debug for OverlayObsAddRequest {
 /// What "Add to OBS" did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OverlayObsAdded {
-    /// A new source (`false`: the existing one of that name was updated).
+    /// A new source (`false`: this overlay's own source was updated).
     pub created: bool,
     /// The scene the new source went into.
     pub scene: Option<String>,
+    /// The source's name in OBS (an updated one keeps the name it has there).
+    pub source_name: String,
     /// One sentence for the card.
     pub message: String,
     pub info: OverlayObsInfo,
@@ -463,7 +466,7 @@ pub trait OverlayBackend {
             port: self.overlay_prefs().obs_port,
             password_saved: store.is_some(),
             password_store: store,
-            source_name: crate::overlay::obs::SOURCE_NAME.to_owned(),
+            source_prefix: crate::overlay::obs::SOURCE_PREFIX.to_owned(),
         })
     }
 
@@ -479,8 +482,8 @@ pub trait OverlayBackend {
         self.overlay_obs_info()
     }
 
-    /// "Add to OBS": the overlay's Browser Source created in OBS's current scene, or the one
-    /// named [`crate::overlay::obs::SOURCE_NAME`] updated, over OBS's WebSocket server on
+    /// "Add to OBS": the overlay's own Browser Source updated in OBS (found by its address), or
+    /// created in OBS's current scene as "StarOrg Codex: <overlay name>", over OBS's WebSocket server on
     /// 127.0.0.1 only ([`crate::overlay::obs::add_source`]). The address and size are the
     /// overlay's; "Control audio via OBS" is ticked while it plays alert sounds. The port is
     /// saved for next time; the password only when `remember` (else any kept one is forgotten).
@@ -496,6 +499,8 @@ pub trait OverlayBackend {
         let mut prefs = self.overlay_prefs();
         let v = views::find(&prefs.views, &req.id).ok_or_else(unknown_view)?;
         let spec = obs::SourceSpec {
+            id: v.id.clone(),
+            name: obs::source_name(&v.id, &v.name),
             url: views::url(prefs.port, &v.id, &v.config, false),
             width: u32::from(v.config.cosmetics.w),
             height: u32::from(v.config.cosmetics.h),
@@ -532,23 +537,15 @@ pub trait OverlayBackend {
                 note = " The password could not be remembered.".into();
             }
         }
-        let (created, scene, mut message) = match added {
-            Added::Created { scene } => {
-                let m = format!(
-                    "Added \"{}\" to the scene \"{scene}\" in OBS.",
-                    obs::SOURCE_NAME
-                );
-                (true, Some(scene), m)
+        let (created, scene, source_name, mut message) = match added {
+            Added::Created { scene, name } => {
+                let m = format!("Added \"{name}\" to the scene \"{scene}\" in OBS.");
+                (true, Some(scene), name, m)
             }
-            Added::Updated => (
-                false,
-                None,
-                format!(
-                    "Updated the \"{}\" source in OBS to show {}.",
-                    obs::SOURCE_NAME,
-                    v.name
-                ),
-            ),
+            Added::Updated { name } => {
+                let m = format!("Updated \"{name}\" in OBS to show {}.", v.name);
+                (false, None, name, m)
+            }
         };
         if !prefs.enabled {
             message.push_str(" Turn on Stream overlay above so it shows something.");
@@ -557,6 +554,7 @@ pub trait OverlayBackend {
         Ok(OverlayObsAdded {
             created,
             scene,
+            source_name,
             message,
             info: self.overlay_obs_info()?,
         })

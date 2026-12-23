@@ -4,8 +4,8 @@
    * overlay on the Stream overlay (OBS) card:
    *
    * - **Add to OBS**: the app creates the Browser Source in OBS's current scene over OBS's own
-   *   WebSocket server on 127.0.0.1 (src/overlay/obs.rs), or updates the one it made before
-   *   ("StarOrg Codex overlay"). The password is typed here for the one call; "Remember the
+   *   WebSocket server on 127.0.0.1 (src/overlay/obs.rs), or updates this overlay's own source
+   *   ("StarOrg Codex: <overlay name>", found again by its address). The password is typed here for the one call; "Remember the
    *   password on this PC" keeps it in the app's secret store (the OS keyring), never in
    *   config.toml, and it never comes back to this window.
    * - **By hand**: the numbered steps, with Copy address and Copy size, the exact width and
@@ -18,7 +18,7 @@
   import { Label } from '@/components/ui/label';
   import { Switch } from '@/components/ui/switch';
   import type { OverlayViewInfo } from '@/lib/contract/overlay';
-  import { obsPortValue } from '@/lib/overlayCard';
+  import { obsPortValue, obsSourceName } from '@/lib/overlayCard';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
   let { view, overlayOn }: { view: OverlayViewInfo; overlayOn: boolean } = $props();
@@ -57,7 +57,7 @@
 <section class="grid gap-2 rounded-lg border p-3" aria-labelledby="overlay-obs-title">
   <h3 id="overlay-obs-title" class="text-[14px] font-semibold">Add {view.name} to OBS</h3>
   <p class="text-muted-foreground">
-    Add to OBS makes a Browser Source named "{overlay.obs?.source_name ?? 'StarOrg Codex overlay'}" in the scene OBS shows now, with this overlay's address and size{plays ? ' and Control audio via OBS ticked' : ''}. If OBS has that source already, the app changes it to this overlay instead of adding a second one. It needs OBS 28 or newer with its WebSocket server on: in OBS, <b>Tools</b> &gt; <b>WebSocket Server Settings</b> &gt; <b>Enable WebSocket server</b>. The app only talks to OBS on this PC (127.0.0.1).
+    Add to OBS makes a Browser Source named "{obsSourceName(view.id, view.name)}" in the scene OBS shows now, with this overlay's address and size{plays ? ' and Control audio via OBS ticked' : ''}. Each overlay has its own source: pressed again, the app updates this overlay's source (found by its address, whatever it is called in OBS) and never changes another overlay's. It needs OBS 28 or newer with its WebSocket server on: in OBS, <b>Tools</b> &gt; <b>WebSocket Server Settings</b> &gt; <b>Enable WebSocket server</b>. The app only talks to OBS on this PC (127.0.0.1).
   </p>
   <form
     class="flex flex-wrap items-end gap-2"

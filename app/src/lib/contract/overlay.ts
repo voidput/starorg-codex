@@ -147,8 +147,8 @@ export interface OverlayObsInfo {
   port: number;
   password_saved: boolean;
   password_store: TokenStoreKind | null;
-  /** The Browser Source's name in OBS ("StarOrg Codex overlay"). */
-  source_name: string;
+  /** What the app's Browser Sources are named with ("StarOrg Codex"); each overlay has its own, "StarOrg Codex: <overlay name>". */
+  source_prefix: string;
 }
 
 /**
@@ -164,9 +164,11 @@ export interface OverlayObsAddRequest {
 }
 
 export interface OverlayObsAdded {
-  /** A new source; false: the existing one of that name was updated. */
+  /** A new source; false: this overlay's own source (found by its address) was updated. */
   created: boolean;
   scene: string | null;
+  /** The source's name in OBS (an updated one keeps the name it has there). */
+  source_name: string;
   /** One sentence for the card. */
   message: string;
   info: OverlayObsInfo;

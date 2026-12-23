@@ -43,17 +43,24 @@ refused before a socket opens (`obs::add_source`); the host is not configurable.
    `base64(sha256(base64(sha256(password + salt)) + challenge))`. No Hello: OBS 27 or older
    (obs-websocket v4) or not OBS.
 2. `GetCurrentProgramScene`.
-3. `CreateInput` in that scene: `inputName` "StarOrg Codex overlay", `inputKind`
-   `browser_source`, `inputSettings` `{url, width, height, reroute_audio}` (`reroute_audio` is
-   "Control audio via OBS": true while the overlay plays alert sounds), enabled.
-4. If OBS answers 601 (the name exists): `GetInputSettings`; a `browser_source` gets
-   `SetInputSettings` with the same settings (overlay mode), so pressing again, for this or
-   another overlay, updates the one source. An input of another kind is left alone and the
-   card says to rename it.
+3. **This overlay's own source**: `GetInputList` (kind `browser_source`), then
+   `GetInputSettings` for each whose name starts with "StarOrg Codex" (at most 32). The one
+   whose `url` is this overlay's page (`http://127.0.0.1:<any port>/o/<id>` or `localhost`, any
+   query) gets `SetInputSettings` (overlay mode) and keeps the name it has in OBS. So renaming
+   the overlay in the app, or the source in OBS, neither orphans nor duplicates it, and a source
+   made by the first build ("StarOrg Codex overlay") is found the same way.
+4. **Else** `CreateInput` in that scene: `inputName` "StarOrg Codex: <overlay name>" (control
+   characters dropped, white space folded, the name cut to 64 characters, the id when empty),
+   `inputKind` `browser_source`, `inputSettings` `{url, width, height, reroute_audio}`
+   (`reroute_audio` is "Control audio via OBS": true while the overlay plays alert sounds),
+   enabled. If that name is held by anything else (601: two overlays with the same name, or
+   another kind of source), it tries "StarOrg Codex: <overlay name> (<id>)" once; held too,
+   the card says to rename that source. A source that is not this overlay's is never changed:
+   adding overlay B never touches overlay A's.
 
 Plain errors, one sentence each: OBS not reachable (where to turn the WebSocket server on and
 the port), password needed, wrong password (close 4009), too old (no Hello, `rpcVersion` 0,
-close 4010 or request 204), name taken by another kind, no answer in time, OBS's own refusal
+close 4010 or request 204), name taken, no answer in time, OBS's own refusal
 comment (capped at 160 characters). None carries the password.
 
 **The password.** Typed on the card, sent for the one call (`OverlayObsAddRequest.password`,

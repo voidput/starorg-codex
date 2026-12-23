@@ -14,8 +14,14 @@ const CHALLENGE: &str = "Y2hhbGxlbmdlLWZvci10ZXN0cw==";
 pub(crate) type Ws = WebSocket<TcpStream>;
 
 fn spec(audio: bool) -> SourceSpec {
+    overlay("alerts", "Alert pop-ups", audio)
+}
+
+fn overlay(id: &str, display: &str, audio: bool) -> SourceSpec {
     SourceSpec {
-        url: "http://127.0.0.1:8768/o/alerts".into(),
+        id: id.into(),
+        name: source_name(id, display),
+        url: format!("http://127.0.0.1:8768/o/{id}"),
         width: 480,
         height: 240,
         audio,
@@ -80,7 +86,9 @@ pub(crate) fn answer(
     comment: &str,
     data: Value,
 ) -> Value {
-    let m = recv(ws);
+    let m = PENDING
+        .with(|p| p.borrow_mut().take())
+        .unwrap_or_else(|| recv(ws));
     assert_eq!(m["op"], 6, "{m}");
     assert_eq!(m["d"]["requestType"], kind, "{m}");
     let mut status = json!({"result": ok, "code": code});
@@ -107,6 +115,77 @@ pub(crate) fn scene(ws: &mut Ws) {
     );
 }
 
+/// Answer `GetInputList` with these browser sources (`(name, url)`), then each
+/// `GetInputSettings` the app asks for; returns the names it asked about.
+pub(crate) fn sources(ws: &mut Ws, have: &[(&str, &str)]) -> Vec<String> {
+    let list: Vec<Value> = have
+        .iter()
+        .map(|(n, _)| json!({"inputName": n, "inputKind": "browser_source", "unversionedInputKind": "browser_source"}))
+        .collect();
+    let req = answer(ws, "GetInputList", true, 100, "", json!({"inputs": list}));
+    assert_eq!(req["inputKind"], "browser_source");
+    let mut asked = Vec::new();
+    loop {
+        let m = recv(ws);
+        let kind = m["d"]["requestType"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if kind != "GetInputSettings" {
+            // Not a lookup: hand it back to the test by answering nothing here.
+            PENDING.with(|p| *p.borrow_mut() = Some(m));
+            return asked;
+        }
+        let name = m["d"]["requestData"]["inputName"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let url = have
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, u)| *u)
+            .unwrap();
+        reply(
+            ws,
+            &m,
+            true,
+            100,
+            json!({"inputKind": "browser_source", "inputSettings": {"url": url}}),
+        );
+        asked.push(name);
+    }
+}
+
+thread_local! {
+    /// A request [`sources`] read past the lookups; [`answer`] takes it first.
+    static PENDING: std::cell::RefCell<Option<Value>> = const { std::cell::RefCell::new(None) };
+}
+
+fn reply(ws: &mut Ws, m: &Value, ok: bool, code: u64, data: Value) {
+    let kind = &m["d"]["requestType"];
+    let mut d = json!({"requestType": kind, "requestId": m["d"]["requestId"], "requestStatus": {"result": ok, "code": code}});
+    if ok {
+        d["responseData"] = data;
+    }
+    say(ws, json!({"op": 7, "d": d}));
+}
+
+/// No browser source in OBS yet.
+pub(crate) fn no_sources(ws: &mut Ws) {
+    answer(ws, "GetInputList", true, 100, "", json!({"inputs": []}));
+}
+
+/// Everything the app sends until it closes (text frames).
+fn rest(ws: &mut Ws) -> Vec<String> {
+    let mut more = Vec::new();
+    while let Ok(m) = ws.read() {
+        if let Message::Text(t) = m {
+            more.push(t.to_string());
+        }
+    }
+    more
+}
+
 /// The challenge/salt scheme worked out here on its own, not through `auth_string`.
 pub(crate) fn expected_auth() -> String {
     let secret = STANDARD.encode(Sha256::digest(format!("{PW}{SALT}").as_bytes()));
@@ -119,6 +198,7 @@ fn creates_the_browser_source_in_the_program_scene_with_auth() {
         hello(&mut ws, true);
         let id = identified(&mut ws);
         scene(&mut ws);
+        no_sources(&mut ws);
         let create = answer(
             &mut ws,
             "CreateInput",
@@ -132,7 +212,8 @@ fn creates_the_browser_source_in_the_program_scene_with_auth() {
     assert_eq!(
         add_source(addr, Some(&pw()), &spec(true)),
         Ok(Added::Created {
-            scene: "Flying".into()
+            scene: "Flying".into(),
+            name: "StarOrg Codex: Alert pop-ups".into(),
         })
     );
     let (id, create) = h.join().unwrap();
@@ -143,7 +224,7 @@ fn creates_the_browser_source_in_the_program_scene_with_auth() {
         "the password itself never goes"
     );
     assert_eq!(create["sceneName"], "Flying");
-    assert_eq!(create["inputName"], SOURCE_NAME);
+    assert_eq!(create["inputName"], "StarOrg Codex: Alert pop-ups");
     assert_eq!(create["inputKind"], "browser_source");
     assert_eq!(
         create["inputSettings"],
@@ -157,6 +238,7 @@ fn no_password_asked_sends_no_authentication() {
         hello(&mut ws, false);
         let id = identified(&mut ws);
         scene(&mut ws);
+        no_sources(&mut ws);
         let create = answer(&mut ws, "CreateInput", true, 100, "", json!({}));
         (id, create)
     });
@@ -170,75 +252,190 @@ fn no_password_asked_sends_no_authentication() {
 }
 
 #[test]
-fn an_existing_browser_source_is_updated_not_duplicated() {
+fn adding_the_same_overlay_again_updates_its_own_source_only() {
+    // Another overlay's source, this one's (with options in its URL), and the user's own
+    // browser source (no prefix: never read).
     let (addr, h) = fake(|mut ws| {
         hello(&mut ws, false);
         identified(&mut ws);
         scene(&mut ws);
-        answer(
+        let asked = sources(
             &mut ws,
-            "CreateInput",
-            false,
-            601,
-            "An input already exists by that input name.",
-            json!({}),
-        );
-        let get = answer(
-            &mut ws,
-            "GetInputSettings",
-            true,
-            100,
-            "",
-            json!({"inputKind": "browser_source", "inputSettings": {}}),
+            &[
+                (
+                    "StarOrg Codex: Ship status bar",
+                    "http://127.0.0.1:8768/o/ship-bar",
+                ),
+                ("My browser page", "http://127.0.0.1:8768/o/alerts"),
+                (
+                    "StarOrg Codex: Alert pop-ups",
+                    "http://127.0.0.1:8768/o/alerts?scale=150",
+                ),
+            ],
         );
         let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
-        (get, set)
+        (asked, set, rest(&mut ws))
     });
-    assert_eq!(add_source(addr, None, &spec(true)), Ok(Added::Updated));
-    let (get, set) = h.join().unwrap();
-    assert_eq!(get["inputName"], SOURCE_NAME);
-    assert_eq!(set["inputName"], SOURCE_NAME);
+    assert_eq!(
+        add_source(addr, None, &spec(true)),
+        Ok(Added::Updated {
+            name: "StarOrg Codex: Alert pop-ups".into()
+        })
+    );
+    let (asked, set, more) = h.join().unwrap();
+    assert_eq!(
+        asked,
+        [
+            "StarOrg Codex: Ship status bar",
+            "StarOrg Codex: Alert pop-ups"
+        ]
+    );
+    assert_eq!(set["inputName"], "StarOrg Codex: Alert pop-ups");
     assert_eq!(set["overlay"], true);
     assert_eq!(
         set["inputSettings"]["url"],
         "http://127.0.0.1:8768/o/alerts"
     );
     assert_eq!(set["inputSettings"]["reroute_audio"], true);
+    assert!(more.iter().all(|m| !m.contains("CreateInput")), "{more:?}");
 }
 
 #[test]
-fn a_source_of_that_name_of_another_kind_is_left_alone() {
+fn adding_overlay_b_never_changes_overlay_a_source() {
     let (addr, h) = fake(|mut ws| {
         hello(&mut ws, false);
         identified(&mut ws);
         scene(&mut ws);
-        answer(&mut ws, "CreateInput", false, 601, "", json!({}));
-        answer(
+        sources(
             &mut ws,
-            "GetInputSettings",
-            true,
-            100,
-            "",
-            json!({"inputKind": "image_source"}),
+            &[(
+                "StarOrg Codex: Alert pop-ups",
+                "http://127.0.0.1:8768/o/alerts",
+            )],
         );
-        // Nothing more: the app must not send SetInputSettings.
-        let mut more = Vec::new();
-        while let Ok(m) = ws.read() {
-            if let Message::Text(t) = m {
-                more.push(t.to_string());
-            }
-        }
-        more
+        let create = answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+        (create, rest(&mut ws))
+    });
+    assert_eq!(
+        add_source(addr, None, &overlay("ship-bar", "Ship status bar", false)),
+        Ok(Added::Created {
+            scene: "Flying".into(),
+            name: "StarOrg Codex: Ship status bar".into(),
+        })
+    );
+    let (create, more) = h.join().unwrap();
+    assert_eq!(create["inputName"], "StarOrg Codex: Ship status bar");
+    assert_eq!(
+        create["inputSettings"]["url"],
+        "http://127.0.0.1:8768/o/ship-bar"
+    );
+    assert!(
+        more.iter().all(|m| !m.contains("SetInputSettings")),
+        "{more:?}"
+    );
+}
+
+#[test]
+fn a_renamed_overlay_or_source_is_found_by_its_address() {
+    // The first build's single source name, and an old overlay name: found by the URL (on
+    // localhost and another port), updated under the name it has in OBS, nothing created.
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        sources(
+            &mut ws,
+            &[
+                ("StarOrg Codex overlay", "http://127.0.0.1:8768/o/ship-bar"),
+                ("StarOrg Codex: Old name", "http://localhost:8770/o/my-1"),
+            ],
+        );
+        let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
+        (set, rest(&mut ws))
+    });
+    assert_eq!(
+        add_source(addr, None, &overlay("my-1", "New name", false)),
+        Ok(Added::Updated {
+            name: "StarOrg Codex: Old name".into()
+        })
+    );
+    let (set, more) = h.join().unwrap();
+    assert_eq!(set["inputName"], "StarOrg Codex: Old name");
+    assert_eq!(set["inputSettings"]["url"], "http://127.0.0.1:8768/o/my-1");
+    assert!(more.iter().all(|m| !m.contains("CreateInput")), "{more:?}");
+}
+
+#[test]
+fn a_name_held_by_another_source_is_left_alone() {
+    // Two overlays with the same name: the second gets its id in the name.
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        no_sources(&mut ws);
+        answer(&mut ws, "CreateInput", false, 601, "", json!({}));
+        let create = answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+        (create, rest(&mut ws))
     });
     assert_eq!(
         add_source(addr, None, &spec(false)),
-        Err(ObsError::NameTaken)
+        Ok(Added::Created {
+            scene: "Flying".into(),
+            name: "StarOrg Codex: Alert pop-ups (alerts)".into(),
+        })
     );
+    let (create, more) = h.join().unwrap();
+    assert_eq!(create["inputName"], "StarOrg Codex: Alert pop-ups (alerts)");
+    assert!(more.is_empty(), "{more:?}");
+    // Both names held (another kind of source, say): nothing is changed, the card says so.
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        no_sources(&mut ws);
+        answer(&mut ws, "CreateInput", false, 601, "", json!({}));
+        answer(&mut ws, "CreateInput", false, 601, "", json!({}));
+        rest(&mut ws)
+    });
+    let e = add_source(addr, None, &spec(false)).unwrap_err();
+    assert_eq!(
+        e,
+        ObsError::NameTaken("StarOrg Codex: Alert pop-ups".into())
+    );
+    assert!(e.to_string().contains("Rename that source in OBS"), "{e}");
     let more = h.join().unwrap();
     assert!(
         more.iter().all(|m| !m.contains("SetInputSettings")),
         "{more:?}"
     );
+}
+
+#[test]
+fn source_names_are_clean_and_short() {
+    assert_eq!(
+        source_name("alerts", "Alert pop-ups"),
+        "StarOrg Codex: Alert pop-ups"
+    );
+    assert_eq!(
+        source_name("my-1", "  My\tsetup\n\u{7}  two  "),
+        "StarOrg Codex: My setup two"
+    );
+    assert_eq!(source_name("my-2", " \u{0} "), "StarOrg Codex: my-2");
+    let long = source_name("my-3", &"x".repeat(300));
+    assert_eq!(long.chars().count(), "StarOrg Codex: ".len() + 64);
+    assert!(shows_overlay("http://127.0.0.1:8768/o/alerts", "alerts"));
+    assert!(shows_overlay("http://localhost:1/o/alerts?w=1#x", "alerts"));
+    for (u, id) in [
+        ("http://127.0.0.1:8768/o/alerts2", "alerts"),
+        ("http://127.0.0.1:8768/o/alerts/x", "alerts"),
+        ("http://evil.example:8768/o/alerts", "alerts"),
+        ("http://127.0.0.1:8768/x/o/alerts", "alerts"),
+        ("https://127.0.0.1:8768/o/alerts", "alerts"),
+        ("http://127.0.0.1:/o/alerts", "alerts"),
+        ("http://127.0.0.1@evil:80/o/alerts", "alerts"),
+    ] {
+        assert!(!shows_overlay(u, id), "{u}");
+    }
 }
 
 #[test]
@@ -330,12 +527,12 @@ fn an_old_obs_is_named_as_too_old() {
         while ws.read().is_ok() {}
     });
     assert_eq!(add_source(addr, None, &spec(false)), Err(ObsError::TooOld));
-    // A server without CreateInput (UnknownRequestType).
+    // A server without GetInputList (UnknownRequestType).
     let (addr, _h) = fake(|mut ws| {
         hello(&mut ws, false);
         identified(&mut ws);
         scene(&mut ws);
-        answer(&mut ws, "CreateInput", false, 204, "", json!({}));
+        answer(&mut ws, "GetInputList", false, 204, "", json!({}));
         while ws.read().is_ok() {}
     });
     assert_eq!(add_source(addr, None, &spec(false)), Err(ObsError::TooOld));
@@ -347,6 +544,7 @@ fn a_refusal_carries_obs_reason_and_something_else_on_the_port_is_named() {
         hello(&mut ws, false);
         identified(&mut ws);
         scene(&mut ws);
+        no_sources(&mut ws);
         answer(
             &mut ws,
             "CreateInput",
@@ -391,7 +589,7 @@ fn the_password_is_never_printed() {
         ObsError::PasswordNeeded,
         ObsError::WrongPassword,
         ObsError::TooOld,
-        ObsError::NameTaken,
+        ObsError::NameTaken("StarOrg Codex: Alert pop-ups".into()),
         ObsError::Timeout,
         ObsError::Dropped,
         ObsError::Refused("CreateInput: code 600".into()),

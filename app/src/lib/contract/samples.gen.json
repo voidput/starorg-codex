@@ -22528,16 +22528,17 @@
       "password_saved": true,
       "password_store": "keyring",
       "port": 4455,
-      "source_name": "StarOrg Codex overlay"
+      "source_prefix": "StarOrg Codex"
     },
-    "message": "Added \"StarOrg Codex overlay\" to the scene \"Scene\" in OBS.",
-    "scene": "Scene"
+    "message": "Added \"StarOrg Codex: Alert pop-ups\" to the scene \"Scene\" in OBS.",
+    "scene": "Scene",
+    "source_name": "StarOrg Codex: Alert pop-ups"
   },
   "overlay_obs_info": {
     "password_saved": false,
     "password_store": null,
     "port": 4455,
-    "source_name": "StarOrg Codex overlay"
+    "source_prefix": "StarOrg Codex"
   },
   "overlay_status": {
     "available": true,

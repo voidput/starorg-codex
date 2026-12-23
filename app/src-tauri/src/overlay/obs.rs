@@ -4,10 +4,17 @@
 //!
 //! One short connection per press, only to this PC: [`add_source`] refuses any address that is
 //! not loopback before it opens a socket. Hello, Identify (the challenge and salt SHA-256
-//! scheme when OBS asks for a password), `GetCurrentProgramScene`, then `CreateInput` of kind
-//! `browser_source` named [`SOURCE_NAME`] in that scene. When a source of that name exists
-//! already (`CreateInput` answers 601), its settings are replaced with `SetInputSettings`
-//! instead of making a second one; a source of that name of another kind is left alone.
+//! scheme when OBS asks for a password), `GetCurrentProgramScene`, then:
+//!
+//! - **Its own source first.** Each overlay has its own Browser Source. The app looks among
+//!   OBS's browser sources whose name starts with [`SOURCE_PREFIX`] for the one showing this
+//!   overlay's address (`/o/<id>` on 127.0.0.1 or localhost, any port or options). Found, its
+//!   settings are replaced (`SetInputSettings`), whatever it is called now: renaming the
+//!   overlay in the app, or the source in OBS, never orphans or duplicates it.
+//! - **Else a new one**, `CreateInput` of kind `browser_source` named by [`source_name`]
+//!   ("StarOrg Codex: <overlay name>") in that scene. If that name is taken by anything else
+//!   (another overlay's source, another kind), it tries once with the overlay's id added, and
+//!   never changes the source that holds the name.
 //!
 //! The password ([`ObsPassword`]) is never logged, formatted, put in an error or written
 //! anywhere by this module: its `Debug` is redacted and only its hash goes on the wire. The
@@ -25,8 +32,15 @@ use tungstenite::{Message, WebSocket};
 
 /// OBS's default WebSocket port.
 pub const OBS_PORT: u16 = 4455;
-/// The Browser Source's name in OBS (one per PC: pressing again updates it).
-pub const SOURCE_NAME: &str = "StarOrg Codex overlay";
+/// What every Browser Source the app makes in OBS is named with ("StarOrg Codex: <overlay>").
+/// Only sources whose name starts with it are looked at (the first build's single source,
+/// "StarOrg Codex overlay", included).
+pub const SOURCE_PREFIX: &str = "StarOrg Codex";
+/// At most this many of OBS's browser sources with the prefix are read when looking for an
+/// overlay's own (one request each).
+const LOOKUP_CAP: usize = 32;
+/// The overlay's name in the source name: at most this many characters.
+const NAME_CHARS: usize = 64;
 /// The obs-websocket RPC version this speaks.
 const RPC_VERSION: u64 = 1;
 /// Waiting for OBS to take the connection.
@@ -63,6 +77,10 @@ impl std::fmt::Debug for ObsPassword {
 /// The source to create or update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceSpec {
+    /// The overlay's stable id (`/o/<id>`): how its own source is found again.
+    pub id: String,
+    /// The name a new source gets ([`source_name`]).
+    pub name: String,
     /// The overlay's address (`http://127.0.0.1:<port>/o/<id>`).
     pub url: String,
     pub width: u32,
@@ -74,10 +92,60 @@ pub struct SourceSpec {
 /// What OBS did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Added {
-    /// A new source in this scene.
-    Created { scene: String },
-    /// The source of that name already existed; its settings were replaced.
-    Updated,
+    /// A new source named `name` in this scene.
+    Created { scene: String, name: String },
+    /// This overlay's own source (named `name` in OBS) existed; its settings were replaced.
+    Updated { name: String },
+}
+
+/// The name of an overlay's Browser Source: "StarOrg Codex: <display name>", with control
+/// characters dropped, white space folded to single spaces and the display name cut to 64
+/// characters; the id when nothing is left.
+pub fn source_name(id: &str, display: &str) -> String {
+    let clean = |s: &str| -> String {
+        s.split(|c: char| c.is_whitespace() || c.is_control())
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(NAME_CHARS)
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+    };
+    let n = clean(display);
+    let n = if n.is_empty() { clean(id) } else { n };
+    format!("{SOURCE_PREFIX}: {n}")
+}
+
+/// The name tried when [`source_name`] is taken: the overlay's id added.
+fn fallback_name(spec: &SourceSpec) -> String {
+    let id: String = spec
+        .id
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(32)
+        .collect();
+    format!("{} ({id})", spec.name)
+}
+
+/// Whether a browser source's URL is overlay `id`'s page on this PC: `http://127.0.0.1:<port>`
+/// or `http://localhost:<port>`, path exactly `/o/<id>`, any query (the URL with options).
+pub fn shows_overlay(url: &str, id: &str) -> bool {
+    let url = url.split(['?', '#']).next().unwrap_or_default();
+    let Some(rest) = url
+        .strip_prefix("http://127.0.0.1:")
+        .or_else(|| url.strip_prefix("http://localhost:"))
+    else {
+        return false;
+    };
+    let Some((port, path)) = rest.split_once('/') else {
+        return false;
+    };
+    !port.is_empty()
+        && port.len() <= 5
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && path.strip_prefix("o/") == Some(id)
 }
 
 /// Why OBS could not take the source. `Display` is the sentence the card shows.
@@ -102,9 +170,9 @@ pub enum ObsError {
     )]
     TooOld,
     #[error(
-        "OBS already has a source named \"{SOURCE_NAME}\" that is not a Browser source. Rename that source in OBS, then try again."
+        "OBS already has a source named \"{0}\" that is not this overlay's. Rename that source in OBS, then try again."
     )]
-    NameTaken,
+    NameTaken(String),
     #[error("OBS did not answer in time. Check that OBS is not busy, then try again.")]
     Timeout,
     #[error("OBS closed the connection. Try again; if it keeps happening, restart OBS.")]
@@ -191,37 +259,70 @@ impl Session {
             "height": spec.height,
             "reroute_audio": spec.audio,
         });
-        match self.request(
-            "CreateInput",
-            json!({
-                "sceneName": scene,
-                "inputName": SOURCE_NAME,
-                "inputKind": "browser_source",
-                "inputSettings": settings,
-                "sceneItemEnabled": true,
-            }),
-        ) {
-            Ok(_) => Ok(Added::Created { scene }),
-            Err(Failed::Status(601, _)) => {
-                let have = self
-                    .request("GetInputSettings", json!({"inputName": SOURCE_NAME}))
-                    .map_err(|f| f.into_error(port))?;
-                if have["inputKind"].as_str() != Some("browser_source") {
-                    return Err(ObsError::NameTaken);
-                }
-                self.request(
-                    "SetInputSettings",
-                    json!({
-                        "inputName": SOURCE_NAME,
-                        "inputSettings": settings,
-                        "overlay": true,
-                    }),
-                )
-                .map_err(|f| f.into_error(port))?;
-                Ok(Added::Updated)
-            }
-            Err(f) => Err(f.into_error(port)),
+        if let Some(name) = self.own_source(&spec.id).map_err(|f| f.into_error(port))? {
+            self.request(
+                "SetInputSettings",
+                json!({"inputName": name, "inputSettings": settings, "overlay": true}),
+            )
+            .map_err(|f| f.into_error(port))?;
+            return Ok(Added::Updated { name });
         }
+        // A name held by anything else (another overlay's source, another kind) is never
+        // touched: one more try with the overlay's id in the name.
+        let names = [spec.name.clone(), fallback_name(spec)];
+        for name in &names {
+            match self.request(
+                "CreateInput",
+                json!({
+                    "sceneName": scene,
+                    "inputName": name,
+                    "inputKind": "browser_source",
+                    "inputSettings": settings,
+                    "sceneItemEnabled": true,
+                }),
+            ) {
+                Ok(_) => {
+                    return Ok(Added::Created {
+                        scene,
+                        name: name.clone(),
+                    });
+                }
+                Err(Failed::Status(601, _)) => continue,
+                Err(f) => return Err(f.into_error(port)),
+            }
+        }
+        Err(ObsError::NameTaken(spec.name.clone()))
+    }
+
+    /// The name of the browser source (with [`SOURCE_PREFIX`]) that shows overlay `id`, if any.
+    fn own_source(&mut self, id: &str) -> Result<Option<String>, Failed> {
+        let list = self.request("GetInputList", json!({"inputKind": "browser_source"}))?;
+        let names: Vec<String> = list["inputs"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter(|i| {
+                i["inputKind"]
+                    .as_str()
+                    .is_none_or(|k| k == "browser_source")
+            })
+            .filter_map(|i| i["inputName"].as_str())
+            .filter(|n| n.starts_with(SOURCE_PREFIX))
+            .take(LOOKUP_CAP)
+            .map(str::to_owned)
+            .collect();
+        for name in names {
+            let have = self.request("GetInputSettings", json!({"inputName": name}))?;
+            if have["inputKind"].as_str() == Some("browser_source")
+                && have["inputSettings"]["url"]
+                    .as_str()
+                    .is_some_and(|u| shows_overlay(u, id))
+            {
+                return Ok(Some(name));
+            }
+        }
+        Ok(None)
     }
 
     /// Hello, then Identify (with the password's hash when OBS asks), then Identified.

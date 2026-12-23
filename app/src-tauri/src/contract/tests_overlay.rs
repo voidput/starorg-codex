@@ -73,12 +73,14 @@ pub(super) fn overlay_samples() -> Vec<(&'static str, Value)> {
             json!(OverlayObsAdded {
                 created: true,
                 scene: Some("Scene".into()),
-                message: "Added \"StarOrg Codex overlay\" to the scene \"Scene\" in OBS.".into(),
+                source_name: "StarOrg Codex: Alert pop-ups".into(),
+                message: "Added \"StarOrg Codex: Alert pop-ups\" to the scene \"Scene\" in OBS."
+                    .into(),
                 info: OverlayObsInfo {
                     port: 4455,
                     password_saved: true,
                     password_store: Some(crate::contract::types::TokenStoreKind::Keyring),
-                    source_name: crate::overlay::obs::SOURCE_NAME.into(),
+                    source_prefix: crate::overlay::obs::SOURCE_PREFIX.into(),
                 },
             }),
         ),
@@ -712,13 +714,15 @@ fn nothing_overlay_related_in_the_cli_or_mcp_server() {
 
 #[test]
 fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
-    use crate::overlay::obs::tests::{PW, answer, expected_auth, fake, hello, identified, scene};
+    use crate::overlay::obs::tests::{
+        PW, answer, expected_auth, fake, hello, identified, no_sources, scene, sources,
+    };
     use crate::tokens::Slot;
     let b = MockBackend::default().with_overlay_available(true);
     let info = b.overlay_obs_info().unwrap();
     assert_eq!(info.port, 4455);
     assert!(!info.password_saved);
-    assert_eq!(info.source_name, "StarOrg Codex overlay");
+    assert_eq!(info.source_prefix, "StarOrg Codex");
     // Sounds on for the alerts overlay: "Control audio via OBS" is ticked.
     b.overlay_view_update(OverlayViewUpdate {
         id: "alerts".into(),
@@ -733,6 +737,7 @@ fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
         hello(&mut ws, true);
         let id = identified(&mut ws);
         scene(&mut ws);
+        no_sources(&mut ws);
         let create = answer(&mut ws, "CreateInput", true, 100, "", json!({}));
         (id, create)
     });
@@ -747,8 +752,9 @@ fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
     assert!(r.created && r.scene.as_deref() == Some("Flying"), "{r:?}");
     assert!(
         r.message
-            .contains("Added \"StarOrg Codex overlay\" to the scene \"Flying\"")
+            .contains("Added \"StarOrg Codex: Alert pop-ups\" to the scene \"Flying\"")
     );
+    assert_eq!(r.source_name, "StarOrg Codex: Alert pop-ups");
     assert!(r.info.password_saved && r.info.port == addr.port());
     assert!(!format!("{r:?}").contains(PW));
     let (id, create) = h.join().unwrap();
@@ -766,45 +772,53 @@ fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
     let prefs = format!("{:?}", b.overlay_prefs());
     assert!(!prefs.contains(PW), "{prefs}");
 
-    // Again with nothing typed: the remembered password, and the existing source updated.
+    // Again with nothing typed: the remembered password; the alerts overlay's own source is
+    // updated, the ship bar's left alone.
     let (addr, h) = fake(|mut ws| {
         hello(&mut ws, true);
         let id = identified(&mut ws);
         scene(&mut ws);
-        answer(&mut ws, "CreateInput", false, 601, "", json!({}));
-        answer(
+        sources(
             &mut ws,
-            "GetInputSettings",
-            true,
-            100,
-            "",
-            json!({"inputKind": "browser_source"}),
+            &[
+                (
+                    "StarOrg Codex: Ship status bar",
+                    "http://127.0.0.1:8768/o/ship-bar",
+                ),
+                (
+                    "StarOrg Codex: Alert pop-ups",
+                    "http://127.0.0.1:8768/o/alerts",
+                ),
+            ],
         );
         let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
         (id, set)
     });
     let r = b
         .overlay_obs_add(OverlayObsAddRequest {
-            id: "ship-bar".into(),
+            id: "alerts".into(),
             port: addr.port(),
             password: None,
             remember: true,
         })
         .unwrap();
-    assert!(!r.created && r.message.contains("Ship status bar"), "{r:?}");
+    assert!(!r.created && r.message.contains("Alert pop-ups"), "{r:?}");
+    assert_eq!(r.source_name, "StarOrg Codex: Alert pop-ups");
     let (id, set) = h.join().unwrap();
     assert_eq!(id["authentication"], expected_auth());
+    assert_eq!(set["inputName"], "StarOrg Codex: Alert pop-ups");
     assert_eq!(
         set["inputSettings"]["url"],
-        "http://127.0.0.1:8768/o/ship-bar"
+        "http://127.0.0.1:8768/o/alerts"
     );
-    assert_eq!(set["inputSettings"]["reroute_audio"], false);
+    assert_eq!(set["inputSettings"]["reroute_audio"], true);
 
     // Remember unticked: the kept password is forgotten (OBS without a password here).
     let (addr, _h) = fake(|mut ws| {
         hello(&mut ws, false);
         identified(&mut ws);
         scene(&mut ws);
+        no_sources(&mut ws);
         answer(&mut ws, "CreateInput", true, 100, "", json!({}));
     });
     let r = b
