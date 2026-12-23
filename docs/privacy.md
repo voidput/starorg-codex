@@ -491,8 +491,20 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   after it shows the QR code's or the typed code's proof, and once you press **Accept** on the
   PC after comparing a 4-digit check number.
 - **Not encrypted.** The connection is plain HTTP. Anyone who can watch traffic on your network
-  can see the telemetry shown on a paired device; someone who can change that traffic could
-  change what the page shows. Use LAN view only on a home network you trust.
+  can see the telemetry shown on a paired device. They cannot pair or use the device's access
+  just by watching. Someone who can change that traffic could change what the page shows or
+  what it does, and on a device you allowed to press actions, press them (each press still
+  shows in Activity; dangerous actions are never pressed from a device). With the typed code
+  (not the QR code), someone who recorded the pairing could try every code offline and get
+  that device's access; scanning the QR code is safer. Use LAN view only on a home network
+  you trust, never on public or shared Wi-Fi.
+- **It stays on.** The switch is saved, so LAN view listens again at the next start, on
+  whatever private network the PC is on then (a hotel or an office with a laptop). Only the
+  pairing page is reachable there without a paired device. Turn it off before you travel.
+- **The device keeps its key** in its browser's storage for the PC's address and port. A host
+  on another network that has the same private address and port, and whose page is opened on
+  the device there, could read that key. The key only works back on your home network; open
+  the page only at home.
 - **What a paired device gets:** the Live telemetry display's data (the frames the game sends,
   the stream's state, alerts, and with Game.log events on the missions view, session history
   and stats), at most 5 frames a second, like the bridge serves it, plus one word for the ship
