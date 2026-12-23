@@ -385,7 +385,7 @@ Check the first run against Microsoft's current `msstore` CLI docs, since its fl
 
 ## Testing on Windows
 
-CI runs `cargo test --workspace --locked` on `windows-latest`, including the native apply flow
+CI runs `cargo test --workspace --locked` on `windows-latest` for pull requests into `main` and pushes to `main` (work on `dev` runs Linux only), including the native apply flow
 (`crates/starorg-cli/tests/native_flow.rs`), the real-backend tests and the `cfg(windows)`
 discovery tests. GitHub's runners are administrators, so the tests switch on a test-only override
 (`STARORG_TEST_ALLOW_ELEVATED`, set for the whole Windows job in `ci.yml`, compiled in only with
