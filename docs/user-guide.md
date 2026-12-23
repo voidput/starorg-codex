@@ -249,6 +249,8 @@ data** button. A dataset that could not be read is named there and in Activity.
     rest). Where these NPCs spawn is not in the game data, so the line names no place. It
     needs the NPC loadouts, which **Read game data** and an apply extract; when they are not
     there yet the apply says so in a note (`where to get: carried-by lines left out`).
+    Colours of one item that share a description show only the groups that carry every
+    colour.
   - Each line (*Loot containers*, *Carried by NPCs*, *Crafting from a blueprint*, *Contract rewards*, *Mining
     places*, *Ore quality*, and the shops and sell prices below) can be switched off; a line with nothing to say is left out, and an
     item with no source gets no block.

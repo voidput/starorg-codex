@@ -179,6 +179,17 @@ pub struct ItemObtain {
   entry. Capped at
   `MAX_CARRIED` (12). Cached per build (`carriers`, keyed on the loadouts and string-table
   files; tools never extract either).
+- **Variants sharing a description (2026-12-23).** Colour variants often share one description
+  key but differ in which groups carry them, so their blocks differed and the key was left
+  stock (`contenders-differ`; LIVE 5.0.205: 115 -> 182 of 2863 once the line landed, over the
+  5% M2 limit). When no variant is named after the key and their blocks differ, `generate`
+  rebuilds each variant's line with only the groups every variant lists (matched by the text
+  shown in the current mode; the `+N` count dropped, it differs), no line when none are shared,
+  and no block when nothing else is left. The other lines are not narrowed: a loot place or
+  blueprint one variant has and another lacks is not true of both, so such keys stay contested
+  (LIVE: 4 of the 61, e.g. a helmet one variant of which is shop-only, armour pieces of which
+  one colour has a blueprint). LIVE after: `contenders-differ` 120 of 2862 (4.2%), 57 of the 61
+  keys written again.
 - **No loadouts:** no line and a note (`BuiltHints.notes` -> `ObtainFetch.notes` ->
   `ObtainStats.notes`, printed in the CLI apply summary and logged by the app), not a
   warning: the hints are
