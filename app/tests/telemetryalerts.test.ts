@@ -94,8 +94,26 @@ test('missile stages: each once in order, a higher stage cuts in and drops a wai
   assert.equal(q4.next(100), null);
 });
 
+test('a higher missile stage cuts in ahead of an older alert of its severity that waits', () => {
+  const q = new AlertAudioQueue(2000, 6, 10_000);
+  q.submit(alert('missile_lock', 'warn'), 0);
+  assert.equal(q.next(0)?.alert.rule, 'missile_lock');
+  q.submit(alert('hit_warning', 'warn'), 100);
+  q.submit(alert('missile_locked', 'warn'), 300);
+  const s2 = q.next(300);
+  assert.equal(s2?.alert.rule, 'missile_locked');
+  assert.equal(s2?.preempt, true);
+  // A more severe alert still goes first.
+  const q2 = new AlertAudioQueue(2000, 6, 10_000);
+  q2.submit(alert('missile_lock', 'warn'), 0);
+  q2.next(0);
+  q2.submit(alert('hull_critical', 'critical'), 100);
+  q2.submit(alert('missile_locked', 'warn'), 200);
+  assert.equal(q2.next(200)?.alert.rule, 'hull_critical');
+});
+
 test("an own file's real length holds the next alert back", () => {
-  const file = (rule: string): TelemetryAlert => ({ ...alert(rule, 'warn', null), plan: { tone: null, speech: null, file: '0123456789abcdef', fallback_tone: 'warn' } });
+  const file = (rule: string): TelemetryAlert => ({ ...alert(rule, 'warn', null), plan: { tone: null, speech: null, file: '0123456789abcdef', fallback_tone: 'warn', voice: null } });
   const q = new AlertAudioQueue(2000, 6, 60_000);
   q.submit(file('a'), 0);
   const a = q.next(0)!;

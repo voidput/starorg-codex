@@ -60,9 +60,10 @@ export interface Queued {
 
 /**
  * sc-telemetry's AudioScheduler: one alert plays at a time and starts at least `gapMs` after the
- * last. Highest severity first, then oldest. A critical alert cuts off a lower one that is still
- * playing and skips the gap unless the last one was critical too; a higher stage of an
- * escalation (`ESCALATIONS`) cuts off and skips the gap for a lower stage too. At most `max` wait; anything
+ * last. Highest severity first, then oldest, except that a higher stage of an escalation
+ * (`ESCALATIONS`) of the alert playing (or last played) goes before others of its severity. A
+ * critical alert cuts off a lower one that is still playing and skips the gap unless the last
+ * one was critical too; a higher stage cuts off and skips the gap for its lower stage too. At most `max` wait; anything
  * older than `ttlMs` is dropped, and a newer alert of the same rule replaces a waiting one.
  */
 export class AlertAudioQueue {
@@ -112,6 +113,12 @@ export class AlertAudioQueue {
     let top = this.queue[0]!;
     for (const q of this.queue) {
       if (RANK[q.alert.severity] > RANK[top.alert.severity] || (RANK[q.alert.severity] === RANK[top.alert.severity] && q.t < top.t)) top = q;
+    }
+    // A higher stage of what is (or was last) playing goes first, unless something more severe waits.
+    if (this.playing) {
+      const playing = this.playing.alert.rule;
+      const up = this.queue.find((q) => escalates(q.alert.rule, playing) && RANK[q.alert.severity] >= RANK[top.alert.severity]);
+      if (up) top = up;
     }
     const sev = RANK[top.alert.severity];
     const busy = this.playing && now < this.playing.until ? RANK[this.playing.severity] : null;
