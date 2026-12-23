@@ -4384,6 +4384,7 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
                 who: "Orchid Ring".into(),
                 odds: Some(0.1),
                 npcs: 4,
+                of: 15,
                 tag: Some("security".into()),
                 ..Default::default()
             },

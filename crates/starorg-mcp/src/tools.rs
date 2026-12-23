@@ -3136,8 +3136,9 @@ impl Tools {
         ctx.extract = extract;
         ctx.deadline = deadline;
         let mut partial = None;
-        // The NPC loadouts are read by "Read game data", not by an apply: hints built
-        // without them are complete (a note says so), and built again once they appear.
+        // The NPC loadouts are read by "Read game data" and by an apply (which extracts
+        // them); a preview or a launch hook reads only the cache. Hints built without them
+        // are complete (a note says so) and built again once they appear.
         let r = ctx.store.typed_uex_files(
             &ctx.dir,
             "obtain-hints",
@@ -3288,15 +3289,21 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
     if let Some(c) = &corpus {
         let bulk = BulkObtain::new(&c.d, c.index.as_ref());
         let list: Vec<_> = c.d.items.iter().filter(|i| !i.template()).collect();
+        // Item type per class, for the bar a Carried by line alone must clear.
+        let kinds: std::collections::HashMap<String, Option<&str>> = list
+            .iter()
+            .map(|i| (i.class_name.to_ascii_lowercase(), i.ty.as_deref()))
+            .collect();
         let Some(all_areas) = bulk.areas_all_until(&list, ctx.deadline) else {
             out.warnings
                 .push("loot and shop lines left out: out of time; left for the next run".into());
             out.items = out.hints.items.len();
             return out;
         };
-        // NPCs that carry it (loadout or body loot): needs the NPC loadouts, read by "Read
-        // game data". Without them the answer is still complete: a note, not a warning, so
-        // it is kept (and built again once they appear: the folder's stamps change).
+        // NPCs that carry it (loadout or body loot): needs the NPC loadouts ("Read game data"
+        // and an apply extract them; with `extract` off only the cache is read). Without
+        // them the answer is still complete: a note, not a warning, so it is kept (and built
+        // again once they appear: the folder's stamps change).
         let carriers = match ctx.npc_gear_until() {
             Err(()) => {
                 out.warnings
@@ -3306,7 +3313,7 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
             Ok(Some(g)) => Some(ctx.carriers_of(&g, &bulk, &list, ctx.extract)),
             Ok(None) => {
                 out.notes.push(format!(
-                    "carried-by lines left out: {} not read",
+                    "carried-by lines left out: the NPC loadouts ({}) are not read for this build yet; Read game data or an apply reads them",
                     crate::loot::GEAR_DATASET
                 ));
                 None
@@ -3328,9 +3335,20 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
                 items.insert(item.class_name.to_ascii_lowercase(), o);
             }
         }
-        // Worn items item-tags does not list get their line too.
+        // Worn items item-tags does not list get their line too. A line alone makes a block
+        // only when its best chance clears the item's bar (`stands_alone`); an item with no
+        // line is not added at all.
         for (class, groups) in carriers.iter().flat_map(|c| c.items()) {
             let (carried, carried_total) = crate::carried::carrier_hints(groups, MAX_CARRIED);
+            if carried.is_empty() {
+                continue;
+            }
+            let has_block = items.get(class).is_some_and(|o| !o.is_empty());
+            if !has_block
+                && !crate::carried::stands_alone(&carried, kinds.get(class).copied().flatten())
+            {
+                continue;
+            }
             let o = items.entry(class.to_string()).or_default();
             o.carried = carried;
             o.carried_total = carried_total;

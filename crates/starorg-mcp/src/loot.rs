@@ -562,7 +562,8 @@ impl LootScreen {
             .map(|g| {
                 crate::carried::who_of_actors(g, orgs)
                     .into_iter()
-                    .filter(|(_, w)| w.side.is_some())
+                    // Combatants only: other NPCs keep their faction and role levels.
+                    .filter(|(k, w)| w.side.is_some() && k.starts_with("v2_combatant_"))
                     .map(|(k, w)| (k, w.name))
                     .collect()
             })

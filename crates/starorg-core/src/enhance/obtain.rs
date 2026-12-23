@@ -358,26 +358,33 @@ fn loot(l: &LootHint, detailed: bool) -> String {
 }
 
 /// `First Legion`, in Detailed with the best odds per body: `First Legion · 35%`.
-/// One group: its name; in Detailed also `some ` when not all its records carry it, its
-/// side's tag and the chance (`up to ` when its records differ): `some Covalex (security) ·
-/// up to 50%`.
+/// One group: its name; in Detailed also its side's tag and, when only some of its records
+/// carry the item, how many (`Covalex (security, 5 of 28 types)`), then the chance when under
+/// 100% (`up to ` when its records differ): `Outlaws (2 of 9 types) · up to 50%`.
 fn carrier(c: &CarrierHint, detailed: bool) -> String {
     let who = clean(&c.who);
     if !detailed || who.is_empty() {
         return who;
     }
-    let mut s = if c.some { format!("some {who}") } else { who };
+    let mut marks = Vec::new();
     if let Some(t) = c.tag.as_deref().map(clean).filter(|t| !t.is_empty()) {
-        s = format!("{s} ({t})");
+        marks.push(t);
     }
-    match c.odds.filter(|o| o.is_finite() && *o > 0.0) {
-        Some(o) => format!(
-            "{s} · {}{}",
-            if c.up_to { "up to " } else { "" },
-            odds(o.min(1.0))
-        ),
-        None => s,
+    if c.of > c.npcs && c.npcs > 0 {
+        marks.push(format!("{} of {} types", c.npcs, c.of));
     }
+    let mut s = if marks.is_empty() {
+        who
+    } else {
+        format!("{who} ({})", marks.join(", "))
+    };
+    if let Some(o) = c.odds.filter(|o| o.is_finite() && *o > 0.0) {
+        let pct = odds(o.min(1.0));
+        if pct != "100%" {
+            s = format!("{s} · {}{pct}", if c.up_to { "up to " } else { "" });
+        }
+    }
+    s
 }
 
 fn kinds(mined: &[MinedHint]) -> Option<String> {
@@ -1022,11 +1029,12 @@ mod tests {
                 who("Zebra Club", 1.0, 15),
                 CarrierHint {
                     tag: Some("security".into()),
-                    some: true,
+                    of: 40,
                     ..who("Orchid Ring", 1.0, 15)
                 },
                 CarrierHint {
                     up_to: true,
+                    of: 9,
                     ..who("Velvet Hand", 0.35, 5)
                 },
                 who("Quiet Order", 0.35, 5),
@@ -1056,7 +1064,7 @@ mod tests {
             Some(
                 "<EM3>WHERE TO GET</EM3>\\n\
                  <EM4>Loot:</EM4> Lying loose at Glass mines / Fern Hollow · 7%\\n\
-                 <EM4>Carried by:</EM4> Zebra Club · 100%  |  some Orchid Ring (security) · 100%  |  Velvet Hand · up to 35%  |  +2"
+                 <EM4>Carried by:</EM4> Zebra Club  |  Orchid Ring (security, 15 of 40 types)  |  Velvet Hand (5 of 9 types) · up to 35%  |  +2"
             )
         );
         for mode in [ObtainMode::Short, ObtainMode::Normal, ObtainMode::Detailed] {

@@ -58,8 +58,16 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         json!({"actors": [
             {"class": "PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt", "name": "Generic criminal grunt",
              "faction": "genericcriminal", "lootable": true, "wear": {"min": 0.0, "max": 0.5}, "fixed": [], "groups": [],
-             "items": [{"item": "behr_lmg_ballistic_01", "slot": "Primary weapon", "chance": 0.5}]}
-        ], "groups": [], "byItem": {"behr_lmg_ballistic_01": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"]}, "byLootTable": {}}),
+             "items": [{"item": "behr_lmg_ballistic_01", "slot": "Primary weapon", "chance": 0.5},
+                       {"item": "zz_thin_shirt", "slot": "Torso", "chance": 0.15},
+                       {"item": "zz_thick_coat", "slot": "Torso", "chance": 0.3}]},
+            {"class": "PU_Human-Glasstown-Shopkeeper-Male_01", "name": "Glasstown shopkeeper",
+             "lootable": true, "wear": {"min": 0.0, "max": 0.5}, "fixed": [], "groups": [],
+             "items": [{"item": "zz_town_hat", "slot": "Head", "chance": 1.0}]}
+        ], "groups": [], "byItem": {"behr_lmg_ballistic_01": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"],
+            "zz_thin_shirt": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"],
+            "zz_thick_coat": ["PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_Grunt"],
+            "zz_town_hat": ["PU_Human-Glasstown-Shopkeeper-Male_01"]}, "byLootTable": {}}),
     );
     d.insert(
         "game-mining",
@@ -782,9 +790,9 @@ fn loot_screen_reads_only_cached_data() {
     let grunt = areas
         .rows
         .iter()
-        .find(|r| starorg_mcp::loot::is_gear(&r.id))
+        .find(|r| starorg_mcp::loot::is_gear(&r.id) && r.id.ends_with("_Grunt"))
         .unwrap();
-    assert_eq!(grunt.name, "NPCs (worn gear): Grunt");
+    assert_eq!(grunt.name, "Grunt (Criminals)");
     let fs9 = t.loot_detail(Some("LIVE"), LootView::Items, "behr_lmg_ballistic_01", &q);
     assert!(
         fs9.group(starorg_mcp::loot::GEAR_KIND).is_some(),
@@ -1889,7 +1897,8 @@ fn obtain_hints_keep_what_did_not_fail() {
     assert!(t.obtain_hints("NOPE").is_err());
 }
 
-/// The NPC loadouts are read by "Read game data", not an apply: hints built without them
+/// The NPC loadouts are read by "Read game data" (and an apply); a build that only reads the
+/// cache may not have them: hints built without them
 /// are complete (a note, not a warning), so they are stored and the background job does
 /// not build them again after every game exit; once the loadouts appear they are built
 /// again with the carried-by lines.
@@ -1938,6 +1947,13 @@ fn obtain_hints_without_npc_loadouts_are_kept_and_rebuilt_when_they_appear() {
         again.hints.items.values().any(|o| !o.carried.is_empty()),
         "no carried line"
     );
+    // A line alone makes a block only over the item's bar (an item of no known type: 25%);
+    // a town NPC's hat has no line, so no entry at all.
+    let items = &again.hints.items;
+    assert!(items.values().all(|o| !o.is_empty()));
+    assert!(items.contains_key("zz_thick_coat"));
+    assert!(!items.contains_key("zz_thin_shirt"));
+    assert!(!items.contains_key("zz_town_hat"));
     // A restart reads the new answer from disk.
     assert!(fresh.stored_obtain_hints("LIVE").unwrap().notes.is_empty());
 }

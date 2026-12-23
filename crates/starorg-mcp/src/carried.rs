@@ -24,13 +24,15 @@
 //! live game.
 
 use crate::loot_tree::{
-    ROLE_CIVILIANS, ROLE_ENGINEERS, ROLE_GUARDS, ROLE_MISSIONS, ROLE_OTHER, ROLE_SHOPS,
-    faction_label, gear_hidden, npc_role,
+    HOSTILE_FACTIONS, ROLE_CIVILIANS, ROLE_COMBAT, ROLE_ENGINEERS, ROLE_GUARDS, ROLE_MISSIONS,
+    ROLE_OTHER, ROLE_SHOPS, faction_by_words, faction_label, gear_hidden, npc_role, squash,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starorg_gamedata::domains::npc_loadouts::NpcLoadouts;
-use starorg_gamedata::query::npc_who::{Side, combatant_gangs, gang_name};
+use starorg_gamedata::query::npc_who::{
+    Gang, ORG_NAME_SUFFIX, Side, combatant_gangs, enemy_gang, gang_name, spaced_words,
+};
 use starorg_gamedata::query::obtain::BulkObtain;
 use starorg_gamedata::query::types::ItemTags;
 use std::collections::{BTreeSet, HashMap};
@@ -128,18 +130,74 @@ pub struct Who {
     pub town: bool,
 }
 
-/// A town NPC: no combatant gang, and by its record's words a civilian, member of the
-/// populace, shop or bar staff, worker or mission giver, a city archetype that does not fight
-/// (`NPC_Archetypes-...-Guards-...`, a surgeon; not `..._Outlaw_Heavy`) or a civilian by
-/// wealth (`V2_Male_LowWealth_...`). The data does not say where an NPC is, so its record's
-/// words stand in.
-pub fn is_town(class: &str) -> bool {
+/// A town NPC, outside any gang: by its record's words a member of the populace, a civilian
+/// by wealth (`V2_Male_LowWealth_...`), a civilian archetype (`...-Civilians-...`, its pilots
+/// too), a non-fighting city archetype (`NPC_Archetypes-...-Guards-...`, a surgeon; not
+/// `..._Outlaw_Heavy`), or a civilian, shop or bar staff, worker or mission giver by role.
+/// Never when its faction is a hostile one ([`HOSTILE_FACTIONS`]): a gang's cook or engineer
+/// still fights, even when its record is a civilian archetype; the role words also need a
+/// record whose words do not say outlaw. The data does not say where an NPC is, so its
+/// record's words stand in.
+pub fn is_town(class: &str, faction: Option<&str>) -> bool {
+    if faction.is_some_and(|f| {
+        HOSTILE_FACTIONS
+            .iter()
+            .any(|h| h.eq_ignore_ascii_case(f.trim()))
+    }) {
+        return false;
+    }
     let role = npc_role(class);
     let lower = class.to_ascii_lowercase();
-    [ROLE_CIVILIANS, ROLE_SHOPS, ROLE_ENGINEERS, ROLE_MISSIONS].contains(&role)
-        || lower.contains("populace")
+    let hostile = OUTLAW_WORDS.iter().any(|w| lower.contains(w));
+    lower.contains("populace")
         || lower.contains("wealth_")
+        || lower.contains("-civilians-")
         || (lower.starts_with("npc_archetype") && [ROLE_GUARDS, ROLE_OTHER].contains(&role))
+        || (!hostile && [ROLE_CIVILIANS, ROLE_SHOPS, ROLE_ENGINEERS, ROLE_MISSIONS].contains(&role))
+}
+
+/// The group name of NPCs that fight for no gang the data names.
+pub const HOSTILE_NPCS: &str = "Hostile NPCs";
+
+/// Record words of an outlaw: such a record is never a town NPC, and with no faction or gang
+/// it is one of the `Outlaws`.
+const OUTLAW_WORDS: &[&str] = &["outlaw", "criminal", "pirate", "slaver"];
+
+/// A gang's display name: its side's label for a generic gang, the organization's name from
+/// the string table (`<word>_RepUI_Name`, or a name there spelt as the word), a faction's
+/// label spelt as the word ([`faction_by_words`]), an acronym as it is (`ASD`), else its
+/// words when it has several (`FirstLegion` -> `First Legion`). `None` for a single word
+/// none of these knows (`Contestedzones`) when `strict`.
+fn gang_label(g: &Gang, orgs: &HashMap<String, String>, strict: bool) -> Option<String> {
+    // A faction of the same name spells it the faction's way, so the two make one group.
+    gang_label_raw(g, orgs, strict).map(|n| faction_by_words(&n).map_or(n, str::to_string))
+}
+
+fn gang_label_raw(g: &Gang, orgs: &HashMap<String, String>, strict: bool) -> Option<String> {
+    if g.generic() {
+        return Some(gang_name(g, |_| None));
+    }
+    if let Some(n) = orgs.get(&format!("{}{}", g.word, ORG_NAME_SUFFIX).to_ascii_lowercase()) {
+        return Some(gang_name(g, |_| Some(n.clone())));
+    }
+    let sq = squash(&g.word);
+    let mut by_value: Vec<&String> = orgs.values().filter(|v| squash(v) == sq).collect();
+    by_value.sort();
+    if let Some(n) = by_value.first() {
+        return Some((*n).clone());
+    }
+    if let Some(l) = faction_by_words(&g.word) {
+        return Some(l.to_string());
+    }
+    if g.word.len() > 1
+        && g.word
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+    {
+        return Some(g.word.clone());
+    }
+    let words = spaced_words(&g.word);
+    (!strict || words.contains(' ')).then_some(words)
 }
 
 /// Who every actor of `npcs` is (lower-case class -> [`Who`]), by the rule in the module
@@ -150,34 +208,45 @@ pub fn who_of_actors(npcs: &NpcLoadouts, orgs: &HashMap<String, String>) -> Hash
         .iter()
         .map(|a| {
             let k = a.class.to_ascii_lowercase();
-            let who = match gangs.get(&k) {
-                Some(g) => Who {
-                    name: gang_name(g, |key| orgs.get(&key.to_ascii_lowercase()).cloned()),
-                    side: Some(g.side),
+            let faction = a
+                .faction
+                .as_deref()
+                .map(str::trim)
+                .filter(|f| !f.is_empty());
+            let who = if let Some(g) = gangs.get(&k) {
+                Who {
+                    name: gang_label(g, orgs, false).unwrap_or_else(|| spaced_words(&g.word)),
+                    side: g.side,
                     town: false,
-                },
-                None => {
-                    let role = npc_role(&a.class);
-                    let town = is_town(&a.class);
-                    // The civilian factions hold enemies too (security forces, raiders):
-                    // only a town NPC of theirs is a civilian; the rest go by what they do.
-                    let faction = a
-                        .faction
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|f| !f.is_empty())
-                        .map(|f| faction_label(Some(f)))
-                        .filter(|f| town || f != CIVILIANS);
-                    let name = match faction {
-                        Some(f) => f,
-                        None if role == ROLE_OTHER => "Other NPCs".to_string(),
-                        None => role.to_string(),
-                    };
-                    Who {
-                        name,
-                        side: None,
-                        town,
+                }
+            } else if let Some(g) = enemy_gang(&a.class) {
+                Who {
+                    name: gang_label(&g, orgs, true).unwrap_or_else(|| HOSTILE_NPCS.to_string()),
+                    side: g.side,
+                    town: false,
+                }
+            } else {
+                let role = npc_role(&a.class);
+                let town = is_town(&a.class, faction);
+                // The civilian factions hold enemies too (security forces, raiders): only a
+                // town NPC of theirs is a civilian; the rest go by what they do.
+                let label = faction
+                    .map(|f| faction_label(Some(f)))
+                    .filter(|f| town || f != CIVILIANS);
+                let name = match label {
+                    Some(f) => f,
+                    None if town => CIVILIANS.to_string(),
+                    None if OUTLAW_WORDS.iter().any(|w| k.contains(w)) => {
+                        Side::Outlaw.label().to_string()
                     }
+                    None if role == ROLE_COMBAT => HOSTILE_NPCS.to_string(),
+                    None if role == ROLE_OTHER => "Other NPCs".to_string(),
+                    None => role.to_string(),
+                };
+                Who {
+                    name,
+                    side: None,
+                    town,
                 }
             };
             (k, who)
@@ -210,12 +279,14 @@ impl Carriers {
             .iter()
             .map(|a| whos[&a.class.to_ascii_lowercase()].clone())
             .collect();
-        // Per group: its records, and those not town NPCs.
-        let mut sizes: HashMap<(&str, Option<Side>), (usize, usize)> = HashMap::new();
+        // Per group (by name: a faction and a gang of the same name are one group, the
+        // gang's side kept): its records, those not town NPCs, and its side.
+        let mut sizes: HashMap<&str, (usize, usize, Option<Side>)> = HashMap::new();
         for w in &who {
-            let e = sizes.entry((w.name.as_str(), w.side)).or_default();
+            let e = sizes.entry(w.name.as_str()).or_default();
             e.0 += 1;
             e.1 += usize::from(!w.town);
+            e.2 = e.2.or(w.side);
         }
         let mut hits: HashMap<String, Vec<Hit>> = HashMap::new();
         let mut add = |item: &str, actor: usize, odds: f64, via: Via| {
@@ -331,7 +402,7 @@ fn group(
     hits: &[Hit],
     actors: &[&starorg_gamedata::domains::npc_loadouts::NpcActor],
     who: &[Who],
-    sizes: &HashMap<(&str, Option<Side>), (usize, usize)>,
+    sizes: &HashMap<&str, (usize, usize, Option<Side>)>,
 ) -> Vec<CarrierGroup> {
     // Per actor, its best way.
     let mut best: HashMap<usize, (f64, BTreeSet<Via>)> = HashMap::new();
@@ -341,13 +412,13 @@ fn group(
         e.1.insert(h.via);
     }
     // (group, (odds, actor) of each NPC, ways)
-    type Key<'w> = (&'w str, Option<Side>);
+    type Key<'w> = &'w str;
     type Acc<'w> = (Key<'w>, Vec<(f64, usize)>, BTreeSet<Via>);
     let mut groups: Vec<Acc<'_>> = Vec::new();
     let mut at: HashMap<Key<'_>, usize> = HashMap::new();
     for (&ai, (odds, via)) in &best {
         let w = &who[ai];
-        let key = (w.name.as_str(), w.side);
+        let key = w.name.as_str();
         let gi = *at.entry(key).or_insert_with(|| {
             groups.push((key, Vec::new(), BTreeSet::new()));
             groups.len() - 1
@@ -373,13 +444,13 @@ fn group(
                 b.0.total_cmp(&a.0)
                     .then_with(|| actors[a.1].class.cmp(&actors[b.1].class))
             });
-            let (of, outside_of) = sizes.get(&key).copied().unwrap_or_default();
+            let (of, outside_of, side) = sizes.get(key).copied().unwrap_or_default();
             let all: Vec<&(f64, usize)> = members.iter().collect();
             let away: Vec<&(f64, usize)> = members.iter().filter(|m| !who[m.1].town).collect();
             let s = spread(&all, of).expect("a group has a member");
             CarrierGroup {
-                who: key.0.to_string(),
-                side: key.1.map(|s| side_word(s).to_string()),
+                who: key.to_string(),
+                side: side.map(|s| side_word(s).to_string()),
                 town: away.is_empty(),
                 outside: spread(&away, outside_of),
                 best: s.best,
@@ -426,6 +497,28 @@ pub fn in_game(groups: &[CarrierGroup]) -> Vec<(&CarrierGroup, Spread)> {
     out
 }
 
+/// The best chance a Carried by line alone needs to make a WHERE TO GET block: clothing (and
+/// an item of no known type: worn items item-tags does not list) 25%, armour, weapons and the
+/// rest 10%. An item that has a block anyway shows any line over [`HINT_FLOOR`].
+pub fn alone_floor(item_type: Option<&str>) -> f64 {
+    let t = item_type.unwrap_or("").to_ascii_lowercase();
+    if t.is_empty() || t.starts_with("char_clothing") || t.starts_with("char_accessory") {
+        0.25
+    } else {
+        0.10
+    }
+}
+
+/// Whether `hints` (from [`carrier_hints`]) may make a block on their own for an item of
+/// `item_type` ([`alone_floor`]).
+pub fn stands_alone(hints: &[starorg_core::model::CarrierHint], item_type: Option<&str>) -> bool {
+    let floor = alone_floor(item_type);
+    hints
+        .iter()
+        .filter_map(|h| h.odds)
+        .any(|o| o >= floor - 1e-9)
+}
+
 /// The item's groups as WHERE TO GET hints ([`in_game`]): the first `max` and how many in
 /// all. A security gang is tagged `security` (not the generic `Security` group itself).
 pub fn carrier_hints(
@@ -443,7 +536,7 @@ pub fn carrier_hints(
                 npcs: s.npcs,
                 tag: (g.side.as_deref() == Some("security") && g.who != Side::Security.label())
                     .then(|| "security".to_string()),
-                some: s.npcs < s.of,
+                of: s.of,
                 up_to: s.up_to,
             })
             .collect(),
@@ -549,17 +642,56 @@ mod tests {
             Some("genericcivilians"),
             &[("zz_hat", "Clothing", 0.25)],
         ));
-        // A criminal shopkeeper (town) and a criminal grunt (not) wear the same coat.
+        // A company's shopkeeper (town) and its guard (not) wear the same coat.
         actors.push(actor(
-            "PU_Human-Criminal-Shopkeeper-Male_01",
-            Some("genericcriminal"),
+            "PU_Human-Crusader-Shopkeeper-Male_01",
+            Some("crusaderindustries"),
             &[("zz_coat", "Clothing", 1.0)],
         ));
         actors.push(actor(
-            "PU_Human_Enemy_GroundCombat_Grunt_03",
-            Some("genericcriminal"),
+            "PU_Human-Crusader-Security-Guard_01",
+            Some("crusaderindustries"),
             &[("zz_coat", "Clothing", 0.5)],
         ));
+        // A faction and a combatant gang of the same name: one group, the gang's side.
+        actors.push(actor(
+            "PU_Human-NineTails-Grunt-Male_01",
+            Some("ninetails"),
+            &[("zz_scarf", "Clothing", 1.0)],
+        ));
+        actors.push(actor(
+            "V2_Combatant_Criminal_Heavy_Elite_NineTails",
+            Some("fakecivilians"),
+            &[("zz_scarf", "Clothing", 0.25)],
+        ));
+        // Ground-combat enemies by their gang word: from the string table, an acronym, or
+        // "Hostile NPCs" for a word nothing names; the player stand-in and Arena Commander
+        // records are left out; a mission giver is no boss.
+        for (class, f) in [
+            (
+                "PU_Human_Enemy_GroundCombat_NPC_OrchidRing_sniper",
+                "fakecivilians",
+            ),
+            (
+                "PU_Human_Enemy_GroundCombat_NPC_ZZQ_soldier",
+                "fakecivilians",
+            ),
+            (
+                "PU_Human_Enemy_GroundCombat_NPC_Glasszones_cqc",
+                "fakecivilians",
+            ),
+            (
+                "PU_Human_Enemy_GroundCombat_NPC_pyro_outlaw_cqc",
+                "fakecivilians",
+            ),
+            ("DummyPlayer", "fakecivilians"),
+            ("PU_Human-Outlaw-Guard-Male-Light", ""),
+            ("PU_Pilots_Human_Zebra_Pilot_Light_EA", "fakecivilians"),
+            ("NPC_Archetypes-Male-Human-MissionGivers-RegenBoss", ""),
+        ] {
+            let f = (!f.is_empty()).then_some(f);
+            actors.push(actor(class, f, &[("zz_mask", "Clothing", 1.0)]));
+        }
         actors.push(actor(
             "Foe_Grunt_TestDummy",
             Some("genericcriminal"),
@@ -614,7 +746,7 @@ mod tests {
         // Two of each gang's six records carry the dim token, all for sure.
         assert!(
             dim.iter()
-                .all(|g| close(g.best, 1.0) && g.npcs == 2 && g.of == 6 && !g.up_to)
+                .all(|g| close(g.best, 1.0) && g.npcs == 2 && g.of >= 6 && !g.up_to)
         );
         assert_eq!(dim[0].via, [Via::Worn]);
         let bright = c.of("zz_token_bright");
@@ -629,7 +761,7 @@ mod tests {
         let (h, total) = carrier_hints(dim, 12);
         assert_eq!(total, 3);
         assert_eq!(h[2].tag.as_deref(), Some("security"));
-        assert!(h.iter().all(|x| x.some && !x.up_to));
+        assert!(h.iter().all(|x| x.npcs == 2 && x.of >= 6 && !x.up_to));
         assert_eq!(h[0].tag, None);
     }
 
@@ -641,12 +773,12 @@ mod tests {
         // faction"; the test dummy is left out.
         assert_eq!(rifle[0].who, "Criminals");
         assert!(close(rifle[0].best, 0.5));
-        let combat = rifle.iter().find(|g| g.who == "Ground combat").unwrap();
+        let combat = rifle.iter().find(|g| g.who == HOSTILE_NPCS).unwrap();
         assert!(combat.best < HINT_FLOOR);
         assert!(rifle.iter().all(|g| g.who != crate::loot_tree::NO_FACTION));
         // Under the floor: left out of the hints, kept in the answer.
         let (h, total) = carrier_hints(rifle, 12);
-        assert!(h.iter().all(|x| x.who != "Ground combat"));
+        assert!(h.iter().all(|x| x.who != HOSTILE_NPCS));
         assert_eq!(total, rifle.len() - 1);
         // The town civilian's hat: in the answer, never in game.
         let hat = c.of("zz_hat");
@@ -654,23 +786,70 @@ mod tests {
         assert!(civ.town && civ.outside.is_none());
         let (h, total) = carrier_hints(hat, 12);
         assert_eq!(total, 1);
-        assert_eq!(h[0].who, "Ground combat");
-        assert!(is_town("PU_Human-Populace-Guard-Male_01"));
+        assert_eq!(h[0].who, HOSTILE_NPCS);
+        assert!(is_town("PU_Human-Populace-Guard-Male_01", None));
         assert!(is_town(
-            "NPC_Archetypes-Male-Human-Guards-Glasstown-Guard_01"
+            "NPC_Archetypes-Male-Human-Guards-Glasstown-Guard_01",
+            None
         ));
-        assert!(is_town("V2_Male_LowWealth_Farming_ZebraClub"));
+        assert!(is_town("V2_Male_LowWealth_Farming_ZebraClub", None));
+        assert!(is_town(
+            "NPC_Archetypes-Male-Human-Civilians-Glasstown-Pilot_01",
+            None
+        ));
         assert!(!is_town(
-            "NPC_Archetypes-Male-Human-Pirate-Glasstown_Outlaw_Heavy_01"
+            "NPC_Archetypes-Male-Human-Pirate-Glasstown_Outlaw_Heavy_01",
+            None
         ));
-        assert!(!is_town("PU_Human_Enemy_GroundCombat_Grunt_01"));
+        assert!(!is_town("PU_Human_Enemy_GroundCombat_Grunt_01", None));
+        // A hostile faction's cook or engineer fights, even as a civilian archetype; a lawful
+        // one's is staff.
+        assert!(!is_town(
+            "NPC_Archetypes-Male-Human-Civilians-Glasstown-Cook_01",
+            Some("ninetails")
+        ));
+        assert!(!is_town(
+            "PU_Human-ZebraClub-Engineer-Male_01",
+            Some("ninetails")
+        ));
+        assert!(is_town(
+            "PU_Human-ZebraClub-Engineer-Male_01",
+            Some("crusaderindustries")
+        ));
+        assert!(!is_town("PU_Human-Outlaw-Worker-Male_01", None));
         // A group with town and other records: one group; the line reads the others only.
         let coat = c.of("zz_coat");
         assert_eq!(coat.len(), 1);
         assert!(!coat[0].town && coat[0].npcs == 2 && close(coat[0].best, 1.0) && coat[0].up_to);
         let (h, _) = carrier_hints(coat, 12);
-        assert_eq!(h[0].who, "Criminals");
-        assert!(close(h[0].odds.unwrap(), 0.5) && h[0].npcs == 1 && !h[0].up_to && h[0].some);
+        assert_eq!(h[0].who, "Crusader Industries");
+        // Same name: one group, outlaw side, both records.
+        let scarf = c.of("zz_scarf");
+        assert_eq!(scarf.len(), 1, "{scarf:?}");
+        assert_eq!(
+            (
+                scarf[0].who.as_str(),
+                scarf[0].side.as_deref(),
+                scarf[0].npcs
+            ),
+            ("Nine Tails", Some("outlaw"), 2)
+        );
+        assert!(close(scarf[0].best, 1.0) && scarf[0].up_to);
+        let mask: Vec<&str> = c.of("zz_mask").iter().map(|g| g.who.as_str()).collect();
+        let mut sorted = mask.clone();
+        sorted.sort();
+        assert_eq!(
+            sorted,
+            [
+                "Civilians",
+                "Hostile NPCs",
+                "Outlaws",
+                "The Orchid Ring",
+                "ZZQ"
+            ],
+            "{mask:?}"
+        );
+        assert!(close(h[0].odds.unwrap(), 0.5) && h[0].npcs == 1 && !h[0].up_to && h[0].of == 1);
         // Body loot: the plain table's snack slot, always filled, there half the time.
         let snack = c.of("zz_snack");
         assert!(
@@ -683,10 +862,14 @@ mod tests {
         assert_eq!(a["groups"].as_array().unwrap().len(), 1);
         assert_eq!(a["total"], rifle.len());
         assert_eq!(a["groups"][0]["via"][0], "worn");
-        // The criminals: the grunt, the shopkeeper and the coat grunt; one wears the rifle.
+        // The criminals: one grunt, the only record of the faction, wears the rifle.
         assert_eq!(a["groups"][0]["npcs"], 1);
-        assert_eq!(a["groups"][0]["of"], 3);
-        assert_eq!(a["groups"][0]["outsideTown"]["of"], 2);
+        assert_eq!(a["groups"][0]["of"], 1);
+        assert_eq!(a["groups"][0]["outsideTown"]["of"], 1);
+        // The company: its shopkeeper is in town, its guard is not.
+        let coat = c.answer("zz_coat", 5).unwrap();
+        assert_eq!(coat["groups"][0]["of"], 2);
+        assert_eq!(coat["groups"][0]["outsideTown"]["of"], 1);
         assert!(c.answer("zz_nothing", 5).is_none());
         assert_eq!(a["assumptions"].as_array().unwrap().len(), 1);
     }

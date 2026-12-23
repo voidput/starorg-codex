@@ -8,6 +8,10 @@
 //! too (`..._Covalex_HighSec` beside `..._Covalex`), so [`combatant_gangs`] strips those and
 //! reads the gang from the last word left. No list of gangs or variants is kept here.
 //!
+//! Ground-combat enemy records are named `PU_Human_Enemy_GroundCombat_NPC_<gang>_<role>`
+//! (`..._NPC_Headhunters_sniper`); [`enemy_gang`] reads their gang word the same way, with no
+//! side but for the generic ones (`GenericCriminal`, `pyro_outlaw`, `Security_Lawful`).
+//!
 //! [`gang_name`] reads the gang word: a `Generic...` word is the side's own label
 //! (`Outlaws`, `Security`), else the organization's name from the string table
 //! (`<word>_RepUI_Name`), else the word split ([`spaced_words`]: `FirstLegion` -> `First
@@ -34,11 +38,51 @@ impl Side {
     }
 }
 
-/// A combatant's side and gang word (`FirstLegion`).
+/// A combatant's side (when its record says one) and gang word (`FirstLegion`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gang {
-    pub side: Side,
+    pub side: Option<Side>,
     pub word: String,
+}
+
+impl Gang {
+    /// A generic gang (`GenericOutlaws`): the side's own label names it.
+    pub fn generic(&self) -> bool {
+        self.word.to_ascii_lowercase().starts_with("generic")
+    }
+}
+
+const ENEMY_PREFIX: &str = "pu_human_enemy_groundcombat_npc_";
+
+/// The gang of a ground-combat enemy record (`PU_Human_Enemy_GroundCombat_NPC_<gang>_...`):
+/// its first word after the prefix. `pyro_outlaw` and `Security_Unlawful` are generic
+/// outlaws, `Security_Lawful` generic security; other words have no side.
+pub fn enemy_gang(class: &str) -> Option<Gang> {
+    let lower = class.to_ascii_lowercase();
+    if !lower.starts_with(ENEMY_PREFIX) {
+        return None;
+    }
+    let rest = &class[ENEMY_PREFIX.len()..];
+    let words: Vec<&str> = rest.split('_').filter(|w| !w.is_empty()).collect();
+    let first = *words.first()?;
+    let next = words.get(1).map(|w| w.to_ascii_lowercase());
+    let generic = |side| Gang {
+        side: Some(side),
+        word: "Generic".into(),
+    };
+    Some(
+        match (first.to_ascii_lowercase().as_str(), next.as_deref()) {
+            ("pyro", Some("outlaw")) | ("security", Some("unlawful")) => generic(Side::Outlaw),
+            ("security", Some("lawful")) => generic(Side::Security),
+            (w, _) if w.starts_with("genericcriminal") || w.starts_with("genericoutlaw") => {
+                generic(Side::Outlaw)
+            }
+            _ => Gang {
+                side: None,
+                word: first.to_string(),
+            },
+        },
+    )
 }
 
 const PREFIX: &str = "v2_combatant_";
@@ -71,7 +115,7 @@ pub fn combatant_gangs<'a>(classes: impl IntoIterator<Item = &'a str>) -> HashMa
         out.insert(
             lower,
             Gang {
-                side,
+                side: Some(side),
                 word: words[end - 1].to_string(),
             },
         );
@@ -111,8 +155,8 @@ pub const ORG_NAME_SUFFIX: &str = "_RepUI_Name";
 /// organization's own name when the string table has `<word>_RepUI_Name` (`lookup` takes a
 /// key and answers its text, any case), else the words ([`spaced_words`]).
 pub fn gang_name(g: &Gang, lookup: impl Fn(&str) -> Option<String>) -> String {
-    if g.word.to_ascii_lowercase().starts_with("generic") {
-        return g.side.label().to_string();
+    if g.generic() {
+        return g.side.unwrap_or(Side::Outlaw).label().to_string();
     }
     if let Some(n) = lookup(&format!("{}{ORG_NAME_SUFFIX}", g.word))
         .map(|n| n.trim().to_string())
@@ -149,15 +193,37 @@ mod tests {
             g.get(&c.to_ascii_lowercase())
                 .map(|x| (x.side, x.word.as_str()))
         };
-        assert_eq!(word(CLASSES[0]), Some((Side::Outlaw, "ZebraClub")));
-        assert_eq!(word(CLASSES[1]), Some((Side::Outlaw, "ZebraClub")));
-        assert_eq!(word(CLASSES[3]), Some((Side::Outlaw, "ZebraClub")));
-        assert_eq!(word(CLASSES[4]), Some((Side::Security, "OrchidRing")));
-        assert_eq!(word(CLASSES[7]), Some((Side::Outlaw, "LoneStar")));
+        assert_eq!(word(CLASSES[0]), Some((Some(Side::Outlaw), "ZebraClub")));
+        assert_eq!(word(CLASSES[1]), Some((Some(Side::Outlaw), "ZebraClub")));
+        assert_eq!(word(CLASSES[3]), Some((Some(Side::Outlaw), "ZebraClub")));
+        assert_eq!(word(CLASSES[4]), Some((Some(Side::Security), "OrchidRing")));
+        assert_eq!(word(CLASSES[7]), Some((Some(Side::Outlaw), "LoneStar")));
         // No side, or no combatant record: no gang.
         assert_eq!(word(CLASSES[8]), None);
         assert_eq!(word(CLASSES[9]), None);
         assert_eq!(g.len(), 8);
+    }
+
+    #[test]
+    fn enemy_gangs_come_from_the_word_after_the_prefix() {
+        let g = |c: &str| enemy_gang(c).map(|g| (g.side, g.word));
+        assert_eq!(
+            g("PU_Human_Enemy_GroundCombat_NPC_ZebraClub_sniper"),
+            Some((None, "ZebraClub".into()))
+        );
+        assert_eq!(
+            g("PU_Human_Enemy_GroundCombat_NPC_pyro_outlaw_cqc"),
+            Some((Some(Side::Outlaw), "Generic".into()))
+        );
+        assert_eq!(
+            g("PU_Human_Enemy_GroundCombat_NPC_Security_Lawful"),
+            Some((Some(Side::Security), "Generic".into()))
+        );
+        assert_eq!(
+            g("PU_Human_Enemy_GroundCombat_NPC_GenericCriminal_AcePilot"),
+            Some((Some(Side::Outlaw), "Generic".into()))
+        );
+        assert_eq!(g("PU_Human-Criminal-Grunt-Male-Grunt_01"), None);
     }
 
     #[test]
@@ -166,7 +232,7 @@ mod tests {
             (k.eq_ignore_ascii_case("ZebraClub_RepUI_Name")).then(|| "The Zebra Club".to_string())
         };
         let g = |side, w: &str| Gang {
-            side,
+            side: Some(side),
             word: w.into(),
         };
         assert_eq!(

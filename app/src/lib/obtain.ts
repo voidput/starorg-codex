@@ -120,10 +120,11 @@ export function obtainPreview(p: Profile, stats: Stats): PreviewItem[] {
     ['Footlocker', 'Common', 'Distribution centres', 1],
   ];
   const loot = on('loot') ? boxes.map(([c, r, at, o]) => `${c} (${r}) at ${at}${detailed ? ` · ${o}%` : ''}`) : [];
-  // Outlaw gangs first; a security company is marked in Detailed.
+  // Outlaw gangs first; Detailed marks a security company and how many of a group's NPC types
+  // carry it when not all do, and gives the chance when under 100%.
   const gangs: [string, string, number][] = [
     ['Zebra Club', '', 25],
-    ['Orchid Ring', ' (security)', 10],
+    ['Orchid Ring', ' (security, 4 of 15 types)', 10],
   ];
   const carried = on('carried') ? gangs.map(([who, tag, o]) => (detailed ? `${who}${tag} · ${o}%` : who)) : [];
   const craft = on('craft');

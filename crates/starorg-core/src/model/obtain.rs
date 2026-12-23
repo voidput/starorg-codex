@@ -170,8 +170,9 @@ pub struct CarrierHint {
     /// A short word on which side they are (`security`), shown in Detailed: `Covalex
     /// (security)`.
     pub tag: Option<String>,
-    /// Not every record of the group carries it: Detailed says `some Civilians`.
-    pub some: bool,
+    /// NPC records (types) in the group; more than `npcs` when not all carry it: Detailed
+    /// says `First Legion (5 of 28 types)`. 0: not known.
+    pub of: usize,
     /// The records that carry it do so at different chances: Detailed says `up to 50%`.
     pub up_to: bool,
 }
