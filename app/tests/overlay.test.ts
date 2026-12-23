@@ -15,8 +15,10 @@ import { openOverlayStream, reconnectDelay, shouldReload, SILENCE_MS, type Event
 import { dash, dashMid, faceArcs, faceHits, makerFrame, newShip, nextMaker, nextPeak, qtRing, shieldFaces, showLowMark, speedFull, systemChips, levelTone, framePos } from '../src/lib/overlay/graphic.ts';
 import { makerOfClass } from '../src/lib/makerTheme.ts';
 import type { BarData } from '../src/lib/overlay/types.ts';
-import { overlayBadge } from '../src/lib/overlayCard.ts';
-import { createOverlayMock, overlayMockFor, OVERLAY_NOT_AVAILABLE } from '../src/lib/contract/mock-overlay.ts';
+import { cosmeticNumber, cosmeticsValid, CORNER_OPTIONS, emptyApplies, footApplies, NUMBER_FIELDS, overlayBadge, overlayUrl, PRIVACY_SWITCHES, THEME_OPTIONS, STALE_OPTIONS } from '../src/lib/overlayCard.ts';
+import { COSMETIC_RANGE, CORNERS, STALE, THEMES } from '../src/lib/overlay/options.ts';
+import { createOverlayMock, overlayMockFor, OVERLAY_NOT_AVAILABLE, OVERLAY_SETTING_REFUSED } from '../src/lib/contract/mock-overlay.ts';
+import type { OverlayStatus } from '../src/lib/contract/overlay.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('../../fixtures/overlay-url-options.json', import.meta.url), 'utf8'));
 
@@ -118,6 +120,10 @@ test('graphic: relative speed scale, quantum ring, system chips', () => {
   assert.equal(newShip({ mode: 'ship', class: null }, { mode: 'ship', class: null }), false);
   assert.deepEqual(qtRing(ship), { fill: 1, word: 'QT', eta: '1:35' });
   assert.deepEqual(qtRing({ qt_state: 'aligning', qt_spool: 0.4, qt_eta_s: null }), { fill: 0.4, word: 'ALIGN', eta: null });
+  // The spool fill is cut to whole percent: never a full ring before the spool is done.
+  assert.equal(qtRing({ qt_state: 'idle', qt_spool: 0.996, qt_eta_s: null })!.fill, 0.99);
+  assert.equal(qtRing({ qt_state: 'aligning', qt_spool: 1, qt_eta_s: null })!.fill, 1);
+  assert.equal(qtRing({ qt_state: 'aligning', qt_spool: 0.29, qt_eta_s: null })!.fill, 0.29);
   assert.equal(qtRing({ qt_state: 'idle', qt_spool: 0, qt_eta_s: null }), null);
   assert.equal(qtRing({ qt_state: 'off', qt_spool: 1, qt_eta_s: null }), null);
   assert.deepEqual(
@@ -504,4 +510,91 @@ test('the in-browser mock: a shipped build has the overlay, off; `unavailable` i
   const h = createOverlayMock(sample, fail, demo).handlers;
   assert.equal(h.overlay_status().available, false);
   assert.throws(() => h.overlay_configure(), new RegExp(OVERLAY_NOT_AVAILABLE));
+});
+
+const samplesJson = () => JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
+
+test("cosmetics editor: the ranges are the app's own (views.rs), typed numbers are brought inside", () => {
+  const rs = readFileSync(new URL('../src-tauri/src/overlay/views.rs', import.meta.url), 'utf8');
+  const valid = /pub fn valid\(&self\) -> bool \{([\s\S]*?)\n {4}\}/.exec(rs)![1]!;
+  assert.match(valid, new RegExp(`\\(${COSMETIC_RANGE.w[0]}\\.\\.=${COSMETIC_RANGE.w[1]}\\)\\.contains\\(&self\\.w\\)`));
+  assert.match(valid, new RegExp(`\\(${COSMETIC_RANGE.h[0]}\\.\\.=${COSMETIC_RANGE.h[1]}\\)\\.contains\\(&self\\.h\\)`));
+  assert.match(valid, new RegExp(`self\\.bg <= ${COSMETIC_RANGE.bg[1]}`));
+  assert.equal(COSMETIC_RANGE.bg[0], 0, 'bg is a u8');
+  assert.match(valid, new RegExp(`\\(${COSMETIC_RANGE.scale[0]}\\.\\.=${COSMETIC_RANGE.scale[1]}\\)\\.contains\\(&self\\.scale\\)`));
+  // The choices are the enums the app accepts.
+  const variants = (name: string) => [...new RegExp(`pub enum ${name} \\{([^}]*)\\}`).exec(rs)![1]!.matchAll(/(\w+),/g)].map((m) => m[1]!.toLowerCase());
+  assert.deepEqual([...CORNERS], variants('Corner'));
+  assert.deepEqual([...THEMES], variants('Theme'));
+  assert.deepEqual([...STALE], variants('Stale'));
+  assert.deepEqual(CORNER_OPTIONS.map((o) => o.id).sort(), [...CORNERS].sort());
+  assert.deepEqual(THEME_OPTIONS.map(([t]) => t), [...THEMES]);
+  assert.deepEqual(STALE_OPTIONS.map(([t]) => t), [...STALE]);
+  assert.deepEqual(NUMBER_FIELDS.map((f) => f.key), ['w', 'h', 'bg', 'scale']);
+
+  assert.deepEqual(cosmeticNumber('w', '1920'), { value: 1920, clamped: false });
+  assert.deepEqual(cosmeticNumber('w', ' 120 '), { value: 120, clamped: false });
+  assert.deepEqual(cosmeticNumber('w', '99999'), { value: 3840, clamped: true });
+  assert.deepEqual(cosmeticNumber('w', '119'), { value: 120, clamped: true });
+  assert.deepEqual(cosmeticNumber('h', '39'), { value: 40, clamped: true });
+  assert.deepEqual(cosmeticNumber('h', '2161'), { value: 2160, clamped: true });
+  assert.deepEqual(cosmeticNumber('bg', '-5'), { value: 0, clamped: true });
+  assert.deepEqual(cosmeticNumber('bg', '100'), { value: 100, clamped: false });
+  assert.deepEqual(cosmeticNumber('scale', '49'), { value: 50, clamped: true });
+  assert.deepEqual(cosmeticNumber('scale', '150.4'), { value: 150, clamped: true });
+  for (const bad of ['', 'abc', '1e3', '12px', '--1', '.']) assert.deepEqual(cosmeticNumber('w', bad), { value: null, clamped: false }, JSON.stringify(bad));
+  assert.equal(cosmeticsValid({ w: 120, h: 2160, bg: 100, scale: 300 }), true);
+  assert.equal(cosmeticsValid({ w: 119, h: 64, bg: 0, scale: 100 }), false);
+  assert.equal(cosmeticsValid({ w: 1280, h: 64, bg: 0, scale: 100.5 }), false);
+});
+
+test('the URL with options is built as the app builds it (every Rust sample view)', () => {
+  const s = samplesJson().overlay_status as OverlayStatus;
+  assert.ok(s.views.length >= 9);
+  for (const v of s.views) {
+    assert.equal(overlayUrl(s.port, v.id, v.widgets, v.cosmetics, false), v.url, v.id);
+    assert.equal(overlayUrl(s.port, v.id, v.widgets, v.cosmetics, true), v.url_with_options, v.id);
+    // "On foot" and "No contract" show exactly where the URL carries them.
+    assert.equal(footApplies(v.widgets), v.url_with_options.includes('&foot='), v.id);
+    assert.equal(emptyApplies(v.widgets), v.url_with_options.includes('&empty='), v.id);
+  }
+});
+
+test("the in-browser mock: a Look change saves, refuses out of range with the app's words, and Reset undoes it", () => {
+  const fail = (code: string, message: string): never => {
+    throw new Error(`${code}: ${message}`);
+  };
+  const { sample, demo } = overlayMockFor('on', samplesJson());
+  const h = createOverlayMock(sample, fail, demo).handlers;
+  const one = (st: OverlayStatus, id: string) => st.views.find((v) => v.id === id)!;
+  const up = (cosmetics: Record<string, unknown>) => h.overlay_view_update({ req: { id: 'mission', widgets: null, cosmetics, privacy: null, alerts: null } as never });
+  let st = up({ w: 640, h: 200, corner: 'tr', theme: 'dark', bg: 40, scale: 150, stale: 'dim', empty: 'show' });
+  let v = one(st, 'mission');
+  assert.equal(v.size, '640 x 200');
+  assert.equal(v.changed, true);
+  assert.equal(v.url_with_options, 'http://127.0.0.1:8768/o/mission?v=1&w=640&h=200&corner=tr&theme=dark&bg=40&scale=150&stale=dim&style=graphic&anim=on&empty=show');
+  assert.equal(v.url, 'http://127.0.0.1:8768/o/mission');
+  for (const bad of [{ w: 119 }, { h: 2161 }, { bg: 101 }, { scale: 301 }, { nope: 1 }]) {
+    assert.throws(() => up(bad), new RegExp(OVERLAY_SETTING_REFUSED.replace(/[.,]/g, '\\$&')), JSON.stringify(bad));
+  }
+  assert.equal(one(h.overlay_status(), 'mission').size, '640 x 200', 'a refused change keeps the saved values');
+  st = h.overlay_view_reset({ req: { id: 'mission' } } as never);
+  v = one(st, 'mission');
+  assert.equal(v.size, '440 x 160');
+  assert.equal(v.changed, false);
+  assert.equal(v.cosmetics.empty, 'hide');
+});
+
+test('honest switches: no handle switch, rewards say blueprints only, Location says what turning it off hides', () => {
+  assert.ok(!PRIVACY_SWITCHES.some((p) => p.key === 'own_handle'), 'nothing serves a handle (decision 21)');
+  const rewards = PRIVACY_SWITCHES.find((p) => p.key === 'mission_rewards')!;
+  assert.match(rewards.hint, /blueprint/);
+  assert.match(rewards.hint, /aUEC reward is not shown/);
+  assert.match(PRIVACY_SWITCHES.find((p) => p.key === 'location')!.hint, /Off: the mission tracker shows only "Contract"/);
+  const card = readFileSync(new URL('../src/components/settings/OverlaySection.svelte', import.meta.url), 'utf8');
+  assert.ok(!/own_handle|Your handle'/.test(card.replace(/\/\*[\s\S]*?\*\//g, '')), 'the card offers no handle switch');
+  // The Rust side serves no handle and lists none in "Shows" or the warning line.
+  const project = readFileSync(new URL('../src-tauri/src/overlay/project.rs', import.meta.url), 'utf8');
+  assert.match(project, /reward_auec: None,\n {4}\}\)/, 'no aUEC reward source in the projection');
+  assert.match(project, /pub const HANDLE_SERVED: bool = false;/);
 });

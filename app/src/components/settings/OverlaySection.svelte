@@ -8,6 +8,11 @@
    * OBS steps and the privacy notes. In a build without the feature (`--no-default-features`)
    * it is one line saying so; nothing is read or listening.
    *
+   * Look also edits the overlay's cosmetics (size, corner, theme, plate opacity, scale, when data
+   * stops, on foot, no contract): each change saves through `overlay.update`; a typed number is
+   * brought inside the range the app accepts first (`cosmeticNumber`), and a refusal from the
+   * app shows under the fields. "Your handle" has no switch: nothing serves a handle today.
+   *
    * State: the one shared overlay store (`overlay`, kept fresh while this card shows); only the
    * typed port and the selected overlay are this card's own.
    */
@@ -15,10 +20,12 @@
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
+  import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import type { Accent, Cosmetics, OverlayAlertFilter, OverlayMinSeverity, OverlayPrivacy, OverlayStatus, OverlayWidgets, Style } from '@/lib/contract/overlay';
-  import { overlayBadge } from '@/lib/overlayCard';
+  import type { Accent, Corner, Cosmetics, OverlayAlertFilter, OverlayMinSeverity, OverlayStatus, OverlayWidgets, Style } from '@/lib/contract/overlay';
+  import { CORNER_OPTIONS, cosmeticNumber, emptyApplies, footApplies, HIDE_SHOW_OPTIONS, NUMBER_FIELDS, overlayBadge, PRIVACY_SWITCHES, STALE_OPTIONS, THEME_OPTIONS } from '@/lib/overlayCard';
+  import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
   onMount(() => overlay.watch());
@@ -34,16 +41,8 @@
     port = String(s.port);
   });
 
-  const PRIVACY: { key: keyof OverlayPrivacy; label: string; hint: string }[] = [
-    { key: 'earnings', label: 'Earnings', hint: 'Earned and net this session (never your balance).' },
-    { key: 'mission_rewards', label: 'Mission rewards', hint: 'aUEC and blueprints of the tracked contract.' },
-    { key: 'location', label: 'Location', hint: 'Where you are, the quantum destination, place names in mission text.' },
-    { key: 'ship_name', label: 'Ship name', hint: 'The name you gave your ship (the class shows either way).' },
-    { key: 'crime_stat', label: 'CrimeStat', hint: 'Your CrimeStat level and its alerts.' },
-    { key: 'own_handle', label: 'Your handle', hint: 'Your player name.' },
-    { key: 'other_names', label: "Other players' names", hint: 'Titles and objectives of contracts other players made.' },
-    { key: 'shard', label: 'Shard', hint: 'The server shard you are on.' },
-  ];
+  /** "Your handle" is not offered (nothing serves it); the stored value is left as it is. */
+  const PRIVACY = PRIVACY_SWITCHES;
 
   const SEVERITIES: [OverlayMinSeverity, string][] = [
     ['info', 'Info and up'],
@@ -57,7 +56,29 @@
     { key: 'session', label: 'Session', hint: 'Server, ping and connection; Leaving armistice only with Location on.' },
   ];
   const alertsUpdate = (id: string, alerts: Partial<OverlayAlertFilter>) => overlay.update({ id, widgets: null, cosmetics: null, privacy: null, alerts });
-  const lookUpdate = (id: string, cosmetics: Partial<Cosmetics>) => overlay.update({ id, widgets: null, cosmetics, privacy: null, alerts: null });
+  /** The app's refusal of the last Look change, shown under the fields (while it is the card's current error). */
+  let lookError = $state<string | null>(null);
+  /** A typed number brought inside its range: which field, and what was saved. */
+  let numberNote = $state<{ id: string; key: NumericCosmetic; text: string } | null>(null);
+  async function lookUpdate(id: string, cosmetics: Partial<Cosmetics>) {
+    lookError = null;
+    const ok = await overlay.update({ id, widgets: null, cosmetics, privacy: null, alerts: null });
+    if (!ok) lookError = overlay.error;
+    return ok;
+  }
+  function setNumber(id: string, key: NumericCosmetic, el: HTMLInputElement, saved: number) {
+    const { value, clamped } = cosmeticNumber(key, el.value);
+    const [lo, hi] = COSMETIC_RANGE[key];
+    const f = NUMBER_FIELDS.find((x) => x.key === key)!;
+    if (value === null) {
+      el.value = String(saved);
+      numberNote = { id, key, text: `${f.label} takes a whole number from ${lo} to ${hi}; kept ${saved}.` };
+      return;
+    }
+    el.value = String(value);
+    numberNote = clamped ? { id, key, text: `${f.label} goes from ${lo} to ${hi} ${f.unit}; set to ${value}.` } : null;
+    if (value !== saved) void lookUpdate(id, { [key]: value });
+  }
   const STYLES: [Style, string][] = [
     ['graphic', 'Graphic'],
     ['text', 'Text'],
@@ -83,6 +104,15 @@
   const save = (enabled: boolean) => overlay.configure(enabled, Number(port));
 </script>
 
+{#snippet choice<V extends string>(label: string, options: [V, string][], current: V, pick: (v: V) => void)}
+  <div class="flex flex-wrap items-center gap-1" role="group" aria-label={label}>
+    <span class="text-muted-foreground mr-1">{label}</span>
+    {#each options as [v, text] (v)}
+      <Button size="sm" variant={current === v ? 'secondary' : 'ghost'} aria-pressed={current === v} onclick={() => current !== v && pick(v)}>{text}</Button>
+    {/each}
+  </div>
+{/snippet}
+
 <Card.Root id="stream-overlay" aria-labelledby="stream-overlay-title">
   <Card.Header>
     <Card.Title id="stream-overlay-title" tabindex={-1} class={titleCls}>Stream overlay (OBS)</Card.Title>
@@ -105,7 +135,7 @@
       {#if s.error}<p class="text-warning">{s.error}</p>{/if}
       {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
       {:else if s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground" role="status">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
-      {#if overlay.error}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
+      {#if overlay.error && overlay.error !== lookError}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {#if s.sample}<p class="bg-warning/10 text-warning rounded-md px-3 py-2" role="status">Overlays are showing sample data. It turns itself off after 5 minutes.</p>{/if}
       {#if sensitiveAny.length}<p class="text-warning">Stream overlay shows: {[...new Set(sensitiveAny)].join(', ').replaceAll('_', ' ')}</p>{/if}
 
@@ -154,6 +184,39 @@
               {#if view.cosmetics.accent === 'maker'}<p class="text-warning">Ship maker: the frames take the colour and shape of your ship's maker (the gauges keep their own colours), so viewers can tell who built your ship. Maker colours pulled from the game by AdobeWan AVS.</p>{/if}
             {/if}
             <SwitchRow id="overlay-{view.id}-anim" size="sm" label="Motion" hint="A few LOW pulses, a flash when a shield face is hit, alerts sliding in. Also off when the system asks for less motion." checked={view.cosmetics.anim === 'on'} onchange={(on) => void lookUpdate(view.id, { anim: on ? 'on' : 'off' })} />
+            <div class="flex flex-wrap items-end gap-x-3 gap-y-2" data-overlay-size>
+              {#each NUMBER_FIELDS.map((f) => ({ ...f, lo: COSMETIC_RANGE[f.key][0], hi: COSMETIC_RANGE[f.key][1] })) as f (f.key)}
+                <label class="grid gap-1 text-[12px]" for="overlay-{view.id}-{f.key}">
+                  <span>{f.label} <span class="text-muted-foreground">{f.unit}, {f.lo}–{f.hi}</span></span>
+                  <Input
+                    id="overlay-{view.id}-{f.key}"
+                    class="mono h-8 w-28"
+                    type="number"
+                    inputmode="numeric"
+                    min={f.lo}
+                    max={f.hi}
+                    step={1}
+                    value={view.cosmetics[f.key]}
+                    aria-describedby={numberNote?.id === view.id && numberNote.key === f.key ? `overlay-${view.id}-number-note` : undefined}
+                    onchange={(e: Event & { currentTarget: HTMLInputElement }) => setNumber(view.id, f.key, e.currentTarget, view.cosmetics[f.key])}
+                  />
+                </label>
+              {/each}
+            </div>
+            {#if numberNote && numberNote.id === view.id}<p id="overlay-{view.id}-number-note" class="text-warning" role="status">{numberNote.text}</p>{/if}
+            <p class="text-muted-foreground">Width and Height are the layout box: enter the same numbers in the OBS source. Plate opacity 0 draws no plate (outlined text).</p>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div class="flex flex-wrap items-center gap-1">
+                <span class="text-muted-foreground mr-1">Corner</span>
+                <SelectField id="overlay-{view.id}-corner" ariaLabel="Corner" options={CORNER_OPTIONS} value={view.cosmetics.corner} onchange={(c: Corner) => void lookUpdate(view.id, { corner: c })} />
+              </div>
+              {@render choice('Theme', THEME_OPTIONS, view.cosmetics.theme, (t) => void lookUpdate(view.id, { theme: t }))}
+            </div>
+            {@render choice('When data stops', STALE_OPTIONS, view.cosmetics.stale, (v) => void lookUpdate(view.id, { stale: v }))}
+            {#if footApplies(view.widgets)}{@render choice('On foot', HIDE_SHOW_OPTIONS, view.cosmetics.foot, (v) => void lookUpdate(view.id, { foot: v }))}{/if}
+            {#if emptyApplies(view.widgets)}{@render choice('No contract', HIDE_SHOW_OPTIONS, view.cosmetics.empty, (v) => void lookUpdate(view.id, { empty: v }))}{/if}
+            <p class="text-muted-foreground">When data stops: hide the overlay, or keep it dimmed.{footApplies(view.widgets) ? ' On foot: hide the ship bar, or show health and oxygen.' : ''}{emptyApplies(view.widgets) ? ' No contract: hide the tracker, or say "No tracked contract".' : ''}</p>
+            {#if lookError && overlay.error === lookError}<p class="text-destructive" role="alert">{lookError}</p>{/if}
           </fieldset>
           <fieldset class="grid gap-1">
             <legend class="mb-1 font-medium">What this overlay may show</legend>

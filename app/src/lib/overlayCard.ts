@@ -4,8 +4,9 @@
  * telemetry's stream runs for the overlay only while a page is open (and 10 s after the last
  * one closed).
  */
-import type { OverlayState, OverlayStatus } from './contract/overlay';
+import type { Corner, Cosmetics, HideShow, OverlayPrivacy, OverlayState, OverlayStatus, OverlayTheme, OverlayWidgets, Stale } from './contract/overlay';
 import type { StatusTone } from './format';
+import { COSMETIC_RANGE, type NumericCosmetic } from './overlay/options.ts';
 
 export const OVERLAY_STATE_TEXT: Record<OverlayState, [StatusTone, string]> = {
   off: ['muted', 'Off'],
@@ -48,4 +49,98 @@ export function overlayStatusLine(s: Pick<OverlayStatus, 'state' | 'port' | 'no_
       return { tone, label, text: `${at}; ${s.streams} OBS ${s.streams === 1 ? 'page' : 'pages'} connected.` };
     }
   }
+}
+
+/**
+ * A typed size, opacity or scale as the app will take it: a whole number inside the range the
+ * app accepts (`COSMETIC_RANGE`, the same as `Cosmetics::valid` in Rust), or null when it is
+ * not a number at all (the saved value stays). `clamped`: the typed number was outside the
+ * range (or had decimals) and was brought inside, so the card can say so.
+ */
+export function cosmeticNumber(key: NumericCosmetic, raw: string): { value: number | null; clamped: boolean } {
+  const t = raw.trim();
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return { value: null, clamped: false };
+  const n = Number(t);
+  if (!Number.isFinite(n)) return { value: null, clamped: false };
+  const [lo, hi] = COSMETIC_RANGE[key];
+  const value = Math.min(hi, Math.max(lo, Math.round(n)));
+  return { value, clamped: value !== n };
+}
+
+/** The editor's numeric fields: label, unit and the range the app accepts. */
+export const NUMBER_FIELDS: { key: NumericCosmetic; label: string; unit: string }[] = [
+  { key: 'w', label: 'Width', unit: 'px' },
+  { key: 'h', label: 'Height', unit: 'px' },
+  { key: 'bg', label: 'Plate opacity', unit: '%' },
+  { key: 'scale', label: 'Scale', unit: '%' },
+];
+
+export const CORNER_OPTIONS: { id: Corner; label: string }[] = [
+  { id: 'tl', label: 'Top left' },
+  { id: 'top', label: 'Top' },
+  { id: 'tr', label: 'Top right' },
+  { id: 'left', label: 'Left' },
+  { id: 'center', label: 'Centre' },
+  { id: 'right', label: 'Right' },
+  { id: 'bl', label: 'Bottom left' },
+  { id: 'bottom', label: 'Bottom' },
+  { id: 'br', label: 'Bottom right' },
+];
+export const THEME_OPTIONS: [OverlayTheme, string][] = [
+  ['hud', 'HUD'],
+  ['dark', 'Dark'],
+  ['light', 'Light'],
+];
+export const STALE_OPTIONS: [Stale, string][] = [
+  ['hide', 'Hide'],
+  ['dim', 'Dim'],
+];
+export const HIDE_SHOW_OPTIONS: [HideShow, string][] = [
+  ['hide', 'Hide'],
+  ['show', 'Show'],
+];
+
+/** "On foot" applies only where the whole ship bar is drawn (the parts placed alone draw nothing on foot). */
+export const footApplies = (w: OverlayWidgets) => w.bar;
+/** "No contract" applies only to an overlay with the mission tracker. */
+export const emptyApplies = (w: OverlayWidgets) => w.mission;
+
+/**
+ * The privacy switches the card offers. `own_handle` is left out: nothing serves a handle to
+ * the overlay today (docs/plans/specs/obs-overlay.md, decision 21), so a switch for it would
+ * do nothing. Its saved value is kept as it is.
+ */
+export const PRIVACY_SWITCHES: { key: keyof OverlayPrivacy; label: string; hint: string }[] = [
+  { key: 'earnings', label: 'Earnings', hint: 'Earned and net this session (never your balance).' },
+  { key: 'mission_rewards', label: 'Mission rewards', hint: 'The number of blueprints the tracked contract rewards. The aUEC reward is not shown yet.' },
+  {
+    key: 'location',
+    label: 'Location',
+    hint: 'Where you are, the quantum destination, and mission titles and objectives in full. Off: the mission tracker shows only "Contract" and its progress (the app cannot yet hide just the place names).',
+  },
+  { key: 'ship_name', label: 'Ship name', hint: 'The name you gave your ship (the class shows either way).' },
+  { key: 'crime_stat', label: 'CrimeStat', hint: 'Your CrimeStat level and its alerts.' },
+  { key: 'other_names', label: "Other players' names", hint: 'Titles and objectives of contracts other players made.' },
+  { key: 'shard', label: 'Shard', hint: 'The server shard you are on.' },
+];
+
+/**
+ * The OBS URL as the app builds it (`views::url` in Rust): the short one, or every cosmetic key
+ * the overlay uses written out (`accent` only with a ship widget, `foot` only with the bar,
+ * `empty` only with the mission tracker). The in-browser mock uses it; a test compares it with
+ * the Rust samples.
+ */
+export function overlayUrl(port: number, id: string, widgets: OverlayWidgets, c: Cosmetics, withOptions: boolean): string {
+  const base = `http://127.0.0.1:${port}/o/${id}`;
+  if (!withOptions) return base;
+  const q = [`v=1`, `w=${c.w}`, `h=${c.h}`, `corner=${c.corner}`, `theme=${c.theme}`, `bg=${c.bg}`, `scale=${c.scale}`, `stale=${c.stale}`, `style=${c.style}`, `anim=${c.anim}`];
+  if (widgets.bar || widgets.shields || widgets.hull_fuel || widgets.speed) q.push(`accent=${c.accent}`);
+  if (widgets.bar) q.push(`foot=${c.foot}`);
+  if (widgets.mission) q.push(`empty=${c.empty}`);
+  return `${base}?${q.join('&')}`;
+}
+
+/** Every value inside the range the app accepts (`Cosmetics::valid`). */
+export function cosmeticsValid(c: Pick<Cosmetics, NumericCosmetic>): boolean {
+  return (Object.keys(COSMETIC_RANGE) as NumericCosmetic[]).every((k) => Number.isInteger(c[k]) && c[k] >= COSMETIC_RANGE[k][0] && c[k] <= COSMETIC_RANGE[k][1]);
 }
