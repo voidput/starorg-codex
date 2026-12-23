@@ -674,7 +674,8 @@ pub fn scan_if(
 /// [`super::shared::merge_into`], reported in `rep`.
 fn merge_hotfix(channel_data: &Path, store: &mut Store, rep: &mut ScanReport) {
     match super::shared::merge_into(channel_data, store) {
-        Ok(m) => rep.hotfix_merge = m,
+        Ok(Some(m)) => rep.hotfix_merge = Some(m),
+        Ok(None) => rep.hotfix_merge = super::shared::take_unannounced(channel_data, store),
         Err(e) => rep.warnings.push(e),
     }
 }

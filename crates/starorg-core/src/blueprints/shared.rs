@@ -36,6 +36,10 @@ use std::path::{Path, PathBuf};
 /// Beside the old HOTFIX files once they are merged into LIVE's store.
 pub const MARKER: &str = "merged-into-live.json";
 
+/// How a scan warning about an old HOTFIX file that does not read starts.
+pub const NOT_MERGED: &str =
+    "the HOTFIX blueprints were not merged into LIVE's, both are as they were";
+
 /// One old file as it was when merged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileStamp {
@@ -58,6 +62,10 @@ pub struct Marker {
     pub characters: usize,
     /// Blueprints (names) LIVE's store did not have, over every set.
     pub added: usize,
+    /// Merged by a read ([`ensure_merged`]), which tells no one: the next scan reports it
+    /// ([`ScanReport::hotfix_merge`](super::logscan::ScanReport::hotfix_merge)) and clears this.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unannounced: bool,
 }
 
 /// What [`merge_into`] did (no names, no ids).
@@ -158,12 +166,7 @@ pub fn is_pending(channel_data: &Path) -> bool {
 
 /// Read an old store file; a missing one is `None`.
 fn read_old<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
-    fsutil::read_json(path).map_err(|e| {
-        format!(
-            "the HOTFIX blueprints were not merged into LIVE's, both are as they were: {}: {e}",
-            path.display()
-        )
-    })
+    fsutil::read_json(path).map_err(|e| format!("{NOT_MERGED}: {}: {e}", path.display()))
 }
 
 /// Name an old store's log sources as its channel's (`HOTFIX/<file>`), as a scan now does.
@@ -294,9 +297,33 @@ pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<Hotfi
             files,
             characters: rep.characters,
             added: rep.added,
+            unannounced: false,
         },
     ));
     Ok(Some(rep))
+}
+
+/// A merge a read did and nobody reported yet ([`Marker::unannounced`]), as [`merge_into`]
+/// would have reported it; `store`'s next save marks it reported. For a scan, after a
+/// [`merge_into`] that found nothing to merge.
+pub fn take_unannounced(channel_data: &Path, store: &mut Store) -> Option<HotfixMerge> {
+    old_dirs(channel_data).into_iter().find_map(|(ch, dir)| {
+        let p = dir.join(MARKER);
+        let mut m = fsutil::read_json::<Marker>(&p).ok().flatten()?;
+        if !m.unannounced || m.files != stamp(&dir) {
+            return None;
+        }
+        m.unannounced = false;
+        let r = HotfixMerge {
+            from: ch,
+            into: m.into.clone(),
+            characters: m.characters,
+            added: m.added,
+            scan_records: 0,
+        };
+        store.merged_marker = Some((p, m));
+        Some(r)
+    })
 }
 
 /// The blueprint lock of a channel data folder laid out as `<data>/channels/<id>/<CHANNEL>`.
@@ -327,6 +354,9 @@ pub fn ensure_merged(channel_data: &Path) -> Result<Option<HotfixMerge>, String>
     };
     let mut store = Store::load(channel_data)?;
     let r = merge_into(channel_data, &mut store)?;
+    if let Some((_, m)) = &mut store.merged_marker {
+        m.unannounced = true;
+    }
     if r.is_some() {
         store.save(channel_data)?;
     }
@@ -666,7 +696,7 @@ mod tests {
             let before = std::fs::read(l.live.join(format!("blueprints/{A}.json"))).unwrap();
             let mut st = Store::load(&l.live).unwrap();
             let e = merge_into(&l.live, &mut st).unwrap_err();
-            assert!(e.contains("not merged"), "{e}");
+            assert!(e.starts_with(NOT_MERGED), "{e}");
             st.save(&l.live).unwrap();
             assert_eq!(
                 std::fs::read(l.live.join(format!("blueprints/{A}.json"))).unwrap(),
@@ -740,5 +770,13 @@ mod tests {
         assert_eq!(load_characters(&l.hot).unwrap().characters.len(), 2);
         assert_eq!(names(&l.live, B), ["hotfix only"]);
         assert!(!is_pending(&l.live));
+        // The next scan reports what that read merged, once.
+        let mut st = Store::load(&l.live).unwrap();
+        assert_eq!(merge_into(&l.live, &mut st).unwrap(), None);
+        let r = take_unannounced(&l.live, &mut st).unwrap();
+        assert_eq!((r.characters, r.added), (1, 1));
+        st.save(&l.live).unwrap();
+        let mut st = Store::load(&l.live).unwrap();
+        assert_eq!(take_unannounced(&l.live, &mut st), None);
     }
 }
