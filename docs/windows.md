@@ -201,9 +201,10 @@ the Store app, use the in-app steps above.
   (`app/scripts/msix.ts`). The Store version never writes the link to the registry itself. The
   installer (NSIS) registers it for your user. A portable or dev copy registers it when it
   starts, but never over a copy that is installed.
-  **Not in this version:** release builds of this version leave sharing with a relay out. A
-  portable or dev copy does not register the link when it starts, and the app ignores every
-  such link (Activity says so), also when the installer or the Store package registered it.
+  **Not in this version:** release builds of this version leave sharing with a relay out, and
+  the app ignores every join link (Activity says so). The link stays registered: the stream
+  overlay's three links use it
+  ([stream overlay](telemetry-overlay.md#links-from-another-program)).
 
 ## Live telemetry on Windows
 

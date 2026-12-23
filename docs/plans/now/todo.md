@@ -68,6 +68,7 @@ Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-wind
 Stream overlay (OBS), in every shipped build from `feat/ship-lan-overlay` on (`overlay` in the app's `default`, off until the user turns it on) — [[specs/obs-overlay]] ([plain](../specs/obs-overlay.md))
 
 - [ ] Stages 1-4 built on `feat/obs-overlay`, merged with #126; turned on for shipped builds on `feat/ship-lan-overlay` (stage 6, owner's yes 2026-12-22: "i need obs and lan released"). Owner: open a tracking issue, confirm the spec's "Decided by default" list, run stage 0 in a real OBS (Windows and Linux), then commit and open the PR. Review findings fixed (player objective, armistice alert, alert order, test alert queue, sample countdown, fit to the box, alert filter, port warning); decisions 28-35 added
+- [ ] Sample data and Test alert by link (`starorg-codex://overlay/sample`, `sample-off`, `test-alert`) for the OBS plugin: built on `feat/overlay-sample-link`; owner opens the three links through the system (`xdg-open`, Windows `start`) with the overlay on and off, and from the plugin's buttons ([#147](https://github.com/voidput/starorg-codex/issues/147))
 
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 

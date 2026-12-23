@@ -478,3 +478,72 @@ fn docs_say_not_in_this_version_exactly_when_the_switch_is_off() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------
+// Stream overlay links (acting on them: contract/tests_overlay.rs)
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn exactly_three_overlay_links_exist() {
+    assert_eq!(
+        parse_overlay_link("starorg-codex://overlay/sample"),
+        Ok(OverlayLink::Sample)
+    );
+    assert_eq!(
+        parse_overlay_link("starorg-codex://overlay/sample-off"),
+        Ok(OverlayLink::SampleOff)
+    );
+    assert_eq!(
+        parse_overlay_link(" STARORG-CODEX://OVERLAY/test-alert\n"),
+        Ok(OverlayLink::TestAlert)
+    );
+    for bad in [
+        "starorg-codex://overlay",
+        "starorg-codex://overlay/",
+        "starorg-codex://overlay/Sample",
+        "starorg-codex://overlay/sample/",
+        "starorg-codex://overlay/sample/extra",
+        "starorg-codex://overlay/enable",
+        "starorg-codex://overlay/configure?enabled=true&port=1",
+        "starorg-codex://overlay/sample?on=false",
+        "starorg-codex://overlay/sample?",
+        "starorg-codex://overlay/sample#x",
+        "starorg-codex://overlay:8768/sample",
+        "starorg-codex://user@overlay/sample",
+        "starorg-codex://overlays/sample",
+        "starorg-codex://relay/sample",
+        "starorg-codex:overlay/sample",
+        "https://overlay/sample",
+    ] {
+        assert!(parse_overlay_link(bad).is_err(), "{bad}");
+    }
+    let long = format!("starorg-codex://overlay/sample{}", " ".repeat(MAX_LINK));
+    assert_eq!(parse_overlay_link(&long), Err("it is too long"));
+}
+
+#[test]
+fn an_overlay_link_is_never_read_as_a_join_link() {
+    for l in [
+        "starorg-codex://overlay",
+        "starorg-codex://overlay/sample",
+        "StarOrg-Codex://Overlay/anything?relay=x",
+        "starorg-codex://overlay?x",
+        "starorg-codex://overlay#x",
+        " starorg-codex://overlay/test-alert ",
+    ] {
+        assert!(is_overlay_link(l), "{l}");
+    }
+    for l in [
+        LINK,
+        "starorg-codex://overlays/sample",
+        "starorg-codex://overlay.example/sample",
+        "starorg-codex://overlay:1/sample",
+        "starorg-codex://relay/join?x=starorg-codex://overlay/sample",
+        "starorg-codex:overlay/sample",
+        "",
+    ] {
+        assert!(!is_overlay_link(l), "{l}");
+    }
+    // The plugin hands every one of the three over itself (one arrival per launch).
+    assert!(plugin_takes("starorg-codex://overlay/sample"));
+}

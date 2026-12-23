@@ -34,9 +34,13 @@ no crash upload and no account of its own.**
   your characters, and is never sent anywhere. Delete it to start over.
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
-- The relay's join link (`starorg-codex://`): the installers register it, and this version
-  ignores such a link. When the relay returns, an AppImage, portable or
-  self-built copy registers it when it starts (this version does not), unless an installed copy handles it already: on
+- The app's own link (`starorg-codex://`): the installers register it, and an AppImage,
+  portable or self-built copy registers it when it starts, unless an installed copy handles it
+  already. This version takes three such links, from a program on this PC such as the OBS
+  plugin: `overlay/sample`, `overlay/sample-off` and `overlay/test-alert`. They press the
+  stream overlay's **Sample data** and **Test alert** and nothing else, only while the overlay
+  is on, and turn nothing on ([stream overlay](telemetry-overlay.md#links-from-another-program)).
+  The relay's join link is ignored in this version. What registering writes: on
   Linux the file `~/.local/share/applications/starorg-codex-app-handler.desktop` and one line in
   `~/.config/mimeapps.list`, on Windows the key `HKEY_CURRENT_USER\Software\Classes\starorg-codex`.
   Removing the app's folders does not remove these; delete them by hand

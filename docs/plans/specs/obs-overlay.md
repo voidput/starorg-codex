@@ -2,7 +2,7 @@
 title: "Stream overlay: a local-only OBS view of Live telemetry"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Stream overlay: a local-only OBS view of Live telemetry
@@ -510,6 +510,10 @@ Each open question took its recommended default; each other choice made while bu
 ### Follow-ups
 
 - ~~Hold the stream only while an overlay page is connected~~: done (39).
+
+## Links from another program (2026-12-23)
+
+Owner request (2026-12-23), for the OBS plugin (`voidput/starorg-codex-obs`): "a way to send mock data to check it". Chosen over a loopback `POST` route (the server stays read only) and over a preview fed by the plugin (it would copy the page and its event format): three links on the app's existing scheme, `starorg-codex://overlay/sample`, `overlay/sample-off`, `overlay/test-alert`, handled in `deeplink.rs` (`is_overlay_link`, `parse_overlay_link`, `receive_overlay`) before the relay's join-link path. Rules: only while the overlay listens; never turns anything on; no options; a repeated `sample` does not restart the 5 minutes; the window is not shown; one Activity line each. Dev and portable runs now register the scheme when the overlay is in the build, not only the relay. Truth note: [stream overlay](../../telemetry-overlay.md#links-from-another-program). Tests: `deeplink_tests.rs` (the three links, what is not one), `contract/tests_overlay.rs` (acts only while listening, nothing but the sample switch moves).
 
 ## Not verified
 

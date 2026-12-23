@@ -315,10 +315,11 @@ it starts. It extracts what is missing, applies, and logs to
 The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
 only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
 
-**Not in this version:** release builds of this version leave sharing with a relay out. An
-AppImage or a build you run unpacked does not register the link when it starts, and the app
-ignores every such link (Activity says so); deb and rpm still register it with their menu entry,
-and the link is ignored there too. The rest of this section is for when it returns.
+**Not in this version:** release builds of this version leave sharing with a relay out, and the
+app ignores every join link (Activity says so). The link itself is still registered as below,
+because the stream overlay's three links use it
+([stream overlay](telemetry-overlay.md#links-from-another-program)). What this section says
+about the join dialog is for when the relay returns.
 
 - **deb and rpm** register the link with their menu entry.
 - **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
@@ -346,7 +347,8 @@ xdg-mime query default x-scheme-handler/starorg-codex  # prints the file name ab
 
 To test it, run `xdg-open 'starorg-codex://relay/join?v=1'`. The app starts if it is not
 running, and Activity says the link was ignored (this test link has no relay address). A valid
-link from the relay's page brings the window to the front with the dialog. To undo it, delete the
+link from the relay's page brings the window to the front with the dialog. With the stream
+overlay on, `xdg-open 'starorg-codex://overlay/sample'` turns on its Sample data. To undo it, delete the
 file, then remove the `x-scheme-handler/starorg-codex` line from `~/.config/mimeapps.list`.
 
 ## Build from source

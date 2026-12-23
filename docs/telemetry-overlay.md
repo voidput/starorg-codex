@@ -154,8 +154,37 @@ and the passphrase. There is no route that changes anything and none that presse
 - **Sample data** shows made-up values on every overlay (never mixed with real ones) and turns
   itself off after 5 minutes.
 
+## Links from another program
+
+A program on this PC can press the card's two test buttons by opening one of three links (the
+[OBS plugin](https://github.com/voidput/starorg-codex-obs) does, from its own dialog):
+
+| Link | Does |
+| --- | --- |
+| `starorg-codex://overlay/sample` | Sample data on (off again by itself after 5 minutes) |
+| `starorg-codex://overlay/sample-off` | Sample data off |
+| `starorg-codex://overlay/test-alert` | One Test alert on every overlay that shows alerts |
+
+- A link acts only while the overlay is on and listening. It never turns on the overlay, Live
+  telemetry or anything else, changes no setting, and does not bring the window forward.
+- There are no other links and no options: a query, a fragment or any other path is ignored.
+- `sample` while Sample data is on changes nothing: the 5 minutes are not started again.
+- `test-alert` needs an OBS page that is connected, as the button does.
+- Each link writes one Activity line. An ignored link is noted with its length and the reason,
+  never the link.
+- Opened while the app is not running, a link starts the app and is then ignored, unless the
+  overlay is already listening by the time the link is read.
+- The overlay server itself stays read only: these links do not go through it.
+
+Any program, and a web page once you confirm the browser's question, can open such a link. The
+most it can do is show made-up values on your overlays for 5 minutes, or one sample alert card.
+
+Source: `app/src-tauri/src/deeplink.rs` (`parse_overlay_link`, `receive_overlay`).
+
 ## Not verified
 
+- The three links have not been opened through the system yet (`xdg-open`, a Windows
+  `start`), only handed to the handler in tests.
 - No run in a real OBS yet: CEF's behaviour (transparency with OBS's default custom CSS, what
   a failed first load draws, reconnects after an app restart, the connection limit, CPU at
   4 Hz) is untested. The renders use Chromium with a stand-in stream.
