@@ -174,6 +174,27 @@ test("an own file's real length holds the next alert back", () => {
   assert.equal(q.next(10_700)?.alert.rule, 'c');
 });
 
+test('a stand-in tone for words nothing could speak holds the next alert back for the tone only', async () => {
+  const words = 'Hydrogen is low, find a station and refuel before the tank runs dry out here';
+  const spoken = (rule: string): TelemetryAlert => ({ ...alert(rule, 'warn', null), speech: words, plan: { tone: null, speech: words, file: null, fallback_tone: 'warn', voice: null } });
+  for (const toneInstead of [false, true]) {
+    const q = new AlertAudioQueue(2000, 6, 60_000);
+    q.submit(spoken('a'), 0);
+    const a = q.next(0)!;
+    q.played(a.alert, 0, toneInstead ? 400 : 0, null, toneInstead);
+    q.submit(alert('b', 'warn'), 100);
+    // The callout's guess (75 ms a character) is about 6 s; the stand-in tone is 0.4 s.
+    assert.equal(q.next(2000)?.alert.rule ?? null, toneInstead ? 'b' : null, `toneInstead ${toneInstead}`);
+  }
+  // The LAN view page's player passes it on.
+  let now = 0;
+  const p = new AlertPlayer({ steps: () => [{ kind: 'speech', text: words, volume: 1, fallback: 'warn', fallbackGain: 0.18 }], play: async () => ({ ms: 400, voiceEndMs: null, toneInstead: true }), stopAll: () => {}, now: () => now });
+  p.submit([spoken('a'), alert('b', 'warn')]);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(p.queue.wakeAt(0)! <= 2000, 'no wait for words that were never spoken');
+  p.stop();
+});
+
 test('tones, the recent list and thresholds as typed', () => {
   assert.equal(tonePattern(null, 'critical'), null);
   assert.equal(tonePattern('critical', 'critical')?.beeps, 3);

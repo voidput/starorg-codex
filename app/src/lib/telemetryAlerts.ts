@@ -148,12 +148,13 @@ export class AlertAudioQueue {
   /**
    * How long `alert`, started at `startedAt`, really plays (`ms` of tone or file; its callout is
    * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. A voice
-   * pack line's real end (`voiceEndMs`, from the start) replaces the callout's guess. Ignored
-   * when another alert has started since.
+   * pack line's real end (`voiceEndMs`, from the start) replaces the callout's guess, and a tone
+   * that stood in for words nothing could speak (`toneInstead`) leaves no callout to wait for.
+   * Ignored when another alert has started since.
    */
-  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null): void {
+  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null, toneInstead = false): void {
     if (this.playing?.alert !== alert) return;
-    this.playing.until = startedAt + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : ms + speechMs(alert));
+    this.playing.until = startedAt + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : toneInstead ? ms : ms + speechMs(alert));
   }
 
   /** When `next` may have something again (ms), or null when nothing waits. */
@@ -252,7 +253,7 @@ export function heldRules(view: { rules: readonly TelemetryAlertRule[]; active: 
 export interface PlayerHost {
   /** The steps this device plays for an alert (soundPlan.ts `playbackSteps`); empty: nothing. */
   steps(alert: TelemetryAlert): import('./soundPlan.ts').SoundStep[];
-  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null }>;
+  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null; toneInstead?: boolean }>;
   stopAll(): void;
   now?: () => number;
 }
@@ -296,7 +297,7 @@ export class AlertPlayer {
       if (steps.length) {
         if (n.preempt) this.host.stopAll();
         void this.host.play(steps, n.alert.severity).then((p) => {
-          this.queue.played(n.alert, now, p.ms, p.voiceEndMs);
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs, p.toneInstead ?? false);
           this.schedule();
         });
       }

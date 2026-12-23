@@ -252,7 +252,7 @@ class TelemetryAlertsState {
         void playSteps(steps, n.alert.severity).then((p) => {
           if (p.fileFailed) this.fileProblem = `An own sound could not play (${p.fileFailed}); its tone played instead.`;
           // The real length (an own file's) holds the next alert back, not the guess.
-          this.queue.played(n.alert, now, p.ms, p.voiceEndMs);
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs, p.toneInstead);
           this.schedule();
         });
       }
