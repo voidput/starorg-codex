@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { activityLine, appliedBadge, homeBoxes, otherAction, recentLines, whenText } from '../src/lib/home.ts';
+import { statusView } from '../src/lib/format.ts';
 import type { ChannelSummary, LogEntry } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -38,6 +39,22 @@ test('game updated: one re-apply button, build named in words', () => {
 test('stale for settings: reasons in words', () => {
   const [b] = homeBoxes(ch({ status: { state: 'stale', reasons: ['profile', 'overrides'] } }));
   assert.match(b!.body, /your settings, your edits/);
+});
+
+test('only the WHERE TO GET lines missing: says they were not ready, not that something changed', () => {
+  const c = ch({ status: { state: 'stale', reasons: ['where to get'] } });
+  const [b] = homeBoxes(c);
+  assert.equal(b!.kind, 'stale');
+  assert.equal(b!.title, 'Re-apply to add the WHERE TO GET lines');
+  assert.doesNotMatch(b!.body, /Changed since/);
+  assert.match(b!.body, /not ready/);
+  assert.deepEqual(b!.buttons.map((x) => x.action), ['apply']);
+  const v = statusView(c.status, true);
+  assert.equal(v.label, 'Re-apply needed');
+  assert.doesNotMatch(v.hint, /Changed since/);
+  assert.match(v.hint, /WHERE TO GET lines were not ready/);
+  // With another reason, the change is named as before.
+  assert.match(statusView({ state: 'stale', reasons: ['where to get', 'profile'] }, true).hint, /Changed since the last apply: WHERE TO GET lines, your settings/);
 });
 
 test('not set up: setup box first, no apply', () => {
