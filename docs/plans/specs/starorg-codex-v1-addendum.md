@@ -168,8 +168,14 @@ tracked **per character**, never merged.
   log scan). A scan of either reads both channels' logs (HOTFIX's keyed `HOTFIX/<file>`). The
   store older versions kept in `HOTFIX/blueprints/` is merged into LIVE's once (union per
   character, earliest time per source, backup first, old files left with a
-  `merged-into-live.json` marker; merged again if they change). Each channel keeps its own
-  active-character setting. See `crates/starorg-core/src/blueprints/shared.rs`.
+  `merged-into-live.json` marker). The marker keeps content hashes and every character and
+  name merged: a changed old file brings only names never merged; a character forgotten on
+  LIVE since stays out; the old set's reset never removes LIVE's entries. One active-character
+  setting for both (owner, 2026-12-23), kept in LIVE's `channel.toml`
+  (`blueprints::active_setting`; an older HOTFIX value counts until LIVE's is first set; a
+  setting naming an unknown character falls back to auto with a warning). StarOrg sync
+  (owner: "starorg is live + hotfix only but treated as live") runs for LIVE's store only,
+  with one tick list (`starorg::syncs`). See `crates/starorg-core/src/blueprints/shared.rs`.
 - Privacy: geid/accountId/handles are personal data. Never upload them, redact them in
   `doctor` diagnostics, and use synthetic names in test fixtures (no real handles in the repo).
 

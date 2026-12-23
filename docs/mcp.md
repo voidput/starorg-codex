@@ -225,7 +225,11 @@ previous page as `cursor`. Answers are compact JSON.
 session's character, or the most recent one that owns something when that one owns nothing) or
 `any`. The answer names the characters, never their ids; `any` lists
 every character name in the owned-blueprint store. HOTFIX answers from LIVE's store (a hotfix
-build of LIVE: one universe, one account); PTU and EPTU from their own.
+build of LIVE: one universe, one account), and `active` is LIVE's setting there too; PTU and
+EPTU from their own. The server never merges the separate HOTFIX list an older version kept: until
+the app or a launch hook has read the blueprints once after an update, `ownedBy.warnings` says
+those are not counted yet. A setting that names a character no longer known falls back to the
+default, and `ownedBy.warnings` says so.
 
 ### Names, typos and ship weapons
 
@@ -546,9 +550,7 @@ in the app shows these numbers first. Details: addendum 7.18.
 ## Security and privacy
 
 - Read-only: no tool writes game files, settings or the owned-blueprint store. The only writes
-  are the cache folder above, and once, when nothing else has done it yet, the move of the
-  HOTFIX blueprint list an older version kept into LIVE's (what the app does on its first read
-  after an update; see the [user guide](user-guide.md#blueprints)).
+  are the cache folder above.
 - No network: the server opens no outgoing connection, except with `--online` (see
   [Standalone mode](#standalone-mode---online): GitHub, UEX and the two wikis, over HTTPS, nothing
   about you). The app's HTTP server binds `127.0.0.1`
