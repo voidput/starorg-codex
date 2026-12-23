@@ -48,6 +48,17 @@ pub const MIN_SIZE: (f64, f64) = (640.0, 240.0);
 pub const MAX_SIZE: (f64, f64) = (7680.0, 4320.0);
 const MAIN_LABEL: &str = "main";
 
+/// WebView2's browser arguments for every app window (Windows only; other platforms ignore
+/// them). Tauri's default as wry 0.58 builds it (`--disable-features=msWebOOUI,msPdfOOUI,
+/// msSmartScreenProtection`, plus `--autoplay-policy=no-user-gesture-required` since wry's
+/// `autoplay` is on), written down so that alert sounds never depend on a gesture: the display
+/// window opened with the game is never focused or tapped, and its audio must start anyway.
+/// Setting the option replaces wry's default, and every window sharing the WebView2 user data
+/// folder must pass the same arguments or WebView2 refuses to create it: the main window gets
+/// this from tauri.conf.json (`additionalBrowserArgs`, a test keeps the two equal), the display
+/// from its builder.
+pub const WEBVIEW_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+
 /// The window's frame when it is not fullscreen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -673,6 +684,7 @@ pub fn open<R: tauri::Runtime>(
         .resizable(true)
         .inner_size(p.width, p.height)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+        .additional_browser_args(WEBVIEW_BROWSER_ARGS)
         .focused(false)
         .fullscreen(plan.fullscreen)
         .visible(true);
@@ -696,6 +708,7 @@ pub fn open<R: tauri::Runtime>(
     .resizable(true)
     .inner_size(p.width, p.height)
     .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+    .additional_browser_args(WEBVIEW_BROWSER_ARGS)
     .visible(false);
     if p.position.is_none() {
         b = b.center();
@@ -1271,6 +1284,39 @@ mod tests {
             assert!(!display_may_call(DISPLAY_LABEL, c), "{c}");
             assert!(display_may_call(MAIN_LABEL, c), "the main window keeps {c}");
         }
+    }
+
+    #[test]
+    fn every_window_gets_the_same_webview_args_with_autoplay() {
+        // Setting the option replaces wry's default: keep every part of it.
+        for part in [
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+            "--autoplay-policy=no-user-gesture-required",
+        ] {
+            assert!(WEBVIEW_BROWSER_ARGS.contains(part), "{part}");
+        }
+        // One set of arguments for the shared WebView2 user data folder: the windows in
+        // tauri.conf.json pass exactly the display's.
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let windows = conf["app"]["windows"].as_array().unwrap();
+        assert!(!windows.is_empty());
+        for w in windows {
+            assert_eq!(
+                w["additionalBrowserArgs"].as_str(),
+                Some(WEBVIEW_BROWSER_ARGS),
+                "window {}",
+                w["label"]
+            );
+        }
+        // Every display builder passes them (this test names each pattern once too).
+        let src = include_str!("display.rs");
+        let builders = src.matches("WebviewWindowBuilder::new(").count();
+        let args = src
+            .matches(".additional_browser_args(WEBVIEW_BROWSER_ARGS)")
+            .count();
+        assert!(builders >= 3, "the two builders and this test");
+        assert_eq!(builders, args, "a display builder without the arguments");
     }
 
     #[test]
