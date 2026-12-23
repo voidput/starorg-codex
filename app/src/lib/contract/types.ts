@@ -62,6 +62,35 @@ export interface ChannelSummary {
   /** What an apply would be made from now (game files, settings, patches, edits), as a short
    *  id; null when unknown. "Apply automatically" tries one key at most once. */
   change_key?: string | null;
+  /** With a stale status: what changed beyond the reason names (core `apply::StaleDetail`),
+   *  worded by `messages.ts` `staleExplain`. Missing from older backends. */
+  stale_detail?: StaleDetail | null;
+}
+
+/** What changed since the last apply (core `apply::StaleDetail`). */
+export interface StaleDetail {
+  build_was: number | null;
+  build_now: number | null;
+  game_was: string | null;
+  game_now: string | null;
+  /** `game data`: the game files could not be read at all. */
+  game_files_unread: boolean;
+  output_version_was: number;
+  output_version_now: number;
+  /** What is new in the text since the recorded version, newest first, at most 5. */
+  whats_new: string[];
+  whats_new_more: number;
+  /** Null for a record older than the patch list. */
+  patches: PatchChanges | null;
+  /** Null for a record older than the count. */
+  owned_was: number | null;
+  owned_now: number;
+}
+
+export interface PatchChanges {
+  added: number;
+  changed: number;
+  removed: number;
 }
 
 export interface LastApply {

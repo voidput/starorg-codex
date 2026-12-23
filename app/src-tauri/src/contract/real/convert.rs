@@ -76,6 +76,27 @@ pub fn applied_build(a: &apply::Applied) -> Build {
     }
 }
 
+pub fn stale_detail(d: &apply::StaleDetail) -> StaleDetail {
+    StaleDetail {
+        build_was: d.build_was,
+        build_now: d.build_now,
+        game_was: d.game_was.clone(),
+        game_now: d.game_now.clone(),
+        game_files_unread: d.game_files_unread,
+        output_version_was: d.output_version_was,
+        output_version_now: d.output_version_now,
+        whats_new: d.whats_new.clone(),
+        whats_new_more: d.whats_new_more,
+        patches: d.patches.map(|c| PatchChanges {
+            added: c.added,
+            changed: c.changed,
+            removed: c.removed,
+        }),
+        owned_was: d.owned_was,
+        owned_now: d.owned_now,
+    }
+}
+
 pub fn state(s: &apply::State) -> ApplyState {
     match s {
         apply::State::Applied => ApplyState::Applied,

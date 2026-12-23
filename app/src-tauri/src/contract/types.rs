@@ -131,6 +131,40 @@ pub struct ChannelSummary {
     /// app's "apply automatically" tries one key at most once. Missing in older samples = none.
     #[serde(default)]
     pub change_key: Option<String>,
+    /// With a stale status: what changed, beyond the reason names (core
+    /// `apply::StaleDetail`), for the words of the re-apply box. Missing in older samples =
+    /// none.
+    #[serde(default)]
+    pub stale_detail: Option<StaleDetail>,
+}
+
+/// What changed since the last apply (core `apply::StaleDetail`); the app words it in
+/// `messages.ts` `staleExplain`, the CLI in `apply::explain_stale`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StaleDetail {
+    pub build_was: Option<u64>,
+    pub build_now: Option<u64>,
+    pub game_was: Option<String>,
+    pub game_now: Option<String>,
+    pub game_files_unread: bool,
+    pub output_version_was: u32,
+    pub output_version_now: u32,
+    /// What is new in the text since the recorded version, newest first, at most 5.
+    pub whats_new: Vec<String>,
+    /// How many more lines of what is new there are.
+    pub whats_new_more: u32,
+    /// Patches added, changed and removed since the last apply; `None` for an older record.
+    pub patches: Option<PatchChanges>,
+    /// Owned blueprints at the last apply (`None` for an older record) and now.
+    pub owned_was: Option<u32>,
+    pub owned_now: u32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchChanges {
+    pub added: u32,
+    pub changed: u32,
+    pub removed: u32,
 }
 
 /// The last apply recorded in the applied manifest (spec 7.5).

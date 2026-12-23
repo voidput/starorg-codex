@@ -2,10 +2,10 @@
  * Home: the one "what to do now" box of the current channel, the buttons of the other channel
  * rows, and Recent activity lines in plain words. Pure (types only), so `node --test` loads it.
  */
-import type { ChannelSummary, LogEntry, LogLevel } from './contract/types';
+import type { ChannelSummary, LogEntry, LogLevel, StaleDetail } from './contract/types';
 import { foreignBefore, foreignBeforeApply, foreignOf } from './foreign.ts';
-import { logText, OBTAIN_MISSING, onlyObtainMissing, staleWords } from './messages.ts';
-import { buildText, sameBuild } from './format.ts';
+import { logText, staleExplain } from './messages.ts';
+import { sameBuild } from './format.ts';
 
 export type BoxTone = 'ok' | 'warn' | 'setup' | 'info' | 'error';
 /** What a box button does; the screen maps each to an app action. */
@@ -27,7 +27,20 @@ export interface HomeBox {
   note?: string;
   /** Technical detail, for Developer mode only. */
   detail?: string;
+  /** A list under the title, before `body` (stale: one line per thing that changed, with
+   *  what is new under it). */
+  items?: { text: string; notes: string[] }[];
   buttons: BoxButton[];
+}
+
+/** The builds the summary alone has, for a backend that sends no stale detail. */
+function summaryBuilds(ch: ChannelSummary): Partial<StaleDetail> {
+  return {
+    build_was: ch.applied_build?.change ?? null,
+    build_now: ch.build.change,
+    game_was: ch.applied_build?.game_version ?? ch.applied_build?.version ?? null,
+    game_now: ch.build.game_version ?? ch.build.version,
+  };
 }
 
 export const LOADING_BOX: HomeBox = {
@@ -101,32 +114,16 @@ export function homeBoxes(ch: ChannelSummary, queued = false): HomeBox[] {
     });
   }
   if (ch.set_up && !fc && ch.status.state === 'stale') {
-    const build = ch.status.reasons.includes('build');
-    out.push(
-      build
-        ? {
-            kind: 'stale',
-            tone: 'warn',
-            title: ch.build.change ? `Re-apply for build ${ch.build.change}` : 'Re-apply for the new game version',
-            body: `Your text was made for ${ch.applied_build ? buildText(ch.applied_build) : 'an older version'}. Until you re-apply, items added in the update show stock text.`,
-            buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
-          }
-        : onlyObtainMissing(ch.status.reasons)
-          ? {
-              kind: 'stale',
-              tone: 'warn',
-              title: 'Re-apply to add the WHERE TO GET lines',
-              body: `${OBTAIN_MISSING} The rest of your text is in place; re-apply to add them.`,
-              buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
-            }
-          : {
-              kind: 'stale',
-              tone: 'warn',
-              title: 'Re-apply to use your changes',
-              body: `Changed since the last apply: ${staleWords(ch.status.reasons)}. The game shows the old text until you re-apply.`,
-              buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
-            },
-    );
+    // What changed, one line each (core `apply::explain_stale` says the same in `status`).
+    const t = staleExplain(ch.status.reasons, ch.stale_detail, summaryBuilds(ch));
+    out.push({
+      kind: 'stale',
+      tone: 'warn',
+      title: t.title,
+      body: t.closing,
+      items: t.lines.map((l) => ({ text: l.text, notes: l.notes })),
+      buttons: [{ action: 'apply', label: 'Re-apply now', writes: true }],
+    });
   }
   if (ch.set_up && !fc && ch.status.state === 'not-applied' && !ch.interrupted_apply) {
     out.push({

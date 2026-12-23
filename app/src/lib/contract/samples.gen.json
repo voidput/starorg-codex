@@ -6609,6 +6609,24 @@
     },
     "p4k_time": "2026-11-12T18:04:31Z",
     "set_up": true,
+    "stale_detail": {
+      "build_now": 13165946,
+      "build_was": 13165946,
+      "game_files_unread": false,
+      "game_now": "4.10.0",
+      "game_was": "4.10.0",
+      "output_version_now": 20,
+      "output_version_was": 20,
+      "owned_now": 0,
+      "owned_was": 0,
+      "patches": {
+        "added": 0,
+        "changed": 0,
+        "removed": 0
+      },
+      "whats_new": [],
+      "whats_new_more": 0
+    },
     "status": {
       "reasons": [
         "overrides"
@@ -17434,6 +17452,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "changed-by-another-tool",
             "tool": "Smart Citizen"
@@ -17460,6 +17479,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "not-applied"
           }
@@ -17485,6 +17505,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "not-applied"
           }
@@ -17520,6 +17541,7 @@
           "last_apply": null,
           "p4k_time": "2026-11-12T18:04:31Z",
           "set_up": false,
+          "stale_detail": null,
           "status": {
             "state": "not-applied"
           }
@@ -24701,6 +24723,24 @@
             },
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": true,
+            "stale_detail": {
+              "build_now": 13165946,
+              "build_was": 13165946,
+              "game_files_unread": false,
+              "game_now": "4.10.0",
+              "game_was": "4.10.0",
+              "output_version_now": 20,
+              "output_version_was": 20,
+              "owned_now": 0,
+              "owned_was": 0,
+              "patches": {
+                "added": 0,
+                "changed": 0,
+                "removed": 0
+              },
+              "whats_new": [],
+              "whats_new_more": 0
+            },
             "status": {
               "reasons": [
                 "overrides"
@@ -24729,6 +24769,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": true,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24754,6 +24795,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24789,6 +24831,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24834,6 +24877,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "changed-by-another-tool",
               "tool": "Smart Citizen"
@@ -24860,6 +24904,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24885,6 +24930,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -24920,6 +24966,7 @@
             "last_apply": null,
             "p4k_time": "2026-11-12T18:04:31Z",
             "set_up": false,
+            "stale_detail": null,
             "status": {
               "state": "not-applied"
             }
@@ -25040,6 +25087,7 @@
         "last_apply": null,
         "p4k_time": "2026-11-12T18:04:31Z",
         "set_up": false,
+        "stale_detail": null,
         "status": {
           "state": "not-applied"
         }
@@ -27181,6 +27229,7 @@
     "last_apply": null,
     "p4k_time": "2026-11-12T18:04:31Z",
     "set_up": true,
+    "stale_detail": null,
     "status": {
       "state": "changed-by-another-tool",
       "tool": "Smart Citizen"

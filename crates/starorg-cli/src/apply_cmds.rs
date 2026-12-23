@@ -637,6 +637,18 @@ pub fn status(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
                     ""
                 }
             );
+            // Why, in the words the app uses.
+            if let State::Stale { reasons } = &s.state {
+                let t = apply::explain_stale(reasons, &s.stale.clone().unwrap_or_default());
+                println!("         {}", t.title);
+                for l in &t.lines {
+                    println!("         - {}", l.text);
+                    for n in &l.notes {
+                        println!("             * {n}");
+                    }
+                }
+                println!("         {}", t.closing);
+            }
         }
     }
     ExitCode::from(exit::OK)
