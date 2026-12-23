@@ -761,6 +761,12 @@ fn loot_screen_reads_only_cached_data() {
     assert_eq!(fs9.record.as_ref().unwrap().guid, "id-fs9");
     assert_eq!(fs9.rows().next().unwrap().name, "Caves");
     assert_eq!(fs9.groups[0].label, "Caves");
+    // The tool did not read the NPC loadouts either: no `carriedBy` yet.
+    assert!(
+        ok(&s, "where_found", json!({"item": "FS-9 LMG"}))["results"][0]
+            .get("carriedBy")
+            .is_none()
+    );
     // Reading the lists again extracts nothing more; the worn gear is not read yet.
     assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
     assert_eq!(areas.gear, LootDataState::Missing);
@@ -785,9 +791,25 @@ fn loot_screen_reads_only_cached_data() {
         "{:?}",
         fs9.groups
     );
-    // Cached: no second extraction.
+    // The tools now name the NPCs that carry it (no place: the data has none).
+    let s = starorg_mcp::server(w.config(), None);
+    let found = ok(&s, "where_found", json!({"item": "FS-9 LMG"}));
+    let by = &found["results"][0]["carriedBy"];
+    assert_eq!(by["total"], 1, "{by}");
+    assert_eq!(by["groups"][0]["via"][0], "worn");
+    assert!(by["groups"][0]["chance"].as_f64().unwrap() > 0.0);
+    assert!(
+        by["where"]
+            .as_str()
+            .unwrap()
+            .contains("not in the game data")
+    );
+    let how = ok(&s, "how_to_obtain", json!({"item": "FS-9 LMG"}));
+    assert_eq!(how["results"][0]["carriedBy"], *by);
+    // Cached: no second extraction (how_to_obtain read its reward datasets).
+    let runs = w.fake.runs.load(Ordering::SeqCst);
     t.warm_npc_gear("LIVE").unwrap();
-    assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs + 1);
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
     assert!(t.warm_npc_gear("NOPE").is_err());
 }
 

@@ -20,6 +20,8 @@ use starorg_gamedata::query::shops::LocatedShop;
 pub const MAX_LOOT: usize = 12;
 /// Shop rows kept per item.
 pub const MAX_SHOPS: usize = 12;
+/// NPC groups kept per item (the rest are counted in `carried_total`).
+pub const MAX_CARRIED: usize = 12;
 /// Kiosk rows kept per commodity: the text lists the top 3 and counts the rest
 /// (`sells_total`).
 pub const MAX_SELLS: usize = 3;

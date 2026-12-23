@@ -186,7 +186,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "where_found",
             "Where it is found",
-            "Loot spawns of an item: best areas with the container, spawn share and rough odds per box, fixed racks, and loot tables no area uses.",
+            "Loot spawns of an item: best areas with the container, spawn share and rough odds per box, fixed racks, loot tables no area uses, and `carriedBy`: the NPC groups (gang, company or faction) whose bodies can hold it, worn, in their loot table or by their record's name, with an estimated chance per body (where NPCs spawn is not in the data).",
             schema(
                 channels,
                 merge(json!({"item": item_arg.clone()}), paging()),
@@ -209,7 +209,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "how_to_obtain",
             "How to obtain",
-            "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot.",
+            "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot, and `carriedBy`: NPC groups whose bodies can hold it (estimated chance per body; no places).",
             schema(
                 channels,
                 json!({
@@ -853,12 +853,52 @@ impl<'a> Ctx<'a> {
     /// The NPC worn-gear dataset, typed; `None` while it is not there (or unreadable). Read
     /// from its file, not kept as JSON: only the Loot screen's index holds what it needs.
     fn npc_gear(&self) -> Option<starorg_gamedata::domains::npc_loadouts::NpcLoadouts> {
+        self.npc_gear_with(self.extract)
+    }
+
+    /// [`Self::npc_gear`], extracting it only with `extract`.
+    fn npc_gear_with(
+        &self,
+        extract: bool,
+    ) -> Option<starorg_gamedata::domains::npc_loadouts::NpcLoadouts> {
         let path = self
             .store
-            .file_in(self.ch, &self.dir, crate::loot::GEAR_DATASET, self.extract)
+            .file_in(self.ch, &self.dir, crate::loot::GEAR_DATASET, extract)
             .ok()?;
         let bytes = std::fs::read(path).ok()?;
         serde_json::from_slice(&bytes).ok()
+    }
+
+    /// Every item's NPC carriers ([`crate::carried::Carriers`]) from `gear`, the corpus'
+    /// loot data and the string table's organization names (left to the words of the
+    /// record's name when the string table is not there).
+    fn carriers_of(
+        &self,
+        gear: &starorg_gamedata::domains::npc_loadouts::NpcLoadouts,
+        c: &Corpus,
+        bulk: &starorg_gamedata::query::obtain::BulkObtain<'_>,
+        items: &[&ItemTags],
+    ) -> crate::carried::Carriers {
+        let strings = self.json(starorg_gamedata::strings::NAME).ok();
+        let orgs = crate::carried::org_names(strings.as_deref());
+        crate::carried::Carriers::build(gear, c.index.as_ref(), Some((bulk, items)), &orgs)
+    }
+
+    /// [`Self::carriers_of`] for the build, kept per build (built again when the NPC
+    /// loadouts appear); `None` while they are not there. Never extracts the loadouts (as
+    /// the Loot screen, a tool answer leaves that to "Read game data" or an apply).
+    fn carriers(&self) -> Option<Arc<crate::carried::Carriers>> {
+        self.store
+            .typed_files(&self.dir, "carriers", &[crate::loot::GEAR_DATASET], || {
+                let gear = self
+                    .npc_gear_with(false)
+                    .ok_or_else(|| ToolError(format!("{} not read", crate::loot::GEAR_DATASET)))?;
+                let c = self.corpus(true, false)?;
+                let bulk = starorg_gamedata::query::obtain::BulkObtain::new(&c.d, c.index.as_ref());
+                let list: Vec<&ItemTags> = c.d.items.iter().filter(|i| !i.template()).collect();
+                Ok(self.carriers_of(&gear, &c, &bulk, &list))
+            })
+            .ok()
     }
 
     fn items(&self) -> ToolResult<Arc<Items>> {
@@ -1621,6 +1661,7 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "otherTables": camel(serde_json::to_value(&l.tables).unwrap_or_default()),
             "otherTableCount": l.table_total,
         }));
+        add_carried(ctx, &r.item.class_name, out.last_mut());
     }
     let mut v = with_header(
         ctx,
@@ -1630,6 +1671,20 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         v["inexact"] = m;
     }
     Ok(v)
+}
+
+/// NPC groups an answer lists per item before the rest are only counted.
+const MAX_CARRIER_GROUPS: usize = 12;
+
+/// `carriedBy` on an item's answer: the NPC groups whose bodies can hold it (capped,
+/// counted, with what the chances assume); left out when no NPC carries it or the NPC
+/// loadouts are not there.
+fn add_carried(ctx: &Ctx<'_>, class: &str, v: Option<&mut Value>) {
+    if let (Some(v), Some(c)) = (v, ctx.carriers())
+        && let Some(a) = c.answer(class, MAX_CARRIER_GROUPS)
+    {
+        v["carriedBy"] = a;
+    }
 }
 
 fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
@@ -1711,6 +1766,7 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             v["blueprints"] = json!(bps);
         }
         out.push(v);
+        add_carried(ctx, &r.item.class_name, out.last_mut());
     }
     let mut v = with_header(ctx, json!({"matches": n, "results": out}));
     if let Some(m) = marker {
@@ -3130,7 +3186,9 @@ fn write_hints(dir: &Path, tag: &str, hints: &crate::hints::BuiltHints) {
 }
 
 fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
-    use crate::hints::{MAX_LOOT, MAX_SHOPS, loot_hints, mined_hints, quality_hint, shop_hints};
+    use crate::hints::{
+        MAX_CARRIED, MAX_LOOT, MAX_SHOPS, loot_hints, mined_hints, quality_hint, shop_hints,
+    };
     use starorg_core::model::ItemObtain;
     use starorg_gamedata::query::obtain::BulkObtain;
     let mut out = crate::hints::BuiltHints::default();
@@ -3159,6 +3217,17 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
             out.items = out.hints.items.len();
             return out;
         };
+        // NPCs that carry it (worn, body loot, named): needs the NPC loadouts.
+        let carriers = match ctx.npc_gear() {
+            Some(g) => Some(ctx.carriers_of(&g, c, &bulk, &list)),
+            None => {
+                out.warnings.push(format!(
+                    "carried-by lines left out: {} not read",
+                    crate::loot::GEAR_DATASET
+                ));
+                None
+            }
+        };
         for (item, areas) in list.into_iter().zip(all_areas) {
             let (loot, loot_total) = loot_hints(&areas, MAX_LOOT);
             let o = ItemObtain {
@@ -3174,6 +3243,13 @@ fn build_hints(ctx: &Ctx<'_>) -> crate::hints::BuiltHints {
             if !o.is_empty() {
                 items.insert(item.class_name.to_ascii_lowercase(), o);
             }
+        }
+        // Worn items item-tags does not list get their line too.
+        for (class, groups) in carriers.iter().flat_map(|c| c.items()) {
+            let (carried, carried_total) = crate::carried::carrier_hints(groups, MAX_CARRIED);
+            let o = items.entry(class.to_string()).or_default();
+            o.carried = carried;
+            o.carried_total = carried_total;
         }
     }
     // Mining and quality, per resource with a quality spread.

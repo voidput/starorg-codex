@@ -212,9 +212,9 @@ previous page as `cursor`. Answers are compact JSON.
 | `item` | one item or ship: identity, tags, loot eligibility, stats | item-tags; the stats dataset of its type (fps-weapons, weapons, armor, ship-components, consumables) or ships |
 | `where_to_buy` | shops for an item (cheapest first), or what a place sells | item-tags + UEX files, if there |
 | `shop_inventory` | everything one shop sells (`terminal`: a UEX terminal name or id), by category, with buy and sell prices, the day UEX last confirmed each row and the class name when linked; `category` keeps one category. A name several shops fit (a place) answers their list with ids | UEX files; item-tags (+ ship-components) to name and link rows |
-| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables | item-tags, loot, item-sources |
+| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy` |
 | `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares) | mining-spawns, item-sources, commodities |
-| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store |
+| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy` |
 | `mission` | missions and contracts by name, giver, type, with the blueprints and items contracts award | missions, blueprints, item-sources |
 | `compare` | 2 to 4 items or ships side by side, every numeric stat they share | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
@@ -250,6 +250,17 @@ estimates: an even pick inside a loot pool is assumed; the game data does not sa
 app's **Loot** screen inverts the same per-box odds for every item at once (every area with what
 drops there; [user guide](user-guide.md#loot)), from the same cached datasets
 (`starorg_mcp::loot`).
+
+### Carried by NPCs
+
+`where_found` and `how_to_obtain` add `carriedBy` to an item some NPC body can hold
+(`starorg_mcp::carried`): `groups` (at most 12, best first) of `who` (a gang, company or faction),
+`chance` (the best estimated chance one body holds it), `npcs` (actor records in the group),
+`via` (`worn`: its loadout; `body`: its own loot table; `named`: a body-loot archetype its record's
+name spells, see [enemy drops](enemy-drops.md)) and up to five example `classes`; `total` groups
+in all; `where`, which always says the data ties no NPC to a place or mission; and
+`assumptions`. Unlootable and test actors are left out. The field is missing while the NPC
+loadouts are not read for the build.
 
 ### Shop prices
 
