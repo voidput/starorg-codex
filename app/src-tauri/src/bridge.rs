@@ -324,6 +324,13 @@ fn action_map() -> &'static (Value, String) {
     })
 }
 
+/// An open event stream and the newest alert id when it opened: only later alerts reach it
+/// as toasts (the earlier ones are in its first snapshot's events).
+struct Client {
+    tx: SseSender,
+    since_alert: u64,
+}
+
 /// What every route and the event pump share.
 struct Ctx {
     hub: BridgeHub,
@@ -335,7 +342,7 @@ struct Ctx {
     /// The last `/api/actions` body, when, and how long it is kept.
     actions: Mutex<Option<(Instant, Duration, Value)>>,
     /// Open event streams.
-    clients: Mutex<Vec<SseSender>>,
+    clients: Mutex<Vec<Client>>,
     /// Whether Notifications is not Off, and when that was read.
     notifications: Mutex<Option<(Instant, bool)>>,
     /// Refused key press lines held back from Activity.
@@ -868,8 +875,13 @@ fn snapshot_event(ctx: &Ctx) -> SseEvent {
 fn routes(ctx: &Arc<Ctx>) -> Router {
     let c = ctx.clone();
     let events = move |_: &Request, tx: SseSender| {
+        // Under the clients lock from the newest alert's id to the push: the pump reads the
+        // new alerts before it takes the lock, so an alert raised meanwhile reaches this
+        // stream once it is listed.
+        let mut clients = lock(&c.clients);
+        let since_alert = c.hub.alert_last_id();
         let _ = tx.send(&snapshot_event(&c));
-        lock(&c.clients).push(tx);
+        clients.push(Client { tx, since_alert });
         Ok(())
     };
     let c = ctx.clone();
@@ -927,10 +939,10 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
 /// The event pump: one thread per running server. Wakes on every hub change (and at least
 /// every [`SAMPLE_INTERVAL`]), keeps `/api/history`, and sends each open stream the new
 /// alerts (toasts, only while Notifications is not Off) and a snapshot on a change or after
-/// [`HEARTBEAT`]. Each event is encoded once for every client.
-fn pump(ctx: Arc<Ctx>, stop: Arc<AtomicBool>) {
-    let mut seen = ctx.hub.seq();
-    let mut alert_seen = ctx.hub.alert_last_id();
+/// [`HEARTBEAT`]. Each event is encoded once for every client. `seen` and `alert_seen` are
+/// the hub's state from before the server took its first client ([`start`]), so nothing a
+/// client could see is skipped however late this thread starts.
+fn pump(ctx: Arc<Ctx>, stop: Arc<AtomicBool>, mut seen: u64, mut alert_seen: u64) {
     let mut last_send = Instant::now();
     let mut next_sample = Instant::now();
     while !stop.load(Ordering::SeqCst) {
@@ -960,18 +972,28 @@ fn pump(ctx: Arc<Ctx>, stop: Arc<AtomicBool>) {
         if lock(&ctx.clients).is_empty() {
             continue;
         }
-        let mut out = Vec::new();
+        let mut toasts = Vec::new();
         if !fresh.is_empty() && ctx.notifications_on() {
-            out.extend(fresh.iter().map(Ctx::alert_event));
+            toasts.extend(fresh.iter().map(|a| (a.id, Ctx::alert_event(a))));
         }
+        let mut snap = None;
         if changed || last_send.elapsed() >= HEARTBEAT {
-            out.push(snapshot_event(&ctx));
+            snap = Some(snapshot_event(&ctx));
             last_send = Instant::now();
         }
-        if out.is_empty() {
+        if toasts.is_empty() && snap.is_none() {
             continue;
         }
-        lock(&ctx.clients).retain(|c| out.iter().all(|e| c.send(e).is_ok()));
+        lock(&ctx.clients).retain(|c| {
+            toasts
+                .iter()
+                // Every toast is a hub alert with a hub id (a `test` one too), so the stream's
+                // baseline covers each; the same check as the overlay's (`overlay::pump`).
+                .filter(|(id, _)| *id > c.since_alert)
+                .map(|(_, e)| e)
+                .chain(snap.iter())
+                .all(|e| c.tx.send(e).is_ok())
+        });
     }
     ctx.flush_refused(true);
 }
@@ -995,15 +1017,29 @@ impl Drop for Live {
     }
 }
 
-fn start(hub: &BridgeHub, backend: BackendRef, port: u16) -> Result<Live, BridgeError> {
+/// Tests: runs on the pump's thread before the pump (a late start).
+type PumpHold = Option<Box<dyn FnOnce() + Send>>;
+
+fn start(
+    hub: &BridgeHub,
+    backend: BackendRef,
+    port: u16,
+    hold: PumpHold,
+) -> Result<Live, BridgeError> {
     let ctx = Arc::new(Ctx::new(hub.clone(), backend));
+    // Read before the server takes a client, not by the pump thread, which may start late.
+    let (seen, alert_seen) = (hub.seq(), hub.alert_last_id());
     let mut server = BridgeServer::start(Config::new(port), routes(&ctx))?;
     let stop = Arc::new(AtomicBool::new(false));
     let (c, s) = (ctx.clone(), stop.clone());
     match std::thread::Builder::new()
         .name("bridge-pump".into())
-        .spawn(move || pump(c, s))
-    {
+        .spawn(move || {
+            if let Some(h) = hold {
+                h();
+            }
+            pump(c, s, seen, alert_seen)
+        }) {
         Ok(h) => Ok(Live {
             requested: port,
             server,
@@ -1067,9 +1103,20 @@ struct Inner {
     live: Option<Live>,
     error: Option<StartError>,
     closed: bool,
+    /// Tests: run before the next server's pump ([`BridgeHost::hold_next_pump`]).
+    #[cfg(test)]
+    pump_hold: PumpHold,
 }
 
 impl Inner {
+    /// What runs before the next pump (tests only; nothing in the app).
+    fn pump_hold(&mut self) -> PumpHold {
+        #[cfg(test)]
+        return self.pump_hold.take();
+        #[cfg(not(test))]
+        None
+    }
+
     /// Take a running server out, noting it. The caller drops it after releasing the lock
     /// (stopping waits for open connections).
     #[must_use]
@@ -1108,6 +1155,12 @@ impl BridgeHost {
         lock(&self.inner).backend = Some(backend);
     }
 
+    /// Tests: the next server's pump runs `hold` first (a pump thread that starts late).
+    #[cfg(test)]
+    pub fn hold_next_pump(&self, hold: impl FnOnce() + Send + 'static) {
+        lock(&self.inner).pump_hold = Some(Box::new(hold));
+    }
+
     /// `Some(port)`: listen there (kept when already listening on it, restarted on another
     /// port, tried again after a failure). `None`: stop. Returns what changed.
     pub fn sync(&self, want: Option<u16>) -> Vec<BridgeChange> {
@@ -1134,7 +1187,8 @@ impl BridgeHost {
         };
         // Another port than the running one: the old server is still listening on its own
         // port while the new one starts, then goes outside the lock.
-        match start(&self.hub, backend, port) {
+        let hold = g.pump_hold();
+        match start(&self.hub, backend, port, hold) {
             Ok(l) => {
                 out.push(BridgeChange::Started {
                     port: l.server.port(),

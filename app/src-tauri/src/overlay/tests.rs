@@ -1435,6 +1435,38 @@ fn alerts_in_one_tick_go_out_oldest_first_and_none_is_dropped() {
     assert!(!got.contains(ALERT_TEXT));
 }
 
+/// The pump thread starts late (held here): an alert raised once a page is open still reaches
+/// it, and one raised before the page opened does not.
+#[test]
+fn a_late_pump_still_sends_what_came_after_the_page_opened() {
+    let hub = BridgeHub::default();
+    let h = OverlayHost::with_availability(hub.clone(), true);
+    h.set_assets(assets());
+    let (go_tx, go) = std::sync::mpsc::channel::<()>();
+    h.hold_next_pump(move || {
+        let _ = go.recv();
+    });
+    let ch = h.sync(Some(0));
+    assert!(
+        matches!(ch.as_slice(), [OverlayChange::Started { .. }]),
+        "{ch:?}"
+    );
+    let port = h.port().unwrap();
+    let b = Arc::new(crate::contract::mock::MockBackend::default());
+    b.tele().alerts.notifications = starorg_telemetry::alerts::Notifications::InApp;
+    h.attach_backend(Arc::downgrade(&b) as BackendRef);
+    hub.push_alerts(&[real_alert("hydrogen_low", Severity::Warn, 0.2)]);
+    let (mut c, mut got) = stream(port, "alerts");
+    read_until(&mut c, &mut got, "event: hello\n");
+    wait("connected", || h.open_streams() == 1);
+    hub.push_alerts(&[real_alert("hull_critical", Severity::Critical, 0.2)]);
+    go_tx.send(()).unwrap();
+    read_until(&mut c, &mut got, "event: alert\n");
+    got.push_str(&drain(&mut c, 600));
+    assert_eq!(alert_seqs(&got), [2], "{got}");
+    assert!(got.contains("\"Hull critical\"") && !got.contains("\"Hydrogen low\""));
+}
+
 #[test]
 fn test_alerts_without_a_page_are_not_kept_for_later() {
     let (h, _hub, port) = host();
