@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # User guide
@@ -909,8 +909,8 @@ lists every channel and why one is not offered (an older version, or no build ma
 
 Nothing leaves the computer unless you share it: the app talks to `127.0.0.1` only, refuses
 any other address, records nothing unless you turn on **Record sessions**, and sends nothing
-anywhere ([privacy](privacy.md)) until you turn on a way of sharing (the relay, or LAN view in
-a build with it; Cockpit -> Sharing). The screen and its Settings section say it in one line:
+anywhere ([privacy](privacy.md)) until you turn on a way of sharing (LAN view, the stream
+overlay for OBS on this PC, or the relay in a build with it; Cockpit -> Sharing). The screen and its Settings section say it in one line:
 "Live data comes from your own game on this PC, through the game's local telemetry API new in
 5.0. Nothing leaves this PC." The Game.log panels and settings add the same for Game.log: "Read
 from the game's own log file on this PC. Nothing leaves this PC." While LAN view is on, these
@@ -1519,11 +1519,11 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
   on top. The same panels as before, now on their own page.
 - **Sharing**: every way the live data leaves this window, on one page: the **Telemetry
   bridge** for programs on this PC ([below](#telemetry-bridge)), the **Relay** for your team
-  (a build with the relay only, [below](#share-with-a-relay)), and **LAN view** for a phone or
-  tablet on your network, with pairing and its QR code (a build with LAN view only). Each is
-  off until you turn it on. The **Stream overlay (OBS)** card says *Coming in a later
-  release.* ([below](#stream-overlay-obs-coming-in-a-later-release)).
-  In a build with LAN view, **Pair a device** (here and in the Live telemetry strip) opens a
+  (a build with the relay only, [below](#share-with-a-relay)), **LAN view** for a phone or
+  tablet on your network, with pairing and its QR code ([below](#lan-view-phone-or-tablet)),
+  and the **Stream overlay (OBS)** for OBS on this PC ([below](#stream-overlay-obs)). Each is
+  off until you turn it on.
+  **Pair a device** (here and in the Live telemetry strip) opens a
   side drawer with the QR code, the code to type, the time left and the device's 4-digit check
   to accept; with LAN view off it offers **Turn on LAN view** first. While LAN view is on, the
   privacy lines say paired devices on your network can view the live data.
@@ -1565,7 +1565,7 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
     page says why: the game is not set up for live telemetry yet (finish the setup in Settings
     -> Live telemetry), or the PC could not start reading it (open Live telemetry on the PC to
     see why). Turn Live telemetry off and nothing runs for any device.
-  **Paired devices** (a build with LAN view only), in the LAN view card here and in Settings:
+  **Paired devices**, in the LAN view card here and in Settings:
   each device's name, **Online** or when it was last seen, and when and how it paired, with
   **Rename**, **Remove** and **Remove all** (asks first: every device must pair again).
   **Allow actions** is off when a device pairs and only this PC can turn it on (it asks
@@ -1912,10 +1912,34 @@ the routes programs use; it shows no data and runs no script. The routes
 it serves, and the sc-telemetry ones it does not, are listed in [Telemetry
 bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-default))
 
-### Stream overlay (OBS) (coming in a later release)
+### LAN view (phone or tablet)
 
-**Coming in a later release.** The card under COCKPIT → Sharing says so today. This section
-describes how it will work once it ships; it is **off by default** even then.
+LAN view shows the Live telemetry display (Cockpit, Missions, Session) in the browser of your
+own phone or tablet on the same home network. Nothing to install on the device. It is **off
+until you turn it on**, under Settings -> Live telemetry -> **LAN view** or COCKPIT -> Sharing.
+
+1. Turn on Live telemetry, then **Turn on** on the LAN view card. It listens only while both
+   are on, on this PC's private network address (found by itself; type one under **Address**
+   if the card names the wrong network, for example while a VPN is on), port **8766** unless
+   you change it. The card shows the address in use. The app never picks another port: a port
+   in use is shown as such.
+2. Press **Pair a device**, scan the QR code with the phone's camera (or open the address shown
+   and type the code), and **Accept** on the PC once the 4-digit check numbers match. Only
+   paired devices get any data; any other device on the network sees only the pairing page.
+3. Remove a device, or **Remove all**, on the PC at any time. Turn LAN view off and nothing
+   listens.
+
+Who can reach it: any device on the same network (including other users of a VPN or a shared
+network such as a dorm, hotel or office network that gives this PC its address), but only
+paired devices see your data. The connection is plain HTTP, not encrypted: use LAN view only on
+a home network you trust. Windows may ask, the first time LAN view listens, whether to allow
+StarOrg Codex on private networks: allow it for **Private networks** only. On Linux a firewall
+that blocks incoming connections must allow the port ([Linux](linux.md)).
+([privacy](privacy.md#lan-view-off-by-default))
+
+### Stream overlay (OBS)
+
+The stream overlay is **off until you turn it on**.
 
 The stream overlay shows your ship status, alerts, the tracked contract and session stats as a
 transparent **Browser Source** in OBS on the same PC. It is served only on `127.0.0.1` (this
