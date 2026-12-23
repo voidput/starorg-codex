@@ -496,18 +496,27 @@ fn cache_key(p: &Path) -> Option<FileKey> {
     Some((p.to_path_buf(), m.len(), 0))
 }
 
-/// The datasets of a dataset cache build folder (`game-*.json`), as [`json_files`] caps them.
+/// The datasets of a dataset cache build folder (`game-*.json`, as `<dataset>.json`), capped
+/// as [`json_files`] caps a folder. Only what this app's code wrote (its keyed file and stamp,
+/// `starorg_mcp::stamps`), or what an earlier version of the app left in the build folder
+/// stamped for this code: a dataset extracted by other code is not shown or compared.
 fn cache_files(dir: &Path) -> Vec<(String, PathBuf, u64)> {
-    json_files(dir)
+    let mut v: Vec<(String, PathBuf, u64)> = starorg_mcp::stamps::listed(dir)
         .into_iter()
-        .filter(|f| starorg_mcp::store::is_dataset_file(&f.0))
-        // Only what this app's code wrote (its stamp, `starorg_mcp::stamps`): a dataset
-        // extracted by other code is not shown or compared.
-        .filter(|f| {
-            f.0.strip_suffix(".json")
-                .is_some_and(|d| starorg_mcp::stamps::looks_current(dir, d))
+        .map(|(d, p)| (format!("{d}.json"), p))
+        .filter(|(n, _)| starorg_mcp::store::is_dataset_file(n))
+        .filter_map(|(n, p)| {
+            let len = std::fs::metadata(&p).ok().filter(|m| m.is_file())?.len();
+            (len <= dataset::MAX_FILE).then_some((n, p, len))
         })
-        .collect()
+        .collect();
+    v.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut total = 0u64;
+    v.retain(|f| {
+        total += f.2;
+        total <= dataset::MAX_FOLDER
+    });
+    v
 }
 
 /// `PTU 5.0.201.1 (cached)`: a cached build folder of a channel, by the version in its name.
@@ -940,15 +949,10 @@ impl RealBackend {
             return BTreeMap::new();
         };
         let dir = t.store.build_dir(&ch);
-        std::fs::read_dir(&dir)
+        starorg_mcp::stamps::datasets()
             .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| {
-                let n = e.file_name().to_str()?.to_string();
-                let d = n.strip_suffix(starorg_mcp::stamps::EXT)?;
-                Some((d.to_string(), t.store.source_of(&dir, d)?))
-            })
+            .filter(|d| starorg_mcp::stamps::path(&dir, d).is_file())
+            .filter_map(|d| Some((d.to_string(), t.store.source_of(&dir, d)?)))
             .collect()
     }
 

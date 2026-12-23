@@ -566,19 +566,20 @@ fn folder_datasets_rows_and_diff() {
     );
 }
 
-/// A build folder of the dataset cache with `game-weapons.json` of `tag`; `measured` are
-/// the datasets its `measurements.json` says were extracted.
+/// A build folder of the dataset cache with this code's `game-weapons` file of `tag`
+/// (`by-code/game-weapons.<key>.json`); `measured` are the datasets its measurements say this
+/// code extracted.
 fn cache_build(dir: &Path, tag: &str, measured: &[&str]) {
-    use starorg_mcp::worker::Measurement;
-    std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(dir.join("game-weapons.json"), dump_body(tag)).unwrap();
+    use starorg_mcp::{stamps, worker::Measurement};
+    std::fs::create_dir_all(stamps::data_dir(dir)).unwrap();
+    std::fs::write(stamps::file(dir, "game-weapons"), dump_body(tag)).unwrap();
     // As an extraction by this build's code stamps it (an unstamped file is not served).
     starorg_mcp::stamps::write(dir, "game-weapons", starorg_mcp::stamps::LOCAL, None).unwrap();
-    let m: BTreeMap<&str, Measurement> = measured
+    let m: BTreeMap<String, Measurement> = measured
         .iter()
         .map(|d| {
             (
-                *d,
+                stamps::stem(d),
                 Measurement {
                     dataset: d.to_string(),
                     seconds: 1.0,
@@ -591,7 +592,7 @@ fn cache_build(dir: &Path, tag: &str, measured: &[&str]) {
         })
         .collect();
     std::fs::write(
-        dir.join("measurements.json"),
+        stamps::data_dir(dir).join("measurements.json"),
         serde_json::to_vec(&m).unwrap(),
     )
     .unwrap();
@@ -686,18 +687,23 @@ fn older_cached_builds_are_read_only_sources_next_to_the_current_one() {
         folders,
         [&format!("{OLD}-0a1b2c3d"), &format!("{NEW}-{fp}")]
     );
+    let stem = starorg_mcp::stamps::stem("game-weapons");
     for dir in [&current, &older] {
-        let mut inside: Vec<String> = std::fs::read_dir(dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        inside.sort();
+        let list = |d: &Path| {
+            let mut v: Vec<String> = std::fs::read_dir(d)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            v.sort();
+            v
+        };
+        assert_eq!(list(dir), [starorg_mcp::stamps::DIR], "{dir:?}");
         assert_eq!(
-            inside,
+            list(&starorg_mcp::stamps::data_dir(dir)),
             [
-                "game-weapons.json",
-                "game-weapons.stamp",
-                "measurements.json"
+                format!("{stem}.json"),
+                format!("{stem}.stamp"),
+                "measurements.json".to_string()
             ],
             "{dir:?}"
         );
