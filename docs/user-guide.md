@@ -1078,9 +1078,11 @@ Each tab lists its own **Not active** rows. What the panels show:
     signal;
   - a quantum strip while the drive aligns, travels, cools down or spools: spool and
     calibration bars, and the destination, time to arrival and distance when the frame sends
-    them. In NAV mode below the quantum floor (below) it opens with an amber **Too low: climb
-    1.4 km** and a **Climb** bar that fills as you climb, the spool and calibration bars beside
-    it; spooling down there it reads **Blocked by atmosphere (est.)** instead of looking ready;
+    them. In NAV mode below the quantum floor (below), with a quantum drive, it opens with an
+    amber **Too low: climb 1.4 km** and a **Climb** bar that fills as you climb, the spool and
+    calibration bars beside it; spooling down there it reads **Blocked by atmosphere (est.)**
+    where the body's air sets the floor, else **Too low for quantum (est.)**, instead of
+    looking ready;
   - speed (with **LANDED** beside it on the ground, **GEAR DOWN** in flight with the gear
     down, **GEAR MOVING** while it moves), vertical speed, G with a G-load bar (0 to 10 G, a
     tick at the session's peak), **Peak G**, **Heading** (on this page also a heading tape),
@@ -1091,19 +1093,21 @@ Each tab lists its own **Not active** rows. What the panels show:
     arrival until it has two readings) and marks it *est.*;
   - the **quantum floor** under **Altitude**, at a planet or moon whose game data this build
     has read (**Read game data**): the lowest altitude your quantum drive may engage at, the
-    higher of the game's global minimum (2,000 m on 5.0) and where the body's air thins out to
-    the game's quantum limit. In SCM a grey *QT min 3.2 km est.*; in NAV an amber *↑ 1.4 km
-    to QT est.* below it and a green *QT clear est.* above it. It is an **estimate**: the
+    higher of the build's minimum altitude and where the body's air thins out to the pressure
+    limit from the game data. In SCM a grey *QT min 3.2 km est.*; in NAV an amber *↑ 1.4 km
+    to QT est.* below it and a green *QT clear est.* above it (made-up numbers). It is an **estimate**: the
     altitude where the air thins out is modelled from the game files and has never been
     checked in flight, the game measures altitude from a datum the model does not apply, and
     weather and terrain can move the real limit by a few km on some bodies. The line's tooltip
     says where the number comes from. Hidden on foot, in deep space, at a place that is not a
-    planet or moon (gas giants such as Crusader and their stations included), in another seat
+    planet or moon (gas giants and their stations included: the air model means nothing for a
+    body without a surface), in another seat
     and while a jump aligns or travels. Before this build's game data is read, the Altitude
     tooltip says so and points to **Read game data**. With Notifications on,
     the **Quantum available** alert (info, a soft chime with In app + sound) sounds once when
-    you climb past the floor in NAV; it waits until you drop 250 m below it (and a minute)
-    before it can sound again, and Mute and Critical only silence it as any other;
+    a ship with a quantum drive climbs past the floor in NAV (not on arriving at a body, nor on
+    moving to another one); it waits until you drop 250 m or 15 % of the floor below it,
+    whichever is deeper, and 5 minutes before it can sound again, and Mute and Critical only silence it as any other;
   - **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own colour, with a
     **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
     F2... while the order is not confirmed for every ship; *Off* with the emitters off);

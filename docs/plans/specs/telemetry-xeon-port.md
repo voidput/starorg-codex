@@ -217,17 +217,25 @@ reads off too." because the frame cannot tell the two apart.
 
 - **Quantum floor** (truth: [telemetry-qt-floor](../../telemetry-qt-floor.md)): `Frame.qt_floor`
   (`{ body, floor_m, air_m, min_m }`, Rust `starorg_telemetry::qtfloor`), set by the host per
-  frame from the streamed build's cached `game-bodies` and the frame's location hierarchy.
+  frame from the streamed build's cached `game-bodies` and the frame's location hierarchy
+  (ids anywhere first, names second; the last body held 4 s over frames naming none,
+  `qtfloor::QtHold`; replays take the selected channel's floors).
   `lib/cockpit/qtFloor.ts` turns altitude, floor, master mode, operator mode, vehicle type,
   quantum state and spool into the Altitude cell's second line and the quantum card's "Too low"
   phase. The cell stays one readout: the line is 11 px under the value, so the pair row keeps
   its height beside the NAV / SCM buttons (checked at 2560x720 and 1280x360). Hidden without a
   floor, an altitude, a spaceship or the pilot's instruments, and while a jump aligns or
-  travels. Alert: `qt_available` (`$qt_floor_margin`, appended to the default rules).
+  travels. The "Too low" phase needs a quantum drive in the frame; spooling there reads
+  "Blocked by atmosphere (est.)" only where the air figure is above the minimum, else "Too low
+  for quantum (est.)". Alert: `qt_available` (`$qt_floor_margin`, appended to the default
+  rules; NAV with `$quantum_seen`, rebaselined on a new body, 300 s cooldown).
 - **Jump speed**: while `quantum.state` is `traveling` the speed cell shows the jump's speed
   (`lib/cockpit/qtSpeed.ts`): the frame's `speed` when over 5,000 m/s, else the slope of
   `remaining_distance_m` over arrival time across 2 s (est.), else distance / ETA (est.);
-  "212K km/s", "640 km/s", "4.2 km/s", m/s below. Not on the quantum card: its line is full.
+  "212K km/s", "640 km/s", "4.2 km/s", m/s below. Points older than 2 s before the current
+  frame expire even without a new distance; a value above light speed or more than 10x off the
+  previous estimate is not shown (distance / ETA, else nothing). Not on the quantum card: its
+  line is full.
   UNVERIFIED: no real frame has carried the distance or the ETA yet.
 
 | Value | Tab | Component | New or existing |
