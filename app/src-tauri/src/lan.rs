@@ -1,11 +1,12 @@
 //! LAN view (docs/plans/specs/telemetry-lan-view.md): the Live telemetry display pages on the
 //! player's own phone or tablet, served by `starorg-lan` on a private address of this PC.
 //!
-//! **Not available in this version** ([`LAN_AVAILABLE`], the `lan` cargo feature, off in every
-//! shipped build): the host never opens a socket, `lan_status` says `available: false`, the
-//! window shows no LAN control. The code and its tests build and run either way (tests open a
-//! loopback server with the `test-loopback` feature of `starorg-lan`, which no shipped build
-//! has).
+//! In every shipped build ([`LAN_AVAILABLE`], the `lan` cargo feature, in the app crate's
+//! `default`), off until the user turns it on. In a build without the feature
+//! (`--no-default-features`) the host never opens a socket, `lan_status` says
+//! `available: false`, the window shows no LAN control. The code and its tests build and run
+//! either way (tests open a loopback server with the `test-loopback` feature of `starorg-lan`,
+//! which no shipped build has).
 //!
 //! When available, the server listens only while the `[lan]` switch and Live telemetry are on,
 //! it has a private address of this PC, and the port is one Settings accepts. The address is
@@ -74,12 +75,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// LAN view is part of this build. Off in every shipped build until the owner turns the
-/// feature on (stage 4 of the spec): add `lan` to `default` in this crate's Cargo.toml.
+/// LAN view is part of this build: the `lan` feature, in this crate's `default`, so true in
+/// every shipped build. The server still listens only while the user's `[lan]` switch is on.
 pub const LAN_AVAILABLE: bool = cfg!(feature = "lan");
 
 /// What a LAN command answers in a build without LAN view.
-pub const NOT_AVAILABLE: &str = "LAN view is not available in this version.";
+pub const NOT_AVAILABLE: &str = "LAN view is not part of this build.";
 
 pub fn not_available() -> AppError {
     AppError::new(ErrorCode::NotImplemented, NOT_AVAILABLE)
@@ -102,7 +103,7 @@ pub struct LanTap(std::sync::Weak<Core>);
 
 impl LanTap {
     /// Whether an event would go anywhere: a device has a stream open. The telemetry host
-    /// builds no event for LAN view without one (every shipped build: never).
+    /// builds no event for LAN view without one.
     pub fn wants(&self) -> bool {
         self.0.upgrade().is_some_and(|c| c.hold.count() > 0)
     }

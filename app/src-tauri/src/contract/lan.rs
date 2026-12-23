@@ -13,10 +13,10 @@
 //! - Every device is paired on purpose: the PC opens a pairing window, the device proves it
 //!   saw the code, and the player accepts it on the PC ([`LanPairRequest`]). Each device can
 //!   be removed alone; "Remove all" also replaces the one secret in the keyring.
-//! - Not in this version: without the app's `lan` feature ([`crate::lan::LAN_AVAILABLE`], off
-//!   in every shipped build) `lan_status` says `available: false` and nothing else, every
-//!   command that would change something fails with `not-implemented`, and no socket is ever
-//!   opened. The window shows no LAN control.
+//! - A build without the app's `lan` feature ([`crate::lan::LAN_AVAILABLE`]; it is in
+//!   `default`, so every shipped build has it): `lan_status` says `available: false` and
+//!   nothing else, every command that would change something fails with `not-implemented`,
+//!   and no socket is ever opened. The window shows no LAN control.
 
 use super::types::*;
 use super::{BackendState, run};

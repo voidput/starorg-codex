@@ -1,6 +1,6 @@
 [package]
 name = "starorg-lan"
-description = "LAN view plumbing for the desktop app: an HTTP and server-sent events server for paired devices on a private network (std::net, no HTTP crate; off by default and not available in shipped builds yet; only the app may depend on this crate)"
+description = "LAN view plumbing for the desktop app: an HTTP and server-sent events server for paired devices on a private network (std::net, no HTTP crate; off until the user turns it on; only the app may depend on this crate)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

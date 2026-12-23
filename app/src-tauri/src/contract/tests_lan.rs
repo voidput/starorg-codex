@@ -141,15 +141,39 @@ fn fake_qr(l: &LanStatus) -> LanPairQr {
     }
 }
 
-/// Every shipped build is one without the `lan` feature.
+/// A build without the `lan` feature (`--no-default-features`).
 #[test]
 #[cfg(not(feature = "lan"))]
 fn not_available_in_this_build() {
-    const { assert!(!crate::lan::LAN_AVAILABLE, "no shipped build has LAN view") };
+    const {
+        assert!(
+            !crate::lan::LAN_AVAILABLE,
+            "a build without the lan feature"
+        )
+    };
     assert!(!MockBackend::default().lan_host().available());
 }
 
-/// A host without LAN view (every shipped build), in any build.
+/// Every shipped build has the `lan` feature (it is in `default`): LAN view there, and off.
+#[test]
+#[cfg(feature = "lan")]
+fn available_in_this_build_and_off_until_turned_on() {
+    const {
+        assert!(
+            crate::lan::LAN_AVAILABLE,
+            "every shipped build has LAN view"
+        )
+    };
+    let b = MockBackend::default();
+    assert!(b.lan_host().available());
+    let s = b.lan_status().unwrap();
+    assert!(s.available);
+    assert!(!s.settings.enabled);
+    assert_eq!(s.state, LanState::Off);
+    assert_eq!(s.streams, 0);
+}
+
+/// A host without LAN view (a build without the feature), in any build.
 #[test]
 fn not_available_on_the_mock() {
     let b = MockBackend::default().with_lan_available(false);
@@ -332,7 +356,7 @@ fn a_gone_automatic_address_is_looked_up_again() {
     assert!(b.lan_host().addr().is_none());
 }
 
-/// [`super::tests::ipc_on`] on a mock without LAN view (every shipped build), in any build.
+/// [`super::tests::ipc_on`] on a mock without LAN view (a build without the feature), in any build.
 #[test]
 fn lan_over_ipc_without_lan_view() {
     let off = || MockBackend::default().with_lan_available(false);
@@ -435,11 +459,13 @@ fn nothing_lan_related_in_the_cli_or_mcp_server() {
         let toml = std::fs::read_to_string(root.join(krate).join("Cargo.toml")).unwrap();
         assert!(!toml.contains("starorg-lan"), "{krate} depends on it");
     }
-    // The app's own feature is off by default: no shipped build has LAN view.
+    // The app's own feature is in `default`: every shipped build has LAN view (off until the
+    // user turns it on). The relay stays out of it.
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app
         .lines()
         .find(|l| l.trim_start().starts_with("default ="))
         .expect("a default feature list");
-    assert!(!default.contains("lan"), "{default}");
+    assert!(default.contains("\"lan\""), "{default}");
+    assert!(!default.contains("relay"), "{default}");
 }

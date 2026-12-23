@@ -9,10 +9,10 @@
 //! - Listens only while the switch and Live telemetry are both on, on a port Settings accepts
 //!   ([`crate::overlay::overlay_port_problem`]).
 //! - Privacy switches are saved and applied only here: no URL can set one.
-//! - Not in this version: without the app's `overlay` feature
-//!   ([`crate::overlay::OVERLAY_AVAILABLE`], off in every shipped build) `overlay_status` says
-//!   `available: false` and nothing else, every other command fails with `not-implemented`,
-//!   and no socket is ever opened. The window shows the card as "coming in a later release".
+//! - A build without the app's `overlay` feature ([`crate::overlay::OVERLAY_AVAILABLE`]; it is
+//!   in `default`, so every shipped build has it): `overlay_status` says `available: false`
+//!   and nothing else, every other command fails with `not-implemented`, and no socket is ever
+//!   opened. The window's card says the overlay is not in this build.
 
 use super::types::*;
 use super::{BackendState, run};

@@ -141,7 +141,7 @@ fn deliver_event(lan: &Mutex<Option<crate::lan::LanTap>>, sink: Option<&Sink>, e
 }
 
 /// Whether an event would reach anyone but a window: a LAN view device has a stream open
-/// (never in a shipped build, whose host does not listen).
+/// (never while LAN view is off or not in the build: its host does not listen).
 fn lan_on(lan: &Mutex<Option<crate::lan::LanTap>>) -> bool {
     lock(lan).as_ref().is_some_and(crate::lan::LanTap::wants)
 }
@@ -3111,7 +3111,7 @@ mod tests {
 
     #[test]
     fn no_event_is_built_for_lan_view_without_a_device_stream() {
-        // Every shipped build: a host that never listens.
+        // LAN view off, or a build without it: a host that never listens.
         let host = TelemetryHost::default();
         assert!(!lan_on(&host.lan_tap));
         // One that could listen, with no stream open.

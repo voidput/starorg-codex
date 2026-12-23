@@ -3,8 +3,9 @@
 //! `127.0.0.1:<port>` (8768 unless changed). Read-only: there is no `POST` route and nothing
 //! here can reach a game action.
 //!
-//! **Not available in this version** ([`OVERLAY_AVAILABLE`], the `overlay` cargo feature, off
-//! in every shipped build): the host never opens a socket, `overlay_status` says
+//! In every shipped build ([`OVERLAY_AVAILABLE`], the `overlay` cargo feature, in the app
+//! crate's `default`), off until the user turns it on. In a build without the feature
+//! (`--no-default-features`) the host never opens a socket, `overlay_status` says
 //! `available: false`, the window shows no overlay control. The code and its tests build and
 //! run either way.
 //!
@@ -54,12 +55,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use views::{View, ViewConfig};
 
-/// The stream overlay is part of this build. Off in every shipped build until the owner turns
-/// the feature on (stage 6 of the spec): add `overlay` to `default` in this crate's Cargo.toml.
+/// The stream overlay is part of this build: the `overlay` feature, in this crate's `default`,
+/// so true in every shipped build. The server still listens only while the user's `[overlay]`
+/// switch is on.
 pub const OVERLAY_AVAILABLE: bool = cfg!(feature = "overlay");
 
 /// What an overlay command answers in a build without the stream overlay.
-pub const NOT_AVAILABLE: &str = "The stream overlay is not available in this version.";
+pub const NOT_AVAILABLE: &str = "The stream overlay is not part of this build.";
 
 pub fn not_available() -> crate::contract::types::AppError {
     crate::contract::types::AppError::new(

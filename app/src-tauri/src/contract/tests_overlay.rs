@@ -61,14 +61,14 @@ pub(super) fn overlay_samples() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// Every shipped build is one without the `overlay` feature.
+/// A build without the `overlay` feature (`--no-default-features`).
 #[test]
 #[cfg(not(feature = "overlay"))]
 fn not_available_in_this_build() {
     const {
         assert!(
             !crate::overlay::OVERLAY_AVAILABLE,
-            "no shipped build has the overlay"
+            "a build without the overlay feature"
         )
     };
     let b = MockBackend::default();
@@ -80,6 +80,26 @@ fn not_available_in_this_build() {
         },
         b.overlay_host()
     ));
+}
+
+/// Every shipped build has the `overlay` feature (it is in `default`): the overlay there, and
+/// off.
+#[test]
+#[cfg(feature = "overlay")]
+fn available_in_this_build_and_off_until_turned_on() {
+    const {
+        assert!(
+            crate::overlay::OVERLAY_AVAILABLE,
+            "every shipped build has the overlay"
+        )
+    };
+    let b = MockBackend::default();
+    assert!(b.overlay_host().available());
+    let s = b.overlay_status().unwrap();
+    assert!(s.available);
+    assert!(!s.enabled);
+    assert_eq!(s.state, OverlayState::Off);
+    assert_eq!(s.streams, 0);
 }
 
 #[test]
@@ -615,11 +635,13 @@ fn nothing_overlay_related_in_the_cli_or_mcp_server() {
             }
         }
     }
-    // The app's own feature is off by default: no shipped build has the overlay.
+    // The app's own feature is in `default`: every shipped build has the overlay (off until
+    // the user turns it on). The relay stays out of it.
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app
         .lines()
         .find(|l| l.trim_start().starts_with("default ="))
         .expect("a default feature list");
-    assert!(!default.contains("overlay"), "{default}");
+    assert!(default.contains("\"overlay\""), "{default}");
+    assert!(!default.contains("relay"), "{default}");
 }
