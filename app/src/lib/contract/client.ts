@@ -557,8 +557,8 @@ export const api = {
   blueprintMaterials: (target: T.ChannelRef | null, keys: string[]) => call('blueprint_materials', { req: { target, keys } }),
   lootList: (target: T.ChannelRef | null, view: T.LootView) => call('loot_list', { req: { target, view } }),
   /** One area's items or one item's areas, likeliest first (rough odds per spawned box). */
-  lootDetail: (target: T.ChannelRef | null, view: T.LootView, id: string, filter: string | null = null, group_by: T.LootGroupBy | null = null, groups: string[] | null = null) =>
-    call('loot_detail', { req: { target, view, id, filter, group_by, groups } }),
+  lootDetail: (target: T.ChannelRef | null, view: T.LootView, id: string, filter: string | null = null, group_by: T.LootGroupBy | null = null, groups: string[] | null = null, sources: T.LootSource[] | null = null) =>
+    call('loot_detail', { req: { target, view, id, filter, group_by, groups, sources } }),
   /** The Shops screen: every UEX item terminal by system and place (`state: missing` without the files). */
   shopInventory: (target: T.ChannelRef | null) => call('shop_inventory', { req: { target } }),
   /** One shop's items by category, linked to records through the channel's cached item data. */

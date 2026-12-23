@@ -3163,6 +3163,7 @@ fn loot_is_missing_until_read_and_extracts_nothing() {
                     filter: None,
                     group_by: None,
                     groups: None,
+                    sources: None,
                 })
                 .unwrap();
             assert!(d.entry.is_none() && d.groups.is_empty());

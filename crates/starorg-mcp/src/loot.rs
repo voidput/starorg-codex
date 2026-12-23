@@ -16,7 +16,14 @@
 //! ([`crate::loot_tree::gear_tree`]), its items grouped by slot with the chance it spawns
 //! wearing each (even picks assumed: the data gives no weights). Body-loot and worn-gear
 //! rows of the same NPC link to each other ([`NpcInfo`]). Which places spawn which NPC is
-//! not in the data, so no NPC row names one.
+//! not in the data, so no NPC row names one. An NPC whose record's name spells a body-loot
+//! archetype it does not otherwise roll ([`starorg_gamedata::query::carried`]) carries that
+//! archetype's items as [`LootDropKind::Carried`] drops in the [`NAMED_SLOT`] of its worn-gear
+//! row, and sits under the gang or company its name says instead of its faction.
+//!
+//! [`LootSource`]: a detail can keep only some sources (containers, loose spots, NPC bodies);
+//! each summary counts its loose drops ([`LootSummary::loose`]) so the lists can be cut the
+//! same way.
 //!
 //! The list answers ([`LootList`]) carry summaries only, each with its place in the screen's
 //! trees ([`crate::loot_tree`]: kind of place or category, a middle level, the row);
@@ -86,8 +93,9 @@ pub enum LootView {
     Items,
 }
 
-/// How the item is there: rolled by a loot table, held by a rack's loadout, lying loose, or
-/// worn or wielded by an NPC (its loadout).
+/// How the item is there: rolled by a loot table, held by a rack's loadout, lying loose,
+/// worn or wielded by an NPC (its loadout), or carried by an NPC as its record's name says
+/// (inferred: [`starorg_gamedata::query::carried`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LootDropKind {
@@ -95,7 +103,28 @@ pub enum LootDropKind {
     Fixed,
     Loose,
     Worn,
+    Carried,
 }
+
+/// Where a drop comes from, for the screen's source switches: a container (crate, rack,
+/// box), a loose spot, or an NPC body (its pockets, its gear, what its name says it carries).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LootSource {
+    Containers,
+    Loose,
+    Npcs,
+}
+
+impl LootSource {
+    pub const ALL: [LootSource; 3] = [Self::Containers, Self::Loose, Self::Npcs];
+}
+
+/// The worn-gear slot of what an NPC carries by its record's name.
+pub const NAMED_SLOT: &str = "Carried (by its name)";
+
+/// The note on such a drop.
+pub const NAMED_NOTE: &str = "inferred from the NPC record's name";
 
 impl From<SpawnKind> for LootDropKind {
     fn from(k: SpawnKind) -> Self {
@@ -149,6 +178,9 @@ pub struct LootSummary {
     /// Items: how many of `count` are NPC worn-gear rows ([`GEAR_KIND`]); areas: 0.
     #[serde(default)]
     pub worn: usize,
+    /// How many of `count` are loose spots (an item lying loose in an area).
+    #[serde(default)]
+    pub loose: usize,
     /// The best rough odds per spawned box, 0 to 1.
     pub best: f64,
 }
@@ -267,6 +299,8 @@ pub struct DetailQuery<'a> {
     /// The groups (by key) whose rows to answer; `None`: the default ones
     /// ([`LootScreen::detail`]).
     pub groups: Option<&'a [String]>,
+    /// Only drops from these sources; `None` (or every source): all of them.
+    pub sources: Option<&'a [LootSource]>,
 }
 
 impl<'a> DetailQuery<'a> {
@@ -306,7 +340,7 @@ struct GearRow {
 /// The worn-gear rows of a build: test actors left out, actors with the same faction, role,
 /// name and gear collapsed into one row, names made unique within a faction (the body's
 /// sex where that tells rows apart, else a variant number).
-fn gear_rows(gear: &NpcLoadouts) -> Vec<GearRow> {
+fn gear_rows(gear: &NpcLoadouts, who: &HashMap<String, String>) -> Vec<GearRow> {
     use crate::loot_tree::{GearPlace, faction_label, gear_hidden, gear_name, npc_role};
     let mut rows: Vec<GearRow> = Vec::new();
     let mut sexes: Vec<BTreeSet<String>> = Vec::new();
@@ -317,7 +351,10 @@ fn gear_rows(gear: &NpcLoadouts) -> Vec<GearRow> {
         .iter()
         .filter(|a| a.lootable && !gear_hidden(&a.class))
     {
-        let faction = faction_label(a.faction.as_deref());
+        let faction = who
+            .get(&a.class.to_ascii_lowercase())
+            .cloned()
+            .unwrap_or_else(|| faction_label(a.faction.as_deref()));
         let role = npc_role(&a.class);
         let (name, sex) = gear_name(&a.name, a.faction.as_deref());
         let sig: Vec<String> = a
@@ -517,6 +554,26 @@ impl LootScreen {
         gear: Option<&NpcLoadouts>,
         build: Option<String>,
     ) -> Self {
+        Self::build_with_npcs(d, index, gear, &HashMap::new(), build)
+    }
+
+    /// [`Self::build_with_gear`], an NPC's named carries named with `orgs`
+    /// ([`crate::carried::org_names`]; empty: the words of the record's name).
+    pub fn build_with_npcs(
+        d: &Datasets,
+        index: Option<&LootIndex>,
+        gear: Option<&NpcLoadouts>,
+        orgs: &HashMap<String, String>,
+        build: Option<String>,
+    ) -> Self {
+        let named = match (gear, index) {
+            (Some(g), Some(i)) => Some(with_named(g, i, orgs)),
+            _ => None,
+        };
+        let (gear, who) = match &named {
+            Some((g, w)) => (Some(g), w.clone()),
+            None => (gear, HashMap::new()),
+        };
         let bulk = BulkObtain::new(d, index);
         let list: Vec<&ItemTags> = d.items.iter().filter(|i| !i.template()).collect();
         let all = bulk.areas_all(&list);
@@ -527,7 +584,7 @@ impl LootScreen {
         } else {
             bulk.bodies_all(&tables, &list)
         };
-        Self::from_sources(&list, &all, &tables, &bodies, gear, build)
+        Self::from_sources_with(&list, &all, &tables, &bodies, gear, &who, build)
     }
 
     /// [`Self::build`] from the ranked areas of each item.
@@ -551,22 +608,46 @@ impl LootScreen {
         gear: Option<&NpcLoadouts>,
         build: Option<String>,
     ) -> Self {
+        Self::from_sources_with(items, all, npcs, bodies, gear, &HashMap::new(), build)
+    }
+
+    /// [`Self::from_sources`]; `who`: who an actor is (lower-case class -> the name of its
+    /// gang or company), in place of its faction.
+    pub fn from_sources_with(
+        items: &[&ItemTags],
+        all: &[Vec<AreaSummary>],
+        npcs: &[&str],
+        bodies: &[Vec<(usize, BodyHit)>],
+        gear: Option<&NpcLoadouts>,
+        who: &HashMap<String, String>,
+        build: Option<String>,
+    ) -> Self {
         let mut s = Self {
             build,
             gear_ready: gear.is_some(),
             ..Default::default()
         };
-        let gear_rows = gear.map(gear_rows).unwrap_or_default();
+        let gear_rows = gear.map(|g| gear_rows(g, who)).unwrap_or_default();
         // Per lower-case item class: (row, chance, slot, note) of every row wearing it.
-        type Worn = (usize, f64, String, Option<String>);
+        type Worn = (usize, f64, String, Option<String>, LootDropKind);
         let mut worn: HashMap<String, Vec<Worn>> = HashMap::new();
         for (ri, r) in gear_rows.iter().enumerate() {
             for it in &r.items {
+                let named = it.slot == NAMED_SLOT;
                 worn.entry(it.item.to_ascii_lowercase()).or_default().push((
                     ri,
                     it.chance,
                     it.slot.clone(),
-                    crate::loot_tree::gear_note(&it.requires),
+                    if named {
+                        Some(NAMED_NOTE.to_string())
+                    } else {
+                        crate::loot_tree::gear_note(&it.requires)
+                    },
+                    if named {
+                        LootDropKind::Carried
+                    } else {
+                        LootDropKind::Worn
+                    },
                 ));
             }
         }
@@ -647,7 +728,7 @@ impl LootScreen {
                     note: None,
                 });
             }
-            for (ri, chance, slot, note) in worn
+            for (ri, chance, slot, note, kind) in worn
                 .get(&item.class_name.to_ascii_lowercase())
                 .into_iter()
                 .flatten()
@@ -666,7 +747,7 @@ impl LootScreen {
                     odds: *chance,
                     container: intern(&mut s.labels, &mut label_ix, slot.clone()),
                     rarity: None,
-                    kind: LootDropKind::Worn,
+                    kind: *kind,
                     note: note
                         .clone()
                         .map(|n| intern(&mut s.labels, &mut label_ix, n)),
@@ -740,6 +821,7 @@ impl LootScreen {
                 count: 0,
                 npcs: 0,
                 worn: 0,
+                loose: 0,
                 best: 0.0,
             });
         }
@@ -782,6 +864,10 @@ impl LootScreen {
                     .iter()
                     .filter(|&&pi| is_gear(&s.areas[s.pairs[pi as usize].area as usize].id))
                     .count(),
+                loose: mine
+                    .iter()
+                    .filter(|&&pi| s.pairs[pi as usize].kind == LootDropKind::Loose)
+                    .count(),
                 best,
             });
             s.records.push(ItemRecord {
@@ -794,6 +880,10 @@ impl LootScreen {
             by_odds(&s.pairs, list);
             let a = &mut s.areas[ai];
             a.count = list.len();
+            a.loose = list
+                .iter()
+                .filter(|&&p| s.pairs[p as usize].kind == LootDropKind::Loose)
+                .count();
             a.best = list.first().map_or(0.0, |&p| s.pairs[p as usize].odds);
         }
         // What NPC rows say beyond their drops: a gear row's classes, faction, condition and
@@ -865,6 +955,19 @@ impl LootScreen {
             let w = w.as_str();
             other.contains(w) || container.contains(w) || rarity.contains(w) || note.contains(w)
         })
+    }
+
+    /// Where a pair's drop comes from.
+    fn source_of(&self, pi: u32) -> LootSource {
+        let p = &self.pairs[pi as usize];
+        let id = &self.areas[p.area as usize].id;
+        if is_npc(id) || is_gear(id) {
+            LootSource::Npcs
+        } else if p.kind == LootDropKind::Loose {
+            LootSource::Loose
+        } else {
+            LootSource::Containers
+        }
     }
 
     fn drop_of(&self, view: LootView, pi: u32) -> LootDrop {
@@ -945,11 +1048,17 @@ impl LootScreen {
             .split_whitespace()
             .map(str::to_lowercase)
             .collect();
+        let sources = q
+            .sources
+            .filter(|s| !LootSource::ALL.iter().all(|x| s.contains(x)));
         // (label, the group's matching pairs likeliest first), first seen first.
         let mut at: HashMap<u32, usize> = HashMap::new();
         let mut acc: Vec<(u32, Vec<u32>)> = Vec::new();
         for &pi in list {
             if !words.is_empty() && !self.pair_matches(view, pi, &words) {
+                continue;
+            }
+            if sources.is_some_and(|s| !s.contains(&self.source_of(pi))) {
                 continue;
             }
             let p = &self.pairs[pi as usize];
@@ -992,7 +1101,7 @@ impl LootScreen {
                 .iter()
                 .map(|(g, _)| keys.iter().any(|k| k == key_of(*g)))
                 .collect(),
-            None => default_open(&counts, cap, !words.is_empty()),
+            None => default_open(&counts, cap, !words.is_empty() || sources.is_some()),
         };
         let groups = acc
             .iter()
@@ -1044,6 +1153,40 @@ fn default_open(counts: &[usize], cap: usize, filtered: bool) -> Vec<bool> {
             true
         })
         .collect()
+}
+
+/// `gear` with each named carry ([`starorg_gamedata::query::carried`]) added to its actor
+/// as [`NAMED_SLOT`] items, and who those actors are (lower-case class -> the gang or
+/// company their name says, named with `orgs`).
+fn with_named(
+    gear: &NpcLoadouts,
+    index: &LootIndex,
+    orgs: &HashMap<String, String>,
+) -> (NpcLoadouts, HashMap<String, String>) {
+    use starorg_gamedata::query::carried::{named_by_actor, who_name};
+    let named = named_by_actor(index, gear);
+    let mut out = gear.clone();
+    let mut who = HashMap::new();
+    for a in &mut out.actors {
+        let k = a.class.to_ascii_lowercase();
+        let Some(c) = named.get(&k) else { continue };
+        for it in &c.items {
+            a.items.push(GearItem {
+                item: it.item.clone(),
+                name: None,
+                slot: NAMED_SLOT.to_string(),
+                chance: it.chance,
+                requires: Vec::new(),
+            });
+        }
+        if let Some(w) = c.who.as_deref() {
+            who.insert(
+                k,
+                who_name(w, |key| orgs.get(&key.to_ascii_lowercase()).cloned()),
+            );
+        }
+    }
+    (out, who)
 }
 
 /// The actor loot tables of NPC bodies, in index order ([`crate::loot_tree::is_actor_table`]).
@@ -1309,6 +1452,7 @@ mod tests {
                 filter,
                 group_by: Some(LootGroupBy::None),
                 groups: None,
+                sources: None,
             },
         )
     }
@@ -1872,6 +2016,139 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn source_switches_keep_only_their_drops() {
+        let s = gear_screen();
+        let id = "behr_lmg_01";
+        let all = s.detail(LootView::Items, id, &DetailQuery::default());
+        let only = |src: &[LootSource]| {
+            s.detail(
+                LootView::Items,
+                id,
+                &DetailQuery {
+                    sources: Some(src),
+                    ..DetailQuery::default()
+                },
+            )
+        };
+        let npcs = only(&[LootSource::Npcs]);
+        assert!(npcs.total > 0 && npcs.total < all.total, "{npcs:?}");
+        assert!(npcs.rows().all(|r| is_npc(&r.id) || is_gear(&r.id)));
+        let boxes = only(&[LootSource::Containers]);
+        assert_eq!(boxes.total + npcs.total, all.total, "no loose spots here");
+        assert!(boxes.rows().all(|r| !is_npc(&r.id) && !is_gear(&r.id)));
+        assert_eq!(only(&[LootSource::Loose]).total, 0);
+        // Every source (or none): everything; `all` still counts every drop.
+        assert_eq!(only(&LootSource::ALL).total, all.total);
+        assert_eq!(only(&[]).total, 0);
+        assert_eq!(only(&[]).all, all.all);
+    }
+
+    #[test]
+    fn loose_drops_are_counted() {
+        let items = guns(3);
+        let refs: Vec<&ItemTags> = items.iter().collect();
+        let all: Vec<Vec<AreaSummary>> = (0..3)
+            .map(|i| {
+                let kind = if i == 0 {
+                    SpawnKind::Loose
+                } else {
+                    SpawnKind::Loot
+                };
+                vec![hit("caves/loot_caves_occupied", kind, 0.5)]
+            })
+            .collect();
+        let s = LootScreen::from_areas(&refs, &all, None);
+        let area = &s.list(LootView::Areas).rows[0];
+        assert_eq!((area.count, area.loose), (3, 1));
+        let items = s.list(LootView::Items).rows;
+        assert_eq!(items.iter().map(|r| r.loose).sum::<usize>(), 1);
+    }
+
+    /// Synthetic: an elite foe whose record's name spells a body-loot archetype its own
+    /// table does not roll, in two gangs, one with a level word.
+    #[test]
+    fn named_carries_become_carried_drops_under_their_gang() {
+        use starorg_gamedata::domains::npc_loadouts::NpcActor;
+        let mut d = datasets();
+        for (c, n) in [
+            ("zz_token_dim", "Dim Token"),
+            ("zz_token_bright", "Bright Token"),
+        ] {
+            d.items.push(item(c, n, "Misc", &[]));
+        }
+        let loot: LootData = serde_json::from_value(json!({
+            "archetypes": [
+                {"name": "V3LootArchetype_GlowToken", "entries": [
+                    {"name": "Token dim grade", "weight": 3, "selector": {"entityClasses": {"entityClasses": ["zz_token_dim"]}}},
+                    {"name": "Token bright grade", "weight": 1, "selector": {"entityClasses": {"entityClasses": ["zz_token_bright"]}}}]}
+            ],
+            "tables": [
+                {"name": "Crate_Weapons", "lootArchetypes": [{"archetype": "Arch_Guns", "weight": 1}]},
+                {"name": "V3LootTable_Actor_Plain", "version": "v3", "lootArchetypes": [
+                    {"name": "Ammo", "weight": 1, "archetype": {"entries": []}}]},
+                {"name": "V3LootTable_Actor_Elite_Token", "version": "v3", "lootArchetypes": [
+                    {"name": "Token", "weight": 1, "archetype": {"lootArchetypeRecord": "v3lootarchetype_glowtoken"},
+                     "optionalData": [{"priorityCount": 1}]}]}
+            ]
+        }))
+        .unwrap();
+        d.loot = Some(loot);
+        let index = build_loot_index(d.loot.as_ref().unwrap());
+        let foe = |class: &str| NpcActor {
+            class: class.into(),
+            name: class.into(),
+            faction: Some("genericcriminal".into()),
+            loot_table: Some("v3loottable_actor_plain".into()),
+            lootable: true,
+            ..Default::default()
+        };
+        let gear = NpcLoadouts {
+            actors: vec![
+                foe("Foe_Heavy_Elite_GlowToken_ZebraClub"),
+                foe("Foe_Heavy_Elite_GlowToken_OrchidRing_BrightGrade"),
+            ],
+            ..Default::default()
+        };
+        let orgs: HashMap<String, String> = [(
+            "zebraclub_repui_name".to_string(),
+            "The Zebra Club".to_string(),
+        )]
+        .into();
+        let s = LootScreen::build_with_npcs(&d, Some(&index), Some(&gear), &orgs, None);
+        let dim = s.detail(LootView::Items, "zz_token_dim", &DetailQuery::default());
+        let rows: Vec<LootDrop> = dim.rows().cloned().collect();
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].kind, LootDropKind::Carried);
+        assert_eq!(rows[0].container, NAMED_SLOT);
+        assert_eq!(rows[0].note.as_deref(), Some(NAMED_NOTE));
+        assert!(close(rows[0].odds, 0.75));
+        // The gang its name says (from the string table, else its words) stands in for its
+        // faction: a level of the tree, or in the name of a gang's only row.
+        assert!(rows[0].name.contains("(The Zebra Club)"), "{:?}", rows[0]);
+        let bright = s.detail(LootView::Items, "zz_token_bright", &DetailQuery::default());
+        let odds: Vec<(String, f64)> = bright
+            .rows()
+            .map(|r| (format!("{} {}", r.group, r.name), r.odds))
+            .collect();
+        assert_eq!(odds.len(), 2, "{odds:?}");
+        assert!(
+            odds.iter()
+                .any(|(g, o)| g.contains("Orchid Ring") && close(*o, 1.0))
+        );
+        assert!(
+            odds.iter()
+                .any(|(g, o)| g.contains("The Zebra Club") && close(*o, 0.25))
+        );
+        // Without the loadouts the screen has none of it.
+        let bare = LootScreen::build_with_npcs(&d, Some(&index), None, &orgs, None);
+        assert_eq!(
+            bare.detail(LootView::Items, "zz_token_dim", &DetailQuery::default())
+                .total,
+            0
+        );
     }
 
     #[test]

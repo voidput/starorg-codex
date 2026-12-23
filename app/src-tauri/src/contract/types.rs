@@ -917,7 +917,7 @@ pub struct BlueprintMaterialsRequest {
 // every item with where, from the channel's cached loot data, typed in `starorg_mcp::loot`.
 pub use starorg_mcp::loot::{
     LootDataState, LootDetail, LootDrop, LootDropKind, LootGroup, LootGroupBy, LootLink, LootList,
-    LootSummary, LootView, NpcInfo, Wear,
+    LootSource, LootSummary, LootView, NpcInfo, Wear,
 };
 
 /// Every loot area (`view: areas`) or every item that drops in one (`items`), summaries
@@ -934,7 +934,8 @@ pub struct LootListRequest {
 /// id), over every drop. `group_by`: `None` for the view's default (areas by container,
 /// items by place). `groups`: the group keys whose rows to answer (opening a group); `None`
 /// answers the default ones (the first and a few small ones, or the matches of a filter).
-/// Every group's header covers all its drops; rows are capped per group.
+/// Every group's header covers all its drops; rows are capped per group. `sources`: only
+/// drops from these (containers, loose spots, NPC bodies); `None` or all three: every drop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LootDetailRequest {
     pub target: Option<ChannelRef>,
@@ -946,6 +947,8 @@ pub struct LootDetailRequest {
     pub group_by: Option<LootGroupBy>,
     #[serde(default)]
     pub groups: Option<Vec<String>>,
+    #[serde(default)]
+    pub sources: Option<Vec<LootSource>>,
 }
 
 impl LootDetailRequest {
@@ -955,6 +958,7 @@ impl LootDetailRequest {
             filter: self.filter.as_deref(),
             group_by: self.group_by,
             groups: self.groups.as_deref(),
+            sources: self.sources.as_deref(),
         }
     }
 }

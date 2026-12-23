@@ -4,7 +4,7 @@
  * the search, the category filter and the per-viewer expanded state. Plain TS, unit-tested
  * in tests/loottree.test.ts; keyboard moves come from `keyAction` in grouptree.ts.
  */
-import type { LootSummary, LootView } from './contract/types';
+import type { LootSource, LootSummary, LootView } from './contract/types';
 import { filterSummaries, queryWords } from './loot.ts';
 
 export interface LootBranch {
@@ -131,7 +131,7 @@ export const searching = (query: string): boolean => queryWords(query).length > 
 /**
  * What the list draws: the matching rows as a tree, collapsed but for `expanded`; while
  * searching every branch is open (a match never hides in a closed branch) but those closed
- * during this search (`closedInSearch`). `matched`: rows that pass the search and filter.
+ * during this search (`closedInSearch`). `matched`: rows that pass the search, filter and source switches.
  */
 export function visibleTree(
   rows: readonly LootSummary[] | null | undefined,
@@ -139,8 +139,9 @@ export function visibleTree(
   group: string,
   expanded: ReadonlySet<string>,
   closedInSearch: ReadonlySet<string> = new Set(),
+  sources: readonly LootSource[] | null = null,
 ): { rows: TreeRow[]; matched: number } {
-  const hits = filterSummaries(rows, query, group);
+  const hits = filterSummaries(rows, query, group, sources);
   const tree = buildTree(hits);
   return { rows: searching(query) ? flatten(tree, 'all', closedInSearch) : flatten(tree, expanded), matched: hits.length };
 }

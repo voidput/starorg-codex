@@ -10,8 +10,9 @@
    * drops come in groups ("Group by", remembered per view: where in it, place, or none): the
    * answer holds every group's header (count and best odds over all the drops, after the
    * server-side filter) and the rows of the first few only; opening a group loads its rows
-   * (capped per group). Same-named rows show their class name. The backend builds the index
-   * once per build.
+   * (capped per group). Same-named rows show their class name. Source switches (containers,
+   * loose spots, NPCs; remembered per viewer) cut both the list and the drops. The backend
+   * builds the index once per build.
    */
   import { tick as nextTick, untrack } from 'svelte';
   import PackageOpen from '@lucide/svelte/icons/package-open';
@@ -26,13 +27,38 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import ReadProgress from '@/components/common/ReadProgress.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
+  import FilterChip from '@/components/common/FilterChip.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import VirtualList from '@/components/common/VirtualList.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
-  import type { LootDetail, LootDrop, LootGroupBy, LootList, LootSummary, LootView } from '@/lib/contract/types';
-  import { GEAR_KIND, GEAR_NOTE, NPC_KIND, NPC_NOTE, branchPer, conditionText, dropWhere, gearBranch, groupPer, groupsOf, isGear, isNpc, listed, npcBranch, oddsText, placesText, rowPer } from '@/lib/loot';
+  import type { LootDetail, LootDrop, LootGroupBy, LootList, LootSource, LootSummary, LootView } from '@/lib/contract/types';
+  import {
+    CARRIED_NOTE,
+    GEAR_KIND,
+    GEAR_NOTE,
+    LOOT_SOURCES,
+    NPC_KIND,
+    NPC_NOTE,
+    branchPer,
+    conditionText,
+    dropWhere,
+    gearBranch,
+    groupPer,
+    groupsOf,
+    isGear,
+    isNpc,
+    listed,
+    loadSources,
+    npcBranch,
+    oddsText,
+    placesText,
+    rowPer,
+    saveSources,
+    sourcesParam,
+    toggledSource,
+  } from '@/lib/loot';
   import { ancestorsOf, leafId, openKey, parseOpen, searching, toggled, visibleTree, whereText, type TreeRow } from '@/lib/loottree';
   import { dropRows, dupNames, groupByOptions, loadGroupBy, loadedRows, missingGroups, saveGroupBy, type DropRow } from '@/lib/lootgroups';
   import { keyAction } from '@/lib/grouptree';
@@ -96,8 +122,16 @@
   let sentFilter = $state('');
   // How each view's drops are grouped (remembered per viewer).
   let groupBy = $state<Record<LootView, LootGroupBy>>({ areas: loadGroupBy('areas'), items: loadGroupBy('items') });
+  // Which sources show (containers, loose spots, NPCs), both views (remembered per viewer).
+  let sources = $state.raw<LootSource[]>(loadSources());
+  // The switches as one primitive: '' when all are on (no filter), else the ones on.
+  const sourcesKey = $derived(sourcesParam(sources)?.join(',') ?? '');
+  function toggleSource(src: LootSource) {
+    sources = toggledSource(sources, src);
+    saveSources(sources);
+  }
   // The last detail answer (its group headers) with what it was asked for; `key` names the ask.
-  let detail = $state.raw<{ key: string; view: LootView; id: string; filter: string; by: LootGroupBy; d: LootDetail } | null>(null);
+  let detail = $state.raw<{ key: string; view: LootView; id: string; filter: string; by: LootGroupBy; src: string; d: LootDetail } | null>(null);
   let detailError = $state<ContractError | null>(null);
   let detailLoading = $state(false);
   const detailGuard = guard();
@@ -133,7 +167,7 @@
     return () => (stale = true);
   });
 
-  const tree = $derived(visibleTree(list?.rows, query, group, open[view], closedInSearch));
+  const tree = $derived(visibleTree(list?.rows, query, group, open[view], closedInSearch, sourcesParam(sources)));
   const groups = $derived([{ id: '', label: view === 'areas' ? 'All places' : 'All categories' }, ...groupsOf(list?.rows).map((g) => ({ id: g.group, label: `${g.group} (${g.count})` }))]);
   // The picked row while it is listed (a refresh can drop it).
   const current = $derived(listed(Array.isArray(list?.rows) ? list.rows : [], picked[view]));
@@ -178,8 +212,8 @@
 
   const by = $derived(groupBy[view]);
 
-  // Keyed on primitives only: the view, the picked id, the sent filter, the grouping, readiness
-  // and the stamp. A newer pick, filter or grouping makes the older request stale, so a slow
+  // Keyed on primitives only: the view, the picked id, the sent filter, the grouping, the source
+  // switches, readiness and the stamp. A newer pick, filter or grouping makes the older request stale, so a slow
   // answer never replaces a newer one. The answer holds every group's header and the rows of
   // the groups it opened (the first few, or a filter's matches).
   $effect(() => {
@@ -187,6 +221,7 @@
     const id = current;
     const f = sentFilter;
     const g = by;
+    const src = sourcesKey;
     const s = stamp;
     if (id === null || !ready) {
       detailGuard.drop();
@@ -200,7 +235,7 @@
     detailLoading = true;
     detailError = null;
     api
-      .lootDetail(target, v, id, f || null, g)
+      .lootDetail(target, v, id, f || null, g, null, src ? (src.split(',') as LootSource[]) : null)
       .then((d) => {
         if (!fresh()) return;
         const rows = loadedRows(d.groups);
@@ -208,7 +243,7 @@
         groupRows = rows;
         openGroups = new Set(Object.keys(rows));
         loadingGroups = new Set();
-        detail = { key: `${v}|${id}|${f}|${g}|${s}`, view: v, id, filter: f, by: g, d };
+        detail = { key: `${v}|${id}|${f}|${g}|${src}|${s}`, view: v, id, filter: f, by: g, src, d };
       })
       .catch((e) => fresh() && (detailError = toContractError(e)))
       .finally(() => fresh() && (detailLoading = false));
@@ -241,7 +276,7 @@
         loadingGroups = new Set([...loadingGroups].filter((x) => !want.includes(x)));
       };
       api
-        .lootDetail(target, at.view, at.id, at.filter || null, at.by, want)
+        .lootDetail(target, at.view, at.id, at.filter || null, at.by, want, at.src ? (at.src.split(',') as LootSource[]) : null)
         .then((d) => settle(loadedRows(d.groups)))
         .catch((e) => {
           if (!live()) return;
@@ -259,6 +294,8 @@
   const emptyAnswer = $derived(!!shownDetail && (shownDetail.state !== 'ready' || shownDetail.entry === null));
   const flat = $derived(shownDetail?.group_by === 'none');
   const drawn = $derived<DropRow[]>(shownDetail ? dropRows(shownDetail.groups, openGroups, groupRows, flat) : []);
+  // A worn-gear row with named carries (inferred from its record's name) says so.
+  const hasCarried = $derived(drawn.some((r) => r.kind === 'drop' && r.drop.kind === 'carried'));
   // Names more than one loaded row carries: those rows show their id (class name) too.
   const dups = $derived(dupNames(drawn.flatMap((r) => (r.kind === 'drop' ? [r.drop] : []))));
   // Ungrouped: the one group's rows sent and its size (the footer says when it is capped).
@@ -482,6 +519,12 @@
             <SelectField ariaLabel={view === 'areas' ? 'Kind of place' : 'Category'} options={groups} value={group} onchange={(v) => (group = v)} class="min-w-36 flex-1" />
             {#if list}<span class="text-muted-foreground shrink-0" aria-live="polite">{int(tree.matched)} of {int(list.rows.length)}</span>{/if}
           </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-[12px]" role="group" aria-label="Sources to show">
+            <span class="text-muted-foreground" aria-hidden="true">Show</span>
+            {#each LOOT_SOURCES as src (src.id)}
+              <FilterChip pressed={sources.includes(src.id)} label={src.label} title={src.hint} onclick={() => toggleSource(src.id)} />
+            {/each}
+          </div>
         </div>
         {#if !list}
           <div class="grid gap-1.5 p-2.5" aria-busy="true" aria-label="Loading">
@@ -501,7 +544,7 @@
               rowHeight={LROW}
               role="tree"
               label={view === 'areas' ? 'Loot areas by kind of place' : 'Items that drop in loot, by category'}
-              resetKey={`${view}|${query}|${group}`}
+              resetKey={`${view}|${query}|${group}|${sourcesKey}`}
               reveal={revealIndex}
               revealKey={revealSeq}
               key={(r) => r.id}
@@ -580,7 +623,7 @@
                 {@const npc = shownDetail?.npc ?? null}
                 <p class="text-muted-foreground flex items-start gap-1.5 pt-1 text-[12px]" role="note">
                   <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{isGear(currentRow.id) ? GEAR_NOTE : NPC_NOTE}</span>
+                  <span>{isGear(currentRow.id) ? GEAR_NOTE : NPC_NOTE}{#if hasCarried}{' '}{CARRIED_NOTE}{/if}</span>
                 </p>
                 {#if npc}
                   <div class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[12px]">
@@ -647,14 +690,14 @@
                   {#each Array.from({ length: Math.min(8, Math.max(3, currentRow.count)) }, (_, i) => i) as i (i)}<Skeleton class="h-7 w-full" />{/each}
                 </div>
               {:else if !shownDetail.groups.length}
-                <p class="text-muted-foreground py-6 text-center text-[12px]">{detail?.filter ? `No drop matches "${detail.filter}".` : 'No drops listed.'}</p>
+                <p class="text-muted-foreground py-6 text-center text-[12px]">{detail?.filter ? `No drop matches "${detail.filter}".` : detail?.src ? 'No drops from the sources switched on.' : 'No drops listed.'}</p>
               {:else}
                 <VirtualList
                   items={drawn}
                   rowHeight={DROW}
                   role="rowgroup"
                   label={flat ? 'Drops, likeliest first' : `Drops in ${int(shownDetail.groups.length)} groups, best odds first`}
-                  resetKey={`${view}|${current}|${detail?.filter ?? ''}|${detail?.by ?? ''}`}
+                  resetKey={`${view}|${current}|${detail?.filter ?? ''}|${detail?.by ?? ''}|${detail?.src ?? ''}`}
                   key={(r) => r.id}
                   class="max-h-[calc(100vh-24rem)] min-h-48"
                 >
@@ -709,9 +752,9 @@
                   {/snippet}
                 </VirtualList>
               {/if}
-              {#if shownDetail && shownDetail.groups.length && (detail?.filter || (flat && shownDetail.total > flatShown))}
+              {#if shownDetail && shownDetail.groups.length && (detail?.filter || detail?.src || (flat && shownDetail.total > flatShown))}
                 <p class="text-muted-foreground pt-2 text-[11.5px]" aria-live="polite">
-                  {#if detail?.filter}
+                  {#if detail?.filter || detail?.src}
                     {int(shownDetail.total)} of {int(shownDetail.all)} drops match{flat && shownDetail.total > flatShown ? `; the likeliest ${int(flatShown)} shown` : ''}.
                   {:else}
                     The likeliest {int(flatShown)} of {int(shownDetail.total)} shown; filter to reach the rest.

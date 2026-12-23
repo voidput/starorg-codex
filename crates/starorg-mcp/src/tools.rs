@@ -2806,10 +2806,12 @@ impl Tools {
                         ctx.ch.build.as_deref().unwrap_or("unknown build")
                     );
                     let gear = ctx.npc_gear();
-                    Ok(crate::loot::LootScreen::build_with_gear(
+                    let strings = ctx.json(starorg_gamedata::strings::NAME).ok();
+                    Ok(crate::loot::LootScreen::build_with_npcs(
                         &c.d,
                         c.index.as_ref(),
                         gear.as_ref(),
+                        &crate::carried::org_names(strings.as_deref()),
                         Some(label),
                     ))
                 },
