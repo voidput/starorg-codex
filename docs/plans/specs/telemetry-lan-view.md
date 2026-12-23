@@ -39,7 +39,8 @@ app crate's dev-dependency turns on.
 
 All of these at once (`crate::lan::want`): the `[lan]` switch is on; Live telemetry is on; it
 has a private address of this PC (see Address); the port is one Settings accepts (`lan_port_problem`: 1024 or above, not the
-game's telemetry port, not the bridge's port). It stops when any of them goes, and when the app
+game's telemetry port, not the bridge's port, not the stream overlay's port; the overlay refuses
+LAN view's port the same way). It stops when any of them goes, and when the app
 quits (`TelemetryHost::shutdown`). A port in use is an error, never another port. Activity gets
 "LAN view: listening (port N)", "stopped", "not started: <reason>" lines: never an address.
 
@@ -78,13 +79,15 @@ quits (`TelemetryHost::shutdown`). A port in use is an error, never another port
   bound to loopback in tests).
 - Host must be exactly `<ip>:<port>`; Origin, when sent, exactly `http://<ip>:<port>`; a POST
   needs an Origin and `application/json`; `Sec-Fetch-Site` other than `same-origin`/`none` is
-  refused; no CORS; `OPTIONS` answers 405.
+  refused; no CORS. A wrong method on a known path answers `405`; any other path, an `OPTIONS`
+request included, answers `404`.
 - Every answer, the event stream included, carries `Content-Security-Policy: default-src
   'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self';
   connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `Cross-Origin-Resource-Policy: same-origin`.
-- Limits: 32 connections, 8 per peer, 8 streams, 2 streams and 3 sessions per device, 8
+- Limits: 32 connections, 8 per peer, 8 streams, 2 streams (a third: `429 too_many_streams`)
+  and 3 sessions per device, 8
   devices, 16 KiB heads and command bodies, 1 KiB pairing bodies, 10 s read and write timeouts.
   A connection over a cap gets its `503` on a short-lived thread (at most 16 at once, past that
   it is closed without an answer), never on the accept thread.
@@ -229,11 +232,14 @@ Owner ask 2026-12-21 ("LAN view have buttons/actions?" -> "add actions and thing
 page, shared with the PC's display window: `remotePad` here, `localPad` there;
 lib/actionsPad.ts), `LanDeviceList.svelte`.
 
+- First the device's limits (below): the per-device rate and in-flight check runs before the
+  three gates, so a device with actions off that presses too fast is answered `429`, not
+  `403 actions_off`.
 - A press goes through only while all three hold, checked at every press: the device's own
   "Allow actions" (`lan-devices.json` `allow_actions`), the app's "Allow game actions"
   (`TelemetryBackend::telemetry_triggers_active`), and a live stream connected to a game
   (`TelemetryHost::game_running`: not stopped, not a replay).
-- Then the device's limits (`actions::Limiter`, memory only): 4 presses a second (a press
+- The device's limits (`actions::Limiter`, memory only, checked first as above): 4 presses a second (a press
   refused as in flight counts too) and one in flight per device; a press still in flight keeps
   its slot when the device is revoked. Just before the press the device's switch is read again
   and its session must still be open, so a revoke between the request and the press refuses it.

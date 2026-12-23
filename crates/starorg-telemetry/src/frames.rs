@@ -34,6 +34,12 @@ pub struct Frame {
     pub snapshot: Snapshot,
     /// The whole frame ([`crate::json::to_json`]).
     pub raw: Value,
+    /// The quantum floor of the body the player is at ([`crate::qtfloor`]), filled in by the
+    /// app from the streamed build's game data; `None` without a body or without that data.
+    pub qt_floor: Option<crate::qtfloor::QtFloor>,
+    /// The app has no floors for the streamed build (its `game-bodies` is not read yet), so
+    /// `qt_floor` says nothing about the place: the cockpit hints at "Read game data".
+    pub qt_no_data: bool,
 }
 
 /// Headline values. `ship` is `None` outside a vehicle; `place` is `None` on a build without

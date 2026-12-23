@@ -4,10 +4,12 @@
  * Telemetry settings drawer (QuickSettingsPanel). `overlay_status` says `available` only in a build with
  * the app's `overlay` cargo feature (every shipped one). `watch()` keeps `status` fresh every
  * 2 s while the card shows, and stops asking in a build without it (which answers the same
- * forever).
+ * forever). Polls and changes are numbered (`AnswerOrder`): an older answer never overwrites
+ * a newer one.
  */
 import { toContractError } from '@/lib/contract/client';
 import { overlayApi, type OverlayStatus, type OverlayViewUpdate } from '@/lib/contract/overlay';
+import { AnswerOrder } from '@/lib/overlayCard';
 
 class OverlayView {
   available = $state(false);
@@ -17,6 +19,8 @@ class OverlayView {
 
   private watchers = 0;
   private stop: (() => void) | null = null;
+  /** Polls and changes are numbered; an older answer never overwrites a newer one. */
+  private order = new AnswerOrder();
 
   watch(): () => void {
     this.watchers++;
@@ -34,9 +38,10 @@ class OverlayView {
   }
 
   private read(): Promise<OverlayStatus | null> {
+    const n = this.order.next();
     return overlayApi
       .status()
-      .then((s) => (this.apply(s), s))
+      .then((s) => (this.apply(s, n), s))
       .catch(() => null);
   }
 
@@ -54,15 +59,18 @@ class OverlayView {
     };
   }
 
-  private apply(s: OverlayStatus) {
+  /** Applies answer `n` unless a newer request's answer is already shown. */
+  private apply(s: OverlayStatus, n: number) {
+    if (!this.order.accept(n)) return;
     this.status = s;
     this.available = !!s.available;
   }
 
   async run(p: Promise<OverlayStatus>): Promise<boolean> {
+    const n = this.order.next();
     this.error = null;
     try {
-      this.apply(await p);
+      this.apply(await p, n);
       return true;
     } catch (e) {
       this.error = toContractError(e).message;

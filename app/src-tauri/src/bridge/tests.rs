@@ -46,10 +46,16 @@ struct Served {
 
 impl Served {
     fn new() -> Self {
+        Self::starting(|_| {})
+    }
+
+    /// [`Self::new`], with `before` run on the bridge just before it starts listening.
+    fn starting(before: impl FnOnce(&BridgeHost)) -> Self {
         let b = Arc::new(MockBackend::default());
         let weak: BackendRef = Arc::downgrade(&b) as _;
         let bridge = b.telemetry_host().bridge();
         bridge.attach_backend(weak);
+        before(bridge);
         bridge.sync(Some(0));
         let port = bridge.status().port.expect("listening");
         Self { b, port }
@@ -689,6 +695,33 @@ fn alerts_reach_the_event_list_recent_and_the_stream_as_toasts() {
     assert!(toast.get("play").is_none() && toast.get("target").is_none());
 }
 
+/// The pump thread starts late (held here): an alert raised once a stream is open still comes
+/// to it as a toast, and one raised before it opened does not (it is in the first snapshot).
+#[test]
+fn a_late_pump_still_toasts_what_came_after_the_stream_opened() {
+    let (go_tx, go) = std::sync::mpsc::channel::<()>();
+    let s = Served::starting(|bridge| {
+        bridge.hold_next_pump(move || {
+            let _ = go.recv();
+        })
+    });
+    s.notifications(Notifications::InApp);
+    let hub = s.hub();
+    hub.push_alerts(&[alert("boost_low", "Boost 20%")]);
+    let (_, blocks) = sse(s.port, 3, || {
+        hub.push_alerts(&[alert("missile_warning", "Missile warning")]);
+        let _ = go_tx.send(());
+    });
+    let named: Vec<&String> = blocks
+        .iter()
+        .filter(|b| b.starts_with("event: alert\n"))
+        .collect();
+    assert_eq!(named.len(), 1, "{blocks:?}");
+    let toast = data_of(named[0]);
+    assert_eq!(toast["alert"]["rule"], json!("missile_warning"));
+    assert_eq!(toast["seq"], json!(2));
+}
+
 #[test]
 fn nothing_while_notifications_is_off() {
     let s = Served::new();
@@ -951,10 +984,11 @@ fn status_does_not_wait_while_the_server_stops() {
     // An idle connection keeps the stop waiting (up to 2 s).
     let _idle = connect(s.port);
     let bridge = s.b.telemetry_host().bridge().clone();
+    // Counted by the server (accepted by its thread), not only by the system: a stop before
+    // that has nothing to wait for.
     until("the idle connection is open", || {
-        bridge.status().port.is_some()
+        bridge.open_connections() == 1
     });
-    std::thread::sleep(Duration::from_millis(100));
     let b2 = bridge.clone();
     let stopping = std::thread::spawn(move || {
         let t = Instant::now();

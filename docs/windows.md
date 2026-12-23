@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Windows
@@ -351,8 +351,10 @@ Owner setup:
    (Tauri/WebView2) that edits the localization file of a game the user has installed, in a
    folder the user chooses."
 7. Certification notes for the tester: "Needs a Star Citizen install to apply. Without one, the
-   setup wizard shows 'No Star Citizen install found'; the app makes no network request unless
-   a switch under Settings -> Online and privacy is turned on."
+   setup wizard shows 'No Star Citizen install found'. With the default settings the app makes
+   two kinds of request, both to public GitHub repositories: prebuilt game data for the
+   installed build (Settings -> Game) and text fixes from patch repositories (Settings ->
+   Online and privacy); with both off it makes none."
 
 Age rating (IARC questionnaire): a utility, not a game; no violence, sexual content, gambling or
 drugs shown by the app itself; no user-to-user communication, no sharing of location or personal

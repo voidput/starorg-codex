@@ -2,8 +2,10 @@
 //! catalogue's items ([`super::mock_dev::CATALOGUE`], so an item links to a record the mock
 //! Explorer can open) plus generated armour sets and rations, run through the real index
 //! code ([`starorg_mcp::loot::LootScreen`]), with a few actor tables so the areas list has
-//! NPC bodies, and synthetic NPC loadouts (worn gear). No CIG data. `mock-loot.gen.json` (written by
-//! the contract tests) carries the same answers for the TS mock.
+//! NPC bodies, and synthetic NPC loadouts (worn gear), with elite combatants of two made-up
+//! gangs whose loadouts put an access token in their backpack. No CIG data.
+//! `mock-loot.gen.json` (written by the contract tests) carries the same answers for the TS
+//! mock.
 
 use super::mock_dev::{CATALOGUE, catalogue_guid, catalogue_name};
 use super::types::*;
@@ -45,6 +47,7 @@ const PIECES: &[(&str, &str)] = &[
     ("undersuit", "Char_Armor_Undersuit"),
 ];
 const COLOURS: &[&str] = &["ash", "crimson", "desert", "forest", "night", "storm"];
+const TOKEN_TIERS: &[&str] = &["low", "mid", "high"];
 const RATIONS: &[&str] = &["berry", "chili", "citrus", "mint", "smoked", "vanilla"];
 
 fn title(s: &str) -> String {
@@ -93,6 +96,16 @@ pub fn mock_loot_items() -> Vec<ItemTags> {
                 ..Default::default()
             });
         }
+    }
+    // Access tokens: no loot tag; one lies loose, elite foes carry them in their backpack.
+    for (i, tier) in TOKEN_TIERS.iter().enumerate() {
+        out.push(ItemTags {
+            name: format!("Access Token ({})", title(tier)),
+            class_name: format!("syn_access_token_{tier}"),
+            id: format!("57000000-0000-4000-8000-{i:012x}"),
+            ty: Some("Misc".into()),
+            ..Default::default()
+        });
     }
     for (i, flavour) in RATIONS.iter().enumerate() {
         out.push(ItemTags {
@@ -251,7 +264,15 @@ fn mock_areas(items: &[ItemTags]) -> Vec<LootArea> {
                     "Loose",
                     "Small",
                     1.0,
-                    vec![loose(1.0), crate_slot("Mock_Crate_Mixed", 3.0, 1.0)],
+                    vec![
+                        loose(1.0),
+                        SpawnSlot {
+                            entity: "syn_access_token_low".into(),
+                            weight: 0.25,
+                            ..Default::default()
+                        },
+                        crate_slot("Mock_Crate_Mixed", 3.0, 1.0),
+                    ],
                 ),
             ],
         ),
@@ -342,7 +363,19 @@ pub fn mock_loot_screen() -> &'static LootScreen {
             ..Default::default()
         };
         let index = build_loot_index(d.loot.as_ref().expect("loot"));
-        LootScreen::build_with_gear(&d, Some(&index), Some(&gear), Some(MOCK_LOOT_BUILD.into()))
+        // One gang named by the (mock) string table, the other by its record's words.
+        let orgs = [(
+            "zebraclub_repui_name".to_string(),
+            "Zebra Club Syndicate".to_string(),
+        )]
+        .into();
+        LootScreen::build_with_npcs(
+            &d,
+            Some(&index),
+            Some(&gear),
+            &orgs,
+            Some(MOCK_LOOT_BUILD.into()),
+        )
     })
 }
 
@@ -391,6 +424,19 @@ fn mock_gear(items: &[ItemTags]) -> NpcLoadouts {
     };
     let mut jacket = it("syn_nt_jacket_01", "Clothing", 1.0, &[]);
     jacket.name = Some("Nine Tails Jacket".into());
+    // Combatants whose loadout puts an access token in their backpack, by gang.
+    let foe = |class: &str, name: &str, tier: &str| {
+        actor(
+            class,
+            name,
+            "genericcivilians",
+            Some("v3loottable_actor_grunt"),
+            vec![
+                it(&piece("core", "storm"), "Torso", 1.0, &[]),
+                it(&format!("syn_access_token_{tier}"), "Carried", 1.0, &[]),
+            ],
+        )
+    };
     let civilian = |n: &str, colour: &str| {
         actor(
             &format!("NPC_Archetypes-Male-Human-Civilians-Levski-Civilian_Levski_{n}"),
@@ -438,6 +484,21 @@ fn mock_gear(items: &[ItemTags]) -> NpcLoadouts {
                     it(&piece("arms", "forest"), "Arms", 1.0, &[]),
                     it(&piece("legs", "forest"), "Legs", 1.0, &[]),
                 ],
+            ),
+            foe(
+                "V2_Combatant_Criminal_Heavy_Elite_ZebraClub",
+                "Heavy elite",
+                "low",
+            ),
+            foe(
+                "V2_Combatant_Criminal_Heavy_Elite_ZebraClub_HighTier",
+                "Heavy elite high tier",
+                "high",
+            ),
+            foe(
+                "V2_Combatant_Lawful_Light_Elite_OrchidRing",
+                "Light elite",
+                "mid",
             ),
             civilian("01", "desert"),
             civilian("02", "crimson"),

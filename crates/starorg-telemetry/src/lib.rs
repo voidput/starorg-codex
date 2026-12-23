@@ -39,6 +39,7 @@ pub mod history;
 pub mod json;
 pub mod live;
 pub mod mock;
+pub mod qtfloor;
 pub mod record;
 pub mod replay;
 pub mod schema;

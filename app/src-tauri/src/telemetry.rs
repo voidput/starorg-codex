@@ -92,6 +92,7 @@ use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
 use starorg_telemetry::history::{History, HistoryView};
 use starorg_telemetry::live::{self, LinkStatus, LiveEvent, LiveOptions};
 use starorg_telemetry::mock::{self, MockGame};
+use starorg_telemetry::qtfloor::{QtFloors, QtHold};
 use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
 use starorg_telemetry::schema::{Schema, SchemaOrigin};
@@ -509,6 +510,8 @@ impl AlertHub {
         if self.notifications == Notifications::Off {
             return Vec::new();
         }
+        self.engine
+            .set_qt_floor(f.qt_floor.as_ref().map(|q| (q.floor_m, q.id.as_str())));
         let fired: Vec<Alert> = self
             .engine
             .evaluate(&f.raw, now, f.received_ms)
@@ -765,6 +768,10 @@ pub struct TelemetryHost {
     overlay: crate::overlay::OverlayHost,
     /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
     farm_inputs: Arc<Mutex<FarmInputs>>,
+    /// The quantum floors of the streamed build's planets and moons ([`Self::set_qt_floors`]).
+    qt_floors: Arc<Mutex<Option<Arc<QtFloors>>>>,
+    /// The last body's floor, held over frames that name none, for one session.
+    qt_hold: Arc<Mutex<(u64, QtHold)>>,
     /// The typed passphrase and what worked per channel (memory only).
     dial: DialState,
     /// Held while `TelemetryBackend::telemetry_bridge_sync` runs a pass: two passes (a setting
@@ -777,10 +784,24 @@ pub struct TelemetryHost {
     sync_gate: Arc<Mutex<()>>,
     /// A sync was asked for since the last pass began.
     sync_pending: Arc<AtomicBool>,
+    /// Held while the stream is started for someone: a window's start or replay
+    /// ([`Self::start_gate`], waited for), and the sync pass's look at the stream through its
+    /// start and its let-go ([`Self::try_start_gate`], never waited for). So a window's start
+    /// never lands between the pass's start and its let-go (it would lose its events), and the
+    /// pass never starts or stops over a window that just started. Stop, Settings and every
+    /// other sync never wait for it: a pass that finds it held leaves the sync asked for and
+    /// returns, and the window's start, once it lets go, runs that sync
+    /// (`contract::telemetry::start_for`). A window's start may wait for the pass's slow
+    /// start (a schema read); it runs off the UI thread (`contract::run`).
+    start_gate: Arc<Mutex<()>>,
     /// Tests: run once just before the sync gate is let go (the window in which a sync that
     /// finds the gate held must still be acted on).
     #[cfg(test)]
     sync_release_hook: Arc<Mutex<Option<SyncHook>>>,
+    /// Tests: run once by the sync pass between its start of the background stream and its
+    /// let-go ([`Self::background_started`]).
+    #[cfg(test)]
+    background_start_hook: Arc<Mutex<Option<SyncHook>>>,
 }
 
 /// Tests: see `TelemetryHost::sync_release_hook`.
@@ -815,6 +836,8 @@ pub fn mock_frame(schema: &Schema, seq: u64, t: f64, state: &mock::MockState) ->
         received_ms: now_ms(),
         snapshot: Snapshot::from_json(&raw),
         raw,
+        qt_floor: None,
+        qt_no_data: false,
     }
 }
 
@@ -1074,12 +1097,44 @@ impl TelemetryHost {
             lan_tap: Arc::new(Mutex::new(Some(lan.tap()))),
             lan,
             farm_inputs: Arc::default(),
+            qt_floors: Arc::default(),
+            qt_hold: Arc::default(),
             dial: DialState::default(),
             sync_gate: Arc::default(),
             sync_pending: Arc::default(),
+            start_gate: Arc::default(),
             #[cfg(test)]
             sync_release_hook: Arc::default(),
+            #[cfg(test)]
+            background_start_hook: Arc::default(),
         }
+    }
+
+    /// The quantum floors of the streamed channel's build (cached game data only; `None`: not
+    /// read yet). Each live frame then carries the floor of the body it is at
+    /// (`Frame::qt_floor`) and the `qt_available` rule reads it.
+    pub fn set_qt_floors(&self, floors: Option<Arc<QtFloors>>) {
+        *lock(&self.qt_floors) = floors;
+    }
+
+    /// The floors [`Self::set_qt_floors`] last handed over.
+    pub fn qt_floors(&self) -> Option<Arc<QtFloors>> {
+        lock(&self.qt_floors).clone()
+    }
+
+    /// Fill `f.qt_floor` (the body's floor, held over frames that name no body for
+    /// `qtfloor::HOLD_MS`) and `f.qt_no_data` for a frame of `session`.
+    fn put_qt_floor(&self, session: u64, f: &mut Frame) {
+        let floors = self.qt_floors();
+        f.qt_no_data = floors.is_none();
+        let floor = {
+            let mut h = lock(&self.qt_hold);
+            if h.0 != session {
+                *h = (session, QtHold::default());
+            }
+            h.1.floor(floors.as_deref(), f)
+        };
+        f.qt_floor = floor;
     }
 
     /// The cooldown timers and game data's titles for the Game.log reader's ready alert
@@ -1181,6 +1236,51 @@ impl TelemetryHost {
     #[cfg(test)]
     pub fn on_sync_release(&self, hook: impl FnOnce() + Send + 'static) {
         *lock(&self.sync_release_hook) = Some(Box::new(hook));
+    }
+
+    /// The start gate (see `start_gate`), waited for: a window's start or replay only. Taken
+    /// before any other lock of the host's or the backend's and never while holding one;
+    /// nothing that runs under it takes it again or waits for a sync.
+    pub fn start_gate(&self) -> MutexGuard<'_, ()> {
+        lock(&self.start_gate)
+    }
+
+    /// The start gate if it is free, never waiting: the sync pass (see `start_gate`).
+    pub fn try_start_gate(&self) -> Option<MutexGuard<'_, ()>> {
+        match self.start_gate.try_lock() {
+            Ok(g) => Some(g),
+            Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        }
+    }
+
+    /// No window's start or replay holds the start gate now.
+    pub fn start_gate_free(&self) -> bool {
+        self.try_start_gate().is_some()
+    }
+
+    /// A sync was asked for and no pass has taken it up yet (see `sync_gate`).
+    pub fn sync_is_pending(&self) -> bool {
+        self.sync_pending.load(Ordering::SeqCst)
+    }
+
+    /// Tests: run `hook` once, the next time a sync pass has started the background stream
+    /// and is about to let go of it.
+    #[cfg(test)]
+    pub fn on_background_started(&self, hook: impl FnOnce() + Send + 'static) {
+        *lock(&self.background_start_hook) = Some(Box::new(hook));
+    }
+
+    /// The sync pass started the background stream (tests: runs the hook of
+    /// [`Self::on_background_started`]).
+    pub fn background_started(&self) {
+        #[cfg(test)]
+        {
+            let hook = lock(&self.background_start_hook).take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
     }
 
     /// Swap LAN view's host (tests: an available one on loopback); its tap replaces the old.
@@ -1363,7 +1463,10 @@ impl TelemetryHost {
     /// bridge hub and to the window's sink while one is attached. A frame of a live stream
     /// also goes into the history, with "Record sessions" on and the screen attached the
     /// recording, and through the alerts (none while Notifications is Off).
-    fn forward(&self, session: u64, ev: LiveEvent) -> bool {
+    fn forward(&self, session: u64, mut ev: LiveEvent) -> bool {
+        if let LiveEvent::Frame(f) = &mut ev {
+            self.put_qt_floor(session, f);
+        }
         let meta = {
             let mut r = lock(&self.state);
             if r.session != session {
@@ -2089,6 +2192,16 @@ impl TelemetryHost {
         lock(&self.state).sink.is_some()
     }
 
+    /// Tests: the stream of `target` runs for a background consumer alone and its start is
+    /// over. The sync pass that starts it (`bridge_sync_pass`) starts it with a sink of its own
+    /// and detaches that sink after, so the channel alone, seen from another thread, does not
+    /// say the start is over (a window would still seem attached).
+    #[cfg(test)]
+    pub(crate) fn runs_detached(&self, target: &ChannelRef) -> bool {
+        let r = lock(&self.state);
+        r.target.as_ref() == Some(target) && r.sink.is_none()
+    }
+
     /// The channel streamed to the screen (`None` while none is attached).
     pub fn screen_target(&self) -> Option<ChannelRef> {
         let r = lock(&self.state);
@@ -2110,7 +2223,23 @@ impl TelemetryHost {
     /// events then reach the hub (and the history, alerts and relay) but no window, and its
     /// recording, if any, ends. False (nothing changed) otherwise; the caller stops it then.
     pub fn detach(&self) -> bool {
+        self.detach_if(None)
+    }
+
+    /// The sync pass lets go of the stream it started for a background consumer with its own
+    /// sink `own`, as [`Self::detach`] does; a window's sink (a window that took the stream over
+    /// meanwhile) is never let go: then nothing changes and the stream is kept (true).
+    pub fn detach_own(&self, own: &Sink) -> bool {
+        self.detach_if(Some(own))
+    }
+
+    fn detach_if(&self, own: Option<&Sink>) -> bool {
         let mut r = lock(&self.state);
+        if let Some(own) = own
+            && r.sink.as_ref().is_some_and(|s| !Arc::ptr_eq(s, own))
+        {
+            return true;
+        }
         let keep = !r.closed
             && r.replay.is_none()
             && r.source.is_some()
@@ -2333,11 +2462,15 @@ impl TelemetryHost {
         &self,
         sink: &Sink,
         session: u64,
-        frame: Option<Frame>,
+        mut frame: Option<Frame>,
         state: TelemetryReplayState,
     ) -> bool {
         if lock(&self.state).session != session {
             return false;
+        }
+        // A recording keeps no floor: the current build's game data gives it.
+        if let Some(f) = &mut frame {
+            self.put_qt_floor(session, f);
         }
         // The bridge serves a replay as the source does (`replay <name>`, streaming).
         if let Some(f) = &frame {
@@ -3487,6 +3620,8 @@ mod tests {
                 received_ms: 1_000 + seq,
                 snapshot: Snapshot::from_json(&raw),
                 raw,
+                qt_floor: None,
+                qt_no_data: false,
             }))
         };
         let host = TelemetryHost::default();
@@ -3544,6 +3679,8 @@ mod tests {
             received_ms,
             snapshot: Snapshot::from_json(&raw),
             raw,
+            qt_floor: None,
+            qt_no_data: false,
         }))
     }
 
@@ -3762,6 +3899,8 @@ mod tests {
             received_ms: 1_000 + seq,
             snapshot: Snapshot::from_json(&raw),
             raw,
+            qt_floor: None,
+            qt_no_data: false,
         }
     }
 
@@ -4026,6 +4165,119 @@ mod tests {
         drop(got);
         host.no_schema(target("PTU"), "test".into(), &quiet());
         assert!(lock(&host.state).alerts.engine.rules().len() > 10);
+    }
+
+    #[test]
+    fn frames_carry_the_quantum_floor_of_their_body() {
+        let host = TelemetryHost::default();
+        let session = host.session();
+        let got: Arc<Mutex<Vec<TelemetryEvent>>> = Arc::default();
+        let sink: Sink = {
+            let got = got.clone();
+            Arc::new(move |e| got.lock().unwrap().push(e))
+        };
+        lock(&host.state).sink = Some(sink);
+        let at = |seq: u64, id: &str| {
+            let raw = serde_json::json!({"actor": {"state": {"location": {"hierarchy": [
+                {"id": "MockSystem", "display_name": "Mock System"},
+                {"id": id, "display_name": "Mock Planet"}]}}}});
+            LiveEvent::Frame(Box::new(Frame {
+                seq,
+                received_ms: 1_000 + seq,
+                snapshot: Snapshot::from_json(&raw),
+                raw,
+                qt_floor: None,
+                qt_no_data: false,
+            }))
+        };
+        // No game data read: no floor.
+        assert!(host.forward(session, at(1, "MockPlanet")));
+        host.set_qt_floors(Some(Arc::new(
+            crate::contract::mock_telemetry::mock_qt_floors(),
+        )));
+        assert!(host.forward(session, at(2, "MockPlanet")));
+        let got = got.lock().unwrap();
+        let floor = |i: usize| got[i].frame.as_ref().and_then(|f| f.qt_floor.clone());
+        let no_data = |i: usize| got[i].frame.as_ref().is_some_and(|f| f.qt_no_data);
+        assert_eq!(floor(0), None);
+        assert!(
+            no_data(0) && !no_data(1),
+            "the hint only while nothing is read"
+        );
+        let f = floor(1).expect("the mock body has a floor");
+        assert_eq!((f.body.as_str(), f.floor_m), ("Mock Planet", 3200.0));
+    }
+
+    /// A ship climbing in NAV at the mock planet; every 10th frame has no location block.
+    #[test]
+    fn the_host_holds_the_floor_over_frames_without_a_body_and_the_alert_fires_once() {
+        let host = TelemetryHost::default();
+        let session = host.session();
+        let got: Arc<Mutex<Vec<TelemetryEvent>>> = Arc::default();
+        let sink: Sink = {
+            let got = got.clone();
+            Arc::new(move |e| got.lock().unwrap().push(e))
+        };
+        lock(&host.state).sink = Some(sink);
+        host.set_qt_floors(Some(Arc::new(
+            crate::contract::mock_telemetry::mock_qt_floors(),
+        )));
+        let frame = |i: u64, alt: f64, place: bool| {
+            let mut raw = serde_json::json!({"vehicle": {"state": {"name": "Test Ship",
+                "master_mode": {"mode": "VEHICLE_MASTER_MODE_NAVIGATION"},
+                "flight": {"instruments": {"altitude": alt, "quantum_fuel": 0.8}}}}});
+            if place {
+                raw["actor"] = serde_json::json!({"state": {"location": {"hierarchy": [
+                    {"id": "MockPlanet", "display_name": "Mock Planet"}]}}});
+            }
+            Frame {
+                seq: i,
+                received_ms: 1_000 + i * 100,
+                snapshot: Snapshot::from_json(&raw),
+                raw,
+                qt_floor: None,
+                qt_no_data: false,
+            }
+        };
+        // 3 s low, then a climb through the 3,200 m mock floor.
+        for i in 0..90u64 {
+            let alt = if i < 30 {
+                1000.0
+            } else {
+                1000.0 + (i - 30) as f64 * 100.0
+            };
+            assert!(host.forward(
+                session,
+                LiveEvent::Frame(Box::new(frame(i, alt, i % 10 != 9)))
+            ));
+        }
+        let frames: Vec<Frame> = got
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e.frame.as_deref().cloned())
+            .collect();
+        assert_eq!(frames.len(), 90);
+        assert!(
+            frames.iter().all(|f| f.qt_floor.is_some()),
+            "held over the gaps"
+        );
+        let mut h = hub(Notifications::InApp, false);
+        let fired: Vec<String> = frames
+            .iter()
+            .enumerate()
+            .flat_map(|(i, f)| h.frame_at(f, i as f64 * 0.1))
+            .map(|a| a.rule)
+            .filter(|r| r == "qt_available")
+            .collect();
+        assert_eq!(fired.len(), 1, "{fired:?}");
+        // More than the hold without a body: gone.
+        assert!(host.forward(
+            session,
+            LiveEvent::Frame(Box::new(frame(200, 9000.0, false)))
+        ));
+        let last = got.lock().unwrap().last().and_then(|e| e.frame.clone());
+        assert!(last.is_some_and(|f| f.qt_floor.is_none()));
     }
 
     #[test]

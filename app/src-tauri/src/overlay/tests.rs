@@ -222,7 +222,13 @@ fn every_switch_combination_serves_no_never_canary_and_only_its_own() {
             assert_eq!(has(SHIP_NAME), p.ship_name, "ship name with {p:?}");
             assert_eq!(has("\"crime_stat\""), p.crime_stat, "crime stat with {p:?}");
             assert_eq!(has("CrimeStat"), p.crime_stat, "crime alerts with {p:?}");
-            assert_eq!(has(HANDLE), p.own_handle, "handle with {p:?}");
+            // A handle in the input is never served while no source is wired (the switch, Shows
+            // and the warning line do not exist for it).
+            assert_eq!(
+                has(HANDLE),
+                p.own_handle && HANDLE_SERVED,
+                "handle with {p:?}"
+            );
             assert_eq!(has(SHARD), p.shard, "shard with {p:?}");
             assert_eq!(has("\"earned\""), p.earnings, "earnings with {p:?}");
             assert_eq!(
@@ -481,6 +487,50 @@ fn mission_in_reads_the_tracked_row_and_never_the_giver() {
     view.active[0].shared = true;
     let m = mission_in(&view, &|_| true).unwrap();
     assert!(!m.known, "a shared contract counts as a player's");
+}
+
+/// The quantum spool is progress: cut to whole percent, never rounded up to full.
+#[test]
+fn qt_spool_is_cut_not_rounded() {
+    assert_eq!(progress(Some(0.996)), json!(0.99));
+    assert_eq!(progress(Some(0.9999)), json!(0.99));
+    assert_eq!(progress(Some(0.995)), json!(0.99));
+    assert_eq!(progress(Some(1.0)), json!(1.0));
+    assert_eq!(progress(Some(0.29)), json!(0.29));
+    assert_eq!(progress(Some(0.0)), json!(0.0));
+    assert_eq!(progress(Some(1.7)), json!(1.0));
+    assert_eq!(progress(Some(-0.2)), json!(0.0));
+    assert_eq!(progress(None), Value::Null);
+    assert_eq!(progress(Some(f64::NAN)), Value::Null);
+    let mut s = snapshot();
+    if let Some(q) = s.ship.as_mut().and_then(|sh| sh.quantum.as_mut()) {
+        q.spool = 0.996;
+    } else {
+        panic!("the canary snapshot has a quantum drive");
+    }
+    let bar = overlay_frame(&s, Some("pilot"), Some("Arrow"), &Privacy::default(), false);
+    assert_eq!(bar["qt_spool"], json!(0.99));
+}
+
+/// Nothing serves a handle (decision 21): with the saved switch on, neither "Shows" nor the
+/// warning line claims the overlay shows it, and the session from real sources carries none.
+#[test]
+fn own_handle_is_not_claimed_while_nothing_serves_it() {
+    const { assert!(!HANDLE_SERVED) };
+    let view = MissionsState::default().view();
+    assert!(session_in(Some(&view), None).handle.is_none());
+    let (_, mut c) = preset("full").unwrap();
+    c.privacy.own_handle = true;
+    assert!(
+        !shows(&c).iter().any(|s| s.contains("handle")),
+        "{:?}",
+        shows(&c)
+    );
+    assert!(c.privacy.sensitive_on().is_empty());
+    // The other sensitive switches are still listed.
+    c.privacy.shard = true;
+    assert_eq!(c.privacy.sensitive_on(), ["shard"]);
+    assert!(shows(&c).iter().any(|s| s == "shard"));
 }
 
 #[test]
@@ -1433,6 +1483,38 @@ fn alerts_in_one_tick_go_out_oldest_first_and_none_is_dropped() {
     );
     assert!(got.find("\"Hydrogen low\"") < got.find("\"Hull critical\""));
     assert!(!got.contains(ALERT_TEXT));
+}
+
+/// The pump thread starts late (held here): an alert raised once a page is open still reaches
+/// it, and one raised before the page opened does not.
+#[test]
+fn a_late_pump_still_sends_what_came_after_the_page_opened() {
+    let hub = BridgeHub::default();
+    let h = OverlayHost::with_availability(hub.clone(), true);
+    h.set_assets(assets());
+    let (go_tx, go) = std::sync::mpsc::channel::<()>();
+    h.hold_next_pump(move || {
+        let _ = go.recv();
+    });
+    let ch = h.sync(Some(0));
+    assert!(
+        matches!(ch.as_slice(), [OverlayChange::Started { .. }]),
+        "{ch:?}"
+    );
+    let port = h.port().unwrap();
+    let b = Arc::new(crate::contract::mock::MockBackend::default());
+    b.tele().alerts.notifications = starorg_telemetry::alerts::Notifications::InApp;
+    h.attach_backend(Arc::downgrade(&b) as BackendRef);
+    hub.push_alerts(&[real_alert("hydrogen_low", Severity::Warn, 0.2)]);
+    let (mut c, mut got) = stream(port, "alerts");
+    read_until(&mut c, &mut got, "event: hello\n");
+    wait("connected", || h.open_streams() == 1);
+    hub.push_alerts(&[real_alert("hull_critical", Severity::Critical, 0.2)]);
+    go_tx.send(()).unwrap();
+    read_until(&mut c, &mut got, "event: alert\n");
+    got.push_str(&drain(&mut c, 600));
+    assert_eq!(alert_seqs(&got), [2], "{got}");
+    assert!(got.contains("\"Hull critical\"") && !got.contains("\"Hydrogen low\""));
 }
 
 #[test]

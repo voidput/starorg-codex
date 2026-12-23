@@ -242,7 +242,7 @@ impl Default for Mission {
             label_em: 4,
             title_bp_em: 4,
             title_rep_em: 4,
-            title_owned: false,
+            title_owned: true,
             owned_em: 4,
             owned_line: false,
             missing_marker: false,
@@ -689,7 +689,8 @@ mod tests {
         ] {
             assert!([0, 3, 4].contains(&n), "{n}");
         }
-        assert!(!m.title_owned && !m.owned_line && !m.missing_marker && !d.colour_test);
+        // `[BP Owned]` is on by default (1.13); the other markers stay opt-in.
+        assert!(m.title_owned && !m.owned_line && !m.missing_marker && !d.colour_test);
         for preset in PRESETS {
             assert!(!Profile::preset(preset).unwrap().colour_test, "{preset}");
         }
@@ -744,7 +745,7 @@ mod tests {
             ..Profile::default()
         };
         p.mission.owned_em = 0;
-        p.mission.title_owned = true;
+        p.mission.title_owned = false;
         p.tags
             .ship_weapons
             .styles

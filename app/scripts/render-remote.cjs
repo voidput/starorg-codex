@@ -4,7 +4,9 @@
 // with touch on: the pages, "off", the stopped standby (and the PC's two reasons for not
 // streaming, `&note=`), the reconnect banner, "Removed on the PC", the pairing screen (and
 // refusals, `&pair=refused&reason=..&via=..`), and (stage 5) the Actions page in each state,
-// "This device" and the alert banners, the cockpit's buttons (stage 1.5: dangerous lamps read "On
+// "This device" and the alert banners (with the edge frame: critical, `alerts-warn` a warning),
+// the bar's "Full screen" button (labelled, aria-pressed; `no-fullscreen`: a browser without the
+// Fullscreen API, as iPhone Safari, shows none), the standby's link diagram, the cockpit's buttons (stage 1.5: dangerous lamps read "On
 // the PC only"; none on a device not allowed to press); `quickbar` the device's own quick bar (one row, a press
 // pending, a rollback, the editor). A behaviour pass checks that a QR link opened again in the
 // open tab (a fragment change) is read: the address bar loses the fragment and the next Pair is
@@ -63,6 +65,8 @@ const STATES = [
   { id: 'actions-device-off', q: '&telemetry=missions&view=actions', actions: 'none' },
   { id: 'device', q: '&telemetry=missions&actions=ready&view=device', device: true },
   { id: 'alerts', q: '&telemetry=missions&alerts=1', alerts: true },
+  { id: 'alerts-warn', q: '&telemetry=missions&alerts=warn', alerts: 'warn' },
+  { id: 'no-fullscreen', q: '&telemetry=missions', noFs: true },
   // Cockpit buttons (stage 1.5) on a device allowed to press: its lamps press, the dangerous ones
   // read "On the PC only" (inert); a device not allowed shows today's lamps, no button.
   { id: 'cockpit-buttons', q: '&telemetry=triggers&actions=ready', cockpit: 'on' },
@@ -242,9 +246,23 @@ const subContrast = (arg) => {
             /* none */
           }
         }, s.page ?? null);
+        // A browser without the Fullscreen API (iPhone Safari): no `fullscreenEnabled`.
+        if (s.noFs) await page.addInitScript(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => undefined, configurable: true }));
         await page.goto(`${BASE}remote.html?backend=mock&state=ready&theme=${theme}${s.q}`);
         await page.locator('.remote-root').waitFor();
         await page.waitForTimeout(s.pairing || s.removed || s.id === 'off' ? 600 : 1600);
+        // The demo alerts fire once the mock is up and show for a few seconds (the frame 5-6 s):
+        // on a busy machine, wait for them and read the banner and frame at once, before the
+        // slower checks below outlast them.
+        let alertSeen = null;
+        if (s.alerts) {
+          await page.locator('.af').waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
+          alertSeen = await page.evaluate(() => {
+            const el = document.querySelector('.af');
+            const cs = el ? getComputedStyle(el) : null;
+            return { html: document.body.innerHTML, af: el ? { sev: el.getAttribute('data-severity'), pos: cs.position, pe: cs.pointerEvents, w: cs.borderTopWidth, hidden: el.getAttribute('aria-hidden') } : null };
+          });
+        }
         await page.screenshot({ path: `${OUT}/${tag}.png` });
         if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -386,7 +404,29 @@ const subContrast = (arg) => {
           if (clip.length) fail(tag, `words past their control's edge: ${clip.slice(0, 6).join('; ')}`);
         }
         if (s.device && !/Forget this device/.test(await page.content())) fail(tag, 'no "Forget this device"');
-        if (s.alerts && !/Shields down/.test(await page.content())) fail(tag, 'no alert banner');
+        if (s.alerts && !(s.alerts === 'warn' ? /Quantum fuel below/ : /Shields down/).test(alertSeen.html)) fail(tag, 'no alert banner');
+        // The edge frame: the alert's colour, out of the flow, never taking a touch.
+        if (s.alerts) {
+          const af = alertSeen.af;
+          const want = s.alerts === 'warn' ? 'warn' : 'critical';
+          if (!af) fail(tag, 'no edge frame with the alert');
+          else if (af.sev !== want || af.pos !== 'fixed' || af.pe !== 'none' || af.w !== '5px' || af.hidden !== 'true') fail(tag, `edge frame ${JSON.stringify(af)}`);
+        }
+        // "Full screen": on every paired screen of a browser that has it, labelled and pressed-state.
+        if (!s.pairing && !s.removed) {
+          const fs = await page.evaluate(() => {
+            const b = document.querySelector('[data-fullscreen]');
+            return b ? { label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed') } : null;
+          });
+          if (s.noFs && fs) fail(tag, 'a Full screen button without the Fullscreen API');
+          if (!s.noFs && (!fs || fs.label !== 'Full screen' || fs.pressed !== 'false')) fail(tag, `Full screen button ${JSON.stringify(fs)}`);
+        }
+        // The standby's link diagram: decorative, by the reason (lib/linkDiagram.ts).
+        const DIAGRAM = { stopped: 'filled-dashed-hollow', 'stopped-no-line': 'filled-broken-hollow', 'stopped-start-failed': 'filled-broken-hollow', reconnecting: 'hollow-broken-hollow' };
+        if (DIAGRAM[s.id]) {
+          const d = await page.evaluate(() => [...document.querySelectorAll('[data-link-diagram]')].map((e) => [e.getAttribute('data-link-diagram'), e.getAttribute('aria-hidden')]));
+          if (d.length !== 1 || d[0][0] !== DIAGRAM[s.id] || d[0][1] !== 'true') fail(tag, `link diagram ${JSON.stringify(d)}, want ${DIAGRAM[s.id]}`);
+        }
         await page.close();
       }
       await ctx.close();
@@ -412,6 +452,34 @@ const subContrast = (arg) => {
       return ev.defaultPrevented;
     });
     if (!prevented) fail('behaviour', 'the context menu is not prevented');
+    // Full screen: a tap enters it (or, refused, leaves a short note), never a page error; the
+    // label follows `fullscreenchange`.
+    const fsErrors = [];
+    page.on('pageerror', (e) => fsErrors.push(String(e)));
+    await page.locator('[data-fullscreen]').tap();
+    await page.waitForTimeout(500);
+    const fsNow = await page.evaluate(() => ({ full: !!document.fullscreenElement, pressed: document.querySelector('[data-fullscreen]')?.getAttribute('aria-pressed'), label: document.querySelector('[data-fullscreen]')?.getAttribute('aria-label'), note: document.querySelector('.rb [role="status"]')?.textContent ?? null }));
+    if (fsNow.full && (fsNow.pressed !== 'true' || fsNow.label !== 'Exit full screen')) fail('behaviour', `full screen on, button ${JSON.stringify(fsNow)}`);
+    if (!fsNow.full && !fsNow.note) fail('behaviour', 'full screen neither opened nor said why');
+    if (fsNow.full) {
+      await page.locator('[data-fullscreen]').tap();
+      await page.waitForTimeout(500);
+      if ((await page.locator('[data-fullscreen]').getAttribute('aria-pressed')) !== 'false') fail('behaviour', 'leaving full screen did not reset the button');
+    }
+    // A refused request: swallowed, with the note.
+    await page.evaluate(() => (Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('refused'))));
+    await page.locator('[data-fullscreen]').tap();
+    await page.waitForTimeout(300);
+    if (!/did not open/.test((await page.locator('.rb').textContent()) ?? '')) fail('behaviour', 'a refused full screen says nothing');
+    // A failed exit (the page full screen, leaving rejected): it says it did not close.
+    await page.evaluate(() => {
+      Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: true, get: () => document.documentElement });
+      Document.prototype.exitFullscreen = () => Promise.reject(new TypeError('refused'));
+    });
+    await page.locator('[data-fullscreen]').tap();
+    await page.waitForTimeout(300);
+    if (!/did not close/.test((await page.locator('.rb').textContent()) ?? '')) fail('behaviour', 'a failed exit from full screen does not say it did not close');
+    if (fsErrors.length) fail('behaviour', `full screen page errors: ${fsErrors.join(' | ')}`);
     await ctx.close();
     // A press shows its answer; a dangerous one is not offered (pressed on the PC only).
     const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, colorScheme: 'dark' });

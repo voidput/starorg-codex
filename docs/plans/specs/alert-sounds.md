@@ -130,7 +130,9 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   a season and is never picked for you. Narrator (funny), by the owner: the same 43 rules as
   movie-trailer narration about "him" ("Little did he know, he had been locked."), 1.77 MB,
   2.6-4.8 s a line and 5.5 s for `missile_incoming`; `boost_low` and `hydrogen_low` are fixed
-  lines with no number.
+  lines with no number. None of the six full packs has a line for `qt_available` (the 44th
+  rule with a callout, added after they were recorded): it is spoken by this computer's voice
+  until a pack records it.
 - **Loudness.** Every bundled line is trimmed (about 40 ms before, 120 ms after the words) and
   normalised to integrated -14 LUFS with true peak at or below -1 dBFS (gain, a 4x-oversampled
   limiter, then Vorbis q5, measured again after encoding). The four older packs were

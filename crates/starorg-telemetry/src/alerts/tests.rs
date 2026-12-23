@@ -105,9 +105,9 @@ fn defaults_are_valid() {
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
     // sc-telemetry's 47 rules (37 on frames, 10 on events), every kind used, and codex's
-    // own `contract_ready` (package B) and `refinery_done`; sc-telemetry's one MAJOR missile
-    // rule is two of codex's three missile stages (lock, locked, inbound).
-    assert_eq!(rules.len(), 50);
+    // own `contract_ready` (package B), `refinery_done` and `qt_available`; sc-telemetry's one
+    // MAJOR missile rule is two of codex's three missile stages (lock, locked, inbound).
+    assert_eq!(rules.len(), 51);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
     // Off by default only where sc-telemetry has it off: the corpse rule.
@@ -1488,4 +1488,223 @@ fn voice_pack_lines_name_rules_that_speak() {
             );
         }
     }
+}
+
+/// A ship with a quantum drive (quantum fuel reads) in `mode` at `alt` metres.
+fn climbing(mode: &str, alt: f64) -> Value {
+    json!({"vehicle": {"state": {
+        "name": "Test Ship",
+        "master_mode": {"mode": format!("VEHICLE_MASTER_MODE_{mode}")},
+        "flight": {"instruments": {"altitude": alt, "radar_altitude": alt, "quantum_fuel": 0.8}}
+    }}})
+}
+
+/// Feed `(t, frame)` pairs with the floor `floor(t)` set before each, as the app does.
+fn run_floor(
+    e: &mut AlertEngine,
+    frames: &[(f64, Value)],
+    floor: impl Fn(f64) -> Option<(f64, &'static str)>,
+) -> Vec<f64> {
+    let mut out = Vec::new();
+    for (t, f) in frames {
+        e.set_qt_floor(floor(*t));
+        out.extend(e.evaluate(f, *t, (*t * 1000.0) as u64).iter().map(|_| *t));
+    }
+    out
+}
+
+#[test]
+fn qt_available_chimes_once_when_climbing_past_the_floor_in_nav() {
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some((3000.0, "mock1")));
+    // Below the floor, settle, then climb through it: one alert.
+    let mut f = ticks(0.0, 30, |_| climbing("NAVIGATION", 1000.0));
+    f.extend(ticks(3.0, 40, |t| {
+        climbing("NAVIGATION", 1000.0 + (t - 3.0) * 1000.0)
+    }));
+    // Hover just around the floor: within the re-arm depth, no repeat.
+    f.extend(ticks(7.0, 40, |t| {
+        climbing(
+            "NAVIGATION",
+            3000.0
+                + if (t * 10.0) as i64 % 2 == 0 {
+                    100.0
+                } else {
+                    -200.0
+                },
+        )
+    }));
+    let fired = run(&mut e, &f);
+    assert_eq!(fired.len(), 1, "{fired:?}");
+    assert!((5.0..6.5).contains(&fired[0].0), "{fired:?}");
+}
+
+#[test]
+fn qt_available_stays_quiet_in_scm_without_a_floor_and_without_a_quantum_drive() {
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some((3000.0, "mock1")));
+    let mut f = ticks(0.0, 30, |_| climbing("SCM", 1000.0));
+    f.extend(ticks(3.0, 40, |t| {
+        climbing("SCM", 1000.0 + (t - 3.0) * 1000.0)
+    }));
+    assert!(run(&mut e, &f).is_empty(), "SCM");
+    // Switching to NAV above the floor is a baseline, not a crossing.
+    assert!(run(&mut e, &ticks(7.0, 20, |_| climbing("NAVIGATION", 5000.0))).is_empty());
+
+    let mut e = only(&["qt_available"]);
+    let mut f = ticks(0.0, 30, |_| climbing("NAVIGATION", 1000.0));
+    f.extend(ticks(3.0, 40, |t| {
+        climbing("NAVIGATION", 1000.0 + (t - 3.0) * 1000.0)
+    }));
+    assert!(
+        run(&mut e, &f).is_empty(),
+        "no floor: no body or no game data"
+    );
+
+    // No quantum fuel ever read on this vehicle: no drive, no chime.
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some((3000.0, "mock1")));
+    let no_drive = |alt: f64| {
+        let mut v = climbing("NAVIGATION", alt);
+        v["vehicle"]["state"]["flight"]["instruments"]["quantum_fuel"] = json!(0);
+        v
+    };
+    let mut f = ticks(0.0, 30, |_| no_drive(1000.0));
+    f.extend(ticks(3.0, 40, |t| no_drive(1000.0 + (t - 3.0) * 1000.0)));
+    assert!(run(&mut e, &f).is_empty(), "no quantum drive");
+}
+
+#[test]
+fn qt_available_rearms_after_dropping_well_below() {
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some((2000.0, "mock1")));
+    let mut f = ticks(0.0, 30, |_| climbing("NAVIGATION", 500.0));
+    f.extend(ticks(3.0, 20, |_| climbing("NAVIGATION", 2500.0)));
+    // Down 1 km (frames keep coming), back up after the 300 s cooldown.
+    f.extend(ticks(5.0, 3050, |_| climbing("NAVIGATION", 1000.0)));
+    f.extend(ticks(310.0, 20, |_| climbing("NAVIGATION", 2500.0)));
+    let fired = run(&mut e, &f);
+    assert_eq!(fired.len(), 2, "{fired:?}");
+}
+
+#[test]
+fn qt_available_rearms_deeper_under_a_high_floor() {
+    // A 6 km floor: the re-arm point is 15 % (900 m) below it, not 250 m.
+    let mut e = only(&["qt_available"]);
+    e.set_qt_floor(Some((6000.0, "mock1")));
+    let mut f = ticks(0.0, 30, |_| climbing("NAVIGATION", 4000.0));
+    f.extend(ticks(3.0, 20, |_| climbing("NAVIGATION", 6100.0))); // fires
+    // Low flight around the floor, 600 m under it and back, for well over the cooldown.
+    f.extend(ticks(5.0, 4000, |t| {
+        climbing(
+            "NAVIGATION",
+            if (t as i64 / 20) % 2 == 0 {
+                5400.0
+            } else {
+                6100.0
+            },
+        )
+    }));
+    assert_eq!(
+        run(&mut e, &f).len(),
+        1,
+        "600 m under a 6 km floor does not re-arm"
+    );
+    // 1 km under it does.
+    let mut g = ticks(405.0, 30, |_| climbing("NAVIGATION", 5000.0));
+    g.extend(ticks(408.0, 20, |_| climbing("NAVIGATION", 6100.0)));
+    assert_eq!(run(&mut e, &g).len(), 1);
+}
+
+#[test]
+fn qt_available_is_silent_when_the_floor_arrives_or_the_body_changes() {
+    // Armed below one body's floor, then no body known while climbing away, then another
+    // body's floor arrives with the ship above it: no late chime.
+    let mut e = only(&["qt_available"]);
+    let mut f = ticks(0.0, 50, |_| climbing("NAVIGATION", 1000.0));
+    f.extend(ticks(5.0, 100, |t| {
+        climbing("NAVIGATION", 1000.0 + (t - 5.0) * 500.0)
+    }));
+    let fired = run_floor(&mut e, &f, |t| {
+        if t < 5.0 {
+            Some((3000.0, "mock1"))
+        } else if t < 13.0 {
+            None
+        } else {
+            Some((2000.0, "mock2"))
+        }
+    });
+    assert!(fired.is_empty(), "late floor at another body: {fired:?}");
+
+    // Level flight at 4 km from a body with a 6 km floor onto one with a 2 km floor: the
+    // margin jumps from below to above without a climb.
+    let mut e = only(&["qt_available"]);
+    let f = ticks(0.0, 100, |_| climbing("NAVIGATION", 4000.0));
+    let fired = run_floor(&mut e, &f, |t| {
+        Some(if t < 5.0 {
+            (6000.0, "mock1")
+        } else {
+            (2000.0, "mock2")
+        })
+    });
+    assert!(fired.is_empty(), "body change: {fired:?}");
+
+    // The same body's floor kept: a real climb still chimes.
+    let mut e = only(&["qt_available"]);
+    let mut f = ticks(0.0, 50, |_| climbing("NAVIGATION", 1000.0));
+    f.extend(ticks(5.0, 50, |_| climbing("NAVIGATION", 4000.0)));
+    assert_eq!(run_floor(&mut e, &f, |_| Some((3000.0, "mock1"))).len(), 1);
+}
+
+#[test]
+fn qt_available_survives_frames_without_a_body_through_the_hold() {
+    use crate::frames::{Frame, Snapshot};
+    use crate::qtfloor::{QtFloors, QtHold};
+    let floors = QtFloors::from_game_bodies(&json!({"quantumMinimumAltitude": 2000,
+        "bodies": [{"name": "Mock Prime", "starmapRecord": "StarMapObject.Mock1"}]}))
+    .unwrap();
+    // Every 10th frame carries no location block.
+    let frames: Vec<(f64, Value)> = ticks(0.0, 30, |_| climbing("NAVIGATION", 1000.0))
+        .into_iter()
+        .chain(ticks(3.0, 60, |t| {
+            climbing("NAVIGATION", 1000.0 + (t - 3.0) * 1000.0)
+        }))
+        .enumerate()
+        .map(|(i, (t, mut v))| {
+            if i % 10 != 9 {
+                v["actor"] = json!({"state": {"location": {"hierarchy": [
+                    {"id": "Mock1", "display_name": "Mock Prime"}]}}});
+            }
+            (t, v)
+        })
+        .collect();
+    let feed = |hold: bool| {
+        let mut e = only(&["qt_available"]);
+        let mut h = QtHold::default();
+        let mut fired = 0;
+        for (t, raw) in &frames {
+            let f = Frame {
+                seq: 0,
+                received_ms: (*t * 1000.0) as u64,
+                snapshot: Snapshot::from_json(raw),
+                raw: raw.clone(),
+                qt_floor: None,
+                qt_no_data: false,
+            };
+            let q = if hold {
+                h.floor(Some(&floors), &f)
+            } else {
+                floors.floor_of(raw)
+            };
+            e.set_qt_floor(q.as_ref().map(|q| (q.floor_m, q.id.as_str())));
+            fired += e.evaluate(raw, *t, 0).len();
+        }
+        fired
+    };
+    assert_eq!(
+        feed(false),
+        0,
+        "per-frame floors: a gap every second kills the debounce"
+    );
+    assert_eq!(feed(true), 1, "held floors: one chime");
 }

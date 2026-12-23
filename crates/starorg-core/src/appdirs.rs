@@ -59,6 +59,21 @@ pub const CACHE_ENV: &str = "STARORG_CACHE_DIR";
 pub const CACHE_MARKER: &str = ".starorg-codex-cache";
 
 /// An absolute, non-empty path from an environment value, else `None`.
+/// The folder under `<data>` that holds `<install-id>/<CHANNEL>/` channel data folders.
+pub const CHANNELS: &str = "channels";
+
+/// `<data>/locks`.
+pub fn locks_in(data: &Path) -> PathBuf {
+    data.join("locks")
+}
+
+/// `<locks>/<install-id>-<CHANNEL>-blueprints.lock`, `<CHANNEL>` the one whose store the channel
+/// uses.
+pub fn blueprint_lock_in(locks: &Path, install_id: &str, channel: &str) -> PathBuf {
+    let ch = crate::blueprints::store_channel(channel).to_ascii_uppercase();
+    locks.join(format!("{install_id}-{ch}-blueprints.lock"))
+}
+
 fn absolute(v: Option<OsString>) -> Option<PathBuf> {
     v.filter(|v| !v.is_empty())
         .map(PathBuf::from)
@@ -383,13 +398,19 @@ impl AppDirs {
     }
 
     pub fn locks(&self) -> PathBuf {
-        self.data.join("locks")
+        locks_in(&self.data)
+    }
+
+    /// The lock of a channel's blueprint store. HOTFIX uses LIVE's store and so LIVE's lock
+    /// ([`crate::blueprints::store_channel`]): a HOTFIX and a LIVE scan never write it at once.
+    pub fn blueprint_lock(&self, install_id: &str, channel: &str) -> PathBuf {
+        blueprint_lock_in(&self.locks(), install_id, channel)
     }
 
     /// `channels/<install-id>/<CHANNEL>/`
     pub fn channel_dir(&self, install_id: &str, channel: &str) -> PathBuf {
         self.data
-            .join("channels")
+            .join(CHANNELS)
             .join(install_id)
             .join(channel.to_ascii_uppercase())
     }
@@ -442,6 +463,18 @@ mod tests {
             .map(|(k, v)| (k.to_string(), OsString::from(v)))
             .collect();
         move |k| m.get(k).cloned()
+    }
+
+    #[test]
+    fn hotfix_takes_lives_blueprint_lock() {
+        let d = AppDirs::under(Path::new("/x"));
+        let live = d.blueprint_lock("i", "LIVE");
+        assert_eq!(live, d.locks().join("i-LIVE-blueprints.lock"));
+        assert_eq!(d.blueprint_lock("i", "hotfix"), live);
+        assert_eq!(
+            d.blueprint_lock("i", "ptu"),
+            d.locks().join("i-PTU-blueprints.lock")
+        );
     }
 
     #[test]

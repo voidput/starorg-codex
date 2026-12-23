@@ -1,7 +1,7 @@
 ---
 title: Live telemetry alerts
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Live telemetry alerts
@@ -62,7 +62,7 @@ user's own.
 
 ## Default rules
 
-49 rules: 37 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+50 rules: 38 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -118,6 +118,7 @@ is a reasonable guess, not observed behaviour.
 | `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
 | `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
 | `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
+| `qt_available` | `$qt_floor_margin` ≥ 0 in NAV with `$quantum_seen` (re-arms at −250 or −15 % of the floor, the deeper) | info | vehicle | 300 s | on | no |
 
 Notes on the table:
 
@@ -163,6 +164,19 @@ Notes on the table:
   arrive in the same second at login and each gets its toast (the game writes one
   `Added notification` line per notice; its repeats are other lines, not read). Spec:
   [telemetry-refinery-atc](plans/specs/telemetry-refinery-atc.md).
+- `qt_available` is codex's own: "Quantum available (est.)" once a ship in NAV climbs past the
+  estimated quantum floor of the planet or moon it is at. `$qt_floor_margin` is the frame's
+  altitude (`altitude`, else `radar_altitude`) minus that floor, which the app hands the engine
+  per frame with the body's key (`AlertEngine::set_qt_floor`) from the streamed build's
+  `game-bodies` ([telemetry-qt-floor](telemetry-qt-floor.md)); the host holds the last body's
+  floor for 4 s over frames that name none. With no body or no data it has no value and the
+  rule stays silent. Only with a quantum drive seen on the vehicle (`$quantum_seen`). A floor
+  after none, or another body's, is a new baseline: arriving above a floor or flying level
+  onto a body with a lower one does not chime. It re-arms 250 m or 15 % of the floor below it,
+  whichever is deeper (the engine applies the 15 % to any threshold on `$qt_floor_margin`),
+  with a 300 s cooldown, so low NAV flight around the floor does not repeat it; switching to
+  NAV above the floor is a baseline, not a crossing. Unverified: the floor is modelled and has
+  never been checked in flight.
 
 ## Kept different from sc-telemetry on purpose
 

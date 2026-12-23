@@ -117,8 +117,15 @@ fn launch_hook(g: &GlobalOpts, kind: Kind, timeout: Option<u64>) -> ExitCode {
     if kind == Kind::Postexit {
         let prefs = starorg_core::starorg::SyncPrefs::load(&c.dirs);
         if prefs.auto_sync && prefs.any_network() {
-            let names: Vec<String> = i.channels.iter().map(|c| c.name.clone()).collect();
-            sync_pending = starorg_core::starorg::mark_pending(&c.dirs, &names).is_ok();
+            // LIVE's store only (LIVE and HOTFIX): other channels never sync.
+            let names: Vec<String> = i
+                .channels
+                .iter()
+                .map(|c| c.name.clone())
+                .filter(|n| starorg_core::starorg::syncs(n))
+                .collect();
+            sync_pending =
+                !names.is_empty() && starorg_core::starorg::mark_pending(&c.dirs, &names).is_ok();
         }
     }
     let Ok(src) = source(g, &c) else {

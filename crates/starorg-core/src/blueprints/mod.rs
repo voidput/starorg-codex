@@ -11,6 +11,9 @@
 //! | `import.json` | The last Smart Citizen export imported (path), for a re-import |
 //! | `backups/<time>-<reason>/` | Copies of the JSON files above, taken before a merge, the one-time repair or a re-scan; never removed automatically |
 //!
+//! HOTFIX has no folder of its own: it uses LIVE's (`channels/<install-id>/LIVE/blueprints/`),
+//! see [`store_channel`] and [`shared`].
+//!
 //! `geid`, `accountId` and handles are personal data: they stay in these files and in the
 //! user's own terminal, are never uploaded, and are redacted in `doctor`.
 
@@ -19,8 +22,10 @@ pub mod finder;
 pub mod import;
 pub mod logscan;
 pub mod repair;
+pub mod shared;
 
 use crate::fsutil;
+use crate::state::ChannelState;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -123,7 +128,8 @@ pub struct Source {
     /// Log line time, or the export's `exportedAt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<String>,
-    /// Log file (relative to the channel folder) for `log`.
+    /// Log file (relative to the channel folder) for `log`; `HOTFIX/<file>` for a HOTFIX log
+    /// in LIVE's store ([`logscan::store_log_files`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
 }
@@ -499,9 +505,98 @@ pub struct Selection {
     pub hash: String,
 }
 
-/// The `blueprints/` folder of a channel data folder.
+/// Channels that keep no blueprint store of their own, and the channel whose store they use.
+/// HOTFIX is a hotfix build of LIVE: the same persistent universe and account, so a blueprint
+/// learned there is owned on LIVE too. PTU, EPTU and TECH-PREVIEW are separate universes.
+pub const SHARED_STORES: &[(&str, &str)] = &[("HOTFIX", "LIVE")];
+
+/// The channel whose blueprint store `channel` uses (any case in, upper case out for a shared
+/// one): `LIVE` for HOTFIX, the channel itself for every other one. The one place that decides
+/// it: [`dir`], the blueprint lock ([`crate::appdirs::AppDirs::blueprint_lock`]) and the log
+/// scan ([`logscan::scan`]) follow it.
+pub fn store_channel(channel: &str) -> &str {
+    SHARED_STORES
+        .iter()
+        .find(|(c, _)| c.eq_ignore_ascii_case(channel))
+        .map_or(channel, |(_, owner)| owner)
+}
+
+/// The channels whose blueprints go to `channel`'s store, `channel` itself first: LIVE and
+/// HOTFIX for either of them, the channel alone for every other one.
+pub fn store_channels(channel: &str) -> Vec<String> {
+    let owner = store_channel(channel);
+    let mut out = vec![owner.to_string()];
+    out.extend(
+        SHARED_STORES
+            .iter()
+            .filter(|(_, o)| o.eq_ignore_ascii_case(owner))
+            .map(|(c, _)| (*c).to_string()),
+    );
+    out
+}
+
+/// The `blueprints/` folder a channel data folder (`channels/<install-id>/<CHANNEL>/`) reads
+/// and writes: its own, or the one of the channel it shares a store with ([`store_channel`]),
+/// beside it.
 pub fn dir(channel_data: &Path) -> PathBuf {
+    match channel_data.file_name().and_then(|n| n.to_str()) {
+        Some(n) if store_channel(n) != n => channel_data.with_file_name(store_channel(n)).join(DIR),
+        _ => own_dir(channel_data),
+    }
+}
+
+/// The `blueprints/` folder inside this channel data folder, shared or not. A HOTFIX one only
+/// holds what an older version wrote there ([`shared`]).
+pub fn own_dir(channel_data: &Path) -> PathBuf {
     channel_data.join(DIR)
+}
+
+/// The channel data folders of every channel reading this one's store, the owner's first
+/// (`[LIVE, HOTFIX]` for either; just `channel_data` for any other channel or layout).
+pub fn store_data_dirs(channel_data: &Path) -> Vec<PathBuf> {
+    match channel_data.file_name().and_then(|n| n.to_str()) {
+        Some(n) => store_channels(n)
+            .iter()
+            .map(|c| {
+                if c.eq_ignore_ascii_case(n) {
+                    channel_data.to_path_buf()
+                } else {
+                    channel_data.with_file_name(c)
+                }
+            })
+            .collect(),
+        None => vec![channel_data.to_path_buf()],
+    }
+}
+
+/// The "character for [Owned] tags" setting (`active_character`) of this channel's store: one
+/// for LIVE and HOTFIX, kept in LIVE's `channel.toml`. Until it is first set there by a
+/// version that shares it, an explicit HOTFIX value counts while LIVE's is `auto` (an older
+/// version kept one per channel); after that HOTFIX's own key is ignored (and left as it
+/// is, for a downgrade).
+pub fn active_setting(channel_data: &Path) -> std::io::Result<Option<String>> {
+    let dirs = store_data_dirs(channel_data);
+    let owner = ChannelState::load(&dirs[0])?;
+    if owner.active_character.is_some() || owner.active_character_shared {
+        return Ok(owner.active_character);
+    }
+    for d in dirs.iter().skip(1) {
+        if let Some(v) = ChannelState::load(d).ok().and_then(|s| s.active_character) {
+            return Ok(Some(v));
+        }
+    }
+    Ok(None)
+}
+
+/// Set [`active_setting`]. A HOTFIX-only install gets a LIVE `channel.toml` holding just this
+/// (not set up: no consent, no setup time).
+pub fn set_active_setting(channel_data: &Path, value: Option<String>) -> std::io::Result<()> {
+    let dirs = store_data_dirs(channel_data);
+    let mut st = ChannelState::load(&dirs[0])?;
+    st.active_character = value;
+    st.active_character_shared = dirs.len() > 1;
+    std::fs::create_dir_all(&dirs[0])?;
+    st.save(&dirs[0])
 }
 
 fn set_path(channel_data: &Path, geid: &str) -> Result<PathBuf, String> {
@@ -511,7 +606,17 @@ fn set_path(channel_data: &Path, geid: &str) -> Result<PathBuf, String> {
     Ok(dir(channel_data).join(format!("{geid}.json")))
 }
 
+/// The characters of the channel's store. The first read after an update also merges the
+/// HOTFIX store an older version kept into LIVE's ([`shared::ensure_merged`]; skipped while
+/// another reader or writer holds the store, the next read or scan does it).
 pub fn load_characters(channel_data: &Path) -> Result<Characters, String> {
+    // A failure leaves both stores as they were; the scan reports it.
+    let _ = shared::ensure_merged(channel_data);
+    read_characters(channel_data)
+}
+
+/// [`load_characters`] without the merge (for the writers, which hold the store's lock).
+pub(crate) fn read_characters(channel_data: &Path) -> Result<Characters, String> {
     fsutil::read_json(&dir(channel_data).join(CHARACTERS_JSON))
         .map(Option::unwrap_or_default)
         .map_err(|e| e.to_string())
@@ -611,6 +716,28 @@ pub struct AutoPick {
     pub larger: Option<String>,
     /// Other characters' sets that could not be read.
     pub warnings: Vec<String>,
+}
+
+/// How the warning starts when a stored setting names a character the store no longer has.
+pub const SETTING_GONE: &str = "the character chosen for [Owned] tags is no longer known";
+
+/// [`select`] for a stored choice (the channel's `active_character`, or the one-off pick an
+/// apply remembered): one that names a character the store no longer has (forgotten, perhaps
+/// on the channel sharing this store) falls back to `auto` with a warning instead of failing.
+/// A choice the user just typed goes to [`select`], which says the name is unknown.
+pub fn select_setting(channel_data: &Path, setting: Option<&str>) -> Result<Selection, String> {
+    let chars = load_characters(channel_data)?;
+    match Choice::parse(setting, &chars) {
+        Ok(_) => select(channel_data, setting),
+        Err(e) => {
+            let mut s = select(channel_data, None)?;
+            s.warnings.insert(
+                0,
+                format!("{SETTING_GONE} ({e}); the newest session's character is used"),
+            );
+            Ok(s)
+        }
+    }
 }
 
 pub fn select(channel_data: &Path, choice_value: Option<&str>) -> Result<Selection, String> {
@@ -792,6 +919,16 @@ mod tests {
         assert_eq!(any.count, 2);
         assert_eq!(any.hash, auto.hash);
         assert!(select(d.path(), Some("nobody")).is_err());
+        // A stored setting naming a character that is gone falls back to auto, with a warning.
+        let kept = select_setting(d.path(), Some("111")).unwrap();
+        assert_eq!(
+            (kept.characters.clone(), kept.warnings.len()),
+            (vec!["111".into()], 0)
+        );
+        let gone = select_setting(d.path(), Some("333")).unwrap();
+        assert_eq!(gone.mode, "auto");
+        assert_eq!(gone.hash, auto.hash);
+        assert!(gone.warnings[0].starts_with(SETTING_GONE), "{gone:?}");
     }
 
     #[test]

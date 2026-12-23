@@ -86,6 +86,16 @@ pub struct Devices {
     list: Vec<Device>,
     loaded: bool,
     master: Option<[u8; 32]>,
+    /// A removal is in memory but not in the file (its save failed): the next write of the list
+    /// tries again, and the device comes back after a restart until one succeeds.
+    unsaved: bool,
+}
+
+/// [`Devices::remove`] took the device out of memory but could not write the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoveUnsaved {
+    pub name: String,
+    pub error: String,
 }
 
 impl Devices {
@@ -97,6 +107,7 @@ impl Devices {
             list: Vec::new(),
             loaded: false,
             master: None,
+            unsaved: false,
         }
     }
 
@@ -125,7 +136,16 @@ impl Devices {
         }
     }
 
-    fn save(&self) -> Result<(), String> {
+    /// Write the whole list (a removal whose save failed goes in with it).
+    fn save(&mut self) -> Result<(), String> {
+        let r = self.write();
+        if r.is_ok() {
+            self.unsaved = false;
+        }
+        r
+    }
+
+    fn write(&self) -> Result<(), String> {
         let Some(path) = &self.file else {
             return Ok(());
         };
@@ -213,15 +233,27 @@ impl Devices {
         Ok(true)
     }
 
-    /// Remove a device; its name when it was there.
-    pub fn remove(&mut self, id: &str) -> Result<Option<String>, String> {
+    /// Remove a device; its name when it was there. A failed save keeps it removed in memory
+    /// (fails closed) and is retried by the next write of the list ([`Self::unsaved`]).
+    pub fn remove(&mut self, id: &str) -> Result<Option<String>, RemoveUnsaved> {
         self.load();
         let Some(i) = self.list.iter().position(|d| d.id == id) else {
             return Ok(None);
         };
         let d = self.list.remove(i);
-        self.save()?;
+        if let Err(error) = self.save() {
+            self.unsaved = true;
+            return Err(RemoveUnsaved {
+                name: d.name,
+                error,
+            });
+        }
         Ok(Some(d.name))
+    }
+
+    /// A removal is not in the file yet.
+    pub fn unsaved(&self) -> bool {
+        self.unsaved
     }
 
     /// Note a signed request at `now` (written at most once a minute per device).
@@ -233,6 +265,10 @@ impl Devices {
         if d.last_seen_ms
             .is_some_and(|t| now_ms.saturating_sub(t) < SEEN_EVERY_MS)
         {
+            // Not due, unless a removal still waits to be written.
+            if self.unsaved {
+                let _ = self.save();
+            }
             return;
         }
         d.last_seen_ms = Some(now_ms - now_ms % SEEN_EVERY_MS);

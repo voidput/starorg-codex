@@ -15,7 +15,6 @@ use starorg_core::fsutil;
 use starorg_core::ini::StockIni;
 use starorg_core::lock::{self, Lock, LockError};
 use starorg_core::source::{Budget, Loaded};
-use starorg_core::state::ChannelState;
 use starorg_data::starbreaker::STARBREAKER_COMMIT;
 use std::path::Path;
 use std::process::ExitCode;
@@ -169,6 +168,13 @@ fn reset_cmd(
         for n in &rep.removed {
             println!("    - {n}");
         }
+        let owner = blueprints::store_channel(&ch.name);
+        if !owner.eq_ignore_ascii_case(&ch.name) {
+            println!(
+                "  {} shares {owner}'s blueprints: this reset is {owner}'s too",
+                ch.name
+            );
+        }
         if !dry_run {
             println!("  re-apply so the [Owned] markers update");
         }
@@ -177,10 +183,7 @@ fn reset_cmd(
 }
 
 pub(crate) fn blueprint_lock(c: &Ctx, id: &str, ch: &Channel) -> Result<Lock, String> {
-    let p = c.dirs.locks().join(format!(
-        "{id}-{}-blueprints.lock",
-        ch.name.to_ascii_uppercase()
-    ));
+    let p = c.dirs.blueprint_lock(id, &ch.name);
     lock::try_lock(&p).map_err(|e| match e {
         LockError::Held(_) => format!("{}: another blueprint scan is running", ch.name),
         other => other.to_string(),
@@ -255,6 +258,9 @@ pub(crate) fn print_scan(g: &GlobalOpts, ch: &str, store: &Store, r: &ScanReport
         return;
     }
     print_repairs(ch, store, r);
+    if let Some(m) = &r.hotfix_merge {
+        println!("{ch}: {}", m.summary());
+    }
     if r.disabled {
         println!(
             "{ch}: Game.log import is off (starorg-codex sync set --import-game-log on); no log read"
@@ -533,10 +539,8 @@ fn characters(g: &GlobalOpts, channel: &str) -> ExitCode {
         Ok(x) => x,
         Err(e) => return fail(g, exit::ERROR, "io", &e),
     };
-    let setting = ChannelState::load(&data)
-        .ok()
-        .and_then(|s| s.active_character);
-    let active = blueprints::select(&data, setting.as_deref()).ok();
+    let setting = blueprints::active_setting(&data).ok().flatten();
+    let active = blueprints::select_setting(&data, setting.as_deref()).ok();
     let mut rows = Vec::new();
     for (geid, ch_) in &chars.characters {
         let owned = blueprints::load_set(&data, geid)
@@ -593,6 +597,13 @@ fn characters(g: &GlobalOpts, channel: &str) -> ExitCode {
         for w in active.iter().flat_map(|a| a.warnings.iter()) {
             eprintln!("warning: {w}");
         }
+        let owner = blueprints::store_channel(&ch.name);
+        if !owner.eq_ignore_ascii_case(&ch.name) {
+            println!(
+                "note: {} shares {owner}'s blueprints (same universe and account)",
+                ch.name
+            );
+        }
         println!(
             "setting: {}; unattributed blueprints: {unattributed}",
             setting.as_deref().unwrap_or("auto")
@@ -630,13 +641,20 @@ fn list(g: &GlobalOpts, channel: &str, character: Option<&str>) -> ExitCode {
         return empty(g, ch, "nothing known yet (run `blueprints scan`)");
     };
     let data = c.dirs.channel_dir(&id, &ch.name);
-    let setting = ChannelState::load(&data)
-        .ok()
-        .and_then(|s| s.active_character);
-    let sel = match blueprints::select(&data, character.or(setting.as_deref())) {
+    let setting = blueprints::active_setting(&data).ok().flatten();
+    let sel = match character {
+        Some(c) => blueprints::select(&data, Some(c)),
+        None => blueprints::select_setting(&data, setting.as_deref()),
+    };
+    let sel = match sel {
         Ok(s) => s,
         Err(e) => return fail(g, exit::USAGE, "usage", &e),
     };
+    if !g.json && !g.quiet {
+        for w in &sel.warnings {
+            eprintln!("warning: {w}");
+        }
+    }
     let mut entries = Vec::new();
     for geid in &sel.characters {
         if let Ok(set) = blueprints::load_set(&data, geid) {
@@ -696,14 +714,15 @@ fn use_cmd(g: &GlobalOpts, channel: &str, who: &str) -> ExitCode {
         Ok(Choice::Character(gid)) => Some(gid),
         Err(e) => return fail(g, exit::USAGE, "usage", &e.to_string()),
     };
-    let mut st = ChannelState::load(&data).unwrap_or_default();
-    st.active_character = value.clone();
-    if let Err(e) = st.save(&data) {
+    // One setting for LIVE and HOTFIX (LIVE's `channel.toml`).
+    if let Err(e) = blueprints::set_active_setting(&data, value.clone()) {
         return fail(g, exit::ERROR, "io", &e.to_string());
     }
-    // An explicit choice ends a one-off `apply --character` pick.
-    if let Err(e) = starorg_core::apply::forget_one_off_character(&data) {
-        return fail(g, exit::ERROR, "io", &e);
+    // An explicit choice ends a one-off `apply --character` pick, on each channel it covers.
+    for d in blueprints::store_data_dirs(&data) {
+        if let Err(e) = starorg_core::apply::forget_one_off_character(&d) {
+            return fail(g, exit::ERROR, "io", &e);
+        }
     }
     let label = match &value {
         None => "auto".to_string(),
@@ -720,6 +739,16 @@ fn use_cmd(g: &GlobalOpts, channel: &str, who: &str) -> ExitCode {
             "{}: [Owned] markers use {label}; the next apply picks it up",
             ch.name
         );
+        let also: Vec<String> = blueprints::store_channels(&ch.name)
+            .into_iter()
+            .filter(|c| !c.eq_ignore_ascii_case(&ch.name))
+            .collect();
+        if !also.is_empty() {
+            println!(
+                "note: set for {} too (one setting, same blueprints)",
+                also.join(" and ")
+            );
+        }
     }
     ExitCode::from(exit::OK)
 }

@@ -2177,13 +2177,17 @@ fn preview_has_where_to_get_samples_that_follow_mode_and_lines() {
     );
     assert!(!gun.contains('%') && !gun.contains("Center Mass"), "{gun}");
     assert!(gun.contains("<EM4>Craft:</EM4>") && gun.contains("Synthetic Recovery [BP]"));
+    assert!(
+        gun.contains("<EM4>Carried by:</EM4> Zebra Club, Orchid Ring +2"),
+        "{gun}"
+    );
     assert!(ore.contains("<EM4>Mined:</EM4> Lyria") && ore.contains("<EM4>Quality:</EM4>"));
     // Short: one Get: line.
     p.obtain_mode = ObtainMode::Short;
     let s = get(&p);
     assert!(
         s[0].result
-            .contains("<EM4>Get:</EM4> Loot (Rare) · Craft [BP] · Reward")
+            .contains("<EM4>Get:</EM4> Loot (Rare) · Carried by NPCs · Craft [BP] · Reward")
     );
     assert!(!s[0].result.contains("WHERE TO GET"));
     // Detailed with shops: odds and shop names, never prices.
@@ -2784,6 +2788,17 @@ fn preview_shows_marker_colours_and_the_colour_test() {
     );
     let t = get(&p, "mG_ContractsMgr_Select").unwrap();
     assert!(t.result.ends_with("<EM5>EM5</EM5>"));
+}
+
+#[test]
+fn hotfix_says_it_shares_lives_blueprints() {
+    let b = MockBackend::default();
+    set_up(&b);
+    let v = b.list_characters(hotfix()).unwrap();
+    assert_eq!(v.shared_with.as_deref(), Some("LIVE"));
+    assert_eq!(b.list_characters(live()).unwrap().shared_with, None);
+    assert_eq!(shared_with("PTU"), None);
+    assert_eq!(shared_with("HOTFIX").as_deref(), Some("LIVE"));
 }
 
 #[test]

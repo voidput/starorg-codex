@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # User guide
@@ -208,7 +208,8 @@ data** button. A dataset that could not be read is named there and in Activity.
     whole line* colours the full line); **[Missing]** marks one they do not own (off by
     default, only when an owned set is known).
   - In titles, **[BP]** when a contract can reward a blueprint, **[BP?]** when only some of its
-    variants can, and **[BP Owned]** when you own every blueprint it can award. A **[BP?]**
+    variants can, and **[BP Owned]** when you own every blueprint it can award (on by default;
+    it needs an owned set, so until one is known titles keep [BP] / [BP?]). A **[BP?]**
     contract also says why under its BLUEPRINTS list: "Not every offer with this title awards
     one" (only some variants award a blueprint) or "Awarded by chance: 25–50%".
   - Which character counts is set on the Blueprints screen (below).
@@ -219,16 +220,38 @@ data** button. A dataset that could not be read is named there and in Activity.
   (Nyx): where the access card, the decryption keys and the passcode disk are found and where to
   use them. Each hint is skipped when CIG changes that item's text.
 - **Where to get:** a WHERE TO GET block after the description (and after its stats block) of
-  items and commodities, from the game files: loot containers, crafting from a blueprint,
-  contract rewards, mining places and ore quality. Names are never changed.
+  items and commodities, from the game files: loot containers, the NPCs that carry the item,
+  crafting from a blueprint, contract rewards, mining places and ore quality. Names are never
+  changed: an item whose description in the game files is its own name (a few mining modules)
+  gets no block, so its name stays clean in lists and in the "Received Blueprint" notification.
   On ship components, ship weapons and missiles the block has no colours: the vehicle loadout
   screen prints colour tags as written.
-  - *Detail*: **Short** is one line, `Get: Loot (Rare) · Craft [BP] · Reward`; **Normal** is the
-    header and one line per source with the top 3 places, `+N` for the rest
+  - *Detail*: **Short** is one line, `Get: Loot (Rare) · Carried by NPCs · Craft [BP] · Reward`;
+    **Normal** is the header and one line per source with the top 3 places, `+N` for the rest
     (`Loot: Weapons rack (Rare) at Bunkers, Locker (Common) at Caves +3`); **Detailed** adds
     star systems, rough odds per box (`· 21%`, estimates), the quality spread and places with
     their own quality range.
-  - Each line (*Loot containers*, *Crafting from a blueprint*, *Contract rewards*, *Mining
+  - **Carried by** names the NPC groups whose bodies can hold the item, outlaws before
+    security, likeliest first (`Carried by: First Legion, Outlaws, Covalex +8`). Detailed marks
+    security companies, says how many of a group's NPC types carry it when not all do, and
+    adds the estimated chance per body when under 100% (`up to` when they differ):
+    `Covalex (security)`, `First Legion (5 of 28 types) · 17%`, `Outlaws (3 of 12 types) · up
+    to 50%`. A group is the gang or company a combatant's record names (its name from the
+    game's text when there is one, else the record's words: `FirstLegion` -> `First Legion`;
+    the generic ones are `Outlaws` and `Security`; enemies whose gang nothing names are
+    `Hostile NPCs`), else the NPC's faction; a faction and a gang of the same name are one
+    group. It covers what an
+    NPC's loadout gives it (worn, wielded, or in its backpack: the security passes, each
+    elite door-keycard combatant carrying the pass of its level) and what its body loot table
+    rolls. Town NPCs (civilians, shop staff) and groups under 1% are left out of the line; an
+    item only they carry gets no line. An item with no other source gets a block from this
+    line only when its best chance is at least 25% (clothing) or 10% (armour, weapons, the
+    rest). Where these NPCs spawn is not in the game data, so the line names no place. It
+    needs the NPC loadouts, which **Read game data** and an apply extract; when they are not
+    there yet the apply says so in a note (`where to get: carried-by lines left out`).
+    Colours of one item that share a description show only the groups that carry every
+    colour.
+  - Each line (*Loot containers*, *Carried by NPCs*, *Crafting from a blueprint*, *Contract rewards*, *Mining
     places*, *Ore quality*, and the shops and sell prices below) can be switched off; a line with nothing to say is left out, and an
     item with no source gets no block.
   - *Add shops from my UEX files* (off by default): shop stock is in no game file, so shop names
@@ -518,9 +541,37 @@ each layer comes from.
   - **Smart Citizen import.** **Import from Smart Citizen** reads its blueprint tracker export
     (`owned-blueprints.json`) into the character you choose.
   - **StarOrg Tools** (optional, off by default, needs sign-in): pull your owned list into one
-    character, push the characters you tick ([privacy](privacy.md#starorg-tools)).
+    character, push the characters you tick ([privacy](privacy.md#starorg-tools)). It covers
+    LIVE's blueprints only: on LIVE and on HOTFIX (which shares them, with the same ticked
+    characters and the same request), never on PTU, EPTU or Tech Preview, where the StarOrg
+    card says *StarOrg sync covers LIVE and HOTFIX* and nothing is sent or received, by hand or
+    after the game closes. Entries an earlier version pulled into a PTU list stay there (nothing
+    is deleted) and are not moved anywhere.
+- **HOTFIX counts for LIVE:** HOTFIX is a hotfix build of LIVE (the same universe and the same
+  account), so it has no blueprint list of its own: what you learn on HOTFIX is owned on LIVE,
+  and the other way round. Both channels read the logs of both, both show the same characters
+  and blueprints, and HOTFIX's Blueprints screen says it shares LIVE's. A blueprint learned on
+  HOTFIX makes LIVE's applied text out of date (*owned blueprints*) until you re-apply. PTU,
+  EPTU and Tech Preview are separate universes and keep their own. After updating from a
+  version that kept HOTFIX apart, the first time the app (or the CLI) reads your blueprints it
+  adds HOTFIX's old list to LIVE's, per character, keeping the earliest date (a copy of LIVE's
+  goes to `blueprints/backups/` first, and Activity says so). The old HOTFIX files stay where
+  they were, untouched, so an older version still finds them. Only what was never merged is
+  added later (when an older version wrote that list again): a copy, a restore or a re-save
+  adds nothing, and a reset, a Replace or a forgotten character stays as you left it on LIVE.
+  Reset, Re-scan with Replace and Re-import on HOTFIX change LIVE's list too, and their
+  dialogs say so. LIVE and HOTFIX also share one *Character for [Owned] tags* setting (kept
+  with LIVE's; a choice made on HOTFIX before this version counts while LIVE's is still
+  *Newest session*).
+- **Update the launch hooks with the app:** the post-exit hook runs the command-line tool. An
+  older one keeps HOTFIX apart and, when it reads LIVE's logs, drops the notes of which HOTFIX
+  logs were read; the next scan then reads those HOTFIX logs from the start once more. Nothing
+  is lost or counted twice; that one scan just takes longer. Update the command-line tool
+  together with the app.
 - **Character for [Owned] tags:** *Newest session* (the character of the newest session in this
-  channel's logs), *One character*, or *Any of my characters*. The CLI equivalent is
+  channel's logs; on LIVE and HOTFIX, in the logs of both), *One character*, or *Any of my
+  characters*. A setting naming a character that was forgotten falls back to *Newest session*,
+  and the apply says so. The CLI equivalent is
   `starorg-codex blueprints use`, or `apply --character` for one apply.
 - **Fix owned blueprints:** after a character reset or wipe, **Re-scan game logs** reads every log
   again from the start and **Re-import from Smart Citizen** imports the last export again. Both
@@ -763,6 +814,11 @@ tables and where they spawn). It reads only what is already read: while the loot
 is missing the screen says so and offers **Read game data** (the same job as in Enhancements and
 Shops; nothing is written to the game). Nothing loads before you open the screen.
 
+**Show** under the search switches sources on and off: **Containers** (crates, boxes, racks),
+**Loose** (items lying loose) and **NPCs** (body loot, worn gear and what an NPC's name says it
+carries: the enemy drops). Off hides the rows with nothing from the sources left on, in both
+lists, and the drops from it in the detail; the app remembers the switches.
+
 Both lists are collapsible trees, closed until you open a branch (the app remembers which
 branches you opened, per list). Each branch shows how many rows it holds and the best odds
 below it. Typing in the search filters the tree and opens every branch with a match; the
@@ -817,7 +873,10 @@ typing a few letters jumps to the next row starting with them.
   only the fallback when it qualifies for none (inferred from how the data pairs them, not stated
   by it). An NPC whose outfit a mission picks lists each outfit at its full chance with the
   condition beside it (`if outfit picked by the mission (Outfits/S42/Work)`); a condition this
-  version cannot read says `if condition not read`. An NPC whose body cannot be looted (a
+  version cannot read says `if condition not read`. What a loadout puts in an NPC's inventory
+  is in its **Carried** slot (`can spawn carrying`): an elite door-keycard combatant carries
+  the security pass of its level there. Combatants sit under the gang or company their
+  record's name says instead of their faction. An NPC whose body cannot be looted (a
   Vanduul pilot) has no row. Missions can also change outfits. The worn gear comes from
   its own dataset, which **Read game data** adds: a build read before it says "not read yet"
   above the area list and offers **Read game data** again.
@@ -1080,14 +1139,44 @@ Each tab lists its own **Not active** rows. What the panels show:
     lamp goes through in recorded fights, not confirmed by the game;
   - a quantum strip while the drive aligns, travels, cools down or spools: spool and
     calibration bars, and the destination, time to arrival and distance when the frame sends
-    them;
+    them. In NAV mode below the quantum floor (below), with a quantum drive, it opens with an
+    amber **Too low: climb 1.4 km** and a **Climb** bar that fills as you climb, the spool and
+    calibration bars beside it; spooling down there it reads **Blocked by atmosphere (est.)**
+    where the body's air sets the floor, else **Too low for quantum (est.)**, instead of
+    looking ready;
   - speed (with **LANDED** beside it on the ground, **GEAR DOWN** in flight with the gear
     down, **GEAR MOVING** while it moves), vertical speed, G with a G-load bar (0 to 10 G, a
     tick at the session's peak), **Peak G**, **Heading** (on this page also a heading tape),
-    **Altitude** (*No ground below* in deep space), mode and gear;
+    **Altitude** (*No ground below* in deep space), mode and gear. During a quantum jump the
+    speed is the jump's own, in thousands of km/s (*212K km/s*; km/s or m/s while it is slow).
+    The game's speed instrument keeps the last flight speed then, so the app works it out from
+    how fast the remaining distance falls (over the last 2 seconds; distance over time to
+    arrival until it has two readings) and marks it *est.*;
+  - the **quantum floor** under **Altitude**, at a planet or moon whose game data this build
+    has read (**Read game data**): the lowest altitude your quantum drive may engage at, the
+    higher of the build's minimum altitude and where the body's air thins out to the pressure
+    limit from the game data. In SCM a grey *QT min 3.2 km est.*; in NAV an amber *↑ 1.4 km
+    to QT est.* below it and a green *QT clear est.* above it (made-up numbers). It is an **estimate**: the
+    altitude where the air thins out is modelled from the game files and has never been
+    checked in flight, the game measures altitude from a datum the model does not apply, and
+    weather and terrain can move the real limit by a few km on some bodies. The line's tooltip
+    says where the number comes from. Hidden on foot, in deep space, at a place that is not a
+    planet or moon (gas giants and their stations included: the air model means nothing for a
+    body without a surface), in another seat
+    and while a jump aligns or travels. Before this build's game data is read, the Altitude
+    tooltip says so and points to **Read game data**. With Notifications on,
+    the **Quantum available** alert (info, a soft chime with In app + sound) sounds once when
+    a ship with a quantum drive climbs past the floor in NAV (not on arriving at a body, nor on
+    moving to another one); it waits until you drop 250 m or 15 % of the floor below it,
+    whichever is deeper, and 5 minutes before it can sound again, and Mute and Critical only silence it as any other;
   - **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own colour, with a
     **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
-    F2... while the order is not confirmed for every ship; *Off* with the emitters off);
+    F2... while the order is not confirmed for every ship; *Off* with the emitters off). A hit
+    of 3 points or more on Hull or Shields shows the part just lost as a red segment on the bar
+    that fades in half a second (a short glow round the bar, so a small hit shows too); the hull
+    going under 25 % blinks its bar 3 times and keeps it red until it is back at 30 % (a hull
+    hovering near 25 % blinks once, not again and again). Nothing flashes on the first frame, on another ship or seat,
+    after a stale link or on a replay seek; with reduced motion only the colour changes;
   - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
   - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
     pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**
@@ -1262,10 +1351,10 @@ checked only while the Live telemetry screen is open and reading.
   *Pirate Captain*, *Santa* and *Surfer Dude* (funny) and *Angry Al* (rude). A pack in
   **Rude** uses strong language: it says *explicit language* in the list, and the app never
   picks one for you. Vincent, Jessica, Narrator, Panicky Gremlin, Santa and Angry Al have a
-  line for every alert that speaks (low boost and hydrogen say so without the number); Sedona,
-  The Butler, Pirate Captain and Surfer Dude have lines for some alerts only (missile lock and
-  inbound, hull, shields, health, oxygen, fuel, hits, proximity and quantum arrival). An alert a pack has no line for is spoken by this
-  computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
+  line for every alert that speaks except *Quantum available* (low boost and hydrogen say so
+  without the number); Sedona, The Butler, Pirate Captain and Surfer Dude have lines for some
+  alerts only (missile lock and inbound, hull, shields, health, oxygen, fuel, hits, proximity
+  and quantum arrival). An alert a pack has no line for is spoken by this computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
   **Spoken callouts** volume, are files inside the app (nothing is downloaded) and also play
   on a paired LAN view device with its sound on. The voice is also on the Live telemetry
   page's quick settings. Lines generated with ElevenLabs voices (credits under About).
@@ -1601,7 +1690,13 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
   **Sound on this device** and **Forget this device** (deletes the key that browser keeps;
   remove it on the PC too). The alerts the PC's rules fire show as banners there, silent
   until you turn on **Sound on this device** (under **This device** at any time, or next to
-  the banners).
+  the banners), and the page's edge blinks in the alert's colour for a few seconds (see
+  **Alert edge**, under the telemetry display). Where the browser allows it, the bar has
+  **Full screen** (and **Exit full screen**) beside **This device**; iPhone Safari has no full
+  screen for pages, so the button is not there. While the page waits (connecting to the PC,
+  stopped, waiting for the game, or the PC lost), a small **PC app — Game** drawing under the
+  sentence shows which end is there and whether the link is up, being made or broken;
+  **Removed on the PC** keeps its own screen.
 - **Display window**: the telemetry display window ([below](#telemetry-display-second-screen)):
   open or close it, the **Monitor** it opens on (centred there at its last size; **Where the
   desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**
@@ -1672,10 +1767,19 @@ when the game starts** is on and the game is already running.
   5.0 channel Start is greyed out and says why next to it (on a wide bar; the reason is its
   name for screen readers on a narrow one). Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
-  the display. Alerts toast in the main window only; their sounds play here instead with
+  the display. While it waits for data, a small **PC app — Game** drawing under the standby's
+  sentence shows the link: a filled dot for an end that is there, the line solid (up), dashed
+  (being made) or broken with a small × (not there, for example with the USER.cfg line
+  missing). Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
   plays the sounds and has not been tapped yet.
+- **Alert edge.** When an alert fires, a 5 px border round the whole window blinks in its
+  colour (red critical, amber warning, violet info) a few times (4, 2 and 1 blinks, never more
+  than 3 a second, even when alerts come in a burst), then stays a little dimmer until it goes
+  after 6, 5 or 4 seconds. It covers nothing and takes no tap; a more severe alert restarts it, a lesser one leaves it, and an alert that keeps holding blinks again only
+  when its rule fires again (its cooldown). With reduced motion on in the system it does not
+  blink: it shows steady for the same time. LAN view's paired page does the same.
 - **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a
   tab, or swipe left and right.
   On a wide window the cockpit is four columns (status, flight, ship, pilot and systems) and
@@ -1998,8 +2102,9 @@ game.
    hide per scene; **Everything** puts the ship bar, alerts, mission and session on one
    full-screen source instead. **Duplicate as custom** makes your own copy (up to four).
 3. Check **What this overlay may show**. On every overlay, earnings and mission rewards are on;
-   location, ship name, CrimeStat, your handle, other players' names and the shard are off. Your
-   wallet balance is never shown.
+   location, ship name, CrimeStat, other players' names and the shard are off. Mission rewards
+   shows the number of blueprints a contract rewards (the aUEC reward is not shown yet). Your
+   wallet balance and your handle are never shown.
 4. Press **Copy OBS URL**, and **Copy size** for the width and height. **Copy URL with options**
    writes the size, corner, theme, background and scale into the URL, for one source shown at
    different sizes in different scenes.
@@ -2021,6 +2126,16 @@ game.
     red), whatever the maker's colour. Maker colours pulled from the game by AdobeWan AVS.
   - **Motion**: on by default. Off stops the LOW pulse, the flash when a shield face takes a
     hit and the slide of new alerts. It is also off when your system asks for less motion.
+  - **Width** and **Height** (120 to 3840 and 40 to 2160 px): the layout box; enter the same
+    numbers in the OBS source (**Copy size**). **Corner**: where the widgets sit in the box.
+    **Theme**: HUD, Dark or Light. **Plate opacity** (0 to 100 %; 0 draws no plate, outlined
+    text). **Scale** (50 to 300 %): text and spacing; when it does not fit the box the overlay
+    lowers it by itself, never below half.
+  - **When data stops**: hide the overlay, or keep it dimmed. **On foot** (overlays with the
+    whole ship bar): hide the bar, or show health and oxygen. **No contract** (overlays with the
+    mission tracker): hide it, or say "No tracked contract".
+  - Each change is saved at once and reaches open OBS sources. A number outside its range is
+    brought inside it, and the card says so. **Reset** puts every setting of a preset back.
   - The speed dial has no fixed top speed (the game does not say it): it fills up to the
     highest speed seen in this ship since the source opened, at least 300 m/s, and prints that
     value at the end of the arc. The small dial in the ship bar shows the number only.
@@ -2032,8 +2147,8 @@ game.
   kinds: Ship, Combat, Missions and Session (Session is off by default; Leaving armistice shows
   only with Location on).
 - Alerts follow your **Notifications** setting: with Notifications Off, only Test alert shows.
-- With Location off, a contract's title reads "Contract" when the app cannot tell place names
-  apart. With **Other players' names** off, contracts made by other players read "Player
+- With Location off, the mission tracker shows "Contract" with its progress and time left, but
+  no title or objective: the app cannot yet tell place names apart in mission text. With **Other players' names** off, contracts made by other players read "Player
   contract" and their objective is not shown.
 - **Listening on 127.0.0.1:8768, no game channel**: no game channel is set up for Live telemetry
   yet, so the overlay has nothing to show. Set one up under Settings → Live telemetry. Or open
@@ -2046,7 +2161,8 @@ game.
   overlay comes back. If OBS loaded the source before the app was running, OBS may show its own
   page instead: right-click the source and choose **Refresh** once the app is up (or tick
   **Refresh browser when scene becomes active**). How OBS behaves here has not been checked yet.
-- **N of 8 connections**: each OBS source uses one; at most 4 per overlay. A browser keeps at
+- **N of 8 overlay pages open**: each open OBS source counts one (its live event stream); at
+  most 4 per overlay. A browser keeps at
   most 6 connections to one address, so keep at most 6 overlay sources open at once (tick
   **Shutdown source when not visible**, or use **Everything**); a 7th may stay blank.
 
@@ -2118,11 +2234,17 @@ game install found nothing is listed.
 
 Two copies of the app (say the installed release, which the launch hooks run, and a test
 build) share one cache folder by default. Each dataset there is stamped with the code that
-wrote it, and each copy only uses its own: so each one keeps asking to read game data again
-(the screens say "Game data of LIVE needs reading again for this version", and Activity says
-which dataset and why), and each one's tidying removes what the other wrote ("made by other
-code"). **Read game data** in the copy you are using fixes it for that copy. To stop the two
-from undoing each other, start the second copy with its own cache folder instead:
+wrote it and each copy only uses its own; copies whose code for a dataset is the same share
+it. Since the version after 1.12.0 each copy keeps its own files beside the other's (and its own
+WHERE TO GET lines), so after each has read game data once both stay ready; another copy's
+files go once that copy has not used them for 7 days (its launch hooks count as use). An
+update takes over the data the previous version read when the code that reads it is the same,
+so it is not read again. A copy of 1.12.0 or earlier still keeps
+one file per dataset: two such copies keep reading game data again for each other ("Game data
+of LIVE needs reading again for this version", Activity says which dataset and why, and
+"made by other code" when one removes the other's). **Read game data** in the copy you are
+using fixes it for that copy. To keep them apart entirely, start the second copy with its own
+cache folder:
 
 ```sh
 STARORG_CACHE_DIR="$HOME/.cache/starorg-codex-test" ./starorg-codex-app   # Linux
@@ -2176,7 +2298,7 @@ once per game build. Each dataset is extracted from `Data.p4k` on this computer 
 worker, and stamped with the code that wrote it. After an app update only the datasets whose
 extraction code changed are read again; the rest stay. The cache keeps the current build and
 the previous one per channel (for Developer mode's Diff), and removes older builds and copies
-written by older app code by itself; channels no longer installed go with **Clean up old game
+written by other app versions once they go unused by itself; channels no longer installed go with **Clean up old game
 data caches**. Activity says what it removed ([Storage](#storage)). When a screen says "Game
 data of LIVE needs reading again for this version", the data is cached but another version of
 StarOrg Codex read it (see [Running two versions side by side](#running-two-versions-side-by-side));

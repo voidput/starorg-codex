@@ -63,7 +63,7 @@ import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { fullActionList } from './mock-actions';
-import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo } from './mock-telemetry';
+import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, MISSIONS_DEMO_STATES, QT_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo, type QtDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
@@ -82,6 +82,8 @@ const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_S
 const awayDemo = (p: string | null): AwayDemo | null => (AWAY_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as AwayDemo) : null;
 /** `?context=<state>`: one of CONTEXT_DEMO_STATES, else the sample's pilot seat. */
 const contextDemo = (p: string | null): ContextDemo | null => (CONTEXT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as ContextDemo) : null;
+/** `?qt=<state>`: one of QT_DEMO_STATES, else none. */
+const qtDemo = (p: string | null): QtDemo | null => (QT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as QtDemo) : null;
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   wikelo_list_missing: T.WikeloList;
@@ -328,7 +330,7 @@ function presetProfile(p: T.Preset): T.Profile {
       label_em: 4,
       title_bp_em: 4,
       title_rep_em: 4,
-      title_owned: false,
+      title_owned: true,
       owned_em: 4,
       owned_line: false,
       missing_marker: false,
@@ -773,8 +775,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     foreign_tool: tool,
   });
   const oldBuild: T.Build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' };
+  /** StarOrg sync covers LIVE's store only: LIVE, and HOTFIX acting as LIVE. */
+  const SYNC_LIVE_ONLY = 'StarOrg sync covers LIVE and HOTFIX';
+  const syncs = (channel: string) => ['LIVE', 'HOTFIX'].includes(channel.toUpperCase());
+  const liveOnly = (channel: string) => {
+    if (!syncs(channel)) fail('invalid', SYNC_LIVE_ONLY);
+  };
   const starorgView = (channel: string) => {
     const c = chans.get(`${installs[0]!.id}/${channel}`);
+    starorg.unavailable = syncs(channel) ? null : SYNC_LIVE_ONLY;
     const chars = SAMPLES.list_characters.characters;
     const ticked = new Set(starorg.sync_characters.length ? starorg.sync_characters.filter((x) => x.ticked).map((x) => x.id) : chars.map((x) => x.id));
     starorg.sync_characters = chars.map((x) => ({ id: x.id, name: x.name, ticked: ticked.has(x.id), owned: c?.owned.get(x.id)?.length ?? 0 }));
@@ -792,6 +801,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     characters: SAMPLES.list_characters.characters.filter((x) => !c.forgotten.has(x.id)).map((x) => ({ ...x, owned: c.owned.get(x.id)?.length ?? 0 })),
     active: clone(c.active),
     last_import: c.lastImport ?? null,
+    shared_with: c.summary.channel === 'HOTFIX' ? 'LIVE' : null,
+    setting_warning: null,
     // `&bpnotice=1`: two characters share a name (the real backend's wording).
     notice: params.get('bpnotice')
       ? '2 characters are named Pilot_A on different accounts in the game logs, so their blueprints are kept apart. To mark blueprints from all of them, choose Any of my characters; or re-import from Smart Citizen into your current character (the newest).'
@@ -1007,7 +1018,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
+    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
@@ -1374,7 +1385,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     loot_detail: async ({ req }) => {
       await sleep(delay * 2);
-      return mockLootDetail(lootData as unknown as LootMockData, !!req.target && dataRead.has(id(req.target)), req.view, req.id, req.filter ?? null, req.group_by ?? null, req.groups ?? null);
+      return mockLootDetail(lootData as unknown as LootMockData, !!req.target && dataRead.has(id(req.target)), req.view, req.id, req.filter ?? null, req.group_by ?? null, req.groups ?? null, req.sources ?? null);
     },
     // The Rust mock's synthetic shops once both UEX files are there (`?uex=fetched` or Fetch now).
     // Ship items link once the channel's game data was read (Read game data), as in Rust.
@@ -1689,6 +1700,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const c = chan(req.target);
       if (req.mode === 'manual' && !SAMPLES.list_characters.characters.some((x) => x.id === req.character)) fail('invalid', 'Pick one of the characters found in the logs.');
       c.active = { ...c.active, mode: req.mode, character: req.mode === 'manual' ? req.character : null };
+      // LIVE and HOTFIX share one setting, as they share the blueprints.
+      for (const other of ['LIVE', 'HOTFIX']) {
+        const o = req.target.channel.toUpperCase() === 'HOTFIX' || req.target.channel.toUpperCase() === 'LIVE' ? chans.get(`${req.target.install}/${other}`) : undefined;
+        if (o && o !== c) o.active = { ...o.active, mode: c.active.mode, character: c.active.character };
+      }
       return charactersView(c);
     },
     owned_blueprints: ({ req }) => clone(chan(req.target).owned.get(req.character) ?? []),
@@ -1888,6 +1904,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return starorgView(req.channel);
     },
     starorg_pull: ({ req }) => {
+      liveOnly(req.channel);
       const guild = starorgGuild();
       if (!settings.starorg.pull_blueprints) syncOff('Pull owned blueprints');
       if (!CHARACTER_IDS.includes(req.character)) fail('invalid', 'Pick one of the characters found in the logs.');
@@ -1908,6 +1925,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return { direction: 'pull', channel: req.channel, guild, character: req.character, added, already, unmatched: ['Retired Sample Visor'], sent: 0, time: NOW };
     },
     starorg_push: ({ channel }) => {
+      liveOnly(channel);
       const guild = starorgGuild();
       if (!settings.starorg.push_blueprints) syncOff('Push owned blueprints');
       const sent = starorgView(channel).push_count;
@@ -1916,6 +1934,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return { direction: 'push', channel, guild, character: null, added: [], already: 0, unmatched: [], sent, time: NOW };
     },
     starorg_sync: async ({ channel }) => {
+      liveOnly(channel);
       starorgGuild();
       const p = settings.starorg;
       if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');

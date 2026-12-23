@@ -30,7 +30,10 @@
    * - Cockpit buttons (stage 1.5, CockpitButton.svelte): the Cockpit page's lamps, gauges and
    *   pills press their actions while "Cockpit buttons" is on (Cockpit > Display window, one
    *   switch with the Live telemetry page; on by default, `cockpitButtonsOn`, followed live).
-   * - Alerts toast in the main window only (`quietAlerts`); warnings still show in the cockpit.
+   * - Alerts toast in the main window only (`quietAlerts`); warnings still show in the cockpit, and
+   *   each alert that fires blinks the window's edge in its colour for a few seconds
+   *   (AlertFrame.svelte, from the alert store's `fire`; the mock's `&fire=critical|warn|info`
+   *   shows one at open).
    *   Their sounds play here instead of the main window while "Play sounds in the display
    *   window" is on (docs/plans/specs/alert-sounds.md); a tap starts audio, the bar has Mute.
    * - Touch: every control 44x44 CSS px at least, 8 px apart; no selection, callout or context
@@ -69,6 +72,8 @@
   import { localPad, localReady } from '@/lib/actionsPad';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
   import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
+  import AlertFrame from '@/components/telemetry/AlertFrame.svelte';
+  import type { FrameFire } from '@/lib/alertFrame';
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
 
@@ -78,6 +83,14 @@
   // The main window shows alerts; this one stays quiet, but may play their sounds.
   telemetry.quietAlerts = true;
   onMount(() => telemetryAlerts.followInDisplay());
+  // A demo alert for the edge frame, for renders and screenshots: only when the URL asks for it
+  // (`?backend=mock&fire=<severity>`), once at open. Cosmetic (the frame alone: no banner, no
+  // sound, no store) and local to whoever opens that URL; the real window's URL never has it.
+  const demoFire: FrameFire | null = (() => {
+    const q = new URLSearchParams(window.location.search);
+    const f = q.get('fire');
+    return q.get('backend') === 'mock' && (f === 'critical' || f === 'warn' || f === 'info') ? { seq: 1_000_000, rule: 'demo', severity: f } : null;
+  })();
 
   // ---- Pages: the telemetry pages, and Actions while "Actions page" is on -------------------
   function readActions(): boolean {
@@ -289,4 +302,5 @@
 
 <DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
 <PressConfirm />
+<AlertFrame fire={telemetryAlerts.fire ?? demoFire} />
 {#if shows.edges}<ResizeEdges onresize={(d) => void startResizing(d)} />{/if}

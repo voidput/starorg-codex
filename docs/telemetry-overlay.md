@@ -1,0 +1,164 @@
+---
+title: "Stream overlay (OBS): Live telemetry as Browser Sources on this PC"
+tags: [docs]
+updated: 2026-12-23
+---
+
+# Stream overlay (OBS): Live telemetry as Browser Sources on this PC
+
+The stream overlay serves small transparent pages of Live telemetry (ship status, alerts, the
+tracked contract, session stats) for OBS Browser Sources on the same PC. It is in every shipped
+build (the app's `overlay` cargo feature, in `default`) and off until you turn it on. A build
+without the feature (`--no-default-features`) opens no socket and its card says "Not part of
+this build."
+
+Written from the code: `app/src-tauri/src/overlay.rs` (server and host), `overlay/views.rs`
+(presets, cosmetics, URL), `overlay/project.rs` (what a page gets), `overlay/alert_text.rs`,
+the card `app/src/components/settings/OverlaySection.svelte` and the page `app/src/OverlayApp.svelte`.
+The design is in [the spec](plans/specs/obs-overlay.md).
+
+## Where it is
+
+The **Stream overlay (OBS)** card, on COCKPIT > Sharing and on Settings > Live telemetry. The
+switch is off by default. With it on, the server listens on `127.0.0.1:8768` (or the port you
+set) while Live telemetry is on. It stops when either goes off, and when the app quits. A port
+in use is an error; the overlay never moves to another port, because the OBS URL must not change.
+
+The port is refused when it is below 1024, the game's telemetry port, the telemetry bridge's
+port or LAN view's port. Changing it changes every OBS URL.
+
+## Add it in OBS
+
+1. In OBS: **+**, then **Browser**.
+2. Leave **Local file** unticked. Paste the overlay's URL (**Copy OBS URL**) into **URL**:
+   `http://127.0.0.1:8768/o/<id>`. The app always writes `127.0.0.1`, never `localhost`: the
+   server is IPv4 only.
+3. Enter the **Width** and **Height** the card shows (**Copy size**).
+4. Leave **Custom CSS** as OBS sets it. The page's background is transparent.
+5. Recommended: **Shutdown source when not visible**, **Refresh browser when scene becomes
+   active**, a custom frame rate of 30, **Page permissions** set to **No access to OBS
+   Studio**, **Control audio via OBS** off.
+
+The page reconnects on its own after the app restarts and reloads once when the app's build
+changes.
+
+## The overlays
+
+| Id | Name | Draws | Size | Corner |
+|---|---|---|---|---|
+| `ship-bar` | Ship status bar | bar | 1280 x 64 | bottom |
+| `ship-card` | Ship card | bar | 320 x 200 | bottom left |
+| `shields` | Shields | shield diagram | 220 x 220 | bottom left |
+| `hull-fuel` | Hull and fuel | hull, H2, QT fuel | 360 x 140 | bottom left |
+| `speed` | Speed | speed, G, quantum ring | 280 x 210 | bottom right |
+| `alerts` | Alert pop-ups | alerts | 480 x 240 | top right |
+| `mission` | Mission tracker | tracked contract | 440 x 160 | top left |
+| `session` | Session stats | session | 360 x 180 | bottom right |
+| `full` | Everything | bar, alerts, mission, session | 1920 x 1080 | centre |
+
+**Duplicate as custom** copies a preset into `custom-1` to `custom-4`. **Reset** puts a preset
+back to its defaults; on a custom copy it is **Remove**.
+
+## Look (per overlay)
+
+The card's **Look** section edits each overlay's cosmetics. Each change is saved at once in
+`config.toml` (`[overlay.views.<id>]`, only what differs from the preset):
+
+| Setting | Values |
+|---|---|
+| Style | Graphic (gauges, segmented bars, shield diagram) or Text |
+| Frame colours | Overlay colours or Ship maker (overlays that draw the ship) |
+| Motion | On or off (also off when the system asks for less motion) |
+| Width, Height | 120 to 3840, 40 to 2160 CSS px: the layout box; enter the same in OBS |
+| Corner | top left, top, top right, left, centre, right, bottom left, bottom, bottom right |
+| Theme | HUD, Dark, Light |
+| Plate opacity | 0 to 100 % (0: no plate, outlined text) |
+| Scale | 50 to 300 % |
+| When data stops | Hide or dim |
+| On foot | Hide the bar, or show health and oxygen (overlays with the whole ship bar) |
+| No contract | Hide the tracker, or say "No tracked contract" (overlays with the mission tracker) |
+
+A typed number outside its range is brought inside it before saving, and the card says so. The
+app refuses a value out of range or an unknown key with "That overlay setting is not one the
+app knows, or a value is out of range."; the card shows that under the fields. When the
+asked scale does not fit the box, the page lowers its own scale until it fits, never below half.
+
+## The URL with options
+
+**Copy URL with options** writes every cosmetic key the overlay uses:
+`http://127.0.0.1:8768/o/<id>?v=1&w=..&h=..&corner=..&theme=..&bg=..&scale=..&stale=..&style=..&anim=..`,
+plus `accent` on overlays that draw the ship, `foot` with the ship bar and `empty` with the
+mission tracker. A value in the URL overrides the saved one for that source; keys left out
+follow the app. Unknown keys are ignored, a bad value keeps the saved one, and a URL over 512
+characters or with a version other than `v=1` sets nothing. `accent=maker` draws maker colours
+only where the saved accent is Ship maker (the app serves the maker only then).
+
+The URL never carries a privacy switch, a widget list, sound, a host or a token.
+
+## What each switch serves
+
+Privacy switches are per overlay, kept only in the app (never read from a URL) and applied in
+Rust before anything is sent: the page never receives a value it may not show.
+
+| Switch | Default | What it adds |
+|---|---|---|
+| Earnings | on | Earned and net this session (never the balance) |
+| Mission rewards | on | The tracked contract's blueprint reward count. The aUEC reward has no source yet and is not shown |
+| Location | off | Where you are, the quantum destination, and the mission title and objective in full |
+| Ship name | off | The name you gave the ship (the class shows either way) |
+| CrimeStat | off | The CrimeStat level and its alerts |
+| Other players' names | off | Titles and objectives of contracts other players made |
+| Shard | off | Shard name and count |
+
+- **Location off and missions.** The app has no list of place names wired to the overlay yet,
+  so it cannot hide just the places in mission text. With Location off the mission tracker
+  shows "Contract", the progress and the time left, with no title and no objective.
+- **Player contracts.** A contract the game data does not know, or one you joined, shows as
+  "Player contract" with no objective unless Other players' names is on.
+- **Your handle.** The saved switch (`own_handle`) exists, but nothing gives the overlay a
+  handle, so the card does not offer it and "Shows" never lists it. A saved value is kept.
+- Alerts follow the overlay's own filter (lowest severity, four categories) and the app's
+  Notifications setting: with Notifications off only **Test alert** shows. Alert text comes from
+  a fixed table in the app, never from the game's own words. Leaving armistice needs Location on.
+
+The card lists, per overlay, what it puts on stream ("Shows: ...") and warns while a sensitive
+switch is on.
+
+## Never served
+
+The wallet balance (not even read), your handle, the contract giver, blueprint names, the
+server address, ports and session ids, entity ids, file paths, settings, Activity, recordings
+and the passphrase. There is no route that changes anything and none that presses a game action.
+
+## Security
+
+- Binds `127.0.0.1` only and drops peers that are not loopback: other computers cannot reach
+  it, and there is no firewall prompt.
+- GET only. Host must be `127.0.0.1:<port>` or `localhost:<port>`; a foreign Origin or a
+  cross-site `Sec-Fetch-Site` is refused. No CORS header.
+- Every answer carries a strict Content-Security-Policy, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy: same-origin`. Refusals are
+  an empty HTML page, so no error text can show on stream.
+- **No token.** Only programs on this PC can connect, and a token would be a secret shown in
+  every OBS screenshot. The URL is safe to show on stream. A program running on this PC as you
+  can read what the overlay serves, as it can read the bridge and `Game.log`.
+
+## Limits
+
+- 16 connections and 8 event streams in all; 4 streams per overlay id. Over the cap a page gets
+  an empty 503 and retries. The card shows "N of 8 overlay pages open": the event streams, one per open OBS source.
+- The ship values are sent at most 4 times a second, the slower parts every 2 s, a heartbeat
+  every 15 s.
+- Live telemetry's stream runs for the overlay only while an OBS page is open, and stops 10 s
+  after the last one closes.
+- **Sample data** shows made-up values on every overlay (never mixed with real ones) and turns
+  itself off after 5 minutes.
+
+## Not verified
+
+- No run in a real OBS yet: CEF's behaviour (transparency with OBS's default custom CSS, what
+  a failed first load draws, reconnects after an app restart, the connection limit, CPU at
+  4 Hz) is untested. The renders use Chromium with a stand-in stream.
+- No end-to-end run with a real game: real shield face order (F1 is not confirmed as the front),
+  real alerts and the real missions view are covered by unit and loopback tests only.
+- CPU and memory over hours, on Windows and Linux.

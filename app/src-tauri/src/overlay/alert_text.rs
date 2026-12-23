@@ -194,6 +194,8 @@ pub const TABLE: &[(&str, Entry)] = &[
     ("corpse", e("Corpse nearby", None, Int, Combat)),
     ("contract_ready", e("Contract ready", None, Int, Mission)),
     ("refinery_done", e("Refinery job ready", None, Int, Mission)),
+    // The margin (metres to the estimated floor) is not served: the title says enough.
+    ("qt_available", e("Quantum available", None, Int, Ship)),
 ];
 
 pub fn entry(rule: &str) -> Option<&'static Entry> {
