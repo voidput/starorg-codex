@@ -4,10 +4,15 @@
  * LAN view's paired page. Pure rules, unit-tested in tests/alertframe.test.ts.
  *
  * As the telemetry tile of the touch-display widgets does it: the edge steps between bright and
- * dim every 170 ms a fixed number of times (critical 8, warning 4, info 2: so 4, 2 and 1 bright
+ * dim every 200 ms a fixed number of times (critical 8, warning 4, info 2: so 4, 2 and 1 bright
  * blinks), then holds still, dim, until the alert's own time is up (6, 5, 4 s), then it goes.
  * Nothing loops. Under `prefers-reduced-motion` it does not blink: the edge shows steady for the
  * same time.
+ *
+ * Flashing (WCAG 2.3.1, at most 3 flashes in any second): one blink is a bright step and a dim
+ * step, 400 ms, so a blink starts at most every 400 ms. A restart never starts a blink sooner
+ * than one cycle after the last one that started: inside that window its blink waits
+ * (`delayMs`), so a burst of alerts still gives at most 3 bright starts a second.
  *
  * It follows alerts as they fire, never frames: the PC's rules fire an alert again only after
  * its own cooldown, so a repeating alert restarts the frame at that pace and no faster. A newer
@@ -17,8 +22,8 @@ import type { AlertSeverity, TelemetryAlert } from './contract/telemetry.ts';
 
 /** Steps of the blink (bright, dim, bright...), by severity. */
 export const FRAME_PULSES: Readonly<Record<AlertSeverity, number>> = { critical: 8, warn: 4, info: 2 };
-/** One step of the blink. */
-export const PULSE_STEP_MS = 170;
+/** One step of the blink; a bright start comes every 2 steps (400 ms: 2.5 a second). */
+export const PULSE_STEP_MS = 200;
 /** How long the frame shows in all, blink included. */
 export const FRAME_SHOW_MS: Readonly<Record<AlertSeverity, number>> = { critical: 6000, warn: 5000, info: 4000 };
 
@@ -32,12 +37,23 @@ export interface FrameFire {
   severity: AlertSeverity;
 }
 
-/** The frame showing: its colour, which fire started it, and when it goes (ms). */
+/** The frame showing: its colour, which fire started it, when its blink starts (ms; after
+ *  `delayMs` from when it was made, to keep the flash rate) and when it goes (ms). */
 export interface FrameShown {
   seq: number;
   rule: string;
   severity: AlertSeverity;
+  start: number;
+  delayMs: number;
   until: number;
+}
+
+/** When the last bright start of a frame's blink happened by `now` (null: none yet). */
+function lastOnset(f: FrameShown, now: number): number | null {
+  if (now < f.start) return null;
+  const cycle = 2 * PULSE_STEP_MS;
+  const k = Math.min(FRAME_PULSES[f.severity] / 2 - 1, Math.floor((now - f.start) / cycle));
+  return f.start + k * cycle;
 }
 
 /** How the frame moves: steps of the blink (0: none), the step's length, the whole time shown. */
@@ -71,7 +87,12 @@ export function nextFrame(cur: FrameShown | null, fire: FrameFire | null, now: n
   if (!fire || !known(fire.severity)) return live;
   if (live && fire.seq === live.seq) return live;
   if (live && RANK[fire.severity] < RANK[live.severity]) return live;
-  return { seq: fire.seq, rule: fire.rule, severity: fire.severity, until: now + FRAME_SHOW_MS[fire.severity] };
+  // Not sooner than one cycle after the running frame's last bright start. A frame still waiting
+  // to start never blinked: the new one takes its slot (so a burst does not push it further).
+  let start = now;
+  if (live && now < live.start) start = live.start;
+  else if (live) start = Math.max(now, (lastOnset(live, now) ?? now) + 2 * PULSE_STEP_MS);
+  return { seq: fire.seq, rule: fire.rule, severity: fire.severity, start, delayMs: start - now, until: start + FRAME_SHOW_MS[fire.severity] };
 }
 
 /** The frame's motion for a severity; `reduced`: no blink, steady for the same time. */

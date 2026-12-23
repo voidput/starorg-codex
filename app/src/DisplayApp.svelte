@@ -83,7 +83,9 @@
   // The main window shows alerts; this one stays quiet, but may play their sounds.
   telemetry.quietAlerts = true;
   onMount(() => telemetryAlerts.followInDisplay());
-  // The preview's demo alert for the edge frame (`?backend=mock&fire=<severity>`), at open.
+  // A demo alert for the edge frame, for renders and screenshots: only when the URL asks for it
+  // (`?backend=mock&fire=<severity>`), once at open. Cosmetic (the frame alone: no banner, no
+  // sound, no store) and local to whoever opens that URL; the real window's URL never has it.
   const demoFire: FrameFire | null = (() => {
     const q = new URLSearchParams(window.location.search);
     const f = q.get('fire');
