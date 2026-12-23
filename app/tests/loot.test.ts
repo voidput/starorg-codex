@@ -197,8 +197,8 @@ test('worn gear: its own kind, by slot in body order, with chances, notes and li
   assert.equal(conditionText({ min: 0, max: 0.5 }), 'Wear range 0–0.5');
   assert.equal(conditionText({ min: 0.33, max: 0.33 }), 'Wear range 0.33');
   assert.equal(conditionText(null), 'Condition not known');
-  assert.equal(placesText({ count: 3, npcs: 1, worn: 1 }), '1 area, 1 NPC, worn by 1 NPC type');
-  assert.equal(placesText({ count: 2, npcs: 0, worn: 2 }), 'worn by 2 NPC types');
+  assert.equal(placesText({ count: 3, npcs: 1, worn: 1 }), '1 area, 1 NPC, on 1 NPC type');
+  assert.equal(placesText({ count: 2, npcs: 0, worn: 2 }), 'on 2 NPC types');
   assert.equal(rowPer('items', { id: 'x', count: 2, npcs: 0, worn: 2 }), 'per NPC (est.)');
   assert.equal(rowPer('items', { id: 'x', count: 3, npcs: 1, worn: 1 }), 'per box, body or NPC');
   assert.equal(rowPer('areas', { id: ACE_GEAR, count: 2, npcs: 0, worn: 0 }), 'per NPC (est.)');

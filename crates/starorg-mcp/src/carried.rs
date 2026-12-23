@@ -231,7 +231,9 @@ fn group(
         e.0 = e.0.max(h.odds);
         e.1.insert(h.via);
     }
-    let mut groups: Vec<(String, f64, Vec<(f64, usize)>, BTreeSet<Via>)> = Vec::new();
+    // (who, best odds, (odds, actor) of each NPC, ways)
+    type Acc = (String, f64, Vec<(f64, usize)>, BTreeSet<Via>);
+    let mut groups: Vec<Acc> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
     for (&ai, (odds, via)) in &best {
         let w = who[ai].as_str();

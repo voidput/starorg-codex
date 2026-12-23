@@ -184,7 +184,7 @@ export function groupPer(view: LootView, entry: (Pick<LootSummary, 'id' | 'count
   return rowPer(view, entry);
 }
 
-/** Where an item is found, places, NPC bodies and NPC types wearing it counted apart: `3 areas`, `2 NPCs`, `3 areas, 1 NPC, worn by 2 NPC types`. */
+/** Where an item is found, places, NPC bodies and NPC types wearing or carrying it (worn-gear rows) counted apart: `3 areas`, `2 NPCs`, `3 areas, 1 NPC, on 2 NPC types`. */
 export function placesText(r: Pick<LootSummary, 'count' | 'npcs'> & { worn?: number }): string {
   const worn = Math.max(0, Math.min(r.worn ?? 0, r.count));
   const npcs = Math.max(0, Math.min(r.npcs ?? 0, r.count - worn));
@@ -193,7 +193,7 @@ export function placesText(r: Pick<LootSummary, 'count' | 'npcs'> & { worn?: num
   const parts = [];
   if (areas > 0 || (npcs === 0 && worn === 0)) parts.push(plural(areas, 'area', 'areas'));
   if (npcs > 0) parts.push(plural(npcs, 'NPC', 'NPCs'));
-  if (worn > 0) parts.push(`worn by ${plural(worn, 'NPC type', 'NPC types')}`);
+  if (worn > 0) parts.push(`on ${plural(worn, 'NPC type', 'NPC types')}`);
   return parts.join(', ');
 }
 

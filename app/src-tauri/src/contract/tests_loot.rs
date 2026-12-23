@@ -566,7 +566,12 @@ fn loot_unions_match_types_ts() {
                 LootDropKind::Fixed,
                 LootDropKind::Loose,
                 LootDropKind::Worn,
+                LootDropKind::Carried,
             ]),
+        ),
+        (
+            "LootSource",
+            names(&[LootSource::Containers, LootSource::Loose, LootSource::Npcs]),
         ),
         (
             "LootGroupBy",
