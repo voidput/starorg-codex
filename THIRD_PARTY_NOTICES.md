@@ -11,6 +11,7 @@ The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice li
 - Jessica: ElevenLabs voice "Jessica Anne Bogart - A VO Professional; now cloned!"
 - Panicky Gremlin: ElevenLabs voice "Grimblewood Thornwhisker - Snarky Gnome & Magical Maintainer"
 - Vincent: ElevenLabs voice "Michael C. Vincent - Confident, Expressive"
+- Narrator: ElevenLabs voice "Don - Movie Trailer Narrator"
 - Pirate Captain: ElevenLabs voice "Matthew Schmitz - Old Pirate Captain"
 - Angry Al: ElevenLabs voice "Poe - Angry and Irritable Villain"
 - Santa: ElevenLabs voice "Christian - Warm & Jolly Santa"

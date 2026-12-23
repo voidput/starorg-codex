@@ -35,10 +35,10 @@ test('the picker: groups in order, the Test line is one the pack has', () => {
   assert.deepEqual(g.map((x) => x.label), ['Normal male', 'Normal female', 'Funny', 'Rude']);
   assert.deepEqual(g[0]!.packs.map((p) => p.id), ['male']);
   assert.deepEqual(g[1]!.packs.map((p) => p.id), ['female', 'sedona']);
-  assert.deepEqual(g[2]!.packs.map((p) => p.id), ['butler', 'gremlin', 'pirate', 'santa', 'surfer']);
+  assert.deepEqual(g[2]!.packs.map((p) => p.id), ['butler', 'gremlin', 'narrator', 'pirate', 'santa', 'surfer']);
   assert.deepEqual(g[3]!.packs.map((p) => p.id), ['rude']);
   assert.ok(g[3]!.packs.every((p) => p.explicit));
-  for (const id of ['male', 'female', 'gremlin', 'santa', 'rude']) {
+  for (const id of ['male', 'female', 'gremlin', 'narrator', 'santa', 'rude']) {
     for (const rule of ['missile_lock', 'missile_locked', 'missile_incoming']) assert.ok(hasLine(id, rule), `${id} ${rule}`);
   }
   for (const p of VOICE_PACKS) {
