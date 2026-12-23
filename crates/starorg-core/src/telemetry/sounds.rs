@@ -2,7 +2,8 @@
 //! alert rule and each Game.log event plays, and the playback preferences of this PC.
 //!
 //! - **Choices** ([`SoundChoice`]): silent, a built-in tone ([`TONE_IDS`], generated in the
-//!   webview, no audio file), spoken callout, tone + spoken, or one of the user's own sound
+//!   webview, no audio file), spoken callout (this computer's voice, or a bundled voice pack's
+//!   recorded line: [`super::voice`]), tone + spoken, or one of the user's own sound
 //!   files (by library id). One per severity (`info`, `warn`, `critical`), and optionally one
 //!   per rule and per event kind; a rule's own choice wins over its severity's. Event kinds
 //!   are silent unless chosen.
@@ -22,6 +23,7 @@
 //! `telemetry_sound_warn`, `telemetry_sound_critical` (choice strings), `telemetry_sound_volume`,
 //! `telemetry_sound_tone_volume`, `telemetry_sound_speech_volume` (0-100, default 100),
 //! `telemetry_sound_muted`, `telemetry_sound_critical_only`, `telemetry_sound_display` (false),
+//! `telemetry_sound_voice` (`system` or a voice pack id; none: [`super::voice::DEFAULT_VOICE`]),
 //! and the tables `[experimental.telemetry_rule_sounds]` and
 //! `[experimental.telemetry_event_sounds]` (id = choice string).
 
@@ -130,6 +132,18 @@ pub struct SoundPlan {
     pub file: Option<String>,
     /// The severity's built-in tone.
     pub fallback_tone: String,
+    /// A bundled voice pack's recorded line for this alert, played instead of speaking
+    /// `speech` (which stays filled: the words play when the line cannot).
+    #[serde(default)]
+    pub voice: Option<VoiceLine>,
+}
+
+/// One recorded callout of a bundled voice pack ([`super::voice`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceLine {
+    pub pack: String,
+    /// The alert rule id (the line's file name).
+    pub rule: String,
 }
 
 /// Sound choices and playback preferences (see the module doc for the keys).
@@ -154,6 +168,10 @@ pub struct SoundSettings {
     pub critical_only: bool,
     /// The display window plays the sounds while it is open, instead of the main window.
     pub display: bool,
+    /// Who speaks the callouts: [`super::voice::SYSTEM_VOICE`] or a voice pack id; `None`:
+    /// [`super::voice::DEFAULT_VOICE`] (a pick, even of the default, is kept as it is).
+    #[serde(default)]
+    pub voice: Option<String>,
 }
 
 impl Default for SoundSettings {
@@ -195,6 +213,15 @@ impl SoundSettings {
             muted: false,
             critical_only: false,
             display: false,
+            voice: None,
+        }
+    }
+
+    /// The voice that speaks: the saved pick while it is bundled, else the default.
+    pub fn effective_voice(&self) -> &str {
+        match self.voice.as_deref() {
+            Some(v) if super::voice::valid_voice(v) => v,
+            _ => super::voice::DEFAULT_VOICE,
         }
     }
 
@@ -242,7 +269,9 @@ impl SoundSettings {
     /// rules file gives the rule a tone, `has_tone`; a rule without one is silent by default,
     /// as before). `speech` is the rule's callout; a choice with speech and no callout speaks
     /// `text` (the toast) only when it was picked for this rule or as "Spoken" alone, so the
-    /// migrated "tone + spoken" defaults speak exactly the rules they spoke before.
+    /// migrated "tone + spoken" defaults speak exactly the rules they spoke before. With speech
+    /// and a voice pack that has a line for the rule, `voice` names that line; without one,
+    /// this computer's voice speaks the words (docs/plans/specs/alert-sounds.md "Voice packs").
     pub fn plan_rule(
         &self,
         id: &str,
@@ -263,7 +292,15 @@ impl SoundSettings {
                 .or_else(|| (own.is_some() || alone).then(|| text.to_string()))
                 .filter(|s| !s.trim().is_empty())
         };
-        plan_of(choice, severity, words)
+        let mut plan = plan_of(choice, severity, words)?;
+        let v = self.effective_voice();
+        if plan.speech.is_some() && super::voice::has_line(v, id) {
+            plan.voice = Some(VoiceLine {
+                pack: v.to_string(),
+                rule: id.to_string(),
+            });
+        }
+        Some(plan)
     }
 
     /// The plan of a Game.log event of `kind` (silent unless chosen); speech says `text`.
@@ -296,6 +333,7 @@ fn plan_of(
         speech,
         file,
         fallback_tone,
+        voice: None,
     })
 }
 
@@ -306,6 +344,7 @@ const KEY_SPEECH_VOLUME: &str = "telemetry_sound_speech_volume";
 const KEY_MUTED: &str = "telemetry_sound_muted";
 const KEY_CRITICAL_ONLY: &str = "telemetry_sound_critical_only";
 const KEY_DISPLAY: &str = "telemetry_sound_display";
+const KEY_VOICE: &str = "telemetry_sound_voice";
 const KEY_RULES: &str = "telemetry_rule_sounds";
 const KEY_EVENTS: &str = "telemetry_event_sounds";
 
@@ -347,6 +386,12 @@ pub fn read(t: Option<&toml::Table>) -> SoundSettings {
     s.muted = flag(KEY_MUTED);
     s.critical_only = flag(KEY_CRITICAL_ONLY);
     s.display = flag(KEY_DISPLAY);
+    // A pack that is no longer bundled reads as no pick (the default).
+    s.voice = t
+        .get(KEY_VOICE)
+        .and_then(|v| v.as_str())
+        .filter(|v| super::voice::valid_voice(v))
+        .map(str::to_string);
     let map = |k: &str| -> BTreeMap<String, SoundChoice> {
         t.get(k)
             .and_then(|v| v.as_table())
@@ -399,6 +444,14 @@ pub fn write(t: &mut toml::Table, s: &SoundSettings) {
             t.insert(k.into(), toml::Value::Boolean(true));
         } else {
             t.remove(k);
+        }
+    }
+    match s.voice.as_deref().filter(|v| super::voice::valid_voice(v)) {
+        Some(v) => {
+            t.insert(KEY_VOICE.into(), toml::Value::String(v.into()));
+        }
+        None => {
+            t.remove(KEY_VOICE);
         }
     }
     for (k, m) in [(KEY_RULES, &s.rules), (KEY_EVENTS, &s.events)] {
@@ -501,6 +554,7 @@ mod tests {
             let name = c["name"].as_str().unwrap();
             let snd = &c["sounds"];
             let mut s = SoundSettings::migrated(snd["speech"].as_bool().unwrap_or(false));
+            s.voice = snd["voice"].as_str().map(str::to_string);
             for sev in SEVERITIES {
                 if let Some(v) = snd[sev].as_str() {
                     *s.severity_mut(sev) = SoundChoice::parse(v).unwrap();
@@ -526,6 +580,65 @@ mod tests {
             let want: Option<SoundPlan> = serde_json::from_value(c["plan"].clone()).unwrap();
             assert_eq!(got, want, "{name}");
         }
+    }
+
+    /// No key: the default pack (and it follows the constant); a pick, even of the default or
+    /// of this computer's voice, is saved as it is; a pack no longer bundled reads as no pick.
+    #[test]
+    fn the_callout_voice_defaults_and_keeps_a_pick() {
+        use super::super::voice::{DEFAULT_VOICE, SYSTEM_VOICE};
+        let fresh = read(Some(&toml::Table::new()));
+        assert_eq!(fresh.voice, None);
+        assert_eq!(fresh.effective_voice(), DEFAULT_VOICE);
+        for pick in [SYSTEM_VOICE, DEFAULT_VOICE, "butler"] {
+            let mut t = toml::Table::new();
+            let s = SoundSettings {
+                voice: Some(pick.into()),
+                ..SoundSettings::default()
+            };
+            write(&mut t, &s);
+            assert_eq!(t["telemetry_sound_voice"].as_str(), Some(pick));
+            let back = read(Some(&t));
+            assert_eq!(back, s);
+            assert_eq!(back.effective_voice(), pick);
+        }
+        let mut t = toml::Table::new();
+        t.insert("telemetry_sound_voice".into(), "gone_pack".into());
+        assert_eq!(read(Some(&t)).voice, None);
+        write(&mut t, &SoundSettings::default());
+        assert!(!t.contains_key("telemetry_sound_voice"));
+        // An old JSON settings object without the field still reads.
+        let mut v = serde_json::to_value(SoundSettings::default()).unwrap();
+        v.as_object_mut().unwrap().remove("voice");
+        assert_eq!(
+            serde_json::from_value::<SoundSettings>(v).unwrap(),
+            SoundSettings::default()
+        );
+    }
+
+    #[test]
+    fn this_computers_voice_never_names_a_line() {
+        let s = SoundSettings {
+            voice: Some(super::super::voice::SYSTEM_VOICE.into()),
+            ..SoundSettings::migrated(true)
+        };
+        let p = s
+            .plan_rule(
+                "missile_incoming",
+                "critical",
+                true,
+                Some("Missile inbound"),
+                "x",
+            )
+            .unwrap();
+        assert_eq!(
+            (p.speech.as_deref(), p.voice),
+            (Some("Missile inbound"), None)
+        );
+        // An event sound has no line, whatever the voice.
+        let mut s = SoundSettings::migrated(true);
+        s.events.insert("spawned".into(), SoundChoice::Speech);
+        assert_eq!(s.plan_event("spawned", "Spawned").unwrap().voice, None);
     }
 
     #[test]

@@ -1463,3 +1463,19 @@ fn event_sound_kinds_are_every_unwatched_log_event() {
     assert_eq!(a.rule, "event:qt_route");
 }
 
+/// Every bundled voice pack line is for a default rule that speaks (docs/plans/specs/alert-sounds.md
+/// "Voice packs"): a line for a renamed or removed rule would never play.
+#[test]
+fn voice_pack_lines_name_rules_that_speak() {
+    let rules = defaults();
+    for p in starorg_core::telemetry::voice::packs() {
+        for id in p.lines.keys() {
+            let r = rules.iter().find(|r| &r.id == id);
+            assert!(
+                r.is_some_and(|r| r.speech.is_some()),
+                "{}/{id}.ogg: no default rule with a callout",
+                p.id
+            );
+        }
+    }
+}

@@ -914,6 +914,11 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
     out.sounds
         .events
         .retain(|_, c| *c != alerts::SoundChoice::Silent);
+    if let Some(v) = snd.voice.as_deref()
+        && !starorg_core::telemetry::voice::valid_voice(v)
+    {
+        errors.push(format!("{v}: no such voice"));
+    }
     for v in [snd.volume, snd.tone_volume, snd.speech_volume] {
         if v > 100 {
             errors.push(format!("volume {v}: 0 to 100"));
@@ -4047,6 +4052,15 @@ mod tests {
         assert_eq!(n.overrides["hull_half"].enabled, Some(false));
         a.overrides.insert("nope".into(), Default::default());
         assert!(alerts_normalize(&a).unwrap_err().contains("nope"));
+        a.overrides.remove("nope");
+        // The callout voice: this computer's or a bundled pack, nothing else.
+        for ok in ["system", "sedona", "butler"] {
+            a.sounds.voice = Some(ok.into());
+            assert!(alerts_normalize(&a).is_ok(), "{ok}");
+        }
+        a.sounds.voice = Some("../x".into());
+        assert!(alerts_normalize(&a).unwrap_err().contains("no such voice"));
+        a.sounds.voice = None;
 
         let host = TelemetryHost::default();
         let v = alerts_view(&host, &n);

@@ -563,6 +563,7 @@ fn the_old_sound_choice_migrates_to_equivalent_defaults() {
                 speech: callout.filter(|_| speech).map(str::to_string),
                 file: None,
                 fallback_tone: t.into(),
+                voice: None,
             })
         };
         for (id, sev, tone, callout) in [
@@ -577,10 +578,15 @@ fn the_old_sound_choice_migrates_to_equivalent_defaults() {
             ("session_dropped", "warn", Some("warn"), None),
             ("session_join", "info", None, None),
         ] {
-            let now = a
+            let mut now = a
                 .sounds
                 .plan_rule(id, sev, tone.is_some(), callout, "toast text");
+            // The same tone and words; with speech, the default voice pack's recorded line says
+            // them where it has one (1.13.0), and this computer's voice everywhere else.
+            let line = now.as_mut().and_then(|p| p.voice.take());
             assert_eq!(now, before(tone, callout), "{id} speech={speech}");
+            let has = voice::has_line(voice::DEFAULT_VOICE, id);
+            assert_eq!(line.is_some(), speech && callout.is_some() && has, "{id}");
         }
         assert!(a.sounds.events.is_empty(), "Game.log events stay silent");
         // Saved once: the old key goes, the severity keys say the same.
