@@ -1,5 +1,5 @@
 {
-  "$comment": "Default alert rules: a port of sc-telemetry's sctelemetry/data/alerts.default.json at 9d74f91 (same owner, MIT), same ids, order and values. Read by starorg_telemetry::alerts; the user's changes live in config.toml [experimental.telemetry_alerts.<id>] (enabled, cooldown_s, value, rearm), never in a rules file. verified=false: the rule's data source never changed in a recording, so the trigger is a reasonable guess (the missile stages: the states were seen, their meaning is inferred). unit: how the UI shows a threshold (fraction: 0..1 as a percentage). Event rules match a Game.log event kind (starorg_telemetry::gamelog::EventKind, snake_case) or a frame's game event (actor_dead) and its typed fields (match), never its text. No settings block: delivery (tones, speech) is the app's.",
+  "$comment": "Default alert rules: a port of sc-telemetry's sctelemetry/data/alerts.default.json at 9d74f91 (same owner, MIT), same ids, order and values, except the missile rules: its one missile_warning is three stages here (missile_lock, missile_locked, missile_incoming). Read by starorg_telemetry::alerts; the user's changes live in config.toml [experimental.telemetry_alerts.<id>] (enabled, cooldown_s, value, rearm), never in a rules file. verified=false: the rule's data source never changed in a recording, so the trigger is a reasonable guess (the missile stages: the states were seen, their meaning is inferred). unit: how the UI shows a threshold (fraction: 0..1 as a percentage). Event rules match a Game.log event kind (starorg_telemetry::gamelog::EventKind, snake_case) or a frame's game event (actor_dead) and its typed fields (match), never its text. No settings block: delivery (tones, speech) is the app's.",
   "version": 1,
   "rules": [
     {
@@ -308,7 +308,7 @@
       ],
       "severity": "critical",
       "scope": "vehicle",
-      "cooldown_s": 5,
+      "cooldown_s": 2,
       "debounce_s": 0,
       "supersedes": [
         "missile_locked",

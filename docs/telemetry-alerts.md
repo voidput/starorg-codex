@@ -80,7 +80,7 @@ is a reasonable guess, not observed behaviour.
 | `hull_critical` | `vehicle.state.health` ≤ 0.25 (re-arms at 0.35); silences hull_half | critical | vehicle | 30 s | on | no |
 | `missile_lock` | stage 1, lock warning: `vehicle.state.annunciators.misl` enters MINOR_ON, MINOR_FLASHING from NOMINAL, OFF | warn | vehicle | 10 s | on | no |
 | `missile_locked` | stage 2, missile locked: `misl` enters MAJOR_ON from NOMINAL, OFF, MINOR_ON, MINOR_FLASHING | warn | vehicle | 5 s | on | no |
-| `missile_incoming` | stage 3, missile inbound: `misl` enters MAJOR_FLASHING | critical | vehicle | 5 s | on | no |
+| `missile_incoming` | stage 3, missile inbound: `misl` enters MAJOR_FLASHING | critical | vehicle | 2 s | on | no |
 | `hit_warning` | `vehicle.state.annunciators.hit` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 15 s | on | yes |
 | `proximity_warning` | `vehicle.state.annunciators.prox` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 10 s | on | yes |
 | `oxygen_low` | `$oxygen` ≤ 0.25 (re-arms at 0.35) | critical | any | 30 s | on | no |
@@ -131,7 +131,7 @@ Notes on the table:
   or OFF and stage 2 only from below MAJOR (easing off MAJOR to MINOR, or flashing back to
   steady, is not a new lock); stage 3 fires on every entry into MAJOR_FLASHING. Each stage has
   its own cooldown, so stage 1's 10 s never silences stage 2, and stage 3 supersedes the other
-  two. Stage 2 is a warning and stage 3 critical, so stage 3 cuts in over a stage 2 still
+  two. Stage 3's cooldown is 2 s, so a second missile fired right after the first is called out. Stage 2 is a warning and stage 3 critical, so stage 3 cuts in over a stage 2 still
   sounding; a lower stage still waiting to play is dropped when a higher one arrives. These
   replace `missile_warning` (lamp -> any MAJOR, critical) of 1.12: a saved change to it (on or
   off, cooldown, its own sound) is read as the same change to `missile_locked` and

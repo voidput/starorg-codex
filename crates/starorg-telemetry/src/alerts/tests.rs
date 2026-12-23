@@ -664,7 +664,8 @@ fn missile_stages_respect_cooldowns_and_never_hold_back_stage_3() {
         ]),
         at(&[(2.0, "missile_lock"), (5.0, "missile_locked")])
     );
-    // A second missile after the first: stage 3 again once its 5 s are over.
+    // A second missile right after the first (flashing, steady, flashing a second later):
+    // stage 3 again at once, its cooldown is 2 s.
     assert_eq!(
         missile_run(&[
             (2.0, "MAJOR_FLASHING"),
@@ -675,9 +676,18 @@ fn missile_stages_respect_cooldowns_and_never_hold_back_stage_3() {
         ]),
         at(&[
             (2.0, "missile_incoming"),
-            (7.0, "missile_incoming"),
+            (4.0, "missile_incoming"),
             (13.0, "missile_incoming")
         ])
+    );
+    // Inside the 2 s: it waits and fires once they are over, as the lamp still flashes.
+    assert_eq!(
+        missile_run(&[
+            (2.0, "MAJOR_FLASHING"),
+            (2.5, "MAJOR_ON"),
+            (3.0, "MAJOR_FLASHING")
+        ]),
+        at(&[(2.0, "missile_incoming"), (4.0, "missile_incoming")])
     );
 }
 
