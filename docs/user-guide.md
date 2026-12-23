@@ -1111,7 +1111,11 @@ Each tab lists its own **Not active** rows. What the panels show:
     whichever is deeper, and 5 minutes before it can sound again, and Mute and Critical only silence it as any other;
   - **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own colour, with a
     **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
-    F2... while the order is not confirmed for every ship; *Off* with the emitters off);
+    F2... while the order is not confirmed for every ship; *Off* with the emitters off). A hit
+    of 3 points or more on Hull or Shields shows the part just lost as a red segment on the bar
+    that fades in half a second; the hull going under 25 % blinks its bar 3 times and keeps it
+    red while it stays under. Nothing flashes on the first frame, on another ship or seat,
+    after a stale link or on a replay seek; with reduced motion only the colour changes;
   - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
   - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
     pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**
@@ -1610,7 +1614,13 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
   **Sound on this device** and **Forget this device** (deletes the key that browser keeps;
   remove it on the PC too). The alerts the PC's rules fire show as banners there, silent
   until you turn on **Sound on this device** (under **This device** at any time, or next to
-  the banners).
+  the banners), and the page's edge blinks in the alert's colour for a few seconds (see
+  **Alert edge**, under the telemetry display). Where the browser allows it, the bar has
+  **Full screen** (and **Exit full screen**) beside **This device**; iPhone Safari has no full
+  screen for pages, so the button is not there. While the page waits (connecting to the PC,
+  stopped, waiting for the game, or the PC lost), a small **PC app — Game** drawing under the
+  sentence shows which end is there and whether the link is up, being made or broken;
+  **Removed on the PC** keeps its own screen.
 - **Display window**: the telemetry display window ([below](#telemetry-display-second-screen)):
   open or close it, the **Monitor** it opens on (centred there at its last size; **Where the
   desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**
@@ -1681,10 +1691,18 @@ when the game starts** is on and the game is already running.
   5.0 channel Start is greyed out and says why next to it (on a wide bar; the reason is its
   name for screen readers on a narrow one). Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
-  the display. Alerts toast in the main window only; their sounds play here instead with
+  the display. While it waits for data, a small **PC app — Game** drawing under the standby's
+  sentence shows the link: a filled dot for an end that is there, the line solid (up), dashed
+  (being made) or broken (not there). Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
   plays the sounds and has not been tapped yet.
+- **Alert edge.** When an alert fires, a 5 px border round the whole window blinks in its
+  colour (red critical, amber warning, violet info) a few times (4, 2 and 1 blinks), then stays
+  dim until it goes after 6, 5 or 4 seconds. It covers nothing and takes no tap; a more severe
+  alert restarts it, a lesser one leaves it, and an alert that keeps holding blinks again only
+  when its rule fires again (its cooldown). With reduced motion on in the system it does not
+  blink: it shows steady for the same time. LAN view's paired page does the same.
 - **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a
   tab, or swipe left and right.
   On a wide window the cockpit is four columns (status, flight, ship, pilot and systems) and
