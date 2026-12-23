@@ -3,8 +3,9 @@
    * Quantum travel on the Live cockpit (`vehicle.state.quantum_travel`; docs/plans/specs/
    * telemetry-xeon-port.md, package A): shown only while it has something to say (aligning,
    * traveling, cooling down, or the drive spooling). Spool and calibration as bars with their
-   * percent in text; the destination, time to arrival and distance only when the frame sends
-   * them (none of the three has been seen in a real frame yet).
+   * percent in text, cut rather than rounded (`pctDown`: 99.6% reads 99%, never 100% early);
+   * the destination, time to arrival and distance only when the frame sends them (none of the
+   * three has been seen in a real frame yet).
    * The quantum floor (`low`, lib/cockpit/qtFloor.ts; docs/telemetry-qt-floor.md): in NAV below
    * the body's estimated floor the card shows a phase before Idle/Spooling, "Too low: climb
    * 1.4 km" in amber with a bar filling as you climb, the spool and calibration bars beside it;
@@ -12,7 +13,7 @@
    */
   import type { TelemetryQuantum } from '@/lib/contract/telemetry';
   import type { QtFloorView } from '@/lib/cockpit/qtFloor';
-  import { barWidth, pct, quantumStrip } from '@/lib/telemetry';
+  import { barWidth, pctDown, pctDownValue, quantumStrip } from '@/lib/telemetry';
   import { cn } from '@/lib/utils';
 
   let {
@@ -50,9 +51,9 @@
         <div class="grid min-w-0 gap-1">
           <div class="flex items-baseline justify-between gap-2 text-[11.5px]">
             <span class="text-muted-foreground">{b.label}</span>
-            <span class="mono">{b.text || pct(b.v)}</span>
+            <span class="mono">{b.text || pctDown(b.v)}</span>
           </div>
-          <div class="bg-muted h-1.5 overflow-hidden rounded-full" role="meter" aria-label={b.label === 'Climb' ? 'Climb to the quantum altitude (estimate)' : b.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(b.v * 100)} aria-valuetext={b.text || undefined}>
+          <div class="bg-muted h-1.5 overflow-hidden rounded-full" role="meter" aria-label={b.label === 'Climb' ? 'Climb to the quantum altitude (estimate)' : b.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pctDownValue(b.v) ?? undefined} aria-valuetext={b.text || undefined}>
             <div class={cn('h-full rounded-full transition-[width] duration-100', b.tone)} style="width: {barWidth(b.v)}"></div>
           </div>
         </div>
