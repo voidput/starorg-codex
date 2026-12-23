@@ -182,7 +182,10 @@ fn newest(p: &Path, with_dirs: bool) -> Option<SystemTime> {
     Some(newest)
 }
 
-/// Bytes and files under `p` (a file or a folder); links are not followed.
+/// Bytes and files under `p` (a file or a folder); links are not followed. A file with several
+/// hard links under `p` counts once where the platform says so (Unix: a dataset cache build
+/// folder links a dataset an earlier version left there into its keyed folder; Windows counts
+/// each name).
 pub fn usage(p: &Path) -> Usage {
     let mut u = Usage::default();
     let Ok(m) = std::fs::symlink_metadata(p) else {
@@ -197,6 +200,7 @@ pub fn usage(p: &Path) -> Usage {
             files: 1,
         };
     }
+    let mut seen = std::collections::HashSet::new();
     let mut stack = vec![p.to_path_buf()];
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
@@ -209,12 +213,29 @@ pub fn usage(p: &Path) -> Usage {
             if m.is_dir() {
                 stack.push(e.path());
             } else if m.is_file() {
+                if let Some(id) = linked_id(&m)
+                    && !seen.insert(id)
+                {
+                    continue;
+                }
                 u.bytes += m.len();
                 u.files += 1;
             }
         }
     }
     u
+}
+
+/// A file's identity when it has more than one hard link (Unix), else `None`.
+#[cfg(unix)]
+fn linked_id(m: &std::fs::Metadata) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    (m.nlink() > 1).then(|| (m.dev(), m.ino()))
+}
+
+#[cfg(not(unix))]
+fn linked_id(_: &std::fs::Metadata) -> Option<(u64, u64)> {
+    None
 }
 
 fn add(a: Usage, b: Usage) -> Usage {
@@ -540,6 +561,20 @@ mod tests {
     fn put(p: &Path, n: usize) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, vec![1u8; n]).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_file_linked_twice_in_a_folder_counts_once() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        std::fs::create_dir_all(d.join("by-code")).unwrap();
+        std::fs::write(d.join("game-loot.json"), "12345").unwrap();
+        std::fs::hard_link(d.join("game-loot.json"), d.join("by-code/game-loot.k.json")).unwrap();
+        std::fs::write(d.join("other.json"), "12").unwrap();
+        let u = usage(d);
+        assert_eq!((u.bytes, u.files), (7, 2));
+        assert_eq!(usage(&d.join("by-code")).bytes, 5);
     }
 
     #[test]
