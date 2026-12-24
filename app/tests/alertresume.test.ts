@@ -74,6 +74,10 @@ class FakeContext {
       if (resumeWorks && this.state !== 'running' && this.state !== 'closed') this.set('running');
     });
   }
+  suspend() {
+    if (this.state === 'running') this.set('suspended');
+    return Promise.resolve();
+  }
   close() {
     this.closed = true;
     this.set('closed');
@@ -133,6 +137,8 @@ performance.now = () => clock;
 
 const { RESUME_WAIT_MS, SPEECH_STUCK_MS, canPlay, deviceChanged, ensureRunning, onAudioState, playSteps, playFile, setFileLoader, speak, stopAll, unlock } = await import('../src/lib/alertSound.ts');
 
+/** The context in use (the last one not closed). */
+const current = () => contexts.filter((c) => !c.closed).at(-1)!;
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const tone = [{ kind: 'tone' as const, tone: 'warn', gain: 0.5 }];
 
@@ -250,6 +256,7 @@ test('a fresh context that would need a tap is dropped: the running one stays (a
 test('an utterance stays referenced until it ends or fails', async () => {
   const { speakingCount } = await import('../src/lib/alertSound.ts');
   stopAll();
+  await tick();
   spoken.length = 0;
   assert.equal(speak('Fuel low'), true);
   assert.equal(speak('Hull half'), true);
@@ -260,8 +267,27 @@ test('an utterance stays referenced until it ends or fails', async () => {
   assert.equal(speakingCount(), 0, 'the second failed');
 });
 
-test('an engine stuck speaking is cancelled before the next words; one that is just busy is not', () => {
+test('words asked for right after a cancel go to the engine one task later, unless Mute comes first', async () => {
+  spoken.length = 0;
+  stopAll(); // a critical alert cutting in
+  speak('Missile inbound');
+  assert.deepEqual(spoken, [], 'not in the same task as cancel()');
+  await tick();
+  assert.deepEqual(
+    spoken.map((u) => u.text),
+    ['Missile inbound'],
+  );
+  spoken.length = 0;
   stopAll();
+  speak('Hull low');
+  stopAll(); // Mute in the same task: dropped
+  await tick(5);
+  assert.deepEqual(spoken, []);
+});
+
+test('an engine stuck speaking is cancelled before the next words; one that is just busy is not', async () => {
+  stopAll();
+  await tick();
   cancels = 0;
   spoken.length = 0;
   speak('Missile locked');
@@ -274,12 +300,14 @@ test('an engine stuck speaking is cancelled before the next words; one that is j
   clock += 75 * 40 + SPEECH_STUCK_MS + 1000;
   speak('Missile inbound');
   assert.equal(cancels, 1, 'reset first');
-  assert.equal(spoken[spoken.length - 1]!.text, 'Missile inbound', 'then spoken');
+  await tick();
+  assert.equal(spoken[spoken.length - 1]!.text, 'Missile inbound', 'then spoken, a task later');
   synth.speaking = false;
 });
 
 test('words after a tone start when the tone ends, not when a throttled timer fires; Mute still drops them', async () => {
   stopAll();
+  await tick();
   spoken.length = 0;
   const tone = new FakeSource();
   // A hidden window: the 600 ms timer would fire a minute late. The tone's end comes on time.
@@ -299,28 +327,34 @@ test('words after a tone start when the tone ends, not when a throttled timer fi
   assert.deepEqual(spoken, []);
 });
 
-test('a voice line whose fetch hangs falls through to this computer\'s voice instead of playing late', async () => {
+test('a slow voice line: the words come after VOICE_LOAD_MS, the line still loads and is kept, the next alert does not wait', async () => {
   const { VOICE_LOAD_MS, setVoiceUrl } = await import('../src/lib/alertSound.ts');
   stopAll();
+  await tick();
   spoken.length = 0;
   sources.length = 0;
   const realFetch = globalThis.fetch;
+  let fetches = 0;
   let aborted = false;
-  globalThis.fetch = ((_u: string, init?: { signal?: AbortSignal }) =>
-    new Promise((_r, reject) => {
-      init?.signal?.addEventListener('abort', () => {
-        aborted = true;
-        reject(new Error('aborted'));
-      });
-    })) as unknown as typeof fetch;
+  let release!: () => void;
+  globalThis.fetch = ((_u: string, init?: { signal?: AbortSignal }) => {
+    fetches++;
+    init?.signal?.addEventListener('abort', () => (aborted = true));
+    return new Promise((r) => (release = () => r({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) })));
+  }) as unknown as typeof fetch;
   setVoiceUrl(() => 'voice/sedona/missile_incoming.ogg');
-  const t0 = Date.now();
+  const step = [{ kind: 'speech' as const, text: 'Missile inbound', volume: 1, voice: { pack: 'sedona', rule: 'missile_incoming' } }];
+  // Real time for this one: the wait is measured.
+  performance.now = () => Date.now();
   try {
-    const p = await playSteps([{ kind: 'speech', text: 'Missile inbound', volume: 1, voice: { pack: 'sedona', rule: 'missile_incoming' } }], 'critical');
+    const t0 = Date.now();
+    const p = await playSteps(step, 'critical');
     const waited = Date.now() - t0;
     assert.ok(waited >= VOICE_LOAD_MS - 50 && waited < VOICE_LOAD_MS + 500, `gave up after ${waited} ms`);
     assert.equal(p.voiceEndMs, null);
-    assert.equal(aborted, true, 'the fetch is aborted');
+    assert.ok(p.waitMs >= VOICE_LOAD_MS - 50, `the queue hears how late the words came (${p.waitMs})`);
+    assert.equal(aborted, false, 'the load is not cut off');
+    await tick();
     assert.deepEqual(
       spoken.map((u) => u.text),
       ['Missile inbound'],
@@ -330,8 +364,150 @@ test('a voice line whose fetch hangs falls through to this computer\'s voice ins
       false,
       'no line starts late',
     );
+    // Still loading: the next alert goes straight to the voice of this computer.
+    spoken.length = 0;
+    const t1 = Date.now();
+    const q = await playSteps(step, 'critical');
+    assert.ok(Date.now() - t1 < 200, 'no second wait');
+    assert.equal(q.voiceEndMs, null);
+    assert.equal(fetches, 1, 'one fetch');
+    // It arrives: kept, and the next alert plays the recorded line.
+    release();
+    await tick(10);
+    spoken.length = 0;
+    const r = await playSteps(step, 'critical');
+    assert.ok(r.voiceEndMs !== null, 'the recorded line played');
+    assert.ok(sources.some((s) => s.started));
+    assert.equal(fetches, 1);
   } finally {
     globalThis.fetch = realFetch;
     setVoiceUrl(null);
+    stopAll();
+    clock = Date.now();
+    performance.now = () => clock;
+  }
+});
+
+test('a line that failed lately is not fetched again for each alert', async () => {
+  const { setVoiceUrl } = await import('../src/lib/alertSound.ts');
+  const realFetch = globalThis.fetch;
+  let fetches = 0;
+  globalThis.fetch = (async () => {
+    fetches++;
+    return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+  }) as unknown as typeof fetch;
+  setVoiceUrl(() => 'voice/sedona/hull_half.ogg');
+  const step = [{ kind: 'speech' as const, text: 'Hull half', volume: 1, voice: { pack: 'sedona', rule: 'hull_half' } }];
+  try {
+    await playSteps(step, 'warn');
+    await tick();
+    await playSteps(step, 'warn');
+    assert.equal(fetches, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    setVoiceUrl(null);
+    stopAll();
+  }
+});
+
+test('automatic resumes are capped a few per second: a context the platform suspends at once cannot loop', async () => {
+  const { AUTO_RESUME_MAX, AUTO_RESUME_WINDOW_MS } = await import('../src/lib/alertSound.ts');
+  await tick(AUTO_RESUME_WINDOW_MS + 50);
+  const c = current();
+  await ensureRunning();
+  const before = c.resumes;
+  for (let i = 0; i < 10; i++) {
+    c.set('suspended');
+    await tick();
+  }
+  assert.equal(c.resumes - before, AUTO_RESUME_MAX);
+  assert.equal(c.state, 'suspended', 'left to a tap, focus or the next play');
+  assert.equal(await ensureRunning(), true, 'a play still resumes it');
+});
+
+test('ensureRunning waits at most RESUME_WAIT_MS in all, a device change included', async () => {
+  await ensureRunning();
+  sources.length = 0;
+  setFileLoader(async () => new ArrayBuffer(8));
+  await playFile('bbbbbbbbbbbbbbbb', 0.5);
+  deviceChanged(); // waits for the clip
+  stopAll(); // the clip is cut: no `ended`, the swap is still due
+  const c = current();
+  c.state = 'suspended';
+  resumeHangs = true;
+  const t0 = Date.now();
+  try {
+    await ensureRunning();
+    const waited = Date.now() - t0;
+    assert.ok(waited < RESUME_WAIT_MS + 120, `waited ${waited} ms`);
+  } finally {
+    resumeHangs = false;
+  }
+  await tick(RESUME_WAIT_MS + 50);
+  await ensureRunning();
+  assert.equal(canPlay(), true);
+});
+
+test('a burst of devicechange events makes one fresh context', async () => {
+  stopAll();
+  await ensureRunning();
+  const count = contexts.length;
+  for (let i = 0; i < 5; i++) deviceChanged();
+  await tick(400);
+  assert.equal(contexts.length, count + 1, 'one swap for the burst');
+  assert.equal(canPlay(), true);
+});
+
+test('rest: no running audio while idle, and the first alert after launch still plays', async () => {
+  const { rest, keepAudioAlive } = await import('../src/lib/alertSound.ts');
+  stopAll();
+  await ensureRunning();
+  const c = current();
+  rest();
+  await tick();
+  assert.equal(c.state, 'suspended', 'idle: suspended');
+  // Focus or a visibility change does not wake a resting window (no window in node: call the hooks).
+  const listeners: Record<string, () => void> = {};
+  g.window = { addEventListener: (t: string, f: () => void) => (listeners[t] = f), removeEventListener: () => {} };
+  const off = keepAudioAlive({ wants: () => false });
+  try {
+    const before = c.resumes;
+    listeners.focus!();
+    listeners.pointerdown!();
+    await tick();
+    assert.equal(c.resumes, before, 'resting: the keep-alive leaves it');
+  } finally {
+    off();
+    delete g.window;
+  }
+  // The first alert (a stream started, or a Test with none): resumed and played.
+  sources.length = 0;
+  const p = await playSteps(tone, 'warn');
+  assert.ok(p.ms > 0 && sources.some((s) => s.started));
+  assert.equal(c.state, 'running');
+  // Rest again with the tone still sounding: suspended only once it ended.
+  rest();
+  await tick();
+  assert.equal(c.state, 'running', 'not cut');
+  for (const s of sources) s.end();
+  await tick();
+  assert.equal(c.state, 'suspended');
+});
+
+test('clicks do not read the voice list each time once it is known', async () => {
+  const { warmVoices } = await import('../src/lib/alertSound.ts');
+  let reads = 0;
+  const orig = synth.getVoices;
+  synth.getVoices = () => {
+    reads++;
+    return orig();
+  };
+  try {
+    warmVoices();
+    const first = reads;
+    for (let i = 0; i < 5; i++) unlock();
+    assert.equal(reads, first, 'no getVoices per click');
+  } finally {
+    synth.getVoices = orig;
   }
 });
