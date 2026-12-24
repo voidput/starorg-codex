@@ -60,6 +60,11 @@ pub struct CockpitDoc {
     pub looks: BTreeMap<String, Json>,
     #[serde(default)]
     pub layouts: Vec<Json>,
+    /// Panel overlay sources by slot (`panel-1`..`panel-8`; docs/plans/specs/v2-panel-designer.md
+    /// 7): `{ name, panel, look, w, h, crime_stat }`, served by the stream overlay
+    /// (crate::overlay::panels) only while its switch is on.
+    #[serde(default)]
+    pub overlays: BTreeMap<String, Json>,
 }
 
 impl CockpitDoc {
@@ -70,6 +75,7 @@ impl CockpitDoc {
             panels: BTreeMap::new(),
             looks: BTreeMap::new(),
             layouts: Vec::new(),
+            overlays: BTreeMap::new(),
         }
     }
 }
@@ -181,6 +187,17 @@ pub fn check_envelope(doc: &CockpitDoc) -> Result<(), AppError> {
     }
     if doc.layouts.iter().any(|l| !l.is_object()) {
         return Err(invalid("Each layout is an object."));
+    }
+    for (id, body) in &doc.overlays {
+        if !crate::designer::panel_overlay::is_panel_slot(id) {
+            return Err(invalid(format!(
+                "Not a panel overlay slot: {:?}",
+                short(id)
+            )));
+        }
+        if !body.is_object() {
+            return Err(invalid(format!("overlays.{id} is not an object.")));
+        }
     }
     Ok(())
 }

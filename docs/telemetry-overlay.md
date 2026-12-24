@@ -269,3 +269,28 @@ and the passphrase. There is no route that changes anything and none that presse
 - No end-to-end run with a real game: real shield face order (F1 is not confirmed as the front),
   real alerts and the real missions view are covered by unit and loopback tests only.
 - CPU and memory over hours, on Windows and Linux.
+
+## Panel overlay sources (your own panels)
+
+Designer > Panels > **Use as overlay** makes one of your panels an overlay source: a name, a look,
+a width and height (give the OBS source the same), and a CrimeStat switch (off by default). Up to
+eight, each at `http://127.0.0.1:<port>/p/panel-<n>` on the same server, guard and switch as the
+overlays above; nothing is served while the overlay is off. A built-in panel is copied into your
+panels first. Sources are listed (with Copy URL and Remove) under Designer > Panels.
+
+What a panel source serves (`app/src-tauri/src/overlay/panels.rs`,
+`app/src-tauri/src/designer/panel_overlay.rs`):
+
+- the panel rebuilt by allowlist in Rust: its elements and their named fields only, text cleaned
+  and capped, rules checked by the Rust twin of the designer's rules, unknown element kinds as
+  empty placeholders; **buttons become state lamps**: no action name is ever served and no route
+  presses anything;
+- a value stream with **only the signals that panel reads** (its bindings and the signals its
+  rules read), never an identity-class one (handle, wallet, ship name, seat, shard, location),
+  CrimeStat only with the source's switch on, plus the link state;
+- the look: a built-in by name, or yours rebuilt by allowlist (the page checks every token again).
+
+The page (`panel-overlay.html`, its own entry) draws with the same panel drawing as the app
+(`PanelBody.svelte`) on a see-through background. History lines read N/A there (the history is not
+sent). Not built yet: sample data for panel sources (the overlay's sample switch applies to the
+preset overlays only), page logic, a whole page as one source.

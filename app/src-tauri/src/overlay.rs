@@ -32,6 +32,7 @@
 
 pub mod alert_text;
 pub mod obs;
+pub mod panels;
 pub mod project;
 pub mod views;
 
@@ -218,6 +219,8 @@ struct Core {
     /// The ship class display name last looked up: (class, name).
     class_name: Mutex<Option<(String, Option<String>)>>,
     build: Mutex<String>,
+    /// Panel overlay sources' pages (overlay/panels.rs).
+    panel_pages: panels::PanelPages,
     /// Tests: run before the next server's pump ([`OverlayHost::hold_next_pump`]).
     #[cfg(test)]
     pump_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -228,9 +231,10 @@ impl Core {
         lock(&self.backend).as_ref().and_then(|w| w.upgrade())
     }
 
-    /// `n` pages have their event stream open now (`clients` just changed).
+    /// `n` pages have their event stream open now (`clients` just changed); panel sources'
+    /// pages count too.
     fn pages_now(&self, n: usize) {
-        self.hold.set(n);
+        self.hold.set(n + self.panel_pages.count());
     }
 
     fn emit(&self) {
@@ -413,7 +417,10 @@ fn routes(core: &Arc<Core>) -> Router {
                 .body(bytes.as_ref().clone())
         });
     }
-    r
+    // Panel overlay sources (overlay/panels.rs), after the preset page's files: a chunk both
+    // pages share is routed once.
+    let assets = lock(&core.assets).clone();
+    panels::routes(core, r, assets.as_deref())
 }
 
 /// Reads the slow inputs: missions, session, the Notifications choice, game data's place list.
@@ -632,6 +639,8 @@ struct Live {
     server: BridgeServer,
     stop: Arc<AtomicBool>,
     pump: Option<JoinHandle<()>>,
+    /// The panel sources' pump (overlay/panels.rs).
+    panel_pump: Option<JoinHandle<()>>,
     core: Arc<Core>,
 }
 
@@ -646,6 +655,9 @@ impl Drop for Live {
         self.core.pages_now(0);
         drop(clients);
         if let Some(p) = self.pump.take() {
+            let _ = p.join();
+        }
+        if let Some(p) = self.panel_pump.take() {
             let _ = p.join();
         }
     }
@@ -668,13 +680,21 @@ fn start(core: &Arc<Core>, port: u16) -> Result<Live, BridgeError> {
             }
             pump(c, s, seen_alert, seen_hub)
         }) {
-        Ok(h) => Ok(Live {
-            port,
-            server,
-            stop,
-            pump: Some(h),
-            core: core.clone(),
-        }),
+        Ok(h) => {
+            let (c, s) = (core.clone(), stop.clone());
+            let panel_pump = std::thread::Builder::new()
+                .name("overlay-panel-pump".into())
+                .spawn(move || panels::pump(c, s))
+                .ok();
+            Ok(Live {
+                port,
+                server,
+                stop,
+                pump: Some(h),
+                panel_pump,
+                core: core.clone(),
+            })
+        }
         Err(source) => {
             server.stop();
             Err(BridgeError::Listen { port, source })
@@ -744,6 +764,7 @@ impl OverlayHost {
                 test_seq: AtomicU64::new(0),
                 class_name: Mutex::default(),
                 build: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
+                panel_pages: panels::PanelPages::default(),
                 #[cfg(test)]
                 pump_hold: Mutex::default(),
             }),

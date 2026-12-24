@@ -27,6 +27,8 @@ export interface CockpitDoc {
   /** Look id -> look document (untrusted until parseLook rebuilt it). */
   looks: Record<string, CockpitObject>;
   layouts: CockpitObject[];
+  /** Panel overlay sources by slot (`panel-1`..`panel-8`; lib/designer/overlaySources.ts). */
+  overlays?: Record<string, CockpitObject>;
 }
 
 export interface CockpitLayoutsView {

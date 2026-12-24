@@ -54,7 +54,7 @@ class DesignerStore {
   async save(next: LayoutsParts): Promise<void> {
     const base = this.data.rev;
     try {
-      const v = await cockpitApi.saveLayouts({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, rev: base }), base_rev: base });
+      const v = await cockpitApi.saveLayouts({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, rev: base }), base_rev: base });
       this.#loads++;
       this.data = loadLayouts(v);
     } catch (e) {

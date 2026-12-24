@@ -4,6 +4,7 @@ pub mod bridge;
 pub mod commands;
 pub mod contract;
 pub mod deeplink;
+pub mod designer;
 pub mod display;
 pub mod gpu;
 pub mod lan;

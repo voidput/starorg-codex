@@ -1,0 +1,13 @@
+/* The panel overlay page: transparent everywhere outside the panel (OBS composites it). */
+html,
+body {
+  background: transparent !important;
+  margin: 0;
+  overflow: hidden;
+}
+/* No app stylesheet here: the panel's own box rules (its padding and edge inside its size). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

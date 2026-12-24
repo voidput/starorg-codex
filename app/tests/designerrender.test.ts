@@ -9,7 +9,7 @@ import { ELEMENT_KINDS } from '../src/lib/designer/panel.ts';
 const dir = new URL('../src/components/designer/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, dir), 'utf8');
 const elements = readdirSync(new URL('elements/', dir)).filter((f) => f.endsWith('.svelte'));
-const all = [read('CustomPanel.svelte'), read('customPanel.css'), ...elements.map((f) => read(`elements/${f}`))].join('\n');
+const all = [read('CustomPanel.svelte'), read('PanelBody.svelte'), read('customPanel.css'), ...elements.map((f) => read(`elements/${f}`))].join('\n');
 
 test('styles come only from the look: no app theme colour in the renderer', () => {
   assert.doesNotMatch(all, /var\(--color-/);
@@ -34,7 +34,7 @@ test('one poller: panels hold the signal store; no element reads on its own', ()
 });
 
 test('every element kind and the placeholder have a drawing', () => {
-  const p = read('CustomPanel.svelte');
+  const p = read('PanelBody.svelte');
   for (const k of ELEMENT_KINDS) if (k !== 'stack') assert.match(p, new RegExp(`e\\.kind === '${k}'`), k);
   assert.match(p, /PlaceholderElement/);
   const m = read('elements/MissingFace.svelte');

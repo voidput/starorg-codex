@@ -14,7 +14,7 @@ const serves = { display, device: REMOTE_SERVED };
 
 test('a plain panel shows here and on the display; not on a device or the overlay, with the reason', () => {
   const r = surfaceReport(BUILTIN_PANELS['builtin-speed']!, serves);
-  assert.deepEqual(r.map((x) => [x.surface, x.shown]), [['main', true], ['display', true], ['device', false], ['overlay', false]]);
+  assert.deepEqual(r.map((x) => [x.surface, x.shown]), [['main', true], ['display', true], ['device', false], ['overlay', true]]);
   assert.match(r[2]!.reasons[0]!, /not sent to paired devices/);
   assert.deepEqual(r[1]!.reasons, []);
 });
@@ -41,4 +41,16 @@ test('the display list the designer assumes is the one Rust serves', () => {
   for (const c of DISPLAY_SERVES) assert.ok(display.includes(c), c);
   assert.ok(!(REMOTE_SERVED as readonly string[]).includes('telemetry_signals'), 'when devices get custom panels, update surfaces.ts');
   assert.deepEqual(surfaceReport(BUILTIN_PANELS['builtin-speed']!), surfaceReport(BUILTIN_PANELS['builtin-speed']!, serves));
+});
+
+test('the overlay says what it will and will not show, per binding', () => {
+  const p: Panel = { format: 'starorg-codex-panel', version: 1, name: 'O', size: { default: [8, 6], min: [8, 6], max: [8, 6] }, elements: [
+    { kind: 'readout', at: [0, 0, 8, 8], signal: 'game.crime_stat' },
+    { kind: 'readout', at: [8, 0, 8, 8], signal: 'identity.balance' },
+    { kind: 'button', at: [16, 0, 8, 8], action: 'v_lights', state: 'control.lights' },
+    { kind: 'spark', at: [0, 8, 24, 8], signal: 'ship.speed' },
+  ] };
+  const o = surfaceReport(p).find((x) => x.surface === 'overlay')!;
+  assert.ok(o.shown);
+  for (const re of [/Crime stat only with the source's CrimeStat switch/, /Balance is about who you are/, /button shows its state only/, /history line reads N\/A/]) assert.ok(o.reasons.some((x) => re.test(x)), `${re}: ${o.reasons.join(' | ')}`);
 });

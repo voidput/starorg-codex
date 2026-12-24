@@ -1,0 +1,73 @@
+<script lang="ts">
+  /**
+   * Your panel overlay sources (docs/plans/specs/v2-panel-designer.md 7): each with its panel,
+   * look, size and OBS URL; Copy, and Remove with Undo. Served by the stream overlay while its
+   * switch is on.
+   */
+  import Copy from '@lucide/svelte/icons/copy';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { Button } from '@/components/ui/button';
+  import { PANEL_SLOTS, panelOverlayUrl } from '@/lib/designer/overlaySources';
+  import { dropOverlay, putOverlay } from '@/lib/designer/layouts';
+  import { lookFor } from '@/lib/designer/viewer';
+  import { designer } from '@/lib/designer/store.svelte';
+  import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
+  import { toast } from '@/lib/stores/toast.svelte';
+  import { toContractError } from '@/lib/contract/client';
+
+  let status = $state.raw<OverlayStatus | null>(null);
+  const list = $derived(PANEL_SLOTS.flatMap((s) => (designer.data.overlays[s] ? [{ slot: s, src: designer.data.overlays[s]! }] : [])));
+  $effect(() => {
+    if (!list.length) return;
+    let live = true;
+    overlayApi
+      .status()
+      .then((s) => live && (status = s))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  });
+  const port = $derived(status?.port ?? 8768);
+
+  async function copy(u: string) {
+    try {
+      await navigator.clipboard.writeText(u);
+      toast('success', 'URL copied');
+    } catch {
+      toast('error', 'Could not copy', 'Select the URL and copy it by hand.');
+    }
+  }
+  async function remove(slot: (typeof PANEL_SLOTS)[number]) {
+    const src = designer.data.overlays[slot]!;
+    try {
+      await designer.change((l) => dropOverlay(l, slot));
+      toast('info', `Removed ${src.name}`, 'OBS shows nothing at its URL now. Undo puts it back.', {
+        label: 'Undo',
+        run: () => void designer.change((l) => putOverlay(l, slot, src)).catch((e) => toast('error', 'Not restored', toContractError(e).message)),
+      });
+    } catch (e) {
+      toast('error', 'Not removed', toContractError(e).message);
+    }
+  }
+</script>
+
+{#if list.length}
+  <section aria-labelledby="dz-ov-h" class="grid gap-2">
+    <h2 id="dz-ov-h" class="text-[15px] font-semibold">On the stream overlay <span class="text-muted-foreground text-[12.5px] font-normal">({list.length} of {PANEL_SLOTS.length})</span></h2>
+    {#if status && !status.enabled}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Cockpit > Sharing): these URLs show nothing until it is on.</p>{/if}
+    <ul class="grid gap-1.5">
+      {#each list as { slot, src } (slot)}
+        <li class="dz-box flex flex-wrap items-center gap-2 px-3 py-2">
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-[13px] font-semibold">{src.name}</span>
+            <span class="text-muted-foreground block truncate text-[11.5px]">{designer.data.panels[src.panel]?.panel.name ?? 'Missing panel'} · {lookFor(src.look, designer.data.looks).name} · {src.w} x {src.h}{src.crime_stat ? ' · CrimeStat shown' : ''}</span>
+            <span class="mono text-muted-foreground block truncate text-[11.5px]">{panelOverlayUrl(port, slot)}</span>
+          </span>
+          <Button size="sm" variant="outline" aria-label="Copy the URL of {src.name}" onclick={() => void copy(panelOverlayUrl(port, slot))}><Copy aria-hidden="true" /> Copy URL</Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Remove {src.name}" onclick={() => void remove(slot)}><Trash2 aria-hidden="true" /></Button>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}

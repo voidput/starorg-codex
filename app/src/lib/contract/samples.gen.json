@@ -6721,6 +6721,7 @@
     "doc": {
       "layouts": [],
       "looks": {},
+      "overlays": {},
       "panels": {},
       "rev": 0,
       "v": 1
@@ -6741,6 +6742,7 @@
           "version": 1
         }
       },
+      "overlays": {},
       "panels": {
         "p0": {
           "elements": [],
