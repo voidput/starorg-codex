@@ -2,7 +2,7 @@
 title: "2.x plugin repo structure: built-ins, third-party repos and the plugin index"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # 2.x plugin repo structure: built-ins, third-party repos and the plugin index
@@ -64,11 +64,11 @@ crates/
   starorg-plugin-<name>/        later built-ins, same shape
 app/src-tauri/src/plugins/      P2  built-ins that cannot leave the app crate yet
   mod.rs                            builtins(): the one list of compiled-in plugins
-  telemetry/plugin.toml             com.voidput.telemetry
+  telemetry/plugin.toml             tools.starorg.telemetry
   telemetry/mod.rs
-  bridge/plugin.toml                com.voidput.bridge
+  bridge/plugin.toml                tools.starorg.bridge
   bridge/mod.rs
-  mcp/plugin.toml                   com.voidput.mcp
+  mcp/plugin.toml                   tools.starorg.mcp
   mcp/mod.rs
 ```
 
@@ -95,7 +95,7 @@ Tests that hold the layout
 - The graph test (v2-plugin-host.md, H-tasks) runs `seal()` over `builtins()`.
 - A new test walks `crates/starorg-plugin-*/` and `app/src-tauri/src/plugins/*/` and fails
   when a folder has no `plugin.toml`, when a `plugin.toml` on disk is not in `builtins()`, or
-  when a built-in's id does not start with `com.voidput.`.
+  when a built-in's id does not start with `tools.starorg.`.
 - The existing lints walk (`[lints] workspace = true` in every `crates/*/Cargo.toml`).
 
 ### 2. Ids, names and versions
@@ -103,7 +103,7 @@ Tests that hold the layout
 | Field | Rule |
 |---|---|
 | `id` | Reverse-DNS, 3 or more labels, `a-z 0-9 -`, at most 64 chars (v2-plugin-host.md). The first labels are a domain or account the author controls: `io.github.<user>.<name>` for a GitHub account |
-| Reserved | `com.voidput.*` is for plugins in this repository. A manifest that is not compiled in and claims it is refused (threat model R10). `starorg.*` is not a valid id (two labels) and is also refused as a first label, so nobody can look first-party |
+| Reserved | `tools.starorg.*` is for plugins in this repository. A manifest that is not compiled in and claims it is refused (threat model R10). `starorg.*` is not a valid id (two labels) and is also refused as a first label, so nobody can look first-party. The built-ins were `com.voidput.*` until 2.0.0-alpha; the namespace follows the app's own reverse-domain id (`tools.starorg.codex`, for starorg.tools). A host moves plugin storage saved under an old id (`com.voidput.x.kv`) to the new one at start (`LEGACY_BUILT_IN_PREFIX`, `storage::migrate_legacy_ids`); a file already under the new name wins |
 | Folder and file names | The last label of the id, kebab-case: `com.example.lights` lives in `plugins/com.example.lights/` in an index and in a repo named freely by its author |
 | `version` | `MAJOR.MINOR.PATCH`, three numbers, no pre-release tag in api `"1"`. An index never lists two files for one id and version |
 | `api` | The plugin API major, a string. The host refuses any value but its own `API_MAJOR` |
@@ -275,7 +275,7 @@ Rules
 5. **Review flow** in the official repository: a pull request adds or extends one entry;
    `check.yml` runs the parser, downloads the package, checks hash, size, limits, manifest
    equality, id ownership (the `source` host and account match the id's first labels, or a
-   file in the source repository states the id) and that `com.voidput.*` is not used. A
+   file in the source repository states the id) and that `tools.starorg.*` is not used. A
    maintainer then reads the capability list. Review covers the manifest and the listing,
    not a code audit; the README says so.
 6. **The app's requests** follow the patch-repo ones: the repository record and newest
@@ -358,8 +358,8 @@ the SDK) and the app vendors the same release, so plugin authors and the app use
 | Id | Size | Phase | Depends on | What | How it is checked |
 |---|---|---|---|---|---|
 | PR1 | S | P2 | host H1 | `app/src-tauri/src/plugins/mod.rs` with `builtins()`; one `plugin.toml` per built-in | Graph test runs over `builtins()` |
-| PR2 | S | P2 | PR1 | Layout test: every plugin folder has a manifest, every manifest is registered, built-in ids start with `com.voidput.` | Unit test; fails when a folder is added without registration (tried once) |
-| PR3 | S | P2 | host H1 | Reserved-prefix and first-label rules in the manifest parser (`com.voidput.*`, `starorg`) for non-built-in origins | Parser tests |
+| PR2 | S | P2 | PR1 | Layout test: every plugin folder has a manifest, every manifest is registered, built-in ids start with `tools.starorg.` | Unit test; fails when a folder is added without registration (tried once) |
+| PR3 | S | P2 | host H1 | Reserved-prefix and first-label rules in the manifest parser (`tools.starorg.*`, `starorg`) for non-built-in origins | Parser tests |
 | PR4 | S | P3 | PR2 | `crates/starorg-plugin-virpil` in the section 1 shape, with the six per-crate edits | Gates; `cli-deps` |
 | PR5 | M | P4 | `/v2` design | Tier 2 import: manifest check (refused keys), token record, `clients/` folder | Tests: refused `hid`, `storage`, `net`; token stored hashed |
 | PR6 | S | P4 | PR5 | Catalogue export `catalogue.v1.json` and its "matches the code" test | Unit test |

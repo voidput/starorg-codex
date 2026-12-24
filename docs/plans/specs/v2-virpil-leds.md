@@ -2,7 +2,7 @@
 title: "2.x Virpil LEDs: the first device plugin (P3)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # 2.x Virpil LEDs: the first device plugin (P3)
@@ -17,7 +17,7 @@ Tasks); the research list in "Before building" still comes first.
 
 In scope
 
-- One built-in plugin, `com.voidput.virpil`, in its own crate under `crates/`.
+- One built-in plugin, `tools.starorg.virpil`, in its own crate under `crates/`.
 - Detection of Virpil devices, the identity read, and the step from identity to a model family.
 - Our own device table: model, LED count, address to position label, measured or untested.
 - Building LED frames from the registry's wanted state, and the reset that gives LEDs back.
@@ -107,7 +107,7 @@ Open 13.
 
 ```toml
 [plugin]
-id = "com.voidput.virpil"
+id = "tools.starorg.virpil"
 name = "Virpil LEDs"
 version = "0.1.0"
 api = "1"
@@ -115,7 +115,7 @@ kind = ["device"]
 experimental = true
 
 [depends]
-requires = ["com.voidput.telemetry"]   # assumption, see Open 3
+requires = ["tools.starorg.telemetry"]   # assumption, see Open 3
 holds = false                           # the binding engine holds the stream, not the driver
 
 [capabilities]

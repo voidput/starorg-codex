@@ -8,20 +8,20 @@ import type { PluginGrant, PluginInfo, PluginList, PluginRef } from './contract/
 import type { StatusTone } from './format';
 
 /** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
-export const RELAY_PLUGIN = 'com.voidput.relay';
+export const RELAY_PLUGIN = 'tools.starorg.relay';
 
 /** The local MCP server's plugin id: its page holds the connection details (McpPluginRow.svelte). */
-export const MCP_PLUGIN = 'com.voidput.mcp';
+export const MCP_PLUGIN = 'tools.starorg.mcp';
 
 /** The MCP server's own settings: their anchor (`MCP_SETUP` in plugins/mod.rs). */
 export const MCP_ROW = 'mcp-server';
 
 /** Live telemetry's plugin id: switching it on is never one click. */
-export const TELEMETRY_PLUGIN = 'com.voidput.telemetry';
+export const TELEMETRY_PLUGIN = 'tools.starorg.telemetry';
 
 /** The telemetry bridge's and Virpil LEDs' plugin ids. */
-export const BRIDGE_PLUGIN = 'com.voidput.bridge';
-export const VIRPIL_PLUGIN = 'com.voidput.virpil';
+export const BRIDGE_PLUGIN = 'tools.starorg.bridge';
+export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 
 /**
  * What a page needs to know about a plugin:
@@ -115,7 +115,7 @@ export function pluginsSummary(rows: readonly PluginInfo[]): string {
 /** The DOM id of a plugin's switch, and the section other screens ask for (`app.settingsSection`). */
 export const pluginAnchor = (id: string): string => `plugin-${id}`;
 
-/** The plugin a section id names (`plugin-com.voidput.bridge`), or null. */
+/** The plugin a section id names (`plugin-tools.starorg.bridge`), or null. */
 export function pluginOfAnchor(anchor: string): string | null {
   const m = /^plugin-([a-z0-9]+(?:[.-][a-z0-9]+)+)$/.exec(anchor);
   return m && m[1]!.includes('.') ? m[1]! : null;

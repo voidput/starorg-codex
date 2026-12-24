@@ -1177,7 +1177,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
       ? {
           switches: {
-            'com.voidput.telemetry': {
+            'tools.starorg.telemetry': {
               get: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
               set: (on: boolean) => {
                 const s = telemetry.handlers.telemetry_status({}) as T.TelemetryStatus;
@@ -1185,15 +1185,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
                 telemetryChanged.forEach((f) => f());
               },
             },
-            'com.voidput.bridge': {
+            'tools.starorg.bridge': {
               get: () => (telemetry.handlers.telemetry_bridge_status({}) as T.TelemetryBridgeStatus).settings.enabled,
               set: (on: boolean) => {
                 const s = telemetry.handlers.telemetry_bridge_status({}) as T.TelemetryBridgeStatus;
                 void telemetry.handlers.telemetry_bridge_configure({ req: { ...s.settings, enabled: on } });
               },
             },
-            'com.voidput.mcp': { get: () => mcp.running, set: (on: boolean) => void (mcp = clone(on ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status)) },
-            'com.voidput.virpil': { get: () => virpilOn, set: (on: boolean) => void (virpilOn = on) },
+            'tools.starorg.mcp': { get: () => mcp.running, set: (on: boolean) => void (mcp = clone(on ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status)) },
+            'tools.starorg.virpil': { get: () => virpilOn, set: (on: boolean) => void (virpilOn = on) },
           },
         }
       : {}),

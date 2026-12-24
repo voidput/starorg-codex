@@ -17,7 +17,7 @@ import type { RelayBlock, RelayStatus } from './relay';
 
 export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
   const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
-  if (param !== null && OWN_SETS.has(param)) return { ...base, plugins: [...base.plugins.filter((p) => p.id.startsWith('com.voidput.')).map((p) => ({ ...p, enabled: false, state: { state: 'off' as const }, activity: null })), virpilRow(param === 'nodevices')] };
+  if (param !== null && OWN_SETS.has(param)) return { ...base, plugins: [...base.plugins.filter((p) => p.id.startsWith('tools.starorg.')).map((p) => ({ ...p, enabled: false, state: { state: 'off' as const }, activity: null })), virpilRow(param === 'nodevices')] };
   if (param === 'none') return { ...base, plugins: [] };
   if (param === 'error') return { ...base, plugins: [], error: 'com.example.panel: requires com.example.missing, which is not registered' };
   return base;
@@ -29,7 +29,7 @@ export const OWN_SETS = new Set(['off', 'mix', 'on', 'nodevices']);
 /** Virpil LEDs, as crates/starorg-plugin-virpil/plugin.toml (the Rust sample has no device plugin). */
 function virpilRow(gone: boolean): T.PluginInfo {
   return {
-    id: 'com.voidput.virpil',
+    id: 'tools.starorg.virpil',
     name: 'Virpil LEDs',
     description: 'Lists Virpil devices and keeps the lights you set up. No light changes yet: nothing is sent to a device.',
     version: '0.1.0',
@@ -40,7 +40,7 @@ function virpilRow(gone: boolean): T.PluginInfo {
     enabled: false,
     state: gone ? { state: 'unavailable', why: 'not_in_this_build', provider: null } : { state: 'off' },
     activity: null,
-    requires: [{ id: 'com.voidput.telemetry', name: 'Live telemetry' }],
+    requires: [{ id: 'tools.starorg.telemetry', name: 'Live telemetry' }],
     optional: [],
     used_by: [],
     held_by: [],
@@ -50,8 +50,8 @@ function virpilRow(gone: boolean): T.PluginInfo {
   };
 }
 
-const NEEDS_SETUP = new Set(['com.voidput.telemetry']);
-const RELAY = 'com.voidput.relay';
+const NEEDS_SETUP = new Set(['tools.starorg.telemetry']);
+const RELAY = 'tools.starorg.relay';
 
 const NEED: Partial<Record<RelayBlock, string>> = {
   no_address: "the relay's address",
@@ -130,7 +130,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       p.setup = null;
       return;
     }
-    const t = byId('com.voidput.telemetry');
+    const t = byId('tools.starorg.telemetry');
     if (ctx.telemetryRuns && !ctx.switches && t) {
       t.enabled = true;
       t.state = { state: 'running' };

@@ -187,7 +187,7 @@ device support has none of it.
   reports. Nothing else is read, and no input (buttons, axes) is read at all.
 - **Where it is kept:** the bindings in the channel's `profile.toml`, keyed by the device's id,
   which includes the serial number. That file stays on this PC. The Virpil plugin keeps one
-  "written to" mark per device in `<data>/plugins/com.voidput.virpil.kv`, keyed by a hash with no
+  "written to" mark per device in `<data>/plugins/tools.starorg.virpil.kv`, keyed by a hash with no
   serial in it, so a crash never leaves your device's colours changed.
 - **Left out of the serial number:** layout files you export, the audit list of Settings ->
   Plugins (ids and counts only, never bytes sent) and the diagnostics report (vendor, product and

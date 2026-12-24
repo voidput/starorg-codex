@@ -14,47 +14,47 @@ const list: PluginList = samples.plugins_list;
 const row = (l: PluginList, id: string): PluginInfo => l.plugins.find((p) => p.id === id)!;
 
 test('chips: every state has a word, never colour alone', () => {
-  assert.deepEqual(chipOf(row(list, 'com.voidput.mcp')), { label: 'Off', tone: 'muted' });
+  assert.deepEqual(chipOf(row(list, 'tools.starorg.mcp')), { label: 'Off', tone: 'muted' });
   assert.deepEqual(chipOf(row(list, 'com.example.clock')), { label: 'On', tone: 'success' });
-  assert.equal(chipOf(row(list, 'com.voidput.telemetry')).label, 'Waiting');
+  assert.equal(chipOf(row(list, 'tools.starorg.telemetry')).label, 'Waiting');
   assert.equal(chipOf(row(list, 'com.example.overlay')).label, 'Stopped');
   assert.equal(chipOf(row(list, 'com.example.lights')).label, 'Not in this version');
 });
 
 test('state lines follow the spec table', () => {
-  const t = stateLine(row(list, 'com.voidput.telemetry'), list);
+  const t = stateLine(row(list, 'tools.starorg.telemetry'), list);
   assert.equal(t.text, 'Pick a channel.');
   assert.deepEqual(t.link, { anchor: 'telemetry', label: 'Open Live telemetry settings' });
-  const b = stateLine(row(list, 'com.voidput.bridge'), list);
+  const b = stateLine(row(list, 'tools.starorg.bridge'), list);
   assert.equal(b.text, 'Waiting for Live telemetry: pick a channel.');
   assert.deepEqual(b.link, { anchor: 'telemetry', label: 'Open Live telemetry settings' });
-  assert.equal(stateLine(row(list, 'com.voidput.mcp'), list).text, null);
+  assert.equal(stateLine(row(list, 'tools.starorg.mcp'), list).text, null);
   assert.equal(stateLine(row(list, 'com.example.clock'), list).text, 'Ticking');
   const f = stateLine(row(list, 'com.example.overlay'), list);
   assert.equal(f.text, 'Stopped after an error: the example page could not open its window.');
   assert.ok(f.retry);
   assert.equal(stateLine(row(list, 'com.example.lights'), list).text, 'This build does not include it.');
   // A provider that is off, and one in the Store build.
-  const off: PluginInfo = { ...row(list, 'com.voidput.bridge'), state: { state: 'waiting', cause: { kind: 'provider', id: 'com.voidput.telemetry', name: 'Live telemetry', state: 'off', reason: null } } };
+  const off: PluginInfo = { ...row(list, 'tools.starorg.bridge'), state: { state: 'waiting', cause: { kind: 'provider', id: 'tools.starorg.telemetry', name: 'Live telemetry', state: 'off', reason: null } } };
   assert.equal(stateLine(off, list).text, 'Waiting for Live telemetry, which is off.');
   const store: PluginInfo = { ...row(list, 'com.example.lights'), state: { state: 'unavailable', why: 'store_build', provider: null } };
   assert.equal(stateLine(store, list).text, 'Not in the Microsoft Store version.');
-  const own: PluginInfo = { ...row(list, 'com.voidput.bridge'), state: { state: 'waiting', cause: { kind: 'own', reason: { code: 'port_in_use', text: 'Port 8765 is in use.', fix: 'telemetry-bridge' } } } };
+  const own: PluginInfo = { ...row(list, 'tools.starorg.bridge'), state: { state: 'waiting', cause: { kind: 'own', reason: { code: 'port_in_use', text: 'Port 8765 is in use.', fix: 'telemetry-bridge' } } } };
   assert.deepEqual(stateLine(own, list), { text: 'Port 8765 is in use.', link: { anchor: 'telemetry-bridge', label: 'Open Telemetry bridge settings' }, retry: false });
   assert.equal(SESSION_ONLY_TEXT, 'Off again at every start of the app.');
-  assert.ok(row(list, 'com.voidput.mcp').session_only);
+  assert.ok(row(list, 'tools.starorg.mcp').session_only);
 });
 
 test('sentences and lists', () => {
   assert.equal(sentence('pick a channel'), 'Pick a channel.');
   assert.equal(sentence('Port 8765 is in use.'), 'Port 8765 is in use.');
-  assert.equal(refsText('Needs', row(list, 'com.voidput.bridge').requires), 'Needs: Live telemetry');
-  assert.equal(refsText('Used by', row(list, 'com.voidput.telemetry').used_by), 'Used by: Telemetry bridge, Telemetry relay');
+  assert.equal(refsText('Needs', row(list, 'tools.starorg.bridge').requires), 'Needs: Live telemetry');
+  assert.equal(refsText('Used by', row(list, 'tools.starorg.telemetry').used_by), 'Used by: Telemetry bridge, Telemetry relay');
   assert.equal(refsText('Needs', []), null);
 });
 
 test('the pause confirm carries the provider note; the provider confirm names the setup', () => {
-  const t = row(list, 'com.voidput.telemetry');
+  const t = row(list, 'tools.starorg.telemetry');
   const c = pauseConfirm(t, samples.plugin_set_enabled_needs_confirm.pauses);
   assert.equal(c.title, 'Turn off Live telemetry?');
   assert.deepEqual(c.lines, [
@@ -65,19 +65,19 @@ test('the pause confirm carries the provider note; the provider confirm names th
   assert.equal(c.confirm, 'Turn off');
   // A provider with no note adds nothing.
   assert.equal(pauseConfirm(row(list, 'com.example.clock'), [{ id: 'com.example.panel', name: 'Example panel' }]).lines.length, 2);
-  const p = providerConfirm(row(list, 'com.voidput.bridge'), t);
+  const p = providerConfirm(row(list, 'tools.starorg.bridge'), t);
   assert.equal(p.title, 'Telemetry bridge needs Live telemetry');
   assert.equal(p.lines[0], "Live telemetry is off. Setting it up takes a game channel and adds one line to that channel's USER.cfg.");
   assert.equal(p.confirm, 'Open Live telemetry setup');
 });
 
 test('grants and holds in plain words', () => {
-  const t = row(list, 'com.voidput.telemetry');
+  const t = row(list, 'tools.starorg.telemetry');
   assert.ok(t.grants.length > 0);
   for (const g of t.grants) assert.ok(!grantText(g).includes(':') || g.capability === 'signal_sources', grantText(g));
   assert.equal(grantText({ capability: 'trusted', scope: 'user-cfg', origin: 'implicit', in_use: false }), "adds and removes its own lines in a channel's USER.cfg");
   assert.equal(holdsText(row(list, 'com.example.panel'), list), 'Keeps Example clock running with its screen closed.');
-  assert.equal(holdsText(row(list, 'com.voidput.mcp'), list), null);
+  assert.equal(holdsText(row(list, 'tools.starorg.mcp'), list), null);
   assert.equal(auditKindText('denied'), 'Refused');
 });
 
@@ -91,7 +91,7 @@ test('the card is hidden with no row and no error', () => {
 test('the in-browser mock keeps the host rules in small', () => {
   const m = createPluginsMock(pluginsMockFor(null, list), samples.plugins_audit);
   const h = m.handlers;
-  assert.equal(h.plugin_set_enabled({ req: { id: 'com.voidput.telemetry', enabled: true } }).outcome, 'needs_setup');
+  assert.equal(h.plugin_set_enabled({ req: { id: 'tools.starorg.telemetry', enabled: true } }).outcome, 'needs_setup');
   assert.equal(h.plugin_set_enabled({ req: { id: 'com.example.lights', enabled: true } }).outcome, 'refused');
   const ask = h.plugin_set_enabled({ req: { id: 'com.example.clock', enabled: false } });
   assert.equal(ask.outcome, 'needs_confirm');
@@ -100,8 +100,8 @@ test('the in-browser mock keeps the host rules in small', () => {
   const panel = row(done.list, 'com.example.panel');
   assert.ok(panel.enabled);
   assert.equal(offProvider(panel, done.list)?.id, 'com.example.clock');
-  const on = h.plugin_set_enabled({ req: { id: 'com.voidput.mcp', enabled: true } });
-  assert.equal(row(on.list, 'com.voidput.mcp').state.state, 'running');
+  const on = h.plugin_set_enabled({ req: { id: 'tools.starorg.mcp', enabled: true } });
+  assert.equal(row(on.list, 'tools.starorg.mcp').state.state, 'running');
 });
 
 test('the MCP server has one place: its settings are on its own page', () => {

@@ -149,11 +149,11 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
     assert_eq!(
         ids,
         [
-            "com.voidput.telemetry",
-            "com.voidput.bridge",
-            "com.voidput.mcp",
-            "com.voidput.virpil",
-            "com.voidput.relay"
+            "tools.starorg.telemetry",
+            "tools.starorg.bridge",
+            "tools.starorg.mcp",
+            "tools.starorg.virpil",
+            "tools.starorg.relay"
         ]
     );
     // Nothing on in a new config: no grant, nothing started.
@@ -165,7 +165,7 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
     let r = f
         .backend
         .plugin_set_enabled(PluginSetRequest {
-            id: "com.voidput.mcp".into(),
+            id: "tools.starorg.mcp".into(),
             enabled: true,
             confirm: false,
         })
@@ -187,17 +187,17 @@ fn a_1x_config_arrives_on_and_granted_and_is_never_rewritten() {
     let before = f.config();
     f.attach();
     let l = f.backend.plugins_list().unwrap();
-    let t = row(&l, "com.voidput.telemetry");
-    let b = row(&l, "com.voidput.bridge");
+    let t = row(&l, "tools.starorg.telemetry");
+    let b = row(&l, "tools.starorg.bridge");
     assert!(t.enabled && b.enabled);
     assert!(!t.grants.is_empty() && !b.grants.is_empty());
     assert!(b.grants.iter().all(|g| g.origin == "implicit"));
     assert_eq!(t.state, PluginStateInfo::Running, "{:?}", t.state);
     assert_eq!(f.config(), before, "a pass writes nothing");
-    f.set("com.voidput.bridge", false, false);
+    f.set("tools.starorg.bridge", false, false);
     let off = f.config();
     assert!(!f.backend.telemetry_bridge_prefs().enabled);
-    f.set("com.voidput.bridge", true, false);
+    f.set("tools.starorg.bridge", true, false);
     let on = f.config();
     assert!(f.backend.telemetry_bridge_prefs().enabled);
     // Off is "no key" (an empty `[bridge]` goes): the two saves differ only in that table's
@@ -223,9 +223,9 @@ fn settings_paths_and_the_list_agree() {
         .set_mcp_enabled(McpToggle { enabled: true })
         .unwrap();
     let l = f.backend.plugins_list().unwrap();
-    assert!(row(&l, "com.voidput.mcp").enabled);
-    assert_eq!(row(&l, "com.voidput.mcp").state, PluginStateInfo::Running);
-    f.set("com.voidput.mcp", false, false);
+    assert!(row(&l, "tools.starorg.mcp").enabled);
+    assert_eq!(row(&l, "tools.starorg.mcp").state, PluginStateInfo::Running);
+    f.set("tools.starorg.mcp", false, false);
     assert!(!f.backend.mcp_status().unwrap().running);
     f.backend
         .telemetry_bridge_configure(TelemetryBridgeSettings {
@@ -233,8 +233,8 @@ fn settings_paths_and_the_list_agree() {
             port: starorg_core::config::BRIDGE_PORT,
         })
         .unwrap();
-    assert!(row(&f.backend.plugins_list().unwrap(), "com.voidput.bridge").enabled);
-    f.set("com.voidput.bridge", false, false);
+    assert!(row(&f.backend.plugins_list().unwrap(), "tools.starorg.bridge").enabled);
+    f.set("tools.starorg.bridge", false, false);
     assert!(!f.backend.telemetry_bridge_prefs().enabled);
     assert_eq!(
         f.backend.telemetry_bridge_status().unwrap().state,
@@ -250,14 +250,14 @@ fn telemetry_off_from_the_list_removes_the_user_cfg_line() {
     f.set_up_as_1x();
     f.attach();
     assert!(f.user_cfg().contains("telemetry"));
-    let r = f.set("com.voidput.telemetry", false, false);
+    let r = f.set("tools.starorg.telemetry", false, false);
     assert_eq!(r.outcome, PluginSetOutcome::NeedsConfirm);
     assert!(f.user_cfg().contains("telemetry"), "nothing changed yet");
-    let r = f.set("com.voidput.telemetry", false, true);
+    let r = f.set("tools.starorg.telemetry", false, true);
     assert_eq!(r.outcome, PluginSetOutcome::Done);
     assert!(!f.user_cfg().contains("server.game.telemetry"));
     assert!(!f.backend.telemetry_status().unwrap().settings.enabled);
-    let b = row(&r.list, "com.voidput.bridge");
+    let b = row(&r.list, "tools.starorg.bridge");
     assert!(b.enabled, "the bridge keeps its switch");
     match &b.state {
         PluginStateInfo::Waiting {
@@ -266,7 +266,7 @@ fn telemetry_off_from_the_list_removes_the_user_cfg_line() {
         s => panic!("{s:?}"),
     }
     // Switching it on from the list needs its setup: nothing written.
-    let r = f.set("com.voidput.telemetry", true, false);
+    let r = f.set("tools.starorg.telemetry", true, false);
     assert_eq!(r.outcome, PluginSetOutcome::NeedsSetup);
     assert!(!f.user_cfg().contains("server.game.telemetry"));
 }
@@ -281,7 +281,7 @@ fn diagnostics_list_the_plugins() {
     assert!(d.text.contains("## Plugins\napi 1\n"), "{}", d.text);
     assert!(
         d.text
-            .contains("com.voidput.telemetry: running, switch on; audit: granted")
+            .contains("tools.starorg.telemetry: running, switch on; audit: granted")
     );
-    assert!(d.text.contains("com.voidput.mcp: off, switch off"));
+    assert!(d.text.contains("tools.starorg.mcp: off, switch off"));
 }

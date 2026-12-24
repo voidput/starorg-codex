@@ -433,7 +433,7 @@ export const TREE_KEY = 'starorg:settings-tree';
 
 /**
  * A rail node's key: a category ("game"), one of its sections ("game/hooks"), or a plugin under
- * Add-ons › Plugins ("addons/plugins/com.voidput.bridge").
+ * Add-ons › Plugins ("addons/plugins/tools.starorg.bridge").
  */
 export type TreeKey = string;
 

@@ -1,7 +1,7 @@
 ---
 title: "Telemetry bridge: the local HTTP routes the app serves"
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Telemetry bridge: the local HTTP routes the app serves
@@ -21,7 +21,7 @@ D1 to D8.
 
 ## When it listens
 
-The bridge is the built-in plugin `com.voidput.bridge` ([user guide](user-guide.md#plugins)): its
+The bridge is the built-in plugin `tools.starorg.bridge` ([user guide](user-guide.md#plugins)): its
 switch and settings are under Settings -> Add-ons -> Plugins -> **Telemetry bridge**. The switch is
 `[bridge] enabled`, as before; nothing else changed: same routes, same port, same rules below. With Live
 telemetry off the row reads "Waiting", and a port that cannot be used is its own waiting

@@ -216,16 +216,16 @@ fn the_sibling_specs_built_in_shapes_parse() {
              api = \"1\"\nkind = {kind}\n"
         )
     };
-    let telemetry = head("com.voidput.telemetry", "[\"provider\"]")
+    let telemetry = head("tools.starorg.telemetry", "[\"provider\"]")
         + "[depends]\nrequires = []\n[capabilities]\n\
            publish = [\"control.*\", \"ship.*\", \"alert.*\", \"mission.*\", \"game.*\", \"identity.*\"]\n\
            frames = []\n\
            trusted = [\"install\", \"user-cfg\", \"game-log\", \"game-exe\", \"game-port\", \"app-data\", \"game-data\"]\n";
-    let bridge = head("com.voidput.bridge", "[\"sink\", \"server\"]")
-        + "[depends]\nrequires = [\"com.voidput.telemetry\"]\nholds = true\n[capabilities]\n\
+    let bridge = head("tools.starorg.bridge", "[\"sink\", \"server\"]")
+        + "[depends]\nrequires = [\"tools.starorg.telemetry\"]\nholds = true\n[capabilities]\n\
            signals = []\nsignal_sources = [\"game\", \"replay\", \"mock\"]\nnet = []\n\
            frames = [\"bridge-v1\"]\ntrusted = [\"listen-loopback\", \"press\", \"services\"]\n";
-    let mcp = head("com.voidput.mcp", "[\"server\"]")
+    let mcp = head("tools.starorg.mcp", "[\"server\"]")
         + "session_only = true\n[depends]\n[capabilities]\nsignals = []\nnet = []\nframes = []\n\
            trusted = [\"listen-loopback\", \"game-data\", \"app-data\"]\n";
     for text in [telemetry, bridge, mcp.clone()] {

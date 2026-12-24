@@ -55,7 +55,7 @@ pub trait HoldPort: Send + Sync {
 /// The hold through the plugin host (`set_hold(provider, "host:bindings", on)`).
 pub struct HostHold {
     pub host: Arc<Host>,
-    /// The provider id (`com.voidput.telemetry`).
+    /// The provider id (`tools.starorg.telemetry`).
     pub provider: String,
 }
 

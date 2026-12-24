@@ -33,6 +33,33 @@ pub(crate) fn file(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.kv"))
 }
 
+/// Moves files saved under the built-ins' old id prefix (`com.voidput.x.kv`) to the new one
+/// (`tools.starorg.x.kv`). A file already under the new name wins: the old one is left as it
+/// is. Best effort: a folder that cannot be read, or a rename that fails, changes nothing.
+pub(crate) fn migrate_legacy_ids(dir: &Path) {
+    use crate::registry::{BUILT_IN_PREFIX, LEGACY_BUILT_IN_PREFIX};
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(rest) = name
+            .strip_prefix(LEGACY_BUILT_IN_PREFIX)
+            .and_then(|r| r.strip_suffix(".kv"))
+        else {
+            continue;
+        };
+        if rest.is_empty() || rest.contains(['/', '\\']) {
+            continue;
+        }
+        let target = file(dir, &format!("{BUILT_IN_PREFIX}{rest}"));
+        if !target.exists() {
+            let _ = std::fs::rename(e.path(), target);
+        }
+    }
+}
+
 /// The text of a space; its length in bytes is what the cap counts.
 fn encode(map: &BTreeMap<String, String>) -> String {
     if map.is_empty() {

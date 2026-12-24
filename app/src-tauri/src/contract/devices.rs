@@ -122,7 +122,7 @@ pub enum DeviceSupportStatus {
 /// The driver's own card for a device (V9). No serial.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceSupport {
-    /// The device plugin (`com.voidput.virpil`).
+    /// The device plugin (`tools.starorg.virpil`).
     pub plugin: String,
     pub status: DeviceSupportStatus,
     /// The driver table's model id, when one matched.

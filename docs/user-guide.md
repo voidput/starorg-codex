@@ -1109,7 +1109,7 @@ optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cf
 missing too, the game has not read the line (check it in Settings, restart the game).
 
 Then the sidebar's **Cockpit** group, between Game and App (and Dev, in Developer mode), fills
-with its pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (marked experimental) with
+with its pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (experimental) with
 **Missions & stats** under it, **Sharing** and **Screens**. Opening Live telemetry or Missions &
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
 top of both shows the connection (Connecting, Connected, Game not running: it retries by

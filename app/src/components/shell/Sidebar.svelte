@@ -8,7 +8,8 @@
    * moves to the parent, Home and End (lib/navTree.ts; roving focus). It is navigation, so every
    * item is a plain button in nested lists, the arrow says `aria-expanded`, not role=tree.
    * As icons only it shows the parents alone; one with pages under it opens them as a menu.
-   * A way of sharing that is off is dimmed, and says so.
+   * A way of sharing that is off is dimmed, and says so. "Experimental" is in the tooltip and for
+   * screen readers only: a mark would cut the name at the default width; the page itself says it.
    * In a narrow window (under 768 CSS px: a portrait half, a column) it is an icon rail; the
    * expand button opens it over the page until a screen is picked, Escape or a click outside.
    * The saved width and collapsed state are the wide window's and stay untouched there.
@@ -45,7 +46,6 @@
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Radio from '@lucide/svelte/icons/radio';
   import Smartphone from '@lucide/svelte/icons/smartphone';
-  import FlaskConical from '@lucide/svelte/icons/flask-conical';
   import Cast from '@lucide/svelte/icons/cast';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import { DropdownMenu } from 'bits-ui';
@@ -188,10 +188,6 @@
   }
 </script>
 
-{#snippet badge(item: NavItem)}
-  {#if item.badge}<span class="text-warning shrink-0" title={item.badge}><FlaskConical class="size-3.5" aria-hidden="true" /><span class="sr-only">({item.badge.toLowerCase()})</span></span>{/if}
-{/snippet}
-
 {#snippet link(item: NavItem, level: number)}
   {const Icon = $derived(icons[item.id])}
   {const active = $derived(current === item.id)}
@@ -207,7 +203,7 @@
     onclick={() => pick(item.id)}
   >
     <Icon class={cn('shrink-0', level ? 'size-3.5' : 'size-4')} aria-hidden="true" />
-    {#if !rail}<span class="min-w-0 flex-1 truncate" title={item.label}>{item.label}</span>{#if off.includes(item.id)}<span class="sr-only">(off)</span>{/if}{@render badge(item)}{/if}
+    {#if !rail}<span class="min-w-0 flex-1 truncate" title={item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label}>{item.label}</span>{#if off.includes(item.id)}<span class="sr-only">(off)</span>{/if}{#if item.badge}<span class="sr-only">({item.badge.toLowerCase()})</span>{/if}{/if}
   </button>
 {/snippet}
 
@@ -234,7 +230,7 @@
           >
             <CIcon class="size-4 shrink-0" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate">{c.label}</span>{#if off.includes(c.id)}<span class="sr-only">(off)</span>{/if}
-            {@render badge(c)}
+            {#if c.badge}<span class="sr-only">({c.badge.toLowerCase()})</span>{/if}
           </DropdownMenu.Item>
         {/each}
       </DropdownMenu.Content>
