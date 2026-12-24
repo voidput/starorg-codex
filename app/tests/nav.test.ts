@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COCKPIT_SCREENS, findNav, isCockpitScreen, isScreen, isTelemetryScreen, navGroups, navItems } from '../src/lib/nav.ts';
 
-const layout = (dev: boolean, telemetry = false) => navGroups(dev, telemetry).map((g) => [g.label, g.items.map((i) => `${i.id}:${i.key}`)]);
+const layout = (dev: boolean, telemetry: boolean | null = null, devices = false) => navGroups(dev, telemetry, devices).map((g) => [g.label, g.items.map((i) => `${i.id}:${i.key}`)]);
 
 test('Game reads the game; Backups and Activity sit with Settings', () => {
   assert.deepEqual(layout(false), [
@@ -30,19 +30,20 @@ test('Developer mode adds Dev before App and moves only Settings to Alt+0', () =
   assert.equal(new Set(keys).size, keys.length, 'no Alt key used twice');
 });
 
-test('the Cockpit group sits between Game and Dev only while Live telemetry is on, without keys', () => {
+test('the Cockpit group sits between Game and Dev, one entry while Live telemetry is off, without keys', () => {
   for (const dev of [false, true]) {
-    assert.ok(!navItems(dev).some((i) => isCockpitScreen(i.id)), 'hidden while Live telemetry is off');
-    assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'));
+    assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'), 'nothing while its state is not read');
+    assert.deepEqual(layout(dev, false, true)[3], ['Cockpit', ['telemetry:']], 'off: the one entry that says how to turn it on');
   }
   const cockpit = ['Cockpit', ['telemetry:', 'tele-missions:', 'tele-sharing:', 'tele-display:', 'tele-designer:', 'tele-view:', 'devices:']];
-  assert.deepEqual(layout(false, true)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
-  assert.deepEqual(layout(false, true)[3], cockpit);
-  assert.deepEqual(layout(false, true).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
-  const withDev = layout(true, true);
+  assert.deepEqual(layout(false, true, true)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
+  assert.deepEqual(layout(false, true, true)[3], cockpit);
+  assert.deepEqual(layout(false, true, true).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
+  const withDev = layout(true, true, true);
   assert.deepEqual(withDev.map((g) => g[0]), [null, 'Customize', 'Game', 'Cockpit', 'Dev', 'App']);
   assert.deepEqual(withDev[3], cockpit);
   assert.deepEqual(withDev.at(-1), ['App', ['backups:7', 'activity:8', 'settings:0']]);
+  assert.ok(!navItems(false, true).some((i) => i.id === 'devices'), 'no Devices while its plugin is off');
   const keys = navItems(true, true).map((i) => i.key).filter(Boolean);
   assert.equal(new Set(keys).size, keys.length, 'no Alt key used twice');
 });

@@ -5,6 +5,8 @@
  * telemetry waiting for a channel, the bridge waiting on it, the MCP server off, an example
  * stopped after an error, one not in this build, and a running pair). `&plugins=none`: no
  * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
+ * `&plugins=off|mix|on|nodevices`: the app's own five plugins over the other mocks' switches: all
+ * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
  *
  * Switches change the demo's state with the host's rules in small: a provider with switched-on
  * dependents asks first, Live telemetry needs its setup, a plugin not in this build is
@@ -15,9 +17,37 @@ import type { RelayBlock, RelayStatus } from './relay';
 
 export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
   const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
+  if (param !== null && OWN_SETS.has(param)) return { ...base, plugins: [...base.plugins.filter((p) => p.id.startsWith('com.voidput.')).map((p) => ({ ...p, enabled: false, state: { state: 'off' as const }, activity: null })), virpilRow(param === 'nodevices')] };
   if (param === 'none') return { ...base, plugins: [] };
   if (param === 'error') return { ...base, plugins: [], error: 'com.example.panel: requires com.example.missing, which is not registered' };
   return base;
+}
+
+/** `?plugins=` values that show the app's own plugins only, following the other mocks. */
+export const OWN_SETS = new Set(['off', 'mix', 'on', 'nodevices']);
+
+/** Virpil LEDs, as crates/starorg-plugin-virpil/plugin.toml (the Rust sample has no device plugin). */
+function virpilRow(gone: boolean): T.PluginInfo {
+  return {
+    id: 'com.voidput.virpil',
+    name: 'Virpil LEDs',
+    description: 'Lists Virpil devices and keeps the lights you set up. No light changes yet: nothing is sent to a device.',
+    version: '0.1.0',
+    kinds: ['device'],
+    experimental: true,
+    session_only: false,
+    tier: 'Built-in',
+    enabled: false,
+    state: gone ? { state: 'unavailable', why: 'not_in_this_build', provider: null } : { state: 'off' },
+    activity: null,
+    requires: [{ id: 'com.voidput.telemetry', name: 'Live telemetry' }],
+    optional: [],
+    used_by: [],
+    held_by: [],
+    grants: [],
+    setup: 'devices',
+    note: null,
+  };
 }
 
 const NEEDS_SETUP = new Set(['com.voidput.telemetry']);
@@ -64,6 +94,8 @@ export interface PluginsMockCtx {
   setRelay(on: boolean): void;
   /** `?relay=<state>`: show the relay's own state, not Live telemetry's. */
   telemetryRuns: boolean;
+  /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
+  switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
@@ -71,7 +103,19 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const listeners = new Set<(l: T.PluginList) => void>();
   const failed = new Set(list.plugins.filter((p) => p.state.state === 'failed').map((p) => p.id));
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
+  /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
+  function followSwitches() {
+    if (!ctx?.switches) return;
+    for (const [id, s] of Object.entries(ctx.switches)) {
+      const p = byId(id);
+      if (!p || p.state.state === 'unavailable') continue;
+      p.enabled = s.get();
+      if (p.state.state === 'waiting' && p.state.cause.kind === 'own' && id !== RELAY) p.state = { state: 'running' };
+    }
+    settle();
+  }
   const now = (): T.PluginList => {
+    followSwitches();
     followRelay();
     return structuredClone(list);
   };
@@ -87,7 +131,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return;
     }
     const t = byId('com.voidput.telemetry');
-    if (ctx.telemetryRuns && t) {
+    if (ctx.telemetryRuns && !ctx.switches && t) {
       t.enabled = true;
       t.state = { state: 'running' };
     }
@@ -155,6 +199,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
         ctx.setRelay(req.enabled);
         return result('done');
       }
+      ctx?.switches?.[p.id]?.set?.(req.enabled);
       p.enabled = req.enabled;
       if (!req.enabled) failed.delete(p.id);
       settle();

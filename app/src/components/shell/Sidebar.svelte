@@ -41,12 +41,13 @@
     current = $bindable<ScreenId>('home'),
     version = '',
     dev = false,
-    telemetry = false,
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on: the Cockpit group shows. */ telemetry?: boolean } = $props();
+    telemetry = null,
+    devices = false,
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (its one entry), or not known yet (none). */ telemetry?: boolean | null; /** The devices plugin is on: the Devices entry shows. */ devices?: boolean } = $props();
 
   const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'tele-display': MonitorUp, 'tele-designer': PencilRuler, 'tele-view': LayoutDashboard, devices: Lightbulb, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
-  const NAV = $derived(navGroups(dev, telemetry));
-  const NAV_ITEMS = $derived(navItems(dev, telemetry));
+  const NAV = $derived(navGroups(dev, telemetry, devices));
+  const NAV_ITEMS = $derived(navItems(dev, telemetry, devices));
   const MIN = 168;
   const MAX = 384;
   const KEY = 'starorg:sidebar';

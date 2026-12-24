@@ -15,6 +15,10 @@
   import PanelsTab from '@/components/designer/PanelsTab.svelte';
   import LooksTab from '@/components/designer/LooksTab.svelte';
   import ScreensTab from '@/components/designer/ScreensTab.svelte';
+  import PluginOff from '@/components/common/PluginOff.svelte';
+  import { TELEMETRY_PLUGIN } from '@/lib/plugins';
+  import { telemetryOffText } from '@/lib/cockpitOff';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import '@/components/designer/designer.css';
@@ -48,6 +52,7 @@
       { id: 'screens', label: 'Screens', icon: MonitorSmartphone },
     ]}
   />
+  {#if telemetry.status && !telemetry.enabled}<PluginOff plugin={TELEMETRY_PLUGIN} name="Live telemetry" text={telemetryOffText('tele-designer')} />{/if}
   <DesignerFileNotice />
   <div id="dz-main-panel" role="tabpanel" aria-labelledby="dz-main-tab-{tab}">
     {#if tab === 'panels'}

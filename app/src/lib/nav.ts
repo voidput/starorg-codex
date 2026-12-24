@@ -1,7 +1,7 @@
 /**
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
  * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit (Live telemetry,
- * Missions & stats, Sharing, Display window, Designer, Cockpit view; only while Live telemetry is on,
+ * Missions & stats, Sharing, Display window, Designer, Cockpit view; Live telemetry alone while it is off,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
  * opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
@@ -63,8 +63,8 @@ export const NAV: NavGroup[] = [
 export const NAV_ITEMS = NAV.flatMap((g) => g.items);
 
 /**
- * The Cockpit group (docs/plans/specs/cockpit-group.md), between Game and Dev, only while Live
- * telemetry is on. Live telemetry keeps the Experimental badge; Missions & stats is the same
+ * The Cockpit group (docs/plans/specs/cockpit-group.md), between Game and Dev. While Live telemetry
+ * is off it is one entry, Live telemetry, whose page says how to turn it on. Live telemetry keeps the Experimental badge; Missions & stats is the same
  * screen as Live telemetry with the other tabs, Sharing and Display window are pages of their own.
  */
 export const COCKPIT_GROUP: NavGroup = {
@@ -80,13 +80,14 @@ export const COCKPIT_GROUP: NavGroup = {
 };
 /**
  * Devices (experimental): hardware lights that follow the game. Shown at the end of the Cockpit
- * group, but not a Cockpit page: it opens with Live telemetry off too (it says why its lights wait).
+ * group while its plugin (Virpil LEDs) is on, but not a Cockpit page: an old link opens it with
+ * the plugin off too, and it says so.
  */
 export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', description: 'Your own hardware with lights: set up what each one shows', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'tele-display', 'tele-designer', 'tele-view'];
-/** A page of the Cockpit group (hidden, and routed to Home, while Live telemetry is off). */
+/** A page of the Cockpit group. While Live telemetry is off each says so, but the Designer. */
 export const isCockpitScreen = (s: ScreenId): s is CockpitScreenId => (COCKPIT_SCREENS as readonly string[]).includes(s);
 /** Live telemetry and Missions & stats: one screen (TelemetryScreen.svelte) on two pages. */
 export const isTelemetryScreen = (s: ScreenId): s is 'telemetry' | 'tele-missions' => s === 'telemetry' || s === 'tele-missions';
@@ -105,22 +106,24 @@ export const DEV_SCREENS: readonly DevScreenId[] = ['explorer', 'datasets', 'dif
 export const isDevScreen = (s: ScreenId): s is DevScreenId => (DEV_SCREENS as readonly string[]).includes(s);
 
 /**
- * The sidebar groups: the Cockpit group after Game when `telemetry` is on; the Dev group after
- * that when Developer mode is on, and Settings then moves to Alt+0.
+ * The sidebar groups: the Cockpit group after Game, whole while `telemetry` is on, its one entry
+ * while it is off, not at all while that is not known yet (`null`), so no entry shows and goes
+ * again; Devices in it while its plugin is on (`devices`). The Dev group after that when
+ * Developer mode is on, and Settings then moves to Alt+0.
  */
-export function navGroups(dev: boolean, telemetry = false): NavGroup[] {
+export function navGroups(dev: boolean, telemetry: boolean | null = null, devices = false): NavGroup[] {
   const app = NAV[NAV.length - 1]!;
-  const cockpit: NavGroup = { ...COCKPIT_GROUP, items: [...COCKPIT_GROUP.items, DEVICES_ITEM] };
-  const middle = [...(telemetry ? [cockpit] : []), ...(dev ? [DEV_GROUP] : [])];
+  const cockpit: NavGroup = { ...COCKPIT_GROUP, items: telemetry ? [...COCKPIT_GROUP.items, ...(devices ? [DEVICES_ITEM] : [])] : [TELEMETRY_ITEM] };
+  const middle = [...(telemetry === null ? [] : [cockpit]), ...(dev ? [DEV_GROUP] : [])];
   const last = dev ? { ...app, items: app.items.map((i) => (i.id === 'settings' ? { ...i, key: '0' } : i)) } : app;
   return [...NAV.slice(0, -1), ...middle, last];
 }
 
-export const navItems = (dev: boolean, telemetry = false): NavItem[] => navGroups(dev, telemetry).flatMap((g) => g.items);
+export const navItems = (dev: boolean, telemetry: boolean | null = null, devices = false): NavItem[] => navGroups(dev, telemetry, devices).flatMap((g) => g.items);
 
-export const findNav = (id: ScreenId): NavItem => navItems(true, true).find((i) => i.id === id) ?? NAV_ITEMS[0]!;
+export const findNav = (id: ScreenId): NavItem => navItems(true, true, true).find((i) => i.id === id) ?? NAV_ITEMS[0]!;
 
-export const isScreen = (s: string | null): s is ScreenId => navItems(true, true).some((n) => n.id === s);
+export const isScreen = (s: string | null): s is ScreenId => navItems(true, true, true).some((n) => n.id === s);
 
 /** Commodities and Mining are one screen (shared search and data) on two tabs. */
 export type CommoditiesTab = 'commodities' | 'mining';

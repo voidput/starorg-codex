@@ -17,6 +17,8 @@
   import { whereToBuyLabel } from '@/lib/shops';
   import { shopsState } from '@/lib/stores/shops.svelte';
   import { cn } from '@/lib/utils';
+  import { plugins } from '@/lib/stores/plugins.svelte';
+  import { VIRPIL_PLUGIN } from '@/lib/plugins';
   import { zoomTarget } from '@/lib/uiscale';
 
   let { open = $bindable(false), go }: { open: boolean; go: (s: ScreenId) => void } = $props();
@@ -48,7 +50,7 @@
   });
   const cmds = $derived<Cmd[]>([
     // Hint: the shortcut, else the badge, else the sidebar group (only Dev screens read "Developer").
-    ...navGroups(devOn, telemetry.enabled).flatMap((g) =>
+    ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, plugins.phase(VIRPIL_PLUGIN) === 'on').flatMap((g) =>
       g.items.map((n) => ({ id: `go-${n.id}`, label: `Go to ${n.label}`, hint: n.key ? `Alt+${n.key}` : (n.badge ?? (g.label === 'Dev' ? 'Developer' : (g.label ?? 'Screen'))), run: () => go(n.id) })),
     ),
     ...app.channels.map((c) => ({ id: `ch-${c.channel}`, label: `Switch to ${c.channel}`, hint: 'Channel', run: () => app.selectChannel(c.channel) })),

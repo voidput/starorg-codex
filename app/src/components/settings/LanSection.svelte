@@ -15,10 +15,13 @@
    * `drawer`: the page has the "Pair a device" drawer (PairDrawer.svelte; Cockpit > Sharing).
    * "Pair a device" then opens it, and the pairing (and the shared error line) shows there, not
    * twice on the page.
+   *
+   * While it is off the card is its switch and one line; everything else shows once it is on.
    */
   import { onMount } from 'svelte';
   import * as Card from '@/components/ui/card';
   import { Input } from '@/components/ui/input';
+  import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import LanDeviceList from '@/components/settings/LanDeviceList.svelte';
   import PairingPanel from '@/components/settings/PairingPanel.svelte';
@@ -66,26 +69,28 @@
         <Card.Title id="lan-view-title" tabindex={-1} class={titleCls}>LAN view</Card.Title>
         <ToneBadge {tone} label={s.state.replaceAll('_', ' ')} />
       </div>
-      <Card.Description>Who can reach it, its address and port, pairing a device and the devices you paired.</Card.Description>
     </Card.Header>
     <Card.Content class="grid gap-2">
+      <SwitchRow id="lan-on" label="LAN view" hint="Shows the live data on your own phone or tablet on this network." checked={s.settings.enabled} onchange={(v) => void save(v)} />
+      {#if s.settings.enabled}
       <p class="text-muted-foreground text-[12px]">{LAN_ABOUT}</p>
       <div class="flex flex-wrap items-end gap-2">
         <label class="grid gap-1 text-[12px]">Address <Input class="h-8 w-40" bind:value={bind} placeholder="Automatic" /></label>
         <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
-        <button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => void save(!s.settings.enabled)}>{s.settings.enabled ? 'Turn off' : 'Turn on'}</button>
+        <button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => void save(true)}>Save address</button>
         {#if s.settings.bind}<button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => useAutomatic(s.settings.enabled)}>Use automatic</button>{/if}
         {#if s.state === 'listening'}<button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={pair}>Pair a device</button>{/if}
       </div>
       <p class="text-muted-foreground text-[12px]">{lanAddressLabel(s)}: <span class="mono">{lanAddressText(s)}</span></p>
       {#if s.address}<p class="text-muted-foreground text-[12px]">{LAN_REACH}</p>{/if}
+      {/if}
       {#if s.error}<p class="text-warning text-[12px]">{s.error}</p>{/if}
       <!-- With the drawer open the drawer shows the one shared error: announced once, not twice. -->
       {#if lan.error && pairingHere}<p class="text-destructive text-[12px]" role="alert">{lan.error}</p>{/if}
-      {#if pairingHere}<PairingPanel />{/if}
+      {#if s.settings.enabled && pairingHere}<PairingPanel />{/if}
       <!-- A refused Remove (or one kept only in memory) beside the list, in every layout and with no device left. -->
       {#if lan.removeError}<p class="text-destructive text-[12px]" role="alert" data-lan-remove-error>{lan.removeError}</p>{/if}
-      {#if s.devices.length}<LanDeviceList devices={s.devices} />{/if}
+      {#if s.settings.enabled && s.devices.length}<LanDeviceList devices={s.devices} />{/if}
     </Card.Content>
   </Card.Root>
 {/if}

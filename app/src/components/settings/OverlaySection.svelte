@@ -137,7 +137,7 @@
 <Card.Root id="stream-overlay" aria-labelledby="stream-overlay-title">
   <Card.Header>
     <Card.Title id="stream-overlay-title" tabindex={-1} class={titleCls}>Stream overlay (OBS)</Card.Title>
-    <Card.Description>Ship status, alerts, the tracked contract and session stats as a transparent OBS Browser Source, served only on this PC.</Card.Description>
+    {#if overlay.status?.enabled}<Card.Description>Ship status, alerts, the tracked contract and session stats as a transparent OBS Browser Source, served only on this PC.</Card.Description>{/if}
   </Card.Header>
   <Card.Content class="grid gap-3 text-[12.5px]">
     {#if overlay.status && !overlay.status.available}
@@ -145,7 +145,11 @@
     {:else if overlay.status}
       {@const s = overlay.status}
       {@const badge = overlayBadge(s)}
-      <SwitchRow id="overlay-on" label="Stream overlay" hint="Off by default. Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open." checked={s.enabled} onchange={(v) => void save(v)} />
+      <SwitchRow id="overlay-on" label="Stream overlay" hint={s.enabled ? 'Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open.' : 'Your ship, alerts and contract as an OBS Browser Source, served only on this PC.'} checked={s.enabled} onchange={(v) => void save(v)} />
+      <!-- Off: the switch and its line, and an error if it refused. -->
+      {#if !s.enabled}
+        {#if overlay.error}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
+      {:else}
       <div class="flex flex-wrap items-end gap-2">
         <ToneBadge tone={badge.tone} label={badge.label} />
         <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
@@ -289,6 +293,7 @@
       <p class="text-muted-foreground">The overlay runs only on this PC (127.0.0.1): programs on this PC, such as OBS, can read what it serves; other computers cannot reach it. OBS draws it into your stream, so anything you switch on here is visible to everyone watching. The URL holds no password and no private settings, so showing it on stream is safe. Your balance is never shown.</p>
       <p class="text-muted-foreground">Alerts follow your Notifications setting: with Notifications Off, only Test alert shows.</p>
       <p class="text-muted-foreground">StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies.</p>
+      {/if}
     {/if}
   </Card.Content>
 </Card.Root>
