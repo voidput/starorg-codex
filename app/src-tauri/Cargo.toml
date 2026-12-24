@@ -79,6 +79,10 @@ base64 = "0.22"
 # `.codexpack` archives (zip). The same zip and deflate starorg-data already links (no new
 # crate in the lock file).
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Joystick slots (src/joysticks/actionmaps.rs): reads the game's saved controls, with DOCTYPE
+# refused. The same roxmltree starorg-data already links through StarBreaker (no new crate in
+# the lock file).
+roxmltree = "0.21"
 # The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
 # Only with the `lan` feature below (in `default`, so in every shipped build) and in tests.
 qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }

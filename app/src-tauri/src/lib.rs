@@ -8,6 +8,7 @@ pub mod designer;
 pub mod devices;
 pub mod display;
 pub mod gpu;
+pub mod joysticks;
 pub mod lan;
 pub mod mcp;
 pub mod openlink;
