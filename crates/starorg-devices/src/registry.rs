@@ -165,8 +165,14 @@ fn state_of(e: &DriverError) -> DeviceState {
     }
 }
 
+/// Runs one driver call; a panic in it is caught and returned as `None`.
+fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+}
+
 struct Worker {
     inner: Weak<Inner>,
+    owner: String,
     id: DeviceId,
     path: String,
     desc: Descriptor,
@@ -194,10 +200,14 @@ impl Worker {
             self.pending = false;
             return Flush::Done;
         }
-        match self
-            .driver
-            .render(&mut self.port, &OutputFrame { states: &frame })
-        {
+        let (driver, port) = (&mut self.driver, &mut self.port);
+        let Some(result) = guarded(|| driver.render(port, &OutputFrame { states: &frame })) else {
+            inner.audit(&self.owner, "driver:panic render");
+            // What reached the device before the panic is not known.
+            self.last = None;
+            return Flush::Stop(DeviceState::Error);
+        };
+        match result {
             Ok(()) => {
                 self.last = Some(frame);
                 self.pending = false;
@@ -221,11 +231,24 @@ impl Worker {
         }
     }
 
+    /// Whether the last frame sent was every output released.
+    fn shows_nothing(&self) -> bool {
+        self.last
+            .as_ref()
+            .is_some_and(|l| l.iter().all(|(_, s)| *s == OutputState::Release))
+    }
+
     fn release(&mut self) {
         self.port.wait = true;
-        let r = self.driver.release(&mut self.port);
+        let (driver, port) = (&mut self.driver, &mut self.port);
+        let r = guarded(|| driver.release(port));
         self.port.wait = false;
-        if r.is_ok() {
+        if r.is_none()
+            && let Some(inner) = self.inner.upgrade()
+        {
+            inner.audit(&self.owner, "driver:panic release");
+        }
+        if matches!(r, Some(Ok(()))) {
             self.last = Some(
                 self.desc
                     .outputs
@@ -242,12 +265,12 @@ impl Worker {
                 match rx.recv_timeout(RETRY) {
                     Ok(c) => Some(c),
                     Err(RecvTimeoutError::Timeout) => None,
-                    Err(RecvTimeoutError::Disconnected) => return,
+                    Err(RecvTimeoutError::Disconnected) => return self.last_release(),
                 }
             } else {
                 match rx.recv() {
                     Ok(c) => Some(c),
-                    Err(_) => return,
+                    Err(_) => return self.last_release(),
                 }
             };
             let mut cmds: Vec<Cmd> = first.into_iter().collect();
@@ -285,7 +308,19 @@ impl Worker {
         }
     }
 
-    fn stop(self, state: DeviceState, reply: Option<Sender<()>>) {
+    /// On the way out without a release asked for (the registry dropped, the worker
+    /// stopped on an error): give the outputs back if something of ours may show.
+    fn last_release(&mut self) {
+        if !self.shows_nothing() {
+            self.release();
+        }
+    }
+
+    fn stop(mut self, state: DeviceState, reply: Option<Sender<()>>) {
+        // A gone device cannot be sent anything.
+        if state != DeviceState::Disconnected {
+            self.last_release();
+        }
         if let Some(inner) = self.inner.upgrade() {
             inner.set_state(&self.path, state);
         }
@@ -512,11 +547,26 @@ impl Registry {
                 let (dtx, drx) = channel();
                 let weak = Arc::downgrade(&self.inner);
                 let (wid, wpath) = (id.clone(), iface.path.clone());
+                let wowner = spec.owner.clone();
                 let join = std::thread::Builder::new()
                     .name("device".into())
                     .spawn(move || {
-                        driver.opened(&wid);
-                        let desc = driver.describe(&mut port).and_then(|d| match d.check() {
+                        let described = guarded(|| {
+                            driver.opened(&wid);
+                            driver.describe(&mut port)
+                        });
+                        let desc = match described {
+                            Some(d) => d,
+                            None => {
+                                if let Some(inner) = weak.upgrade() {
+                                    inner.audit(&wowner, "driver:panic describe");
+                                }
+                                Err(DriverError::Protocol(
+                                    "the driver stopped on a panic".into(),
+                                ))
+                            }
+                        };
+                        let desc = desc.and_then(|d| match d.check() {
                             Ok(()) => Ok(d),
                             Err(e) => Err(DriverError::Protocol(e)),
                         });
@@ -532,6 +582,7 @@ impl Registry {
                         };
                         Worker {
                             inner: weak,
+                            owner: wowner,
                             id: wid,
                             path: wpath,
                             desc,

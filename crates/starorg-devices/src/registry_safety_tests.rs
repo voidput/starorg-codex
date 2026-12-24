@@ -186,3 +186,83 @@ fn shutdown_during_a_scan_does_not_reopen_the_device_after_the_exit_release() {
     r.flush();
     assert!(t.frames(&p).is_empty());
 }
+
+// 2. A driver panic or a stop error ends the worker without a release.
+
+#[test]
+fn a_panicking_render_is_released_marked_error_and_audited() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    let audit = audit_of(&r);
+    let hooks = Hooks::default();
+    r.add_driver(spec(OWNER, &hooks)).unwrap();
+    let p = t.plug_panel();
+    r.scan().unwrap();
+    r.flush();
+    t.take(&p);
+    hooks.panic_render.store(true, Ordering::SeqCst);
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    assert!(wait_for(|| r.devices()[0].state == DeviceState::Error));
+    assert_eq!(releases(&t.take(&p)), 1);
+    assert!(
+        audit
+            .lock()
+            .unwrap()
+            .contains(&format!("{OWNER} driver:panic render"))
+    );
+}
+
+#[test]
+fn a_worker_stopped_by_protocol_errors_releases_what_it_showed() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    let hooks = Hooks::default();
+    r.add_driver(spec(OWNER, &hooks)).unwrap();
+    let p = t.plug_panel();
+    r.scan().unwrap();
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    r.flush();
+    t.take(&p);
+    hooks.protocol_render.store(true, Ordering::SeqCst);
+    r.set_outputs(
+        &panel_id(),
+        &[(led0(), OutputState::Colour(Rgb8::new(0, 255, 0)))],
+    );
+    assert!(wait_for(|| r.devices()[0].state == DeviceState::Error));
+    assert_eq!(releases(&t.take(&p)), 1);
+}
+
+#[test]
+fn dropping_the_registry_releases_a_lit_device() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    let hooks = Hooks::default();
+    r.add_driver(spec(OWNER, &hooks)).unwrap();
+    let p = t.plug_panel();
+    r.scan().unwrap();
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    r.flush();
+    t.take(&p);
+    drop(r);
+    assert!(wait_for(|| {
+        let n = releases(&t.take(&p));
+        n == 1
+    }));
+}
+
+#[test]
+fn an_unlit_device_is_not_released_again_on_exit() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    let hooks = Hooks::default();
+    r.add_driver(spec(OWNER, &hooks)).unwrap();
+    let p = t.plug_panel();
+    r.scan().unwrap();
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    r.flush();
+    r.release_device(&panel_id());
+    t.take(&p);
+    drop(r);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(releases(&t.take(&p)), 0);
+}
