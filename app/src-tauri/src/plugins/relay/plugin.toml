@@ -1,5 +1,6 @@
 # The telemetry relay as a built-in plugin (docs/plans/specs/telemetry-relay.md, "As a
-# plugin"). The switch is `[relay] enabled` in config.toml, where it was in 1.x.
+# plugin"). The switch is `[relay] enabled` in config.toml, where it was in 1.x, and counts only
+# with `consent = 2`, which Start sharing writes: one left on in 1.x is off until the user starts it.
 [plugin]
 id = "com.voidput.relay"
 name = "Telemetry relay"

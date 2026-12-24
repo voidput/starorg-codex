@@ -58,7 +58,8 @@
         app.settingsSection = 'telemetry';
         app.go('settings');
       }
-      relay.openWizard('missing');
+      // Not over the next link's own question.
+      if (!relay.joinWaiting) relay.openWizard('missing');
     } catch (e) {
       error = toContractError(e).message;
     } finally {

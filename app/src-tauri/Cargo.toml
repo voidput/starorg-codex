@@ -149,7 +149,8 @@ store = ["dep:windows"]
 # Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). In `default` above,
 # so in every shipped build since 2.0 (crate::relay::RELAY_AVAILABLE; owner decision
 # 2026-12-23): nothing is sent until the user entered a relay address, a room and its password,
-# signed in, chose data and started sharing. Without the feature the host spawns no publisher,
+# signed in, chose data and started sharing in a 2.x build (`[relay] consent`; a switch left on
+# in 1.x is turned off at the first start and the app asks). Without the feature the host spawns no publisher,
 # makes no relay or sign-in request, reads neither `[relay]` nor the relay keyring entries and
 # refuses the starorg-codex://relay/join link; the Plugins list says "Not in this version" and
 # the window hides every other relay control. The code and its tests build and run either way

@@ -18,7 +18,7 @@
  */
 import { api, toContractError } from '@/lib/contract/client';
 import { relayApi, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
-import { StatusGate, cleanLink, relayAvailable, signOutFailure, watchJoinLinks } from '@/lib/relay';
+import { JoinQueue, StatusGate, cleanLink, relayAvailable, signOutFailure, watchJoinLinks } from '@/lib/relay';
 import type { WizardStep } from '@/lib/relaywizard';
 import { toast } from './toast.svelte';
 
@@ -32,6 +32,8 @@ class RelayState {
   signingIn = $state(false);
   /** The confirm dialog's link and its check; null while closed. */
   join = $state.raw<{ link: string; check: RelayLinkCheck } | null>(null);
+  /** A link that arrives while the dialog is open waits for its answer. */
+  private joins = new JoinQueue<{ link: string; check: RelayLinkCheck }>((j) => (this.join = j));
 
   enabled = $derived(!!this.status?.settings.enabled);
   /**
@@ -191,7 +193,7 @@ class RelayState {
     try {
       const check = await relayApi.parseLink(link);
       if (!this.status) void this.load(true);
-      this.join = { link, check };
+      this.joins.offer({ link, check });
     } catch (e) {
       toast('error', 'Could not read the link', toContractError(e).message);
     }
@@ -212,7 +214,7 @@ class RelayState {
         { pendingLink: () => relayApi.pendingLink(), onRelayLink: (cb) => api.onRelayLink(cb) },
         (p) => {
           if (!this.available) return;
-          this.join = { link: p.link, check: p.check };
+          this.joins.offer({ link: p.link, check: p.check });
         },
         (e) => toast('error', 'Could not read the join link', toContractError(e).message),
       );
@@ -224,7 +226,7 @@ class RelayState {
   }
 
   closeJoin(): void {
-    this.join = null;
+    this.joins.done();
   }
 
   /** The "Set up relay sharing" wizard (RelayWizard.svelte, mounted once in App.svelte). */
@@ -240,6 +242,20 @@ class RelayState {
     if (!this.status) void this.load(true);
     this.wizardAt = at;
     this.wizardOpen = true;
+  }
+
+  /** Another join link waits for its own dialog. */
+  get joinWaiting(): boolean {
+    return this.joins.waiting;
+  }
+
+  /** "Not now" to "Start it again?": any save ends the question. */
+  async dismissWasOn(): Promise<void> {
+    try {
+      await this.save({});
+    } catch (e) {
+      toast('error', 'Could not save the relay settings', toContractError(e).message);
+    }
   }
 
   closeWizard(): void {
@@ -268,7 +284,7 @@ class RelayState {
     const j = this.join;
     if (!j?.check.join) throw new Error('This link cannot be used.');
     const s = await this.change(() => relayApi.acceptJoin(j.link));
-    this.join = null;
+    this.joins.done();
     return s;
   }
 }

@@ -318,6 +318,59 @@ export function cleanLink(text: string): string {
   return text.trim();
 }
 
+/** "Sharing with <host> was on before the update. Start it again?"; null when there is nothing to ask. */
+export function wasOnText(s: Pick<RelayStatus, 'was_on' | 'settings' | 'host'> | null | undefined): string | null {
+  return s?.was_on && !s.settings.enabled ? `Sharing with ${s.host ?? 'your relay'} was on before the update. Start it again?` : null;
+}
+
+/** The pause between an answered join dialog and the next link's: a second click meant for the first never lands on it. */
+export const JOIN_GAP_MS = 600;
+
+/**
+ * The join link in the confirm dialog, and the one that came while it was open. What the user
+ * reads never changes under the pointer: a new link waits (the latest one only) until this one
+ * is answered, then opens its own dialog after [`JOIN_GAP_MS`].
+ */
+export class JoinQueue<T> {
+  private open: T | null = null;
+  private next: T | null = null;
+  private show: (j: T | null) => void;
+  private later: (f: () => void) => void;
+
+  constructor(show: (j: T | null) => void, later: (f: () => void) => void = (f) => void setTimeout(f, JOIN_GAP_MS)) {
+    this.show = show;
+    this.later = later;
+  }
+
+  /** A checked link arrived. */
+  offer(j: T): void {
+    if (this.open !== null || this.next !== null) {
+      this.next = j;
+      return;
+    }
+    this.open = j;
+    this.show(j);
+  }
+
+  /** The dialog was answered (used, cancelled or closed). */
+  done(): void {
+    if (this.open === null) return;
+    this.open = null;
+    this.show(null);
+    if (this.next === null) return;
+    this.later(() => {
+      const j = this.next;
+      this.next = null;
+      if (j !== null) this.offer(j);
+    });
+  }
+
+  /** Another link waits for its own dialog. */
+  get waiting(): boolean {
+    return this.next !== null;
+  }
+}
+
 /** Where join links that reached the app come from (`api.onRelayLink`, `relayApi.pendingLink`). */
 export interface JoinLinkSource {
   pendingLink(): Promise<RelayPendingLink | null>;

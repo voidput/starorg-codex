@@ -42,7 +42,7 @@ export const RELAY_NOT_AVAILABLE = 'Sharing with a relay is not available in thi
 export const DEMO_JOIN_LINK = 'starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef';
 
 /** The `?relay=` values the browser mock shows (with `?telemetry=on` for the Settings card). */
-export const RELAY_DEMO_STATES = ['sharing', 'connecting', 'waiting', 'needs_sign_in', 'replaced', 'refused', 'unreachable', 'signing_in', 'blocked', 'other_relay', 'ready', 'signed_out', 'sign_in_refused', 'waiting_game'] as const;
+export const RELAY_DEMO_STATES = ['sharing', 'connecting', 'waiting', 'needs_sign_in', 'replaced', 'refused', 'unreachable', 'signing_in', 'blocked', 'other_relay', 'ready', 'signed_out', 'sign_in_refused', 'waiting_game', 'was_on'] as const;
 
 /** The sharing sample turned into one demo state; null for an unknown name. */
 export function demoStatus(sharing: R.RelayStatus, state: string): R.RelayStatus | null {
@@ -69,6 +69,9 @@ export function demoStatus(sharing: R.RelayStatus, state: string): R.RelayStatus
     // Set up, not started.
     case 'ready':
       return { ...off(['relay_off']), settings: { ...s.settings, enabled: false } };
+    // Left on in 1.x: switched off by the update, asked once.
+    case 'was_on':
+      return { ...off(['relay_off']), settings: { ...s.settings, enabled: false }, was_on: true };
     case 'signed_out':
       return { ...off(['signed_out']), sign_in: { ...s.sign_in, signed_in: false, name: null, expires: null, token_relay: null } };
     case 'sign_in_refused':
@@ -222,6 +225,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     const parsed = settings.address ? parseAddress(settings.address) : null;
     return {
       available: true,
+      was_on: false,
       settings: structuredClone(settings),
       address_error: parsed && 'error' in parsed ? parsed.error : null,
       origin: a?.origin ?? null,
@@ -350,6 +354,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     relay_sign_out: () => {
       leaveDemo();
       token = null;
+      settings = { ...settings, enabled: false };
       emit();
       ctx.log('Telemetry relay: signed out');
       return status();

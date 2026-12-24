@@ -367,6 +367,12 @@ screen = blueprints | mining | commodities | loot | wikelo | shops | missions
 - **Address change**: saving another relay origin while sharing is on stops it and turns the switch
   off. Token, password and invite are kept per relay (the last two per room), so none is ever read
   for another address.
+- **Consent**: the switch counts only with `[relay] consent = 2` (`RelayPrefs::sharing`), which only
+  Start sharing in 2.x writes and every switch-off removes. `RelayHost::load_prefs` reads a switch
+  without it as off, so nothing can start before `settle_update` turned it off at start (`was_on`
+  keeps the question until the next change). Sign out switches sharing off as well.
+- **Backoff**: only a connection that held for 60 s starts it over; renewed sign-ins the relay
+  refuses again wait for it too. Every send ends after 10 s, and at once on a stop.
 - **Left-on switch**: at start, `[relay] enabled` with neither a password or invite for that room
   nor a sign-in to that relay on this PC goes off (`RelayHost::settle_left_on`): it cannot be told
   that the user started sharing here. An unreadable keyring leaves it (nothing starts without the

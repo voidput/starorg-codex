@@ -74,7 +74,6 @@ impl RelaySettings {
     pub fn prefs(&self) -> starorg_core::config::RelayPrefs {
         let g = self.groups;
         starorg_core::config::RelayPrefs {
-            enabled: self.enabled,
             address: self.address.clone(),
             room: self.room.clone(),
             member_name: self.member_name.clone(),
@@ -86,7 +85,9 @@ impl RelaySettings {
                 crime: g.crime,
                 contract: g.contract,
             },
+            ..Default::default()
         }
+        .switched(self.enabled)
     }
 }
 
@@ -216,6 +217,9 @@ pub struct RelayStatus {
     /// the window shows no relay control (`crate::relay::RELAY_AVAILABLE`).
     pub available: bool,
     pub settings: RelaySettings,
+    /// Sharing was on before an update and was switched off for it: ask once whether to start
+    /// it again. Gone with the next change of the settings.
+    pub was_on: bool,
     /// Why the saved address cannot be used (`null` when it can, or when it is empty).
     pub address_error: Option<String>,
     /// The relay's origin and host, from a valid address.
@@ -249,6 +253,7 @@ impl RelayStatus {
         Self {
             available: false,
             settings: RelaySettings::default(),
+            was_on: false,
             address_error: None,
             origin: None,
             host: None,
@@ -380,7 +385,7 @@ pub trait RelayBackend {
         Ok(self.relay().status())
     }
     /// Save the switch, address, room, member name, groups and (optionally) the room
-    /// password. Switching off forgets the sign-in.
+    /// password. Switching off keeps the sign-in (`relay_sign_out` removes it).
     fn set_relay_settings(&self, req: RelaySettingsRequest) -> CmdResult<RelayStatus> {
         self.relay().set_settings(req)
     }

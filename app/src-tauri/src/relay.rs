@@ -139,6 +139,9 @@ pub trait PublisherPort: Send {
     /// The new status, when it changed since the last call.
     fn status_changed(&mut self) -> Option<Status>;
     fn frames_sent(&self) -> u64;
+    /// The relay's close code behind the last `Refused` or `Unreachable`: with one, the status'
+    /// reason is the relay's own text ([`starorg_relay::Publisher::close_code`]).
+    fn close_code(&self) -> Option<u16>;
 }
 
 /// Starts a publisher.
@@ -178,6 +181,9 @@ impl PublisherPort for LivePort {
     }
     fn frames_sent(&self) -> u64 {
         self.publisher.frames_sent()
+    }
+    fn close_code(&self) -> Option<u16> {
+        self.publisher.close_code()
     }
 }
 
@@ -602,6 +608,8 @@ struct State {
     /// renewal starts once that one is done (the ask is an edge, it does not come again).
     renew_asked: bool,
     log: Vec<(LogLevel, String)>,
+    /// Connected, lost and renewed lines of a relay that comes and goes.
+    lines: LinkLines,
     /// Counts the changes of what [`RelayHost::reconcile`] reads: the stream (`live`), the
     /// Live telemetry switch, a renewed token kept, and every reconcile asked for (a caller
     /// asks after it changed `config.toml` or the keyring). A reconcile whose view is older than this when it would
@@ -615,6 +623,76 @@ struct State {
     /// Commands that stopped sharing before they wait for their write
     /// ([`RelayHost::change_stopping`]): nothing starts until each has reconciled.
     holds: u32,
+}
+
+/// The window in which a relay's connected, lost and renewed lines are written once each and
+/// then only counted. Longer than the publisher's longest backoff, or nothing would add up.
+pub const LINK_WINDOW: Duration = Duration::from_secs(600);
+
+/// One kind of [`LinkLines`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkLine {
+    Connected,
+    Lost,
+    Renewed,
+}
+
+/// Activity lines of a connection that comes and goes, as `crate::bridge::RefusedLines`: the
+/// first of each kind is written, more within [`LINK_WINDOW`] are counted into one summary line
+/// per window, so a relay that keeps closing never pushes the user's history out of Activity.
+#[derive(Debug, Default)]
+struct LinkLines {
+    host: String,
+    since: Option<Instant>,
+    written: [bool; 3],
+    held: [u32; 3],
+}
+
+impl LinkLines {
+    /// A `kind` for `host` at `now`: `true` when its own line is written.
+    fn note(&mut self, kind: LinkLine, host: &str, now: Instant) -> bool {
+        if self.since.is_none() || self.host != host {
+            *self = Self {
+                host: host.to_string(),
+                since: Some(now),
+                ..Self::default()
+            };
+        }
+        let k = kind as usize;
+        if std::mem::replace(&mut self.written[k], true) {
+            self.held[k] = self.held[k].saturating_add(1);
+            return false;
+        }
+        true
+    }
+
+    /// The summary due at `now`, or at once with `force` (sharing stops).
+    fn flush(&mut self, now: Instant, force: bool) -> Option<String> {
+        let since = self.since?;
+        if !force && now.saturating_duration_since(since) < LINK_WINDOW {
+            return None;
+        }
+        let [connected, lost, renewed] = std::mem::take(&mut self.held);
+        if force || connected + lost + renewed == 0 {
+            self.since = None;
+            self.written = [false; 3];
+        } else {
+            self.since = Some(now);
+        }
+        if connected + lost + renewed == 0 {
+            return None;
+        }
+        let renewed = match renewed {
+            0 => String::new(),
+            n => format!(", sign-in renewed {n} more times"),
+        };
+        Some(format!(
+            "Telemetry relay: the connection to {} comes and goes: connected {connected} and lost \
+             {lost} more times{renewed} (counted, not listed one by one, within {} minutes)",
+            self.host,
+            LINK_WINDOW.as_secs() / 60
+        ))
+    }
 }
 
 impl State {
@@ -824,6 +902,7 @@ impl RelayHost {
                     renewing: false,
                     renew_asked: false,
                     log: Vec::new(),
+                    lines: LinkLines::default(),
                     inputs: 0,
                     ended: 0,
                     closed: false,
@@ -1008,6 +1087,40 @@ impl RelayHost {
         self.reconcile();
     }
 
+    /// At start, before anything else: sharing left on in 1.x is switched off, once, with one
+    /// Activity line, and the window asks whether to start it again (`RelayStatus::was_on`).
+    /// The sign-in, the password and the choices stay. It never started here meanwhile:
+    /// [`Self::load_prefs`] reads such a switch as off. Reads `config.toml` only.
+    pub fn settle_update(&self) {
+        if !self.available() {
+            return;
+        }
+        let one = lock(&self.inner.reconciling);
+        let Ok(p) = self.deps().config.load() else {
+            return;
+        };
+        if !p.enabled || p.sharing() {
+            return;
+        }
+        let host = RelayAddress::parse_setting(&p.address).map(|r| r.host().to_string());
+        let off = RelayPrefs {
+            was_on: true,
+            ..p.switched(false)
+        };
+        if self.deps().config.save(&off).is_ok() {
+            self.state().note(
+                LogLevel::Info,
+                format!(
+                    "Telemetry relay: sharing with {} was on before the update; it is off until \
+                     you start it again",
+                    host.as_deref().unwrap_or("a relay")
+                ),
+            );
+        }
+        drop(one);
+        self.changed();
+    }
+
     /// At start: a switch left on in `config.toml` with nothing behind it goes off. Sharing is
     /// set up here only with a password or invite for the saved relay and room, or a sign-in to
     /// that relay, on this PC: with neither (a copied or hand-written file, a secret store that
@@ -1042,10 +1155,7 @@ impl RelayHost {
                             .is_some_and(|room| Self::door_in(&mut read, &r, &room).is_some())
                 })
             };
-            let off = RelayPrefs {
-                enabled: false,
-                ..prefs
-            };
+            let off = prefs.switched(false);
             if !backed && self.deps().config.save(&off).is_ok() {
                 self.state().note(
                     LogLevel::Info,
@@ -1180,6 +1290,9 @@ impl RelayHost {
         let Some(run) = s.run.take() else {
             return false;
         };
+        if let Some(l) = s.lines.flush(Instant::now(), true) {
+            s.note(LogLevel::Warn, l);
+        }
         s.note(
             LogLevel::Info,
             format!(
@@ -1501,9 +1614,15 @@ impl RelayHost {
         })
     }
 
+    /// The settings as they count: a switch without this version's consent (left on in 1.x)
+    /// reads as off everywhere, from the first look on.
     fn load_prefs(&self) -> RelayPrefs {
         // A config.toml that cannot be read counts as everything off.
-        self.deps().config.load().unwrap_or_default()
+        let p = self.deps().config.load().unwrap_or_default();
+        RelayPrefs {
+            enabled: p.sharing(),
+            ..p
+        }
     }
 
     // -- the decision ---------------------------------------------------------------------
@@ -1852,6 +1971,7 @@ impl RelayHost {
             };
             let changed = run.port.status_changed();
             let sent = run.port.frames_sent();
+            let code = run.port.close_code();
             let host = run.relay.host().to_string();
             let expiring = run
                 .token
@@ -1873,15 +1993,33 @@ impl RelayHost {
                     refresh = Some((run.relay.clone(), run.token.clone()));
                 }
             }
+            let now = Instant::now();
+            if let Some(l) = s.lines.flush(now, false) {
+                s.note(LogLevel::Warn, l);
+            }
             if let Some(st) = changed {
                 let line = match &st {
-                    Status::Connected { .. } if s.status != st => Some((
-                        LogLevel::Info,
-                        format!("Telemetry relay: connected to {host}"),
-                    )),
+                    Status::Connected { .. }
+                        if s.status != st && s.lines.note(LinkLine::Connected, &host, now) =>
+                    {
+                        Some((
+                            LogLevel::Info,
+                            format!("Telemetry relay: connected to {host}"),
+                        ))
+                    }
+                    // The relay's own text is the user's to read on the Sharing page; Activity
+                    // (and so a diagnostics report) gets its code.
                     Status::Refused { reason } => Some((
                         LogLevel::Warn,
-                        format!("Telemetry relay: {host} refused the connection: {reason}"),
+                        match code {
+                            Some(c) => format!(
+                                "Telemetry relay: {host} refused the connection (code {c}); its \
+                                 answer is on the Sharing page"
+                            ),
+                            None => {
+                                format!("Telemetry relay: {host} refused the connection: {reason}")
+                            }
+                        },
                     )),
                     Status::Replaced => Some((
                         LogLevel::Warn,
@@ -1894,11 +2032,18 @@ impl RelayHost {
                         format!("Telemetry relay: sign in to {host} again"),
                     )),
                     Status::Unreachable { reason, .. }
-                        if !matches!(s.status, Status::Unreachable { .. }) =>
+                        if !matches!(s.status, Status::Unreachable { .. })
+                            && s.lines.note(LinkLine::Lost, &host, now) =>
                     {
                         Some((
                             LogLevel::Warn,
-                            format!("Telemetry relay: cannot reach {host}: {reason}"),
+                            match code {
+                                Some(c) => format!(
+                                    "Telemetry relay: {host} closed the connection (code {c}); \
+                                     trying again"
+                                ),
+                                None => format!("Telemetry relay: cannot reach {host}: {reason}"),
+                            },
                         ))
                     }
                     _ => None,
@@ -2010,10 +2155,16 @@ impl RelayHost {
                     s.signin_error = None;
                 }
                 match stored {
-                    Ok(_) => s.note(
-                        LogLevel::Info,
-                        format!("Telemetry relay: sign-in to {} renewed", relay.host()),
-                    ),
+                    Ok(_) => {
+                        if s.lines
+                            .note(LinkLine::Renewed, relay.host(), Instant::now())
+                        {
+                            s.note(
+                                LogLevel::Info,
+                                format!("Telemetry relay: sign-in to {} renewed", relay.host()),
+                            );
+                        }
+                    }
                     Err(e) => s.note(
                         LogLevel::Warn,
                         format!("Telemetry relay: renewed sign-in not kept: {}", e.message),
@@ -2153,6 +2304,7 @@ impl RelayHost {
         RelayStatus {
             available: true,
             settings: RelaySettings::of(&prefs),
+            was_on: prefs.was_on,
             address_error: match &parsed {
                 Err(starorg_relay::AddressError::Empty) | Ok(_) => None,
                 Err(e) => Some(e.to_string()),
@@ -2237,7 +2389,6 @@ impl RelayHost {
                 .map(|r| r.origin().to_string())
                 != relay.as_ref().map(|r| r.origin().to_string());
         let prefs = RelayPrefs {
-            enabled: s.enabled && !moved,
             address: relay
                 .as_ref()
                 .map(|r| r.origin().to_string())
@@ -2250,7 +2401,11 @@ impl RelayHost {
             }
             .prefs()
             .groups,
-        };
+            ..RelayPrefs::default()
+        }
+        // The one place that gives the consent: the user's own Start sharing (the window never
+        // sends `enabled` on a switch that did not count, [`Self::load_prefs`]).
+        .switched(s.enabled && !moved);
         let write =
             || self.save_settings(&prefs, relay.as_ref(), room.as_deref(), password.as_deref());
         // Sharing off, no group, the password removed: stopped before the wait. So is a change
@@ -2515,13 +2670,31 @@ impl RelayHost {
         self.state().cancel.store(true, Ordering::Relaxed);
         self.change_stopping(RelayBlock::SignedOut.describe(), || {
             let prefs = self.load_prefs();
+            // Off too: a sign-in later is a sign-in, not a start.
+            let off = self
+                .deps()
+                .config
+                .save(&prefs.clone().switched(false))
+                .map_err(|e| {
+                    err(
+                        ErrorCode::Internal,
+                        format!(
+                            "Signed out, but config.toml could not be saved ({e}): sharing is \
+                             still switched on there and would start with a new sign-in. Click \
+                             Stop sharing."
+                        ),
+                    )
+                });
             let forgotten = self.forget_token(&prefs);
             let mut s = self.state();
             s.signin_error = None;
+            if let Err(e) = &off {
+                s.note(LogLevel::Warn, format!("Telemetry relay: {}", e.message));
+            }
             match forgotten {
                 Ok(Forgot::Gone) => {
                     s.note(LogLevel::Info, "Telemetry relay: signed out".into());
-                    Ok(())
+                    off
                 }
                 // Gone as far as this session can tell (a keyring another session holds, or
                 // one counted absent with no session bus, may still have it): without the mark
@@ -2667,8 +2840,10 @@ impl RelayHost {
         let paused = turns_sharing_off(&prefs, j);
         prefs.address = j.relay.origin().to_string();
         prefs.room = j.room.clone();
+        // "Start it again?" was about the relay before.
+        prefs.was_on = false;
         if paused {
-            prefs.enabled = false;
+            prefs = prefs.switched(false);
         }
         self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))?;
         self.deps()
@@ -2718,6 +2893,8 @@ pub mod fake {
         pub selections: Vec<Selection>,
         pub tokens: u32,
         pub retries: u32,
+        /// What the next status says the relay closed with.
+        pub close_code: Option<u16>,
     }
 
     /// A publisher that connects to nothing: it reports `Connected` at once (or the status
@@ -2755,6 +2932,9 @@ pub mod fake {
         }
         fn frames_sent(&self) -> u64 {
             lock(&self.seen).frames.len() as u64
+        }
+        fn close_code(&self) -> Option<u16> {
+            lock(&self.seen).close_code
         }
     }
 
@@ -2798,6 +2978,10 @@ pub mod fake {
 
         pub fn set_status(&self, s: Status) {
             *lock(&self.status) = (s, true);
+        }
+
+        pub fn status_now(&self) -> Status {
+            lock(&self.status).0.clone()
         }
 
         pub fn seen(&self) -> MutexGuard<'_, Seen> {

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { rowActions, rowNote, sentText, signInText, startConfirm } from '../src/lib/relayplugin.ts';
 import { closeText, firstMissingStep, missingFor, initialDraft, nextStep, sendsText, stepDone } from '../src/lib/relaywizard.ts';
+import { JoinQueue, wasOnText } from '../src/lib/relay.ts';
 import { RELAY_DEMO_STATES, createRelayMock, demoStatus } from '../src/lib/contract/mock-relay.ts';
 import { createPluginsMock, relayRowState } from '../src/lib/contract/mock-plugins.ts';
 import { RELAY_PLUGIN, chipOf, grantText, stateLine } from '../src/lib/plugins.ts';
@@ -32,6 +33,7 @@ test('every state has a next step, and Stop whenever sharing is on', () => {
     signed_out: 'sign_in',
     sign_in_refused: 'sign_in',
     waiting_game: 'stop',
+    was_on: 'start',
   };
   assert.deepEqual(Object.keys(first).sort(), [...RELAY_DEMO_STATES].sort());
   for (const [state, action] of Object.entries(first)) {
@@ -43,6 +45,38 @@ test('every state has a next step, and Stop whenever sharing is on', () => {
     assert.equal(a.includes('sign_out'), s.sign_in.signed_in, state);
   }
   assert.deepEqual(rowActions(fresh, false), ['set_up']);
+});
+
+test('sharing left on before the update is asked about, not started', () => {
+  const s = demo('was_on');
+  assert.equal(wasOnText(s), `Sharing with ${s.host} was on before the update. Start it again?`);
+  assert.equal(wasOnText(demo('ready')), null);
+  assert.equal(wasOnText({ ...s, settings: { ...s.settings, enabled: true } }), null);
+  assert.equal(wasOnText(null), null);
+});
+
+test('a second join link never replaces the one being read', () => {
+  const shown: (string | null)[] = [];
+  let run: (() => void) | null = null;
+  const q = new JoinQueue<string>((j) => shown.push(j), (f) => (run = f));
+  q.offer('first');
+  q.offer('second');
+  q.offer('third');
+  assert.deepEqual(shown, ['first']);
+  assert.ok(q.waiting);
+  q.done();
+  // Closed first: a second click on the same spot meets no dialog.
+  assert.deepEqual(shown, ['first', null]);
+  q.offer('fourth');
+  run!();
+  assert.deepEqual(shown, ['first', null, 'fourth']);
+  q.done();
+  q.done();
+  assert.deepEqual(shown, ['first', null, 'fourth', null]);
+  assert.ok(!q.waiting);
+  // The store shows links through it only.
+  const store = readFileSync(new URL('../src/lib/stores/relay.svelte.ts', import.meta.url), 'utf8');
+  assert.equal(store.match(/this\.join = /g)?.length, 1);
 });
 
 test('nothing is sent until started, and the question names the relay, the data and the readers', () => {

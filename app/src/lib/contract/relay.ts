@@ -112,6 +112,8 @@ export interface RelayStatus {
    * `not-implemented`, and the window shows no relay control at all.
    */
   available: boolean;
+  /** Sharing was on before an update and was switched off for it: ask once whether to start it again. Gone with the next change of the settings. */
+  was_on: boolean;
   settings: RelaySettings;
   /** Why the saved address cannot be used (null when it can, or when it is empty). */
   address_error: string | null;

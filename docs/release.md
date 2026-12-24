@@ -112,8 +112,8 @@ The telemetry relay is in the default build from 2.0 (the installers and the Sto
 - Whoever runs the relay and everyone in the room can read what you share, your Discord user id
   and the name the relay shows. Other players' names, your wallet and ids are never sent.
 - `starorg-codex://relay/join` links work again: they fill in the setup and start nothing.
-- Sharing set up in a test build goes on after the update; a relay switch left on without a
-  password, invite or sign-in on this PC is switched off.
+- Sharing left on in 1.x is off after the update; the app asks once whether to start it again. The
+  sign-in, password and choices are kept.
 
 ## Secrets and variables
 

@@ -33,7 +33,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { RelayGroup } from '@/lib/contract/relay';
-  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, keyringChecking, needsText, previewBlocks, relaySteps, setupBlock, statusSentence } from '@/lib/relay';
+  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, keyringChecking, needsText, previewBlocks, relaySteps, setupBlock, statusSentence, wasOnText } from '@/lib/relay';
   import { entryLabel } from '@/lib/relaywizard';
   import { sentence } from '@/lib/plugins';
   import { relay } from '@/lib/stores/relay.svelte';
@@ -138,6 +138,7 @@
   }
 
   const status = $derived(st ? statusSentence(st) : null);
+  const wasOn = $derived(wasOnText(st));
   const rows = $derived(st ? groupRows(st.groups, st.settings.groups) : []);
   const anySends = $derived(Array.isArray(st?.groups) && st.groups.some((g) => g.sends));
   const preview = $derived(st ? previewBlocks(st.preview, anySends) : null);
@@ -398,6 +399,12 @@
         <p class="text-muted-foreground">Stopping keeps your sign-in and choices. Sign out removes the sign-in.</p>
         <Button variant="outline" class="text-destructive border-destructive/45 hover:text-destructive w-full" disabled={relay.busy} onclick={() => void setEnabled(false)}><Square aria-hidden="true" /> Stop sharing</Button>
       {:else}
+        {#if wasOn}
+          <div class="border-warning/40 bg-warning/5 flex flex-wrap items-center gap-2 rounded-md border px-2.5 py-1.5" data-relay-was-on>
+            <p role="status" class="min-w-0 flex-1 basis-40">{wasOn}</p>
+            <Button size="sm" variant="ghost" disabled={relay.busy} onclick={() => void relay.dismissWasOn()}>Not now</Button>
+          </div>
+        {/if}
         <p id="{uid}-start-why" class="text-muted-foreground">
           {#if needs}{needs}{:else}Ready. Starting sends only the kinds of data you turned on, to the room <span class="text-foreground font-medium">{st.settings.room}</span>, only while the game streams.{/if}
         </p>

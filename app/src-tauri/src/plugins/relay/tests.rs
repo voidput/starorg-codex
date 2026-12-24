@@ -367,6 +367,96 @@ fn a_switch_left_on_without_anything_behind_it_goes_off() {
     assert_eq!(relay.seen().spawned, 0);
 }
 
+/// Sharing left on in 1.x (no consent of this version): never resumes by itself, whatever
+/// streams, and is asked about once. The sign-in, password and choices stay, so one start is
+/// enough; a restart of this version then goes on.
+#[test]
+fn sharing_left_on_before_the_update_waits_for_the_user() {
+    let relay = FakeRelay::default();
+    let deps = || fake::deps(&relay, Arc::new(FakeAuth::default()));
+    let first = deps();
+    let (config, tokens) = (first.config.clone(), first.tokens.clone());
+    let restart = || {
+        app(
+            RelayDeps {
+                config: config.clone(),
+                tokens: tokens.clone(),
+                ..deps()
+            },
+            true,
+        )
+    };
+    let a = app(first, true);
+    a.set_up();
+    drop(a);
+    // As 1.x left it: on, with everything there.
+    let mut old = settings(true).prefs();
+    old.consent = 0;
+    config.save(&old).unwrap();
+
+    // The stream comes first (the bridge started it before the check): still nothing.
+    let a = restart();
+    a.game_streams();
+    a.until("off");
+    assert_eq!(relay.seen().spawned, 0);
+    a.h().settle_update();
+    a.h().settle_left_on();
+    a.h().settle_update();
+    a.game_streams();
+    a.agree(false);
+    let st = a.b.relay_status().unwrap();
+    assert!(st.was_on && st.sign_in.signed_in && st.door.is_some() && st.settings.groups.ship);
+    let log = a.h().take_log();
+    let told: Vec<_> = log
+        .iter()
+        .filter(|(_, l)| l.contains("before the update"))
+        .collect();
+    assert_eq!(told.len(), 1, "{log:?}");
+    assert!(told[0].1.contains("relay.example.org"));
+    assert_eq!(relay.seen().spawned, 0);
+    // Still asked after a restart, if it was not answered.
+    drop(a);
+    let a = restart();
+    a.h().settle_update();
+    a.game_streams();
+    assert!(a.b.relay_status().unwrap().was_on);
+    assert!(a.h().take_log().is_empty());
+    // One start; the question is gone.
+    assert_eq!(a.switch(true), SetOutcome::Done);
+    a.until("running");
+    assert!(!a.b.relay_status().unwrap().was_on);
+    // This version's own restart goes on as before.
+    drop(a);
+    let a = restart();
+    a.h().settle_update();
+    a.h().settle_left_on();
+    a.game_streams();
+    a.until("running");
+    // "Not now" is any save.
+    config.save(&old).unwrap();
+    let a = restart();
+    a.h().settle_update();
+    a.save(settings(false), None);
+    assert!(!a.b.relay_status().unwrap().was_on);
+}
+
+/// Sign out switches sharing off: signing in later starts nothing, from any screen.
+#[test]
+fn a_sign_in_after_a_sign_out_starts_nothing() {
+    let (a, relay) = fakes();
+    a.game_streams();
+    a.set_up();
+    a.switch(true);
+    a.until("running");
+    a.b.relay_sign_out().unwrap();
+    a.until("off");
+    a.agree(false);
+    a.sign_in();
+    a.game_streams();
+    a.b.relay_sign_in().unwrap();
+    assert_eq!((a.state().as_str(), relay.seen().spawned), ("off", 1));
+}
+
 /// Another address: sharing stops and stays off, and the new relay is given nothing of the
 /// old one, neither then nor once sharing is started there.
 #[test]
@@ -465,8 +555,8 @@ fn the_row_follows_the_connection_and_every_state_has_a_next_step() {
     });
     a.until("running");
     a.b.relay_sign_out().unwrap();
-    a.until("signed_out");
-    a.agree(true);
+    a.until("off");
+    a.agree(false);
 }
 
 /// Screens read the status all the time; the row must not miss a change because of it.
@@ -491,8 +581,9 @@ fn a_status_read_at_the_same_moment_does_not_leave_the_row_behind() {
         .collect();
     for _ in 0..40 {
         a.b.relay_sign_out().unwrap();
-        a.until("signed_out");
+        a.until("off");
         a.sign_in();
+        a.switch(true);
         a.until("running");
     }
     stop.store(true, Ordering::SeqCst);
@@ -516,15 +607,22 @@ fn the_row_the_audit_and_the_diagnostics_name_nobody() {
         text += &super::super::diagnostics_section(a.rt.host());
     };
     add(&a);
+    relay.seen().close_code = Some(1008);
     for s in [
         S::Refused {
             reason: "CANARY-reason".into(),
+        },
+        S::Unreachable {
+            reason: "CANARY-reason".into(),
+            retry_in_s: 4,
         },
         S::NeedsSignIn,
     ] {
         relay.set_status(s.clone());
         if matches!(s, S::Refused { .. }) {
             a.until("error_refused");
+        } else if matches!(s, S::Unreachable { .. }) {
+            a.until("error_unreachable");
         }
         add(&a);
     }
@@ -538,8 +636,9 @@ fn the_row_the_audit_and_the_diagnostics_name_nobody() {
     for secret in ["CANARY", "Test Pilot", "100000000000000001", &TOKEN[..40]] {
         assert!(!text.contains(secret), "{secret}");
     }
-    // Activity (and so a diagnostics report) as before: the relay's own reason, no more.
-    for secret in [PASSWORD, ROOM, MEMBER, "Test Pilot", &TOKEN[..40]] {
+    // Activity (and so a diagnostics report): the code, never the relay's own words.
+    assert!(log.contains("(code 1008)"), "{log}");
+    for secret in ["CANARY", PASSWORD, ROOM, MEMBER, "Test Pilot", &TOKEN[..40]] {
         assert!(!log.contains(secret), "{secret}");
     }
 }
@@ -852,8 +951,10 @@ fn the_whole_path_against_a_relay_on_this_pc() {
 
     // Sign out, and sign in again.
     a.b.relay_sign_out().unwrap();
-    a.until("signed_out");
+    a.until("off");
     a.b.relay_sign_in().unwrap();
+    assert_eq!(a.state(), "off");
+    a.switch(true);
     a.until("running");
 
     // The relay is gone.

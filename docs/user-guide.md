@@ -2638,7 +2638,9 @@ Sharing page always agree. The row says what is sent and to which relay, whether
 in, and has **Set up**, **Change address**, **Sign in with Discord** / **Sign out**, **Choose what
 is sent** and **Start sharing** / **Stop sharing**. Turning it on asks first, naming the relay and the data; if something is
 missing, the setup opens there instead and nothing is sent. Turning it off keeps your sign-in.
-Another address stops sharing until you start it again.
+Another address stops sharing until you start it again. After the update from 1.x sharing is off
+even if you had left it on: the row and the Sharing page ask "Start it again?" once. **Sign out**
+turns sharing off too; signing in again does not start it.
 
 **Pausing.** Turning off a plugin others need asks first ("Turn off Live telemetry? This also
 pauses: Telemetry bridge."). Paused plugins keep their switches and start again by themselves

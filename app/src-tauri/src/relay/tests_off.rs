@@ -325,6 +325,9 @@ fn the_signed_out_marks_are_never_read_or_written_without_the_relay() {
 struct AsksSignIn;
 
 impl PublisherPort for AsksSignIn {
+    fn close_code(&self) -> Option<u16> {
+        None
+    }
     fn set_frame(&self, _: Value) {}
     fn set_signals(&self, _: Value) {}
     fn set_session(&self, _: Value) {}

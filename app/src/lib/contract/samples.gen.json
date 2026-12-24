@@ -34477,7 +34477,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_cancel_sign_in": {
     "address_error": null,
@@ -34605,7 +34606,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_dismiss_link": null,
   "relay_event": "relay",
@@ -34776,7 +34778,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_pending_link": {
     "check": {
@@ -34921,7 +34924,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_sign_in": {
     "address_error": null,
@@ -35049,7 +35053,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_sign_out": {
     "address_error": null,
@@ -35181,7 +35186,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_status": {
     "address_error": null,
@@ -35313,7 +35319,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_status_sharing": {
     "address_error": null,
@@ -35479,7 +35486,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": true
+    "telemetry_on": true,
+    "was_on": false
   },
   "relay_status_unavailable": {
     "address_error": null,
@@ -35519,7 +35527,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "remove_changes": {
     "backup": null,
@@ -36359,7 +36368,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "set_starorg_guild": {
     "connected": true,
