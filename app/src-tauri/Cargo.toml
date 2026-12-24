@@ -41,6 +41,7 @@ starorg-mcp = { workspace = true, features = ["http"] }
 # the game's own gRPC service on 127.0.0.1, schema read at run time from the user's
 # StarCitizen.exe. Runs on Tauri's Tokio runtime.
 starorg-telemetry.workspace = true
+starorg-signals.workspace = true
 # The telemetry relay (Settings -> Live telemetry -> "Share with a relay";
 # docs/plans/specs/telemetry-relay.md): off by default, publishes only the data groups the
 # user switched on to the address the user typed. Only this crate may depend on it: the CLI

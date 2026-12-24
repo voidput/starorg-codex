@@ -2,7 +2,7 @@
 exclude = ["fuzz"]
 resolver = "3"
 # app/src-tauri inherits [workspace.package], so the GUI carries the single workspace version.
-members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "app/src-tauri"]
+members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "app/src-tauri"]
 
 [workspace.package]
 version = "1.12.0"
@@ -28,6 +28,9 @@ starorg-bridge = { path = "crates/starorg-bridge" }
 # the CLI or the MCP server. In every shipped app build, off until the user turns it on (app
 # feature `lan`, in its `default`).
 starorg-lan = { path = "crates/starorg-lan" }
+# Signal catalogue and bus (2.x plugin framework, docs/plans/specs/v2-signals.md): the desktop
+# app and starorg-telemetry only, never the CLI or the MCP server.
+starorg-signals = { path = "crates/starorg-signals" }
 # StarBreaker: our mirror of diogotr7/StarBreaker (no changes of ours), pinned to the commit
 # tested in spec 3.3. Bump only together with STARBREAKER_COMMIT in starorg-data.
 starbreaker-p4k = { git = "https://github.com/voidput/StarBreaker", rev = "041e559215e18e1b13b124cab0e3ecb0f3aa50d4" }

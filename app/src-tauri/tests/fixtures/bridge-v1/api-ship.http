@@ -1,0 +1,8 @@
+HTTP/1.1 200 OK
+Content-Length: <len>
+Connection: close
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+Content-Type: application/json
+
+{"class":"MOCK_Gladius","capabilities":null,"gamedata":null}

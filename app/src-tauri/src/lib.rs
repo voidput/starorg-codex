@@ -11,6 +11,7 @@ pub mod mcp;
 pub mod overlay;
 pub mod relay;
 pub mod served_assets;
+pub mod signal_feed;
 pub mod stream_hold;
 pub mod telemetry;
 pub mod telemetry_dial;

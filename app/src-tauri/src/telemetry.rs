@@ -758,6 +758,9 @@ pub struct TelemetryHost {
     /// The telemetry bridge's latest state: every stream's frames and link changes, and the
     /// Game.log reader's view.
     hub: BridgeHub,
+    /// The signal bus's publisher (2.x, P1): told what the hub is told. Nothing reads the bus
+    /// yet.
+    signals: Arc<crate::signal_feed::SignalFeed>,
     /// The telemetry bridge's loopback server (crate::bridge), serving `hub`.
     bridge: crate::bridge::BridgeHost,
     /// LAN view (crate::lan): its server, devices and sessions.
@@ -1091,6 +1094,7 @@ impl TelemetryHost {
             mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
             relay: Arc::default(),
+            signals: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
             overlay: crate::overlay::OverlayHost::new(hub.clone()),
             hub,
@@ -1440,6 +1444,16 @@ impl TelemetryHost {
         r.sink = Some(sink.clone());
         r.session += 1;
         self.hub.begin(hub_source, telemetry_hub::status::STARTING);
+        self.signals.begin(
+            r.session,
+            match (&target, hub_source) {
+                (None, _) => starorg_signals::Source::Replay,
+                (Some(_), "mock") => starorg_signals::Source::Mock,
+                (Some(_), _) => starorg_signals::Source::Game,
+            },
+            target.as_ref().map(|t| t.channel.as_str()),
+            now_ms(),
+        );
         r.target = target;
         r.source = None;
         r.dial_view = None;
@@ -1517,6 +1531,12 @@ impl TelemetryHost {
             {
                 m.on_net(net, now_ms() as i64);
             }
+            // The frame's signals, built here from the same alert and context state the
+            // window gets; published after the lock.
+            let signals = match &ev {
+                LiveEvent::Frame(f) => Some(self.signal_batch(&r, session, f, &context, &alerts)),
+                LiveEvent::Status(_) => None,
+            };
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
             // Seat time (package D): frames of the game itself with "Shard history" on; never
@@ -1543,9 +1563,10 @@ impl TelemetryHost {
                 live_game,
                 r.sink.clone(),
                 seat,
+                signals,
             )
         };
-        let (meta, alerts, context, live_game, sink, seat) = meta;
+        let (meta, alerts, context, live_game, sink, seat, signals) = meta;
         // Outside the state lock (the reader thread takes the usage lock on its own).
         if let Some((at, key)) = seat {
             let mut u = lock(&self.usage);
@@ -1554,14 +1575,33 @@ impl TelemetryHost {
         }
         // Outside the state lock: a stop or a new stream may land before this feed; the relay
         // then drops it ([`RelayTap`]).
+        // One copy of the raw frame for the relay and the signal bus.
+        let raw = match &ev {
+            LiveEvent::Frame(f) => Some(Arc::new(f.raw.clone())),
+            LiveEvent::Status(_) => None,
+        };
         if live_game {
             self.relay_feed(
                 session,
-                match &ev {
-                    LiveEvent::Status(s) => RelayFeed::Link(matches!(s, LinkStatus::Connected)),
-                    LiveEvent::Frame(f) => RelayFeed::Frame(Arc::new(f.raw.clone())),
+                match (&ev, &raw) {
+                    (LiveEvent::Frame(_), Some(raw)) => RelayFeed::Frame(raw.clone()),
+                    (LiveEvent::Status(s), _) => {
+                        RelayFeed::Link(matches!(s, LinkStatus::Connected))
+                    }
+                    (LiveEvent::Frame(f), None) => RelayFeed::Frame(Arc::new(f.raw.clone())),
                 },
             );
+        }
+        match (&ev, raw, signals) {
+            (LiveEvent::Frame(f), Some(raw), Some(batch)) => self.signals.frame(
+                session,
+                raw,
+                crate::bridge::mask_frame,
+                batch,
+                f.received_ms,
+            ),
+            (LiveEvent::Status(s), _, _) => self.signals.link(session, s, now_ms()),
+            _ => {}
         }
         if let LiveEvent::Frame(f) = &ev {
             lock(&self.history).push(f.received_ms, &f.snapshot);
@@ -1579,6 +1619,38 @@ impl TelemetryHost {
             deliver_event(&self.lan_tap, sink.as_ref(), e);
         }
         true
+    }
+
+    /// The signal batch of a live frame. Alerts are `N/A` while Notifications is Off (the
+    /// engine does not run then).
+    fn signal_batch(
+        &self,
+        r: &Running,
+        session: u64,
+        f: &Frame,
+        context: &crate::contract::telemetry::TelemetryContext,
+        fired: &[Alert],
+    ) -> starorg_signals::Batch {
+        use starorg_telemetry::publish::{AlertInput, FrameInput, frame_batch};
+        let alerts = (r.alerts.notifications != Notifications::Off).then(|| AlertInput {
+            rules: r.alerts.engine.rules(),
+            holding: r.alerts.engine.active_now(),
+            fired,
+        });
+        frame_batch(
+            starorg_telemetry::controls::embedded(),
+            FrameInput {
+                frame: f,
+                context,
+                alerts,
+                log_armistice: self.signals.log_armistice(session),
+            },
+        )
+    }
+
+    /// The signal bus this host publishes to.
+    pub fn signal_bus(&self) -> &starorg_signals::Bus {
+        self.signals.bus()
     }
 
     /// Write a live frame to the stream's recording (opened at its first frame).
@@ -2012,6 +2084,7 @@ impl TelemetryHost {
     fn watch_stale(&self, session: u64) {
         let state = self.state.clone();
         let lan = self.lan_tap.clone();
+        let signals = self.signals.clone();
         // Without the thread, reads (`alerts_view`) still empty `active_now`.
         let _ = std::thread::Builder::new()
             .name("starorg-telemetry-stale".into())
@@ -2034,6 +2107,7 @@ impl TelemetryHost {
                         sent = None;
                         continue;
                     };
+                    signals.stale(session, now_ms());
                     if sent.as_ref() == Some(&ctx) {
                         continue;
                     }
@@ -2166,6 +2240,8 @@ impl TelemetryHost {
         r.gate.clear_actions();
         r.alerts.engine.reset();
         r.context = LiveContext::default();
+        // Under the state lock, like `begin`: no frame of the stopped stream gets in after.
+        self.signals.stop(now_ms());
         drop(r);
         self.hub.set_gamelog(None, &[]);
         self.hub.end();
@@ -2475,6 +2551,33 @@ impl TelemetryHost {
         // The bridge serves a replay as the source does (`replay <name>`, streaming).
         if let Some(f) = &frame {
             self.hub.push_frame(&f.raw);
+            // A replay has no alerts and no context tracker: the mode is the frame's own.
+            use starorg_telemetry::context::{Memo, context_of};
+            use starorg_telemetry::publish::{FrameInput, frame_batch};
+            let ctx = context_of(Some(&f.raw), true, &Memo::default()).ctx;
+            let context = crate::contract::telemetry::TelemetryContext {
+                mode: ctx.mode,
+                vehicle_type: ctx.vehicle_type,
+                ship: ctx.ship,
+                master: ctx.master,
+                since: None,
+            };
+            let batch = frame_batch(
+                starorg_telemetry::controls::embedded(),
+                FrameInput {
+                    frame: f,
+                    context: &context,
+                    alerts: None,
+                    log_armistice: None,
+                },
+            );
+            self.signals.frame(
+                session,
+                Arc::new(f.raw.clone()),
+                crate::bridge::mask_frame,
+                batch,
+                f.received_ms,
+            );
         }
         deliver_event(
             &self.lan_tap,
@@ -2682,6 +2785,7 @@ impl TelemetryHost {
         let relay = self.relay.clone();
         let lan = self.lan_tap.clone();
         let hub = self.hub.clone();
+        let signals = self.signals.clone();
         let inputs = self.farm_inputs.clone();
         let (sh, st, src, fl) = (shared.clone(), stop.clone(), source.clone(), fold.clone());
         let started = std::thread::Builder::new()
@@ -2703,6 +2807,7 @@ impl TelemetryHost {
                     &relay,
                     &lan,
                     &hub,
+                    &signals,
                     &inputs,
                 )
             });
@@ -2746,6 +2851,7 @@ impl TelemetryHost {
         relay: &Mutex<Option<RelayTap>>,
         lan: &Mutex<Option<crate::lan::LanTap>>,
         hub: &BridgeHub,
+        signals: &crate::signal_feed::SignalFeed,
         inputs: &Mutex<FarmInputs>,
     ) {
         let now = || now_ms() as i64;
@@ -2870,6 +2976,7 @@ impl TelemetryHost {
                     let alerts = Self::ready_alerts(m, runs, inputs, &mut ready, state, session);
                     if !alerts.is_empty() {
                         hub.push_alerts(&alerts);
+                        signals.alerts(session, &alerts, now_ms());
                         let sink = lock(state).sink.clone();
                         if sink.is_some() || lan_on(lan) {
                             let mut e = TelemetryEvent::of_alerts(session);
@@ -2929,6 +3036,10 @@ impl TelemetryHost {
                 });
                 sent = Some(v);
                 last_emit = Some(Instant::now());
+                // After the lock block: the armistice flag for frames with no location block,
+                // and a pulse for each event alert.
+                signals.set_log_armistice(session, Some(view.signals.armistice));
+                signals.alerts(session, &alerts, now_ms());
                 if sink.is_some() || lan_on(lan) {
                     let mut e = TelemetryEvent::gamelog(session, view);
                     e.alerts = alerts;
@@ -3230,6 +3341,15 @@ impl TelemetryHost {
         }
     }
 }
+
+/// The golden harness of the live-telemetry path (v2-signals S1): `src/telemetry/golden.rs`.
+#[cfg(test)]
+mod golden;
+
+/// The signal bus against the bridge hub, the alert engine and the sink, on the golden
+/// harness's frames (docs/plans/specs/v2-signals.md tasks S8 and S9).
+#[cfg(test)]
+mod signal_parity;
 
 #[cfg(test)]
 mod tests {

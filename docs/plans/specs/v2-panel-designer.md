@@ -219,8 +219,9 @@ A look, version 1:
 | Colour | `bg`, `surface`, `edge`, `heading`, `muted`, `text`, `accent`, `on_accent`, `track`, `ok`, `warn`, `danger` |
 | Shape | `corner` (round, cut, square), `radius`, `edge_width`, `pad`, `gap` |
 | Type | `face` (from the bundled list), `label_size`, `value_size`, `caps` |
-| Effects | `glow` 0-1, `scan` 0-1, `motion` (none, fade, slide) |
-| Variants | per element kind: bar `solid` or `segments`; gauge `arc` or `ring`; readout `plain` or `boxed`; lamp `dot` or `tile`; button `flat` or `legend`; tape `ticks` or `ladder` |
+| Effects | `glow` 0-1 (`glow_on`: all, edges), `scan` 0-1, `backdrop` (none, grid, dots), `motion` (none, fade, slide) |
+| Frame | `frame` (`box`, `cut`, `bracket`, `elbow`, `none`), `title_at` (inside, in the frame's bar), `rail` (off, left, right), `rail_colors` (up to 6), `rail_marks` (off, on), `frame_marks` (off, corners), `edge_double` (off, on) |
+| Variants | per element kind: bar `solid` or `segments`; gauge `arc`, `ring` or `segments`; readout `plain`, `boxed` or `row`; lamp `dot` or `tile`; button `flat`, `legend` or `pill`; tape `ticks` or `ladder` |
 
 - **Contrast is checked while editing:** text on surface, muted on surface, on_accent on
   accent, each tone on surface. Below 4.5:1 (3:1 for large values) the pair is marked and
@@ -240,6 +241,56 @@ A look, version 1:
   shape while seated, as the maker theme does now.
 - Built-in looks: the three above plus four to six of our own, named and drawn by us. Read-only;
   duplicate to edit.
+
+**Reference: a "starship console" look** (owner's picture, 2026-12-23). A flat black screen;
+each panel wrapped by a thick coloured band that turns a rounded corner into a side rail; the
+panel's title set in the band, right-aligned, in condensed capitals; the rail cut into blocks
+of several pastel colours (orange, peach, lilac, mauve) with tiny marks on them; big pill
+buttons whose fill colour is the state (lilac idle, yellow for the state that needs a look);
+ring and arc gauges drawn as separate segments; a row list with a thin bar at the left, an
+icon, a small label and a large value in a second colour.
+
+What it asks of the format, all in the table above:
+
+- `frame: elbow` with `title_at` the bar, and a `rail` with several colours. The rail is
+  decoration: `rail_marks` draws fixed filler marks, never data and never text from a file.
+- Button variant `pill`: the whole button is the state colour, label small, state large.
+- Gauge variant `segments`, bar variant `segments` (exists), readout variant `row`.
+- Two text colours in use at once (`text` for values, `accent` for labels and icons) and
+  `caps` on, with a condensed face in the bundled list.
+- Tones still apply on top: a state that needs attention is not shown by colour alone, so the
+  pill keeps its word.
+
+A user can then build this look, or install it as a pack. Whether one like it is **shipped**
+is a separate call: the picture's style is a well-known film and television design that its
+owner protects, so a built-in would be our own drawing under our own name (no franchise name,
+no copied shapes or lettering), and the closer copy stays something users make or share
+themselves. Open: owner's call on shipping one (section 12 gains it when decided).
+
+**More references** (owner's pictures, 2026-12-23), each as what it asks for, not as something
+to copy:
+
+| Reference | Look it suggests | What the format needs |
+|---|---|---|
+| Phosphor-green wireframe sheets: thin one-colour lines, grids, boxed captions, tiny corner marks, a title tab on each box | "phosphor": one hue at several strengths on black, `frame: box` with corner marks, grid backdrop | `backdrop` (none, grid, dots), `frame_marks` (corner ticks), a one-hue mode where tones differ by strength and icon, not hue |
+| A dark ship-operations board: a large 3D ship in the middle, thin cyan and white type, small orange accents, bar histograms, a layered area chart, level columns, a roster list, labelled tiles | "ops": near-black blue, cyan accent, orange for the one thing that matters | elements `model`, `chart`, `histogram`, `columns` (below); headings with a small square mark and a hairline under them |
+| A glowing blue and orange asset sheet: bevelled metal frames, bright cut corners, radar scopes, globes, status bar lists | "bulkhead": `frame: cut` with a double edge, strong glow, orange `warn` doing most of the work | `edge_double`, glow on edges only; a `status list` is the `bar` element repeated, already possible |
+
+Elements these add to the list, as version 2 of the format (none blocks version 1):
+
+| Kind | Shows | Data it needs | Note |
+|---|---|---|---|
+| `model` | the current ship in 3D, slowly turning or fixed | the ship model card's own source | main window and display only; heavy, so one per page and never on an overlay in performance mode |
+| `chart` | one to three history lines or filled areas on one time axis | series the history already keeps | no free axes: the time window and the series are picked from lists |
+| `histogram` | recent values as thin bars | one history series | |
+| `columns` | several levels side by side as stepped columns | several numbers with ranges | a `bar` group drawn upright |
+| `backdrop` | grid, dots or rings behind a panel | none | decoration only; off in performance mode |
+
+Not built, because the data does not exist: a radar or target scope, a map with contacts, a
+target or vessel scan. The game's telemetry carries no contact or target data (cockpit spec,
+section 1). A scope drawn with nothing real on it would be a lie on the screen, so it is not
+offered as decoration either. A roster of people is main-window only and stays in the People
+panel: names are `identity.*`.
 
 ### 5.3 Design references
 

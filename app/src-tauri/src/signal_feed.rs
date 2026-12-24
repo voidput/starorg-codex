@@ -1,0 +1,224 @@
+//! The app's one publisher on the signal bus (spec: `docs/plans/specs/v2-signals.md`, P1).
+//!
+//! `TelemetryHost` tells this feed what it already tells the bridge hub: a stream began, its
+//! link changed, a frame came, it went stale, it stopped. The feed turns that into batches
+//! (`starorg_telemetry::publish`) and hands them to the bus. Nothing reads the bus yet.
+//!
+//! Locks: the feed has one small mutex of its own and the bus has one. Neither runs outside
+//! code while held, and neither is held while the other side's `state` lock is wanted, so a
+//! call from under `TelemetryHost`'s state lock is as safe as a push to the bridge hub.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde_json::Value as Json;
+use starorg_signals::frames::FramePair;
+use starorg_signals::{Batch, Bus, Epoch, Family, Publisher, Source};
+use starorg_telemetry::alerts::Alert;
+use starorg_telemetry::live::LinkStatus;
+use starorg_telemetry::publish::{self, FRAME_FAMILIES, Link};
+
+pub struct SignalFeed {
+    bus: Bus,
+    publisher: Publisher,
+    cut: Mutex<Cut>,
+}
+
+/// The stream the feed publishes for.
+struct Cut {
+    /// `TelemetryHost`'s session number. An event of another session is dropped.
+    session: u64,
+    /// `None`: no stream (never begun, or stopped).
+    epoch: Option<Epoch>,
+    source: Source,
+    /// The channel's name (`LIVE`), never a path.
+    channel: Option<String>,
+    /// The Game.log reader's armistice flag; `None` while it does not run.
+    log_armistice: Option<bool>,
+    /// The frame signals were cleared and no frame came since.
+    cleared: bool,
+}
+
+impl Default for SignalFeed {
+    fn default() -> Self {
+        let bus = Bus::new();
+        let publisher = bus
+            .publisher("telemetry", &Family::ALL)
+            .expect("a new bus has no publisher");
+        SignalFeed {
+            bus,
+            publisher,
+            cut: Mutex::new(Cut {
+                session: 0,
+                epoch: None,
+                source: Source::Game,
+                channel: None,
+                log_armistice: None,
+                cleared: true,
+            }),
+        }
+    }
+}
+
+/// `game.link` for a link status. A failed attempt that is retried reads `connecting`, as the
+/// stream is still wanted; one that is not retried reads `ended`.
+pub fn link_of(status: &LinkStatus) -> Link {
+    match status {
+        LinkStatus::Connected => Link::Waiting,
+        LinkStatus::Connecting
+        | LinkStatus::GameNotRunning
+        | LinkStatus::Unreachable { .. }
+        | LinkStatus::PassphraseRefused { .. }
+        | LinkStatus::NoPassphraseYet => Link::Connecting,
+        LinkStatus::Disabled | LinkStatus::NoSchema { .. } => Link::Ended,
+    }
+}
+
+impl SignalFeed {
+    /// The bus the feed fills.
+    pub fn bus(&self) -> &Bus {
+        &self.bus
+    }
+
+    fn cut(&self) -> MutexGuard<'_, Cut> {
+        self.cut.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A new stream: every signal starts again and `game.link` reads `starting`.
+    pub fn begin(&self, session: u64, source: Source, channel: Option<&str>, at_ms: u64) {
+        let mut c = self.cut();
+        let epoch = self.publisher.begin(source, at_ms);
+        *c = Cut {
+            session,
+            epoch: Some(epoch),
+            source,
+            channel: channel.map(str::to_owned),
+            log_armistice: None,
+            cleared: true,
+        };
+        self.publisher.publish(
+            epoch,
+            source,
+            at_ms,
+            publish::link_batch(Link::Starting, c.channel.as_deref()),
+        );
+    }
+
+    fn clear(&self, c: &mut Cut, epoch: Epoch, link: Link, at_ms: u64) {
+        if !c.cleared {
+            self.publisher.stale(epoch, &FRAME_FAMILIES, at_ms);
+            c.cleared = true;
+        }
+        self.publisher.publish(
+            epoch,
+            c.source,
+            at_ms,
+            publish::link_batch(link, c.channel.as_deref()),
+        );
+    }
+
+    /// The link changed. Only `Connected` keeps what the last frame said.
+    pub fn link(&self, session: u64, status: &LinkStatus, at_ms: u64) {
+        let mut c = self.cut();
+        let Some(epoch) = c.epoch.filter(|_| c.session == session) else {
+            return;
+        };
+        let link = link_of(status);
+        if link == Link::Waiting {
+            // Frames may already flow (a status after a frame): do not take them back.
+            if c.cleared {
+                self.publisher.publish(
+                    epoch,
+                    c.source,
+                    at_ms,
+                    publish::link_batch(link, c.channel.as_deref()),
+                );
+            }
+        } else {
+            self.clear(&mut c, epoch, link, at_ms);
+        }
+    }
+
+    /// The Game.log armistice flag for frames without a location block.
+    pub fn log_armistice(&self, session: u64) -> Option<bool> {
+        let c = self.cut();
+        c.log_armistice.filter(|_| c.session == session)
+    }
+
+    pub fn set_log_armistice(&self, session: u64, armistice: Option<bool>) {
+        let mut c = self.cut();
+        if c.session == session {
+            c.log_armistice = armistice;
+        }
+    }
+
+    /// One frame: both frame classes, its batch and `game.link = streaming`, as one cut.
+    /// `mask` is the bridge's own masking (`bridge::mask_frame`).
+    pub fn frame(
+        &self,
+        session: u64,
+        raw: Arc<Json>,
+        mask: fn(&mut Json),
+        mut batch: Batch,
+        at_ms: u64,
+    ) {
+        let mut c = self.cut();
+        let Some(epoch) = c.epoch.filter(|_| c.session == session) else {
+            return;
+        };
+        let mut masked = (*raw).clone();
+        mask(&mut masked);
+        self.publisher.frame(
+            epoch,
+            c.source,
+            FramePair {
+                raw,
+                bridge_v1: Arc::new(masked),
+            },
+        );
+        batch.append(publish::link_batch(Link::Streaming, c.channel.as_deref()));
+        self.publisher.publish(epoch, c.source, at_ms, batch);
+        c.cleared = false;
+    }
+
+    /// No frame for too long: the frame signals read `NoData`, `game.link` reads `stale`.
+    pub fn stale(&self, session: u64, at_ms: u64) {
+        let mut c = self.cut();
+        let Some(epoch) = c.epoch.filter(|_| c.session == session) else {
+            return;
+        };
+        if !c.cleared {
+            self.clear(&mut c, epoch, Link::Stale, at_ms);
+        }
+    }
+
+    /// Alerts that did not come with a frame (Game.log events, a contract that is back).
+    pub fn alerts(&self, session: u64, fired: &[Alert], at_ms: u64) {
+        let c = self.cut();
+        let Some(epoch) = c.epoch.filter(|_| c.session == session) else {
+            return;
+        };
+        let mut batch = Batch::new();
+        publish::alert_pulses(&mut batch, fired);
+        if !batch.is_empty() {
+            self.publisher.publish(epoch, c.source, at_ms, batch);
+        }
+    }
+
+    /// The stream stopped: every signal goes back to its first value, then `game.link` reads
+    /// `ended`. Whatever is still on its way from the stopped stream is dropped.
+    pub fn stop(&self, at_ms: u64) {
+        let mut c = self.cut();
+        let Some(epoch) = c.epoch.take() else {
+            return;
+        };
+        self.publisher.stale(epoch, &Family::ALL, at_ms);
+        self.publisher.publish(
+            epoch,
+            c.source,
+            at_ms,
+            publish::link_batch(Link::Ended, None),
+        );
+        c.cleared = true;
+        c.log_armistice = None;
+    }
+}

@@ -112,7 +112,7 @@ jobs:
       # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-signals|starorg-telemetry|tungstenite|tokio-tungstenite) '
           for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
             # shellcheck disable=SC2086 # the spec is a package plus its flags
             tree=$(cargo tree -p $spec --locked -e normal --prefix none)

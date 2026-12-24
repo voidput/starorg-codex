@@ -1,0 +1,160 @@
+{
+  "session": 1,
+  "seq": 408,
+  "events": [
+    {
+      "id": 20,
+      "t": 1767225636.191,
+      "type": "ALERT",
+      "detail": "Boost depleted",
+      "rule": "boost_empty",
+      "severity": "warn"
+    },
+    {
+      "id": 19,
+      "t": 1767225629.347,
+      "type": "ALERT",
+      "detail": "Boost 25%",
+      "rule": "boost_low",
+      "severity": "warn"
+    },
+    {
+      "id": 18,
+      "t": 1767225622.607,
+      "type": "ALERT",
+      "detail": "Shields 21%",
+      "rule": "shields_low",
+      "severity": "warn"
+    },
+    {
+      "id": 17,
+      "t": 1767225570.0,
+      "type": "NEARBY_SHIP",
+      "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
+      "count": 5,
+      "class": null,
+      "classes": [
+        "DRAK_Cutlass_Black",
+        "AEGS_Avenger_Titan",
+        "MISC_Freelancer",
+        "RSI_Constellation_Andromeda"
+      ]
+    },
+    {
+      "id": 16,
+      "t": 1767225510.0,
+      "type": "REFINERY_DONE",
+      "detail": "Refinery work order ready at Mock Refinery Station",
+      "count": 1,
+      "text": "Mock Refinery Station"
+    },
+    {
+      "id": 15,
+      "t": 1767225490.0,
+      "type": "RESPAWNED",
+      "detail": "Respawned after a death (3 items left on the body)"
+    },
+    {
+      "id": 14,
+      "t": 1767225450.0,
+      "type": "CORPSE_ITEMS",
+      "detail": "Corpse nearby: 3 items (owner unknown)",
+      "count": 3
+    },
+    {
+      "id": 13,
+      "t": 1767225400.0,
+      "type": "VEHICLE_RELEASED",
+      "detail": "Left the pilot seat of AEGS Gladius"
+    },
+    {
+      "id": 12,
+      "t": 1767225360.0,
+      "type": "VEHICLE_DESTROYED",
+      "detail": "AEGS Gladius nearby was destroyed (Combat)"
+    },
+    {
+      "id": 11,
+      "t": 1767225300.0,
+      "type": "QT_ARRIVED",
+      "detail": "MISC Freelancer arrived from quantum",
+      "class": "MISC_Freelancer",
+      "self": false
+    },
+    {
+      "id": 10,
+      "t": 1767225240.0,
+      "type": "QT_ARRIVED",
+      "detail": "You (AEGS Gladius) arrived at Mock_Station_Alpha",
+      "class": "AEGS_Gladius",
+      "self": true
+    },
+    {
+      "id": 9,
+      "t": 1767225180.0,
+      "type": "QT_ROUTE",
+      "detail": "Quantum route to Mock_Station_Alpha (AEGS Gladius)"
+    },
+    {
+      "id": 8,
+      "t": 1767225000.0,
+      "type": "ZONE",
+      "detail": "Leaving Armistice Zone - Caution Advised",
+      "kind": "other"
+    },
+    {
+      "id": 7,
+      "t": 1767224810.0,
+      "type": "ZONE",
+      "detail": "Entering Armistice Zone - Combat Prohibited",
+      "kind": "armistice"
+    },
+    {
+      "id": 6,
+      "t": 1767224800.0,
+      "type": "ZONE",
+      "detail": "Entered Monitored Space",
+      "kind": "monitored"
+    },
+    {
+      "id": 5,
+      "t": 1767224780.0,
+      "type": "VEHICLE_RELEASED",
+      "detail": "Left the pilot seat of AEGS Gladius"
+    },
+    {
+      "id": 4,
+      "t": 1767223170.0,
+      "type": "SPAWNED",
+      "detail": "Spawned"
+    },
+    {
+      "id": 3,
+      "t": 1767223160.0,
+      "type": "SESSION_SYSTEM",
+      "detail": "Stanton"
+    },
+    {
+      "id": 2,
+      "t": 1767223140.0,
+      "type": "SESSION_JOIN",
+      "detail": "mock_use1b_0_001 (US East)"
+    },
+    {
+      "id": 1,
+      "t": "<wall>",
+      "type": "LOG_STARTED",
+      "detail": "Game started"
+    }
+  ],
+  "recordings": [
+    {
+      "name": "20260101-000000-LIVE.jsonl",
+      "bytes": 299000,
+      "started_ms": 1767225600104,
+      "duration_ms": 41376,
+      "channel": "LIVE",
+      "schema": "mock"
+    }
+  ]
+}

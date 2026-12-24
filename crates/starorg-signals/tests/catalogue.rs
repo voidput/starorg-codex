@@ -1,0 +1,202 @@
+//! The catalogue's contract: ids are never renamed or reused, kinds never change, a class
+//! only loosens, and the list only grows at the end.
+//!
+//! Regenerate the golden file with `UPDATE_GOLDEN=1 cargo test -p starorg-signals --test
+//! catalogue` after an append or a retire. A change this test refuses is a breaking change
+//! to stored bindings and grants: do not regenerate over it.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use serde_json::{Value as Json, json};
+use starorg_signals::catalogue::signals;
+use starorg_signals::{CATALOGUE_VERSION, Class, Family, Kind, Selector, SignalDef};
+
+fn kind_text(kind: &Kind) -> String {
+    match kind {
+        Kind::Bool => "bool".into(),
+        Kind::State { keys } => format!("state:{}", keys.join("|")),
+        Kind::Number {
+            unit,
+            min,
+            max,
+            step,
+        } => {
+            let bound = |b: &Option<f64>| b.map_or("-".to_string(), |v| v.to_string());
+            format!(
+                "number:{}:{}:{}:{step}",
+                unit.as_str(),
+                bound(min),
+                bound(max)
+            )
+        }
+        Kind::Count => "count".into(),
+        Kind::Ratios { max_len } => format!("ratios:{max_len}"),
+        Kind::AlertLevel { severity } => format!("alert_level:{}", severity.as_str()),
+        Kind::AlertPulse { severity } => format!("alert_pulse:{}", severity.as_str()),
+        Kind::Pulse => "pulse".into(),
+        Kind::TimeMs => "time_ms".into(),
+        Kind::Text { max_chars } => format!("text:{max_chars}"),
+    }
+}
+
+fn class_text(class: Class) -> &'static str {
+    match class {
+        Class::Plain => "plain",
+        Class::Identity => "identity",
+    }
+}
+
+fn row(def: &SignalDef) -> Json {
+    json!({
+        "id": def.id,
+        "kind": kind_text(&def.kind),
+        "class": class_text(def.class),
+        "since": def.since,
+        "retired": def.retired,
+    })
+}
+
+fn golden_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/catalogue.golden.json")
+}
+
+#[test]
+fn the_catalogue_only_grows() {
+    let now: Vec<Json> = signals().iter().map(row).collect();
+    let path = golden_path();
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        let doc = json!({ "version": CATALOGUE_VERSION, "signals": now });
+        let mut text = serde_json::to_string_pretty(&doc).unwrap();
+        text.push('\n');
+        std::fs::write(&path, text).unwrap();
+        return;
+    }
+    let text = std::fs::read_to_string(&path).expect("golden file; run with UPDATE_GOLDEN=1");
+    let golden: Json = serde_json::from_str(&text).unwrap();
+    let was = golden["signals"].as_array().unwrap();
+    let was_version = golden["version"].as_u64().unwrap();
+
+    assert!(
+        now.len() >= was.len(),
+        "a signal was removed: retire it instead"
+    );
+    for (old, new) in was.iter().zip(&now) {
+        let id = old["id"].as_str().unwrap();
+        assert_eq!(new["id"], old["id"], "{id} was renamed, moved or removed");
+        assert_eq!(new["kind"], old["kind"], "{id}: a kind never changes");
+        assert_eq!(new["since"], old["since"], "{id}: since never changes");
+        let loosened = old["class"] == "identity" && new["class"] == "plain";
+        assert!(
+            new["class"] == old["class"] || loosened,
+            "{id}: a class may only go from identity to plain"
+        );
+        assert!(
+            new["retired"] == old["retired"] || old["retired"].is_null(),
+            "{id}: a retired signal stays retired"
+        );
+    }
+    let grew = now.len() > was.len();
+    for new in &now[was.len()..] {
+        assert_eq!(
+            new["since"].as_u64(),
+            Some(u64::from(CATALOGUE_VERSION)),
+            "{}: a new signal carries the current catalogue version",
+            new["id"]
+        );
+    }
+    if grew {
+        assert!(
+            u64::from(CATALOGUE_VERSION) > was_version,
+            "signals were added: bump CATALOGUE_VERSION"
+        );
+    }
+    // An allowed change still has to be written down.
+    assert!(
+        was == &now && was_version == u64::from(CATALOGUE_VERSION),
+        "the change is allowed, but the golden file is out of date: regenerate it (see the \
+         top of this file)"
+    );
+}
+
+#[test]
+fn ids_are_well_formed_and_unique() {
+    let mut seen = BTreeSet::new();
+    for def in signals() {
+        assert!(seen.insert(def.id), "{} appears twice", def.id);
+        assert!(Selector::parse(&[def.id]).is_ok(), "{}: bad id", def.id);
+        let (head, rest) = def.id.split_once('.').expect("family and name");
+        assert_eq!(head, def.family.prefix(), "{}", def.id);
+        assert!(!rest.is_empty());
+        assert!(
+            def.since >= 1 && def.since <= CATALOGUE_VERSION,
+            "{}",
+            def.id
+        );
+        if let Some(retired) = def.retired {
+            assert!(retired > def.since && retired <= CATALOGUE_VERSION);
+        }
+        if let Kind::State { keys } = def.kind {
+            assert!(keys.len() >= 2, "{}", def.id);
+            let unique: BTreeSet<_> = keys.iter().collect();
+            assert_eq!(unique.len(), keys.len(), "{}", def.id);
+        }
+        if let Kind::Number { min, max, step, .. } = def.kind {
+            assert!(step > 0.0, "{}", def.id);
+            if let (Some(min), Some(max)) = (min, max) {
+                assert!(min < max, "{}", def.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn version_1_has_151_signals() {
+    let count = |f: Family| {
+        signals()
+            .iter()
+            .filter(|d| d.family == f && d.since == 1)
+            .count()
+    };
+    assert_eq!(count(Family::Control), 35);
+    assert_eq!(count(Family::Ship), 30);
+    assert_eq!(count(Family::Alert), 54);
+    assert_eq!(count(Family::Mission), 10);
+    assert_eq!(count(Family::Game), 15);
+    assert_eq!(count(Family::Identity), 7);
+    assert_eq!(signals().iter().filter(|d| d.since == 1).count(), 151);
+    let verified_controls = signals()
+        .iter()
+        .filter(|d| d.family == Family::Control && d.verified)
+        .count();
+    assert_eq!(verified_controls, 15);
+    let levels = signals()
+        .iter()
+        .filter(|d| matches!(d.kind, Kind::AlertLevel { .. }))
+        .count();
+    let pulses = signals()
+        .iter()
+        .filter(|d| matches!(d.kind, Kind::AlertPulse { .. }))
+        .count();
+    assert_eq!((levels, pulses), (39, 12));
+}
+
+/// Free text can hold a name. Every text signal is identity class, except these three,
+/// whose values come from a closed or build-defined list (spec Open 9; threat model R19).
+#[test]
+fn text_signals_are_identity_unless_listed() {
+    const PLAIN_TEXT: &[&str] = &["ship.class", "game.channel", "game.locomotion"];
+    for def in signals() {
+        if matches!(def.kind, Kind::Text { .. }) {
+            assert_eq!(
+                def.class == Class::Plain,
+                PLAIN_TEXT.contains(&def.id),
+                "{}",
+                def.id
+            );
+        }
+        if def.family == Family::Identity {
+            assert_eq!(def.class, Class::Identity, "{}", def.id);
+        }
+    }
+}

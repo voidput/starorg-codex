@@ -176,7 +176,7 @@ pub enum Source { Game, Replay, Mock }
 
 ### 4. The first catalogue (version 1)
 
-148 signals. All have `since = 1`.
+151 signals. All have `since = 1`.
 
 **control.\*** (35): one per group of the action-state map
 (`crates/starorg-telemetry/data/action_state_map.json`, 35 groups, 15 verified). Kind is
@@ -269,7 +269,7 @@ one, so the rule ids are a closed list. A test pins catalogue against file.
 
 | Signals | Kind | Rules |
 |---|---|---|
-| 36 frame rules | `AlertLevel`, severity from the rule | `boost_low`, `boost_empty`, `hydrogen_low`, `hydrogen_critical`, `quantum_low`, `shields_low`, `shield_face_down`, `shield_emitters_lost`, `hull_half`, `hull_critical`, `missile_warning`, `hit_warning`, `proximity_warning`, `oxygen_low`, `health_half`, `health_low`, `hunger_low`, `hunger_critical`, `thirst_low`, `thirst_critical`, `radiation`, `radiation_critical`, `body_cold`, `body_cold_critical`, `body_hot`, `body_hot_critical`, `unbreathable`, `gear_overspeed`, `g_load`, `decoys_empty`, `noise_empty`, `crimestat_raised`, `crimestat_high`, `server_fps_low`, `ping_high`, `packet_loss` |
+| 39 frame rules | `AlertLevel`, severity from the rule | `boost_low`, `boost_empty`, `hydrogen_low`, `hydrogen_critical`, `quantum_low`, `shields_low`, `shield_face_down`, `shield_emitters_lost`, `hull_half`, `hull_critical`, `missile_warning`, `hit_warning`, `proximity_warning`, `oxygen_low`, `health_half`, `health_low`, `hunger_low`, `hunger_critical`, `thirst_low`, `thirst_critical`, `radiation`, `radiation_critical`, `body_cold`, `body_cold_critical`, `body_hot`, `body_hot_critical`, `unbreathable`, `gear_overspeed`, `g_load`, `decoys_empty`, `noise_empty`, `crimestat_raised`, `crimestat_high`, `server_fps_low`, `ping_high`, `packet_loss` |
 | 12 event rules | `AlertPulse` | `leaving_armistice`, `session_join`, `session_dropped`, `session_hub_down`, `session_hub_up`, `session_queue`, `qt_arrived`, `you_died`, `you_down`, `corpse`, `contract_ready`, `refinery_done` |
 | `alert.active.count` | Count | how many level alerts hold |
 | `alert.active.severity` | State `none`, `info`, `warn`, `critical` | the worst one that holds |

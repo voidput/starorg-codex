@@ -1,0 +1,371 @@
+//! Catalogue version 1: 151 signals (control 35, ship 30, alert 54, mission 10, game 15,
+//! identity 7). Append only: a new signal goes at the end with `since` set to the bumped
+//! [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
+//!
+//! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
+//! and the alert rows the rules of `alerts.default.json`; pin tests in `starorg-telemetry`
+//! hold the two together (spec task S6).
+
+use crate::catalogue::{Class, Family, Kind, Severity, SignalDef, Unit};
+
+const fn def(id: &'static str, family: Family, kind: Kind) -> SignalDef {
+    SignalDef {
+        id,
+        family,
+        kind,
+        class: Class::Plain,
+        since: 1,
+        verified: true,
+        needs_ship: false,
+        retired: None,
+    }
+}
+
+const fn number(unit: Unit, min: Option<f64>, max: Option<f64>, step: f64) -> Kind {
+    Kind::Number {
+        unit,
+        min,
+        max,
+        step,
+    }
+}
+
+/// 0..1 in steps of 0.01.
+const RATIO: Kind = number(Unit::Ratio, Some(0.0), Some(1.0), 0.01);
+
+// --- control ---------------------------------------------------------------------------
+
+const OFF_ON: &[&str] = &["OFF", "ON"];
+/// An IFCS assist: off, switched on but not acting, acting.
+const ASSIST: &[&str] = &["OFF", "ARMED", "ON"];
+/// A warning lamp read as a control. Flashing is the `pending` flag, not a key.
+const ANNUNCIATOR: &[&str] = &["OFF", "NOM", "MINOR", "MAJOR"];
+
+const fn control(id: &'static str, keys: &'static [&'static str], verified: bool) -> SignalDef {
+    SignalDef {
+        verified,
+        needs_ship: true,
+        ..def(id, Family::Control, Kind::State { keys })
+    }
+}
+
+// --- ship ------------------------------------------------------------------------------
+
+const fn ship(id: &'static str, kind: Kind) -> SignalDef {
+    SignalDef {
+        needs_ship: true,
+        ..def(id, Family::Ship, kind)
+    }
+}
+
+/// Flashing is the `pending` flag.
+const LAMP: Kind = Kind::State {
+    keys: &["off", "nominal", "minor", "major", "unknown"],
+};
+
+// --- alert -----------------------------------------------------------------------------
+
+const fn level(id: &'static str, severity: Severity) -> SignalDef {
+    def(id, Family::Alert, Kind::AlertLevel { severity })
+}
+
+const fn pulse(id: &'static str, severity: Severity) -> SignalDef {
+    def(id, Family::Alert, Kind::AlertPulse { severity })
+}
+
+const WARN: Severity = Severity::Warn;
+const CRIT: Severity = Severity::Critical;
+const INFO: Severity = Severity::Info;
+
+// --- mission, game, identity -----------------------------------------------------------
+
+const fn mission(id: &'static str, kind: Kind) -> SignalDef {
+    def(id, Family::Mission, kind)
+}
+
+const fn game(id: &'static str, kind: Kind) -> SignalDef {
+    def(id, Family::Game, kind)
+}
+
+const fn unverified(d: SignalDef) -> SignalDef {
+    SignalDef {
+        verified: false,
+        ..d
+    }
+}
+
+const fn identity(d: SignalDef) -> SignalDef {
+    SignalDef {
+        class: Class::Identity,
+        ..d
+    }
+}
+
+const fn ident(id: &'static str, kind: Kind) -> SignalDef {
+    identity(def(id, Family::Identity, kind))
+}
+
+const fn text(max_chars: u16) -> Kind {
+    Kind::Text { max_chars }
+}
+
+pub(crate) static TABLE: &[SignalDef] = &[
+    // control (35): the state of a group, not of one button.
+    control("control.lights", OFF_ON, true),
+    control(
+        "control.gear",
+        &["UP", "DEPLOYING", "DOWN", "RETRACTING"],
+        true,
+    ),
+    control("control.vtol", &["OFF", "MOVING", "ON"], false),
+    control(
+        "control.transform",
+        &["STOWED", "MOVING", "DEPLOYED"],
+        false,
+    ),
+    control("control.ifcs.g_safe", ASSIST, true),
+    control("control.ifcs.esp", ASSIST, true),
+    control("control.ifcs.proximity_assist", ASSIST, false),
+    control("control.ifcs.decoupled", &["COUPLED", "DECOUPLED"], true),
+    control("control.ifcs.speed_limiter", ASSIST, false),
+    control("control.ifcs.gravity_comp", ASSIST, false),
+    control("control.ifcs.stability", ASSIST, false),
+    control("control.ifcs.core", ASSIST, false),
+    control("control.ifcs.wind_comp", ASSIST, false),
+    control("control.ifcs.command", ASSIST, false),
+    // Spooling is the `pending` flag.
+    control("control.master_mode", &["NAV", "SCM", "STEALTH"], true),
+    control("control.power.main", OFF_ON, false),
+    control("control.power.shields", OFF_ON, true),
+    control("control.power.thrusters", OFF_ON, true),
+    control("control.power.weapons", OFF_ON, true),
+    control("control.light_amp", OFF_ON, true),
+    control("control.adv_hud", OFF_ON, false),
+    control("control.doors", &["OPEN", "CLOSED"], false),
+    control("control.door_locks", &["LOCKED", "UNLOCKED"], false),
+    SignalDef {
+        needs_ship: true,
+        ..def(
+            "control.g_meter",
+            Family::Control,
+            number(Unit::G, None, None, 0.1),
+        )
+    },
+    control("control.quantum_drive", ANNUNCIATOR, false),
+    control("control.radar", ANNUNCIATOR, false),
+    control("control.weapons.gimbals", &["FREE", "LOCKED"], true),
+    control("control.weapons.magnified_ui", OFF_ON, false),
+    control("control.weapons.stagger", OFF_ON, false),
+    control("control.weapons.pip_fade", OFF_ON, false),
+    control("control.weapons.precision_lines", OFF_ON, false),
+    control("control.weapons.pip_lag", &["LEAD", "LAG"], true),
+    control("control.weapons.pip_single", &["GROUP", "SINGLE"], false),
+    SignalDef {
+        needs_ship: false,
+        ..control(
+            "control.operator_mode",
+            &[
+                "NONE", "FLIGHT", "GUNS", "TURRET", "MISSILE", "SCAN", "MINING", "QUANTUM",
+                "REFUEL", "SALVAGE",
+            ],
+            true,
+        )
+    },
+    SignalDef {
+        needs_ship: false,
+        ..control("control.operator_guns", &["NOT GUNS", "GUNS"], true)
+    },
+    // ship (30): instrument readings. A fact a control group already reads is not repeated.
+    ship("ship.speed", number(Unit::MetersPerSecond, None, None, 1.0)),
+    ship(
+        "ship.vertical_speed",
+        number(Unit::MetersPerSecond, None, None, 1.0),
+    ),
+    ship(
+        "ship.heading",
+        number(Unit::Degrees, Some(0.0), Some(360.0), 1.0),
+    ),
+    ship("ship.altitude", number(Unit::Meters, None, None, 10.0)),
+    ship("ship.g", number(Unit::G, None, None, 0.1)),
+    ship("ship.g_peak", number(Unit::G, None, None, 0.1)),
+    ship("ship.hull", RATIO),
+    ship("ship.shield", RATIO),
+    ship("ship.shield.faces", Kind::Ratios { max_len: 8 }),
+    ship("ship.fuel.hydrogen", RATIO),
+    ship("ship.fuel.quantum", RATIO),
+    ship("ship.boost", RATIO),
+    ship(
+        "ship.vehicle_type",
+        Kind::State {
+            keys: &["ship", "ground", "gravlev", "boat"],
+        },
+    ),
+    // A model, not a name the player chose.
+    ship("ship.class", text(64)),
+    ship("ship.lamp.pwr", LAMP),
+    ship("ship.lamp.wpn", LAMP),
+    ship("ship.lamp.thr", LAMP),
+    ship("ship.lamp.shld", LAMP),
+    ship("ship.lamp.cool", LAMP),
+    ship("ship.lamp.qdrv", LAMP),
+    ship("ship.lamp.radr", LAMP),
+    ship("ship.lamp.prox", LAMP),
+    ship("ship.lamp.hit", LAMP),
+    ship("ship.lamp.misl", LAMP),
+    ship("ship.countermeasures.decoy", Kind::Count),
+    ship("ship.countermeasures.noise", Kind::Count),
+    ship(
+        "ship.quantum.state",
+        Kind::State {
+            keys: &["off", "idle", "aligning", "traveling", "cooldown"],
+        },
+    ),
+    ship("ship.quantum.spool", RATIO),
+    ship("ship.quantum.calibration", RATIO),
+    unverified(ship(
+        "ship.quantum.eta",
+        number(Unit::Seconds, Some(0.0), None, 1.0),
+    )),
+    // alert (51): 36 frame rules, 12 event rules, 3 summaries.
+    level("alert.boost_low", WARN),
+    level("alert.boost_empty", WARN),
+    level("alert.hydrogen_low", WARN),
+    level("alert.hydrogen_critical", CRIT),
+    level("alert.quantum_low", WARN),
+    level("alert.shields_low", WARN),
+    level("alert.shield_face_down", WARN),
+    level("alert.shield_emitters_lost", CRIT),
+    level("alert.hull_half", WARN),
+    level("alert.hull_critical", CRIT),
+    level("alert.missile_lock", WARN),
+    level("alert.missile_locked", WARN),
+    level("alert.missile_incoming", CRIT),
+    level("alert.hit_warning", WARN),
+    level("alert.proximity_warning", WARN),
+    level("alert.oxygen_low", CRIT),
+    level("alert.health_half", WARN),
+    level("alert.health_low", CRIT),
+    level("alert.hunger_low", WARN),
+    level("alert.hunger_critical", CRIT),
+    level("alert.thirst_low", WARN),
+    level("alert.thirst_critical", CRIT),
+    level("alert.radiation", WARN),
+    level("alert.radiation_critical", CRIT),
+    level("alert.body_cold", WARN),
+    level("alert.body_cold_critical", CRIT),
+    level("alert.body_hot", WARN),
+    level("alert.body_hot_critical", CRIT),
+    level("alert.unbreathable", WARN),
+    level("alert.gear_overspeed", WARN),
+    level("alert.g_load", WARN),
+    level("alert.decoys_empty", WARN),
+    level("alert.noise_empty", WARN),
+    level("alert.crimestat_raised", WARN),
+    level("alert.crimestat_high", CRIT),
+    level("alert.server_fps_low", WARN),
+    level("alert.ping_high", WARN),
+    level("alert.packet_loss", WARN),
+    pulse("alert.leaving_armistice", INFO),
+    pulse("alert.session_join", INFO),
+    pulse("alert.session_dropped", WARN),
+    pulse("alert.session_hub_down", WARN),
+    pulse("alert.session_hub_up", INFO),
+    pulse("alert.session_queue", INFO),
+    pulse("alert.qt_arrived", INFO),
+    pulse("alert.you_died", CRIT),
+    pulse("alert.you_down", CRIT),
+    pulse("alert.corpse", INFO),
+    pulse("alert.contract_ready", INFO),
+    pulse("alert.refinery_done", INFO),
+    level("alert.qt_available", INFO),
+    def("alert.active.count", Family::Alert, Kind::Count),
+    def(
+        "alert.active.severity",
+        Family::Alert,
+        Kind::State {
+            keys: &["none", "info", "warn", "critical"],
+        },
+    ),
+    def("alert.fired", Family::Alert, Kind::Pulse),
+    // mission (10). The two text fields can hold a contract title: identity class.
+    mission("mission.active.count", Kind::Count),
+    mission("mission.tracked.objectives_done", Kind::Count),
+    mission("mission.tracked.objectives_total", Kind::Count),
+    mission("mission.tracked.ends_at", Kind::TimeMs),
+    identity(mission("mission.tracked.title", text(96))),
+    identity(mission("mission.tracked.objective", text(160))),
+    mission("mission.cooldown.running.count", Kind::Count),
+    mission("mission.cooldown.next_ready_at", Kind::TimeMs),
+    mission(
+        "mission.server.health",
+        Kind::State {
+            keys: &["ok", "degraded", "bad", "unknown"],
+        },
+    ),
+    mission(
+        "mission.server.score",
+        number(Unit::None, Some(0.0), Some(100.0), 1.0),
+    ),
+    // game (15): the stream's own state and the player's context.
+    game(
+        "game.link",
+        Kind::State {
+            keys: &[
+                "off",
+                "starting",
+                "connecting",
+                "waiting",
+                "streaming",
+                "stale",
+                "ended",
+            ],
+        },
+    ),
+    game("game.running", Kind::Bool),
+    game("game.channel", text(24)),
+    game(
+        "game.mode",
+        Kind::State {
+            keys: &[
+                "offline", "loading", "menu", "onfoot", "eva", "pilot", "gunner", "crew",
+            ],
+        },
+    ),
+    game("game.in_ship", Kind::Bool),
+    game("game.on_foot", Kind::Bool),
+    game("game.locomotion", text(24)),
+    game("game.armistice", Kind::Bool),
+    game("game.crime_stat", Kind::Count),
+    unverified(game(
+        "game.perf.fps",
+        number(Unit::FramesPerSecond, Some(0.0), None, 1.0),
+    )),
+    unverified(game(
+        "game.perf.frame_time",
+        number(Unit::Milliseconds, Some(0.0), None, 0.1),
+    )),
+    unverified(game(
+        "game.perf.gpu_time",
+        number(Unit::Milliseconds, Some(0.0), None, 0.1),
+    )),
+    unverified(game(
+        "game.net.ping",
+        number(Unit::Milliseconds, Some(0.0), None, 1.0),
+    )),
+    unverified(game(
+        "game.net.packet_loss",
+        number(Unit::Percent, Some(0.0), Some(100.0), 0.1),
+    )),
+    unverified(game(
+        "game.net.server_fps",
+        number(Unit::FramesPerSecond, Some(0.0), None, 1.0),
+    )),
+    // identity (7): each needs its own grant, by exact id.
+    ident("identity.handle", text(64)),
+    ident("identity.balance", number(Unit::Credits, None, None, 1.0)),
+    ident("identity.ship_name", text(64)),
+    ident("identity.seat", text(40)),
+    ident("identity.shard", text(16)),
+    ident("identity.shard_id", text(64)),
+    ident("identity.location", text(48)),
+];

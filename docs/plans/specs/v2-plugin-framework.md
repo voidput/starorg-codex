@@ -519,7 +519,7 @@ Still open:
 | Spec | Phase | Covers |
 |---|---|---|
 | [v2-threat-model.md](v2-threat-model.md) | P0 | Assets, trust levels, 16 threats, and the rules each other spec must contain |
-| [v2-signals.md](v2-signals.md) | P1 | `starorg-signals`: the catalogue (version 1, 148 signals), the bus, the two built-in frame classes, the publisher in today's telemetry code |
+| [v2-signals.md](v2-signals.md) | P1 | `starorg-signals`: the catalogue (version 1, 151 signals), the bus, the two built-in frame classes, the publisher in today's telemetry code |
 | [v2-plugin-host.md](v2-plugin-host.md) | P2 | `starorg-plugin-api` and `starorg-plugin-host`: manifest, plugin trait, dependency graph, states, holds, broker, audit list, Plugins section |
 | [v2-telemetry-plugin.md](v2-telemetry-plugin.md) | P2 | Live telemetry as the built-in `com.voidput.telemetry`: trusted capabilities, blocked reasons, holds, masking, the action gate, switching off |
 | [v2-bridge-and-mcp-plugins.md](v2-bridge-and-mcp-plugins.md) | P2 | The telemetry bridge and the app's MCP adapter as built-ins, with 1.x clients unchanged |

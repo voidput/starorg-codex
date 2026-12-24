@@ -4709,6 +4709,7 @@ dependencies = [
  "starorg-mcp",
  "starorg-net",
  "starorg-relay",
+ "starorg-signals",
  "starorg-telemetry",
  "tauri",
  "tauri-build",
@@ -4841,6 +4842,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "starorg-signals"
+version = "1.12.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "starorg-telemetry"
 version = "1.12.0"
 dependencies = [
@@ -4851,6 +4860,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "starorg-core",
+ "starorg-signals",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
