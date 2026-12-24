@@ -29,7 +29,50 @@ pub static DOMAIN: Blueprints = Blueprints;
 
 pub struct Blueprints;
 
-/// One cost node. `kind` is written first, then the TS literal's fields.
+/// How a modifier's ranges read: the record's range type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModifierKind {
+    /// `CraftingGameplayPropertyModifierValueRange_Linear`: a factor on the stat.
+    Factor,
+    /// `CraftingGameplayPropertyModifierValueRange_LinearIntegerAdditive`: added to the stat.
+    Additive,
+}
+
+/// One `valueRanges[]` entry. `atStart` / `atEnd` are `modifierAtStart` / `modifierAtEnd`
+/// (factor) or `additiveModifierAtStart` / `additiveModifierAtEnd` (additive), copied.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModifierRange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_quality: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_quality: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_start: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_end: Option<f64>,
+}
+
+/// A `CraftingGameplayPropertyModifierCommon` on a cost node's
+/// `CraftingCostContext_ResultGameplayPropertyModifiers`: what the quality fed into this node
+/// does to one crafted property. Field names are sc-gamedata's (`game-blueprints@1`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Modifier {
+    /// The `gameplayPropertyRecord` file stem (`gpp_weapon_damage`).
+    pub property: String,
+    /// From the range type; absent when no range is readable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ModifierKind>,
+    pub ranges: Vec<ModifierRange>,
+    /// The record holds `valueRanges: [null]` (or any `null` entry): no range to read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ranges_null: bool,
+}
+
+/// One cost node. `kind` is written first, then the TS literal's fields, then the
+/// modifiers read from the node's `context[]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Cost {
@@ -40,6 +83,8 @@ pub enum Cost {
         scu: Option<f64>,
         #[serde(rename = "minQuality", skip_serializing_if = "Option::is_none")]
         min_quality: Option<f64>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        modifiers: Vec<Modifier>,
     },
     Item {
         item: String,
@@ -47,6 +92,8 @@ pub enum Cost {
         quantity: Option<f64>,
         #[serde(rename = "minQuality", skip_serializing_if = "Option::is_none")]
         min_quality: Option<f64>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        modifiers: Vec<Modifier>,
     },
     Choice {
         /// How many of `options` must be supplied.
@@ -54,8 +101,34 @@ pub enum Cost {
         count: Option<f64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         label: Option<String>,
+        /// `nameInfo.debugName` ("BARREL:"), whatever the label resolves to.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        slot: Option<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        modifiers: Vec<Modifier>,
         options: Vec<Cost>,
     },
+}
+
+impl Cost {
+    /// The modifiers written on this node (not its options).
+    pub fn modifiers(&self) -> &[Modifier] {
+        match self {
+            Cost::Resource { modifiers, .. } | Cost::Item { modifiers, .. } | Cost::Choice { modifiers, .. } => {
+                modifiers
+            }
+        }
+    }
+}
+
+/// Every modifier in a cost tree, depth first in record order.
+fn each_modifier<'a>(costs: &'a [Cost], out: &mut Vec<&'a Modifier>) {
+    for cost in costs {
+        out.extend(cost.modifiers());
+        if let Cost::Choice { options, .. } = cost {
+            each_modifier(options, out);
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -130,6 +203,11 @@ struct Summary {
     named: usize,
     rewarded: usize,
     reward_pools: usize,
+    /// Blueprints with at least one modifier on a cost node.
+    with_modifiers: usize,
+    modifiers: usize,
+    /// Modifiers with no readable range (`ranges: []`).
+    modifiers_without_ranges: usize,
 }
 
 /// A BlueprintRewards found in the contract generators (`collectBlueprintRewards`).
@@ -158,6 +236,66 @@ fn non_zero(value: Option<&Value>) -> Option<f64> {
     num(value).filter(|x| *x != 0.0)
 }
 
+const RANGE_FACTOR: &str = "CraftingGameplayPropertyModifierValueRange_Linear";
+const RANGE_ADDITIVE: &str = "CraftingGameplayPropertyModifierValueRange_LinearIntegerAdditive";
+
+/// One `valueRanges[]` entry with its kind; `None` for `null` or an unknown range type.
+fn parse_range(value: &Value) -> Option<(ModifierKind, ModifierRange)> {
+    let obj = value.as_object()?;
+    let (kind, start, end) = match obj.get("_Type_").and_then(Value::as_str)? {
+        RANGE_FACTOR => (ModifierKind::Factor, "modifierAtStart", "modifierAtEnd"),
+        RANGE_ADDITIVE => (ModifierKind::Additive, "additiveModifierAtStart", "additiveModifierAtEnd"),
+        _ => return None,
+    };
+    Some((
+        kind,
+        ModifierRange {
+            start_quality: num(obj.get("startQuality")),
+            end_quality: num(obj.get("endQuality")),
+            at_start: num(obj.get(start)),
+            at_end: num(obj.get(end)),
+        },
+    ))
+}
+
+/// A `CraftingGameplayPropertyModifierCommon`; `None` without a property reference.
+pub fn parse_modifier(value: &Value) -> Option<Modifier> {
+    let property = file_ref_stem(value.get("gameplayPropertyRecord")).filter(|p| !p.is_empty())?;
+    let entries = value.get("valueRanges").and_then(Value::as_array);
+    let mut kind = None;
+    let mut ranges = Vec::new();
+    for (k, range) in entries.into_iter().flatten().filter_map(parse_range) {
+        // The first range names the kind (sc-gamedata guards that no record mixes them).
+        kind.get_or_insert(k);
+        ranges.push(range);
+    }
+    Some(Modifier {
+        property: property.to_string(),
+        kind,
+        ranges,
+        ranges_null: entries.is_some_and(|e| e.iter().any(Value::is_null)),
+    })
+}
+
+/// The modifiers of a cost node's `context[]` (`CraftingCostContext_ResultGameplayPropertyModifiers`);
+/// other context types and `null` entries are skipped.
+fn context_modifiers(obj: &Map<String, Value>) -> Vec<Modifier> {
+    obj.get("context")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.get("_Type_").and_then(Value::as_str) == Some("CraftingCostContext_ResultGameplayPropertyModifiers"))
+        .flat_map(|e| {
+            e.get("gameplayPropertyModifiers")
+                .and_then(|l| l.get("gameplayPropertyModifiers"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(parse_modifier)
+        })
+        .collect()
+}
+
 pub fn parse_cost(node: Option<&Value>, localization: &Localization) -> Option<Cost> {
     let obj = node?.as_object()?;
     match obj.get("_Type_").and_then(Value::as_str)? {
@@ -167,6 +305,7 @@ pub fn parse_cost(node: Option<&Value>, localization: &Localization) -> Option<C
                 resource: resource.to_string(),
                 scu: num(obj.get("quantity").and_then(|q| q.get("standardCargoUnits"))),
                 min_quality: non_zero(obj.get("minQuality")),
+                modifiers: context_modifiers(obj),
             })
         }
         "CraftingCost_Item" => {
@@ -175,6 +314,7 @@ pub fn parse_cost(node: Option<&Value>, localization: &Localization) -> Option<C
                 item: item.to_string(),
                 quantity: num(obj.get("quantity")),
                 min_quality: non_zero(obj.get("minQuality")),
+                modifiers: context_modifiers(obj),
             })
         }
         "CraftingCost_Select" => {
@@ -195,6 +335,8 @@ pub fn parse_cost(node: Option<&Value>, localization: &Localization) -> Option<C
                 count: num(obj.get("count")),
                 // displayName is usually a placeholder; debugName ("ASPECTS") is real.
                 label: if is_placeholder_name(label) { debug } else { label }.map(str::to_string),
+                slot: debug.filter(|d| !d.is_empty()).map(str::to_string),
+                modifiers: context_modifiers(obj),
                 options,
             })
         }
@@ -522,6 +664,17 @@ impl Domain for Blueprints {
             }
         }
 
+        let mut modifiers: Vec<&Modifier> = Vec::new();
+        let mut with_modifiers = 0;
+        for blueprint in &blueprints {
+            let before = modifiers.len();
+            for tier in &blueprint.tiers {
+                each_modifier(&tier.costs, &mut modifiers);
+            }
+            if modifiers.len() > before {
+                with_modifiers += 1;
+            }
+        }
         let summary = Summary {
             blueprints: blueprints.len(),
             distinct_resources: resource_use.len(),
@@ -532,6 +685,9 @@ impl Domain for Blueprints {
                 .count(),
             rewarded: blueprints.iter().filter(|b| b.rewarded_by.is_some()).count(),
             reward_pools: reward_pools.len(),
+            with_modifiers,
+            modifiers: modifiers.len(),
+            modifiers_without_ranges: modifiers.iter().filter(|m| m.ranges.is_empty()).count(),
         };
 
         let mut body = Map::new();
@@ -579,7 +735,8 @@ mod tests {
             Some(Cost::Resource {
                 resource: "Taranite".into(),
                 scu: Some(0.06),
-                min_quality: None
+                min_quality: None,
+                modifiers: Vec::new(),
             })
         );
         assert_eq!(cost(json!({"_Type_": "CraftingCost_Resource"})), None);
@@ -611,7 +768,7 @@ mod tests {
         assert_eq!(v["label"], "ASPECTS");
         assert_eq!(v["options"].as_array().unwrap().len(), 2);
         let keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(keys, vec!["kind", "count", "label", "options"]);
+        assert_eq!(keys, vec!["kind", "count", "label", "slot", "options"]);
     }
 
     #[test]
@@ -631,6 +788,45 @@ mod tests {
             cost(json!({"_Type_": "CraftingCostContext_ResultCompositionInclusion"})),
             None
         );
+    }
+
+    /// A slot's `context[]` modifiers: factor and additive ranges, a `[null]` range, and
+    /// context types that are not modifiers. Synthetic property names and numbers.
+    #[test]
+    fn reads_slot_modifiers_from_the_context() {
+        let props = "file://./../../craftedproperties";
+        let c = cost(json!({
+            "_Type_": "CraftingCost_Select", "count": 1,
+            "nameInfo": {"debugName": "TUBE:", "displayName": "@LOC_PLACEHOLDER"},
+            "context": [
+                null,
+                {"_Type_": "CraftingCostContext_ResultCompositionInclusion", "option": "Include"},
+                {"_Type_": "CraftingCostContext_ResultGameplayPropertyModifiers", "gameplayPropertyModifiers": {"gameplayPropertyModifiers": [
+                    {"gameplayPropertyRecord": format!("{props}/gpp_zz_punch.json"), "valueRanges": [
+                        {"_Type_": "CraftingGameplayPropertyModifierValueRange_Linear", "startQuality": 0, "endQuality": 1000, "modifierAtStart": 0.5, "modifierAtEnd": 1.5}]},
+                    {"gameplayPropertyRecord": format!("{props}/gpp_zz_pips.json"), "valueRanges": [
+                        {"_Type_": "CraftingGameplayPropertyModifierValueRange_LinearIntegerAdditive", "startQuality": 0, "endQuality": 499, "additiveModifierAtStart": -1, "additiveModifierAtEnd": -1},
+                        {"_Type_": "CraftingGameplayPropertyModifierValueRange_LinearIntegerAdditive", "startQuality": 500, "endQuality": 1000, "additiveModifierAtStart": 1, "additiveModifierAtEnd": 1}]},
+                    {"gameplayPropertyRecord": format!("{props}/gpp_zz_armour.json"), "valueRanges": [null]}
+                ]}}
+            ],
+            "options": [{"_Type_": "CraftingCost_Resource", "resource": {"_RecordName_": "ResourceType.Zzium"}, "quantity": {"standardCargoUnits": 0.01}}]
+        }))
+        .unwrap();
+        let v = serde_json::to_value(&c).unwrap();
+        assert_eq!(v["slot"], "TUBE:");
+        assert_eq!(
+            v["modifiers"],
+            json!([
+                {"property": "gpp_zz_punch", "kind": "factor", "ranges": [{"startQuality": 0.0, "endQuality": 1000.0, "atStart": 0.5, "atEnd": 1.5}]},
+                {"property": "gpp_zz_pips", "kind": "additive", "ranges": [
+                    {"startQuality": 0.0, "endQuality": 499.0, "atStart": -1.0, "atEnd": -1.0},
+                    {"startQuality": 500.0, "endQuality": 1000.0, "atStart": 1.0, "atEnd": 1.0}]},
+                {"property": "gpp_zz_armour", "ranges": [], "rangesNull": true}
+            ])
+        );
+        // The resource leaf has no context: no modifiers key.
+        assert!(v["options"][0].get("modifiers").is_none());
     }
 
     fn blueprint_record(short_name: &str, tiers: Value) -> GameRecord {
