@@ -20886,7 +20886,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -22137,6 +22137,1910 @@
     "phase": "running",
     "step": 1,
     "steps": 5
+  },
+  "joystick_slots": {
+    "agree": true,
+    "blocks": [],
+    "can_save": true,
+    "channel": {
+      "channel": "LIVE",
+      "install": "inst-7f3a"
+    },
+    "commands": [
+      "pp_resortdevices joystick 1 2"
+    ],
+    "controls_at": "2026-11-14T20:20:00Z",
+    "game_running": true,
+    "gap": null,
+    "missing": [],
+    "rows": [
+      {
+        "binds": 128,
+        "now": {
+          "guid": "00021D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Right"
+        },
+        "saved": {
+          "guid": "00011D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Left"
+        },
+        "slot": 1,
+        "state": "moved",
+        "was": 2
+      },
+      {
+        "binds": 94,
+        "now": {
+          "guid": "00011D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Left"
+        },
+        "saved": {
+          "guid": "00021D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Right"
+        },
+        "slot": 2,
+        "state": "moved",
+        "was": 1
+      },
+      {
+        "binds": 3,
+        "now": {
+          "guid": "00031D50-0000-0000-0000-504944564944",
+          "name": "Example Rudder Pedals"
+        },
+        "saved": {
+          "guid": "00031D50-0000-0000-0000-504944564944",
+          "name": "Example Rudder Pedals"
+        },
+        "slot": 3,
+        "state": "same",
+        "was": null
+      },
+      {
+        "binds": 27,
+        "now": {
+          "guid": "00041D50-0000-0000-0000-504944564944",
+          "name": "Example Button Box"
+        },
+        "saved": {
+          "guid": "00041D50-0000-0000-0000-504944564944",
+          "name": "Example Button Box"
+        },
+        "slot": 4,
+        "state": "same",
+        "was": null
+      }
+    ],
+    "saved_at": "2026-11-12T20:10:00Z",
+    "saved_unreadable": false,
+    "session_at": "2026-11-14T20:10:00Z",
+    "stamp": "75d36cd6",
+    "state": "moved"
+  },
+  "joystick_slots_save": {
+    "agree": true,
+    "blocks": [],
+    "can_save": true,
+    "channel": {
+      "channel": "LIVE",
+      "install": "inst-7f3a"
+    },
+    "commands": [],
+    "controls_at": "2026-11-14T20:20:00Z",
+    "game_running": true,
+    "gap": null,
+    "missing": [],
+    "rows": [
+      {
+        "binds": 128,
+        "now": {
+          "guid": "00011D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Left"
+        },
+        "saved": {
+          "guid": "00011D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Left"
+        },
+        "slot": 1,
+        "state": "same",
+        "was": null
+      },
+      {
+        "binds": 94,
+        "now": {
+          "guid": "00021D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Right"
+        },
+        "saved": {
+          "guid": "00021D50-0000-0000-0000-504944564944",
+          "name": "Example Grip Right"
+        },
+        "slot": 2,
+        "state": "same",
+        "was": null
+      },
+      {
+        "binds": 3,
+        "now": {
+          "guid": "00031D50-0000-0000-0000-504944564944",
+          "name": "Example Rudder Pedals"
+        },
+        "saved": {
+          "guid": "00031D50-0000-0000-0000-504944564944",
+          "name": "Example Rudder Pedals"
+        },
+        "slot": 3,
+        "state": "same",
+        "was": null
+      },
+      {
+        "binds": 27,
+        "now": {
+          "guid": "00041D50-0000-0000-0000-504944564944",
+          "name": "Example Button Box"
+        },
+        "saved": {
+          "guid": "00041D50-0000-0000-0000-504944564944",
+          "name": "Example Button Box"
+        },
+        "slot": 4,
+        "state": "same",
+        "was": null
+      }
+    ],
+    "saved_at": "2026-11-12T20:10:00Z",
+    "saved_unreadable": false,
+    "session_at": "2026-11-14T20:10:00Z",
+    "stamp": "df7ffbaa",
+    "state": "matches"
+  },
+  "joystick_slots_scenes": {
+    "badfile": {
+      "agree": null,
+      "blocks": [],
+      "can_save": false,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": "controls_unreadable",
+      "missing": [],
+      "rows": [
+        {
+          "binds": null,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "unchecked",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "b945f10e",
+      "state": "not_enough_data"
+    },
+    "bindsmoved": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "e11f6a30",
+      "state": "binds_moved"
+    },
+    "closed": {
+      "agree": true,
+      "blocks": [
+        "game_not_running"
+      ],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": false,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 2
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "75d36cd6",
+      "state": "moved"
+    },
+    "duplicate": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "duplicate",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "duplicate",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "duplicate",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "duplicate",
+          "was": null
+        },
+        {
+          "binds": 0,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": null,
+          "slot": 5,
+          "state": "duplicate",
+          "was": null
+        },
+        {
+          "binds": 0,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": null,
+          "slot": 6,
+          "state": "duplicate",
+          "was": null
+        },
+        {
+          "binds": 0,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": null,
+          "slot": 7,
+          "state": "moved",
+          "was": 4
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "af27bf36",
+      "state": "duplicate"
+    },
+    "fewbinds": {
+      "agree": true,
+      "blocks": [
+        "too_few_binds"
+      ],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 1,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 2
+        },
+        {
+          "binds": 1,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 1,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 1,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "04f9363b",
+      "state": "moved"
+    },
+    "followed": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 2
+        },
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "b107f3ec",
+      "state": "followed"
+    },
+    "justmoved": {
+      "agree": false,
+      "blocks": [
+        "controls_older",
+        "sources_disagree"
+      ],
+      "can_save": false,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-13T20:10:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 2
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "75d36cd6",
+      "state": "moved"
+    },
+    "missing": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [
+        {
+          "slot": 2,
+          "stick": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 3
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "moved",
+          "was": 4
+        },
+        {
+          "binds": 27,
+          "now": null,
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "empty",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "f3024ad8",
+      "state": "missing"
+    },
+    "moved": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [
+        "pp_resortdevices joystick 1 2"
+      ],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 2
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "75d36cd6",
+      "state": "moved"
+    },
+    "new": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00051D50-0000-0000-0000-504944564944",
+            "name": "Example Throttle"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "new",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "moved",
+          "was": 2
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "moved",
+          "was": 3
+        },
+        {
+          "binds": 0,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": null,
+          "slot": 5,
+          "state": "moved",
+          "was": 4
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "837b7f9e",
+      "state": "new_stick"
+    },
+    "nofile": {
+      "agree": null,
+      "blocks": [],
+      "can_save": false,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": null,
+      "game_running": true,
+      "gap": "no_controls_file",
+      "missing": [],
+      "rows": [
+        {
+          "binds": null,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "unchecked",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "b945f10e",
+      "state": "not_enough_data"
+    },
+    "nolog": {
+      "agree": null,
+      "blocks": [],
+      "can_save": false,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": false,
+      "gap": "no_session",
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "unchecked",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": null,
+      "stamp": "7f22a0ab",
+      "state": "not_enough_data"
+    },
+    "none": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": null,
+          "slot": 1,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": null,
+          "slot": 2,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": null,
+          "slot": 3,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": null,
+          "slot": 4,
+          "state": "unchecked",
+          "was": null
+        }
+      ],
+      "saved_at": null,
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "df7ffbaa",
+      "state": "no_saved_order"
+    },
+    "nosticks": {
+      "agree": null,
+      "blocks": [],
+      "can_save": false,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": false,
+      "gap": "no_sticks",
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "unchecked",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "f476ced3",
+      "state": "not_enough_data"
+    },
+    "oldlog": {
+      "agree": true,
+      "blocks": [],
+      "can_save": false,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-15T20:10:00Z",
+      "game_running": false,
+      "gap": "log_older",
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "unchecked",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "75d36cd6",
+      "state": "not_enough_data"
+    },
+    "profiles": {
+      "agree": null,
+      "blocks": [],
+      "can_save": false,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": "controls_profiles",
+      "missing": [],
+      "rows": [
+        {
+          "binds": null,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "unchecked",
+          "was": null
+        },
+        {
+          "binds": null,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "unchecked",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "b945f10e",
+      "state": "not_enough_data"
+    },
+    "ring": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [
+        "pp_resortdevices joystick 1 2",
+        "pp_resortdevices joystick 1 4"
+      ],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 4
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "moved",
+          "was": 2
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "1f4b1cae",
+      "state": "moved"
+    },
+    "same": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "df7ffbaa",
+      "state": "matches"
+    },
+    "strays": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 12,
+          "now": null,
+          "saved": null,
+          "slot": 7,
+          "state": "binds_only",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "df7ffbaa",
+      "state": "matches"
+    },
+    "twins": {
+      "agree": true,
+      "blocks": [
+        "twins"
+      ],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 3
+        },
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 2,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "twin",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "b3ca918c",
+      "state": "moved"
+    },
+    "unclear": {
+      "agree": true,
+      "blocks": [
+        "binds_unclear"
+      ],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [],
+      "rows": [
+        {
+          "binds": 41,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "moved",
+          "was": 2
+        },
+        {
+          "binds": 41,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "moved",
+          "was": 1
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "same",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "8ccebf50",
+      "state": "moved"
+    },
+    "unplugged": {
+      "agree": true,
+      "blocks": [],
+      "can_save": true,
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "commands": [],
+      "controls_at": "2026-11-14T20:20:00Z",
+      "game_running": true,
+      "gap": null,
+      "missing": [
+        {
+          "slot": 4,
+          "stick": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "binds": 128,
+          "now": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "saved": {
+            "guid": "00011D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Left"
+          },
+          "slot": 1,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 94,
+          "now": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "saved": {
+            "guid": "00021D50-0000-0000-0000-504944564944",
+            "name": "Example Grip Right"
+          },
+          "slot": 2,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 3,
+          "now": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "saved": {
+            "guid": "00031D50-0000-0000-0000-504944564944",
+            "name": "Example Rudder Pedals"
+          },
+          "slot": 3,
+          "state": "same",
+          "was": null
+        },
+        {
+          "binds": 27,
+          "now": null,
+          "saved": {
+            "guid": "00041D50-0000-0000-0000-504944564944",
+            "name": "Example Button Box"
+          },
+          "slot": 4,
+          "state": "missing",
+          "was": null
+        }
+      ],
+      "saved_at": "2026-11-12T20:10:00Z",
+      "saved_unreadable": false,
+      "session_at": "2026-11-14T20:10:00Z",
+      "stamp": "2f58f6ed",
+      "state": "missing"
+    }
   },
   "lan_event": "lan",
   "lan_event_request": {
@@ -29750,6 +31654,30 @@
       },
       {
         "activity": null,
+        "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.joysticks",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Joystick slots",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Shows a synthetic panel in a page of its own.",
         "enabled": true,
         "experimental": true,
@@ -30145,6 +32073,30 @@
         },
         {
           "activity": null,
+          "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.joysticks",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Joystick slots",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
           "description": "Shows a synthetic panel in a page of its own.",
           "enabled": true,
           "experimental": true,
@@ -30517,6 +32469,30 @@
           ],
           "session_only": false,
           "setup": "tele-relay",
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.joysticks",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Joystick slots",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
           "state": {
             "state": "off"
           },
@@ -30912,6 +32888,30 @@
         },
         {
           "activity": null,
+          "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.joysticks",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Joystick slots",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
           "description": "Shows a synthetic panel in a page of its own.",
           "enabled": true,
           "experimental": true,
@@ -31284,6 +33284,30 @@
           ],
           "session_only": false,
           "setup": "tele-relay",
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.joysticks",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Joystick slots",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
           "state": {
             "state": "off"
           },
@@ -31873,6 +33897,30 @@
       },
       {
         "activity": null,
+        "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.joysticks",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Joystick slots",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Shows a synthetic panel in a page of its own.",
         "enabled": true,
         "experimental": true,
@@ -32239,6 +34287,30 @@
         ],
         "session_only": false,
         "setup": "tele-relay",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.joysticks",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Joystick slots",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
         "state": {
           "state": "off"
         },

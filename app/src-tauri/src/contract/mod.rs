@@ -17,6 +17,7 @@ pub mod dev;
 pub mod devices;
 pub mod finder;
 pub mod fleet;
+pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock;
@@ -30,6 +31,8 @@ pub mod mock_dev;
 pub mod mock_devices;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_finder;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -81,7 +84,7 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
-/// [`devices::DeviceBackend`] half; content packs the
+/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
 pub trait Backend:
@@ -93,6 +96,7 @@ pub trait Backend:
     + overlay::OverlayBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
+    + joysticks::JoystickBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + Send
@@ -793,6 +797,8 @@ macro_rules! contract_handler {
             $crate::contract::devices::device_layout_import,
             $crate::contract::devices::device_bindings_copy,
             $crate::contract::devices::signals_catalogue,
+            $crate::contract::joysticks::joystick_slots,
+            $crate::contract::joysticks::joystick_slots_save,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
@@ -1079,6 +1085,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "device_layout_import",
     "device_bindings_copy",
     "signals_catalogue",
+    "joystick_slots",
+    "joystick_slots_save",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
@@ -1107,6 +1115,8 @@ mod tests_assets;
 mod tests_dev;
 #[cfg(test)]
 mod tests_devices;
+#[cfg(test)]
+mod tests_joysticks;
 #[cfg(test)]
 mod tests_lan;
 #[cfg(test)]

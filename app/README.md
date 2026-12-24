@@ -53,7 +53,7 @@ cargo test -p starorg-codex-app        # gpu, contract and IPC tests (mock runti
 - **Plugins half:** `contract/plugins.rs` (`plugins_list`, `plugin_set_enabled`, `plugin_retry`,
   `plugins_audit`, the `plugins` event) over one `starorg-plugin-host` host per backend: the real
   backend registers the built-ins of `src-tauri/src/plugins/` (Live telemetry, the bridge, the MCP
-  server; thin wrappers over the switches Settings uses), the mock (`contract/mock_plugins.rs`)
+  server, the relay, Joystick slots; thin wrappers over the switches Settings uses), the mock (`contract/mock_plugins.rs`)
   runs the same host over scripted plugins, one per state, for the samples. UI:
   `components/settings/PluginsSection.svelte`, words in `lib/plugins.ts`; `?plugins=none|error`
   in the in-browser mock.

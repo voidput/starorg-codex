@@ -153,7 +153,8 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
             "tools.starorg.bridge",
             "tools.starorg.mcp",
             "tools.starorg.virpil",
-            "tools.starorg.relay"
+            "tools.starorg.relay",
+            "tools.starorg.joysticks"
         ]
     );
     // Nothing on in a new config: no grant, nothing started.

@@ -170,6 +170,8 @@ pub struct MockBackend {
     pub(crate) plugins: crate::plugins::PluginRuntime,
     /// Device lights over the mock device (mock_devices.rs), made on first use.
     pub(crate) devices: super::mock_devices::MockDevices,
+    /// Joystick slots over made-up files (mock_joysticks.rs).
+    pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
     /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
@@ -545,6 +547,7 @@ impl MockBackend {
             relay,
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
+            joysticks: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
             cockpit_doc_reads: Default::default(),

@@ -15,6 +15,7 @@ use starorg_signals::Bus;
 use crate::contract::Backend;
 
 pub mod bridge;
+pub mod joysticks;
 pub mod mcp;
 pub mod relay;
 pub mod telemetry;
@@ -28,12 +29,15 @@ pub const BRIDGE_ID: &str = "tools.starorg.bridge";
 pub const MCP_ID: &str = "tools.starorg.mcp";
 /// The telemetry relay's plugin id.
 pub const RELAY_ID: &str = "tools.starorg.relay";
+/// Joystick slots' plugin id.
+pub const JOYSTICKS_ID: &str = "tools.starorg.joysticks";
 
 /// The built-ins' manifests, embedded; the graph test reads the same texts.
 pub const TELEMETRY_MANIFEST: &str = include_str!("telemetry/plugin.toml");
 pub const BRIDGE_MANIFEST: &str = include_str!("bridge/plugin.toml");
 pub const MCP_MANIFEST: &str = include_str!("mcp/plugin.toml");
 pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
+pub const JOYSTICKS_MANIFEST: &str = include_str!("joysticks/plugin.toml");
 
 /// Settings anchors of the built-ins' own sections (`app/src/lib/settings.ts`): Live
 /// telemetry's Connection card, the bridge's section, the MCP server's own row in Settings >
@@ -65,8 +69,9 @@ pub fn app_registry() -> Registry {
 }
 
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
-/// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature) and the telemetry
-/// relay (unavailable without the `relay` feature), each over `link`; Virpil's driver goes into `devices`' registry.
+/// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
+/// relay (unavailable without the `relay` feature) and Joystick slots, each over `link`;
+/// Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
     r.register_builtin(Arc::new(telemetry::TelemetryPlugin::new(link.clone())));
@@ -77,6 +82,7 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
         link.clone(),
         crate::relay::RELAY_AVAILABLE,
     )));
+    r.register_builtin(Arc::new(joysticks::JoysticksPlugin::new(link.clone())));
     r
 }
 
@@ -231,7 +237,7 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 5);
+        assert_eq!(r.len(), 6);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
         assert_eq!(
@@ -241,7 +247,8 @@ mod tests {
                 BRIDGE_ID,
                 MCP_ID,
                 crate::devices::VIRPIL_ID,
-                RELAY_ID
+                RELAY_ID,
+                JOYSTICKS_ID
             ]
         );
     }
@@ -282,7 +289,19 @@ mod tests {
         assert!(!m.capabilities.trusted.contains(&Trusted::Press));
         assert!(!m.capabilities.actions);
         assert!(m.session_only);
-        for x in [&t, &b, &m] {
+
+        // Joystick slots reads and nothing else: no signal, network, key press or USER.cfg.
+        let j = Manifest::parse(JOYSTICKS_MANIFEST).unwrap();
+        assert_eq!(j.id.as_str(), JOYSTICKS_ID);
+        assert!(j.depends.requires.is_empty() && j.depends.optional.is_empty());
+        assert_eq!(
+            j.capabilities.trusted,
+            [Trusted::Install, Trusted::GameLog, Trusted::AppData]
+        );
+        assert!(j.capabilities.signals.is_empty() && j.capabilities.publish.is_empty());
+        assert!(j.capabilities.net.is_empty() && !j.capabilities.actions);
+        assert!(!j.session_only);
+        for x in [&t, &b, &m, &j] {
             assert!(x.min_app.is_none(), "a 1.x-numbered app must load it");
             assert!(x.experimental);
         }
