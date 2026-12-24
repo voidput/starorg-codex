@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), the same component on COCKPIT >
-   * Sharing and Settings > Live telemetry (rail child `overlay`, anchor `stream-overlay`). Every shipped
+   * Sharing and Settings > LAN view and overlay (rail child `overlay`, anchor `stream-overlay`). Every shipped
    * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
    * and port, the overlays (presets and custom copies) with what each shows, its privacy
    * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert,
@@ -158,7 +158,7 @@
       </div>
       {#if port.trim() !== '' && Number(port) !== s.port}<p class="text-warning">Changing the port changes every OBS URL: paste the new URL into each Browser Source after saving.</p>{/if}
       {#if s.error}<p class="text-warning">{s.error}</p>{/if}
-      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
+      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Add-ons → Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
       {:else if s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground" role="status">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
       {#if overlay.error && overlay.error !== lookError?.text}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {#if s.sample}<p class="bg-warning/10 text-warning rounded-md px-3 py-2" role="status">Overlays are showing sample data. It turns itself off after 5 minutes.</p>{/if}

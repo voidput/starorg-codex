@@ -21,14 +21,15 @@ D1 to D8.
 
 ## When it listens
 
-The bridge is also a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
-`com.voidput.bridge` ([user guide](user-guide.md#plugins)). That row uses the same switch,
-`[bridge] enabled`; nothing else changed: same routes, same port, same rules below. With Live
+The bridge is the built-in plugin `com.voidput.bridge` ([user guide](user-guide.md#plugins)): its
+switch and settings are under Settings -> Add-ons -> Plugins -> **Telemetry bridge**. The switch is
+`[bridge] enabled`, as before; nothing else changed: same routes, same port, same rules below. With Live
 telemetry off the row reads "Waiting", and a port that cannot be used is its own waiting
 reason.
 
-- **Off by default.** Settings -> Live telemetry -> **Bridge** turns it on (the same switch is in
-  **Telemetry settings** on the Live telemetry page). The switch
+- **Off by default.** Settings -> Add-ons -> **Telemetry bridge** turns it on; its settings are
+  there, on Cockpit -> Sharing -> Programs on this PC and, while it is on, under **Telemetry
+  settings** on the Live telemetry page. The switch
   and the port are saved in `config.toml` (`[bridge] enabled`, `[bridge] port`).
 - It listens only while three things are true: the bridge switch is on, **Live telemetry** is
   on, and a game channel is set up for Live telemetry (the offered channel with the telemetry
@@ -87,7 +88,7 @@ reason.
 
 ### Key presses: `POST /api/trigger`
 
-Refused unless **Allow key presses from the bridge** is on (Settings -> Live telemetry ->
+Refused unless **Allow key presses from the bridge** is on (Settings -> Add-ons -> Live telemetry ->
 Bridge, off by default, `[bridge] allow_triggers`) on top of **Allow game actions**
 in Live telemetry. The body is `{"action_name", "hold_ms"?, "confirm"?}` as JSON, at most
 1024 bytes. Every answer is `{"status", "message"}`. Checked in this order:

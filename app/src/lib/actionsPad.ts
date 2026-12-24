@@ -82,7 +82,7 @@ export function mainReady(o: { settings: Pick<TelemetrySettings, 'enabled' | 'tr
 /**
  * Why every button is disabled, in the page's words for where it runs; null when they can be
  * pressed. One source for the Actions page and every quick bar. "Allow game actions" is the
- * "Metrics + actions" choice under Settings > Live telemetry, named so the player finds it; the
+ * "Metrics + actions" choice under Settings > Add-ons > Live telemetry, named so the player finds it; the
  * main window's own bar (`where: 'main'`) does not send the player to "the main window".
  */
 export function padReadyText(r: ActionsReady, kind: ActionsTransport['kind'], where: 'main' | 'display' = 'display'): string | null {
@@ -92,8 +92,8 @@ export function padReadyText(r: ActionsReady, kind: ActionsTransport['kind'], wh
       return null;
     case 'game_actions_off':
       return where === 'main'
-        ? 'Game actions are off ("Allow game actions"). Choose "Metrics + actions" under Settings > Live telemetry.'
-        : 'Game actions are off ("Allow game actions"). In the main window, choose "Metrics + actions" under Settings > Live telemetry.';
+        ? 'Game actions are off ("Allow game actions"). Choose "Metrics + actions" under Settings > Add-ons > Live telemetry.'
+        : 'Game actions are off ("Allow game actions"). In the main window, choose "Metrics + actions" under Settings > Add-ons > Live telemetry.';
     case 'not_running':
     case 'device_off':
       return 'The game is not running, or Live telemetry is not reading it. Start telemetry in the bar.';

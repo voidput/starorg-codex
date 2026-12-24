@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * LAN view card (docs/plans/specs/telemetry-lan-view.md), a titled card like Connection: on
-   * Settings > Live telemetry (rail child `lan`, anchor `lan-view`) and on Cockpit > Sharing, the
+   * Settings > LAN view and overlay (rail child `lan`, anchor `lan-view`) and on Cockpit > Sharing, the
    * same component in both. Every shipped build has it (the
    * app's `lan` cargo feature, in `default`); it renders nothing when `lan_status` says it is
    * not `available` (a build without the feature). What it is, off until the user turns it on,

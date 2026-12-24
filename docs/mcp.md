@@ -29,9 +29,9 @@ Code reads it from `STARORG_MCP_CLIENT_TOKEN` (see [Connect a client](#connect-a
 address and token stay the same from start to start, so a client you connected once keeps
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
-The app's server is a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
-`com.voidput.mcp` ([user guide](user-guide.md#plugins)). That row is its only place in Settings:
-its switch (still never saved; turning it on asks about memory first), and under it the
+The app's server is the built-in plugin `com.voidput.mcp` ([user guide](user-guide.md#plugins)),
+with a page of its own under Settings -> Add-ons -> **Plugins**. That page is its only place in
+Settings: its switch (still never saved; turning it on asks about memory first), and under it the
 address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
 command-line server is not a plugin and is not in that list.
 
@@ -39,7 +39,7 @@ command-line server is not a plugin and is not in that list.
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
 adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
---setup-prompt` prints the same text, and the Local MCP server's row in Settings -> Add-ons -> Plugins has
+--setup-prompt` prints the same text, and the Local MCP server's page in Settings -> Add-ons -> Plugins has
 it under **How to connect** -> **Prompt for Claude Code**.
 
 ```text

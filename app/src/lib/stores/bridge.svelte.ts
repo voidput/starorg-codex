@@ -1,5 +1,5 @@
 /**
- * The telemetry bridge's state (docs/telemetry-bridge.md), shared by Settings -> Live telemetry
+ * The telemetry bridge's state (docs/telemetry-bridge.md), shared by Settings -> Add-ons -> Telemetry bridge
  * -> Bridge (BridgeSection.svelte) and the Live telemetry page's quick settings
  * (QuickSettingsPanel.svelte), so both show the same switch and save through the same calls.
  *

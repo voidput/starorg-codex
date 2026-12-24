@@ -53,7 +53,7 @@ The game-context tracker the Live screen shows sits beside it in
 
 ## Changing a rule
 
-Settings -> Live telemetry -> Alerts and sounds lists every rule. Per rule the user
+Settings -> Add-ons -> Live telemetry -> Alerts and sounds lists every rule. Per rule the user
 can turn it off, change its cooldown and, for a threshold rule, its threshold (the re-arm point
 moves with it). The changes are saved in `config.toml`
 (`[experimental.telemetry_alerts.<id>]`: `enabled`, `cooldown_s`, `value`, `rearm`); a saved

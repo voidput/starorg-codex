@@ -45,6 +45,7 @@
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Radio from '@lucide/svelte/icons/radio';
   import Smartphone from '@lucide/svelte/icons/smartphone';
+  import FlaskConical from '@lucide/svelte/icons/flask-conical';
   import Cast from '@lucide/svelte/icons/cast';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import { DropdownMenu } from 'bits-ui';
@@ -159,6 +160,12 @@
     else if ('expand' in step) setOpen(step.expand as ScreenId, true);
     else setOpen(step.collapse as ScreenId, false);
   }
+  // The open page's entry is in view, whatever opened the page.
+  $effect(() => {
+    const id = tabStop;
+    void rail;
+    if (id && current) nav?.querySelector(`[data-nav-item="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
   function pick(id: ScreenId) {
     current = id;
     closePeek(false);
@@ -182,7 +189,7 @@
 </script>
 
 {#snippet badge(item: NavItem)}
-  {#if item.badge}<span class="text-warning border-warning/40 shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium" title={item.badge}><span aria-hidden="true">{item.badge.slice(0, 3)}</span><span class="sr-only">({item.badge.toLowerCase()})</span></span>{/if}
+  {#if item.badge}<span class="text-warning shrink-0" title={item.badge}><FlaskConical class="size-3.5" aria-hidden="true" /><span class="sr-only">({item.badge.toLowerCase()})</span></span>{/if}
 {/snippet}
 
 {#snippet link(item: NavItem, level: number)}
@@ -193,7 +200,7 @@
     type="button"
     data-nav-item={item.id}
     tabindex={tabStop === item.id ? 0 : -1}
-    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : off.includes(item.id) ? 'text-sidebar-foreground/60' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', level > 0 && 'gap-2 text-[12.5px]')}
+    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : off.includes(item.id) ? 'text-sidebar-foreground/60' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
     aria-current={active ? 'page' : undefined}
     aria-label={rail ? (item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label) : undefined}
     title={rail ? (item.key ? `${item.label} (Alt+${item.key})` : item.label) : undefined}
@@ -262,7 +269,7 @@
     </Button>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <nav bind:this={nav} class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-3 [scrollbar-gutter:stable]" aria-label="Screens" onkeydown={onNavKey}>
+  <nav bind:this={nav} class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-3 [scrollbar-gutter:stable] [scrollbar-width:thin]" aria-label="Screens" onkeydown={onNavKey}>
     {#each NAV as group, gi (gi)}
       <div class="flex flex-col gap-0.5">
         {#if group.label && !rail}
@@ -294,7 +301,7 @@
                   {/if}
                 </div>
                 {#if !rail && item.children?.length}
-                  <ul id="nav-{item.id}" class="border-sidebar-border mt-0.5 ml-4 flex flex-col gap-0.5 border-l pl-1.5" hidden={!open.includes(item.id)} aria-label="Under {item.label}">
+                  <ul id="nav-{item.id}" class="border-sidebar-border mt-0.5 ml-3.5 flex flex-col gap-0.5 border-l pl-1" hidden={!open.includes(item.id)} aria-label="Under {item.label}">
                     {#each item.children as c (c.id)}<li>{@render link(c, 1)}</li>{/each}
                   </ul>
                 {/if}
