@@ -3,14 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GOLDEN, OUT, TABLE, generate, tableFacts } from '../scripts/gen-signals.ts';
+import { GOLDEN, OUT, generate } from '../scripts/gen-signals.ts';
 import { CATALOGUE_VERSION, SIGNALS, isIdentitySignal, signalDef } from '../src/lib/designer/signals.ts';
 
 const here = new URL('../scripts/', import.meta.url);
 const read = (rel: string) => readFileSync(new URL(rel, here), 'utf8');
 
-test('the checked-in mirror equals a fresh generation from the golden file and table.rs', () => {
-  assert.equal(read(OUT), generate(read(GOLDEN), read(TABLE)), 'run `node scripts/gen-signals.ts` in app/ and commit the result');
+test('the checked-in mirror equals a fresh generation from the golden file', () => {
+  assert.equal(read(OUT), generate(read(GOLDEN)), 'run `node scripts/gen-signals.ts` in app/ and commit the result');
 });
 
 test('catalogue version 1: 151 signals, the families of the spec', () => {
@@ -24,7 +24,7 @@ test('catalogue version 1: 151 signals, the families of the spec', () => {
   assert.equal(new Set(SIGNALS.map((s) => s.id)).size, SIGNALS.length);
 });
 
-test('verified flags and needs-ship follow table.rs: 15 of 35 control groups verified', () => {
+test('verified flags and needs-ship come from the golden file: 15 of 35 control groups verified', () => {
   const control = SIGNALS.filter((s) => s.family === 'control');
   assert.equal(control.filter((s) => s.verified).length, 15);
   assert.equal(signalDef('control.vtol')?.verified, false);
@@ -56,10 +56,18 @@ test('identity class: the seven identity.* and the two mission texts; unknown id
   assert.ok(!isIdentitySignal('ship.speed'));
 });
 
-test('the generator refuses a table.rs that lost an id or a golden row with an unknown kind', () => {
+test('the generator refuses a golden row without verified / needs_ship, or with an unknown kind', () => {
   const golden = read(GOLDEN);
-  const table = read(TABLE);
-  assert.throws(() => generate(golden, table.replace('ident("identity.location", text(48)),', '')), /not in table\.rs/);
-  assert.throws(() => generate(golden.replace('"kind": "bool"', '"kind": "blob"'), table), /unknown kind/);
-  assert.equal(tableFacts(table).size, 151);
+  const rows = JSON.parse(golden);
+  assert.equal(rows.signals.length, 151);
+  delete rows.signals[3].verified;
+  assert.throws(() => generate(JSON.stringify(rows)), /verified/);
+  const ns = JSON.parse(golden);
+  ns.signals[0].needs_ship = 'yes';
+  assert.throws(() => generate(JSON.stringify(ns)), /needs_ship/);
+  assert.throws(() => generate(golden.replace('"kind": "bool"', '"kind": "blob"')), /unknown kind/);
+});
+
+test('the scraping of table.rs is gone: the mirror depends on the golden file only', () => {
+  assert.doesNotMatch(read('gen-signals.ts'), /table\.rs'|tableFacts/);
 });

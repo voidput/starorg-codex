@@ -4,1058 +4,1360 @@
       "class": "plain",
       "id": "control.lights",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.gear",
       "kind": "state:UP|DEPLOYING|DOWN|RETRACTING",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.vtol",
       "kind": "state:OFF|MOVING|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.transform",
       "kind": "state:STOWED|MOVING|DEPLOYED",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.ifcs.g_safe",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.ifcs.esp",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.ifcs.proximity_assist",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.ifcs.decoupled",
       "kind": "state:COUPLED|DECOUPLED",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.ifcs.speed_limiter",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.ifcs.gravity_comp",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.ifcs.stability",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.ifcs.core",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.ifcs.wind_comp",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.ifcs.command",
       "kind": "state:OFF|ARMED|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.master_mode",
       "kind": "state:NAV|SCM|STEALTH",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.power.main",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.power.shields",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.power.thrusters",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.power.weapons",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.light_amp",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.adv_hud",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.doors",
       "kind": "state:OPEN|CLOSED",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.door_locks",
       "kind": "state:LOCKED|UNLOCKED",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.g_meter",
       "kind": "number:G:-:-:0.1",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.quantum_drive",
       "kind": "state:OFF|NOM|MINOR|MAJOR",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.radar",
       "kind": "state:OFF|NOM|MINOR|MAJOR",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.weapons.gimbals",
       "kind": "state:FREE|LOCKED",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.weapons.magnified_ui",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.weapons.stagger",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.weapons.pip_fade",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.weapons.precision_lines",
       "kind": "state:OFF|ON",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.weapons.pip_lag",
       "kind": "state:LEAD|LAG",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.weapons.pip_single",
       "kind": "state:GROUP|SINGLE",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "control.operator_mode",
       "kind": "state:NONE|FLIGHT|GUNS|TURRET|MISSILE|SCAN|MINING|QUANTUM|REFUEL|SALVAGE",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "control.operator_guns",
       "kind": "state:NOT GUNS|GUNS",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.speed",
       "kind": "number:m/s:-:-:1",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.vertical_speed",
       "kind": "number:m/s:-:-:1",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.heading",
       "kind": "number:deg:0:360:1",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.altitude",
       "kind": "number:m:-:-:10",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.g",
       "kind": "number:G:-:-:0.1",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.g_peak",
       "kind": "number:G:-:-:0.1",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.hull",
       "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.shield",
       "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.shield.faces",
       "kind": "ratios:8",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.fuel.hydrogen",
       "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.fuel.quantum",
       "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.boost",
       "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.vehicle_type",
       "kind": "state:ship|ground|gravlev|boat",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.class",
       "kind": "text:64",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.pwr",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.wpn",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.thr",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.shld",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.cool",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.qdrv",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.radr",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.prox",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.hit",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.lamp.misl",
       "kind": "state:off|nominal|minor|major|unknown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.countermeasures.decoy",
       "kind": "count",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.countermeasures.noise",
       "kind": "count",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.quantum.state",
       "kind": "state:off|idle|aligning|traveling|cooldown",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.quantum.spool",
       "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.quantum.calibration",
       "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "ship.quantum.eta",
       "kind": "number:s:0:-:1",
+      "needs_ship": true,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "alert.boost_low",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.boost_empty",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.hydrogen_low",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.hydrogen_critical",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.quantum_low",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.shields_low",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.shield_face_down",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.shield_emitters_lost",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.hull_half",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.hull_critical",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.missile_lock",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.missile_locked",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.missile_incoming",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.hit_warning",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.proximity_warning",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.oxygen_low",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.health_half",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.health_low",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.hunger_low",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.hunger_critical",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.thirst_low",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.thirst_critical",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.radiation",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.radiation_critical",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.body_cold",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.body_cold_critical",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.body_hot",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.body_hot_critical",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.unbreathable",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.gear_overspeed",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.g_load",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.decoys_empty",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.noise_empty",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.crimestat_raised",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.crimestat_high",
       "kind": "alert_level:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.server_fps_low",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.ping_high",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.packet_loss",
       "kind": "alert_level:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.leaving_armistice",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.session_join",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.session_dropped",
       "kind": "alert_pulse:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.session_hub_down",
       "kind": "alert_pulse:warn",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.session_hub_up",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.session_queue",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.qt_arrived",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.you_died",
       "kind": "alert_pulse:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.you_down",
       "kind": "alert_pulse:critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.corpse",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.contract_ready",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.refinery_done",
       "kind": "alert_pulse:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.qt_available",
       "kind": "alert_level:info",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.active.count",
       "kind": "count",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.active.severity",
       "kind": "state:none|info|warn|critical",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "alert.fired",
       "kind": "pulse",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.active.count",
       "kind": "count",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.tracked.objectives_done",
       "kind": "count",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.tracked.objectives_total",
       "kind": "count",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.tracked.ends_at",
       "kind": "time_ms",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "mission.tracked.title",
       "kind": "text:96",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "mission.tracked.objective",
       "kind": "text:160",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.cooldown.running.count",
       "kind": "count",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.cooldown.next_ready_at",
       "kind": "time_ms",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.server.health",
       "kind": "state:ok|degraded|bad|unknown",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "mission.server.score",
       "kind": "number::0:100:1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.link",
       "kind": "state:off|starting|connecting|waiting|streaming|stale|ended",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.running",
       "kind": "bool",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.channel",
       "kind": "text:24",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.mode",
       "kind": "state:offline|loading|menu|onfoot|eva|pilot|gunner|crew",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.in_ship",
       "kind": "bool",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.on_foot",
       "kind": "bool",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.locomotion",
       "kind": "text:24",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.armistice",
       "kind": "bool",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.crime_stat",
       "kind": "count",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "plain",
       "id": "game.perf.fps",
       "kind": "number:fps:0:-:1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "game.perf.frame_time",
       "kind": "number:ms:0:-:0.1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "game.perf.gpu_time",
       "kind": "number:ms:0:-:0.1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "game.net.ping",
       "kind": "number:ms:0:-:1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "game.net.packet_loss",
       "kind": "number:%:0:100:0.1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "plain",
       "id": "game.net.server_fps",
       "kind": "number:fps:0:-:1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": false
     },
     {
       "class": "identity",
       "id": "identity.handle",
       "kind": "text:64",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "identity.balance",
       "kind": "number:credits:-:-:1",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "identity.ship_name",
       "kind": "text:64",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "identity.seat",
       "kind": "text:40",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "identity.shard",
       "kind": "text:16",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "identity.shard_id",
       "kind": "text:64",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     },
     {
       "class": "identity",
       "id": "identity.location",
       "kind": "text:48",
+      "needs_ship": false,
       "retired": null,
-      "since": 1
+      "since": 1,
+      "verified": true
     }
   ],
   "version": 1

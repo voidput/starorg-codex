@@ -2,8 +2,10 @@
 //! only loosens, and the list only grows at the end.
 //!
 //! Regenerate the golden file with `UPDATE_GOLDEN=1 cargo test -p starorg-signals --test
-//! catalogue` after an append or a retire. A change this test refuses is a breaking change
-//! to stored bindings and grants: do not regenerate over it.
+//! catalogue` after an append, a retire or a change of `verified` / `needs_ship` (information
+//! only: the grow-only checks compare id, kind, since, class and retired, never those two). A
+//! change this test refuses is a breaking change to stored bindings and grants: do not
+//! regenerate over it.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -54,6 +56,10 @@ fn row(def: &SignalDef) -> Json {
         "class": class_text(def.class),
         "since": def.since,
         "retired": def.retired,
+        // Information, not contract (they may change): written so the TypeScript mirror reads
+        // them from here instead of from table.rs's text.
+        "verified": def.verified,
+        "needs_ship": def.needs_ship,
     })
 }
 
