@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
-   * Settings (spec 9.4; docs/plans/specs/settings-tree.md), in six categories picked from a
+   * Settings (spec 9.4; docs/plans/specs/settings-tree.md), in categories picked from a
    * sticky tree on the left (SettingsTree.svelte), each with a live summary line and its
    * sections as children: Game (install, launch hooks, game data), Live telemetry
    * (experimental: connection, data and recording, relay, alerts and sounds, bridge), Look and
-   * window, Online and privacy (every download, StarOrg Tools), Storage and help (storage,
+   * window, Online and privacy (every download, StarOrg Tools), Add-ons (packs), Storage and help (storage,
    * diagnostics), Advanced (Developer mode, local MCP server, command line). "Find a setting"
    * (or "/") searches every setting and action (lib/settings.ts). Developer-only settings show
    * only with Developer mode on; each category says how many it hides. Other screens open a
@@ -21,6 +21,8 @@
   import StorageCard from '@/components/settings/StorageCard.svelte';
   import DoctorCard from '@/components/settings/DoctorCard.svelte';
   import AdvancedCategory from '@/components/settings/AdvancedCategory.svelte';
+  import AddonsCategory from '@/components/settings/AddonsCategory.svelte';
+  import { packs } from '@/lib/stores/packs.svelte';
   import TelemetryCategory from '@/components/settings/TelemetryCategory.svelte';
   import SettingsTree from '@/components/settings/SettingsTree.svelte';
   import HiddenDevNote from '@/components/settings/HiddenDevNote.svelte';
@@ -30,6 +32,7 @@
   import type { StorageStatus } from '@/lib/contract/types';
   import {
     SETTINGS_CATEGORIES,
+    addonsSummary,
     advancedSummary,
     categoryOfSection,
     downloadRows,
@@ -58,6 +61,8 @@
 
   // The Live telemetry summary says so while LAN view listens.
   onMount(() => lan.watch());
+  // The Add-ons line in the rail (packs installed); the Packs section keeps it fresh while open.
+  onMount(() => void packs.load());
   onMount(() => {
     // The Live telemetry summary line (the page loads the rest itself).
     if (!telemetry.status) void telemetry.load();
@@ -89,6 +94,7 @@
       look: s ? lookSummary(s.appearance.theme, s.appearance.palette, normalizeUiScale(s.appearance.ui_scale)) : '',
       online: s ? downloadsSummary(downloadRows(s, { storeManaged: storeManaged(updates.status) })) : '',
       storage: storageSummary(storage?.total_bytes, sizeText),
+      addons: addonsSummary(packs.status?.packs.length ?? 0, packs.status?.dev.length ?? 0),
       advanced: advancedSummary(s?.advanced.developer_mode ?? false),
       telemetry: telemetrySummary(telemetry.enabled, !!telemetry.status?.settings.triggers, relaySendsTo(relay.status), lan.sharing),
     };
@@ -211,6 +217,8 @@
                 <LookCategory />
               {:else if current.id === 'online'}
                 <OnlineCategory />
+              {:else if current.id === 'addons'}
+                <AddonsCategory />
               {:else if current.id === 'storage'}
                 <StorageCard bind:s={storage} />
                 <DoctorCard />

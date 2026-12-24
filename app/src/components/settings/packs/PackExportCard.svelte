@@ -1,0 +1,119 @@
+<script lang="ts">
+  /**
+   * Export a pack (v2-content-packs.md section 5, decision 3 and the open rights question):
+   * the sounds your alerts use, ticked by allowlist into a `.codexpack` with a name, author and
+   * licence you type. Your own sounds start ticked; callouts recorded for the bundled voice packs
+   * (made with the paid voice plan) start unticked, because whether they may be re-shared is
+   * still the owner's call. Sounds you did not make are your responsibility, and the card says
+   * so. Nothing else goes in: no handle, path, device name, token or session data.
+   */
+  import { onMount } from 'svelte';
+  import PackageIcon from '@lucide/svelte/icons/package';
+  import * as Card from '@/components/ui/card';
+  import { Button } from '@/components/ui/button';
+  import { Checkbox } from '@/components/ui/checkbox';
+  import { Input } from '@/components/ui/input';
+  import { Label } from '@/components/ui/label';
+  import { toContractError } from '@/lib/contract/client';
+  import { packsApi, type PackExportOptions } from '@/lib/contract/packs';
+  import { voiceUrlFor } from '@/lib/alertSound';
+  import { bytesText, exportDefaults, exportKey, exportPicks, exportProblem, toBase64 } from '@/lib/packs';
+
+  const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
+  const uid = $props.id();
+
+  let options = $state<PackExportOptions | null>(null);
+  let ticked = $state<Set<string>>(new Set());
+  let id = $state('my.sounds');
+  let name = $state('');
+  let author = $state('');
+  let license = $state('');
+  let about = $state('');
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let done = $state<string | null>(null);
+
+  onMount(() => {
+    void packsApi
+      .exportOptions()
+      .then((o) => {
+        options = o;
+        ticked = exportDefaults(o);
+      })
+      .catch((e) => (error = toContractError(e).message));
+  });
+
+  const problem = $derived(options ? exportProblem(options, ticked, id, name) : null);
+
+  function toggle(key: string, on: boolean) {
+    const next = new Set(ticked);
+    if (on) next.add(key);
+    else next.delete(key);
+    ticked = next;
+  }
+
+  /** A bundled voice line's bytes, from this window's own asset. */
+  async function voiceData(pack: string, alert: string): Promise<string | null> {
+    const url = voiceUrlFor(pack, alert);
+    if (!url) return null;
+    const res = await fetch(url);
+    return res.ok ? toBase64(await res.arrayBuffer()) : null;
+  }
+
+  async function save() {
+    if (!options || problem) return;
+    busy = true;
+    error = null;
+    done = null;
+    try {
+      const sounds = await exportPicks(options, ticked, voiceData);
+      const r = await packsApi.export({ id, name, author, license, about, sounds });
+      if (r) done = `Saved ${r.file_name} (${bytesText(r.bytes)}, ${r.sounds} ${r.sounds === 1 ? 'sound' : 'sounds'}).`;
+    } catch (e) {
+      error = toContractError(e).message;
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Card.Root id="pack-export">
+  <Card.Header>
+    <Card.Title tabindex={-1} class={titleCls}>Export a pack</Card.Title>
+    <Card.Description>Save the sounds your alerts use as a .codexpack to share. Only what you tick and type here goes in.</Card.Description>
+  </Card.Header>
+  <Card.Content class="grid gap-3 text-[13px]">
+    {#if !options}
+      <p class="text-muted-foreground text-[12.5px]">{error ?? 'Reading your sounds…'}</p>
+    {:else if !options.sounds.length}
+      <p class="text-muted-foreground text-[12.5px]">No alert uses one of your own sounds or a recorded voice yet. Pick sounds under Live telemetry -> Alerts and sounds first.</p>
+    {:else}
+      <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid gap-1"><Label for="{uid}-id">Pack id</Label><Input id="{uid}-id" bind:value={id} spellcheck={false} autocomplete="off" /></div>
+        <div class="grid gap-1"><Label for="{uid}-name">Name</Label><Input id="{uid}-name" bind:value={name} maxlength={60} /></div>
+        <div class="grid gap-1"><Label for="{uid}-author">Author</Label><Input id="{uid}-author" bind:value={author} maxlength={80} /></div>
+        <div class="grid gap-1"><Label for="{uid}-license">Licence</Label><Input id="{uid}-license" bind:value={license} maxlength={64} placeholder="CC-BY-4.0" /></div>
+        <div class="grid gap-1 sm:col-span-2"><Label for="{uid}-about">About</Label><Input id="{uid}-about" bind:value={about} maxlength={400} /></div>
+      </div>
+      <fieldset class="grid gap-1">
+        <legend class="mb-1 font-medium">Sounds</legend>
+        {#each options.sounds as s (exportKey(s))}
+          <div class="flex items-center gap-2 pointer-coarse:min-h-11">
+            <Checkbox id="{uid}-{exportKey(s)}" checked={ticked.has(exportKey(s))} onCheckedChange={(v) => toggle(exportKey(s), v === true)} />
+            <Label for="{uid}-{exportKey(s)}" class="font-normal">
+              {s.label}: {s.source === 'own' ? s.name : `${s.name} (recorded voice)`}
+            </Label>
+          </div>
+        {/each}
+        {#if options.unused_own > 0}
+          <p class="text-muted-foreground text-[12px]">{options.unused_own} of your own sounds no alert uses; a pack sound is for an alert, so they are not offered.</p>
+        {/if}
+      </fieldset>
+      <p class="text-muted-foreground text-[12px]">Recorded voice callouts start unticked: whether they may be shared is not settled yet. Sounds you did not make are your responsibility; the app re-licenses nothing.</p>
+      {#if problem}<p class="text-muted-foreground text-[12px]" role="status">{problem}</p>{/if}
+      {#if error}<p role="alert" class="text-destructive text-[12.5px]">{error}</p>{/if}
+      {#if done}<p role="status" class="text-success text-[12.5px]">{done}</p>{/if}
+      <div><Button variant="outline" size="sm" class="pointer-coarse:h-11" disabled={busy || !!problem} onclick={() => void save()}><PackageIcon aria-hidden="true" /> Export pack…</Button></div>
+    {/if}
+  </Card.Content>
+</Card.Root>

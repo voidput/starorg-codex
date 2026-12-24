@@ -413,15 +413,15 @@ export function forgetFile(id: string): void {
   decoded.delete(id);
 }
 
-async function decode(c: AudioContext, id: string): Promise<AudioBuffer> {
+async function decode(c: AudioContext, id: string, load: FileLoader | null = loader): Promise<AudioBuffer> {
   const hit = decoded.get(id);
   if (hit) {
     decoded.delete(id);
     decoded.set(id, hit);
     return hit;
   }
-  if (!loader) throw new Error('no sound loader');
-  const bytes = await loader(id);
+  if (!load) throw new Error('no sound loader');
+  const bytes = await load(id);
   // decodeAudioData detaches the buffer: give it a copy.
   const buf = await c.decodeAudioData(bytes.slice(0));
   // The decoded length binds, whatever the file's headers said at import.
@@ -439,11 +439,19 @@ export async function playFile(id: string, gain: number): Promise<number> {
   return (await startFile(id, gain)).ms;
 }
 
-async function startFile(id: string, gain: number): Promise<Started> {
+/**
+ * Play a content pack's sound (`key`: `pack:<pack>:<alert>`, bytes from `load`), decoded,
+ * capped and stopped exactly like an own file (Settings -> Add-ons, a pack's Play button).
+ */
+export async function playPackSound(key: string, load: FileLoader, gain: number): Promise<number> {
+  return (await startFile(key, gain, load)).ms;
+}
+
+async function startFile(id: string, gain: number, load: FileLoader | null = loader): Promise<Started> {
   const first = audio();
   if (!first || first.state !== 'running') return { ms: 0, end: null };
   const gen = generation;
-  const buf = await decode(first, id);
+  const buf = await decode(first, id, load);
   if (gen !== generation) return { ms: 0, end: null };
   // A fresh context may have replaced the one it decoded with (a device change): play on that.
   const c = audio() ?? first;
@@ -482,6 +490,11 @@ let voiceUrl: VoiceUrl | null = null;
 /** Set where voice pack lines come from (voiceAssets.ts sets the bundled files). */
 export function setVoiceUrl(f: VoiceUrl | null): void {
   voiceUrl = f;
+}
+
+/** The bundled file's URL of a voice pack line, or null (Export a pack reads its bytes). */
+export function voiceUrlFor(pack: string, rule: string): string | null {
+  return voiceUrl?.(pack, rule) ?? null;
 }
 
 /**

@@ -38,10 +38,10 @@ const base = {
   advanced: { developer_mode: false },
 };
 
-test('six categories, each with entries, ids unique', () => {
+test('seven categories, each with entries, ids unique', () => {
   assert.deepEqual(
     SETTINGS_CATEGORIES.map((c) => c.id),
-    ['game', 'telemetry', 'look', 'online', 'storage', 'advanced'],
+    ['game', 'telemetry', 'look', 'online', 'addons', 'storage', 'advanced'],
   );
   assert.equal(SETTINGS_CATEGORIES.find((c) => c.id === 'telemetry')?.badge, 'Experimental');
   for (const c of SETTINGS_CATEGORIES) assert.ok(SETTINGS_INDEX.some((e) => e.cat === c.id), c.id);
