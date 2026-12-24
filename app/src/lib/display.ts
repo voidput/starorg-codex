@@ -48,7 +48,8 @@ export const DISPLAY_FRAME_KEY = 'starorg.telemetry.display.frame';
 
 /**
  * Whether the display window's audio runs (localStorage, '1' runs, '0' not; written by the
- * display only, at open, on every change and '0' as it closes). The main window reads it when an
+ * display only, at open, on every change and '0' as it closes when its `pagehide` runs; a crash
+ * leaves the last value, and a closed display never owns the sound anyway). The main window reads it when an
  * alert comes, so it plays while the display owns sound but cannot (soundPlan.ts `soundOwner`).
  */
 export const DISPLAY_AUDIO_KEY = 'starorg.telemetry.display.audio';

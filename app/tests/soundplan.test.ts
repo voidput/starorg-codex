@@ -161,6 +161,12 @@ test('the store follows the owner rule, the settings event and the mute-only com
   assert.match(store, /private plays\(quiet: boolean\): boolean \{\s*const displayAudio = quiet \? this\.audioRunning : readDisplayAudio\(/);
   assert.match(store, /return playsHere\(this\.view\?\.settings\.sounds\.display \?\? null, quiet, this\.displayOpen, displayAudio\);/);
   assert.match(store, /writeDisplayAudio\(store, r\)/, 'the display writes every change of its audio');
+  // The main window holds no audio at launch: made when a stream starts or an alert needs it, rested without a stream.
+  const main = store.slice(store.indexOf('followInMain(): () => void {'), store.indexOf('followInDisplay(): () => void {'));
+  assert.doesNotMatch(main, /prepare\(\)/, 'no audio context at launch');
+  assert.match(store, /else if \(!active\) rest\(\);/);
+  const app = readFileSync(new URL('../src/App.svelte', import.meta.url), 'utf8');
+  assert.match(app, /telemetryAlerts\.setStreamActive\(/);
   assert.match(store, /onTelemetryAlerts\(\(e\) => \{\s*if \(e\.from !== me\) void this\.refresh\(\);/);
   assert.doesNotMatch(store, /setInterval/, 'no polling: the settings event updates both windows');
   assert.match(store, /telemetryApi\.muteAlerts\(!s\.sounds\.muted\)/, 'Mute sends the switch alone');
