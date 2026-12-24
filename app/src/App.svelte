@@ -51,6 +51,7 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import { whatsNew } from '@/lib/stores/whatsNew.svelte';
   import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
@@ -167,6 +168,7 @@
 
   onMount(() => {
     void app.init().then(() => {
+      whatsNew.start(app.overview?.first_run ?? null);
       if (params.has('wizard')) app.wizard = true;
       // The start-up update check: Rust asks only with the switch on, at most once per 24 h.
       void updates.init();

@@ -30,6 +30,9 @@
   import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
+  /** `page`: alone on its own page (Cockpit > Sharing), which has the title. */
+  let { page = false }: { page?: boolean } = $props();
+
   onMount(() => overlay.watch());
 
   let port = $state('');
@@ -134,11 +137,11 @@
   </div>
 {/snippet}
 
-<Card.Root id="stream-overlay" aria-labelledby="stream-overlay-title">
-  <Card.Header>
+<Card.Root id="stream-overlay" aria-labelledby={page ? 'page-title' : 'stream-overlay-title'}>
+  {#if !page}<Card.Header>
     <Card.Title id="stream-overlay-title" tabindex={-1} class={titleCls}>Stream overlay (OBS)</Card.Title>
     {#if overlay.status?.enabled}<Card.Description>Ship status, alerts, the tracked contract and session stats as a transparent OBS Browser Source, served only on this PC.</Card.Description>{/if}
-  </Card.Header>
+  </Card.Header>{/if}
   <Card.Content class="grid gap-3 text-[12.5px]">
     {#if overlay.status && !overlay.status.available}
       <p class="text-muted-foreground">Not part of this build.</p>

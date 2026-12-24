@@ -70,7 +70,7 @@
           <LanSection drawer />
         {/if}
       {:else}
-        <OverlaySection />
+        <OverlaySection page />
       {/if}
     {/if}
     {#if plugin && phase === 'on'}<p class="text-muted-foreground text-[12.5px]">{plugin.name} is a plugin. <Button size="xs" variant="link" class="h-auto p-0 align-baseline pointer-coarse:min-h-11" onclick={openSwitch}>Its switch is in Settings <ArrowRight aria-hidden="true" /></Button></p>{/if}

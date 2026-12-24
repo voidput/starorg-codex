@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
-   * The local MCP server's part of its Plugins row (docs/mcp.md): how to connect, and while it
-   * runs the loopback URL, this run's token and ready-to-paste client configs. It has no switch:
-   * the row's switch is the server's (memory only, off at every start), and the row asks the
-   * memory question before it starts (MemoryWarningDialog, PluginsSection.svelte). `stamp` is
-   * the row's state as text: when it changes, the server's status is read again.
+   * The local MCP server's connection on its plugin's page (docs/mcp.md): while it runs the
+   * loopback URL, this run's token and ready-to-paste client configs, and how to connect. It has
+   * no switch: the plugin's switch is the server's (memory only, off at every start), and asks the
+   * memory question before it starts (PluginConfirms.svelte). `stamp` is the plugin's state as
+   * text: when it changes, the server's status is read again.
    */
   import { untrack } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
@@ -17,8 +17,6 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import { reminderText } from '@/lib/memory';
   import { ensureMemory, memory } from '@/lib/stores/memory.svelte';
-  import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
-  import { app } from '@/lib/stores/app.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
 
@@ -58,10 +56,6 @@
 
 {#if st}
   <div class="grid gap-2 text-[12px] [overflow-wrap:anywhere]" data-mcp-row>
-    {#if st.running && !app.settings?.advanced.developer_mode}
-      <!-- The limit also holds MCP extractions; Advanced only shows it with Developer mode on. -->
-      <MemoryLimitRow />
-    {/if}
     {#if st.running && st.url && st.token}
       <div class="grid gap-2 rounded-md border px-3 py-2.5" aria-label="MCP server connection">
         <div class="flex flex-wrap items-center gap-2">

@@ -49,6 +49,7 @@
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
+ * `&whatsnew=1` shows the one-time "What is new in 2.0" on Home (without it, as if closed).
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -61,6 +62,7 @@ import staleCases from './stale.gen.json';
 import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
 import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
+import { WHATS_NEW_KEY } from '../whatsNew';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
 import { mockFinder, mockMaterials, seedOwned } from './mock-finder';
@@ -662,6 +664,7 @@ function autoNoteLine(channel: string, why: T.AutoApply, kind: T.AutoApplyNoteKi
 export function createMockTransport(opts: { delay?: number; ready?: boolean } = {}): Transport {
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const delay = opts.delay ?? (params.has('delay') ? Number(params.getAll('delay').at(-1)) : 250);
+  if (params.get('state') === 'ready') globalThis.localStorage?.setItem(WHATS_NEW_KEY, params.has('whatsnew') ? '0' : '1');
   const startReady = opts.ready ?? params.get('state') === 'ready';
 
   /** Every command this page called: the display renders check the display window's against
