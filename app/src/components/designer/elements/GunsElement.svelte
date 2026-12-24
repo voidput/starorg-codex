@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * `guns`: the guns this seat reports, by name with their state, as many as fit and "+3 more".
+   * `guns`: the guns this seat reports, by name with their state, equal ones as one
+   * ("2× …"), as many as fit and "+3 more".
    * Its source is fixed (`ship.gun1` to `ship.gun8`, lib/designer/guns.ts); a panel file only says
    * how many rows at most.
    */
@@ -13,7 +14,7 @@
   let w = $state(0);
   let h = $state(0);
   const guns = $derived(gunsOf(values));
-  const fit = $derived(guns.t === 'list' ? gunsFit({ w, h, px: labelPx, total: guns.total, rows: Math.min(el.rows ?? GUN_SLOTS, GUN_SLOTS) }) : null);
+  const fit = $derived(guns.t === 'list' ? gunsFit({ w, h, px: labelPx, rows: guns.rows, total: guns.total, max: Math.min(el.rows ?? GUN_SLOTS, GUN_SLOTS) }) : null);
 </script>
 
 <div class="cp-guns" bind:clientWidth={w} bind:clientHeight={h}>
@@ -24,7 +25,7 @@
   {:else}
     <ul data-columns={fit.columns} style:font-size="{fit.px}px">
       {#each guns.rows.slice(0, fit.shown) as g, i (i)}
-        <li data-tone={g.tone}><span class="cp-gun-name">{g.name}</span><b>{g.word}</b></li>
+        <li data-tone={g.tone}><span class="cp-gun-name">{g.n > 1 ? `${g.n}× ` : ''}{g.name}</span><b>{g.word}</b></li>
       {/each}
       {#if fit.more}<li class="cp-list-empty">+{fit.more} more</li>{/if}
     </ul>

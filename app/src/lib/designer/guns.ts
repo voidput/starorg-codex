@@ -22,6 +22,8 @@ export const gunWord = (state: string | null | undefined): { word: string; tone?
 
 export interface GunRow {
   name: string;
+  /** How many guns of this name are in this state. */
+  n: number;
   word: string;
   tone?: Tone;
 }
@@ -32,36 +34,62 @@ export function gunsOf(values: TelemetrySignals | null): GunList {
   // Some seats send no list: that is not "no guns".
   if (total.t === 'na') return { t: 'none' };
   if (isMissing(total)) return { t: 'missing', r: total };
-  const rows: GunRow[] = [];
+  const guns: { name: string; state: string }[] = [];
   for (let i = 1; i <= GUN_SLOTS; i++) {
     const s = readSignal(values, `ship.gun${i}.state`);
     if (s.t !== 'state') continue;
     const n = readSignal(values, `ship.gun${i}.name`);
-    rows.push({ name: n.t === 'text' && n.v ? n.v : `Gun ${i}`, ...gunWord(s.key) });
+    guns.push({ name: n.t === 'text' && n.v ? n.v : `Gun ${i}`, state: s.key });
   }
-  const count = total.t === 'number' ? total.v : rows.length;
-  return rows.length ? { t: 'list', rows, total: Math.max(count, rows.length) } : { t: 'none' };
+  const count = total.t === 'number' ? total.v : guns.length;
+  const rows = gunGroups(guns, GUN_SLOTS).groups.map(({ name, state, n }): GunRow => ({ name, n, ...gunWord(state) }));
+  return rows.length ? { t: 'list', rows, total: Math.max(count, guns.length) } : { t: 'none' };
 }
 
-/** Line height of a row, and how wide a name with its state is, in its own type size. */
+/**
+ * Guns of one name and state as one entry with their number, in the game's order: `max` entries at
+ * most, and how many guns are in none of them.
+ */
+export function gunGroups(guns: readonly { name: string; state: string }[], max: number): { groups: { name: string; state: string; n: number }[]; more: number } {
+  const all: { name: string; state: string; n: number }[] = [];
+  guns.forEach((g, i) => {
+    const name = g.name || `Gun ${i + 1}`;
+    const same = all.find((x) => x.name === name && x.state === g.state);
+    if (same) same.n++;
+    else all.push({ name, state: g.state, n: 1 });
+  });
+  const groups = all.slice(0, max);
+  return { groups, more: guns.length - groups.reduce((n, g) => n + g.n, 0) };
+}
+
+/** Line height of a row, the gap between two columns and the smallest type, em and CSS px. */
 const LINE = 1.55;
-const ROW_EM = 22;
+const GAP_EM = 1.4;
+const MIN_PX = 11;
 /** Room to spare draws the rows larger, up to this much. */
 const GROW = 1.6;
+/** How wide an entry is in its own type size (estimated, as fit.ts does): number, name, state. */
+const rowEm = (r: GunRow): number => ((r.n > 1 ? 3 : 0) + r.name.length) * 0.53 + 0.6 + r.word.length * 0.58;
 
 /**
- * How many of `total` guns are drawn in a box, in one column or two; the rest is "+3 more" in the
- * last cell. `px`: the type size, the look's own or larger where every row still fits.
+ * How many of the entries are drawn in a box, in one column or two; the guns of the rest are
+ * "+3 more" in the last cell. `px`: the type size, the look's own; larger where every row still
+ * fits, smaller (to 11 px) where a long name would be cut.
  */
-export function gunsFit(o: { w: number; h: number; px: number; total: number; rows: number }): { shown: number; more: number; columns: 1 | 2; px: number } {
-  const lines = Math.max(1, Math.floor(o.h / (o.px * LINE)));
-  const listed = Math.min(o.total, o.rows);
-  // Two columns only when one does not hold them and each still holds a name and a state.
-  const columns = listed > lines && o.w >= o.px * ROW_EM * 2 ? 2 : 1;
-  const cells = Math.min(lines * columns, o.rows);
-  const larger = (lines: number) => Math.max(o.px, Math.floor(Math.min(o.px * GROW, o.h / (lines * LINE), o.w / columns / ROW_EM)));
-  if (o.total <= cells) return { shown: o.total, more: 0, columns, px: larger(Math.ceil(o.total / columns)) };
-  // "+3 more" needs a cell of the box, unless the cap left one free.
-  const shown = Math.max(1, lines * columns > cells ? cells : cells - 1);
-  return { shown, more: o.total - shown, columns, px: larger(Math.ceil((shown + 1) / columns)) };
+export function gunsFit(o: { w: number; h: number; px: number; rows: readonly GunRow[]; total: number; max: number }): { shown: number; more: number; columns: 1 | 2; px: number } {
+  const em = Math.max(12, ...o.rows.map(rowEm));
+  const wide = (columns: number) => o.w / (em * columns + GAP_EM * (columns - 1));
+  const base = (columns: number) => Math.max(Math.min(o.px, MIN_PX), Math.min(o.px, wide(columns)));
+  const lines = (px: number) => Math.max(1, Math.floor(o.h / (px * LINE)));
+  const guns = (n: number) => o.rows.slice(0, n).reduce((k, r) => k + r.n, 0);
+  const listed = Math.min(o.rows.length, o.max);
+  const cellsFor = listed + (guns(listed) < o.total ? 1 : 0);
+  // Two columns only when one does not hold them and each still holds the longest entry.
+  const columns = cellsFor > lines(base(1)) && wide(2) >= Math.min(o.px, MIN_PX) ? 2 : 1;
+  const px = base(columns);
+  const cells = lines(px) * columns;
+  const shown = cellsFor <= cells ? listed : Math.max(1, Math.min(listed, cells - 1));
+  const more = o.total - guns(shown);
+  const rows = Math.ceil((shown + (more ? 1 : 0)) / columns);
+  return { shown, more, columns, px: Math.max(px, Math.floor(Math.min(o.px * GROW, o.h / (rows * LINE), wide(columns)))) };
 }

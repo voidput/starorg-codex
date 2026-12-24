@@ -67,7 +67,7 @@
   import Play from '@lucide/svelte/icons/play';
   import Settings from '@lucide/svelte/icons/settings';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { gunWord } from '@/lib/designer/guns';
+  import { gunGroups, gunWord } from '@/lib/designer/guns';
   import { Button } from '@/components/ui/button';
   import DialNotes from '@/components/telemetry/DialNotes.svelte';
   import AwayCard from '@/components/telemetry/AwayCard.svelte';
@@ -248,9 +248,8 @@
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
-  /** The guns this seat reports, by name (guns.ts): the first few, the rest counted. */
-  const GUNS_SHOWN = 6;
-  const guns = $derived(ship && Array.isArray(frame?.guns) ? frame.guns : []);
+  /** The guns this seat reports, by name (guns.ts), equal ones as one; the display's strip has room for three lines and the count of the rest. */
+  const guns = $derived(gunGroups(ship && Array.isArray(frame?.guns) ? frame.guns : [], layout === 'strip' ? 3 : 6));
   const chip = $derived(arenaChip(arena));
   /** The record of the current ship's 3D model (the frame's class, else the context's); null: unknown. */
   const modelWhat = $derived(shipModelWhat(ship?.class_name, context?.ship));
@@ -435,6 +434,23 @@
   {/if}
 {/snippet}
 
+<!-- Name and state, never "overheated" or "empty", which the game does not send. -->
+{#snippet gunList()}
+  {#if guns.groups.length}
+    <ul aria-label="Guns" class="ck-guns flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px]">
+      {#each guns.groups as g (`${g.name} ${g.state}`)}
+        {const st = $derived(gunWord(g.state))}
+        <li class="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
+          {#if g.n > 1}<span class="mono shrink-0">{g.n}×</span>{/if}
+          <span class="min-w-0 [overflow-wrap:anywhere]">{g.name}</span>
+          <span class={cn('mono shrink-0 text-[11.5px]', st.tone === 'warn' ? 'text-warning' : st.tone ? 'text-muted-foreground' : 'text-success')}>{st.word}</span>
+        </li>
+      {/each}
+      {#if guns.more}<li class="text-muted-foreground">+{guns.more} more</li>{/if}
+    </ul>
+  {/if}
+{/snippet}
+
 {#snippet whereLine()}
   {#if placeLine}
     <span class="text-muted-foreground text-[12px] break-words"><span class="@max-[860px]/tele:hidden">{placeLine.full}</span><span class="@min-[860px]/tele:hidden">{placeLine.short}</span></span>
@@ -544,6 +560,8 @@
         {/if}
         <LampStrip lamps={ship.lamps ?? null} wide={layout === 'page'} />
         <QuantumStrip quantum={ship.quantum ?? null} low={qf.low} />
+        <!-- On the strip under the lights, the column with room to spare. -->
+        {#if layout === 'strip'}{@render gunList()}{/if}
       </div>
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
         <div class="ck-flight maker-frame maker-pad grid min-w-0 content-start gap-3 rounded-lg @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight" data-maker-pos="left">
@@ -600,19 +618,7 @@
               <p class="text-muted-foreground max-w-prose text-[11.5px]">{#if faces.length !== 1 && faces.length !== 4}Which side each face covers is not known for this ship: F1, F2… as the game lists them. {/if}At full charge a face shows its share of the tuning.</p>
             </div>
           {/if}
-          {#if guns.length}
-            <!-- In the ship column, which has the room (the systems column is full at 2560x720): name and state, never "overheated" or "empty", which the game does not send. -->
-            <ul aria-label="Guns" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-              {#each guns.slice(0, GUNS_SHOWN) as g, i (i)}
-                {@const st = gunWord(g.state)}
-                <li class="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
-                  <span class="truncate">{g.name || `Gun ${i + 1}`}</span>
-                  <span class={cn('mono shrink-0 text-[11.5px]', st.tone === 'warn' ? 'text-warning' : st.tone ? 'text-muted-foreground' : 'text-success')}>{st.word}</span>
-                </li>
-              {/each}
-              {#if guns.length > GUNS_SHOWN}<li class="text-muted-foreground">+{guns.length - GUNS_SHOWN} more</li>{/if}
-            </ul>
-          {/if}
+          {#if layout !== 'strip'}{@render gunList()}{/if}
         </div>
 
         <div class="ck-pilot grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[200px]" role="group" aria-label="Pilot">

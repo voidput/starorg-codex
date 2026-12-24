@@ -31,6 +31,8 @@ export interface MockSignalsInput {
   seq: number;
   /** Slots of the Game.log watches that are set up; left out (a designer's sample): all of them. */
   watches?: readonly number[];
+  /** `&guns=12`: that many guns with long names, instead of the usual ones. */
+  guns?: number;
 }
 
 const NA = { special: 'na' } as const;
@@ -48,6 +50,12 @@ const MOCK_GUNS: readonly (readonly [string, string])[] = [
   ['Mock Mantis Gatling', 'ready'],
   ['Mock Panther Laser Cannon', 'off'],
 ];
+
+/** `n` made-up guns, names as long as the longest models', some off and some not ready. */
+export function longGuns(n: number): { name: string; state: 'ready' | 'not_ready' | 'off' }[] {
+  const names = ['Mock Badger Laser Repeater', 'Mock Longhorn CF-447 Heavy Laser Repeater', 'Mock Mantis GT-220 Ballistic Gatling Gun S3', 'Mock Attrition-6 Laser Repeater', 'Mock Tarantula GT-870 Mark 3 Ballistic Cannon', 'Mock Omnisky XVIII Laser Cannon'];
+  return Array.from({ length: n }, (_, i) => ({ name: names[i % names.length]!, state: i % 6 === 4 ? 'off' : i % 3 === 1 ? 'not_ready' : 'ready' }));
+}
 
 /** Every plain signal of the catalogue, NO DATA. */
 function empty(): Record<string, L.SignalWire> {
@@ -86,6 +94,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   const shield = i.shields ? r2(0.6 + 0.35 * sin(9)) : 0;
   const quantum = i.step === 'quantum';
   const ground = i.step === 'ground';
+  const guns: readonly (readonly [string, string])[] = i.guns ? longGuns(i.guns).map((g) => [g.name, g.state] as const) : MOCK_GUNS.slice(0, ground ? 1 : 4);
   // A jump of 64 s over 24 million km: its share, the distance and the time left agree.
   const jump = ((t + 4) % 64) / 64;
   const ship: Record<string, L.SignalWire> = {
@@ -124,10 +133,10 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'ship.boost.engaged': sin(3) > 0.6,
     'ship.boost.critical': 0.5 + 0.5 * sin(3) < 0.1,
     'ship.cruise': false,
-    'ship.guns.total': ground ? 1 : 4,
-    'ship.guns.ready': ground ? 1 : 3,
+    'ship.guns.total': guns.length,
+    'ship.guns.ready': guns.filter(([, k]) => k === 'ready').length,
     ...Object.fromEntries(
-      MOCK_GUNS.slice(0, ground ? 1 : 4).flatMap(([name, key], k) => [
+      guns.slice(0, 8).flatMap(([name, key], k) => [
         [`ship.gun${k + 1}.name`, name],
         [`ship.gun${k + 1}.state`, state(key, { caution: key === 'off' })],
       ]),

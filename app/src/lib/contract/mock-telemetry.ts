@@ -28,7 +28,7 @@ import { planEvent, planRule } from '../soundPlan.ts';
 import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
 import { validActionName } from '../designer/panel.ts';
 import { patternProblem } from '../logWatches.ts';
-import { mockSignals } from './mock-signals.ts';
+import { longGuns, mockSignals } from './mock-signals.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -63,6 +63,8 @@ export interface TelemetryMockData {
   qtDemo?: QtDemo | null;
   /** `&hit=1`: the hull and shields take hits (applyHitDemo), for the cockpit's damage flash. */
   hitDemo?: boolean;
+  /** `&guns=12`: a ship with that many guns, long names. */
+  gunsDemo?: number;
   /** `&hold=<link state>`: the stream holds this link and sends no frame (the standby's link diagram). */
   holdLink?: L.LinkStatus | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
@@ -1097,6 +1099,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         }
         if (data.qtDemo && f.raw.vehicle) applyQtDemo(f, data.qtDemo, t);
         if (data.hitDemo && f.raw.vehicle) applyHitDemo(f, t);
+        if (data.gunsDemo && f.raw.vehicle) f.guns = longGuns(data.gunsDemo);
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
       });
@@ -1409,7 +1412,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
       const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
       signalSeq += 1;
-      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot) });
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

@@ -1222,11 +1222,12 @@ Each tab lists its own **Not active** rows. What the panels show:
     pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**
     counts, and an **Off:** line with the power switches the game reports off as chips (a ship
     without the part reads off too);
-  - your guns by name, each **Ready**, **Not ready** or **Off** (the first six, then how many
-    more). The game does not say why a gun is not ready: overheated, out of ammunition or another
-    mode all read the same. The names come from this build's game data (**Read game data**), else
-    from the game's own class name. A seat that reports no guns shows no list. The Combat and
-    Gunner screens have the same list, and the Designer has it as **Guns by name**;
+  - your guns by name, each **Ready**, **Not ready** or **Off**; guns of one name and state are
+    one entry with their number ("2×"). As many as there is room for, then how many more. The
+    game does not say why a gun is not ready: overheated, out of ammunition or another mode all
+    read the same. The names come from this build's game data (**Read game data**), else from
+    the game's own class name. A seat that reports no guns shows no list. The Combat and Gunner
+    screens have the same list, and the Designer has it as **Guns by name**;
   - **Ship model**, closed by default (the app remembers whether you left it open): the ship
     you are in, in 3D, as the Explorer's Model tab draws it (geometry only), at its lightest
     detail. It needs Developer mode and reads the model from the game files of the channel
@@ -1929,7 +1930,7 @@ your displays by hand and press **Save what is open now as a set**.
   when its rule fires again (its cooldown). With reduced motion on in the system it does not
   blink: it shows steady for the same time. LAN view's paired page does the same.
 - **Alert line.** The alert's words show at the top with its severity (*Critical: Pull up*) for 6, 4
-  or 3 seconds (critical, warning, info). Tap it to close it; everything beside it still works. A newer or more
+  or 3 seconds (critical, warning, info). Tap its X to close it; a tap anywhere else goes to the key under it. A newer or more
   severe alert takes its place. It follows the same choices as the edge. A cockpit screen open on
   a phone and Cockpit view in full window show it too.
 - **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a

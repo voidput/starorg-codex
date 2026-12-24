@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GUN_SIGNALS, GUN_WORD, gunWord, gunsFit, gunsOf } from '../src/lib/designer/guns.ts';
+import { GUN_SIGNALS, GUN_WORD, gunGroups, gunWord, gunsFit, gunsOf } from '../src/lib/designer/guns.ts';
 import { PANEL_FORMAT, parsePanel, signalsOf } from '../src/lib/designer/panel.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { heldFromDevices } from '../src/lib/designer/surfaces.ts';
@@ -19,10 +19,10 @@ test('each gun by name with its state; a gun without a name is numbered', () => 
   assert.deepEqual(of({ 'ship.guns.total': 11, 'ship.gun1.name': 'Mock Badger', 'ship.gun1.state': st('ready'), 'ship.gun2.name': { special: 'na' }, 'ship.gun2.state': st('off'), 'ship.gun3.state': st('unknown'), 'ship.gun4.state': { special: 'na' } }), {
     t: 'list',
     total: 11,
-    rows: [{ name: 'Mock Badger', word: 'Ready' }, { name: 'Gun 2', word: 'Off', tone: 'warn' }, { name: 'Gun 3', word: 'Not known', tone: 'dim' }],
+    rows: [{ name: 'Mock Badger', n: 1, word: 'Ready' }, { name: 'Gun 2', n: 1, word: 'Off', tone: 'warn' }, { name: 'Gun 3', n: 1, word: 'Not known', tone: 'dim' }],
   });
   const g = gunsOf(ship('ship'));
-  assert.ok(g.t === 'list' && g.rows.length === 4 && g.total === 4);
+  assert.ok(g.t === 'list' && g.rows.length === 3 && g.rows[0]!.n === 2 && g.total === 4);
   assert.equal(gunsOf(ship('foot')).t, 'missing', 'no ship is said as such');
   assert.deepEqual(of({ 'ship.guns.total': { special: 'na' } }), { t: 'none' }, 'a seat without a list is not a ship without guns');
   assert.equal(gunsOf(null).t, 'missing');
@@ -37,14 +37,23 @@ test('nothing the game does not send is claimed: no heat, no ammunition', () => 
 });
 
 test('as many as fit, the rest counted', () => {
-  const at = (h: number, total: number, rows = 8, w = 200) => gunsFit({ w, h, px: 14, total, rows });
-  assert.deepEqual(at(100, 4), { shown: 4, more: 0, columns: 1, px: 14 });
-  assert.deepEqual(at(70, 6), { shown: 2, more: 4, columns: 1, px: 14 }, 'the last line says how many more');
-  assert.deepEqual(at(70, 6, 8, 700), { shown: 6, more: 0, columns: 2, px: 15 });
-  assert.deepEqual(at(200, 6, 3), { shown: 3, more: 3, columns: 1, px: 14 }, 'the cap');
-  assert.deepEqual(at(400, 12), { shown: 8, more: 4, columns: 1, px: 14 }, 'eight have names');
-  assert.equal(at(400, 4, 8, 600).px, 22, 'room to spare: larger type');
-  assert.equal(at(5, 3).shown, 1);
+  const row = (name: string, n = 1) => ({ name, n, word: 'Ready' });
+  const rows = (k: number, len = 14) => Array.from({ length: k }, (_, i) => row(String(i).padEnd(len, 'x')));
+  const at = (h: number, r: ReturnType<typeof rows>, o: { total?: number; max?: number; w?: number } = {}) => gunsFit({ w: o.w ?? 200, h, px: 14, rows: r, total: o.total ?? r.length, max: o.max ?? 8 });
+  assert.deepEqual(at(100, rows(4)), { shown: 4, more: 0, columns: 1, px: 16 });
+  assert.deepEqual(at(70, rows(6)), { shown: 2, more: 4, columns: 1, px: 15 }, 'the last line says how many more');
+  assert.equal(at(70, rows(6), { w: 700 }).shown, 6, 'two columns');
+  const cap = at(200, rows(6), { max: 3 });
+  assert.deepEqual([cap.shown, cap.more], [3, 3], 'the cap');
+  const twelve = at(400, rows(8), { total: 12 });
+  assert.deepEqual([twelve.shown, twelve.more], [8, 4], 'eight have names');
+  assert.equal(at(400, rows(4), { w: 600 }).px, 22, 'room to spare: larger type');
+  assert.equal(at(5, rows(3)).shown, 1);
+  // The guns of an entry that is left out all count.
+  assert.deepEqual([at(45, [row('A', 2), row('B', 3), row('C')], { total: 6 }).shown, at(45, [row('A', 2), row('B', 3), row('C')], { total: 6 }).more], [1, 4]);
+  // A long name: smaller type before it is cut, never under 11 px.
+  assert.ok(at(100, rows(2, 24), { w: 200 }).px < 14);
+  assert.equal(at(100, rows(2, 48), { w: 100 }).px, 11);
 });
 
 test('the source is fixed: a file gives a row cap and nothing else', () => {
@@ -64,4 +73,10 @@ test('the classic combat list guards its data and uses the same words', () => {
   const s = src('../src/components/telemetry/Cockpit.svelte');
   assert.match(s, /Array\.isArray\(frame\?\.guns\)/);
   assert.match(s, /gunWord\(g\.state\)/);
+});
+
+test('the classic cockpit: equal guns as one with their number, the rest counted in guns', () => {
+  const g = (name: string, state = 'ready') => ({ name, state });
+  assert.deepEqual(gunGroups([g('A'), g('A'), g('B'), g('A', 'off'), g('')], 3), { groups: [{ name: 'A', state: 'ready', n: 2 }, { name: 'B', state: 'ready', n: 1 }, { name: 'A', state: 'off', n: 1 }], more: 1 });
+  assert.deepEqual(gunGroups([], 3), { groups: [], more: 0 });
 });

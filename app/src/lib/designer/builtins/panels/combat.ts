@@ -171,7 +171,7 @@ export default panels({
     'builtin-guns': {
       name: 'Guns',
       title: 'Guns',
-      size: { default: [10, 4], min: [9, 3], max: [16, 5] },
+      size: { default: [10, 4], min: [7, 3], max: [16, 5] },
       needs: inShip,
       elements: [gunsReady([0, 0, 24, 14], [0, 0, 14, 14], [14, 0, 10, 14]), ...gunState([0, 14, 24, 10], 4)],
       shapes: {
