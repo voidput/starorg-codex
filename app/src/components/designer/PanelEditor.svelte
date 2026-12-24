@@ -43,7 +43,12 @@
   import {
     KIND_HINT,
     KIND_LABEL,
-    PALETTE,
+    PALETTE_GROUPS,
+    TEMPLATES,
+    newElement,
+    setLayer,
+    blankPanel,
+    type TemplateId,
     addElement,
     arrangementOf,
     canSave,
@@ -69,7 +74,7 @@
     type Arrangement,
     type LayerRef,
   } from '@/lib/designer/editor';
-  import { parsePanel, toStored, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { parsePanel, toStored, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { SHAPE_LABEL, SCREEN_FRAMES } from '@/lib/designer/designs';
   import { surfaceScale } from '@/lib/designer/fit';
@@ -237,6 +242,29 @@
     selected = r.index;
     const el = layerOf(r.panel, ref)!.elements[r.index]!;
     say = `Added ${elementName(el)} at ${placeWords(el.at)}.`;
+  }
+  /** A working control to change: the element its template describes, at the first free place. */
+  function addTemplate(id: TemplateId) {
+    const t = TEMPLATES[id].element;
+    if (readonly || automatic) return;
+    const r = addElement(panel, ref, t.kind);
+    if (!r.ok) {
+      say = r.reason === 'too_many' ? 'A panel holds 48 elements at most.' : 'No free room on the panel.';
+      return;
+    }
+    const layer = layerOf(r.panel, ref)!;
+    commit(setLayer(r.panel, ref, layer.elements.map((e, i) => (i === r.index ? (structuredClone({ ...t, at: e.at }) as unknown as typeof e) : e))));
+    selected = r.index;
+    say = `Added ${TEMPLATES[id].label}. Change its words, action and rules in the inspector.`;
+  }
+  /** Kinds that need a square to look like themselves. */
+  const ROUND: readonly ElementKind[] = ['gauge', 'compass', 'levels', 'dial', 'shield', 'ship'];
+  const SAMPLE_SIGNAL: Partial<Record<ElementKind, string>> = { readout: 'ship.speed', bar: 'ship.hull', gauge: 'ship.fuel.hydrogen', tape: 'ship.heading', compass: 'ship.heading', lamp: 'control.lights', shield: 'ship.shield.faces', spark: 'ship.speed', timer: 'mission.tracked.ends_at', list: 'alert.fired' };
+  /** One element of a kind with sample values, for the palette; none for the kinds with nothing to draw. */
+  function drawnSample(k: ElementKind): Panel | null {
+    if (k === 'stack' || k === 'frame' || k === 'text' || k === 'list') return null;
+    const el = k === 'button' ? { ...TEMPLATES.three.element, at: [0, 0, 24, 24] } : k === 'lamps' ? { kind: 'lamps', at: [0, 0, 24, 24], columns: 3, items: [{ signal: 'control.lights', label: 'Lights' }, { signal: 'control.gear', label: 'Gear' }, { signal: 'control.power.shields', label: 'Shields' }] } : k === 'levels' ? { kind: 'levels', at: [0, 0, 24, 24], style: 'columns', items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.fuel.quantum', label: 'Fuel' }, { signal: 'ship.boost', label: 'Boost' }] } : k === 'progress' ? { kind: 'progress', at: [0, 0, 24, 24], signal: 'mission.tracked.objectives_done', goal_signal: 'mission.tracked.objectives_total', label: 'Objectives', style: 'bar' } : newElement(k, [0, 0, 24, 24], SAMPLE_SIGNAL[k]);
+    return { ...blankPanel(KIND_LABEL[k]), elements: [el as Element] };
   }
   function addSignal(sid: string) {
     const d = signalDef(sid);
@@ -488,7 +516,24 @@
         {:else}
           <p class="text-muted-foreground text-[11.5px]">Added unbound: pick its signal in the inspector.</p>
           <ul class="grid gap-1">
-            {#each PALETTE as k (k)}
+            {#each PALETTE_GROUPS as pg (pg.label)}
+              <li class="text-muted-foreground pt-1.5 text-[11.5px] font-semibold">{pg.label}</li>
+              {#if pg.label === 'Controls'}
+                {#each Object.entries(TEMPLATES) as [id, t] (id)}
+                  <li>
+                    <button
+                      type="button"
+                      class="hover:bg-accent/50 focus-visible:ring-ring/60 border-primary/50 w-full rounded-md border px-2 py-1.5 text-left outline-none focus-visible:ring-2 disabled:opacity-50"
+                      disabled={readonly || automatic}
+                      onclick={() => addTemplate(id as TemplateId)}
+                    >
+                      <span class="block text-[12.5px] font-medium">Start from: {t.label}</span>
+                      <span class="text-muted-foreground block text-[11px]">{t.hint}</span>
+                    </button>
+                  </li>
+                {/each}
+              {/if}
+            {#each pg.kinds as k (k)}
               {#if !(k === 'stack' && stack)}
                 <li>
                   <button
@@ -500,9 +545,11 @@
                   >
                     <span class="block text-[12.5px] font-medium">{KIND_LABEL[k]}</span>
                     <span class="text-muted-foreground block text-[11px]">{KIND_HINT[k]}</span>
+                    {#if drawnSample(k)}<span class="dz-kind pointer-events-none mt-1 block" style:height="{ROUND.includes(k) ? 132 : 76}px" inert aria-hidden="true"><CustomPanel panel={drawnSample(k)!} {look} {sample} input="pointer" preview /></span>{/if}
                   </button>
                 </li>
               {/if}
+            {/each}
             {/each}
           </ul>
         {/if}

@@ -123,6 +123,26 @@ by id) and exportable alone. Field names are this app's own.
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |
 
+Added in step U7 (older builds show them as "needs a newer version" and keep them):
+
+| Kind | Shows | Signal types | Own fields |
+|---|---|---|---|
+| `levels` | two to six levels: rings inside each other, side by side, upright bars | numbers with a range | `items[] { signal, label, tones }`, `style` |
+| `dial` | a round scale with a needle | number | `min`, `max`, `marks[]` (4), `peak`, `label`, `unit`, `format`, `tones` |
+| `steps` | phases, the current one lit | rules | `steps[] { label, when, tone }` (8), `trail`, `label` |
+| `progress` | how much of a goal is done | number | `goal` or `goal_signal`, `time`, `style`, `label`, `done_text`, `tones` |
+| `chart` | one to three lines over time | series the history has, one unit | `items[]`, `window_s` (30-3600), `area`, `limits[]` |
+| `banner` | the first message whose rule holds | rules | `items[] { when, text, note, tone }` (6), `calm` |
+| `clock` | local time, UTC, session time | none | `zone`, `seconds`, `label` |
+| `ship` | shield faces, hull as fill, warnings | shield faces | `hull`, `marks[]` (6) |
+| `toggle` | a switch | a rule | `when`, `on`, `off`, `label`, `icon`, `enabled` |
+| `selector` | choices, the one in force lit | rules | `items[] { label, action, when, icon }` (8), `label`, `enabled` |
+| `stepper` | minus and plus round a value | any, optional | `minus`, `plus`, `signal`, `label`, `unit`, `format`, `enabled` |
+| `page` | a page of the design | none | `go` (next, previous, follow, named), `page`, `label`, `icon` |
+
+`button` also takes `states[] { when, label, icon, tone, look, action }` (8) and `enabled { when,
+reason }`.
+
 Rules that hold for all:
 
 - **Formats** are a fixed list: `int`, `1dp`, `percent`, `distance`, `speed`, `heading`,
@@ -854,7 +874,7 @@ Changes to the drawing that came with it (they show in every panel):
 - "NO DATA" in a cell under 88 px is a dash; its words stay in the title and for screen readers.
 
 Not done: the owner's in-game helmet button. The press gate's name rule (`trigger::valid_action_name`)
-takes lower-case names only and the game calls it `toggleEquipHelmet`, so the app refuses it
+takes lower-case names only and the game calls it `toggleEquipHelmet`, so the app refused it (it takes that name now, `MIXED_CASE_ACTIONS`)
 everywhere, not only in a panel. Not verified: a running game, WebKitGTK and WebView2 (headless
 Chromium only), a real 2560x720 touch strip.
 
@@ -932,7 +952,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Ships nearby (classes from Game.log) | yes | ground | the count, `game.log.ships_nearby`; the classes stay on the classic page | v3, have |
 | Stamina, suit, armour, weapon, ammunition, injuries | no | no |  | No data |
 | Quick actions: mobiGlas, starmap, inventory, flashlight, visor |  | ground | `builtin-foot-actions` | have |
-| Helmet, with its air check |  | ground | the press gate refuses the name (step U6) | not possible yet |
+| Helmet, with its air check |  | ground | the press gate takes the name since step U7's base | not built yet |
 | Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own | have |
 | **Flight** | | | | |
 | Speed, heading, heading tape | yes | flight | `builtin-speed`, `-heading` | have; large (P1) |
@@ -1030,6 +1050,38 @@ may use its own package's panels and any built-in that exists now. P8 starts whe
 | P6 Controls | `panels/controls.ts`, `designs/controls-pad.ts` | rework gear-lights; new `modes`, `operator-modes`, `switches-large`, `doors`, `scan-hail` | Controls pad |
 | P7 Status and makers | `panels/status.ts`, `designs/status.ts`, `looks/maker-*.ts` (sixteen) | rework alerts; new `alerts-large`, `link`, `performance`; looks Aegis, Anvil, Aopoa, Argo, Banu, Consolidated Outland, Crusader, Esperia, Gatac, Greycat, Grey's Market, Kruger, Mirai, MISC, Origin, RSI | Session and server |
 | P8 Dashboard (last) | `designs/dashboard.ts`, `designs/dashboard-phone.ts` | none | Full dashboard (pages on foot, ship, combat, quantum, ground, mining, by page logic, follows the maker), Pocket (the same for a phone or tablet upright) |
+
+### Built so far: step U7 (instruments and controls)
+
+- **Kinds** (3.1): eight instruments and four controls, `button` with states. Left out for good:
+  radar, target scope, artificial horizon and anything else the game sends no data for. "Rings" and
+  "upright bars" are one kind (`levels`) with styles. One built-in panel each in
+  `builtins/panels/showcase.ts` ("New instruments").
+- **One press, one action.** No sequence, macro, timer or repeat; no press from a rule or from data.
+  `lib/designer/keys.ts` (pure) says what a control shows and would send; `ControlKey.svelte` is the only
+  component of a panel that holds the app's `ActionButton`, so the Rust gate, the allowlist, the
+  debounce and the question stay as they were. The action is fixed at pointer (or key) down; when it
+  changed under 300 ms before that, the click is stopped and the key says "It changed: press again".
+- **States are the game's word.** Nothing read is never "off". A key whose one action does not depend on
+  the state stays a normal key with a small "State unknown" (nothing read, or a control group not
+  verified yet); striped NO DATA is only for a key that needs the state to know what it would press, and
+  NO SHIP and N/A for what is not there. A key that flips a value is never called by one of its states
+  (`controlName`: "Coupling", not "Decoupled" over COUPLED).
+- **One action, one icon.** A key without a `state` or `icon` takes the ones its action is about
+  (`aboutAction`); in the built-ins an action's own icon always wins (`builtins/_panels.ts`), so it is the
+  same in every panel and shape (tests).
+- **From outside**: caps for everything (8 states, 8 choices, 6 levels, 8 steps, 6 messages, 4 limits);
+  dangerous actions are stripped in every state, choice and side; `buttonsOf` lists each of them for the
+  import preview, relabelled ones marked; an `enabled` rule that cannot be read leaves the control shut.
+- **Stream overlay** (`panel_overlay.rs`): the instruments by allowlist; a button with states and a
+  switch become a `banner` of their state words, a selector `steps`, a stepper a `readout`; page keys are
+  left out; no action name is served. A chart there starts empty and collects its own samples.
+- **Key faces** (`controls.css`): lit is a filled accent tile, quiet a dark one, on its way a striped
+  accent edge, caution and danger a corner and an edge, no data hatched. The state word is larger than
+  the name. Every look and maker passes 4.5:1 for words on a lit key and 3:1 lit against quiet.
+- **Values**: metres below 10 km, then km, Mm, Gm with three figures; whole numbers from ten million
+  on as M, B, T. `gauge` has a start mark and scale marks, seen at 0 %.
+- Not done: a value that swings round exactly 10 km changes unit with it (the format has no memory).
 
 ## 10. Tests and gates
 

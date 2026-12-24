@@ -188,19 +188,42 @@ export function levelOf(r: Reading, def: SignalDef | undefined): number | null {
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
+const UNITS_OF_LENGTH: readonly [number, string][] = [[1e9, 'Gm'], [1e6, 'Mm'], [1e3, 'km']];
+/** Three figures: 1.23, 12.3, 123. */
+const three = (x: number) => (Math.abs(x) >= 99.95 ? x.toFixed(0) : Math.abs(x) >= 9.995 ? x.toFixed(1) : x.toFixed(2));
+
+/**
+ * Metres as people read them: whole metres to 10 km, then km, Mm (a thousand km) or Gm (a million
+ * km) with three figures. Rounded first, then the unit: 999.7 km is "1.00 Mm", never "1000 km".
+ */
+export function distanceText(m: number): string {
+  const a = Math.abs(m);
+  if (Math.round(a) < 10_000) return `${Math.round(m).toLocaleString('en-US')} m`;
+  const [size, unit] = UNITS_OF_LENGTH.find(([s]) => Number((a / s).toPrecision(3)) >= 1)!;
+  return `${three(m / size)} ${unit}`;
+}
+
+/** A whole number; from ten million on with three figures and M, B or T: a panel has no room for more. */
+function wholeText(v: number): string {
+  const a = Math.abs(v);
+  if (a < 1e7) return Math.round(v).toLocaleString('en-US');
+  const [size, unit] = ([[1e12, 'T'], [1e9, 'B'], [1e6, 'M']] as const).find(([s]) => Number((a / s).toPrecision(3)) >= 1)!;
+  return a >= 1e15 ? v.toExponential(2) : `${three(v / size)}${unit}`;
+}
+
 /** A number in a fixed format; `unit` is the catalogue's unless the element names one. */
 export function formatNumber(v: number, def: SignalDef | undefined, format: Format | undefined, now = Date.now()): string {
   const unit = def && def.kind.t === 'number' ? def.kind.unit : '';
-  const f = format ?? (unit === 'ratio' ? 'percent' : unit === 'deg' ? 'heading' : def?.kind.t === 'time_ms' ? 'clock' : unit === 's' ? 'duration' : Number.isInteger(v) ? 'int' : '1dp');
+  const f = format ?? (unit === 'ratio' ? 'percent' : unit === 'deg' ? 'heading' : def?.kind.t === 'time_ms' ? 'clock' : unit === 's' ? 'duration' : unit === 'm' ? 'distance' : Number.isInteger(v) ? 'int' : '1dp');
   switch (f) {
     case 'int':
-      return Math.round(v).toLocaleString('en-US');
+      return wholeText(v);
     case '1dp':
-      return v.toFixed(1);
+      return Math.abs(v) >= 1e5 ? wholeText(v) : v.toFixed(1);
     case 'percent':
       return `${Math.round(unit === 'ratio' || (v >= 0 && v <= 1 && unit !== '%') ? v * 100 : v)}%`;
     case 'distance':
-      return Math.abs(v) >= 10_000 ? `${(v / 1000).toFixed(1)} km` : `${Math.round(v)} m`;
+      return distanceText(v);
     case 'speed':
       return `${Math.round(v)} m/s`;
     case 'heading':
@@ -226,7 +249,7 @@ export function formatNumber(v: number, def: SignalDef | undefined, format: Form
 export function unitOf(def: SignalDef | undefined, format: Format | undefined): string {
   if (!def || def.kind.t !== 'number') return '';
   const u = def.kind.unit;
-  if (u === 'ratio' || u === '%' || u === 'deg') return '';
+  if (u === 'ratio' || u === '%' || u === 'deg' || (u === 'm' && !format)) return '';
   if (format === 'speed' || format === 'distance' || format === 'duration' || format === 'clock' || format === 'percent') return '';
   return u === 'credits' ? '' : u;
 }

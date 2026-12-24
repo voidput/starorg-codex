@@ -65,10 +65,22 @@ const EVERY_KIND = [
   { kind: 'button', at: [0, 4, 4, 2], action: 'v_lights', label: 'Lights', icon: 'flashlight', state: 'control.lights' },
   { kind: 'stack', at: [4, 4, 8, 4], cases: [{ when: { signal: 'control.gear', is: 'DOWN' }, elements: [{ kind: 'text', at: [4, 4, 8, 4], text: 'Landing' }] }], else: [{ kind: 'readout', at: [4, 4, 8, 4], signal: 'ship.speed' }] },
   { kind: 'frame', at: [12, 4, 12, 4], edge: 'bottom' },
+  { kind: 'levels', at: [0, 8, 4, 4], items: [{ signal: 'ship.hull', label: 'Hull', tones: [{ below: 0.3, tone: 'danger' }] }, { signal: 'ship.boost' }], style: 'columns' },
+  { kind: 'dial', at: [4, 8, 4, 4], signal: 'ship.g', label: 'G', min: -2, max: 12, marks: [{ at: 6, tone: 'warn' }], peak: 'ship.g_peak' },
+  { kind: 'steps', at: [8, 8, 4, 4], steps: [{ label: 'Up', when: { signal: 'control.gear', is: 'UP' } }, { label: 'Down', when: { signal: 'control.gear', is: 'DOWN' }, tone: 'ok' }], trail: true, label: 'Gear' },
+  { kind: 'progress', at: [12, 8, 4, 4], signal: 'mission.tracked.objectives_done', goal_signal: 'mission.tracked.objectives_total', time: 'mission.tracked.ends_at', style: 'bar', label: 'Done', done_text: 'All' },
+  { kind: 'chart', at: [16, 8, 4, 4], items: [{ signal: 'ship.shield', label: 'Shields' }], window_s: 120, area: true, limits: [{ at: 0.3, tone: 'danger' }] },
+  { kind: 'banner', at: [20, 8, 4, 4], items: [{ when: { signal: 'alert.missile_lock', is: true }, text: 'Lock', note: 'Turn', tone: 'warn' }], calm: 'Clear' },
+  { kind: 'clock', at: [0, 12, 4, 4], zone: 'utc', seconds: true, label: 'UTC' },
+  { kind: 'ship', at: [4, 12, 4, 4], signal: 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.prox', label: 'Near', icon: 'circle-dot' }] },
+  { kind: 'toggle', at: [8, 12, 4, 4], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights', icon: 'lightbulb', enabled: { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' } },
+  { kind: 'selector', at: [12, 12, 4, 4], label: 'Mode', items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' }, icon: 'swords' }, { label: 'NAV', action: 'v_master_mode_set_nav' }] },
+  { kind: 'stepper', at: [16, 12, 4, 4], minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', signal: 'ship.speed', label: 'Focus', unit: 'x', format: 'int' },
+  { kind: 'page', at: [20, 12, 4, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
 ];
 
-test('all 15 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 15);
+test('all 27 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 27);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);
@@ -76,10 +88,10 @@ test('all 15 element kinds parse with all their own fields kept and nothing to r
 });
 
 test('special values: missing data hides a `show`, falls to a stack\'s else, and every element still draws', () => {
-  const p = ok(parsePanel(doc([...EVERY_KIND.slice(0, 13), { ...EVERY_KIND[13], show: { signal: 'game.in_ship', is: true } }, EVERY_KIND[14]]))).panel;
+  const p = ok(parsePanel(doc([...EVERY_KIND.slice(0, 13), { ...EVERY_KIND[13], show: { signal: 'game.in_ship', is: true } }, ...EVERY_KIND.slice(14)]))).panel;
   // No data at all (NO DATA, NO SHIP and N/A all read as no value): the stack is hidden by its show rule.
   const none = elementsFor(p, {});
-  assert.equal(none.length, 14);
+  assert.equal(none.length, EVERY_KIND.length - 1);
   assert.ok(!none.some((e) => e.kind === 'text' && e.text === 'Landing'));
   const inShip = elementsFor(p, { 'game.in_ship': true, 'control.gear': null });
   assert.ok(inShip.some((e) => e.kind === 'readout' && e.at[0] === 4), 'else branch');

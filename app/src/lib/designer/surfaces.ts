@@ -7,16 +7,17 @@
  * signals, never identity ones, CrimeStat only with its switch, buttons as state lamps). Identity-class bindings read "Not shown here" on every surface. Pure; node tests
  * (tests/designersurfaces.test.ts).
  */
-import { buttonsOf, signalsOf, walk, type Panel } from './panel.ts';
+import { signalsOf, walk, type Panel } from './panel.ts';
 
 /** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`); `alert.fired` counts CrimeStat alerts too. */
 export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.crimestat_raised', 'alert.crimestat_high', 'alert.fired'];
 /** Alert summaries an overlay source with that switch off works out without the CrimeStat alerts. */
 export const ALERT_SUMMARIES: readonly string[] = ['alert.active.count', 'alert.active.severity'];
 
-function sparkCount(p: Panel): number {
+const KEYS = ['button', 'toggle', 'selector', 'stepper'];
+function count(p: Panel, kinds: readonly string[]): number {
   let n = 0;
-  for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => e.kind === 'spark' && n++);
+  for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => kinds.includes(e.kind) && n++);
   return n;
 }
 import { isIdentitySignal, signalDef } from './signals.ts';
@@ -49,7 +50,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
   const ids = signalsOf(panel);
   const identity = ids.filter(isIdentitySignal);
   const unknown = ids.filter((id) => !signalDef(id));
-  const buttons = buttonsOf(panel);
+  const buttons = count(panel, KEYS);
   const common = [
     ...identity.map((id) => `${signalWords(id)} is about who you are: it reads "Not shown here"`),
     ...unknown.map((id) => `${id} is not in this version: it reads "Needs a newer version"`),
@@ -60,19 +61,23 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
       // What the stream overlay serves (app/src-tauri/src/designer/panel_overlay.rs): the panel's own
       // signals, never identity ones, CrimeStat only with its switch, buttons as state lamps.
       const crime = ids.filter((id) => CRIME_STAT_SIGNALS.includes(id));
-      const sparks = sparkCount(panel);
+      const sparks = count(panel, ['spark']);
+      const charts = count(panel, ['chart']);
+      const pages = count(panel, ['page']);
       const extra = [
         ...crime.map((id) => `${signalWords(id)} only with the source's CrimeStat switch on${id === 'alert.fired' ? ': it counts CrimeStat alerts too' : ''}`),
         ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out unless the source's CrimeStat switch is on`),
-        ...(buttons.length ? [`${buttons.length} ${buttons.length === 1 ? 'button shows' : 'buttons show'} its state only: no action is served, nothing presses`] : []),
+        ...(buttons ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: no action is served, nothing presses`] : []),
         ...(sparks ? [`${sparks} history ${sparks === 1 ? 'line reads' : 'lines read'} N/A: the history is not sent`] : []),
+        ...(charts ? ['A chart starts empty and fills while the source is open: the history is not sent'] : []),
+        ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
       ];
       return { surface, shown: true, reasons: [...common, ...extra] };
     }
     const signalsServed = !!list && list.includes('telemetry_signals');
     if (!signalsServed) return { surface, shown: false, reasons: [surface === 'device' ? 'Live values for custom panels are not sent to paired devices yet' : 'This surface is not sent live values for custom panels'] };
     const presses = list!.includes('telemetry_trigger');
-    const extra = buttons.length && !presses ? [`${buttons.length} ${buttons.length === 1 ? 'button shows' : 'buttons show'} their state only: presses are not served here`] : [];
+    const extra = buttons && !presses ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: presses are not served here`] : [];
     return { surface, shown: true, reasons: [...common, ...extra] };
   };
   return [per('main', null), per('display', serves.display), per('device', serves.device), per('overlay', null)];

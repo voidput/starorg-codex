@@ -16,7 +16,7 @@
   import { signalWords } from '@/lib/designer/catalog';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
-  let { rule, onchange, label, values = null }: { rule: Rule | undefined; onchange: (r: Rule | undefined) => void; label: string; values?: TelemetrySignals | null } = $props();
+  let { rule, onchange, label, values = null, none = 'Always show', empty = 'Always shown.' }: { rule: Rule | undefined; onchange: (r: Rule | undefined) => void; label: string; values?: TelemetrySignals | null; /** The button that clears it; null where a rule is needed. */ none?: string | null; /** Words while there is none. */ empty?: string } = $props();
 
   const uid = $props.id();
   const sel = 'border-input bg-background h-8 rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
@@ -139,13 +139,13 @@
 
 <div class="grid gap-1.5" role="group" aria-label={label}>
   {#if !rule}
-    <p class="text-muted-foreground text-[12px]">Always shown.</p>
+    <p class="text-muted-foreground text-[12px]">{empty}</p>
     <div><Button size="sm" variant="outline" onclick={() => (picking = { path: [], add: true })}><Plus aria-hidden="true" /> Add a condition</Button></div>
   {:else}
     {@render node(rule, [])}
     <div class="flex flex-wrap items-center gap-2">
       {#if !isGroup(rule)}<Button size="sm" variant="ghost" disabled={!canAdd(rule, [])} onclick={() => (picking = { path: [], add: true })}><Plus aria-hidden="true" /> Another condition</Button>{/if}
-      <Button size="sm" variant="ghost" onclick={() => apply(undefined)}>Always show</Button>
+      {#if none}<Button size="sm" variant="ghost" onclick={() => apply(undefined)}>{none}</Button>{/if}
       <span class="text-muted-foreground text-[11.5px]">{leaves} of {RULE_MAX_LEAVES} conditions</span>
     </div>
   {/if}

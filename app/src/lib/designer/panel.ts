@@ -59,7 +59,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -73,11 +73,31 @@ export type TextRole = (typeof TEXT_ROLES)[number];
 export const BAR_DIRS = ['right', 'up'] as const;
 export const GAUGE_SWEEPS = [180, 240, 270] as const;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
 export const FRAME_EDGES = ['box', 'top', 'bottom', 'left', 'right'] as const;
+// Controls (step U7). One press by a person sends one action: a state or a rule only picks which one
+// a press would send and what the key shows. Nothing here can press by itself.
+export const MAX_STATES = 8;
+export const MAX_CHOICES = 8;
+export const KEY_LOOKS = ['on', 'off', 'moving'] as const;
+export const PAGE_GOES = ['next', 'previous', 'follow', 'named'] as const;
+// The instruments (step U7): their fixed lists and caps.
+export const LEVEL_STYLES = ['nested', 'row', 'columns'] as const;
+export const PROGRESS_STYLES = ['ring', 'bar'] as const;
+export const CLOCKS = ['local', 'utc', 'session'] as const;
+/** The signal of the `session` clock. */
+export const SESSION_SIGNAL = 'mission.session.play_time';
+export const MAX_LEVELS = 6;
+export const MAX_MARKS = 4;
+export const MAX_STEPS = 8;
+export const MAX_CHART_LINES = 3;
+export const MAX_BANNERS = 6;
+export const MAX_SHIP_MARKS = 6;
+/** Longest message of a banner: it has to be read in a glance. */
+export const MAX_BANNER_TEXT = 40;
 export const CONTEXTS: readonly FollowPage[] = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage'];
 
 /**
@@ -90,6 +110,9 @@ export const ICONS = [
   'hammer', 'hard-hat', 'heart', 'info', 'life-buoy', 'locate-fixed', 'map', 'map-pin', 'package', 'pickaxe', 'plug', 'power', 'radio',
   'rocket', 'scan-search', 'shield-alert', 'shield-check', 'sparkles', 'star', 'swords', 'timer', 'triangle-alert', 'unplug',
   'volume-2', 'volume-x', 'wrench', 'zap',
+  // For controls (step U7), so no icon has to stand for two things.
+  'target', 'anchor', 'door-open', 'door-closed', 'lock', 'lock-open', 'radar', 'orbit', 'plane', 'plane-landing', 'lightbulb', 'shield', 'sliders-horizontal', 'activity', 'fuel', 'battery-charging', 'waypoints', 'scan', 'radiation', 'wind', 'thermometer',
+  'users', 'hand', 'navigation', 'satellite-dish', 'recycle', 'move-3d', 'compass', 'layers', 'smartphone', 'backpack', 'fan', 'megaphone', 'tower-control', 'focus', 'refresh-cw', 'chevron-left', 'chevron-right', 'minus', 'plus',
 ] as const;
 export type IconName = (typeof ICONS)[number];
 
@@ -119,6 +142,10 @@ export const SPARK_SERIES: Readonly<Record<string, string>> = {
   'ship.fuel.hydrogen': 'hydrogen_fuel',
   'ship.fuel.quantum': 'quantum_fuel',
   'ship.boost': 'boost',
+  'actor.health': 'health',
+  'actor.oxygen': 'oxygen',
+  'actor.heart_rate': 'heart_rate',
+  'actor.body_temperature': 'body_temperature',
 };
 
 export type Rect = [number, number, number, number];
@@ -215,7 +242,72 @@ export interface ButtonEl extends Base {
   label?: string;
   icon?: IconName;
   state?: string;
+  /** What it shows and sends instead while a rule holds, the first that does (8 at most). */
+  states?: ButtonState[];
+  enabled?: Enabled;
 }
+/** What a control needs before it can be pressed, and why not in the player's words. */
+export interface Enabled {
+  when: Rule;
+  reason?: string;
+}
+/** One state of a button: the first whose rule holds shows; its action is what a press then sends. */
+export interface ButtonState {
+  when: Rule;
+  label: string;
+  icon?: IconName;
+  tone?: Tone;
+  /** Lit, quiet (default) or on its way. */
+  look?: (typeof KEY_LOOKS)[number];
+  /** Absent: the button's own action. */
+  action?: string;
+}
+/** A switch: on while `when` holds; a press sends `off` then, else `on`. */
+export interface ToggleEl extends Base {
+  kind: 'toggle';
+  when: Rule;
+  on: string;
+  off: string;
+  label?: string;
+  icon?: IconName;
+  enabled?: Enabled;
+}
+export interface Choice {
+  label: string;
+  action: string;
+  /** This choice is the one in force. */
+  when?: Rule;
+  icon?: IconName;
+}
+/** Up to eight choices in one element, the one in force lit, each one action. */
+export interface SelectorEl extends Base {
+  kind: 'selector';
+  items: Choice[];
+  label?: string;
+  enabled?: Enabled;
+}
+/** Minus and plus with the value between them: two actions that come as a pair. */
+export interface StepperEl extends Base {
+  kind: 'stepper';
+  minus: string;
+  plus: string;
+  signal?: string;
+  label?: string;
+  unit?: string;
+  format?: Format;
+  enabled?: Enabled;
+}
+/** Moves between the pages of the design it is on. It sends nothing to the game. */
+export interface PageEl extends Base {
+  kind: 'page';
+  go: (typeof PAGE_GOES)[number];
+  /** The page's name, for `named`. */
+  page?: string;
+  label?: string;
+  icon?: IconName;
+}
+/** The elements a player presses. */
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -228,6 +320,101 @@ export interface StackEl extends Base {
 export interface FrameEl extends Base {
   kind: 'frame';
   edge?: (typeof FRAME_EDGES)[number];
+}
+/** One level of a `levels` element: a value with a range. */
+export interface LevelItem {
+  signal: string;
+  label?: string;
+  tones?: ToneRule[];
+}
+/** Two to six levels in one instrument: nested rings, rings side by side, or upright bars. */
+export interface LevelsEl extends Base {
+  kind: 'levels';
+  items: LevelItem[];
+  style?: (typeof LEVEL_STYLES)[number];
+}
+/** A limit drawn on a scale: a thick mark, in a tone when it has one. */
+export interface Mark {
+  at: number;
+  tone?: Tone;
+}
+/** A round instrument: a needle over ticks, limits, and the peak when a signal has it. */
+export interface DialEl extends Base {
+  kind: 'dial';
+  signal: string;
+  label?: string;
+  unit?: string;
+  format?: Format;
+  /** The scale's ends; without them the signal's own range, else the usual one of its unit (instruments.ts). */
+  min?: number;
+  max?: number;
+  tones?: ToneRule[];
+  marks?: Mark[];
+  /** A second number in the same unit, drawn as a hollow pointer (the peak G). */
+  peak?: string;
+}
+export interface Step {
+  label: string;
+  when: Rule;
+  tone?: Tone;
+}
+/** A row of phases, the first whose rule holds lit; `trail`: those before it are drawn as done. */
+export interface StepsEl extends Base {
+  kind: 'steps';
+  steps: Step[];
+  label?: string;
+  trail?: boolean;
+}
+/** A share of a goal with the time left. */
+export interface ProgressEl extends Base {
+  kind: 'progress';
+  signal: string;
+  /** What 100 % is: a number, or a signal that has it; a value with a range needs neither. */
+  goal?: number;
+  goal_signal?: string;
+  /** Seconds left, or the moment it ends. */
+  time?: string;
+  style?: (typeof PROGRESS_STYLES)[number];
+  label?: string;
+  done_text?: string;
+  tones?: ToneRule[];
+}
+export interface ChartItem {
+  signal: string;
+  label?: string;
+}
+/** One to three lines over time on one scale (one unit), with a time axis and limits. */
+export interface ChartEl extends Base {
+  kind: 'chart';
+  items: ChartItem[];
+  window_s?: number;
+  area?: boolean;
+  limits?: Mark[];
+}
+export interface BannerItem {
+  when: Rule;
+  text: string;
+  note?: string;
+  tone?: Tone;
+}
+/** One large message while its rule holds (the first that does); `calm` otherwise. */
+export interface BannerEl extends Base {
+  kind: 'banner';
+  items: BannerItem[];
+  calm?: string;
+}
+export interface ClockEl extends Base {
+  kind: 'clock';
+  zone?: (typeof CLOCKS)[number];
+  seconds?: boolean;
+  label?: string;
+}
+/** The ship from above: its shield faces, the hull as the ship's fill, warning marks around it. */
+export interface ShipEl extends Base {
+  kind: 'ship';
+  signal: string;
+  hull?: string;
+  marks?: LampItem[];
 }
 /** An element kind this build does not know: its place only, drawn as "needs a newer version". */
 export interface PlaceholderEl {
@@ -242,7 +429,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | ButtonEl | StackEl | FrameEl | PlaceholderEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PlaceholderEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -349,13 +536,15 @@ export function isIcon(v: unknown): v is IconName {
 const TAPE_UNITS = ['deg', 'm', 'm/s'];
 
 /** Whether an element kind can draw a signal of this catalogue entry (3.1 "Signal types"). */
-export function accepts(kind: ElementKind | 'lamp_item' | 'button_state', def: SignalDef): boolean {
+export type SignalUse = ElementKind | 'lamp_item' | 'button_state' | 'level_item' | 'dial_peak' | 'progress_goal' | 'progress_time' | 'chart_item' | 'ship_hull';
+export function accepts(kind: SignalUse, def: SignalDef): boolean {
   const k = def.kind;
   switch (kind) {
     case 'readout':
       return true;
     case 'bar':
     case 'gauge':
+    case 'level_item':
       return k.t === 'number' && k.min !== null && k.max !== null;
     case 'tape':
       return k.t === 'number' && TAPE_UNITS.includes(k.unit);
@@ -366,11 +555,22 @@ export function accepts(kind: ElementKind | 'lamp_item' | 'button_state', def: S
       return k.t === 'state' || k.t === 'bool' || k.t === 'alert_level';
     case 'button_state':
       return k.t === 'state' || k.t === 'bool';
+    case 'ship_hull':
+      return k.t === 'number' && k.unit === 'ratio';
+    case 'dial':
+    case 'dial_peak':
+      return k.t === 'number';
+    case 'progress':
+    case 'progress_goal':
+      return k.t === 'number' || k.t === 'count';
     case 'shield':
+    case 'ship':
       return k.t === 'ratios';
     case 'spark':
+    case 'chart_item':
       return def.id in SPARK_SERIES;
     case 'timer':
+    case 'progress_time':
       return k.t === 'time_ms' || (k.t === 'number' && k.unit === 's');
     case 'list':
       return k.t === 'pulse' || k.t === 'alert_pulse' || k.t === 'text';
@@ -502,7 +702,7 @@ function note(ctx: Ctx, list: 'newer' | 'identity', key: string, add: () => void
 }
 
 /** A required signal binding; null (element dropped) when it is not an id. */
-function signal(o: Raw, key: string, use: Parameters<typeof accepts>[0], path: string, ctx: Ctx): string | null {
+function signal(o: Raw, key: string, use: SignalUse, path: string, ctx: Ctx): string | null {
   const raw = own(o, key);
   if (!validSignalId(raw)) {
     issue(ctx, { path: `${path}.${key}`, code: 'bad_signal' });
@@ -590,6 +790,84 @@ function lampItem(o: Raw, path: string, ctx: Ctx): LampItem | null {
   return item;
 }
 
+/** An optional signal binding: left out when absent, reported when not an id. */
+function optSignal(o: Raw, key: string, use: SignalUse, path: string, ctx: Ctx): string | undefined {
+  return own(o, key) === undefined ? undefined : (signal(o, key, use, path, ctx) ?? undefined);
+}
+
+/** A capped list of objects: each read by `read`, those it refuses left out; empty is a `bad_value`. */
+function items<T>(o: Raw, key: string, max: number, path: string, ctx: Ctx, read: (o: Raw, path: string) => T | null): T[] {
+  const raw = own(o, key);
+  const out: T[] = [];
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length && i < MAX_SCAN; i++) {
+      if (out.length >= max) {
+        issue(ctx, { path: `${path}.${key}`, code: 'too_many' });
+        break;
+      }
+      const io = obj(raw[i]);
+      if (!io) {
+        issue(ctx, { path: `${path}.${key}.${i}`, code: 'bad_value' });
+        continue;
+      }
+      const it = read(io, `${path}.${key}.${i}`);
+      if (it) out.push(it);
+    }
+  }
+  return out;
+}
+
+/** An action by name; null (element dropped) when it is not one. */
+function actionOf(o: Raw, key: string, path: string, ctx: Ctx): string | null {
+  const a = own(o, key);
+  if (validActionName(a)) return a;
+  issue(ctx, { path: `${path}.${key}`, code: 'bad_action' });
+  return null;
+}
+
+/** On an import: a dangerous action is listed as removed and what sends it goes. */
+function dangerousGoes(action: string, label: string | undefined, path: string, ctx: Ctx, opts: ElOpts): boolean {
+  if (!opts.strip || !opts.dangerous.includes(action)) return false;
+  opts.removed.push(actionEntry(action, label, path, opts.dangerous));
+  issue(ctx, { path, code: 'dangerous_removed', detail: action });
+  return true;
+}
+
+/** `enabled`: a rule and a reason; a rule that cannot be read leaves the control never pressable. */
+function enabled(o: Raw, path: string, ctx: Ctx): Enabled | undefined {
+  const raw = own(o, 'enabled');
+  if (raw === undefined) return undefined;
+  const eo = obj(raw);
+  const when = eo ? rule(own(eo, 'when'), `${path}.enabled.when`, ctx) : null;
+  if (!eo) issue(ctx, { path: `${path}.enabled`, code: 'bad_value' });
+  const reason = eo ? text(eo, 'reason', MAX_BANNER_TEXT, `${path}.enabled`, ctx) : undefined;
+  if (when) return reason ? { when, reason } : { when };
+  // Dropping it would make a guarded control pressable: it stays, held shut by a rule nothing meets.
+  return { when: { signal: 'game.running', is: 'never' }, reason: reason ?? 'Its rule cannot be read' };
+}
+
+/** Limits on a scale: numbers in the signal's own unit. */
+function marks(o: Raw, key: string, path: string, ctx: Ctx): Mark[] | undefined {
+  if (own(o, key) === undefined) return undefined;
+  const out = items<Mark>(o, key, MAX_MARKS, path, ctx, (m, p) => {
+    const v = bounded(m, 'at', -1e9, 1e9, false, p, ctx);
+    if (v === undefined) {
+      if (own(m, 'at') === undefined) issue(ctx, { path: `${p}.at`, code: 'bad_value' });
+      return null;
+    }
+    const tone = pick(m, 'tone', TONES, p, ctx);
+    return tone ? { at: v + 0, tone } : { at: v + 0 };
+  });
+  return out.length ? out : undefined;
+}
+
+function flag(o: Raw, key: string, path: string, ctx: Ctx): boolean | undefined {
+  const raw = own(o, key);
+  if (raw === undefined || typeof raw === 'boolean') return raw;
+  issue(ctx, { path: `${path}.${key}`, code: 'bad_value' });
+  return undefined;
+}
+
 function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx, opts: ElOpts): Element | null {
   const o = obj(v);
   if (!o) {
@@ -622,7 +900,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
   const textSize = SIZED_KINDS.includes(kind) ? pick(o, 'size', SIZES, path, ctx) : undefined;
   const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}) };
   const label = () => text(o, 'label', MAX_LABEL, path, ctx);
-  const sig = (use: Parameters<typeof accepts>[0]) => signal(o, 'signal', use, path, ctx);
+  const sig = (use: SignalUse) => signal(o, 'signal', use, path, ctx);
   const set = <T extends object>(el: T, extra: Record<string, unknown>): T => {
     for (const [k, val] of Object.entries(extra)) if (val !== undefined) (el as Raw)[k] = val;
     return el;
@@ -724,12 +1002,63 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
         const st = signal(o, 'state', 'button_state', path, ctx);
         if (st) el.state = st;
       }
-      if (opts.strip && opts.dangerous.includes(action)) {
-        opts.removed.push(buttonEntry(el, path, opts.dangerous));
-        issue(ctx, { path, code: 'dangerous_removed', detail: action });
-        return null;
+      if (dangerousGoes(action, el.label, path, ctx, opts)) return null;
+      if (own(o, 'states') !== undefined) {
+        const states = items<ButtonState>(o, 'states', MAX_STATES, path, ctx, (io, p) => {
+          const when = rule(own(io, 'when'), `${p}.when`, ctx);
+          const l = text(io, 'label', MAX_LABEL, p, ctx);
+          if (!l) issue(ctx, { path: `${p}.label`, code: 'bad_value' });
+          const a = own(io, 'action');
+          if (a !== undefined && !validActionName(a)) {
+            issue(ctx, { path: `${p}.action`, code: 'bad_action' });
+            return null;
+          }
+          if (!when || !l || (a !== undefined && dangerousGoes(a as string, l, p, ctx, opts))) return null;
+          return set({ when, label: l } as ButtonState, { icon: icon(io, p, ctx), tone: pick(io, 'tone', TONES, p, ctx), look: pick(io, 'look', KEY_LOOKS, p, ctx), action: a });
+        });
+        if (states.length) el.states = states;
       }
+      return set(el, { enabled: enabled(o, path, ctx) });
+    }
+    case 'toggle': {
+      const when = rule(own(o, 'when'), `${path}.when`, ctx);
+      const [on, off] = [actionOf(o, 'on', path, ctx), actionOf(o, 'off', path, ctx)];
+      if (!when || !on || !off) return null;
+      const el = set({ kind, ...base, when, on, off } as ToggleEl, { label: label(), icon: icon(o, path, ctx), enabled: enabled(o, path, ctx) });
+      // Half a switch is no switch: either side dangerous takes the whole.
+      if (dangerousGoes(on, el.label, `${path}.on`, ctx, opts) || dangerousGoes(off, el.label, `${path}.off`, ctx, opts)) return null;
       return el;
+    }
+    case 'selector': {
+      const list = items<Choice>(o, 'items', MAX_CHOICES, path, ctx, (io, p) => {
+        const l = text(io, 'label', MAX_LABEL, p, ctx);
+        if (!l) issue(ctx, { path: `${p}.label`, code: 'bad_value' });
+        const a = actionOf(io, 'action', p, ctx);
+        const when = own(io, 'when') === undefined ? undefined : rule(own(io, 'when'), `${p}.when`, ctx);
+        if (!l || !a || when === null || dangerousGoes(a, l, p, ctx, opts)) return null;
+        return set({ label: l, action: a } as Choice, { when, icon: icon(io, p, ctx) });
+      });
+      if (!list.length) return none(ctx, `${path}.items`);
+      return set({ kind, ...base, items: list } as SelectorEl, { label: label(), enabled: enabled(o, path, ctx) });
+    }
+    case 'stepper': {
+      const [minus, plus] = [actionOf(o, 'minus', path, ctx), actionOf(o, 'plus', path, ctx)];
+      if (!minus || !plus) return null;
+      const el = set({ kind, ...base, minus, plus } as StepperEl, {
+        signal: optSignal(o, 'signal', 'readout', path, ctx),
+        label: label(),
+        unit: text(o, 'unit', MAX_UNIT, path, ctx),
+        format: pick(o, 'format', FORMATS, path, ctx),
+        enabled: enabled(o, path, ctx),
+      });
+      if (dangerousGoes(minus, el.label, `${path}.minus`, ctx, opts) || dangerousGoes(plus, el.label, `${path}.plus`, ctx, opts)) return null;
+      return el;
+    }
+    case 'page': {
+      const go = pick(o, 'go', PAGE_GOES, path, ctx);
+      const page = text(o, 'page', MAX_NAME, path, ctx);
+      if (!go || (go === 'named' && !page)) return none(ctx, `${path}.${go ? 'page' : 'go'}`);
+      return set({ kind, ...base, go } as PageEl, { page: go === 'named' ? page : undefined, label: label(), icon: icon(o, path, ctx) });
     }
     case 'stack': {
       if (depth >= MAX_DEPTH) {
@@ -764,7 +1093,99 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     }
     case 'frame':
       return set({ kind, ...base } as FrameEl, { edge: pick(o, 'edge', FRAME_EDGES, path, ctx) });
+    case 'levels': {
+      const list = items<LevelItem>(o, 'items', MAX_LEVELS, path, ctx, (io, p) => {
+        const s = signal(io, 'signal', 'level_item', p, ctx);
+        return s ? set({ signal: s } as LevelItem, { label: text(io, 'label', MAX_LABEL, p, ctx), tones: tones(io, p, ctx) }) : null;
+      });
+      if (!list.length) return none(ctx, `${path}.items`);
+      return set({ kind, ...base, items: list } as LevelsEl, { style: pick(o, 'style', LEVEL_STYLES, path, ctx) });
+    }
+    case 'dial': {
+      const s = sig('dial');
+      if (!s) return null;
+      let min = bounded(o, 'min', -1e9, 1e9, false, path, ctx);
+      let max = bounded(o, 'max', -1e9, 1e9, false, path, ctx);
+      if (min !== undefined && max !== undefined && min >= max) {
+        issue(ctx, { path: `${path}.max`, code: 'bad_value' });
+        min = max = undefined;
+      }
+      return set({ kind, ...base, signal: s } as DialEl, {
+        label: label(),
+        unit: text(o, 'unit', MAX_UNIT, path, ctx),
+        format: pick(o, 'format', FORMATS, path, ctx),
+        min: min === undefined ? undefined : min + 0,
+        max: max === undefined ? undefined : max + 0,
+        tones: tones(o, path, ctx),
+        marks: marks(o, 'marks', path, ctx),
+        peak: optSignal(o, 'peak', 'dial_peak', path, ctx),
+      });
+    }
+    case 'steps': {
+      const list = items<Step>(o, 'steps', MAX_STEPS, path, ctx, (io, p) => {
+        const t = text(io, 'label', MAX_LABEL, p, ctx);
+        const when = rule(own(io, 'when'), `${p}.when`, ctx);
+        if (!t && (own(io, 'label') === undefined || own(io, 'label') === '')) issue(ctx, { path: `${p}.label`, code: 'bad_value' });
+        return t && when ? set({ label: t, when } as Step, { tone: pick(io, 'tone', TONES, p, ctx) }) : null;
+      });
+      if (list.length < 2) return none(ctx, `${path}.steps`);
+      return set({ kind, ...base, steps: list } as StepsEl, { label: label(), trail: flag(o, 'trail', path, ctx) });
+    }
+    case 'progress': {
+      const s = sig('progress');
+      if (!s) return null;
+      const goal = bounded(o, 'goal', 0, 1e9, false, path, ctx);
+      if (goal === 0) issue(ctx, { path: `${path}.goal`, code: 'bad_value' });
+      return set({ kind, ...base, signal: s } as ProgressEl, {
+        goal: goal || undefined,
+        goal_signal: optSignal(o, 'goal_signal', 'progress_goal', path, ctx),
+        time: optSignal(o, 'time', 'progress_time', path, ctx),
+        style: pick(o, 'style', PROGRESS_STYLES, path, ctx),
+        label: label(),
+        done_text: text(o, 'done_text', MAX_LABEL, path, ctx),
+        tones: tones(o, path, ctx),
+      });
+    }
+    case 'chart': {
+      let unit: string | null = null;
+      const list = items<ChartItem>(o, 'items', MAX_CHART_LINES, path, ctx, (io, p) => {
+        const s = signal(io, 'signal', 'chart_item', p, ctx);
+        if (!s) return null;
+        // One scale: a line in another unit would have to lie about its height.
+        const k = signalDef(s)?.kind;
+        const u = k?.t === 'number' ? k.unit : null;
+        if (u !== null && unit !== null && u !== unit) issue(ctx, { path: `${p}.signal`, code: 'wrong_kind', detail: s });
+        unit ??= u;
+        return set({ signal: s } as ChartItem, { label: text(io, 'label', MAX_LABEL, p, ctx) });
+      });
+      if (!list.length) return none(ctx, `${path}.items`);
+      return set({ kind, ...base, items: list } as ChartEl, { window_s: bounded(o, 'window_s', 30, 3600, true, path, ctx), area: flag(o, 'area', path, ctx), limits: marks(o, 'limits', path, ctx) });
+    }
+    case 'banner': {
+      const list = items<BannerItem>(o, 'items', MAX_BANNERS, path, ctx, (io, p) => {
+        const t = text(io, 'text', MAX_BANNER_TEXT, p, ctx);
+        const when = rule(own(io, 'when'), `${p}.when`, ctx);
+        if (!t && (own(io, 'text') === undefined || own(io, 'text') === '')) issue(ctx, { path: `${p}.text`, code: 'bad_value' });
+        return t && when ? set({ when, text: t } as BannerItem, { note: text(io, 'note', MAX_BANNER_TEXT, p, ctx), tone: pick(io, 'tone', TONES, p, ctx) }) : null;
+      });
+      if (!list.length) return none(ctx, `${path}.items`);
+      return set({ kind, ...base, items: list } as BannerEl, { calm: text(o, 'calm', MAX_BANNER_TEXT, path, ctx) });
+    }
+    case 'clock':
+      return set({ kind, ...base } as ClockEl, { zone: pick(o, 'zone', CLOCKS, path, ctx), seconds: flag(o, 'seconds', path, ctx), label: label() });
+    case 'ship': {
+      const s = sig('ship');
+      if (!s) return null;
+      const list = own(o, 'marks') === undefined ? [] : items<LampItem>(o, 'marks', MAX_SHIP_MARKS, path, ctx, (io, p) => lampItem(io, p, ctx));
+      return set({ kind, ...base, signal: s } as ShipEl, { hull: optSignal(o, 'hull', 'ship_hull', path, ctx), marks: list.length ? list : undefined });
+    }
   }
+}
+
+/** An element without the parts it is made of: said, and left out. */
+function none(ctx: Ctx, path: string): null {
+  issue(ctx, { path, code: 'bad_value' });
+  return null;
 }
 
 function list(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx, opts: ElOpts): Element[] {
@@ -948,11 +1369,26 @@ export function isRelabelled(label: string | undefined, action: string): boolean
   return l !== norm(name) && l !== norm(name.slice(name.indexOf(': ') + 1)) && l !== norm(action);
 }
 
-function buttonEntry(b: ButtonEl, path: string, dangerous: readonly string[]): ButtonEntry {
-  const actionName = humanName(b.action);
-  const label = b.label ?? actionName;
-  const relabelled = isRelabelled(b.label, b.action);
-  return { path, action: b.action, actionName, label, relabelled, dangerous: dangerous.includes(b.action) };
+function actionEntry(action: string, label: string | undefined, path: string, dangerous: readonly string[]): ButtonEntry {
+  const actionName = humanName(action);
+  return { path, action, actionName, label: label ?? actionName, relabelled: isRelabelled(label, action), dangerous: dangerous.includes(action) };
+}
+
+/** Every action one element can send, each with what the key shows then: a state cannot hide one. */
+export function actionsOf(e: Element, path = '', dangerous: readonly string[] = DANGEROUS_ACTIONS): ButtonEntry[] {
+  const at = (action: string, label: string | undefined, p: string) => actionEntry(action, label, p, dangerous);
+  switch (e.kind) {
+    case 'button':
+      return [at(e.action, e.label, path), ...(e.states ?? []).map((s, i) => at(s.action ?? e.action, s.label, `${path}.states.${i}`))];
+    case 'toggle':
+      return [at(e.on, e.label && `${e.label}: on`, `${path}.on`), at(e.off, e.label && `${e.label}: off`, `${path}.off`)];
+    case 'selector':
+      return e.items.map((c, i) => at(c.action, c.label, `${path}.items.${i}`));
+    case 'stepper':
+      return [at(e.minus, `${e.label ?? ''} \u2212`.trim(), `${path}.minus`), at(e.plus, `${e.label ?? ''} +`.trim(), `${path}.plus`)];
+    default:
+      return [];
+  }
 }
 
 /** Every button of every arrangement: what it shows beside the action it really presses. */
@@ -960,7 +1396,7 @@ export function buttonsOf(panel: Panel, opts: { dangerous?: readonly string[] } 
   const dangerous = opts.dangerous ?? DANGEROUS_ACTIONS;
   const out: ButtonEntry[] = [];
   for (const [els, root] of arrangements(panel)) walk(els, root, (e, p) => {
-    if (e.kind === 'button') out.push(buttonEntry(e, p, dangerous));
+    out.push(...actionsOf(e, p, dangerous));
   });
   return out;
 }
@@ -976,12 +1412,53 @@ export function signalsOf(panel: Panel): string[] {
     switch (e.kind) {
       case 'button':
         add(e.state);
+        e.states?.forEach((x) => ruleSignals(x.when).forEach(add));
+        if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
+        break;
+      case 'toggle':
+        ruleSignals(e.when).forEach(add);
+        if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
+        break;
+      case 'selector':
+        e.items.forEach((x) => x.when && ruleSignals(x.when).forEach(add));
+        if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
+        break;
+      case 'stepper':
+        add(e.signal);
+        if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
+        break;
+      case 'page':
         break;
       case 'lamps':
         e.items.forEach((i) => add(i.signal));
         break;
       case 'stack':
         e.cases.forEach((c) => ruleSignals(c.when).forEach(add));
+        break;
+      case 'levels':
+      case 'chart':
+        e.items.forEach((i) => add(i.signal));
+        break;
+      case 'steps':
+        e.steps.forEach((x) => ruleSignals(x.when).forEach(add));
+        break;
+      case 'banner':
+        e.items.forEach((x) => ruleSignals(x.when).forEach(add));
+        break;
+      case 'clock':
+        if (e.zone === 'session') add(SESSION_SIGNAL);
+        break;
+      case 'dial':
+        add(e.signal);
+        add(e.peak);
+        break;
+      case 'progress':
+        [e.signal, e.goal_signal, e.time].forEach(add);
+        break;
+      case 'ship':
+        add(e.signal);
+        add(e.hull);
+        e.marks?.forEach((m) => add(m.signal));
         break;
       case 'text':
       case 'frame':

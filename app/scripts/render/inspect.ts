@@ -12,7 +12,7 @@ export interface Finding {
 
 /** Smallest type at the screen's own size, CSS px: a hand-held one is read from closer. */
 const minPx = (tile: string) => (tile.startsWith('phone') ? 9.5 : 11);
-const WORDS = '.cp-title, .cp-label, .cp-value, .cp-lamp-word, .cp-missing, .cp-tone-word, .cp-text, .cp-tape-label, .cp-empty, .ab-text > span';
+const WORDS = '.cp-title, .cp-label, .cp-value, .cp-lamp-word, .cp-missing, .cp-tone-word, .cp-text, .cp-tape-label, .cp-empty, .cp-kf-label, .cp-kf-word, .cp-kf-sub, .cp-banner-text, .cp-step-word, .cp-dial-number, .cp-chart-text, .cp-face-text, .ab-text > span';
 
 function shown(e: Element): boolean {
   const s = getComputedStyle(e);

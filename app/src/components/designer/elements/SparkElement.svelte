@@ -4,22 +4,23 @@
   import { SPARK_SERIES } from '@/lib/designer/panel';
   import { SERIES, seriesRange, sparkPath } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import type { ChartHistory } from '@/lib/designer/instruments';
   import type { MissingReading } from '@/lib/designer/values';
   import MissingFace from './MissingFace.svelte';
 
-  let { el, wrong = false }: { el: SparkEl; wrong?: boolean } = $props();
+  let { el, wrong = false, sampled = undefined }: { el: SparkEl; wrong?: boolean; /** Made-up samples (the designer's); undefined: the ring. */ sampled?: ChartHistory | null } = $props();
   const key = $derived(Object.prototype.hasOwnProperty.call(SPARK_SERIES, el.signal) ? SPARK_SERIES[el.signal] : undefined);
   $effect(() => {
-    if (!key || wrong) return;
+    if (!key || wrong || sampled !== undefined) return;
     return telemetry.watchHistory();
   });
   const W = 100;
   const H = 30;
   const path = $derived.by(() => {
-    const h = telemetry.history;
+    const h = sampled === undefined ? telemetry.history : sampled && { t_ms: [...sampled.t_ms], series: { [key ?? '']: sampled.series[el.signal] ?? [] }, interval_ms: sampled.gap_ms / 3 };
     const spec = SERIES.find((s) => s.key === key);
     if (!h || !spec || h.t_ms.length === 0) return null;
-    const v = h.series[spec.key];
+    const v = (h.series as Record<string, readonly (number | null)[]>)[spec.key] ?? [];
     const end = h.t_ms.at(-1)!;
     const span = (el.window_s ?? 300) * 1000;
     const r = seriesRange(v.filter((_, i) => h.t_ms[i]! >= end - span), spec);

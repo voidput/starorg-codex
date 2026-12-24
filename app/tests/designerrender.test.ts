@@ -9,22 +9,27 @@ import { ELEMENT_KINDS } from '../src/lib/designer/panel.ts';
 const dir = new URL('../src/components/designer/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, dir), 'utf8');
 const elements = readdirSync(new URL('elements/', dir)).filter((f) => f.endsWith('.svelte'));
-const all = [read('CustomPanel.svelte'), read('PanelBody.svelte'), read('customPanel.css'), ...elements.map((f) => read(`elements/${f}`))].join('\n');
+const CSS = ['customPanel.css', 'controls.css', 'instruments.css'];
+const all = [read('CustomPanel.svelte'), read('PanelBody.svelte'), ...CSS.map(read), ...elements.map((f) => read(`elements/${f}`))].join('\n');
 
 test('styles come only from the look: no app theme colour in the renderer', () => {
   assert.doesNotMatch(all, /var\(--color-/);
   assert.doesNotMatch(all, /\b(text|bg|border)-(muted|foreground|primary|warning|destructive|success|card|background)\b/);
-  const css = read('customPanel.css');
+  const css = CSS.map(read).join('\n');
   // Every colour in the stylesheet is a look variable (or transparent / the mask's black).
   for (const m of css.matchAll(/#[0-9a-f]{3,8}\b/gi)) assert.equal(m[0], '#000', m[0]);
 });
 
 test('no new way to press: buttons are the existing ActionButton; nothing calls a trigger', () => {
-  assert.match(read('elements/ButtonElement.svelte'), /import ActionButton from '@\/components\/telemetry\/controls\/ActionButton.svelte'/);
+  const key = read('elements/ControlKey.svelte');
+  assert.match(key, /import ActionButton from '@\/components\/telemetry\/controls\/ActionButton.svelte'/);
   assert.doesNotMatch(all, /telemetryApi|\.trigger\(|controls\.tap\(|invoke\(/);
-  assert.match(read('elements/ButtonElement.svelte'), /if \(!pressable \|\| preview\) return;\s*return controls\.hold\(\)/);
-  // A preview drawing presses nothing and reads no control state: no ActionButton in its branch.
-  assert.match(read('elements/ButtonElement.svelte'), /\{#if preview\}(?:(?!ActionButton)[\s\S])*\{:else if pressable\}/);
+  // The one component that holds ActionButton is ControlKey; a preview and a view-only screen draw KeyStill.
+  for (const f of elements) if (f !== 'ControlKey.svelte') assert.doesNotMatch(read(`elements/${f}`), /<ActionButton/, f);
+  assert.match(read('elements/ButtonElement.svelte'), /\{#if preview \|\| !pressable\}\s*<KeyStill(?:(?!ControlKey)[\s\S])*\{:else\}\s*<ControlKey/);
+  assert.match(read('elements/ControlsElement.svelte'), /const live = \$derived\(pressable && !preview\);/);
+  assert.match(read('elements/ControlsElement.svelte'), /\{#if live\}\s*<ControlKey(?:(?!<ControlKey)[\s\S])*\{:else\}\s*<KeyStill/);
+  assert.doesNotMatch(read('elements/KeyStill.svelte'), /controls\.svelte|<button/);
 });
 
 test('one poller: panels hold the signal store; no element reads on its own', () => {

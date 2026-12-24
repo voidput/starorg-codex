@@ -76,7 +76,7 @@ export function plan(job: Job): SheetPlan[] {
     for (const [id, p] of Object.entries(g.panels)) {
       if (!want(job.panels, g.id, id)) continue;
       const own = SAMPLE_OF[p.needs?.context[0] ?? (g.id === 'foot' ? 'foot' : g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : 'ship')];
-      const auto = g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' ? 'combat' : own;
+      const auto = g.id === 'quantum' || id.includes('jump') ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' || /banner|ship-status/.test(id) ? 'combat' : own;
       const cells: [string, string, readonly [number, number]][] = [
         ['wide', 'default', p.size.default],
         ['strip', 'default', p.size.default],

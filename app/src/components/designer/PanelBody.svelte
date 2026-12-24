@@ -21,10 +21,11 @@
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ButtonEl, type DrawElement, type Panel, type SparkEl } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl } from '@/lib/designer/panel';
   import { lookToCssVars, type Look } from '@/lib/designer/look';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
+  import type { ChartHistory } from '@/lib/designer/instruments';
   import { FACE_WIDTH, SIZE_FACTOR, wordPx } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
   import { readSignal, toneFor, type Reading } from '@/lib/designer/values';
@@ -43,7 +44,16 @@
   import FrameElement from './elements/FrameElement.svelte';
   import PlaceholderElement from './elements/PlaceholderElement.svelte';
   import MissingFace from './elements/MissingFace.svelte';
+  import LevelsElement from './elements/LevelsElement.svelte';
+  import DialElement from './elements/DialElement.svelte';
+  import StepsElement from './elements/StepsElement.svelte';
+  import ProgressElement from './elements/ProgressElement.svelte';
+  import ChartElement from './elements/ChartElement.svelte';
+  import BannerElement from './elements/BannerElement.svelte';
+  import ClockElement from './elements/ClockElement.svelte';
+  import ShipElement from './elements/ShipElement.svelte';
   import './customPanel.css';
+  import './instruments.css';
 
   let {
     panel,
@@ -59,6 +69,7 @@
     scale = 1,
     button = undefined,
     spark = undefined,
+    history = undefined,
     class: klass = '',
   }: {
     panel: Panel;
@@ -75,8 +86,10 @@
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
     scale?: number;
-    button?: Snippet<[ButtonEl, TelemetrySignals | null, boolean, boolean]>;
+    button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
     spark?: Snippet<[SparkEl, boolean]>;
+    /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
+    history?: ChartHistory | null;
     class?: string;
   } = $props();
 
@@ -122,7 +135,7 @@
 
   type Bound = { r: Reading; def: SignalDef | undefined; wrong: boolean };
   function boundOf(e: DrawElement): Bound {
-    if (!('signal' in e)) return { r: { t: 'na' }, def: undefined, wrong: false };
+    if (!('signal' in e) || !e.signal) return { r: { t: 'na' }, def: undefined, wrong: false };
     const def = signalDef(e.signal);
     const kind = e.kind === 'lamp' ? 'lamp_item' : e.kind;
     return { r: readSignal(values, e.signal), def, wrong: !!def && !def.identity && !accepts(kind, def) };
@@ -193,7 +206,25 @@
           {:else if e.kind === 'list'}
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
           {:else if e.kind === 'button'}
-            {#if button}{@render button(e, values, pressable && !preview, preview)}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
+            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
+          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page'}
+            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: e.label ?? 'Control' }} />{/if}
+          {:else if e.kind === 'levels'}
+            <LevelsElement el={e} {values} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} {wide} />
+          {:else if e.kind === 'dial'}
+            <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} {wide} />
+          {:else if e.kind === 'steps'}
+            <StepsElement el={e} {values} {rule} labelPx={typeOf(e).label} {wide} />
+          {:else if e.kind === 'progress'}
+            <ProgressElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} {wide} />
+          {:else if e.kind === 'chart'}
+            <ChartElement el={e} {values} {now} {history} labelPx={typeOf(e).label} {wide} />
+          {:else if e.kind === 'banner'}
+            <BannerElement el={e} {values} {rule} {wide} />
+          {:else if e.kind === 'clock'}
+            <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} {wide} />
+          {:else if e.kind === 'ship'}
+            <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} {wide} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

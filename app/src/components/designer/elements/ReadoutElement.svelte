@@ -25,8 +25,10 @@
     wide = 1,
   }: { el: ReadoutEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; now: number; labelPx?: number; valuePx?: number; variant?: string; wide?: number } = $props();
   const missing = $derived(wrong || isMissing(r));
-  const unit = $derived(el.unit ?? unitOf(def, el.format));
-  const text = $derived(wrong || isMissing(r) ? '' : readingText(r, def, { format: el.format, map: el.map, now }));
+  // A metre signal picks its unit by size; an element that names its own unit keeps whole numbers.
+  const format = $derived(el.format ?? (el.unit && def?.kind.t === 'number' && def.kind.unit === 'm' ? 'int' : undefined));
+  const unit = $derived(el.unit ?? unitOf(def, format));
+  const text = $derived(wrong || isMissing(r) ? '' : readingText(r, def, { format, map: el.map, now }));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
   let w = $state(0);
   let h = $state(0);

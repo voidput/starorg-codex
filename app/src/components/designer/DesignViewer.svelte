@@ -9,7 +9,8 @@
    * presses (buttons draw as their state lamps) and no page controls. The page shown is kept
    * per window (`win`) in localStorage.
    */
-  import { untrack, type Snippet } from 'svelte';
+  import { setContext, untrack, type Snippet } from 'svelte';
+  import type { PageNav } from '@/lib/designer/keys';
   import { followStep, pickPage, resumeFollow, startFollow, type FollowState } from '@/lib/designer/pageLogic';
   import { signals } from '@/lib/stores/signals.svelte';
   import DesignPage from './DesignPage.svelte';
@@ -75,6 +76,16 @@
     }
     if (focus) tabs?.querySelector<HTMLButtonElement>(`#${CSS.escape(`${uid}-tab-${index}`)}`)?.focus();
   }
+  // Page buttons on a panel: they move between this design's pages on every screen, a view-only one
+  // too (nothing goes to the game). Only a press calls these.
+  setContext('cockpit-pages', (): PageNav => ({
+    pages: design.pages,
+    current: pi,
+    paused: !!follow.paused,
+    follows: following,
+    go: (i) => go(i),
+    follow: () => (follow = resumeFollow(follow)),
+  }));
   function tabKey(e: KeyboardEvent) {
     const n = design.pages.length;
     const to = e.key === 'ArrowRight' ? pi + 1 : e.key === 'ArrowLeft' ? pi - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;

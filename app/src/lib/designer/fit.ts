@@ -74,8 +74,10 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   const w = Math.max(0, i.w) / (i.wide ?? 1);
   const h = Math.max(0, i.h);
   const minPx = Math.max(9, Math.min(i.labelPx, i.valuePx));
+  // A state in capitals (SCM) is wider than figures.
+  const caps = /^[A-Z][A-Z ]+$/.test(i.value);
   const unitW = (px: number) => (i.unit ? textWidth(i.unit.length, Math.max(11, px * 0.6)) + 3 : 0);
-  const valueW = (px: number, unit: boolean) => textWidth(i.value.length, px) + (unit ? unitW(px) : 0);
+  const valueW = (px: number, unit: boolean) => textWidth(i.value.length, px, caps) + (unit ? unitW(px) : 0);
   const toneW = (lpx: number) => (i.toneWord ? textWidth(i.toneWord.length, toneWordPx(lpx), true) + GAP : 0);
   const labelW = (lpx: number) => (i.label ? textWidth(i.label.length, lpx, true) : 0);
   // The label's size follows its cell as the CSS does: 30 % of the height at most, shrunk to the
@@ -101,7 +103,7 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   if (fits(false, !!i.toneWord, !!i.unit, top)) return out(false, !!i.toneWord, !!i.unit, top);
   for (let px = top; px >= minPx; px = Math.floor(px) - (px === Math.floor(px) ? 1 : 0)) if (fits(false, false, !!i.unit, px)) return out(false, false, !!i.unit, px);
   // Last: the value alone, as large as the width allows (never under 8 px).
-  const alone = Math.max(8, Math.min(minPx, w / Math.max(1, textWidth(i.value.length, 1))));
+  const alone = Math.max(8, Math.min(minPx, w / Math.max(1, textWidth(i.value.length, 1, caps))));
   return out(false, false, false, Math.floor(alone));
 }
 

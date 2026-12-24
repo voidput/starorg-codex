@@ -2,7 +2,7 @@
   /** `gauge`: a level on an arc (`sweep` 180, 240, 270); variants arc, ring (full circle) and segments (12 separate arcs, the look). */
   import type { GaugeEl, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
-  import { arcPath } from '@/lib/overlay/graphic';
+  import { arcPath, polar } from '@/lib/overlay/graphic';
   import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
   import MissingFace from './MissingFace.svelte';
 
@@ -12,6 +12,9 @@
   const sweep = $derived(variant === 'ring' ? 359.99 : (el.sweep ?? 240));
   const start = $derived(-sweep / 2);
   const track = $derived(arcPath(50, 50, 40, start, start + sweep));
+  const notches = $derived(
+    Array.from({ length: variant === 'ring' ? 10 : 11 }, (_, i) => start + (sweep * i) / 10).map((a, i) => ({ a, p: polar(50, 50, i === 0 ? 45 : 36, a), q: polar(50, 50, i === 0 ? 35 : i % 5 === 0 ? 31.5 : 33.5, a) })),
+  );
   const segments = $derived.by(() => {
     if (variant !== 'segments') return [];
     const each = sweep / SEGS;
@@ -32,6 +35,8 @@
         <path class="cp-gauge-fill" d={track} pathLength="100" stroke-dasharray="{level * 100} 100" />
       {/if}
     {/if}
+    <!-- Its start, and marks along the track: an empty gauge still reads as one. -->
+    {#each notches as n (n.a)}<line class={n.a === start ? 'cp-gauge-start' : 'cp-gauge-notch'} x1={n.p[0]} y1={n.p[1]} x2={n.q[0]} y2={n.q[1]} />{/each}
   </svg>
   <span class="cp-gauge-mid" style:--n={(el.label ?? '').length}>
     {#if wrong || isMissing(r) || level === null}
