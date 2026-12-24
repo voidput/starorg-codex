@@ -84,6 +84,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     desc: 'Plugins that run inside the app, and packs of sounds, looks and panels you add. A pack is data only: nothing in it runs.',
     children: [
       { id: 'plugins', label: 'Plugins', anchor: 'plugins' },
+      { id: 'mcp', label: 'Local MCP server', anchor: 'mcp-server', fallback: 'plugins' },
       { id: 'packs', label: 'Packs', anchor: 'packs' },
       { id: 'pack-export', label: 'Export a pack', anchor: 'pack-export' },
     ],
@@ -100,10 +101,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'advanced',
     name: 'Advanced',
-    desc: 'Developer mode, the local MCP server and the command line.',
+    desc: 'Developer mode and the command line.',
     children: [
       { id: 'dev-mode', label: 'Developer mode', anchor: 'advanced' },
-      { id: 'mcp', label: 'Local MCP server', anchor: 'experimental' },
       { id: 'cli', label: 'Command line', anchor: 'cli' },
     ],
   },
@@ -214,7 +214,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
   { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause', anchor: 'plugins' },
-  { id: 'mcp', cat: 'advanced', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental', anchor: 'mcp-server' },
+  { id: 'mcp', cat: 'addons', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server', fallback: 'plugins' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
 
@@ -228,7 +228,12 @@ const SECTION_ALIASES: Record<string, SettingsCat> = {
   'telemetry-on': 'telemetry',
   'telemetry-notifications': 'telemetry',
   'tele-sounds-h': 'telemetry',
+  // The MCP server's card in Advanced (2.0: its row in Plugins).
+  experimental: 'addons',
 };
+
+/** Old anchors that moved: where they land now. */
+const ANCHOR_MOVES: Record<string, string> = { experimental: 'mcp-server' };
 
 /** The category that shows this section or setting anchor; null when unknown. */
 export function categoryOfSection(id: string | null | undefined): SettingsCat | null {
@@ -249,7 +254,7 @@ export function categoryOfSection(id: string | null | undefined): SettingsCat | 
  */
 export function revealChain(anchor: string): string[] {
   const out: string[] = [];
-  let cur: string | undefined = anchor;
+  let cur: string | undefined = ANCHOR_MOVES[anchor] ?? anchor;
   while (cur && !out.includes(cur) && out.length < 6) {
     out.push(cur);
     const entry = SETTINGS_INDEX.find((e) => e.id === cur || e.anchor === cur);

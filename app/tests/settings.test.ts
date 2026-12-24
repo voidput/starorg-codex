@@ -59,7 +59,10 @@ test('every entry has one short sentence (no walls of text)', () => {
 
 test('sections other screens jump to land in the right category', () => {
   assert.equal(categoryOfSection('network'), 'online');
-  assert.equal(categoryOfSection('experimental'), 'advanced');
+  // The MCP server's old card id lands on its row in Plugins.
+  assert.equal(categoryOfSection('experimental'), 'addons');
+  assert.equal(categoryOfSection('mcp-server'), 'addons');
+  assert.deepEqual(revealChain('experimental'), ['mcp-server', 'plugins']);
   assert.equal(categoryOfSection('game-data'), 'game');
   assert.equal(categoryOfSection('diagnostics'), 'storage');
   assert.equal(categoryOfSection('starorg'), 'online');
@@ -89,8 +92,9 @@ test('every section id of the old flat map still lands, Live telemetry ones in i
     storage: 'storage',
     diagnostics: 'storage',
     advanced: 'advanced',
-    // Advanced > Experimental held Live telemetry too; the id is now the MCP section only.
-    experimental: 'advanced',
+    // Advanced > Experimental held Live telemetry too, then the MCP server only; 2.0 moved
+    // the MCP server to its row in Add-ons > Plugins.
+    experimental: 'addons',
     cli: 'advanced',
     'live-telemetry': 'telemetry',
     'telemetry-on': 'telemetry',
@@ -98,7 +102,7 @@ test('every section id of the old flat map still lands, Live telemetry ones in i
     'telemetry-bridge': 'telemetry',
   };
   for (const [id, cat] of Object.entries(OLD)) assert.equal(categoryOfSection(id), cat, id);
-  assert.equal(SETTINGS_CATEGORIES.find((c) => c.id === 'advanced')!.children.find((ch) => ch.anchor === 'experimental')?.id, 'mcp');
+  assert.equal(SETTINGS_CATEGORIES.find((c) => c.id === 'addons')!.children.find((ch) => ch.anchor === 'mcp-server')?.id, 'mcp');
 });
 
 test('tree: child ids unique per category, anchors unique overall', () => {

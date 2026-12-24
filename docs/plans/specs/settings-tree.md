@@ -2,7 +2,7 @@
 title: Settings tree, Live telemetry quick settings and the bridge's root page
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Settings tree, Live telemetry quick settings and the bridge's root page
@@ -47,8 +47,10 @@ overlay (OBS)** card (`OverlaySection`, card `#stream-overlay`). LAN view and th
 titled cards (title focusable for jumps, description) and the same components as on Cockpit >
 Sharing: one card each, no copies. The overlay card shows in every build: without the
 `overlay` feature it says "Not part of this build", as on Sharing, so its rail child and index
-entries carry no build flag. The sections moved without changing inside: McpCard keeps only the MCP
-server (id `experimental`, title "Experimental").
+entries carry no build flag. The sections moved without changing inside: McpCard kept only the MCP
+server (id `experimental`, title "Experimental"). In 2.0 that card went: the MCP server is its
+row in Add-ons > Plugins (anchor `mcp-server`, rail child "Local MCP server"); the old id
+`experimental` still lands there (`categoryOfSection`, `revealChain`).
 
 Rules:
 

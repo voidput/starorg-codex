@@ -2,7 +2,7 @@
 title: "2.x plugin host: manifests, dependencies, lifecycle and grants (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # 2.x plugin host: manifests, dependencies, lifecycle and grants (P2)
@@ -554,8 +554,10 @@ pub struct PluginSetResult {
 
 A new card, `PluginsSection.svelte`, in Settings -> Advanced, above the Experimental card
 (`app/src/components/settings/McpCard.svelte:76`). The existing sections (`TelemetrySection`,
-`BridgeSection`, `McpCard.svelte:142-143`) stay where they are in 2.0: they are each plugin's
-setup form. A row links to its section; it does not copy it.
+`BridgeSection`) stay where they are in 2.0: they are each plugin's setup form. A row links to
+its section; it does not copy it. Since 2.0 the card sits in Add-ons, and the MCP server has
+no section of its own: its row holds the connection details (`McpPluginRow.svelte`), as the
+relay's holds its controls.
 
 One row per plugin, in start order:
 

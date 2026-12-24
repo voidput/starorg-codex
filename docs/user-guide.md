@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # User guide
@@ -2552,8 +2552,7 @@ Settings has seven categories on the left, one shown at a time: **Game** (instal
 data and recording, display window, relay, alerts and sounds, bridge, LAN view, stream overlay), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Add-ons**
 ([Plugins](#plugins), [content packs](content-packs.md)), **Storage and
-help** (storage, diagnostics) and **Advanced** (Developer mode, the local
-MCP server, the command line). The list is a tree: the arrow beside a category shows its sections, and a
+help** (storage, diagnostics) and **Advanced** (Developer mode, the command line). The list is a tree: the arrow beside a category shows its sections, and a
 section takes you to it on that category's page; the section in view is marked. Which
 categories are open is kept for the next start. With the keyboard: Up and Down move, Right
 opens a category or steps into it, Left closes it or steps back up, Home and End, Enter opens.
@@ -2601,8 +2600,9 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   Clear, or a folder you choose).
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
   ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
-- **Advanced -> Local MCP server** (experimental, off): read-only game data tools for Claude
-  Code or Claude Desktop ([mcp](mcp.md)).
+- **Add-ons -> Plugins -> Local MCP server** (experimental, off): read-only game data tools for
+  Claude Code or Claude Desktop ([mcp](mcp.md)). Its row holds the switch, the address and
+  token while it runs, and **How to connect**.
 - **Live telemetry** (experimental, off; its own category): your vitals, ship and shields while
   you play, from the game's own local service, for 5.0 builds ([below](#live-telemetry));
   Record sessions, Read Game.log events, People, Shard history, Notifications and the bridge
@@ -2618,7 +2618,9 @@ lights, [Devices](#devices-experimental); "Not in this version" in a build witho
 support) and the **Telemetry relay** ([set it up](#set-up-the-relay)). All of them are part of the app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
 section, in the same place in `config.toml` as before (`[experimental] telemetry`, `[bridge]
 enabled`; the MCP server's switch is never saved). Turn one on or off in either place and the
-other follows. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,
+other follows. The Local MCP server has no other section: its row is where you switch it on
+(after a note about the memory its workers use), copy its address and token, and find **How
+to connect**. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,
 and links to its own settings; **Details** shows its id, version and what it may do while its
 switch is on.
 

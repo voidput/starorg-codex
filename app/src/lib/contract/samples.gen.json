@@ -29597,7 +29597,7 @@
         "optional": [],
         "requires": [],
         "session_only": true,
-        "setup": "experimental",
+        "setup": "mcp-server",
         "state": {
           "state": "running"
         },
@@ -29992,7 +29992,7 @@
           "optional": [],
           "requires": [],
           "session_only": true,
-          "setup": "experimental",
+          "setup": "mcp-server",
           "state": {
             "state": "running"
           },
@@ -30373,7 +30373,7 @@
           "optional": [],
           "requires": [],
           "session_only": true,
-          "setup": "experimental",
+          "setup": "mcp-server",
           "state": {
             "state": "off"
           },
@@ -30759,7 +30759,7 @@
           "optional": [],
           "requires": [],
           "session_only": true,
-          "setup": "experimental",
+          "setup": "mcp-server",
           "state": {
             "state": "off"
           },
@@ -31140,7 +31140,7 @@
           "optional": [],
           "requires": [],
           "session_only": true,
-          "setup": "experimental",
+          "setup": "mcp-server",
           "state": {
             "state": "off"
           },
@@ -31720,7 +31720,7 @@
         "optional": [],
         "requires": [],
         "session_only": true,
-        "setup": "experimental",
+        "setup": "mcp-server",
         "state": {
           "state": "off"
         },
@@ -32095,7 +32095,7 @@
         "optional": [],
         "requires": [],
         "session_only": true,
-        "setup": "experimental",
+        "setup": "mcp-server",
         "state": {
           "state": "off"
         },

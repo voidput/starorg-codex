@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { auditKindText, cardShown, chipOf, grantText, holdsText, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, ownRow, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
 
@@ -101,4 +101,11 @@ test('the in-browser mock keeps the host rules in small', () => {
   assert.equal(offProvider(panel, done.list)?.id, 'com.example.clock');
   const on = h.plugin_set_enabled({ req: { id: 'com.voidput.mcp', enabled: true } });
   assert.equal(row(on.list, 'com.voidput.mcp').state.state, 'running');
+});
+
+test('the MCP server has one place: its row is its settings, so the row links nowhere else', () => {
+  const mcp = list.plugins.find((p) => p.id === MCP_PLUGIN)!;
+  assert.equal(mcp.setup, MCP_ROW);
+  assert.equal(ownRow(MCP_PLUGIN), MCP_ROW);
+  assert.equal(ownRow('com.voidput.bridge'), null);
 });

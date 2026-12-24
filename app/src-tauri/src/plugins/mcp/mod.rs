@@ -1,8 +1,7 @@
 //! The local MCP server as a built-in plugin (docs/plans/specs/v2-bridge-and-mcp-plugins.md,
 //! section 3, B10).
 //!
-//! A thin wrapper over the backend's MCP calls, the same ones Settings' card uses: the switch
-//! is the server's memory-only one ([`crate::mcp::McpHost::switch`]), so every app start
+//! A thin wrapper over the backend's MCP calls: the switch is the server's memory-only one ([`crate::mcp::McpHost::switch`]), so every app start
 //! begins off. The server is started only by the user's switch or "Try again": never again
 //! after a failure by itself, and every start makes a new token.
 

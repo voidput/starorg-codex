@@ -36,10 +36,11 @@ pub const MCP_MANIFEST: &str = include_str!("mcp/plugin.toml");
 pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
 
 /// Settings anchors of the built-ins' own sections (`app/src/lib/settings.ts`): Live
-/// telemetry's Connection card, the bridge's section, the MCP server's card.
+/// telemetry's Connection card, the bridge's section, the MCP server's own row in Settings >
+/// Add-ons > Plugins (its connection details live there, McpPluginRow.svelte).
 pub const TELEMETRY_SETUP: &str = "telemetry";
 pub const BRIDGE_SETUP: &str = "telemetry-bridge";
-pub const MCP_SETUP: &str = "experimental";
+pub const MCP_SETUP: &str = "mcp-server";
 /// The relay's entry (the Plugins list opens its setup, or Cockpit > Sharing).
 pub const RELAY_SETUP: &str = "tele-relay";
 

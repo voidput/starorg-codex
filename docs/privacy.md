@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Privacy policy
@@ -198,7 +198,7 @@ device support has none of it.
 
 ## Local MCP server (experimental, off by default)
 
-Settings -> Advanced -> Local MCP server, and the command `starorg-codex mcp`, let an AI
+Settings -> Add-ons -> Plugins -> Local MCP server, and the command `starorg-codex mcp`, let an AI
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
 - It makes no network request, unless you start the command-line server with `--online`
