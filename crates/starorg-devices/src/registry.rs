@@ -549,7 +549,8 @@ impl Registry {
             if let Some(tx) = i.tx.take() {
                 let (reply, answer) = channel();
                 if tx.send(Cmd::Close { release, reply }).is_ok() {
-                    answered = answer.recv_timeout(wait).is_ok();
+                    // A closed channel is a worker that already ended: joined, not hung.
+                    answered = !matches!(answer.recv_timeout(wait), Err(RecvTimeoutError::Timeout));
                 }
             }
             if let Some(j) = i.join.take() {
