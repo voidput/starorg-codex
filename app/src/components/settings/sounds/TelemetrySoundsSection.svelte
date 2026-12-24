@@ -19,7 +19,7 @@
   import SoundChoiceSelect from './SoundChoiceSelect.svelte';
   import type { AlertSeverity, TelemetryAlerts, TelemetrySoundChoice, TelemetrySoundSettings } from '@/lib/contract/telemetry';
   import { canSpeak } from '@/lib/alertSound';
-  import { durationText, SEVERITIES, withEventChoice } from '@/lib/soundPlan';
+  import { durationText, SEVERITIES, toneInstead, toneInsteadText, withEventChoice } from '@/lib/soundPlan';
   import { severityLabel, severityTone } from '@/lib/telemetryAlerts';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { DEFAULT_VOICE, effectiveVoice, SYSTEM_VOICE, voiceGroups, voicePack } from '@/lib/voicePacks';
@@ -74,7 +74,7 @@
     libError = await telemetryAlerts.deleteSound(id);
   }
 
-  const usesSpeech = $derived([s.info, s.warn, s.critical, ...Object.values(s.rules), ...Object.values(s.events)].some((c) => c.kind === 'speech' || c.kind === 'tone_speech'));
+  const usesSpeech = $derived([s.info, s.warn, s.critical, ...Object.values(s.rules), ...Object.values(s.events)].some((c) => c.kind === 'speech' || c.kind === 'tone_speech' || c.kind === 'voice' || c.kind === 'tone_voice'));
   let speechOk = $state(true);
   $effect(() => {
     if (!usesSpeech) return;
@@ -85,6 +85,11 @@
     synth?.addEventListener?.('voiceschanged', again);
     return () => synth?.removeEventListener?.('voiceschanged', again);
   });
+
+  /** With no speech voice here: the alerts that speak without a recorded line (they play a tone instead). */
+  const instead = $derived(usesSpeech && !speechOk ? toneInstead(s, view.rules) : null);
+  /** Never nothing while something speaks and no voice is here: the counts, or the plain line. */
+  const insteadText = $derived(usesSpeech && !speechOk ? toneInsteadText(instead) : null);
 
   // Callout voice: this computer's or a bundled pack (`null` = the default, saved as a pick once changed).
   const voice = $derived(effectiveVoice(s.voice));
@@ -180,6 +185,7 @@
     <p id="tele-voice-hint" class="text-muted-foreground">
       Speaks the alerts set to Spoken or tone + spoken, at the Spoken callouts volume.
       {#if chosen}{chosen.name} has recorded lines for {Object.keys(chosen.lines).length} alerts, bundled with the app; the others are spoken by this computer's voice.{:else}Your system's own speech voices; nothing is sent anywhere.{/if}
+      A rule can have a recorded voice of its own: pick it in that rule's Sound under Rules.
     </p>
   </div>
 
@@ -238,6 +244,6 @@
     {#if libError}<p class="text-destructive mt-1" role="alert">{libError}</p>{/if}
   </details>
 
-  {#if usesSpeech && !speechOk}<p class="text-warning" role="status">No voice of this computer was found, so spoken callouts without a recorded line are silent; tones still play.</p>{/if}
+  {#if insteadText}<p class="text-warning" role="status" data-tone-instead>{insteadText} Pick a voice with recorded lines (Callout voice, or a rule's own Sound) to hear words.</p>{/if}
   {#if telemetryAlerts.fileProblem}<p class="text-warning" role="status">{telemetryAlerts.fileProblem}</p>{/if}
 </section>

@@ -4701,7 +4701,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-bridge"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -4710,7 +4710,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-cli"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "clap",
  "serde",
@@ -4726,8 +4726,9 @@ dependencies = [
 
 [[package]]
 name = "starorg-codex-app"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
+ "base64 0.22.1",
  "dbus",
  "keyring",
  "open",
@@ -4735,6 +4736,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "starorg-bridge",
  "starorg-core",
  "starorg-data",
@@ -4753,13 +4755,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "tungstenite",
  "windows",
  "windows-registry",
 ]
 
 [[package]]
 name = "starorg-core"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.4",
@@ -4778,7 +4781,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-data"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "crc32c",
  "gltf",
@@ -4815,7 +4818,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-gamedata"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "clap",
  "miniz_oxide 0.9.1",
@@ -4829,7 +4832,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-lan"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "getrandom 0.4.4",
  "serde_json",
@@ -4839,7 +4842,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-mcp"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -4854,7 +4857,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-net"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "getrandom 0.4.4",
  "rustls",
@@ -4891,7 +4894,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-relay"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -4916,7 +4919,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-telemetry"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "http",
  "memchr",

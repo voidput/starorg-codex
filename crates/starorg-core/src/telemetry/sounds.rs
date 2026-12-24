@@ -6,7 +6,10 @@
 //!   recorded line: [`super::voice`]), tone + spoken, or one of the user's own sound
 //!   files (by library id). One per severity (`info`, `warn`, `critical`), and optionally one
 //!   per rule and per event kind; a rule's own choice wins over its severity's. Event kinds
-//!   are silent unless chosen.
+//!   are silent unless chosen. A rule's own choice may also name a voice pack outright
+//!   ("Recorded voice": that pack's line for the rule, alone or after a tone), whatever the
+//!   callout voice is; a pack that is gone or has no line for the rule reads as no own choice
+//!   (the rule's default), never as an error.
 //! - **Resolution** ([`SoundSettings::plan_rule`], [`SoundSettings::plan_event`]): a choice and
 //!   the alert's words become a [`SoundPlan`] (tone id, words to speak, file id, the tone to
 //!   play when the file cannot). It travels with the alert, so every screen that plays it (the
@@ -25,7 +28,8 @@
 //! `telemetry_sound_muted`, `telemetry_sound_critical_only`, `telemetry_sound_display` (false),
 //! `telemetry_sound_voice` (`system` or a voice pack id; none: [`super::voice::DEFAULT_VOICE`]),
 //! and the tables `[experimental.telemetry_rule_sounds]` and
-//! `[experimental.telemetry_event_sounds]` (id = choice string).
+//! `[experimental.telemetry_event_sounds]` (id = choice string; `voice:<pack>` and
+//! `tone_voice:<tone>:<pack>` only in the rules table).
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -70,6 +74,16 @@ pub enum SoundChoice {
     File {
         file: String,
     },
+    /// A bundled voice pack's recorded line for the rule ([`super::voice`]), whatever the
+    /// callout voice is. A rule's own choice only.
+    Voice {
+        pack: String,
+    },
+    /// A built-in tone, then a bundled voice pack's recorded line. A rule's own choice only.
+    ToneVoice {
+        tone: String,
+        pack: String,
+    },
 }
 
 impl SoundChoice {
@@ -77,7 +91,8 @@ impl SoundChoice {
         Self::Tone { tone: id.into() }
     }
 
-    /// The `config.toml` form: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>`.
+    /// The `config.toml` form: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>`,
+    /// `voice:<pack>`, `tone_voice:<tone>:<pack>`.
     pub fn to_config(&self) -> String {
         match self {
             Self::Silent => "silent".into(),
@@ -85,10 +100,14 @@ impl SoundChoice {
             Self::Tone { tone } => format!("tone:{tone}"),
             Self::ToneSpeech { tone } => format!("tone_speech:{tone}"),
             Self::File { file } => format!("file:{file}"),
+            Self::Voice { pack } => format!("voice:{pack}"),
+            Self::ToneVoice { tone, pack } => format!("tone_voice:{tone}:{pack}"),
         }
     }
 
     /// Parse the `config.toml` form; `None` for anything else (an unknown tone, a bad id).
+    /// A pack id only has to be well formed: one that is not bundled (any more) is kept and
+    /// plays the rule's default ([`SoundSettings::plan_rule`]).
     pub fn parse(s: &str) -> Option<Self> {
         let c = match s.split_once(':') {
             None if s == "silent" => Self::Silent,
@@ -96,17 +115,37 @@ impl SoundChoice {
             Some(("tone", t)) => Self::Tone { tone: t.into() },
             Some(("tone_speech", t)) => Self::ToneSpeech { tone: t.into() },
             Some(("file", f)) => Self::File { file: f.into() },
+            Some(("voice", p)) => Self::Voice { pack: p.into() },
+            Some(("tone_voice", rest)) => {
+                let (t, p) = rest.split_once(':')?;
+                Self::ToneVoice {
+                    tone: t.into(),
+                    pack: p.into(),
+                }
+            }
             _ => return None,
         };
         c.is_valid().then_some(c)
     }
 
-    /// A known tone id, a well-formed file id.
+    /// A known tone id, a well-formed file id, a well-formed pack id (not this computer's
+    /// voice: that is `speech`).
     pub fn is_valid(&self) -> bool {
+        let pack_ok = |p: &str| p != super::voice::SYSTEM_VOICE && super::valid_rule_id(p);
         match self {
             Self::Silent | Self::Speech => true,
             Self::Tone { tone } | Self::ToneSpeech { tone } => TONE_IDS.contains(&tone.as_str()),
             Self::File { file } => valid_file_id(file),
+            Self::Voice { pack } => pack_ok(pack),
+            Self::ToneVoice { tone, pack } => TONE_IDS.contains(&tone.as_str()) && pack_ok(pack),
+        }
+    }
+
+    /// The voice pack it names, if any (then it is a rule's own choice only).
+    pub fn pack(&self) -> Option<&str> {
+        match self {
+            Self::Voice { pack } | Self::ToneVoice { pack, .. } => Some(pack),
+            _ => None,
         }
     }
 
@@ -272,6 +311,9 @@ impl SoundSettings {
     /// migrated "tone + spoken" defaults speak exactly the rules they spoke before. With speech
     /// and a voice pack that has a line for the rule, `voice` names that line; without one,
     /// this computer's voice speaks the words (docs/plans/specs/alert-sounds.md "Voice packs").
+    /// The pack is the rule's own "Recorded voice" choice, else the callout voice; an own
+    /// choice naming a pack that is gone or has no line for the rule is passed over (the
+    /// rule's default plays).
     pub fn plan_rule(
         &self,
         id: &str,
@@ -280,20 +322,36 @@ impl SoundSettings {
         speech: Option<&str>,
         text: &str,
     ) -> Option<SoundPlan> {
-        let own = self.rules.get(id);
+        let own = self
+            .rules
+            .get(id)
+            .filter(|c| c.pack().is_none_or(|p| super::voice::has_line(p, id)));
         let choice = match own {
             Some(c) => c,
             None if has_tone => self.severity(severity),
             None => return None,
         };
+        // A recorded line always has its words: the last resort when the alert has none.
+        let line_words = choice
+            .pack()
+            .and_then(super::voice::pack)
+            .and_then(|p| p.lines.get(id))
+            .cloned();
+        let blank = |s: &String| !s.trim().is_empty();
+        // A blank callout counts as none (as in soundPlan.ts): the toast text, then the line.
         let words = |alone: bool| {
             speech
                 .map(str::to_string)
-                .or_else(|| (own.is_some() || alone).then(|| text.to_string()))
-                .filter(|s| !s.trim().is_empty())
+                .filter(blank)
+                .or_else(|| {
+                    (own.is_some() || alone)
+                        .then(|| text.to_string())
+                        .filter(blank)
+                })
+                .or_else(|| line_words.clone().filter(blank))
         };
         let mut plan = plan_of(choice, severity, words)?;
-        let v = self.effective_voice();
+        let v = choice.pack().unwrap_or(self.effective_voice());
         if plan.speech.is_some() && super::voice::has_line(v, id) {
             plan.voice = Some(VoiceLine {
                 pack: v.to_string(),
@@ -321,8 +379,10 @@ fn plan_of(
     let (tone, speech, file) = match choice {
         SoundChoice::Silent => return None,
         SoundChoice::Tone { tone } => (Some(tone.clone()), None, None),
-        SoundChoice::Speech => (None, words(true), None),
-        SoundChoice::ToneSpeech { tone } => (Some(tone.clone()), words(false), None),
+        SoundChoice::Speech | SoundChoice::Voice { .. } => (None, words(true), None),
+        SoundChoice::ToneSpeech { tone } | SoundChoice::ToneVoice { tone, .. } => {
+            (Some(tone.clone()), words(false), None)
+        }
         SoundChoice::File { file } => (None, None, Some(file.clone())),
     };
     if tone.is_none() && speech.is_none() && file.is_none() {
@@ -364,10 +424,12 @@ pub fn read(t: Option<&toml::Table>) -> SoundSettings {
         return s;
     };
     for sev in SEVERITIES {
+        // A voice pack is a rule's own choice only.
         if let Some(c) = t
             .get(&severity_key(sev))
             .and_then(|v| v.as_str())
             .and_then(SoundChoice::parse)
+            .filter(|c| c.pack().is_none())
         {
             *s.severity_mut(sev) = c;
         }
@@ -392,20 +454,21 @@ pub fn read(t: Option<&toml::Table>) -> SoundSettings {
         .and_then(|v| v.as_str())
         .filter(|v| super::voice::valid_voice(v))
         .map(str::to_string);
-    let map = |k: &str| -> BTreeMap<String, SoundChoice> {
+    let map = |k: &str, packs: bool| -> BTreeMap<String, SoundChoice> {
         t.get(k)
             .and_then(|v| v.as_table())
             .map(|m| {
                 m.iter()
                     .filter(|(id, _)| super::valid_rule_id(id))
                     .filter_map(|(id, v)| Some((id.clone(), SoundChoice::parse(v.as_str()?)?)))
+                    .filter(|(_, c)| packs || c.pack().is_none())
                     .collect()
             })
             .unwrap_or_default()
     };
-    s.rules = map(KEY_RULES);
+    s.rules = map(KEY_RULES, true);
     super::migrate_rule_ids(&mut s.rules);
-    s.events = map(KEY_EVENTS);
+    s.events = map(KEY_EVENTS, false);
     s
 }
 
@@ -417,7 +480,8 @@ pub fn write(t: &mut toml::Table, s: &SoundSettings) {
     t.remove(KEY_LEGACY_SPEECH);
     for sev in SEVERITIES {
         let k = severity_key(sev);
-        if s.severity(sev) == fresh.severity(sev) || !s.severity(sev).is_valid() {
+        let c = s.severity(sev);
+        if c == fresh.severity(sev) || !c.is_valid() || c.pack().is_some() {
             t.remove(&k);
         } else {
             t.insert(k, toml::Value::String(s.severity(sev).to_config()));
@@ -454,10 +518,11 @@ pub fn write(t: &mut toml::Table, s: &SoundSettings) {
             t.remove(KEY_VOICE);
         }
     }
-    for (k, m) in [(KEY_RULES, &s.rules), (KEY_EVENTS, &s.events)] {
+    for (k, m, packs) in [(KEY_RULES, &s.rules, true), (KEY_EVENTS, &s.events, false)] {
         let table: toml::Table = m
             .iter()
             .filter(|(id, c)| super::valid_rule_id(id) && c.is_valid())
+            .filter(|(_, c)| packs || c.pack().is_none())
             .map(|(id, c)| (id.clone(), toml::Value::String(c.to_config())))
             .collect();
         if table.is_empty() {
@@ -484,9 +549,27 @@ mod tests {
             SoundChoice::File {
                 file: "0123456789abcdef".into(),
             },
+            SoundChoice::Voice {
+                pack: "santa".into(),
+            },
+            SoundChoice::ToneVoice {
+                tone: "siren".into(),
+                pack: "butler".into(),
+            },
+            // Not bundled: kept as it is (it plays the rule's default).
+            SoundChoice::Voice {
+                pack: "gone_pack".into(),
+            },
         ] {
             assert_eq!(SoundChoice::parse(&c.to_config()), Some(c));
         }
+        assert_eq!(
+            SoundChoice::parse("tone_voice:chime:sedona"),
+            Some(SoundChoice::ToneVoice {
+                tone: "chime".into(),
+                pack: "sedona".into()
+            })
+        );
         for bad in [
             "",
             "tone",
@@ -496,6 +579,16 @@ mod tests {
             "file:0123",
             "loud",
             "speech:x",
+            "voice",
+            "voice:",
+            "voice:system",
+            "voice:Santa",
+            "voice:../santa",
+            "tone_voice:siren",
+            "tone_voice:siren:",
+            "tone_voice::santa",
+            "tone_voice:kazoo:santa",
+            "tone_voice:siren:santa:x",
         ] {
             assert_eq!(SoundChoice::parse(bad), None, "{bad}");
         }
@@ -639,6 +732,158 @@ mod tests {
         let mut s = SoundSettings::migrated(true);
         s.events.insert("spawned".into(), SoundChoice::Speech);
         assert_eq!(s.plan_event("spawned", "Spawned").unwrap().voice, None);
+    }
+
+    /// A rule's own "Recorded voice" plays that pack's line whatever the callout voice is; a
+    /// pack that is gone or has no line for the rule plays the rule's default, never an error.
+    #[test]
+    fn a_rules_own_voice_pack_wins_and_degrades_to_the_default() {
+        let mut s = SoundSettings {
+            voice: Some("butler".into()),
+            ..SoundSettings::migrated(true)
+        };
+        let santa = |pack: &str| SoundChoice::Voice { pack: pack.into() };
+        s.rules.insert("missile_incoming".into(), santa("santa"));
+        let p = s
+            .plan_rule(
+                "missile_incoming",
+                "critical",
+                true,
+                Some("Missile inbound"),
+                "x",
+            )
+            .unwrap();
+        assert_eq!(p.tone, None);
+        assert_eq!(p.speech.as_deref(), Some("Missile inbound"));
+        assert_eq!(
+            p.voice,
+            Some(VoiceLine {
+                pack: "santa".into(),
+                rule: "missile_incoming".into()
+            })
+        );
+        // Tone, then the pack.
+        s.rules.insert(
+            "missile_incoming".into(),
+            SoundChoice::ToneVoice {
+                tone: "siren".into(),
+                pack: "santa".into(),
+            },
+        );
+        let p = s
+            .plan_rule(
+                "missile_incoming",
+                "critical",
+                true,
+                Some("Missile inbound"),
+                "x",
+            )
+            .unwrap();
+        assert_eq!(p.tone.as_deref(), Some("siren"));
+        assert_eq!(p.voice.unwrap().pack, "santa");
+        // The callout voice is this computer's: the own pack still speaks.
+        s.voice = Some(super::super::voice::SYSTEM_VOICE.into());
+        let p = s
+            .plan_rule(
+                "missile_incoming",
+                "critical",
+                true,
+                Some("Missile inbound"),
+                "x",
+            )
+            .unwrap();
+        assert_eq!(p.voice.unwrap().pack, "santa");
+        // No line for the rule, or a pack no longer bundled: the default (tone + spoken).
+        let default = s.plan_rule("session_dropped", "warn", true, None, "Dropped");
+        for pack in ["santa", "gone_pack"] {
+            s.rules.insert("session_dropped".into(), santa(pack));
+            assert_eq!(
+                s.plan_rule("session_dropped", "warn", true, None, "Dropped"),
+                default,
+                "{pack}"
+            );
+        }
+        // An untoned rule's default is silence.
+        s.rules.insert("session_join".into(), santa("santa"));
+        assert_eq!(
+            s.plan_rule("session_join", "info", false, None, "Joined"),
+            None
+        );
+        // No callout and no toast text: the line's own words are the fallback.
+        s.rules.insert("hull_half".into(), santa("santa"));
+        let p = s.plan_rule("hull_half", "warn", true, None, " ").unwrap();
+        assert_eq!(
+            p.speech.as_deref(),
+            super::super::voice::pack("santa")
+                .unwrap()
+                .lines
+                .get("hull_half")
+                .map(String::as_str)
+        );
+        assert!(p.voice.is_some());
+    }
+
+    /// Saved per rule, a pack choice round-trips (an unknown pack too, so it comes back when
+    /// the pack does); on a severity or an event it reads as the default and is never written.
+    #[test]
+    fn voice_pack_choices_are_per_rule_in_config() {
+        let mut t = toml::Table::new();
+        let mut s = SoundSettings::default();
+        s.rules.insert(
+            "hull_half".into(),
+            SoundChoice::ToneVoice {
+                tone: "chime".into(),
+                pack: "sedona".into(),
+            },
+        );
+        s.rules.insert(
+            "g_load".into(),
+            SoundChoice::Voice {
+                pack: "gone_pack".into(),
+            },
+        );
+        write(&mut t, &s);
+        let rules = t["telemetry_rule_sounds"].as_table().unwrap();
+        assert_eq!(rules["hull_half"].as_str(), Some("tone_voice:chime:sedona"));
+        assert_eq!(rules["g_load"].as_str(), Some("voice:gone_pack"));
+        assert_eq!(read(Some(&t)), s);
+        let mut t: toml::Table = toml::from_str(
+            "telemetry_sound_warn = \"voice:santa\"\n\
+             [telemetry_event_sounds]\nqt_route = \"tone_voice:rise:santa\"\nspawned = \"speech\"\n\
+             [telemetry_rule_sounds]\nhull_half = \"voice:santa\"\ng_load = \"voice:Bad\"\n",
+        )
+        .unwrap();
+        let r = read(Some(&t));
+        assert_eq!(r.warn, SoundChoice::tone("warn"));
+        assert_eq!(
+            r.events.into_iter().collect::<Vec<_>>(),
+            vec![("spawned".to_string(), SoundChoice::Speech)]
+        );
+        assert_eq!(
+            r.rules.into_iter().collect::<Vec<_>>(),
+            vec![(
+                "hull_half".to_string(),
+                SoundChoice::Voice {
+                    pack: "santa".into()
+                }
+            )]
+        );
+        // Never written where it does not belong.
+        let mut bad = SoundSettings {
+            warn: SoundChoice::Voice {
+                pack: "santa".into(),
+            },
+            ..SoundSettings::default()
+        };
+        bad.events.insert(
+            "qt_route".into(),
+            SoundChoice::Voice {
+                pack: "santa".into(),
+            },
+        );
+        write(&mut t, &bad);
+        assert!(!t.contains_key("telemetry_sound_warn"));
+        assert!(!t.contains_key("telemetry_event_sounds"));
     }
 
     #[test]

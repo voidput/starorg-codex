@@ -183,6 +183,8 @@ pub struct TelemetryMock {
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
     /// "Keep <Settings port>" answered for this log port (in memory).
     pub port_kept_over: Option<u16>,
+    /// Where a remembered OBS password is (no value; in memory).
+    pub obs_password: Option<crate::contract::types::TokenStoreKind>,
     /// "Remember passphrase on this PC" and where (in memory).
     pub remember: TelemetryPassphraseMemory,
     /// The remembered passphrases' store: memory only, never a keyring.
@@ -228,6 +230,7 @@ impl Default for TelemetryMock {
             overlay: starorg_core::config::OverlayPrefs::default(),
             sounds: Vec::new(),
             port_kept_over: None,
+            obs_password: None,
             remember: TelemetryPassphraseMemory::default(),
             tokens: MockTokens::default(),
             #[cfg(test)]

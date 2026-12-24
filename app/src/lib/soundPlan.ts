@@ -13,9 +13,9 @@
  *    only" belong to the device that plays (the PC's config.toml here, the browser on a paired
  *    device later). Mute never touches toasts or the Alerts panel: only this step.
  */
-import type { AlertSeverity, TelemetryAlert, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings, TelemetryVoiceLine } from './contract/telemetry';
+import type { AlertSeverity, TelemetryAlert, TelemetryAlertRule, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings, TelemetryVoiceLine } from './contract/telemetry';
 import { TONE_LABELS } from './alertTones.ts';
-import { effectiveVoice, hasLine } from './voicePacks.ts';
+import { effectiveVoice, hasLine, voiceGroups, voicePack, type VoicePack } from './voicePacks.ts';
 
 export type { TelemetrySoundChoice as SoundChoice, TelemetrySoundPlan as SoundPlan, TelemetrySoundSettings as SoundSettings };
 
@@ -47,9 +47,11 @@ function planOf(choice: TelemetrySoundChoice, severity: string, words: (alone: b
       p = { tone: choice.tone, speech: null, file: null, fallback_tone, voice: null };
       break;
     case 'speech':
+    case 'voice':
       p = { tone: null, speech: words(true), file: null, fallback_tone, voice: null };
       break;
     case 'tone_speech':
+    case 'tone_voice':
       p = { tone: choice.tone, speech: words(false), file: null, fallback_tone, voice: null };
       break;
     case 'file':
@@ -67,15 +69,32 @@ const nonEmpty = (s: string | null | undefined): string | null => (s && s.trim()
  * was picked for this rule or is "Spoken" alone (so the migrated defaults speak what they spoke).
  * With speech and a voice pack that has a line for the rule, `voice` names that line (it plays
  * instead of the words; the words stay the fallback). No line: this computer's voice speaks.
+ * The pack is the rule's own "Recorded voice" choice, else the callout voice; an own choice
+ * naming a pack that is gone or has no line for the rule is passed over (the rule's default).
  */
 export function planRule(s: TelemetrySoundSettings, id: string, severity: string, hasTone: boolean, speech: string | null, text: string): TelemetrySoundPlan | null {
-  const own = s.rules[id];
+  const own = usableOwn(s.rules[id], id);
   const choice = own ?? (hasTone ? severityChoice(s, severity) : null);
   if (!choice) return null;
-  const p = planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null));
-  const v = effectiveVoice(s.voice);
+  const pack = choicePack(choice);
+  // A recorded line always has its words: the last resort when the alert has none.
+  const lineWords = pack ? nonEmpty(voicePack(pack)?.lines[id]) : null;
+  const p = planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null) ?? lineWords);
+  const v = pack ?? effectiveVoice(s.voice);
   if (p?.speech && hasLine(v, id)) p.voice = { pack: v, rule: id };
   return p;
+}
+
+/** The voice pack a choice names (a rule's own "Recorded voice"), or null. */
+export function choicePack(c: TelemetrySoundChoice): string | null {
+  return c.kind === 'voice' || c.kind === 'tone_voice' ? c.pack : null;
+}
+
+/** A rule's own choice, unless it names a pack that is gone or has no line for the rule. */
+function usableOwn(c: TelemetrySoundChoice | undefined, id: string): TelemetrySoundChoice | null {
+  if (!c) return null;
+  const pack = choicePack(c);
+  return pack === null || hasLine(pack, id) ? c : null;
 }
 
 /** A Game.log event of `kind`: silent unless chosen; speech says `text`. */
@@ -107,7 +126,10 @@ export function withEventChoice(s: TelemetrySoundSettings, kind: string, c: Tele
   return { ...s, events };
 }
 
-/** A choice as a `<select>` value: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>` (config.toml's form). */
+/**
+ * A choice as a `<select>` value: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>`,
+ * `voice:<pack>`, `tone_voice:<tone>:<pack>` (config.toml's form).
+ */
 export function choiceKey(c: TelemetrySoundChoice): string {
   switch (c.kind) {
     case 'silent':
@@ -118,6 +140,10 @@ export function choiceKey(c: TelemetrySoundChoice): string {
       return `${c.kind}:${c.tone}`;
     case 'file':
       return `file:${c.file}`;
+    case 'voice':
+      return `voice:${c.pack}`;
+    case 'tone_voice':
+      return `tone_voice:${c.tone}:${c.pack}`;
   }
 }
 
@@ -129,12 +155,28 @@ export function parseChoiceKey(k: string): TelemetrySoundChoice | null {
   if (!v) return null;
   if (kind === 'tone' || kind === 'tone_speech') return { kind, tone: v };
   if (kind === 'file') return { kind, file: v };
+  if (kind === 'voice') return v.includes(':') ? null : { kind, pack: v };
+  if (kind === 'tone_voice') {
+    const [tone, pack, ...rest] = v.split(':');
+    return tone && pack && rest.length === 0 ? { kind, tone, pack } : null;
+  }
   return null;
 }
 
-/** "Siren + spoken", "Spoken", "Silent", "Own: Klaxon" (`files`: library id -> name). */
+/** A pack's name in a sound menu: explicit packs are marked, as in the Callout voice picker. */
+export function packLabel(p: Pick<VoicePack, 'name' | 'explicit'>): string {
+  return `${p.name}${p.explicit ? ' (explicit language)' : ''}`;
+}
+
+/** "Siren + spoken", "Spoken", "Silent", "Own: Klaxon", "Santa", "Siren + Santa" (`files`: library id -> name). */
 export function choiceLabel(c: TelemetrySoundChoice, files: Record<string, string> = {}): string {
   switch (c.kind) {
+    case 'voice':
+    case 'tone_voice': {
+      const p = voicePack(c.pack);
+      const name = p ? packLabel(p) : 'missing voice';
+      return c.kind === 'voice' ? name : `${TONE_LABELS[c.tone] ?? c.tone} + ${name}`;
+    }
     case 'silent':
       return 'Silent';
     case 'speech':
@@ -146,6 +188,84 @@ export function choiceLabel(c: TelemetrySoundChoice, files: Record<string, strin
     case 'file':
       return `Own: ${files[c.file] ?? 'missing sound'}`;
   }
+}
+
+/** One "Recorded voice" group of a rule's Sound menu: the Callout voice picker's category, its packs with a line for the rule. */
+export interface RuleVoiceGroup {
+  label: string;
+  packs: VoicePack[];
+}
+
+/**
+ * The bundled packs that have a recorded line for rule `id`, grouped and ordered as the Callout
+ * voice picker groups them (empty groups left out). Never chosen for the user: only listed.
+ */
+export function ruleVoiceGroups(id: string): RuleVoiceGroup[] {
+  return voiceGroups()
+    .map((g) => ({ label: g.label, packs: g.packs.filter((p) => hasLine(p.id, id)) }))
+    .filter((g) => g.packs.length > 0);
+}
+
+/**
+ * The tone of a rule's "tone, then recorded voice" entries (one tone, so the menu stays short):
+ * the tone the rule plays now (its own choice's, else its default's), else its severity's.
+ */
+export function voiceComboTone(own: TelemetrySoundChoice | null, dflt: TelemetrySoundChoice, severity: string): string {
+  for (const c of [own, dflt]) if (c && (c.kind === 'tone' || c.kind === 'tone_speech' || c.kind === 'tone_voice')) return c.tone;
+  return severityToneId(severity);
+}
+
+/** A rule's own pack choice that plays the default instead (the pack is gone or has no line for it). */
+export function packUnavailable(c: TelemetrySoundChoice | null, id: string): boolean {
+  const pack = c ? choicePack(c) : null;
+  return pack !== null && !hasLine(pack, id);
+}
+
+/** What the Sounds section says when spoken alerts would be silent; null when none would. */
+export interface ToneInstead {
+  /** Alerts that speak with no recorded line (they play a tone instead). */
+  count: number;
+  /** Game.log event sounds that speak (they never have a recorded line). */
+  events: number;
+  /** The callout voice when it is a pack (its name), else null (this computer's voice). */
+  pack: string | null;
+}
+
+/**
+ * Enabled rules whose alert speaks without a recorded line, and Game.log event sounds that
+ * speak: with no speech voice on this computer they play a tone instead (`playbackSteps`'
+ * fallback). Counted from the real plans; with "critical alerts only" only critical rules count
+ * (nothing else plays; events are info).
+ */
+export function toneInstead(s: TelemetrySoundSettings, rules: readonly Pick<TelemetryAlertRule, 'id' | 'severity' | 'sound' | 'speech' | 'message' | 'enabled'>[]): ToneInstead | null {
+  let count = 0;
+  for (const r of rules) {
+    if (!r.enabled || (s.critical_only && r.severity !== 'critical')) continue;
+    const p = planRule(s, r.id, r.severity, r.sound !== null, r.speech, r.message);
+    if (p?.speech && !p.voice) count++;
+  }
+  const events = s.critical_only ? 0 : Object.keys(s.events).filter((k) => planEvent(s, k, k)?.speech).length;
+  if (count === 0 && events === 0) return null;
+  return { count, events, pack: voicePack(effectiveVoice(s.voice))?.name ?? null };
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+/**
+ * The Sounds section's note when this computer has no speech voice and something speaks: which
+ * case applies, with the counts (`toneInstead`), or a plain line when none of them counts now.
+ */
+export function toneInsteadText(t: ToneInstead | null): string {
+  if (!t) return "This computer has no speech voice: a spoken callout without a recorded line plays a tone instead.";
+  const ev = plural(t.events, 'Game.log event', 'Game.log events');
+  const evVerb = t.events === 1 ? 'plays' : 'play';
+  if (t.count > 0 && t.pack) {
+    const those = t.count === 1 ? 'it plays' : 'those play';
+    const more = t.events ? ` ${ev} set to speak ${evVerb} a tone too.` : '';
+    return `${t.pack} has no line for ${plural(t.count, 'alert', 'alerts')} and this computer has no speech voice: ${those} a tone instead.${more}`;
+  }
+  const parts = [t.count ? plural(t.count, 'alert', 'alerts') : null, t.events ? ev : null].filter(Boolean).join(' and ');
+  return `This computer has no speech voice, so ${parts} set to speak ${t.count + t.events === 1 ? 'plays' : 'play'} a tone instead.`;
 }
 
 /** One device's playback preferences: the PC's from config.toml, a paired device's from its own storage. */
@@ -176,8 +296,13 @@ export type SoundStep =
   | { kind: 'tone'; tone: string; gain: number }
   /** An own file; `fallback` plays instead when it cannot be read or decoded. */
   | { kind: 'file'; file: string; gain: number; fallback: string }
-  /** `volume` 0..1 (SpeechSynthesisUtterance, and a voice pack's line); `voice`: that line, played instead of speaking `text`. */
-  | { kind: 'speech'; text: string; volume: number; voice?: TelemetryVoiceLine };
+  /**
+   * `volume` 0..1 (SpeechSynthesisUtterance, and a voice pack's line); `voice`: that line, played
+   * instead of speaking `text`. `fallback` (a tone id, at `fallbackGain`): plays when neither the
+   * line nor this computer's voice can speak, so the alert is never silent; set only when the
+   * plan has no tone or file of its own.
+   */
+  | { kind: 'speech'; text: string; volume: number; voice?: TelemetryVoiceLine; fallback?: string; fallbackGain?: number };
 
 /** Why nothing plays, for the settings' note; null when something does. */
 export type Silence = 'no-plan' | 'muted' | 'critical-only' | 'volume';
@@ -197,7 +322,11 @@ export function playbackSteps(plan: TelemetrySoundPlan | null, severity: AlertSe
   const steps: SoundStep[] = [];
   if (plan.file && toneGain > 0) steps.push({ kind: 'file', file: plan.file, gain: FILE_GAIN * master * pct(prefs.tone_volume), fallback: plan.fallback_tone });
   else if (plan.tone && toneGain > 0) steps.push({ kind: 'tone', tone: plan.tone, gain: toneGain });
-  if (plan.speech && speechVol > 0) steps.push({ kind: 'speech', text: plan.speech, volume: speechVol, ...(plan.voice ? { voice: plan.voice } : {}) });
+  if (plan.speech && speechVol > 0) {
+    // No tone or file of its own: the words' stand-in tone, at the spoken callouts' volume.
+    const fallback = plan.tone || plan.file ? {} : { fallback: plan.fallback_tone, fallbackGain: TONE_GAIN * speechVol };
+    steps.push({ kind: 'speech', text: plan.speech, volume: speechVol, ...(plan.voice ? { voice: plan.voice } : {}), ...fallback });
+  }
   return { steps, silence: steps.length ? null : 'volume' };
 }
 
@@ -215,21 +344,28 @@ export function planOfAlert(a: Pick<TelemetryAlert, 'plan' | 'sound' | 'speech' 
 
 /**
  * Who plays on the PC, so a sound never plays twice with both windows open: the display window
- * while it is open and "Play sounds in the display window" is on, else the main window.
+ * while it is open, "Play sounds in the display window" is on and its audio runs, else the main
+ * window. `displayAudio`: whether the display's audio runs as the display last said (display.ts
+ * `readDisplayAudio`), null when it never said (then the display, as before).
+ *
+ * The handover: a display opened with the game is never focused, so its audio can wait for a
+ * tap (or the OS suspends it); while it does, the main window plays instead of nobody.
  */
-export function soundOwner(displayPlays: boolean, displayOpen: boolean): 'main' | 'display' {
-  return displayPlays && displayOpen ? 'display' : 'main';
+export function soundOwner(displayPlays: boolean, displayOpen: boolean, displayAudio: boolean | null = null): 'main' | 'display' {
+  return displayPlays && displayOpen && displayAudio !== false ? 'display' : 'main';
 }
 
 /**
  * Whether this window plays an alert (one owner, `soundOwner`). `inDisplay`: this is the display
  * window; `displayOpen`: the main window's view of whether the display is open (the display is,
  * by being this window). `displayPlays`: "Play sounds in the display window", null before the
- * settings are read (then the main window plays, as before per-alert sounds).
+ * settings are read (then the main window plays, as before per-alert sounds). `displayAudio`:
+ * whether the display's audio runs (the display's own state in the display, what it last wrote
+ * in the main window), so both windows decide on the same value.
  */
-export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean): boolean {
+export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean, displayAudio: boolean | null = null): boolean {
   if (displayPlays === null) return !inDisplay;
-  return soundOwner(displayPlays, inDisplay || displayOpen) === (inDisplay ? 'display' : 'main');
+  return soundOwner(displayPlays, inDisplay || displayOpen, displayAudio) === (inDisplay ? 'display' : 'main');
 }
 
 /** "2.4 s", "980 ms". */

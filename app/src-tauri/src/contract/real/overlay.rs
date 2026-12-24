@@ -54,4 +54,21 @@ impl OverlayBackend for RealBackend {
     fn overlay_has_channel(&self) -> bool {
         crate::contract::telemetry::has_stream_channel(self)
     }
+
+    fn overlay_tokens(&self) -> Option<std::sync::Arc<dyn crate::tokens::TokenStore>> {
+        Some(self.telemetry_tokens())
+    }
+
+    fn overlay_obs_saved(&self) -> Option<crate::contract::types::TokenStoreKind> {
+        self.app_file().obs_password
+    }
+
+    fn overlay_obs_saved_put(
+        &self,
+        store: Option<crate::contract::types::TokenStoreKind>,
+    ) -> CmdResult<()> {
+        let mut a = self.app_file();
+        a.obs_password = store;
+        self.save_app_file(&a)
+    }
 }

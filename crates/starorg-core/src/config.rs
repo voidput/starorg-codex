@@ -783,10 +783,13 @@ pub fn set_lan_prefs(cfg: &mut Config, p: &LanPrefs) {
 
 /// The stream overlay's default port (`[overlay] port`); never moves on its own.
 pub const OVERLAY_PORT: u16 = 8768;
+/// OBS's own WebSocket server's default port (`[overlay] obs_port`, "Add to OBS").
+pub const OBS_WEBSOCKET_PORT: u16 = 4455;
 
 /// `config.toml` `[overlay]`: the stream overlay for OBS (docs/plans/specs/obs-overlay.md).
 /// Read by the desktop app only. An absent section is the overlay off on [`OVERLAY_PORT`]
-/// with every overlay at its preset. No secret is ever in this section (the overlay has none).
+/// with every overlay at its preset. No secret is ever in this section (the overlay has none;
+/// OBS's WebSocket password is never written here).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverlayPrefs {
     /// `enabled`: the user's own switch (off unless set to true).
@@ -796,6 +799,9 @@ pub struct OverlayPrefs {
     /// `[overlay.views.<id>]`: per overlay, only the keys that differ from its preset. The
     /// app reads and checks them (`crate::overlay` in the app); kept here as written.
     pub views: toml::Table,
+    /// `obs_port`: OBS's WebSocket server on 127.0.0.1 for "Add to OBS" (a missing, zero or
+    /// mistyped value is [`OBS_WEBSOCKET_PORT`]).
+    pub obs_port: u16,
 }
 
 impl Default for OverlayPrefs {
@@ -804,6 +810,7 @@ impl Default for OverlayPrefs {
             enabled: false,
             port: OVERLAY_PORT,
             views: toml::Table::new(),
+            obs_port: OBS_WEBSOCKET_PORT,
         }
     }
 }
@@ -825,6 +832,11 @@ pub fn overlay_prefs(cfg: &Config) -> OverlayPrefs {
             .and_then(toml::Value::as_table)
             .cloned()
             .unwrap_or_default(),
+        obs_port: get("obs_port")
+            .and_then(toml::Value::as_integer)
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|p| *p != 0)
+            .unwrap_or(OBS_WEBSOCKET_PORT),
     }
 }
 
@@ -848,6 +860,14 @@ pub fn set_overlay_prefs(cfg: &mut Config, p: &OverlayPrefs) {
         t.remove("port");
     } else {
         t.insert("port".into(), toml::Value::Integer(i64::from(p.port)));
+    }
+    if p.obs_port == OBS_WEBSOCKET_PORT || p.obs_port == 0 {
+        t.remove("obs_port");
+    } else {
+        t.insert(
+            "obs_port".into(),
+            toml::Value::Integer(i64::from(p.obs_port)),
+        );
     }
     let views: toml::Table = p
         .views
@@ -873,7 +893,7 @@ mod tests {
     fn overlay_prefs_are_off_on_8768_unless_set() {
         let mut c = Config::default();
         let d = overlay_prefs(&c);
-        assert!(!d.enabled && d.port == 8768 && d.views.is_empty());
+        assert!(!d.enabled && d.port == 8768 && d.views.is_empty() && d.obs_port == 4455);
         let mut views = toml::Table::new();
         let mut ship = toml::Table::new();
         ship.insert("bg".into(), toml::Value::Integer(40));
@@ -883,10 +903,11 @@ mod tests {
             enabled: true,
             port: 8800,
             views,
+            obs_port: 4466,
         };
         set_overlay_prefs(&mut c, &p);
         let back = overlay_prefs(&c);
-        assert!(back.enabled && back.port == 8800);
+        assert!(back.enabled && back.port == 8800 && back.obs_port == 4466);
         assert!(back.views.contains_key("ship-bar") && !back.views.contains_key("alerts"));
         let text = toml::to_string(&c).unwrap();
         assert!(text.contains("[overlay.views.ship-bar]"), "{text}");
@@ -895,9 +916,11 @@ mod tests {
             !c.extra.contains_key("overlay"),
             "defaults leave no section"
         );
-        let odd: Config = toml::from_str("[overlay]\nenabled = 1\nport = 0\nviews = 3\n").unwrap();
+        let odd: Config =
+            toml::from_str("[overlay]\nenabled = 1\nport = 0\nviews = 3\nobs_port = \"x\"\n")
+                .unwrap();
         let o = overlay_prefs(&odd);
-        assert!(!o.enabled && o.port == 8768 && o.views.is_empty());
+        assert!(!o.enabled && o.port == 8768 && o.views.is_empty() && o.obs_port == 4455);
     }
 
     #[test]

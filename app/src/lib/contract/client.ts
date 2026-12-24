@@ -388,6 +388,9 @@ export const COMMANDS = [
   'overlay_url',
   'overlay_sample',
   'overlay_test_alert',
+  'overlay_obs_info',
+  'overlay_obs_add',
+  'overlay_obs_forget',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.

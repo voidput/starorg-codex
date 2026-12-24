@@ -450,7 +450,7 @@ export function mockAlertEngine() {
         if (!on || t - s.last < r.cooldown_s) continue;
         s.armed = false;
         s.last = t;
-        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
+        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: r.speech ? renderAlert(r.speech, v) : null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
       }
       return out;
     },
@@ -1220,9 +1220,16 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       }
       const snd = req.sounds;
       const tones = data.alerts.tones ?? [];
-      const okChoice = (c: L.TelemetrySoundChoice) => c.kind === 'silent' || c.kind === 'speech' || (c.kind === 'file' ? sounds.some((x) => x.file.id === c.file) : tones.includes(c.tone));
+      // A pack id need only be well formed (one no longer bundled plays the rule's default), and only a rule may name one.
+      const okPack = (p: string) => p !== SYSTEM_VOICE && /^[a-z0-9_]{1,48}$/.test(p);
+      const okChoice = (c: L.TelemetrySoundChoice, rule = false): boolean => {
+        if (c.kind === 'silent' || c.kind === 'speech') return true;
+        if (c.kind === 'file') return sounds.some((x) => x.file.id === c.file);
+        if (c.kind === 'voice') return rule && okPack(c.pack);
+        return tones.includes(c.tone) && (c.kind !== 'tone_voice' || (rule && okPack(c.pack)));
+      };
       for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
-      for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
+      for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c, true)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
       for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
       if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
@@ -1241,7 +1248,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, sound_only: true }, alertSettings);
       }
       const r = rules().find((x) => x.id === req.rule) ?? ctx.fail('not-found', `No alert rule ${req.rule}`);
-      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
+      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: r.speech ? renderAlert(r.speech, r.threshold) : null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
       return shape(a, alertSettings);
     },
     telemetry_sounds: () => soundView(),

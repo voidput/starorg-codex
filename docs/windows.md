@@ -239,7 +239,10 @@ Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-
   network as **Private** (Settings -> Network & internet -> your connection -> Network
   profile type).
 - **Stream overlay (OBS)** listens on `127.0.0.1` only (port 8768 unless you change it): OBS
-  on the same PC reaches it without a firewall question.
+  on the same PC reaches it without a firewall question. **Add to OBS** connects to OBS's own
+  WebSocket server on `127.0.0.1` (port 4455 unless changed in OBS under Tools > WebSocket
+  Server Settings), so it needs no firewall rule either. A remembered OBS password is in
+  Windows Credential Manager (a `starorg-codex` entry named `obs-websocket`).
 - **Microsoft Store version:** the package is a full-trust desktop app (`runFullTrust`), so it
   listens like the direct download and needs no extra package capability. Windows may ask the
   firewall question again after a Store update, because the app's folder changes with each
@@ -262,6 +265,7 @@ Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-
 | `starorg-codex` is not recognized | The CLI folder is not on `PATH`: see [Install](#install-direct-download), or call it by full path |
 | Developer mode or the MCP server refuses a dataset ("needs about 4.1 GB, more than the ... memory limit allows") | Raise Settings -> Advanced -> Memory limit (default 5 GB or half the RAM). Each worker stops itself at 90% of the limit; Windows has no hard cap |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. Update the GPU driver and check that hardware acceleration is not turned off for the GPU. "Export .glb" works either way; open the file in Blender |
+| Live telemetry alert sounds work, then stop, then work again | The app keeps its sound running: it starts it again when a window gets focus or is shown, after a headset or speaker change, and on any click or key. Its windows let WebView2 play sound without a click first (`--autoplay-policy=no-user-gesture-required`), and while the display window's sound is not running the main window plays the alerts. A spoken callout that hangs is reset before the next one. If it still happens, note what changed just before (minimised, game in front, display opened, headset switched) and attach the diagnostics report |
 | Developer mode: a sound will not play ("The app's webview could not play…") | WebView2 plays the converted sound itself and needs no extra codecs; repair the WebView2 runtime and restart the app. Exporting the sound and playing it in another player works either way |
 | Blueprints shows your character twice, or missions mark nothing `[Owned]` | A character reset gives a new id. Same account and name are merged on their own (the store is backed up first under the channel's `blueprints\backups\`). Otherwise: Blueprints -> Fix owned blueprints -> Re-scan game logs or Re-import from Smart Citizen into your current character, or choose "Any of my characters"; then re-apply. Command line: `starorg-codex blueprints rescan --dry-run`, `blueprints reimport --character <name> --dry-run` |
 | The game wiped your blueprints but the app still marks them `[Owned]` | Blueprints -> Fix owned blueprints -> Reset blueprints, pick the character (and the day of the wipe if you have played since); then re-apply. Old logs do not bring them back. Command line: `starorg-codex blueprints reset --character <name> --dry-run` |

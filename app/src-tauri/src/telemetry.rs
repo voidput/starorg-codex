@@ -920,6 +920,8 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
     ] {
         if !c.is_valid() {
             errors.push(format!("{what}: no such sound"));
+        } else if c.pack().is_some() {
+            errors.push(format!("{what}: a recorded voice is chosen per rule"));
         }
     }
     for (id, c) in &snd.rules {
@@ -934,6 +936,8 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
             errors.push(format!("{kind}: no such Game.log event"));
         } else if !c.is_valid() {
             errors.push(format!("{kind}: no such sound"));
+        } else if c.pack().is_some() {
+            errors.push(format!("{kind}: a recorded voice is chosen per rule"));
         }
     }
     // An event's silent choice is its default: no entry.
@@ -992,6 +996,7 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
                 op: op.map(str::to_owned),
                 unit: r.unit.clone(),
                 message: r.message.clone(),
+                speech: r.speech.clone(),
                 sound: r.sound.clone(),
                 verified: r.verified,
                 debounce_s: r.debounce_s,

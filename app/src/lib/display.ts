@@ -46,6 +46,33 @@ export const DISPLAY_GEOMETRY_KEY = 'starorg.telemetry.display.window';
 /** The window's frame when not fullscreen (localStorage, shared by both windows; display.rs `DisplayFrame`). */
 export const DISPLAY_FRAME_KEY = 'starorg.telemetry.display.frame';
 
+/**
+ * Whether the display window's audio runs (localStorage, '1' runs, '0' not; written by the
+ * display only, at open, on every change and '0' as it closes when its `pagehide` runs; a crash
+ * leaves the last value, and a closed display never owns the sound anyway). The main window reads it when an
+ * alert comes, so it plays while the display owns sound but cannot (soundPlan.ts `soundOwner`).
+ */
+export const DISPLAY_AUDIO_KEY = 'starorg.telemetry.display.audio';
+
+/** The display's audio as it last said: true runs, false not, null never said (storage blocked too). */
+export function readDisplayAudio(store: Pick<Storage, 'getItem'> | null | undefined): boolean | null {
+  try {
+    const v = store?.getItem(DISPLAY_AUDIO_KEY);
+    return v === '1' ? true : v === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The display says whether its audio runs. */
+export function writeDisplayAudio(store: Pick<Storage, 'setItem'> | null | undefined, running: boolean): void {
+  try {
+    store?.setItem(DISPLAY_AUDIO_KEY, running ? '1' : '0');
+  } catch {
+    /* storage blocked: the main window keeps the display as the owner (as before) */
+  }
+}
+
 /** The frame: the OS title bar and edges, or none (display.rs `DisplayFrame`). */
 export type DisplayFrame = 'windowed' | 'borderless';
 /** What the window shows: its frame, or fullscreen (display.rs `DisplayMode`). */

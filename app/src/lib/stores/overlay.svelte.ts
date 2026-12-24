@@ -8,7 +8,7 @@
  * a newer one.
  */
 import { toContractError } from '@/lib/contract/client';
-import { overlayApi, type OverlayStatus, type OverlayViewUpdate } from '@/lib/contract/overlay';
+import { overlayApi, type OverlayObsAddRequest, type OverlayObsInfo, type OverlayStatus, type OverlayViewUpdate } from '@/lib/contract/overlay';
 import { AnswerOrder } from '@/lib/overlayCard';
 
 class OverlayView {
@@ -16,6 +16,12 @@ class OverlayView {
   status = $state<OverlayStatus | null>(null);
   /** The last refused change's message; cleared by the next change. */
   error = $state<string | null>(null);
+  /** "Add to OBS": OBS's WebSocket port and whether a password is remembered (read when the card opens). */
+  obs = $state<OverlayObsInfo | null>(null);
+  /** An Add to OBS call is running. */
+  obsBusy = $state(false);
+  /** What the last Add to OBS (or Forget) said. */
+  obsResult = $state<{ ok: boolean; text: string } | null>(null);
 
   private watchers = 0;
   private stop: (() => void) | null = null;
@@ -109,6 +115,42 @@ class OverlayView {
   }
   testAlert(id: string | null) {
     return this.run(overlayApi.testAlert(id));
+  }
+
+  /** Reads OBS's port and whether a password is remembered (never the password). */
+  async loadObs(): Promise<void> {
+    try {
+      this.obs = await overlayApi.obsInfo();
+    } catch {
+      this.obs = null;
+    }
+  }
+
+  /** Creates or updates the overlay's Browser Source in OBS; true when OBS took it. */
+  async addToObs(req: OverlayObsAddRequest): Promise<boolean> {
+    if (this.obsBusy) return false;
+    this.obsBusy = true;
+    this.obsResult = null;
+    try {
+      const r = await overlayApi.obsAdd(req);
+      this.obs = r.info;
+      this.obsResult = { ok: true, text: r.message };
+      return true;
+    } catch (e) {
+      this.obsResult = { ok: false, text: toContractError(e).message };
+      return false;
+    } finally {
+      this.obsBusy = false;
+    }
+  }
+
+  async forgetObsPassword(): Promise<void> {
+    try {
+      this.obs = await overlayApi.obsForget();
+      this.obsResult = { ok: true, text: 'The OBS password is no longer kept on this PC.' };
+    } catch (e) {
+      this.obsResult = { ok: false, text: toContractError(e).message };
+    }
   }
 }
 

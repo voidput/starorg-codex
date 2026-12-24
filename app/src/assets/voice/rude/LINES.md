@@ -38,6 +38,7 @@ Explicit language: this pack swears.
 | `ping_high` | "Ping's through the roof. Fucking servers." |
 | `proximity_warning` | "Too close! Watch where you're flying, dumbass!" |
 | `qt_arrived` | "Quantum's done. We're here. Finally." |
+| `qt_available` | "Quantum's ready. Fucking go already." |
 | `quantum_low` | "Quantum fuel low. Refuel, for fuck's sake." |
 | `radiation` | "Radiation. Oh great, now we're glowing." |
 | `radiation_critical` | "Radiation critical! Get the fuck out of here!" |
