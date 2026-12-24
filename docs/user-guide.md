@@ -1772,10 +1772,12 @@ mentions what is off ([Plugins](#plugins)).
   sentence shows which end is there and whether the link is up, being made or broken;
   **Removed on the PC** keeps its own screen.
 - **Screens**: your screens from the Designer, each drawn small, with **Open** (in Cockpit view),
-  **Edit** (in the Designer) and **Show on display** (on the telemetry display window, opened when
-  it is closed). Under it: the Designer, Cockpit view and Display window.
-- **Display window**: the telemetry display window ([below](#telemetry-display-second-screen)):
-  open or close it, the **Monitor** it opens on (centred there at its last size; **Where the
+  **Edit** (in the Designer) and **Show on display** (on a telemetry display, opened when none is;
+  with more than one open it asks which). Under it: the Designer, Cockpit view and Display window.
+- **Display window**: the telemetry displays ([below](#telemetry-display-second-screen)), up to
+  three: open and close them, a list of the open ones with their screen and monitor, and the
+  [display sets](#several-displays-and-display-sets). Under that the settings of **Display 1**, **2** or
+  **3**: the **Screen** it shows, the **Monitor** it opens on (centred there at its last size; **Where the
   desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**
   (Windowed, Borderless, and Fullscreen while it is open) and the **Page it shows** (Cockpit,
   Missions or Session; while the window is open it shows the page it shows now, following
@@ -1857,6 +1859,27 @@ upright); it works on any screen. **Close telemetry display** on the same page, 
 the window, closes it. It is never opened on its own at app start, unless **Open the display
 when the game starts** is on and the game is already running.
 
+#### Several displays and display sets
+
+Up to three displays can be open, each with its own cockpit screen, size, place and mode. The
+arrow beside **Open telemetry display** lists what you can open: the classic pages, your own
+screens, the ready-made ones, those from packs, your display sets, and **Close all**. The button
+itself opens what you opened last, or closes it.
+
+A **display set** is a named list of displays: which screen, on which monitor, windowed,
+borderless or fullscreen. One click opens the whole set, moves displays that are open already, and
+closes those that are not in it. Make one on Cockpit > Display window with **New set**, or set up
+your displays by hand and press **Save what is open now as a set**.
+
+- You can keep up to 12 sets. They stay on this PC and are not in the file you export from the
+  Designer, because the monitors are this PC's.
+- A monitor that is not connected: that display opens windowed and the app says so. A screen that
+  is gone: the display says **missing** and its name.
+- On Wayland the desktop places windows, not the app. Only a **Fullscreen** display goes to the
+  monitor you picked; drag the others there. Checked with KWin (KDE Plasma). If the desktop puts it
+  on another monitor, the display leaves fullscreen.
+- Alert sounds play in one display only: the open one with the lowest number.
+
 - **Same data.** It shows the stream the Live page runs, with no second connection to the game.
   Opened on its own (the main window on another page, or in the tray) it starts the chosen
   channel itself as soon as Live telemetry is on and a channel is there (also when the game
@@ -1936,8 +1959,8 @@ when the game starts** is on and the game is already running.
   On the display's **Actions** page following waits until you leave that page: it never takes
   the buttons away while you press them.
 - **Open the display when the game starts.** Off by default; the switch is on Cockpit > Display
-  window. With it and Live telemetry on, the display opens once per game (also when the app
-  starts while the game already runs), where and how it last opened, without taking the focus
+  window. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
+  starts while the game already runs), where and how it was, without taking the focus
   from the game (on Windows a display set to open fullscreen still takes it). **Open it** picks
   when: **When I am in the game on a server** (the default: once you have been in the world for
   2 seconds, not at the menu or a loading screen; with Game.log events on it waits up to 10
@@ -1949,7 +1972,7 @@ when the game starts** is on and the game is already running.
   start. **Check for the game every** (5, 10, 30 or 60
   seconds, 10 by default) is how often the app looks for the game program while it waits.
   Close the display by hand and it stays closed until the game stops and starts again; **Close
-  it when the game closes** closes only a display that opened this way, when the game program
+  it when the game closes** closes only displays that opened this way, when the game program
   ends (not on a server disconnect).
 - **Touch.** Every button is at least 44 px with 8 px between them; nothing needs a mouse
   hover; a long press selects nothing and opens no menu; pages scroll with a finger. A button
@@ -1979,7 +2002,7 @@ when the game starts** is on and the game is already running.
   to it. It follows the app's theme, accent and reduced motion.
 - **Remembered.** Its size, place, mode and last page are kept for next time. Fullscreen
   comes back only on the same screen it was on, and only when the app can tell that screen
-  apart (not on Wayland, and on Linux not when two screens are the same model); otherwise it
+  apart (on Linux not when two screens are the same model); otherwise it
   opens in its frame, centred. The first time it opens at 1920x540 (smaller on a small screen).
 
 ### Ship maker theme

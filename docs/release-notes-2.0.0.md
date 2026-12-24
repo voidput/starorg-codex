@@ -22,6 +22,7 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 
 - Plugins: Live telemetry, the telemetry bridge, the telemetry relay, Joystick slots and the local MCP server each have one switch and a page of their own under Settings > Add-ons > Plugins. What is off leaves the rest of the app.
 - Ready-made screens: Full dashboard (it follows what you do), Pocket for a phone, Flight, Landing, Combat, Gunner, Quantum, Ship systems, Ground vehicle, Mining, Missions, Controls pad, On foot, and Session and server. Open one as it is, or duplicate it and change it.
+- Several telemetry displays: up to three windows, each with its own screen. A display set opens them all on their monitors in one click.
 - Looks for 17 ship makers: a screen can take the colours of the ship you fly.
 - Designer: make your own panels and screens from live values, with your own colours and rules, for a second monitor, a tablet or a touch strip. Show a screen in the app or on the display window, or use a panel as an OBS overlay.
 - Screens on a phone or tablet: a device you paired over LAN view can show the ready-made screens and your own in its browser. Devices paired before 2.0 need Screens on this device turned on; keys press only while Allow actions is on.
