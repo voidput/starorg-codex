@@ -9,6 +9,7 @@ updated: 2026-11-27
 M1–M4 shipped in 0.1.0–0.3.0 (apply core, hooks, GameData, enhancements, mission and blueprint
 info, app screens, releases and the updater); see [CHANGELOG.md](../../../CHANGELOG.md).
 
+- Several telemetry displays (owner, 2026-12-24, tracking issue to be created): up to 3 display windows, each with a cockpit screen and monitor of its own, opened one at a time or as a saved set ([spec, section 7](../specs/telemetry-interactive-cockpit.md))
 - Release after 0.3: drop the `starorg-strings` CLI alias (tarball link, zip copy, install-linux.sh link), the legacy hook markers and `starorg_core::legacy` folder migration ([decision](../../decisions/rename-to-starorg-codex.md)) (tracking issue to be created)
 - StarOrg Tools sign-in and blueprint pull/push: built in the app, waiting for the host to enable sign-in ([#18](https://github.com/voidput/starorg-codex/issues/18))
 - Published dumps: Developer mode's Diff reads past LIVE builds (Settings -> Network -> "Download published LIVE builds for Diff"); the dataset cache also takes prebuilt datasets from a tag (per-dataset stamps, `starorg-mcp/src/prebuilt.rs`); apply still reads `Data.p4k` ([#15](https://github.com/voidput/starorg-codex/issues/15))
