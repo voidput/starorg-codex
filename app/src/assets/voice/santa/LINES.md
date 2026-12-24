@@ -36,6 +36,7 @@ fallback in docs/plans/specs/alert-sounds.md (this computer's voice).
 | `ping_high` | "High ping! The North Pole line is crackling!" |
 | `proximity_warning` | "Ho ho whoa! Something big ahead! Pull up!" |
 | `qt_arrived` | "Ho ho ho! We've arrived!" |
+| `qt_available` | "Quantum drive is ready! Off we fly, dear pilot!" |
 | `quantum_low` | "Quantum fuel is low. A short trip tonight!" |
 | `radiation` | "Radiation! That's not the glow of Christmas lights!" |
 | `radiation_critical` | "Radiation critical! Out of there, quick as a wink!" |

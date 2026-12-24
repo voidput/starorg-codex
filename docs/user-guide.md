@@ -1378,11 +1378,10 @@ checked only while the Live telemetry screen is open and reading.
   *Panicky Gremlin*, *Pirate Captain*, *Santa* and *Surfer Dude* (funny) and *Angry Al*
   (rude). A pack in
   **Rude** uses strong language: it says *explicit language* in the list, and the app never
-  picks one for you. Vincent, Jessica, Narrator, Panicky Gremlin, Santa and Angry Al have a
-  line for every alert that speaks except *Quantum available* (low boost and hydrogen say so
-  without the number); Sedona, The Butler, Pirate Captain and Surfer Dude have lines for some
-  alerts only (missile lock and inbound, hull, shields, health, oxygen, fuel, hits, proximity
-  and quantum arrival). An alert a pack has no line for is spoken by this computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
+  picks one for you. Every pack except Sedona has a line for every alert that speaks (low
+  boost and hydrogen say so without the number); Sedona has lines for some alerts only
+  (missile lock and inbound, hull, shields, health, oxygen, fuel, hits, proximity and quantum
+  arrival). An alert a pack has no line for is spoken by this computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
   **Spoken callouts** volume, are files inside the app (nothing is downloaded) and also play
   on a paired LAN view device with its sound on. The voice is also on the Live telemetry
   page's quick settings. Lines generated with ElevenLabs voices (credits under About).
@@ -1395,7 +1394,7 @@ checked only while the Live telemetry screen is open and reading.
   default instead.
 - **No silent alert.** When an alert should speak, the voice has no line for it and this
   computer has no speech voice, it plays its severity's tone instead of nothing. The Sounds part
-  then says how many alerts this affects, for example *The Butler has no line for 34 alerts and
+  then says how many alerts this affects, for example *Sedona has no line for 34 alerts and
   this computer has no speech voice: those play a tone instead.* Pick a fuller pack, or a pack
   for those alerts under Rules, to hear words.
 - **Volume on this PC**: Volume, then Tones and own sounds and Spoken callouts as a share of it.

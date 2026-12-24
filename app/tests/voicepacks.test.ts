@@ -73,9 +73,9 @@ test('a rule\'s Sound menu lists only the packs with a line for it, grouped as t
   const g = ruleVoiceGroups('missile_incoming');
   assert.deepEqual(g.map((x) => x.label), ['Normal male', 'Normal female', 'Funny', 'Rude']);
   assert.deepEqual(g.flatMap((x) => x.packs.map((p) => p.id)), ['male', 'female', 'sedona', 'butler', 'gremlin', 'narrator', 'pirate', 'santa', 'surfer', 'rude']);
-  // A rule only the full packs speak: The Butler and the other partial packs are not offered.
+  // A rule only the full packs speak: Sedona, the one partial pack, is not offered.
   const cold = ruleVoiceGroups('body_cold').flatMap((x) => x.packs.map((p) => p.id));
-  assert.ok(cold.includes('santa') && !cold.includes('butler'));
+  assert.ok(cold.includes('santa') && !cold.includes('sedona'));
   for (const id of cold) assert.ok(hasLine(id, 'body_cold'), id);
   // A rule no pack has a line for: no group at all.
   assert.deepEqual(ruleVoiceGroups('session_join'), []);
@@ -95,14 +95,14 @@ test('the tone of the "tone, then recorded voice" entries follows what the rule 
 });
 
 test('a rule\'s own pack plays its line whatever the callout voice; no line or gone: the default', () => {
-  const s = { ...migratedSounds(true), voice: 'butler' };
+  const s = { ...migratedSounds(true), voice: 'sedona' };
   const santa = withRuleChoice(s, 'body_cold', { kind: 'voice', pack: 'santa' });
   const p = planRule(santa, 'body_cold', 'warn', true, 'Getting cold', 'Body cold')!;
   assert.deepEqual(p, { tone: null, speech: 'Getting cold', file: null, fallback_tone: 'warn', voice: { pack: 'santa', rule: 'body_cold' } });
   const combo = withRuleChoice(s, 'body_cold', { kind: 'tone_voice', tone: 'pulse', pack: 'santa' });
   assert.equal(planRule(combo, 'body_cold', 'warn', true, 'Getting cold', 'x')!.tone, 'pulse');
   const dflt = planRule(s, 'body_cold', 'warn', true, 'Getting cold', 'x');
-  for (const pack of ['butler', 'gone_pack']) {
+  for (const pack of ['sedona', 'gone_pack']) {
     const own = withRuleChoice(s, 'body_cold', { kind: 'voice', pack });
     assert.ok(packUnavailable(own.rules.body_cold!, 'body_cold'), pack);
     assert.deepEqual(planRule(own, 'body_cold', 'warn', true, 'Getting cold', 'x'), dflt, `${pack}: the default`);
@@ -114,8 +114,8 @@ test('a rule\'s own pack plays its line whatever the callout voice; no line or g
 });
 
 test('no silent alert: words with nothing before them carry the severity tone as a stand-in', () => {
-  const s = { ...migratedSounds(false), warn: { kind: 'speech' } as const, voice: 'butler' };
-  // Spoken alone, no Butler line: the speech step names the warn tone at the callouts' volume.
+  const s = { ...migratedSounds(false), warn: { kind: 'speech' } as const, voice: 'sedona' };
+  // Spoken alone, no Sedona line: the speech step names the warn tone at the callouts' volume.
   const p = planRule(s, 'body_cold', 'warn', true, 'Getting cold', 'Body cold')!;
   const { steps } = playbackSteps(p, 'warn', { ...DEFAULT_PREFS, speech_volume: 50 });
   assert.deepEqual(steps, [{ kind: 'speech', text: 'Getting cold', volume: 0.5, fallback: 'warn', fallbackGain: 0.09 }]);
@@ -126,17 +126,17 @@ test('no silent alert: words with nothing before them carry the severity tone as
 
 test('the Sounds hint counts the alerts that speak without a recorded line', () => {
   const rules = (JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).telemetry_alerts as TelemetryAlerts).rules;
-  const butler = { ...migratedSounds(true), voice: 'butler' };
+  const sedona = { ...migratedSounds(true), voice: 'sedona' };
   const speaking = rules.filter((r) => r.enabled && r.sound !== null && r.speech);
-  const want = speaking.filter((r) => !hasLine('butler', r.id)).length;
+  const want = speaking.filter((r) => !hasLine('sedona', r.id)).length;
   assert.ok(want > 0);
-  assert.deepEqual(toneInstead(butler, rules), { count: want, events: 0, pack: 'The Butler' });
-  assert.equal(toneInsteadText(toneInstead(butler, rules)), `The Butler has no line for ${want} alerts and this computer has no speech voice: those play a tone instead.`);
+  assert.deepEqual(toneInstead(sedona, rules), { count: want, events: 0, pack: 'Sedona' });
+  assert.equal(toneInsteadText(toneInstead(sedona, rules)), `Sedona has no line for ${want} alerts and this computer has no speech voice: those play a tone instead.`);
   // This computer's voice: every speaking alert.
-  assert.deepEqual(toneInstead({ ...butler, voice: null }, rules), { count: speaking.length, events: 0, pack: null });
+  assert.deepEqual(toneInstead({ ...sedona, voice: null }, rules), { count: speaking.length, events: 0, pack: null });
   // A full pack per rule removes that rule from the count.
-  const lacking = speaking.find((r) => !hasLine('butler', r.id) && hasLine('santa', r.id))!;
-  const own = withRuleChoice(butler, lacking.id, { kind: 'voice', pack: 'santa' });
+  const lacking = speaking.find((r) => !hasLine('sedona', r.id) && hasLine('santa', r.id))!;
+  const own = withRuleChoice(sedona, lacking.id, { kind: 'voice', pack: 'santa' });
   assert.equal(toneInstead(own, rules)!.count, want - 1);
   // Tones only: nothing speaks, no count.
   assert.equal(toneInstead(migratedSounds(false), rules), null);
@@ -159,12 +159,12 @@ test('the hint counts spoken Game.log events and is never empty while something 
 
 test('with "critical alerts only" the hint counts critical rules only, and no events', () => {
   const rules = (JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).telemetry_alerts as TelemetryAlerts).rules;
-  const s = withEventChoice({ ...migratedSounds(true), voice: 'butler' }, 'qt_route', { kind: 'speech' });
+  const s = withEventChoice({ ...migratedSounds(true), voice: 'sedona' }, 'qt_route', { kind: 'speech' });
   const all = toneInstead(s, rules)!;
   const crit = toneInstead({ ...s, critical_only: true }, rules);
-  const want = rules.filter((r) => r.enabled && r.sound !== null && r.speech && r.severity === 'critical' && !hasLine('butler', r.id)).length;
+  const want = rules.filter((r) => r.enabled && r.sound !== null && r.speech && r.severity === 'critical' && !hasLine('sedona', r.id)).length;
   assert.ok(want > 0 && want < all.count);
-  assert.deepEqual(crit, { count: want, events: 0, pack: 'The Butler' });
+  assert.deepEqual(crit, { count: want, events: 0, pack: 'Sedona' });
   // Only warn rules speak: nothing counts under critical only.
   const warnOnly = { ...migratedSounds(false), warn: { kind: 'speech' } as const, critical_only: true };
   assert.equal(toneInstead(warnOnly, rules), null);
