@@ -537,6 +537,7 @@ fn lifecycle_and_schemas() {
             "travel",
             "cargo",
             "rules",
+            "voice_guide",
             "planet",
             "reward_pools",
             "how_to_obtain",
@@ -2919,6 +2920,23 @@ fn reputation_law_refine_travel_cargo_and_rules() {
     let g = ok(&s, "planet", json!({"body": "zeta prime"}));
     assert_eq!(g["spawnGroups"][0]["entries"][0]["pickup"], "Zzbogleaf");
     assert!(call(&s, "planet", json!({"body": "nowhere"})).0);
+    // Voice guide: player names only, alphabetical; Roman numerals get a say-form.
+    let v = ok(
+        &s,
+        "voice_guide",
+        json!({"kinds": ["ores", "harvestables", "bodies"]}),
+    );
+    let ores: Vec<&str> = v["names"]["ores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|o| o["name"].as_str())
+        .collect();
+    assert!(ores.contains(&"Quantainium"), "{v}");
+    let plants = v["names"]["harvestables"].as_array().unwrap();
+    assert!(plants.contains(&json!("Zz Bogleaf")), "{v}");
+    assert!(v["names"].get("ships").is_none());
+    assert!(call(&s, "voice_guide", json!({"kinds": ["spells"]})).0);
     // Rules by topic; an unknown topic names the topics.
     assert_eq!(
         ok(&s, "rules", json!({"topic": "salvage"}))["repairBeam"]["hitsPerSecond"],

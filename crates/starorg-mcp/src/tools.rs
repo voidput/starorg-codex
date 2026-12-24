@@ -326,6 +326,19 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
             ),
         ),
         d(
+            "voice_guide",
+            "Names for speech recognition",
+            "Every player-facing name a voice assistant should know, from this build's data: ores (with mining kinds), harvestables, systems, bodies (with map key), stations, ships, weapons, components, commodities, factions. Skins folded into the base name; no class names or test records. Alphabetical. `spoken` gives say-forms for Roman numerals (Nyx I -> Nyx One). Meant to be called by a program at start-up, not by the model.",
+            schema(
+                channels,
+                json!({
+                    "kinds": {"type": "array", "items": {"type": "string", "enum": more::VOICE_KINDS}, "description": "Lists to return (default all)."},
+                    "limit": {"type": "integer", "minimum": 1, "description": "Most names per list."}
+                }),
+                &[],
+            ),
+        ),
+        d(
             "planet",
             "Planet surfaces and spawns",
             "A planet, moon, belt or Lagrange point by name: its atmosphere, gravity, day length and weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem: granite, arid, deciduous tree, stagnant water...) with the mining rocks and hand-picked pickups on each; others list their spawn-table groups (ship, vehicle and hand mineables, harvestables) with shares. `ground` narrows to a layer or group.",
@@ -2149,10 +2162,22 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         );
         harvested = ctx.harvested(&names);
         // Neither, and not an item's own name: a typo of an ore name ("quantanium") is
-        // answered with that ore, marked `inexact`.
-        if harvested.is_empty() && !list.iter().any(|i| is_named(&i)) {
+        // answered with that ore, marked `inexact`. A cargo box's name is an ore's own
+        // commodity name ("Aluminum" for the element aluminium_ore), so it may be one too.
+        if harvested.is_empty()
+            && !list
+                .iter()
+                .any(|i| is_named(&i) && i.ty.as_deref() != Some("Cargo"))
+        {
             let guesses = closest_ores(&*ctx.mining_spawns()?, q);
-            if let Some(g) = guesses.first() {
+            // A commodity's own name one letter from the element's spelling is that ore,
+            // not a guess.
+            let own_name = list
+                .iter()
+                .any(|i| is_named(&i) && i.ty.as_deref() == Some("Cargo"));
+            if let Some(g) = guesses.first().filter(|g| own_name && g.distance <= 1) {
+                reports = ctx.mined(&g.ore)?;
+            } else if let Some(g) = guesses.first() {
                 reports = ctx.mined(&g.ore)?;
                 let others: Vec<Value> = guesses[1..]
                     .iter()
@@ -4327,6 +4352,7 @@ impl Tools {
             "cargo" => more::cargo(&ctx, &a),
             "rules" => more::rules(&ctx, &a),
             "planet" => more::planet(&ctx, &a),
+            "voice_guide" => more::voice_guide(&ctx, &a),
             "search" => search(&ctx, &a),
             "item" => item(&ctx, &a),
             "where_to_buy" => where_to_buy(&ctx, &a),

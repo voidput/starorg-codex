@@ -1066,6 +1066,307 @@ pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     Ok(with_header(ctx, Value::Object(out)))
 }
 
+// --- voice guide --------------------------------------------------------------------------
+
+/// The lists `voice_guide` answers, in order.
+pub(super) const VOICE_KINDS: &[&str] = &[
+    "ores",
+    "harvestables",
+    "systems",
+    "bodies",
+    "stations",
+    "ships",
+    "weapons",
+    "components",
+    "commodities",
+    "factions",
+];
+
+/// A name a player sees: no string keys, class names, placeholders or test records.
+fn player_name(n: &str) -> bool {
+    let n = n.trim();
+    let l = n.to_ascii_lowercase();
+    n.chars().count() >= 2
+        && !n.starts_with('@')
+        && !n.contains(['_', '<', '>', '[', ']', '{', '}', '~', '$'])
+        && !l.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| {
+            matches!(
+                w,
+                "test" | "tbd" | "placeholder" | "ph" | "debug" | "deprecated" | "unused"
+            )
+        })
+        && !l.contains("placeholder")
+}
+
+/// A skin folded into its base: `Vendetta "Snow Camo" HMG` -> `Vendetta HMG`.
+fn base_name(n: &str) -> String {
+    let mut out = String::new();
+    let mut quoted = false;
+    for c in n.chars() {
+        match c {
+            '"' | '\u{201c}' | '\u{201d}' => quoted = !quoted,
+            _ if !quoted => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Sorted, case-insensitively unique player names.
+fn name_list<I: IntoIterator<Item = String>>(it: I) -> Vec<String> {
+    let mut v: Vec<String> = it
+        .into_iter()
+        .map(|n| base_name(&n))
+        .filter(|n| player_name(n))
+        .collect();
+    v.sort_by_key(|n| n.to_lowercase());
+    v.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    v
+}
+
+/// `Nyx I` -> `Nyx One`: Roman numerals II..XII as words, and I as the last word.
+fn spoken_form(n: &str) -> Option<String> {
+    const R: [(&str, &str); 12] = [
+        ("I", "One"),
+        ("II", "Two"),
+        ("III", "Three"),
+        ("IV", "Four"),
+        ("V", "Five"),
+        ("VI", "Six"),
+        ("VII", "Seven"),
+        ("VIII", "Eight"),
+        ("IX", "Nine"),
+        ("X", "Ten"),
+        ("XI", "Eleven"),
+        ("XII", "Twelve"),
+    ];
+    let words: Vec<&str> = n.split(' ').collect();
+    let last = words.len().saturating_sub(1);
+    let mut changed = false;
+    let out: Vec<&str> = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| match R.iter().find(|(r, _)| r == w) {
+            Some(&(r, say)) if i > 0 && (r != "I" || i == last) => {
+                changed = true;
+                say
+            }
+            _ => *w,
+        })
+        .collect();
+    changed.then(|| out.join(" "))
+}
+
+pub(super) fn voice_guide(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let want: Vec<String> = match a.0.get("kinds") {
+        Some(Value::Array(k)) => k
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_lowercase)
+            .collect(),
+        Some(_) => return tool_err("kinds is a list, e.g. [\"ores\", \"bodies\"]"),
+        None => VOICE_KINDS.iter().map(|k| k.to_string()).collect(),
+    };
+    if let Some(bad) = want.iter().find(|k| !VOICE_KINDS.contains(&k.as_str())) {
+        return tool_err(format!(
+            "no list {bad:?}; lists: {}",
+            VOICE_KINDS.join(", ")
+        ));
+    }
+    let limit = a.0.get("limit").and_then(Value::as_u64).map(|n| n as usize);
+    let cut = |v: Vec<Value>| -> Value {
+        let n = v.len();
+        match limit {
+            Some(l) if l < n => json!(v.into_iter().take(l).collect::<Vec<_>>()),
+            _ => json!(v),
+        }
+    };
+    let strs = |v: Vec<String>| v.into_iter().map(Value::String).collect::<Vec<_>>();
+    let items = || ctx.items();
+    let starmap = || ctx.json("game-starmap");
+    let mut names = Map::new();
+    let mut spoken: Vec<Value> = Vec::new();
+    let say = |n: &str, spoken: &mut Vec<Value>| {
+        if let Some(s) = spoken_form(n)
+            && !spoken.iter().any(|x| x["written"] == n)
+        {
+            spoken.push(json!({"written": n, "say": s}));
+        }
+    };
+    for k in &want {
+        let list: Vec<Value> = match k.as_str() {
+            "ores" => {
+                use starorg_gamedata::query::fuzzy::edit_distance;
+                use starorg_gamedata::query::mined::{ore_core, ore_names};
+                let spawns = ctx.mining_spawns()?;
+                // The game's own name for an ore is its commodity's ("Aluminum",
+                // "Carinite (Pure)"); the element's spelling can differ by a letter.
+                let shown: Vec<(String, String)> = ctx
+                    .json("game-commodities")
+                    .ok()
+                    .map(|c| {
+                        arr(&c, "resources")
+                            .iter()
+                            .filter_map(|r| s(r, "displayName"))
+                            .map(|d| {
+                                let d = d.trim_end_matches(" (Ore)").trim_end_matches(" (Raw)");
+                                (ore_core(d), d.to_string())
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut v: Vec<(String, Value)> = ore_names(&spawns)
+                    .into_iter()
+                    .filter_map(|(n, _, kinds)| {
+                        let core = ore_core(&n);
+                        let name = shown
+                            .iter()
+                            .find(|(c, _)| *c == core)
+                            .or_else(|| {
+                                shown.iter().find(|(c, _)| {
+                                    core.len() >= 6 && edit_distance(c, &core, Some(1)) <= 1
+                                })
+                            })
+                            .map_or(n, |(_, d)| d.clone());
+                        player_name(&name)
+                            .then(|| (name.clone(), json!({"name": name, "kind": kinds})))
+                    })
+                    .collect();
+                v.sort_by_key(|(n, _)| n.to_lowercase());
+                v.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
+                v.into_iter().map(|(_, r)| r).collect()
+            }
+            "harvestables" => {
+                let it = items()?;
+                strs(name_list(
+                    it.list
+                        .iter()
+                        .filter(|i| super::is_harvestable(i))
+                        .map(|i| i.name.clone()),
+                ))
+            }
+            "systems" | "bodies" | "stations" => {
+                let sm = starmap()?;
+                let types: &[&str] = match k.as_str() {
+                    "systems" => &["Star"],
+                    "bodies" => &["Planet", "Moon"],
+                    _ => &["LandingZone", "Manmade"],
+                };
+                let mut rows: Vec<(String, Value)> = arr(&sm, "locations")
+                    .iter()
+                    .filter(|l| s(l, "type").is_some_and(|t| types.contains(&t.as_str())))
+                    .filter_map(|l| {
+                        let n = s(l, "displayName")?;
+                        // Generic markers ("Comm Array ST1-02", "Distress Beacon") are not
+                        // places anyone names by voice.
+                        let generic = [
+                            "Comm Array",
+                            "Distress Beacon",
+                            "Contested Zone",
+                            "Derelict",
+                            "Oxygen Dispenser",
+                            "Party Member",
+                            "Patrol Beacon",
+                            "Orbital Relay",
+                            "Downded Relay",
+                            "ICC Probe",
+                            "Quantum Beacon",
+                            "Reach Target",
+                            "Refuel Request",
+                            "Rendezvous Beacon",
+                            "Salvage",
+                            "Turret",
+                        ];
+                        if !player_name(&n) || generic.iter().any(|g| n.starts_with(g)) {
+                            return None;
+                        }
+                        let row = if k == "bodies" {
+                            json!({"name": n, "key": s(l, "recordName").map(|r| r.trim_start_matches("StarMapObject.").to_string())})
+                        } else {
+                            json!(n)
+                        };
+                        Some((n, row))
+                    })
+                    .collect();
+                rows.sort_by_key(|(n, _)| n.to_lowercase());
+                rows.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
+                for (n, _) in &rows {
+                    say(n, &mut spoken);
+                }
+                rows.into_iter().map(|(_, r)| r).collect()
+            }
+            "ships" => {
+                let sh = super::ships(ctx)?;
+                let v = name_list(
+                    arr(&sh, "vehicles")
+                        .iter()
+                        .filter_map(|v| s(v, "displayName").or_else(|| s(v, "name"))),
+                );
+                for n in &v {
+                    say(n, &mut spoken);
+                }
+                strs(v)
+            }
+            "weapons" | "components" => {
+                let it = items()?;
+                let types: &[&str] = if k == "weapons" {
+                    &["WeaponPersonal"]
+                } else {
+                    &[
+                        "Cooler",
+                        "PowerPlant",
+                        "QuantumDrive",
+                        "Shield",
+                        "Radar",
+                        "MiningModifier",
+                    ]
+                };
+                let mut v: Vec<String> = it
+                    .list
+                    .iter()
+                    .filter(|i| i.is_template != Some(true))
+                    .filter(|i| i.ty.as_deref().is_some_and(|t| types.contains(&t)))
+                    .map(|i| i.name.clone())
+                    .collect();
+                if k == "weapons"
+                    && let Ok(w) = ctx.json("game-weapons")
+                {
+                    v.extend(arr(&w, "shipWeapons").iter().filter_map(|x| s(x, "name")));
+                }
+                strs(name_list(v))
+            }
+            "commodities" => {
+                let c = ctx.json("game-commodities")?;
+                strs(name_list(
+                    arr(&c, "resources")
+                        .iter()
+                        .filter_map(|r| s(r, "displayName"))
+                        .filter(|n| !n.ends_with(" (Ore)") && !n.ends_with(" (Raw)")),
+                ))
+            }
+            "factions" => {
+                let c = ctx.json("game-contracts")?;
+                strs(name_list(
+                    arr(&c, "contracts")
+                        .iter()
+                        .filter_map(|x| s(x, "contractor")),
+                ))
+            }
+            _ => Vec::new(),
+        };
+        names.insert(k.clone(), cut(list));
+    }
+    let mut out = json!({
+        "names": names,
+        "order": "alphabetical in every list: the data gives no basis for most-used first",
+        "note": "player-facing names as the other tools take them (ores as where_mined takes them); skins folded into the base name; test records, string keys and class names left out",
+    });
+    if !spoken.is_empty() {
+        out["spoken"] = json!(spoken);
+    }
+    Ok(with_header(ctx, out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1085,6 +1386,19 @@ mod tests {
             family("ReputationStanding_Bounty_Agent_BountyHuntersGuild")
         );
         assert_eq!(family("Short_One"), None);
+    }
+
+    #[test]
+    fn voice_names_fold_skins_and_drop_keys() {
+        assert_eq!(base_name("Vendetta \"Snow Camo\" HMG"), "Vendetta HMG");
+        assert!(!player_name("@item_Name"));
+        assert!(!player_name("volt_ubarrel_flsh_s1"));
+        assert!(!player_name("Test Rifle"));
+        assert!(player_name("P8-AR Rifle"));
+        assert_eq!(spoken_form("Nyx I").as_deref(), Some("Nyx One"));
+        assert_eq!(spoken_form("Pyro IV").as_deref(), Some("Pyro Four"));
+        assert_eq!(spoken_form("I Am"), None);
+        assert_eq!(spoken_form("Hurston"), None);
     }
 
     #[test]

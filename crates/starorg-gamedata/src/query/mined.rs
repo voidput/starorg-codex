@@ -364,6 +364,27 @@ fn known_ores(spawns: &MiningSpawns) -> BTreeMap<String, String> {
     known
 }
 
+/// Every ore the rocks hold, by name as `where_mined` takes it (`Quantainium`), with its
+/// element and the mining kinds (`ship`, `vehicle`, `hand`) of the rocks that hold it.
+/// Test elements (a name with `test` in it) are left out. Sorted by name.
+pub fn ore_names(spawns: &MiningSpawns) -> Vec<(String, String, Vec<String>)> {
+    known_ores(spawns)
+        .into_iter()
+        .filter(|(core, _)| !core.contains("test"))
+        .map(|(core, element)| {
+            let mut kinds: Vec<String> = spawns
+                .rocks
+                .iter()
+                .filter(|r| r.ores.iter().any(|o| ore_core(&o.element) == core))
+                .filter_map(|r| r.kind.clone())
+                .collect();
+            kinds.sort();
+            kinds.dedup();
+            (title(&core), element, kinds)
+        })
+        .collect()
+}
+
 /// One scanner signature: the rocks of one mining kind, tier and site that show it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

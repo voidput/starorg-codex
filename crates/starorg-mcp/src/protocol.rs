@@ -53,7 +53,7 @@ impl Server {
         Self {
             instructions: format!(
                 "Read-only Star Citizen game data from this computer's install (channels: {}; default {default}). \
-                 Start with `search` to find keys, then `item`, `how_to_obtain`, `where_found`, `where_mined`, `where_to_buy`, \
+                 Tools take plain names: call the answering tool directly and use `search` only when a name misses. Tools: `item`, `how_to_obtain`, `where_found`, `where_mined`, `where_to_buy`, \
                  `mission`, `compare`, `string` or `diff`. `scan_signature` names the rocks behind a mining scanner number. `contract`, `reputation` and `reward_pools` answer what contracts need and give; \
                  `law`, `refine`, `travel`, `cargo` and `rules` cover crimes, refining, quantum travel time, cargo capacity and global settings; `planet` what spawns on a body's grounds. `where_found` also covers harvestables (plants: where they grow) \
                  and `item` gives a craftable item's stat range by material quality (`crafted`). The first question about a build extracts the datasets \
