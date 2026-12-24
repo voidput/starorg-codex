@@ -1368,8 +1368,8 @@ replay the other's.
 checked only while Live telemetry is open and reading.
 
 With **Off** nobody is told: no toast, no sound, nothing in the Alerts panel, on a stream
-overlay, over the bridge or on a device's lights. Only your own screens (Cockpit), also on a
-phone you paired, still light up while a warning holds. A rule you switch off under **Rules**
+overlay, over the bridge or on a device's lights. Only your own screens (Cockpit) still light
+up while a warning holds. A rule you switch off under **Rules**
 reads *Alert switched off* there, and a warning line then says *Some alerts are off* in place of
 *All clear* when it was one of the most serious.
 

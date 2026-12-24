@@ -105,6 +105,7 @@ test('values of a switch that is off name the switch, only while frames come in'
   for (const id of ['mission.tracked.present', 'game.log.place', 'alert.refinery_done', 'ship.hull']) assert.deepEqual(readSignal(none, id), { t: 'no_data' }, id);
   // A recording has neither: Rust sends N/A.
   assert.equal(whySilent(['mission.active.count'], ['mission.active.count'], values({ 'mission.active.count': NA })), 'Not available now');
+  assert.equal(whySilent(['alert.refinery_done'], ['alert.refinery_done'], values({ 'alert.refinery_done': NA })), 'Not available now');
 });
 
 test('the ready-made panels that need Game.log or Missions say which switch', () => {

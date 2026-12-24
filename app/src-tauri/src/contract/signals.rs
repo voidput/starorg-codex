@@ -140,17 +140,17 @@ pub fn view(bus: &Bus, own: Option<OwnScreens<'_>>, at_ms: u64) -> TelemetrySign
             };
             // A counter on the bus has no value before its first count. For a screen that is 0
             // while someone counts, and no data while nobody does ("none yet" would be a guess).
-            let counted = own
-                .and_then(|_| counted_by(id))
+            let counted = counted_by(id)
                 .and_then(SignalId::of)
                 .map(|s| read(s) != Value::NoData);
             let value = match (counted, read(id)) {
                 (Some(true), Value::NoData) => Value::Pulse { count: 0 },
-                (Some(false), _) => Value::NoData,
+                (Some(false), _) if own.is_some() => Value::NoData,
                 (_, v) => v,
             };
-            let from_log =
-                id.def().family == Family::Mission || id.as_str().starts_with("game.log.");
+            let from_log = id.def().family == Family::Mission
+                || id.as_str().starts_with("game.log.")
+                || counted_by(id).is_some_and(|s| s != "alert.active.count");
             let value = match value {
                 Value::NoData if from_log && own.is_some_and(|o| o.replay) => Value::NotAvailable,
                 v => v,

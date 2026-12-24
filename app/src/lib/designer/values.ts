@@ -107,7 +107,8 @@ export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   const watch = /^game\.log\.watch[1-8](?=\.|$)/.exec(id)?.[0];
   if (watch && decodeWire(sig.values[`${watch}.count`]).t === 'na') return { t: 'no_watch' };
   const r = decodeWire(sig.values[id]);
-  if (r.t === 'na' && def.family === 'alert') return { t: 'alert_off' };
+  // A counter is never N/A for a rule that is off, only in a recording, which has no Game.log.
+  if (r.t === 'na' && def.family === 'alert' && def.kind.t !== 'alert_pulse' && def.kind.t !== 'pulse') return { t: 'alert_off' };
   if (r.t === 'no_data') return switchOf(id, sig) ?? r;
   return r;
 }

@@ -563,6 +563,10 @@ fn what_game_log_would_tell_is_not_a_zero_while_it_is_not_read() {
         wire(&b, "alert.contract_ready").is_null(),
         "Missions is off"
     );
+    // The stream overlay's panels too: nothing yet, not "switch it on".
+    let served = b.telemetry_signals_served().unwrap().values;
+    assert_eq!(served["alert.refinery_done"]["count"], 0);
+    assert_eq!(served["game.log.quantum_arrived"]["count"], 0);
     let own = |replay| {
         let alerts = host.screen_alerts();
         view(host.signal_bus(), Some(OwnScreens { alerts, replay }), 1).values
@@ -570,4 +574,5 @@ fn what_game_log_would_tell_is_not_a_zero_while_it_is_not_read() {
     assert!(own(false)["mission.active.count"].is_null());
     assert_eq!(own(true)["mission.active.count"]["special"], "na");
     assert_eq!(own(true)["game.log.place"]["special"], "na");
+    assert_eq!(own(true)["alert.contract_ready"]["special"], "na");
 }

@@ -20,8 +20,8 @@ The game-context tracker the Live screen shows sits beside it in
   Notifications choice is not Off. It is Off by default and separate from Metrics and game
   actions.
 - With Notifications Off the result goes to one place: the `alert.*` values of the user's own
-  screens (the ready-made screens and the designer's, in the app, on the display window and on a
-  paired device; `telemetry_signals`, `SignalFeed::screens`). The signal bus itself (plugins,
+  screens (the ready-made screens and the designer's, in the app and on the display window;
+  `telemetry_signals`, `SignalFeed::screens`). The signal bus itself (plugins,
   lights) and the stream overlay's panel sources read `N/A` then, the bridge and the Alerts panel
   are empty, and no toast, sound or callout is made. Turning Notifications on takes what holds then as
   the baseline, so there is no burst (`AlertEngine::rearm`).
