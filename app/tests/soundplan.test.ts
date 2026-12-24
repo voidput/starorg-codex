@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { noteFreqs, TONE_IDS, TONE_LABELS, TONES, toneMs } from '../src/lib/alertTones.ts';
 import { choiceKey, choiceLabel, hasSound, migratedSounds, parseChoiceKey, planEvent, planOfAlert, planRule, playbackSteps, playsHere, prefsOf, ruleChoice, soundOwner, withEventChoice, withRuleChoice, type SoundChoice, type SoundPlan } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts } from '../src/lib/contract/telemetry.ts';
-import { DISPLAY_AUDIO_KEY, readDisplayAudio, writeDisplayAudio } from '../src/lib/display.ts';
+import { DISPLAY_AUDIO_KEY, DISPLAY_SLOTS, lowestSlot, readDisplayAudio, writeDisplayAudio } from '../src/lib/display.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const fixture = JSON.parse(readFileSync(new URL('../../fixtures/alert-sound-plans.json', import.meta.url), 'utf8'));
@@ -112,6 +112,24 @@ test('exactly one window plays: every case of the display setting and window', (
   assert.equal(playsHere(null, true, true), false);
 });
 
+test('several displays: whatever is open and whichever audio runs, exactly one window plays', () => {
+  for (let bits = 0; bits < 8; bits++) {
+    const open = DISPLAY_SLOTS.filter((s) => bits & (1 << (s - 1)));
+    for (const setting of [true, false, null]) {
+      for (let a = 0; a < 27; a++) {
+        const audio = (s: number) => [true, false, null][Math.floor(a / 3 ** (s - 1)) % 3]!;
+        const low = lowestSlot(open);
+        const main = playsHere(setting, false, open.length > 0, audio(low ?? 1));
+        const plays = open.filter((s) => playsHere(setting, true, false, audio(s), s === low));
+        assert.equal(Number(main) + plays.length, 1, `open ${open}, setting ${setting}, audio ${a}`);
+        assert.ok(plays.every((s) => s === low), 'only the lowest one');
+      }
+    }
+  }
+  // One that does not know yet whether a lower one is open stays silent.
+  assert.equal(playsHere(true, true, false, true, false), false);
+});
+
 test('a display whose audio does not run hands its sounds to the main window: one owner, no gap', () => {
   for (const audio of [true, false, null]) {
     const main = playsHere(true, false, true, audio);
@@ -160,8 +178,8 @@ test('the store follows the owner rule, the settings event and the mute-only com
   const store = readFileSync(new URL('../src/lib/stores/telemetryAlerts.svelte.ts', import.meta.url), 'utf8');
   // The display decides on its own audio state, the main window on what the display last wrote.
   assert.match(store, /private plays\(quiet: boolean\): boolean \{\s*const displayAudio = quiet \? this\.audioRunning : readDisplayAudio\(/);
-  assert.match(store, /return playsHere\(this\.view\?\.settings\.sounds\.display \?\? null, quiet, this\.displayOpen, displayAudio\);/);
-  assert.match(store, /writeDisplayAudio\(store, r\)/, 'the display writes every change of its audio');
+  assert.match(store, /return playsHere\(this\.view\?\.settings\.sounds\.display \?\? null, quiet, this\.displayOpen, displayAudio, this\.lowest\);/);
+  assert.match(store, /writeDisplayAudio\(store, r, this\.slot\)/, 'the display writes every change of its audio');
   // The main window holds no audio at launch: made when a stream starts or an alert needs it, rested without a stream.
   const main = store.slice(store.indexOf('followInMain(): () => void {'), store.indexOf('followInDisplay(): () => void {'));
   assert.doesNotMatch(main, /prepare\(\)/, 'no audio context at launch');

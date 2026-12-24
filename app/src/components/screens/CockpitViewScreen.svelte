@@ -2,7 +2,7 @@
   /**
    * Cockpit > Cockpit view (docs/plans/specs/v2-panel-designer.md 5.4): one of your screen
    * designs live in this window, or full window (Escape leaves it), and the same design on the
-   * telemetry display window ("Show on the display window": the display draws it in place of its
+   * telemetry display windows ("Show on the display window": the display draws it in place of its
    * classic pages until "Classic pages" is chosen; both windows share the choice through
    * localStorage, no new Rust command). This window's input kind is set here (Automatic: a coarse
    * pointer is touch), never stored in the design. The stream runs while the page is open, as on
@@ -10,7 +10,6 @@
    */
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minimize from '@lucide/svelte/icons/minimize';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Copy from '@lucide/svelte/icons/copy';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
@@ -21,7 +20,7 @@
   import ReadyMade from '@/components/designer/ReadyMade.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
-  import { missingScreen, showInView, showOnDisplay } from '@/lib/designer/show';
+  import { missingScreen, showInView } from '@/lib/designer/show';
   import { packGroups } from '@/lib/designer/packItems';
   import { MAX_DESIGNS, SHAPE_LABEL, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { BUILTIN_DESIGNS, builtinDesignOf } from '@/lib/designer/builtins/designs';
@@ -31,7 +30,10 @@
   import { signalsOf } from '@/lib/designer/panel';
   import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
-  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor } from '@/lib/designer/viewer';
+  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor, viewWin } from '@/lib/designer/viewer';
+  import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
+  import { DISPLAY_SLOTS, displayName, type DisplaySlot } from '@/lib/display';
+  import { displays } from '@/lib/stores/displays.svelte';
   import { followPage } from '@/lib/followPage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
@@ -84,8 +86,12 @@
   };
   let chosen = $state(read(VIEW_DESIGN_KEY('main')));
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
-  let onDisplay = $state(read(VIEW_DESIGN_KEY('display')));
-  let displayInput = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('display'))) ?? 'auto');
+  /** The displays that show a design: the open ones, or the first with none open. */
+  const withDesign = $derived((displayWin.open ? displayWin.openSlots : [DISPLAY_SLOTS[0]]).filter((s) => displays.shows[s]));
+  /** Named by number once there is more than one to tell apart. */
+  const numbered = $derived(displayWin.openSlots.length > 1 || withDesign.some((s) => s > 1));
+  const readInput = (s: DisplaySlot): string => parseInputChoice(read(VIEW_INPUT_KEY(viewWin(s)))) ?? 'auto';
+  let displayInputs = $state<Record<DisplaySlot, string>>({ 1: readInput(1), 2: readInput(2), 3: readInput(3) });
   let full = $state(false);
   /** The ready-made list in place of the design (its own button; always with no design to show). */
   let browse = $state(false);
@@ -135,22 +141,16 @@
     inputChoice = v;
     write(VIEW_INPUT_KEY('main'), v === 'auto' ? null : v);
   }
-  async function toDisplay() {
-    if (!design) return;
-    onDisplay = design.id;
-    await showOnDisplay(design);
+  function setDisplayInput(s: DisplaySlot, v: string) {
+    displayInputs[s] = v;
+    write(VIEW_INPUT_KEY(viewWin(s)), v === 'auto' ? null : v);
   }
-  function classicOnDisplay() {
-    write(VIEW_DESIGN_KEY('display'), null);
-    onDisplay = null;
-    toast('info', 'The display window shows its classic pages again');
-  }
-  function onStorage(e: StorageEvent) {
-    if (e.key === VIEW_DESIGN_KEY('display')) onDisplay = e.newValue;
+  function classicOnDisplay(s: DisplaySlot) {
+    const name = numbered ? displayName(s) : 'The display window';
+    displays.setScreen(s, null);
+    toast('info', `${name} shows its classic pages again`);
   }
 </script>
-
-<svelte:window onstorage={onStorage} />
 
 {#if !designer.loaded}
   <p class="text-muted-foreground text-[13px]">Reading your designs…</p>
@@ -184,14 +184,14 @@
         <Segmented ariaLabel="Input of this screen" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
       <Button variant="outline" bind:ref={fullBtn} disabled={!!gone} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
-      <Button variant="outline" disabled={displayWin.busy || !!gone} onclick={() => void toDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
-      {#if onDisplay}
+      <ShowOnDisplay {design} label={displayWin.openSlots.length > 1 ? 'Show on a display' : 'Show on the display window'} size="default" disabled={!!gone} />
+      {#each withDesign as s (s)}
         <div class="grid gap-1">
-          <span class="text-[12px] font-medium">The display window is</span>
-          <Segmented ariaLabel="Input of the display window" size="sm" value={displayInput} onchange={(v) => ((displayInput = v), write(VIEW_INPUT_KEY('display'), v === 'auto' ? null : v))} options={[{ id: 'auto', label: 'Automatic' }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
+          <span class="text-[12px] font-medium">{numbered ? displayName(s) : 'The display window'} is</span>
+          <Segmented ariaLabel="Input of {numbered ? displayName(s).toLowerCase() : 'the display window'}" size="sm" value={displayInputs[s]} onchange={(v) => setDisplayInput(s, v)} options={[{ id: 'auto', label: 'Automatic' }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
         </div>
-        <Button variant="ghost" onclick={classicOnDisplay}>Classic pages on the display</Button>
-      {/if}
+        <Button variant="ghost" onclick={() => classicOnDisplay(s)}>Classic pages on {numbered ? displayName(s).toLowerCase() : 'the display'}</Button>
+      {/each}
       <Button variant="ghost" onclick={() => (browse = true)}><LayoutDashboard aria-hidden="true" /> All ready-made</Button>
       {#if readyMade}
         <Button variant="ghost" disabled={noRoom} onclick={() => void copy(design)}><Copy aria-hidden="true" /> Duplicate to change it</Button>
@@ -203,7 +203,7 @@
     <p class="text-muted-foreground text-[12px]" aria-live="polite">
       {shape ? `${SHAPE_LABEL[shape]} here` : ''}{shape && !design.pages.some((p) => p.forms[shape]) ? ': automatic, reflowed from the nearest arrangement' : ''}.
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}
-      {onDisplay ? ` The display window shows ${(designer.shown.find((d) => d.id === onDisplay) ?? builtinDesignOf(onDisplay))?.name ?? missingScreen('display', onDisplay) ?? 'a design'}.` : ''}
+      {withDesign.map((s) => ` ${numbered ? displayName(s) : 'The display window'} shows ${displays.screenName(s)}.`).join('')}
     </p>
     <div class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
       {#if gone}

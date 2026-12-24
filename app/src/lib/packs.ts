@@ -154,13 +154,14 @@ export const LICENSES: readonly { id: string; label: string }[] = [
   { id: 'MIT', label: 'MIT: anyone may use it, keeping your notice' },
 ];
 
-/** The screens of a pack that a window shows now: Remove says their place will read "missing". */
-export function shownScreens(p: Pick<PackView, 'docs'> | undefined, shown: { main: string | null; display: string | null }): string[] {
+/** The screens of a pack that a window or a display set shows: Remove says their place will read "missing". `displays`: each display's, in order. */
+export function shownScreens(p: Pick<PackView, 'docs'> | undefined, shown: { main: string | null; displays: readonly (string | null)[]; sets?: readonly { name: string; entries: readonly { screen: string | null }[] }[] }): string[] {
   return (p?.docs ?? [])
     .filter((d) => d.kind === 'mfd' && d.id)
     .flatMap((d) => [
       ...(d.id === shown.main ? [`Cockpit view shows the screen "${d.name}": its place shows "missing".`] : []),
-      ...(d.id === shown.display ? [`The display window shows the screen "${d.name}": its place shows "missing".`] : []),
+      ...shown.displays.flatMap((s, i) => (d.id === s ? [`${i ? `Display ${i + 1}` : 'The display window'} shows the screen "${d.name}": its place shows "missing".`] : [])),
+      ...(shown.sets ?? []).flatMap((s) => (s.entries.some((e) => e.screen === d.id) ? [`The display set "${s.name}" has the screen "${d.name}": its place shows "missing".`] : [])),
     ]);
 }
 

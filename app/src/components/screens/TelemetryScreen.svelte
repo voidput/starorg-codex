@@ -56,7 +56,6 @@
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import { Button } from '@/components/ui/button';
@@ -95,7 +94,7 @@
   import { perfLineShown } from '@/lib/session';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
-  import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import DisplayButton from '@/components/telemetry/displays/DisplayButton.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
   import QuickSettingsButton from '@/components/telemetry/QuickSettingsButton.svelte';
@@ -295,8 +294,6 @@
   const showRaw = $derived(card('raw'));
 
   // ---- The telemetry display window (docs/plans/specs/telemetry-display-window.md) ----------
-  // Its open state is shared with Cockpit > Display window (lib/stores/displayWin.svelte.ts).
-  onMount(() => displayWin.watch());
 
   const toggle = () => v.toggle();
   const startFresh = () => v.startFresh();
@@ -382,10 +379,7 @@
       <SoundMuteButton />
       <QuickSettingsButton id={quickBtnId} controls={quickId} />
       {#if lan.available}<PairButton id={pairBtnId} controls={pairId} />{/if}
-      <Button size="sm" variant="outline" onclick={() => void displayWin.toggle()} disabled={displayWin.busy}>
-        <MonitorUp aria-hidden="true" />
-        {displayWin.open ? 'Close telemetry display' : 'Open telemetry display'}
-      </Button>
+      <DisplayButton />
       {#if !replay}
         <Button size="sm" variant="outline" onclick={toggle} disabled={!target || telemetry.starting}>
           {#if running}<Square aria-hidden="true" /> Stop{:else if telemetry.starting}<Play aria-hidden="true" /> Starting…{:else}<Play aria-hidden="true" /> Start{/if}

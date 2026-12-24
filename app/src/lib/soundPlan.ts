@@ -403,10 +403,13 @@ export function soundOwner(displayPlays: boolean, displayOpen: boolean, displayA
  * by being this window). `displayPlays`: "Play sounds in the display window", null before the
  * settings are read (then the main window plays, as before per-alert sounds). `displayAudio`:
  * whether the display's audio runs (the display's own state in the display, what it last wrote
- * in the main window), so both windows decide on the same value.
+ * in the main window), so both windows decide on the same value. With several displays open only
+ * the lowest one is "the display" (display.ts `lowestSlot`): `lowest` false, another display, never
+ * plays, and the main window goes by the lowest one's audio.
  */
-export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean, displayAudio: boolean | null = null): boolean {
+export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean, displayAudio: boolean | null = null, lowest = true): boolean {
   if (displayPlays === null) return !inDisplay;
+  if (inDisplay && !lowest) return false;
   return soundOwner(displayPlays, inDisplay || displayOpen, displayAudio) === (inDisplay ? 'display' : 'main');
 }
 

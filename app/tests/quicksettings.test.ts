@@ -57,7 +57,7 @@ test('the drawer: shared stores only, LAN view and the overlay only in a build w
   assert.match(panel, /lan\.configure\(\{ \.\.\.lst\.settings, enabled: on \}\)/);
   assert.match(panel, /overlay\.configure\(on, ost\.port\)/);
   assert.match(panel, /overlay\.copy\(view\.url\)/);
-  assert.match(panel, /displayWin\.toggle\(\)/);
+  assert.match(panel, /<DisplayButton /);
   assert.match(panel, /autoOpenSetting\.set\('open', on\)/);
   assert.match(panel, /<DisplayModeSetting label="Window mode" stack \/>/);
   // "Pair a device" opens the page's pairing drawer; the page then closes this one.

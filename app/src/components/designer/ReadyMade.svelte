@@ -7,17 +7,17 @@
    */
   import Play from '@lucide/svelte/icons/play';
   import Copy from '@lucide/svelte/icons/copy';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import { Button } from '@/components/ui/button';
   import Segmented from '@/components/common/Segmented.svelte';
   import DesignPage from './DesignPage.svelte';
+  import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
   import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
   import { PREVIEW_T, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
 
-  let { onopen, onduplicate, ondisplay, displayBusy = false, full = false, level = 2 }: { onopen: (d: Design) => void; onduplicate: (d: Design) => void; /** Show on the display window (the Screens page). */ ondisplay?: (d: Design) => void; displayBusy?: boolean; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
+  let { onopen, onduplicate, onDisplay = false, full = false, level = 2 }: { onopen: (d: Design) => void; onduplicate: (d: Design) => void; /** With "Show on display" (the Screens page). */ onDisplay?: boolean; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
 
   const uid = $props.id();
   let shape = $state<Shape>('wide');
@@ -69,7 +69,7 @@
         <div class="flex flex-wrap items-center gap-1 self-end">
           <Button size="sm" class="pointer-coarse:min-h-11" aria-label="Open {d.name}" onclick={() => onopen(d)}><Play aria-hidden="true" /> Open</Button>
           <Button size="sm" class="pointer-coarse:min-h-11" variant="outline" aria-label="Duplicate {d.name}" disabled={full} onclick={() => onduplicate(d)}><Copy aria-hidden="true" /> Duplicate</Button>
-          {#if ondisplay}<Button size="sm" class="pointer-coarse:min-h-11" variant="outline" aria-label="Show {d.name} on the display window" disabled={displayBusy} onclick={() => ondisplay(d)}><MonitorUp aria-hidden="true" /> Show on display</Button>{/if}
+          {#if onDisplay}<ShowOnDisplay design={d} class="pointer-coarse:min-h-11" />{/if}
         </div>
       </li>
     {/each}

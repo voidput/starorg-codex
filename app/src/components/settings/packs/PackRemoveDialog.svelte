@@ -6,7 +6,9 @@
    */
   import ActionDialog from '@/components/common/ActionDialog.svelte';
   import { removeText, shownScreens } from '@/lib/packs';
-  import { VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
+  import { VIEW_DESIGN_KEY, viewWin } from '@/lib/designer/viewer';
+  import { DISPLAY_SLOTS } from '@/lib/display';
+  import { DISPLAY_SETS_KEY, parseSets } from '@/lib/displaySets';
   import { packs } from '@/lib/stores/packs.svelte';
   import type { PackRemovePlan } from '@/lib/contract/packs';
 
@@ -21,7 +23,7 @@
     }
   };
   // Which screen a window shows is kept in the window, so the backend cannot list it.
-  const dangling = $derived(plan && text ? [...text.dangling, ...shownScreens(packs.status?.packs.find((p) => p.info.id === plan!.id), { main: read(VIEW_DESIGN_KEY('main')), display: read(VIEW_DESIGN_KEY('display')) })] : []);
+  const dangling = $derived(plan && text ? [...text.dangling, ...shownScreens(packs.status?.packs.find((p) => p.info.id === plan!.id), { main: read(VIEW_DESIGN_KEY('main')), displays: DISPLAY_SLOTS.map((s) => read(VIEW_DESIGN_KEY(viewWin(s)))), sets: parseSets(read(DISPLAY_SETS_KEY)).sets })] : []);
 </script>
 
 {#if plan && text}

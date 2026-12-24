@@ -21,6 +21,7 @@ import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
 import type { Panel } from './panel.ts';
 import { readSignal } from './values.ts';
 import { lookMakerOf, type LookMakerId } from './makers.ts';
+import type { DisplaySlot } from '../display.ts';
 import { INPUT_KINDS, inputKindOf, type InputKind } from './shapes.ts';
 
 export function panelFor(ref: string, user: Readonly<Record<string, { panel: Panel }>>): Panel | null {
@@ -75,7 +76,9 @@ export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_00
 /** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */
 export const PREVIEW_T = 19;
 
-/** localStorage keys, per window (`main`, `display`). */
+/** A display's name in the keys below: the first keeps `display`, from when there was one. */
+export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : `display-${slot}`);
+/** localStorage keys, per window (`main`, `display`, `display-2`, `display-3`: `viewWin`). */
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 /** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */
 export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;
