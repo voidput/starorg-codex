@@ -52,7 +52,8 @@ export function hasLineIn(i: InstalledPacks, pack: string, rule: string): boolea
 export function lineWordsIn(i: InstalledPacks, pack: string, rule: string): string | null {
   const b = voicePack(pack);
   if (b) return b.lines[rule] ?? null;
-  return isVoicePack(i, pack) ? (i.packs[pack]!.sounds[rule] ?? null) : null;
+  // An installed pack's own text is never spoken or sent on: the alert's id in words (as Rust).
+  return isVoicePack(i, pack) && hasPackSound(i, pack, rule) ? rule.replace(/_/g, ' ') : null;
 }
 
 /** A plan's `file` for a pack sound (the PC's windows load it with `packs_sound_data`). */

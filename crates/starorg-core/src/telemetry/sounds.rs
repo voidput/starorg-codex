@@ -144,7 +144,8 @@ pub struct InstalledPack {
     pub name: String,
     /// Recorded callouts (`sounds.kind: voice`): may be the callout voice or a recorded voice.
     pub voice: bool,
-    /// Sound id (an alert id) -> the words of its line (empty when the pack gives none).
+    /// Sound id (an alert id) -> nothing yet (empty). Never a pack's own words: spoken words
+    /// reach other surfaces ([`InstalledPacks::line_words`]).
     pub sounds: BTreeMap<String, String>,
 }
 
@@ -167,15 +168,18 @@ impl InstalledPacks {
                 && self.has_sound(pack, rule))
     }
 
-    /// The words of that line, if it has any.
+    /// The words that go with that line: a bundled pack's own, and for an installed pack the
+    /// alert's id in words. An installed pack's text (its `LINES.md`) is a stranger's, and an
+    /// alert's words are also served to the telemetry bridge and paired devices, so it is never
+    /// used.
     pub fn line_words(&self, pack: &str, rule: &str) -> Option<String> {
         match super::voice::pack(pack) {
             Some(p) => p.lines.get(rule).cloned(),
             None => self
                 .packs
                 .get(pack)
-                .filter(|p| p.voice)
-                .and_then(|p| p.sounds.get(rule).cloned()),
+                .filter(|p| p.voice && p.sounds.contains_key(rule))
+                .map(|_| rule.replace('_', " ")),
         }
     }
 
@@ -1213,7 +1217,8 @@ mod tests {
         let p = s
             .plan_rule_in(&packs, "hull_half", "warn", true, None, "  ")
             .unwrap();
-        assert_eq!(p.speech.as_deref(), Some("Half hull."));
+        // The alert's id in words, never the pack's own text.
+        assert_eq!(p.speech.as_deref(), Some("hull half"));
         assert!(
             s.plan_rule_in(
                 &InstalledPacks::default(),
