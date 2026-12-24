@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   alertWords,
-  exportDefaults, exportedText,
+  exportDefaults, exportedText, indexNote,
   exportKey,
   exportPicks,
   exportProblem,
@@ -241,4 +241,20 @@ test('the section marker is measured again when the page changes size', () => {
   const s = readFileSync(new URL('../src/components/screens/SettingsScreen.svelte', import.meta.url), 'utf8');
   assert.match(s, /new ResizeObserver\(onScroll\)/);
   assert.match(s, /grown\?\.disconnect\(\)/);
+});
+
+test('a list that does not read: said, never changed, a clean one on request', () => {
+  assert.equal(indexNote({ state: 'ok', unread: 0, copies: [] }), null);
+  assert.match(indexNote({ state: 'damaged', unread: 0, copies: [] })!.text, /pack folders are untouched/);
+  assert.match(indexNote({ state: 'partial', unread: 1, copies: [] })!.text, /^1 pack on the list .* is not shown/);
+  const fail = (code: T.ErrorCode, message: string): never => {
+    throw Object.assign(new Error(message), { code });
+  };
+  const m = createPacksMock({ empty: samples.packs_list_empty, demo: listed, preview, soundData: samples.packs_sound_data, documents: samples.packs_documents, exportOptions: options }, fail, false, () => null, true);
+  const token = m.handlers.packs_preview_file()!.token;
+  assert.throws(() => m.handlers.packs_install({ req: { token, replace: false } }), /clean list/);
+  const s = m.handlers.packs_start_clean();
+  assert.equal(s.index.state, 'ok');
+  assert.equal(s.index.copies.length, 1);
+  assert.equal(m.handlers.packs_install({ req: { token, replace: false } }).packs.length, 1);
 });

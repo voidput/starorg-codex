@@ -26,7 +26,7 @@ fn virpil_interfaces_are_listed_and_nothing_is_opened() {
         eprintln!("STARORG_VIRPIL_HW is not 1: skipped");
         return;
     }
-    let t = HidTransport::new().unwrap();
+    let t = HidTransport::new();
     let all = t.enumerate().unwrap();
     let ours: Vec<_> = all
         .iter()

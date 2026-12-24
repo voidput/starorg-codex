@@ -23,10 +23,23 @@ const LAYOUT_FILTER: FileFilter = FileFilter {
 /// The real backend's device runtime over the system's HID devices (none without the
 /// `virpil` feature), on the telemetry host's signal bus.
 pub(super) fn runtime(telemetry: &crate::telemetry::TelemetryHost) -> DevicesRuntime {
-    DevicesRuntime::new(
-        crate::devices::system_registry(),
-        telemetry.signal_bus().clone(),
-    )
+    runtime_over(crate::devices::system_registry(), telemetry)
+}
+
+fn runtime_over(
+    registry: starorg_devices::Registry,
+    telemetry: &crate::telemetry::TelemetryHost,
+) -> DevicesRuntime {
+    DevicesRuntime::new(registry, telemetry.signal_bus().clone())
+}
+
+impl RealBackend {
+    /// Device lights over another registry (tests: the mock transport, or none at all).
+    pub fn with_device_registry(mut self, registry: starorg_devices::Registry) -> Self {
+        self.devices = runtime_over(registry, &self.telemetry);
+        self.plugins = super::plugins::runtime(&self.telemetry, &self.devices, self.dirs());
+        self
+    }
 }
 
 /// Live telemetry's plugin row as the device screen shows it.
@@ -69,10 +82,18 @@ impl DeviceBackend for RealBackend {
         &self.devices
     }
 
+    /// By the install's folder: an install has one id before it is registered and another after.
+    fn devices_channel_key(&self, ch: &ChannelRef) -> String {
+        self.resolve(ch)
+            .ok()
+            .and_then(|f| Some(Self::profile_key(&f, f.channel(&ch.channel).ok()?)))
+            .unwrap_or_else(|| format!("{}/{}", ch.install, ch.channel))
+    }
+
     fn devices_profile(&self, ch: &ChannelRef) -> CmdResult<toml::Table> {
         let f = self.resolve(ch)?;
         let c = f.channel(&ch.channel)?;
-        Ok(self.profile_file(&f, c)?.table)
+        Ok(self.profile_file_held(&f, c)?.table)
     }
 
     fn devices_profile_save(&self, ch: &ChannelRef, table: &toml::Table) -> CmdResult<()> {
@@ -80,7 +101,7 @@ impl DeviceBackend for RealBackend {
         self.register(&mut f)?;
         let c = f.channel(&ch.channel)?;
         // The file as it is now, with `[devices]` from `table`: every other key stays.
-        let mut file = self.profile_file(&f, c)?;
+        let mut file = self.profile_file_held(&f, c)?;
         match table.get("devices") {
             Some(d) => {
                 file.table.insert("devices".into(), d.clone());
@@ -96,11 +117,19 @@ impl DeviceBackend for RealBackend {
         crate::devices::availability_name(&crate::devices::availability())
     }
 
+    fn devices_lights_work(&self) -> bool {
+        #[cfg(feature = "virpil")]
+        return self.devices.virpil().is_some_and(|p| p.lights_work());
+        #[cfg(not(feature = "virpil"))]
+        false
+    }
+
     fn devices_switch(&self) -> bool {
         crate::devices::switch_of(&self.config())
     }
 
     fn devices_set_switch(&self, on: bool) -> CmdResult<()> {
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         crate::devices::set_switch(&mut cfg, on);
         cfg.save(self.dirs()).map_err(io)
@@ -171,9 +200,18 @@ impl RealBackend {
     }
 }
 
-/// `save_profile` and the binding commands take the same lock per channel.
 impl RealBackend {
-    pub(super) fn profile_lock(&self, ch: &ChannelRef) -> std::sync::Arc<std::sync::Mutex<()>> {
-        self.devices.profile_lock(ch)
+    pub(super) fn profile_key(f: &super::Found, ch: &starorg_core::discovery::Channel) -> String {
+        format!("{}/{}", f.install.root.display(), ch.name)
+    }
+
+    /// Every writer of a channel's `profile.toml` takes this for its whole load, change and
+    /// save (see [`DevicesRuntime::profile_lock`]).
+    pub(super) fn profile_lock(
+        &self,
+        f: &super::Found,
+        ch: &starorg_core::discovery::Channel,
+    ) -> std::sync::Arc<std::sync::Mutex<()>> {
+        self.devices.profile_lock(&Self::profile_key(f, ch))
     }
 }

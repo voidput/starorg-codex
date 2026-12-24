@@ -1171,7 +1171,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // devices); `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error`.
   const devicesMock = createDevicesMock(
     devicesMockFor(params.get('devices'), {
-      list: SAMPLES.devices_list ?? { channel: { install: '', channel: 'LIVE' }, availability: 'not_in_this_build', enabled: false, provider: { state: 'off', reason: null, setup: null }, driving: null, read_only: false, load_error: null, warnings: [], devices: [] },
+      list: SAMPLES.devices_list ?? { channel: { install: '', channel: 'LIVE' }, availability: 'not_in_this_build', enabled: false, lights_work: false, provider: { state: 'off', reason: null, setup: null }, driving: null, read_only: false, load_error: null, warnings: [], devices: [] },
       off: SAMPLES.devices_list_off,
       unavailable: SAMPLES.devices_list_unavailable,
       waiting: SAMPLES.devices_list_provider_waiting,
@@ -1181,9 +1181,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     }),
     (c, m) => fail(c, m),
   );
-  // Content packs (mock-packs.ts): none installed; `&packs=demo` shows the Rust sample list
+  // Content packs (mock-packs.ts): none installed; `&packs=damaged` (the list does not read); `&packs=demo` shows the Rust sample list
   // (an installed pack, a local folder and one that does not read).
-  const noPacks: T.PacksStatus = { packs: [], dev: [], dev_errors: [] };
+  const noPacks: T.PacksStatus = { packs: [], dev: [], dev_errors: [], index: { state: 'ok', unread: 0, copies: [] } };
   const packsMock = createPacksMock(
     {
       empty: SAMPLES.packs_list_empty ?? noPacks,
@@ -1196,6 +1196,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     (c, m) => fail(c, m),
     params.get('packs') === 'demo',
     () => cockpit.handlers.cockpit_layouts_get().doc,
+    params.get('packs') === 'damaged',
   );
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts

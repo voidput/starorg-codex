@@ -203,7 +203,7 @@
                   <Button size="sm" variant={view.cosmetics.accent === ac ? 'secondary' : 'ghost'} aria-pressed={view.cosmetics.accent === ac} onclick={() => void lookUpdate(view.id, { accent: ac })}>{text}</Button>
                 {/each}
               </div>
-              {#if view.cosmetics.style === 'graphic' && (view.widgets.bar || view.widgets.shields)}<p class="text-muted-foreground">Shield faces read F1, F2, ... clockwise from the top. Which side of your ship each one covers is not confirmed for every ship, so F1 is not always the front.</p>{/if}
+              {#if view.cosmetics.style === 'graphic' && (view.widgets.bar || view.widgets.shields)}<p class="text-muted-foreground">Four shield faces read Front, Back, Left and Right, each on its side of your ship. A ship with another number of faces reads F1, F2, ... clockwise from the top, because the game's order for those is not known.</p>{/if}
               {#if view.cosmetics.accent === 'maker'}<p class="text-warning">Ship maker: the frames take the colour and shape of your ship's maker (the gauges keep their own colours), so viewers can tell who built your ship. Maker colours pulled from the game by AdobeWan AVS.</p>{/if}
             {/if}
             <SwitchRow id="overlay-{view.id}-anim" size="sm" label="Motion" hint="A few LOW pulses, a flash when a shield face is hit, alerts sliding in. Also off when the system asks for less motion." checked={view.cosmetics.anim === 'on'} onchange={(on) => void lookUpdate(view.id, { anim: on ? 'on' : 'off' })} />

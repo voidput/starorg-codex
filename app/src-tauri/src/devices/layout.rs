@@ -154,8 +154,15 @@ pub fn parse(text: &str, target: &DeviceId, desc: Option<&Descriptor>) -> Result
             None => Some(BindingSkip::UnknownSignal),
             Some(s) if s.def().class == Class::Identity => Some(BindingSkip::IdentitySignal),
             Some(_) => match desc {
-                Some(d) if d.output(&b.output).is_none() => Some(BindingSkip::NoSuchOutput),
-                _ => None,
+                // As the screen offers them: what it refuses to bind is not imported either.
+                Some(d) => match d.output(&b.output) {
+                    None => Some(BindingSkip::NoSuchOutput),
+                    Some(o) if !super::view::screen_bindable(&o.kind) => {
+                        Some(BindingSkip::NotBindable)
+                    }
+                    Some(_) => None,
+                },
+                None => None,
             },
         };
         match why {
@@ -239,6 +246,21 @@ mod tests {
         let big = format!("{text}#{}", "x".repeat(70 * 1024));
         assert!(parse(&big, &panel(), None).unwrap_err().contains("KiB"));
         assert!(parse("not toml [[", &panel(), None).is_err());
+    }
+
+    /// What the screen refuses to bind is not imported behind its back.
+    #[test]
+    fn an_output_the_screen_does_not_offer_is_listed_and_skipped() {
+        let strip: DeviceId = "ffff:0002:ff00".parse().unwrap();
+        let text = export(
+            &strip,
+            None,
+            &[b("bar", "ship.hull"), b("led.0", "control.gear")],
+        );
+        let d = starorg_devices::mock::strip_descriptor();
+        let p = parse(&text, &strip, Some(&d)).unwrap();
+        assert_eq!(p.bindings.len(), 1);
+        assert_eq!(p.skipped[0].why, BindingSkip::NotBindable);
     }
 
     #[test]

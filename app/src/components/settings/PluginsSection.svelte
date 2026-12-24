@@ -12,6 +12,7 @@
    * opens the audit list (ids and counts only).
    */
   import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import * as Card from '@/components/ui/card';
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
@@ -30,7 +31,8 @@
   import { SETTINGS_CATEGORIES } from '@/lib/settings';
 
   let list = $state<PluginList | null>(null);
-  let busy = $state<string | null>(null);
+  /** Plugins whose switch or retry is on its way: two rows can wait at once. */
+  const busy = new SvelteSet<string>();
   let error = $state<string | null>(null);
   let details = $state<Record<string, boolean>>({});
   let activityOpen = $state(false);
@@ -84,7 +86,7 @@
   }
 
   async function set(p: PluginInfo, on: boolean, ok = false) {
-    busy = p.id;
+    busy.add(p.id);
     error = null;
     try {
       if (on && !ok && p.id === RELAY_PLUGIN) return await askRelay(p);
@@ -104,20 +106,22 @@
         if (now && provider) confirm = { text: providerConfirm(now, provider), run: async () => (provider.setup ? open(provider.setup) : undefined) };
       }
     } catch (e) {
-      error = toContractError(e).message;
+      const why = toContractError(e).message;
+      await load();
+      error = why;
     } finally {
-      busy = null;
+      busy.delete(p.id);
     }
   }
 
   async function retry(p: PluginInfo) {
-    busy = p.id;
+    busy.add(p.id);
     try {
       list = await pluginsApi.retry(p.id);
     } catch (e) {
       error = toContractError(e).message;
     } finally {
-      busy = null;
+      busy.delete(p.id);
     }
   }
 
@@ -174,7 +178,7 @@
                   <Switch
                     id="plugin-{p.id}"
                     bind:checked={() => p.enabled, (v) => void set(p, v)}
-                    disabled={p.state.state === 'unavailable' || busy === p.id}
+                    disabled={p.state.state === 'unavailable' || busy.has(p.id)}
                     aria-describedby="plugin-{p.id}-state"
                   />
                   <span class="font-medium">{p.name}</span>
@@ -188,11 +192,11 @@
                 {#if p.session_only}<p class="text-muted-foreground">{SESSION_ONLY_TEXT}</p>{/if}
               </div>
               {#if p.id === RELAY_PLUGIN && p.state.state !== 'unavailable'}
-                <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden={p.state.state === 'waiting' && p.state.cause.kind === 'provider'} busy={busy === p.id} onswitch={(on) => void set(p, on)} />
+                <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden={p.state.state === 'waiting' && p.state.cause.kind === 'provider'} busy={busy.has(p.id)} onswitch={(on) => void set(p, on)} />
               {/if}
               {#if (line?.link && line.link.anchor !== p.setup) || line?.retry || (line?.link && p.id !== RELAY_PLUGIN)}
                 <div class="flex flex-wrap gap-2">
-                  {#if line.retry}<Button size="sm" variant="outline" class="min-h-11" disabled={busy === p.id} onclick={() => void retry(p)}>Try again</Button>{/if}
+                  {#if line.retry}<Button size="sm" variant="outline" class="min-h-11" disabled={busy.has(p.id)} onclick={() => void retry(p)}>Try again</Button>{/if}
                   {#if line.link}{@const l = line.link}<Button size="sm" variant="link" class="min-h-11 px-0" onclick={() => open(l.anchor)}>{l.label}</Button>{/if}
                 </div>
               {/if}

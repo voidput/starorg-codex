@@ -591,9 +591,15 @@ export function barWidth(v: number | null | undefined): string {
   return `${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%`;
 }
 
-/** Shield face labels by count (sc-telemetry `shield_faces.json`: 1 is a bubble; the order of more is not verified, so F1..Fn). */
+/**
+ * Shield face labels by count, in the order the game sends them. 1 is a bubble. 4 are front, back,
+ * left, right: the third was seen to be the left one (one face tuned high, 2026-11-21), and the
+ * publisher's own field catalogue names all four in this order. Other counts have not been seen
+ * or checked, so F1..Fn.
+ */
 export function faceLabels(n: number): string[] {
   if (n === 1) return ['ALL'];
+  if (n === 4) return ['Front', 'Back', 'Left', 'Right'];
   return Array.from({ length: n }, (_, i) => `F${i + 1}`);
 }
 

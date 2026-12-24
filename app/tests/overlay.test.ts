@@ -12,7 +12,7 @@ import { overlayBarItems, overlayBarTitle, overlayBarExtras, overlayMissionView,
 import { addCard, liveCards, MAX_CARDS, type Card } from '../src/lib/overlay/cards.ts';
 import { fitScale, overlayShapeKey, type ShapeInput } from '../src/lib/overlay/fit.ts';
 import { openOverlayStream, reconnectDelay, shouldReload, SILENCE_MS, type EventSourceLike } from '../src/lib/overlay/stream.ts';
-import { dash, dashMid, faceArcs, faceHits, makerFrame, newShip, nextMaker, nextPeak, qtRing, shieldFaces, showLowMark, speedFull, systemChips, levelTone, framePos } from '../src/lib/overlay/graphic.ts';
+import { dash, dashMid, faceArcs, faceHits, makerFrame, newShip, nextMaker, nextPeak, polar, qtRing, shieldFaces, showLowMark, speedFull, systemChips, levelTone, framePos } from '../src/lib/overlay/graphic.ts';
 import { makerOfClass } from '../src/lib/makerTheme.ts';
 import type { BarData } from '../src/lib/overlay/types.ts';
 import { AnswerOrder, PendingNumbers, cosmeticNumber, cosmeticsValid, CORNER_OPTIONS, emptyApplies, footApplies, NUMBER_FIELDS, overlayBadge, overlayUrl, PRIVACY_SWITCHES, THEME_OPTIONS, STALE_OPTIONS } from '../src/lib/overlayCard.ts';
@@ -70,11 +70,12 @@ test('a part of the bar keeps only its own items, and nothing on foot', () => {
   assert.deepEqual(overlayBarItems({ ...ship, mode: 'foot' }, true, 'hull_fuel'), []);
 });
 
-test('graphic: shield faces as arcs labelled F1..Fn from the top, a bubble as one ring', () => {
+test('graphic: four shield faces sit on their own side of the ship, other counts read F1..Fn, a bubble is one ring', () => {
   assert.deepEqual(faceArcs(1), [{ start: 0, end: 360, mid: 0, label: 'ALL' }]);
   const four = faceArcs(4);
-  assert.deepEqual(four.map((a) => a.label), ['F1', 'F2', 'F3', 'F4']);
-  assert.equal(four[0]!.mid, 0, 'the first face is centred on the top');
+  assert.deepEqual(four.map((a) => [a.label, a.mid]), [['Front', 0], ['Back', 180], ['Left', 270], ['Right', 90]]);
+  assert.ok(polar(50, 50, 40, four[2]!.mid)[0] < 50, 'the third face is drawn on the left');
+  assert.deepEqual(faceArcs(2).map((a) => [a.label, a.mid]), [['F1', 0], ['F2', 180]]);
   for (const a of four) assert.ok(a.end - a.start < 90 && a.end > a.start, 'a gap between faces');
   assert.deepEqual(faceArcs(0), []);
   // No face sent: the total as a bubble; emitters off: no level at all.

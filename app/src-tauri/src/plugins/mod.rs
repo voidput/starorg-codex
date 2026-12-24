@@ -225,8 +225,10 @@ mod tests {
     #[test]
     fn compiled_in_manifests_are_valid() {
         let link = BackendLink::default();
-        let devices =
-            crate::devices::DevicesRuntime::new(crate::devices::system_registry(), Bus::new());
+        let devices = crate::devices::DevicesRuntime::new(
+            starorg_devices::Registry::new(Arc::new(crate::devices::NoDevices)),
+            Bus::new(),
+        );
         let r = builtin_registry(&link, &devices);
         assert_eq!(r.len(), 5);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));

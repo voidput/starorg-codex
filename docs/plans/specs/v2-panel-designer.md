@@ -805,7 +805,18 @@ Readings taken and differences:
   one copies it into the user's panels first.
 - **Text** is cleaned in Rust without Unicode normalisation (no new dependency); rule words that are
   not already plain are refused, so Rust is never looser than TypeScript.
-- **Not built:** sample data for panel sources, a whole page as one source, page logic on an
+- **Security review fixes.** The page's config does not name the source's switches, so the pump
+  compares the served set and the switches on their own and drops the values it last sent. The
+  layouts document is read once a round for all slots (`slots_now`) and projected again only when
+  it changed; the projection has one scan budget a panel (`SCAN_BUDGET`, 20,000 entries), takes
+  back a refused element's signals from a journal, checks a place's range before the cast, and
+  binds catalogue ids only (another id keeps its place as a placeholder). Sample data serves
+  made-up values from the catalogue. With CrimeStat off, `alert.active.count` and `.severity` are
+  worked out without its alerts and `alert.fired` is withheld (a counter cannot leave one out).
+  The page drops its values when the link or the connection stops, and its panel after a failed
+  reconnect (`panelPage`); a `beat` every second keeps a steady value from reading STALE. Panel
+  pages count in the app's page count, its events and the stream hold, all set under one lock.
+- **Not built:** a whole page as one source, page logic on an
   overlay (out of scope), history lines (N/A on the overlay), the bundle budget for the new entry
   (its closure is about 270 KB raw, with fonts separate), "Add to OBS" from the dialog
   (added since: v2-content-packs.md, step 3).

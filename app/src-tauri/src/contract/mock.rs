@@ -174,6 +174,8 @@ pub struct MockBackend {
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
     cockpit: Mutex<Option<Vec<u8>>>,
+    /// How often the stream overlay's panel sources read that document (a test counts it).
+    pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -545,6 +547,7 @@ impl MockBackend {
             devices: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
+            cockpit_doc_reads: Default::default(),
         };
         me.log(
             LogLevel::Info,

@@ -2,7 +2,7 @@
 [plugin]
 id = "com.voidput.virpil"
 name = "Virpil LEDs"
-description = "Sets the LED colours of Virpil devices while the game runs and gives them back when it stops."
+description = "Lists Virpil devices and keeps the lights you set up. No light changes yet: nothing is sent to a device."
 version = "0.1.0"
 api = "1"
 kind = ["device"]

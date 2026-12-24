@@ -22,6 +22,10 @@ fn get(link: &BackendLink) -> bool {
 fn set(link: &BackendLink, on: bool) -> Result<(), String> {
     let b = backend(link).ok_or("the app is not ready")?;
     b.devices_set_switch(on).map_err(|e| e.message)?;
+    if !on {
+        // Before the host takes the driver away: the engine gives every light back itself.
+        b.devices_runtime().switched_off();
+    }
     b.devices_runtime().wake();
     Ok(())
 }

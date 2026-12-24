@@ -169,6 +169,7 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
             id: SAMPLE_ID.into(),
         })
         .unwrap();
+    let clean = b.packs_start_clean().unwrap();
     vec![
         ("packs_list_empty", json!(empty)),
         ("packs_preview_file", fixed_ids(json!(Some(preview)))),
@@ -183,6 +184,7 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
         ("packs_export_options", json!(options)),
         ("packs_export", json!(exported)),
         ("packs_remove", fixed_ids(json!(removed))),
+        ("packs_start_clean", fixed_ids(json!(clean))),
         ("packs_cancel_preview", json!(())),
     ]
 }
@@ -990,4 +992,82 @@ fn a_preview_lists_the_settings_that_name_its_id_already() {
     let n = named_by(&c, &s);
     assert!(n[0].contains("its recordings speak"), "{n:?}");
     assert!(n[1].ends_with("and 5 more."), "{n:?}");
+}
+
+#[test]
+fn a_previews_sound_is_only_its_own_stores() {
+    let (a, b) = (MockBackend::default(), MockBackend::default());
+    let p = previewed(&a);
+    let ask = |b: &MockBackend| {
+        b.packs_sound_data(PackSoundRef {
+            pack: SAMPLE_ID.into(),
+            alert: "missile_locked".into(),
+            preview: Some(p.token.clone()),
+        })
+    };
+    assert!(ask(&a).is_ok());
+    assert!(ask(&b).is_err(), "another store's preview");
+}
+
+#[test]
+fn two_dev_folders_of_one_pack_have_items_of_their_own() {
+    let b = MockBackend::default();
+    let dev = b.packs_store().root().join("dev");
+    for folder in ["one", "two"] {
+        for (n, bytes) in sample_files() {
+            let p = dev.join(folder).join(&n);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, bytes).unwrap();
+        }
+    }
+    let ids = || -> Vec<String> {
+        b.packs_documents(PackDocumentsRequest {
+            kind: PackKind::Panel,
+            preview: None,
+        })
+        .unwrap()
+        .into_iter()
+        .map(|d| d.id)
+        .collect()
+    };
+    let v = ids();
+    assert_eq!(v.len(), 2);
+    assert_ne!(v[0], v[1]);
+    assert_eq!(v, ids(), "the same every time");
+    // The list and the hand-over name them the same.
+    let listed: Vec<_> = b
+        .packs_list()
+        .unwrap()
+        .dev
+        .iter()
+        .flat_map(|p| p.docs.clone())
+        .filter(|d| d.kind == PackKind::Panel)
+        .map(|d| d.id.unwrap())
+        .collect();
+    assert_eq!(listed, v);
+}
+
+#[test]
+fn a_damaged_list_is_said_and_a_clean_one_starts_on_request() {
+    let b = MockBackend::default();
+    installed(&b);
+    let path = b.packs_store().root().join("installed.json");
+    std::fs::write(&path, "{ damaged").unwrap();
+    let s = b.packs_list().unwrap();
+    assert_eq!(s.index.state, PacksIndexState::Damaged);
+    let p = previewed(&b);
+    let install = |token: &str| {
+        b.packs_install(PackInstallRequest {
+            token: token.into(),
+            replace: false,
+        })
+    };
+    let e = install(&p.token).unwrap_err();
+    assert_eq!(e.code, ErrorCode::NeedsDecision);
+    assert!(e.message.contains("clean list"), "{}", e.message);
+    let s = b.packs_start_clean().unwrap();
+    assert_eq!(s.index.state, PacksIndexState::Ok);
+    assert_eq!(s.index.copies.len(), 1);
+    // The preview is still held: adding it goes on from there.
+    assert_eq!(install(&p.token).unwrap().packs.len(), 1);
 }

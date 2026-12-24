@@ -57,11 +57,10 @@
   } from '@/lib/designer/designs';
   import { SHAPES, INPUT_KINDS, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { MAX_NAME, type Panel } from '@/lib/designer/panel';
-  import { lookThere, missingLabel, withPackNames } from '@/lib/designer/packItems';
+  import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
   import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
-  import { exportDesign, type ShareFile } from '@/lib/designer/share';
   import { lookFor, panelFor, sampleValues, VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -80,7 +79,7 @@
   let shape = $state<Shape>(untrack(() => start.hints.shape));
   let selected = $state<string | null>(null);
   let say = $state('');
-  let share = $state<ShareFile | null>(null);
+  let share = $state.raw<DesignShare | null>(null);
   let conflict = $state(false);
   let saving = $state(false);
   let dupOpen = $state(false);
@@ -266,7 +265,7 @@
     <Button variant="ghost" size="sm" disabled={!canUndo(hist)} onclick={() => (hist = undo(hist))}><Undo2 aria-hidden="true" /> Undo</Button>
     <Button variant="ghost" size="sm" disabled={!canRedo(hist)} onclick={() => (hist = redo(hist))}><Redo2 aria-hidden="true" /> Redo</Button>
     <Button variant="outline" size="sm" onclick={() => ((dupName = `${d.name}, ${shape === 'tall' ? 'wide' : 'tall'}`.slice(0, MAX_NAME)), (dupShape = shape === 'tall' ? 'wide' : 'tall'), (dupOpen = true))}><Copy aria-hidden="true" /> Copy for another screen</Button>
-    <Button variant="outline" size="sm" onclick={() => (share = exportDesign(d, app.overview?.app_version ?? '', (r) => designer.panels[r]?.panel ?? null, (r) => designer.looks[r] ?? null))}><Share2 aria-hidden="true" /> Share</Button>
+    <Button variant="outline" size="sm" onclick={() => (share = shareDesign(d, app.overview?.app_version ?? '', designer.data.panels, designer.data.looks, designer.packItems))}><Share2 aria-hidden="true" /> Share</Button>
     <Button variant="outline" size="sm" disabled={!savedId || dirty} title={!savedId || dirty ? 'Save first' : undefined} onclick={viewLive}><Play aria-hidden="true" /> View live</Button>
     <Button size="sm" disabled={saving || (!dirty && savedId !== null)} onclick={() => void save()}><Save aria-hidden="true" /> Save</Button>
   </div>

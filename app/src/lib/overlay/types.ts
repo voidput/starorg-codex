@@ -69,7 +69,7 @@ export interface BarData {
   qt_eta_s: number | null;
   health: number | null;
   oxygen: number | null;
-  /** 0..1 per shield face (F1..Fn; the order is not confirmed for every ship). */
+  /** 0..1 per shield face (of four: front, back, left, right; `faceLabels`). */
   shield_faces: number[];
   /** The shield emitters are switched off. */
   shield_off: boolean;

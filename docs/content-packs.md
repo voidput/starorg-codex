@@ -75,6 +75,12 @@ packs/
 Every read of an installed file is checked against the checksum taken when it was added; a
 file changed on disk is not used.
 
+**If the list cannot be read** (`installed.json` damaged, or written by a newer version), the Packs
+section says so and nothing is written over it. Packs with an entry this version cannot read are
+kept as they are and not shown. **Start a clean list** keeps the file as
+`installed.damaged-<time>.json` and starts a new one with the packs that do read; no pack folder is
+deleted, so a pack can be added again from its folder.
+
 The diagnostics report (Settings > Storage and help) lists each pack by id, version and the
 kinds switched on, and how many local folders there are; never a pack's name, text or files.
 
@@ -112,15 +118,17 @@ couple of seconds, with any error named by file and line.
   Nothing is taken out of the design; switch it back on and it is there again. A pack that was
   removed and added again gets new ids, so place its items again (**Replace** keeps them).
 - **Use as overlay** copies the panel (and a pack's look, if picked) into yours first.
-- Sharing a design puts copies of the pack panels and looks it uses in the file: their licence is
-  the pack's, and keeping to it is your responsibility.
+- Sharing a design puts copies of the pack panels and looks it uses in the file. The dialog names
+  each pack and its licence; keeping to it is your responsibility. Untick **Include the packs'
+  looks and panels** to leave them out: their panels come off the pages and the HUD look stands in.
 - A **local** pack in `packs/dev/` is read again every two seconds while the Designer is open.
 
 ## Removing a pack
 
 **Remove** says what goes and what will point at nothing afterwards: each design, page and
 panel overlay that uses one of its looks (drawn in the default look instead) or panels (its place
-shows "missing"), or an alert setting that names it. Removing deletes the pack's folder only; copies you made from it and
+shows "missing"), or an alert setting that names it. Removing deletes only the files the app wrote
+for the pack: a file you put in its folder, or changed there, stays. Copies you made from it and
 your settings stay as they are.
 
 ## Export a pack

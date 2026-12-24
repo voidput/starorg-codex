@@ -38,7 +38,23 @@ pub struct Loaded {
     pub error: Option<String>,
 }
 
+/// Under the channel's profile lock: `f` is the only one that reads or writes its
+/// `profile.toml`. Not reentrant.
+fn locked<B: DeviceBackend + ?Sized, R>(b: &B, ch: &ChannelRef, f: impl FnOnce(&str) -> R) -> R {
+    let key = b.devices_channel_key(ch);
+    let lock = b.devices_runtime().profile_lock(&key);
+    let _held = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    f(&key)
+}
+
 pub fn load<B: DeviceBackend + ?Sized>(b: &B, ch: &ChannelRef) -> CmdResult<Loaded> {
+    locked(b, ch, |_| load_held(b, ch))
+}
+
+/// [`load`] by a caller that holds the profile lock.
+fn load_held<B: DeviceBackend + ?Sized>(b: &B, ch: &ChannelRef) -> CmdResult<Loaded> {
     let profile = b.devices_profile(ch)?;
     Ok(match store::load(&profile) {
         Ok((table, warnings)) => Loaded {
@@ -59,38 +75,36 @@ pub fn load<B: DeviceBackend + ?Sized>(b: &B, ch: &ChannelRef) -> CmdResult<Load
 }
 
 /// The table the engine drives the devices with: empty when the channel has none or it was
-/// refused.
+/// refused. The caller holds the profile lock.
 pub fn engine_table<B: DeviceBackend + ?Sized>(b: &B, ch: &ChannelRef) -> DevicesTable {
-    match load(b, ch) {
+    match load_held(b, ch) {
         Ok(l) if l.error.is_none() => l.table,
         _ => DevicesTable::new(),
     }
 }
 
-/// Load, change, write `[devices]`, save: under the channel's profile lock. Refused for a
-/// table a newer version wrote, or one that was refused on load.
+/// Load, change, write `[devices]`, save, and hand the table to the engine: all under the
+/// channel's profile lock. Refused for a table a newer version wrote, or one that was refused
+/// on load.
 pub fn edit<B: DeviceBackend + ?Sized, R>(
     b: &B,
     ch: &ChannelRef,
     f: impl FnOnce(&mut DevicesTable) -> CmdResult<R>,
 ) -> CmdResult<R> {
-    let lock = b.devices_runtime().profile_lock(ch);
-    let guard = lock
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut profile = b.devices_profile(ch)?;
-    let (mut table, _) = store::load(&profile).map_err(|e| invalid(e.to_string()))?;
-    if table.read_only {
-        return Err(invalid(READ_ONLY));
-    }
-    let r = f(&mut table)?;
-    table
-        .write_into(&mut profile)
-        .map_err(|_| invalid(READ_ONLY))?;
-    b.devices_profile_save(ch, &profile)?;
-    drop(guard);
-    b.devices_runtime().table_changed(ch, &table);
-    Ok(r)
+    locked(b, ch, |key| {
+        let mut profile = b.devices_profile(ch)?;
+        let (mut table, _) = store::load(&profile).map_err(|e| invalid(e.to_string()))?;
+        if table.read_only {
+            return Err(invalid(READ_ONLY));
+        }
+        let r = f(&mut table)?;
+        table
+            .write_into(&mut profile)
+            .map_err(|_| invalid(READ_ONLY))?;
+        b.devices_profile_save(ch, &profile)?;
+        b.devices_runtime().table_changed(key, &table);
+        Ok(r)
+    })
 }
 
 /// The device's entry, made when there is none.
@@ -132,7 +146,7 @@ pub fn list<B: DeviceBackend + ?Sized>(b: &B, ch: &ChannelRef) -> CmdResult<Devi
     let availability = b.devices_availability();
     let enabled = b.devices_switch();
     let driving = rt.driving();
-    let modes = if driving.as_ref() == Some(ch) {
+    let modes = if rt.drives(&b.devices_channel_key(ch)) {
         rt.modes()
     } else {
         Default::default()
@@ -148,6 +162,7 @@ pub fn list<B: DeviceBackend + ?Sized>(b: &B, ch: &ChannelRef) -> CmdResult<Devi
         channel: ch.clone(),
         availability,
         enabled,
+        lights_work: b.devices_lights_work(),
         provider: b.devices_provider(),
         driving,
         read_only: l.table.read_only,
@@ -172,7 +187,7 @@ pub fn detail<B: DeviceBackend + ?Sized>(
     if status.is_none() && entry.is_none() {
         return Err(AppError::new(ErrorCode::NotFound, "No such device."));
     }
-    let modes = if rt.driving().as_ref() == Some(ch) {
+    let modes = if rt.drives(&b.devices_channel_key(ch)) {
         rt.modes()
     } else {
         Default::default()
@@ -317,6 +332,23 @@ fn check_output<B: DeviceBackend + ?Sized>(b: &B, id: &DeviceId, out: &OutputId)
     Ok(())
 }
 
+const GONE: &str = "That binding changed in the meantime; the list was read again.";
+
+/// The binding at `index`, only while it is the one the screen showed there: another window,
+/// or an editor left open over another device, must not change a different one.
+fn at_index<'a>(
+    e: &'a mut DeviceEntry,
+    index: u32,
+    expect: Option<&BindingExpect>,
+) -> CmdResult<&'a mut Binding> {
+    let gone = || AppError::new(ErrorCode::Stale, GONE);
+    let x = expect.ok_or_else(|| invalid("a change of a binding names the one it changes"))?;
+    e.bindings
+        .get_mut(index as usize)
+        .filter(|b| b.output.as_str() == x.output && b.signal == x.signal)
+        .ok_or_else(gone)
+}
+
 pub fn save_binding<B: DeviceBackend + ?Sized>(
     b: &B,
     req: &DeviceBindingSaveRequest,
@@ -327,13 +359,7 @@ pub fn save_binding<B: DeviceBackend + ?Sized>(
     edit(b, &req.channel, |t| {
         let e = entry_mut(t, &id)?;
         match req.index {
-            Some(i) => {
-                let slot = e
-                    .bindings
-                    .get_mut(i as usize)
-                    .ok_or_else(|| invalid("That binding is gone; the list was read again."))?;
-                *slot = binding;
-            }
+            Some(i) => *at_index(e, i, req.expect.as_ref())? = binding,
             None => {
                 if e.bindings.len() >= MAX_BINDINGS {
                     return Err(invalid(format!(
@@ -358,10 +384,8 @@ pub fn delete_binding<B: DeviceBackend + ?Sized>(
             .devices
             .iter_mut()
             .find(|d| d.id == id)
-            .ok_or_else(|| invalid("That binding is gone; the list was read again."))?;
-        if (req.index as usize) >= e.bindings.len() {
-            return Err(invalid("That binding is gone; the list was read again."));
-        }
+            .ok_or_else(|| AppError::new(ErrorCode::Stale, GONE))?;
+        at_index(e, req.index, req.expect.as_ref())?;
         e.bindings.remove(req.index as usize);
         Ok(())
     })?;
@@ -487,8 +511,20 @@ pub fn layout_import<B: DeviceBackend + ?Sized>(
             .take_import(token)
             .filter(|p| p.channel == req.channel && p.device == id)
             .ok_or_else(|| invalid("That preview is gone: import the file again."))?;
+        for x in &p.bindings {
+            // Plugged in only after the preview: its lights are known now.
+            check_output(b, &id, &x.output)?;
+        }
         edit(b, &req.channel, |t| {
-            entry_mut(t, &id)?.bindings = p.bindings;
+            let e = entry_mut(t, &id)?;
+            // The user agreed to replace what the preview counted, not what came since.
+            if e.bindings != p.replaces {
+                return Err(AppError::new(
+                    ErrorCode::Stale,
+                    "The lights of this device changed since the preview: import the file again.",
+                ));
+            }
+            e.bindings = p.bindings;
             Ok(())
         })?;
         return Ok(DeviceLayoutImport {
@@ -515,19 +551,25 @@ pub fn layout_import<B: DeviceBackend + ?Sized>(
     if l.table.read_only {
         return Err(invalid(READ_ONLY));
     }
-    let replaces = l.table.device(&id).map_or(0, |e| e.bindings.len()) as u32;
+    let replaces = l
+        .table
+        .device(&id)
+        .map(|e| e.bindings.clone())
+        .unwrap_or_default();
+    let replaced = replaces.len() as u32;
     let lights = parsed.bindings.len() as u32;
     let token = rt.keep_import(super::Pending {
         channel: req.channel.clone(),
         device: id,
         bindings: parsed.bindings,
+        replaces,
     });
     Ok(DeviceLayoutImport {
         preview: Some(LayoutPreview {
             token,
             model: parsed.model,
             lights,
-            replaces,
+            replaces: replaced,
             skipped: parsed.skipped,
             warnings: parsed.warnings,
         }),

@@ -1,7 +1,7 @@
 /**
  * Content packs in the in-browser mock. No JSON import here, so node can load it.
  *
- * By default no pack is installed (the Rust sample `packs_list_empty`). `&packs=demo`: the Rust
+ * By default no pack is installed (the Rust sample `packs_list_empty`). `&packs=damaged`: a list that does not read. `&packs=demo`: the Rust
  * sample `packs_list` (one installed pack, one local folder and one that does not read). "Add
  * from a file" and "Add from a folder" preview the Rust sample pack; Install, the kind
  * switches, Remove and Export change the demo's state as the app would (an installed id needs
@@ -18,7 +18,7 @@ export interface PacksSamples {
   exportOptions: T.PackExportOptions;
 }
 
-export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean, layouts: () => { layouts: unknown[] } | null = () => null) {
+export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean, layouts: () => { layouts: unknown[] } | null = () => null, damaged = false) {
   const listeners = new Set<() => void>();
   /** Every window is told after an install, a remove or a switch, as the app does. */
   const changed = () => setTimeout(() => listeners.forEach((f) => f()), 0);
@@ -33,6 +33,11 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
       return [...own, ...(o.pages ?? []).filter((p) => (d.kind === 'look' ? p.look === d.id : (p.panels ?? []).some((x) => x.panel === d.id))).map((p) => `The page "${p.name}" of the design "${o.name}" uses the ${d.kind} "${d.name}": ${then}.`)];
     });
   let st: T.PacksStatus = structuredClone(demo ? s.demo : s.empty);
+  if (damaged) st.index = { state: 'damaged', unread: 0, copies: [] };
+  /** Nothing is written over a list that does not read. */
+  const writable = () => {
+    if (st.index.state === 'damaged') fail('needs-decision', 'The list of installed packs (packs/installed.json) could not be read, so nothing was changed. Start a clean list to go on: the damaged file is kept beside it and no pack folder is deleted.');
+  };
   const tokens = new Map<string, T.PackPreview>();
   let n = 0;
   const now = (): T.PacksStatus => structuredClone(st);
@@ -64,6 +69,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
       packs_install: (a?: { req?: T.PackInstallRequest }) => {
         const r = a?.req ?? fail('invalid', 'No request');
         const p = tokens.get(r.token) ?? fail('stale', 'That preview is gone; add the pack again.');
+        writable();
         if (p.same) fail('invalid', `${p.pack.info.name} ${p.pack.info.pack_version} is installed already.`);
         if (p.installed !== null && !r.replace) fail('needs-decision', `${p.pack.info.name} ${p.installed} is installed; adding ${p.pack.info.pack_version} replaces it.`);
         tokens.delete(r.token);
@@ -99,6 +105,13 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
         changed();
         return now();
       },
+      packs_start_clean: () => {
+        if (st.index.state !== 'ok') {
+          st = { ...st, index: { state: 'ok', unread: 0, copies: [...st.index.copies, 'installed.damaged-1766500000000.json'] } };
+          changed();
+        }
+        return now();
+      },
       packs_sound_data: (a?: { req?: T.PackSoundRef }) => {
         const r = a?.req ?? fail('invalid', 'No request');
         return { ...s.soundData, pack: r.pack, alert: r.alert };
@@ -106,7 +119,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
       packs_documents: (a?: { req?: T.PackDocumentsRequest }) => {
         const kind = a?.req?.kind ?? 'look';
         const of = (p: T.PackView, local: boolean, id: (d: T.PackDoc) => string) =>
-          p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: id(d), kind, name: d.name, text: text(kind), local }));
+          p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: id(d), kind, name: d.name, text: text(kind), local, license: p.info.license }));
         const token = a?.req?.preview;
         if (token) return of((tokens.get(token) ?? fail('stale', 'That preview is gone; add the pack again.')).pack, false, (d) => d.file);
         return [...st.packs.filter((p) => p.kinds_on.includes(kind)).flatMap((p) => of(p, false, (d) => d.id ?? '')), ...st.dev.flatMap((p) => of(p, true, (d) => d.id ?? ''))];

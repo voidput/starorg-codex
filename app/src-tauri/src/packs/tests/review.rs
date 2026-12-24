@@ -107,7 +107,10 @@ fn a_failed_index_save_rolls_the_new_folder_back() {
     fault::arm("placed", Mode::Fail);
     assert!(s.install(&contents(), PackOrigin::File, false).is_err());
     fault::disarm();
-    assert!(names(s.root()).is_empty(), "{:?}", names(s.root()));
+    // Only the empty list that was started before it.
+    assert_eq!(names(s.root()), [store::INSTALLED]);
+    assert!(s.list().is_empty());
+    std::fs::remove_file(s.root().join(store::INSTALLED)).unwrap();
     // And a real save failure: something else sits where the index belongs.
     std::fs::create_dir_all(s.root().join(store::INSTALLED).join("x")).unwrap();
     assert!(s.install(&contents(), PackOrigin::File, false).is_err());
@@ -160,12 +163,13 @@ fn a_crash_at_any_step_leaves_one_whole_copy_and_the_sweep_clears_the_rest() {
         );
         assert_eq!(names(&s.root().join(ID)).len(), 1, "{new_version} {at}");
     }
-    // A first install that stopped before the index: nothing is left of it.
+    // A first install that stopped before the index named it: only the empty list is left.
     for at in ["staged", "placed"] {
         let (_t, s) = store();
         crash(&s, &contents(), at);
         s.sweep();
-        assert!(names(s.root()).is_empty(), "{at}: {:?}", names(s.root()));
+        assert_eq!(names(s.root()), [store::INSTALLED], "{at}");
+        assert!(s.list().is_empty(), "{at}");
     }
 }
 

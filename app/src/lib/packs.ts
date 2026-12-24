@@ -4,7 +4,7 @@
  * would dangle, and the Export dialog's picks. Pure: no Svelte, no contract client, so node
  * tests import it directly.
  */
-import type { PackDoc, PackExportOptions, PackExportPick, PackExportSound, PackKind, PackPreview, PackRemovePlan, PackSound, PackView } from './contract/packs';
+import type { PackDoc, PackExportOptions, PackExportPick, PackExportSound, PackKind, PackPreview, PackRemovePlan, PacksIndex, PackSound, PackView } from './contract/packs';
 
 /** The kinds in the order the list shows them. */
 export const KIND_ORDER: readonly PackKind[] = ['sounds', 'look', 'panel'];
@@ -97,6 +97,21 @@ export function previewNotes(p: PackPreview): string[] {
   out.push(...p.named_by);
   out.push(p.named_by.length ? 'Nothing else you use now changes: nothing is picked for you.' : 'Adding it changes nothing you use now: nothing is picked for you.');
   return out;
+}
+
+/** What is said about the list itself, and whether a clean one is offered; null: it reads. */
+export function indexNote(i: PacksIndex): { text: string; kept: string } | null {
+  if (i.state === 'damaged')
+    return {
+      text: 'The list of installed packs (packs/installed.json) could not be read, so none are shown and nothing can be added or removed. Your pack folders are untouched.',
+      kept: 'No pack is on the new list: add each one again, from its file or from its folder in packs/.',
+    };
+  if (i.state === 'partial')
+    return {
+      text: `${plural(i.unread, 'pack')} on the list could not be read by this version and ${i.unread === 1 ? 'is' : 'are'} not shown: a newer version may have added ${i.unread === 1 ? 'it' : 'them'}. ${i.unread === 1 ? 'It is' : 'They are'} kept as ${i.unread === 1 ? 'it is' : 'they are'}; updating the app is the first thing to try.`,
+      kept: 'The packs shown here stay on the new list; the ones that could not be read are left off it.',
+    };
+  return null;
 }
 
 /** The Remove dialog's sentence and its list. */
