@@ -169,8 +169,10 @@ fn go_online(cfg: &mut starorg_mcp::store::StoreConfig) -> Result<(), String> {
         online_cache.join("wiki"),
     )));
     if cfg.channels.is_empty() {
+        let gh = starorg_net::GitHubTransport::new();
         cfg.channels = starorg_mcp::online::dump_channels_saved(
-            &starorg_net::GitHubTransport::new(),
+            &gh,
+            &|| gh.feed_releases().map_err(|e| e.to_string()),
             &online_cache.join("dump-channels.json"),
         )?;
     }

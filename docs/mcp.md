@@ -113,7 +113,10 @@ no shop data.
 The list of published builds is saved in `<cache>/mcp/online/dump-channels.json`. A server
 started within 10 minutes of the last listing uses it without asking GitHub (a gateway starts
 one server per session, and GitHub allows an address about 60 unsigned API calls an hour).
-When GitHub refuses or is unreachable, a saved listing of any age is used, with a line on
+When the API refuses (its unsigned limit), the repository's releases feed
+(`github.com/voidput/sc-gamedata-dumps/releases.atom`, not counted against that limit) is
+asked instead; it only says which builds exist, and every file still comes through the
+verified API. When neither answers, a saved listing of any age is used, with a line on
 stderr; only with none saved does the server stop.
 
 What changes without a game: the dumps carry no CIG prose, so item and mission descriptions

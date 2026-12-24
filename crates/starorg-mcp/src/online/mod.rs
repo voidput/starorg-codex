@@ -104,18 +104,21 @@ fn now_secs() -> u64 {
 }
 
 /// [`dump_channels`] through a listing saved in `file`: a listing younger than
-/// [`LISTING_TTL`] is used as it is; else GitHub is asked and the answer saved. When GitHub
-/// does not answer (a rate limit, no network), a saved listing of any age is used, with a
-/// line on stderr, so a server still starts. Only with no saved listing is that an error.
+/// [`LISTING_TTL`] is used as it is; else GitHub is asked (the API, then `second`, the
+/// releases feed) and the answer saved. When neither answers (a rate limit, no network), a
+/// saved listing of any age is used, with a line on stderr, so a server still starts. Only
+/// with no saved listing is that an error.
 pub fn dump_channels_saved(
     transport: &dyn DumpTransport,
+    second: &dyn Fn() -> Result<Vec<ReleaseInfo>, String>,
     file: &std::path::Path,
 ) -> Result<Vec<ChannelSource>, String> {
-    dump_channels_saved_at(transport, file, now_secs())
+    dump_channels_saved_at(transport, second, file, now_secs())
 }
 
 fn dump_channels_saved_at(
     transport: &dyn DumpTransport,
+    second: &dyn Fn() -> Result<Vec<ReleaseInfo>, String>,
     file: &std::path::Path,
     now: u64,
 ) -> Result<Vec<ChannelSource>, String> {
@@ -134,7 +137,18 @@ fn dump_channels_saved_at(
     {
         return Ok(to_channels(&l.channels));
     }
-    match channel_builds(transport) {
+    // The API first; when it refuses, the second source (the releases feed) before a stale
+    // saved listing.
+    let listed = channel_builds(transport).or_else(|e| {
+        let releases = second().map_err(|e2| format!("{e}; the releases feed: {e2}"))?;
+        let mut newest = newest_per_channel(&published_builds(&releases));
+        newest.sort_by_key(|(c, _)| c != "LIVE");
+        if newest.is_empty() {
+            return Err(format!("{e}; the releases feed names no channel"));
+        }
+        Ok(newest)
+    });
+    match listed {
         Ok(pairs) => {
             let listing = SavedListing {
                 at: now,
@@ -268,21 +282,27 @@ mod tests {
             up: false,
             asked: 0.into(),
         };
-        // Nothing saved and GitHub refuses: an error, as before.
-        assert!(dump_channels_saved_at(&down, &file, 1000).is_err());
+        let no_feed = || Err::<Vec<ReleaseInfo>, String>("HTTP 429".into());
+        let feed = || Ok(vec![rel("5.0.205.26720", "5.0.0 PTU (5.0.205.26720)")]);
+        // Nothing saved, the API and the feed refuse: an error, as before.
+        assert!(dump_channels_saved_at(&down, &no_feed, &file, 1000).is_err());
+        // The API refuses, the feed answers.
+        let other = dir.path().join("other.json");
+        let c = dump_channels_saved_at(&down, &feed, &other, 1000).unwrap();
+        assert_eq!(c[0].name, "PTU");
         // Asked once and saved; a second server within the TTL does not ask.
-        let c = dump_channels_saved_at(&up, &file, 1000).unwrap();
+        let c = dump_channels_saved_at(&up, &no_feed, &file, 1000).unwrap();
         assert_eq!(
             (c[0].name.as_str(), c[0].build.as_deref()),
             ("LIVE", Some("5.0.205.51942"))
         );
-        dump_channels_saved_at(&up, &file, 1000 + 60).unwrap();
+        dump_channels_saved_at(&up, &no_feed, &file, 1000 + 60).unwrap();
         assert_eq!(up.asked.get(), 1);
-        // Past the TTL GitHub is asked; when it refuses, the saved listing still serves.
+        // Past the TTL GitHub is asked; when both refuse, the saved listing still serves.
         let late = 1000 + LISTING_TTL.as_secs() + 1;
-        let c = dump_channels_saved_at(&down, &file, late).unwrap();
+        let c = dump_channels_saved_at(&down, &no_feed, &file, late).unwrap();
         assert_eq!(c[0].build.as_deref(), Some("5.0.205.51942"));
-        assert_eq!(down.asked.get(), 2);
+        assert_eq!(down.asked.get(), 3);
     }
 
     #[test]
