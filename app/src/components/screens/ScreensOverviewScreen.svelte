@@ -4,8 +4,8 @@
    * players look first. In groups with short headings, each with its own empty state, so a group more
    * or less changes nothing in the others:
    * 1. Yours: your designs, with Open (Cockpit view), Edit (the Designer) and Show on display.
-   * 2. Ready-made: the app's own (ReadyMade.svelte goes at the mark below, with `open` and a
-   *    duplicate that ends in `edit`).
+   * 2. Ready-made: the app's own (ReadyMade.svelte), with Open, Show on display and Duplicate (your
+   *    own copy, opened in the Designer).
    * 3. From packs (PackScreens.svelte): read-only, "Pack: <name>", with Open, Show on display and
    *    Duplicate (your own copy, opened in the Designer).
    * Making, importing, sharing and deleting stay in the Designer.
@@ -16,12 +16,16 @@
   import Play from '@lucide/svelte/icons/play';
   import { Button } from '@/components/ui/button';
   import DesignSummary from '@/components/designer/DesignSummary.svelte';
+  import ReadyMade from '@/components/designer/ReadyMade.svelte';
   import PackScreens from '@/components/designer/PackScreens.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { showInView, showOnDisplay } from '@/lib/designer/show';
   import { duplicatePackScreen } from '@/lib/designer/addImport';
-  import { MAX_DESIGNS } from '@/lib/designer/designs';
-  import { designsOf } from '@/lib/designer/layouts';
+  import { MAX_DESIGNS, duplicateDesign, type Design } from '@/lib/designer/designs';
+  import { copyName, freshId } from '@/lib/designer/editor';
+  import { designsOf, putDesign } from '@/lib/designer/layouts';
+  import { toContractError } from '@/lib/contract/client';
+  import { toast } from '@/lib/stores/toast.svelte';
   import type { PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import { sampleValues } from '@/lib/designer/viewer';
@@ -44,10 +48,19 @@
   const all = $derived(designsOf(designer.data));
   /** No room for another design of your own. */
   const full = $derived(all.designs.length + all.others.length >= MAX_DESIGNS);
-  const fromPacks = $derived(designer.packItems.some((it) => it.screen));
   async function duplicate(it: PackItem) {
     const d = await duplicatePackScreen(it);
     if (d) edit(d.id);
+  }
+  /** A ready-made screen as your own; it opens for editing. */
+  async function duplicateReady(d: Design) {
+    const mine = duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name)));
+    try {
+      await designer.change((l) => putDesign(l, mine));
+      edit(mine.id);
+    } catch (e) {
+      toast('error', 'Not copied', toContractError(e).message);
+    }
   }
 </script>
 
@@ -63,7 +76,7 @@
     <section class="grid gap-2" aria-labelledby="screens-yours">
       <h2 id="screens-yours" class="text-[15px] font-semibold">Yours{#if designer.designs.length}{' '}<span class="text-muted-foreground text-[12.5px] font-normal">({designer.designs.length})</span>{/if}</h2>
       {#if !designer.designs.length}
-        <p class="text-muted-foreground text-[13px]">{fromPacks ? 'None yet. Open one below to use it, duplicate it to change it, or make your own in the Designer.' : 'None yet. Make one in the Designer, or add a pack with screens under Settings > Add-ons > Packs.'}</p>
+        <p class="text-muted-foreground text-[13px]">None yet. Open a ready-made one below to use it, duplicate it to change it, or make your own in the Designer.</p>
       {:else}
         <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3" aria-label="Your screens">
           {#each designer.designs as d (d.id)}
@@ -79,7 +92,7 @@
         </ul>
       {/if}
     </section>
-    <!-- Ready-made: <ReadyMade {full} onopen={(d) => open(d.id)} onduplicate={...then edit(id)} /> goes here. -->
+    <ReadyMade full={full || designer.data.state === 'newer'} onopen={(d) => open(d.id)} ondisplay={(d) => void showOnDisplay(d)} displayBusy={displayWin.busy} onduplicate={(d) => void duplicateReady(d)} />
     <PackScreens {sample} {full} displayBusy={displayWin.busy} onopen={(it) => open(it.ref)} ondisplay={(it) => it.screen && void showOnDisplay(it.screen.design)} onduplicate={(it) => void duplicate(it)} />
   {/if}
 </div>

@@ -2,9 +2,9 @@
 //! real [`starorg_plugin_host::Host`] over scripted plugins, so the samples come from the
 //! real state logic. Every state is shown once:
 //!
-//! - the four built-in ids with their real manifests: Live telemetry waiting with "pick a
+//! - five built-in ids with their real manifests: Live telemetry waiting with "pick a
 //!   channel", the bridge waiting on it, the MCP server off, the telemetry relay off (its
-//!   setup opens first);
+//!   setup opens first), Joystick slots off;
 //! - `com.example.overlay`, stopped after an error; `com.example.lights`, not in this build;
 //! - one running pair, `com.example.clock` and `com.example.panel`, which holds it.
 //!
@@ -183,6 +183,7 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         setup: Some(p::RELAY_SETUP),
         ..MockPlugin::new(p::RELAY_MANIFEST, false)
     };
+    let joysticks = MockPlugin::new(p::JOYSTICKS_MANIFEST, false);
     let overlay = MockPlugin {
         start_error: Some("the example page could not open its window"),
         ..MockPlugin::new(OVERLAY, true)
@@ -199,10 +200,12 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         activity: Some("Showing 2 ticks"),
         ..MockPlugin::new(PANEL, true)
     };
-    [telemetry, bridge, mcp, relay, overlay, lights, clock, panel]
-        .into_iter()
-        .map(Arc::new)
-        .collect()
+    [
+        telemetry, bridge, mcp, relay, joysticks, overlay, lights, clock, panel,
+    ]
+    .into_iter()
+    .map(Arc::new)
+    .collect()
 }
 
 /// A host over [`scripted`], with its own bus (the mock's stream does not feed it).

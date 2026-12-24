@@ -1,0 +1,17 @@
+# Joystick slots as a built-in plugin (docs/user-guide.md, "Joysticks"). Reads two files of the
+# game when its page asks, never writes one, and sends nothing anywhere.
+[plugin]
+id = "tools.starorg.joysticks"
+name = "Joystick slots"
+description = "Checks whether your sticks are in the slots you saved, so your binds are on the right stick."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+experimental = true
+
+[capabilities]
+trusted = [
+  "install",                  # reads the game's saved controls (actionmaps.xml)
+  "game-log",                 # the sticks the game named at its last start
+  "app-data",                 # the order you saved as good, per channel
+]

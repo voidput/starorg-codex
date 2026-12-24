@@ -152,7 +152,7 @@ four fixed addresses.
 ## Plugins
 
 Settings -> Add-ons -> **Plugins** lists Live telemetry, the telemetry bridge, the local
-MCP server and Virpil LEDs as plugins ([details](user-guide.md#plugins)). In this version every plugin is
+MCP server, Virpil LEDs, the telemetry relay and Joystick slots as plugins ([details](user-guide.md#plugins)). In this version every plugin is
 built into the app: none is downloaded, and nothing in the list can add one.
 
 - **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
@@ -160,7 +160,7 @@ built into the app: none is downloaded, and nothing in the list can add one.
   stored, and the switches are the ones in `config.toml` they always were. For code that is
   part of the app these words are a description of what it touches, not a sandbox.
 - What the Details words mean: *reads the game install folder* (channel folders and build
-  ids); *adds and removes its own lines in a channel's USER.cfg*; *reads Game.log and the
+  ids; for Joystick slots the game's saved controls); *adds and removes its own lines in a channel's USER.cfg*; *reads Game.log and the
   logbackups folder*; *reads the game's data layout from StarCitizen.exe*; *connects to the
   game's own service on this PC*; *reads and writes the app's own data folders*; *asks the
   app's game data*; *opens a server on this PC only (127.0.0.1)*; *asks for key presses through
@@ -172,6 +172,16 @@ built into the app: none is downloaded, and nothing in the list can add one.
   never a value from the game, a frame, a token or a path. It is held in memory only and gone
   when the app closes. The diagnostics report adds each plugin's state and these counts, with
   no error or reason text.
+
+## Joystick slots (experimental, off by default)
+
+**Nothing leaves this PC.** Cockpit -> Joysticks ([user guide](user-guide.md#joysticks-experimental))
+reads the names and product ids of your joysticks and the binds per slot from `Game.log` and
+`actionmaps.xml`, only while its plugin is on and the page is used. It writes nothing in the game
+folder. When you save an order, the app keeps each slot's stick name, product id and a 32-bit mark
+per bind (not the bind itself) in `<data>/channels/<install>/<CHANNEL>/joystick-slots.json`. None of
+it goes into the diagnostics report, Activity, the bridge, LAN view, the overlay, the relay or the
+MCP server.
 
 ## Device lights (experimental, off by default)
 

@@ -48,12 +48,6 @@ updated: 2026-11-14
 
 Plugin ideas from the owner's own scripts (2026-12-24, after 2.0)
 
-- **Joystick slot check** (Devices screen): which stick is in which slot and how many binds it has,
-  a warning when a device is missing or the slots moved, and the console command to copy that puts
-  them back. Reads `actionmaps.xml`, never writes it. The wanted order is the user's own ("save the
-  current one as good"). Never offer the swap while a device is unplugged or shows up twice: the
-  game saves it, and the next clean session is wrong. Compare with the joysticks named in Game.log,
-  not only with the options table.
 - **Contract cooldowns for any contract**: a timer from the game data when a contract ends, a
   notice when it is back, and runs per hour. Contracts shared by a party do not count; after a
   crash the game accepts missions again under a new id.

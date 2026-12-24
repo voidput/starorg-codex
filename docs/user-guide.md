@@ -1667,6 +1667,8 @@ The sidebar's **Cockpit** group, after Game, is a small tree:
 - **Sharing** › Programs on this PC, Team relay, Phone or tablet, Stream overlay
 - **Screens** › Designer, Cockpit view, Display window
 - **Devices**, only while the **Virpil LEDs** plugin is on
+- **Joysticks**, only while the **Joystick slots** plugin is on: under Devices, or on its own while
+  Devices does not show ([Joysticks](#joysticks-experimental))
 
 Click a name to open its page. The arrow beside it opens or closes what is under it, without
 leaving the page you are on; what is open is kept for the next start, and going to a page opens
@@ -1676,7 +1678,8 @@ End. Collapsed to icons, only the top pages show; one with pages under it opens 
 when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Stream
 overlay**.
 
-**While Live telemetry is off** the group is one entry, **Live telemetry**. Its page says so in one
+**While Live telemetry is off** the group is one entry, **Live telemetry** (and Joysticks, which
+does not need it). Its page says so in one
 line, with a button to where you turn it on, and one to the Designer, which works without it. An
 old link or shortcut to one of the other pages shows the same line. Nothing else in the app
 mentions what is off ([Plugins](#plugins)).
@@ -2409,6 +2412,55 @@ measured in, nothing is sent to the device at all (see above). An untested model
 **Try this device** once that works: it lights the first light, asks "Did a light change?", and
 gives it back.
 
+## Joysticks (experimental)
+
+The game keeps your binds per joystick slot (js1, js2, and so on), not per stick. After a replug, a
+driver change or another start order, a stick can land in another slot. Its binds are then on the
+wrong stick. **Cockpit -> Joysticks** shows which stick is in which slot, how many binds each slot
+has, and whether that is the order you saved as good.
+
+- **Turn it on:** Settings -> Add-ons -> Plugins -> **Joystick slots** (off by default; saved as
+  `[experimental] joystick_slots` in `config.toml`). It does not need Live telemetry.
+- **Save the order:** when your binds feel right in the game, click **Save the current order as
+  good**. Each channel has its own. The order stays in the app's data folder, never in the game's.
+- **It only reads.** The app never changes your binds (`actionmaps.xml`), never sends a console
+  command and never presses a key.
+
+The page reads two files of the game: `Game.log`, which names the sticks at every start, and
+`user/client/0/Profiles/default/actionmaps.xml`, where the game saves the binds. It reads them
+when you open it, when you come back to the window, and when the game starts. **Check again** reads
+them at once. A stick plugged in or out while the game runs is not in `Game.log`, so the page
+cannot see it.
+
+| The page says | What to do |
+|---|---|
+| Your sticks are where you saved them | Nothing. |
+| No saved order yet | Save the order when your binds feel right. |
+| A saved stick is missing | Quit the game, plug it in, restart the launcher, start the game. |
+| A stick is there more than once | Quit the game, restart the launcher, start the game. If that does not help, restart the PC. |
+| Not in your saved order | Unplug the stick, or save the order again when your binds feel right. |
+| Your sticks are in other slots than you saved | Restarting the launcher with the sticks plugged in the usual way is often enough. Else use the console lines, if the page shows them. |
+| Your sticks are in other slots, and their binds are there with them | Save this order as good if your binds feel right. |
+| Your sticks are where you saved them, but their binds are not | An earlier swap was saved. Put your backup of `actionmaps.xml` back with the game closed. |
+| Not enough data to compare | The page says which file is missing or out of date. |
+
+**The console lines.** When sticks have only traded slots, the page shows the fewest lines that put
+the binds back on the right sticks, such as `pp_resortdevices joystick 1 2`, with a **Copy** button.
+Open the console in the game (the key above Tab), type each line once from top to bottom, and press
+Enter after each. Each line makes the binds of two slots trade places; the sticks keep their slots.
+**The game saves this change.** Make a copy of `actionmaps.xml` first. Then look at the page
+again, and save the order only when your binds feel right.
+
+The page shows no lines, and says why, when:
+
+- a stick is missing, new or there more than once;
+- two sticks have the same name and product id, so nobody can tell which is which;
+- the game is closed, because the next start can give the sticks other slots;
+- the game has not saved its controls since it started (change a setting under Options and save it);
+- `Game.log` and `actionmaps.xml` name different sticks for a slot;
+- the binds changed so much since you saved the order, or were so few, that the app cannot tell
+  where they are now.
+
 ## Links that open a screen
 
 A `starorg-codex://open/...` link opens the app on a screen with its search filled in. The
@@ -2672,7 +2724,8 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 **Settings -> Add-ons -> Plugins** lists what runs inside the app as plugins: **Live
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
-support) and the **Telemetry relay** ([set it up](#set-up-the-relay)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place in
+support), the **Telemetry relay** ([set it up](#set-up-the-relay)) and **Joystick slots**
+([Joysticks](#joysticks-experimental)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place in
 `config.toml` as before (`[experimental] telemetry`, `[bridge] enabled`; the MCP server's switch is
 never saved: it is off at every start, and turning it on first notes the memory its workers use).
 

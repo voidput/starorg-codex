@@ -2403,6 +2403,7 @@ export type * from './cockpit';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';
+export type * from './joysticks';
 export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
