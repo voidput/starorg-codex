@@ -983,16 +983,16 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Stamina, suit, armour, weapon, ammunition, injuries | no | no |  | No data |
 | Quick actions: mobiGlas, starmap, inventory, flashlight, visor, helmet |  | ground | `builtin-foot-actions` | have |
 | Helmet, with its air check |  | ground | the Helmet key is there; the air reading stands beside it, no check holds the press back | have, without the check |
-| Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own | have |
+| Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own; paging through all of them on the classic page | have; paging: classic page |
 | **Flight** | | | | |
 | Speed, heading, heading tape | yes | flight | `builtin-flight-large` (dial and tape), `builtin-speed`, `-heading` | have, large too |
 | Altitude, radar altitude, climb rate | yes | dial | `builtin-altitude`, `builtin-landing` | v2, have (P1) |
-| Air density | yes | nav | `ship.atmosphere` in `builtin-flight-large`, `builtin-altitude` | v2, have: dashboard, ship page |
-| G now, peak, why G-safe is not in force | yes | yes | `builtin-g` (dial, the peak as its mark), `builtin-assists` | have; the reason in words: No data as a signal |
+| Air density | yes | nav | `ship.atmosphere` in `builtin-altitude` | v2, have: not on the dashboards (peak G and the assists took its place) |
+| G now, peak, why G-safe is not in force | yes | yes | `builtin-g` (dial, the peak as its mark), `builtin-assists`; G now with Peak beside it on the dashboards' ship page | have; the reason in words: No data as a signal |
 | Boost ring, burning, spent | yes | yes | `ship.boost.engaged`, `.critical` | v2, have (P1) |
-| Flight computer chips off their usual state (core, stability, command, gravity compensation, limiter, cruise, wind) | yes | yes | `control.ifcs.*`, `ship.cruise`; six of the seven groups are unverified and read UNKNOWN | part (P1): coupled, G-safe and ESP; the unverified groups are left out |
+| Flight computer chips off their usual state (core, stability, command, gravity compensation, limiter, cruise, wind) | yes | yes | `control.ifcs.*`, `ship.cruise`; six of the seven groups are unverified and read UNKNOWN | part (P1): coupled, G-safe and ESP, also on the dashboards' ship page; the unverified groups are left out |
 | Master mode and spooling | yes | yes | `control.master_mode` (the hatch is spooling) | have (P1, P6) |
-| Gear, landed, VTOL, shape change | yes |  | `control.gear`, `ship.landed`; VTOL and shape unverified | v2, have (P1) |
+| Gear, landed, VTOL, shape change | yes |  | `control.gear`, `ship.landed`; VTOL and shape change are signals for a panel of your own (unverified), in no built-in | v2, part: gear and landed |
 | Seat name (gunner, crew) | yes |  | `identity.seat`; the role is `game.mode` | Identity |
 | Ship name | yes |  | classic cockpit; the model is `ship.class` | Identity |
 | **Ship systems** | | | | |
@@ -1007,16 +1007,17 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Decoys, noise | yes | yes | `builtin-countermeasures`, `builtin-ship-notes`, `builtin-defence` | have: dashboard, ship, combat and gunner pages |
 | Guns ready of fitted | yes | gunner | `ship.guns.*` | v2, have (P3) |
 | Each gun by name with its state | yes | gunner | no list signal; a gun's name is a model, not identity | Element, left out |
-| Gimbals, staggered fire, light amplification, pips | yes | yes | `builtin-guns` (weapons, gimbals, pip, stagger), a Stagger key; light amplification as a signal for a panel of your own | have; the stagger state is not confirmed by the game yet and reads UNKNOWN or a dash |
-| Alerts: missile incoming, lock, collision, hit, shield down, hull, health, oxygen, fuel, pull up, heart rate, jump ready and arrived | yes |  | `alert.*`, all but pull up and heart rate as rules; `builtin-alert-line` over every dashboard page, `builtin-threats`, `builtin-alerts-large`; Jump ready and Arrived in `builtin-jump-large`; the pulse turns red out of range | have |
+| Gimbals, staggered fire, light amplification, pips | yes | yes | `builtin-guns` (weapons, gimbals, pip, stagger; its strip shape weapons and gimbals only), a Stagger key; light amplification as a signal for a panel of your own | have; the stagger state is not confirmed by the game yet and reads UNKNOWN or a dash |
+| Alerts: missile incoming, lock, collision, hit, shield down, hull, health, oxygen, fuel, pull up, heart rate, jump ready and arrived | yes |  | `alert.*`, a rule each (pull up unverified, heart rate off by default); a fired one is named on the display, a phone's screen and the full-window Cockpit view, as on the PC's toast; `builtin-alert-line` over every dashboard page, `builtin-threats`, `builtin-alerts-large`; Jump ready and Arrived in `builtin-jump-large`; the pulse turns red out of range | have |
 | Radar or target scope | no | no |  | No data |
 | **Quantum** | | | | |
 | Jump state, arrival time, distance left, jump done | yes | yes, mfd quantum | `builtin-quantum`, `ship.quantum.distance`, `.progress` | v2, have (P4) |
 | Spool, calibration, phase | yes | yes | `builtin-jump-large` (phases as steps), `builtin-quantum`; the dashboard's quantum page opens with the quantum mode, before the jump | have |
 | Destination | yes | mfd | classic cockpit only | Identity |
 | Quantum floor: clear, too low |  | yes | `ship.quantum.floor` (word only) | v2, have (P4) |
-| Quantum drive cooldown: how long until it can go again | yes |  | the phase "Cool" (`ship.quantum.state`), no time | No data as a signal |
-| Quantum floor: how far to climb, the body |  | yes | the height names the body | Identity |
+| Quantum drive cooldown | yes |  | the phase "Cool" (`ship.quantum.state`); the original shows a word only too | have |
+| Quantum floor: how far to climb, the body |  | yes | the classic Cockpit page (its quantum strip); on a panel the height would name the body | classic page; Identity on a panel |
+| Quantum log kept by itself (each jump, its time) |  | yes | the newest arrival only (`game.log.quantum_arrived`) | absent |
 | Estimated jump speed by drive |  | yes | not in the frame; needs the drive table | No data as a signal |
 | **Mining** | | | | |
 | In a mining vehicle (sc-mining) |  |  | `control.operator_mode` | have (P5) |
@@ -1051,7 +1052,8 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Doors, locks, flight ready, request landing | yes |  | `builtin-doors`, `builtin-flight-keys` (Flight ready and ATC request side by side) | have |
 | Ping, run scan, held | yes |  | a button taps; it does not hold (section 1) | have (P6), tap only |
 | Ship power, thruster power | yes | mfd | dangerous: not in a built-in; in a panel of your own they ask first | left out on purpose |
-| Hold and confirm tiers, reason on a dimmed button | yes | mfd | the app's gate: dangerous actions ask, a refused press says why | have, another way |
+| Hold and confirm tiers, reason on a dimmed button | yes | mfd | held 0.6 s: Shields, Weapons and G-safe off, doors open, doors and ports unlocked ("Hold to switch off"); dangerous actions ask; a refused press says why | have |
+| Jump and damage effects | yes | yes | the classic Cockpit page | classic page only |
 | **Layout** | | | | |
 | Arrangement by activity: on foot, ship, vehicle, quantum, gunner | yes |  | page logic in Full dashboard and Pocket: a gunner's seat first, then an attack, gear down (the flight panel turns to the landing), guns mode, quantum mode, what you do | have |
 | JSON pages, rules, reload on save |  | mfd | the Designer | have |
@@ -1066,6 +1068,15 @@ design; the values go only through a second command that answers the main and di
 `telemetry_signals`, the overlay projection or a paired device; elements bound to one keep reading
 "Not shown here" everywhere else; the wallet balance is not among them. That needs its own step and
 a security review.
+
+**Hold to switch off** (`lib/cockpit/offHold.ts`). A key on a panel, built-in or your own, takes a
+0.6 s hold where the Cockpit page's buttons do, by the same code (`holdPress.svelte.ts`): a tap sends
+nothing and says "Hold to switch off", "Hold to open" or "Hold to unlock". It follows from the action and its state,
+so there is nothing to set: shields, weapons and G-safe while on (or not known to be off), doors that
+would open, doors and ports that would unlock. Switching on, closing and locking are a tap. Power and
+thrusters ask first, as before; the gear is a tap, as on the Cockpit page. Space or Enter held works
+the same, a click from assistive technology presses at once. What is sent is one plain press, also
+from a paired device (its body stays `{"action"}`). The Actions page and the quick bar stay taps.
 
 ### Work packages
 

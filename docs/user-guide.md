@@ -1916,6 +1916,10 @@ your displays by hand and press **Save what is open now as a set**.
   after 6, 5 or 4 seconds. It covers nothing and takes no tap; a more severe alert restarts it, a lesser one leaves it, and an alert that keeps holding blinks again only
   when its rule fires again (its cooldown). With reduced motion on in the system it does not
   blink: it shows steady for the same time. LAN view's paired page does the same.
+- **Alert line.** The alert's words show at the top with its severity (*Critical: Pull up*) for 6, 4
+  or 3 seconds (critical, warning, info). Tap it to close it; everything beside it still works. A newer or more
+  severe alert takes its place. It follows the same choices as the edge. A cockpit screen open on
+  a phone and Cockpit view in full window show it too.
 - **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a
   tab, or swipe left and right.
   On a wide window the cockpit is four columns (status, flight, ship, pilot and systems) and
@@ -2252,6 +2256,8 @@ paired before this version. While it is on, the device's page has a **Screens** 
   the device picks the arrangement for that shape.
 - Keys press only while **Allow actions** is on for that device, as on its Actions tab; else
   they are dimmed with the reason. Dangerous actions stay on the PC.
+- Shields, Weapons and G-safe off, doors open and unlock need a 0.6 second hold, on a phone and on
+  the PC's own screens: a tap says *Hold to switch off*. Everything else is a tap.
 - A pack's screen is not offered: duplicate it in the Designer, and the copy is yours. A pack's
   single panel placed on your own screen reads as missing on a device: duplicate that panel too.
 - CrimeStat, your place, jurisdiction changes, the log's last event, log watches, the tracked

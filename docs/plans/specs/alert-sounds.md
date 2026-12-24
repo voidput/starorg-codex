@@ -122,8 +122,8 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   Nine have a line for each of the 44 rules with a spoken callout; Sedona (female, by the
   owner) has ten: `missile_locked`, `missile_incoming`, `hull_critical`, `health_low`,
   `shield_emitters_lost`, `hit_warning`, `oxygen_low`, `proximity_warning`, `hydrogen_low`,
-  `qt_arrived`, 0.22 MB. Its older `pull_up`, `heart_rate_high` and `qt_ready` lines have no
-  Codex rule and are not shipped; the rest of Sedona waits until its ElevenLabs voice is
+  `qt_arrived`, 0.22 MB. Its older `qt_ready` line has no
+  Codex rule; its `pull_up` and `heart_rate_high` lines are not shipped either (the rules came in 2.0; no pack has a line for them, so the computer's voice says them, or the severity tone plays); the rest of Sedona waits until its ElevenLabs voice is
   confirmed (pack.json names only "Sedona"). The Butler, Pirate Captain and Surfer Dude
   (funny, by the owner) started with the same ten and got the other 34 in their own style
   (1.13.0): The Butler 1.78 MB, 2.3-4.5 s a line; Pirate Captain 1.60 MB, 2.0-4.1 s; Surfer

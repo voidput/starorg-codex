@@ -69,7 +69,7 @@ user's own.
 
 ## Default rules
 
-50 rules: 38 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+53 rules: 41 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -126,6 +126,8 @@ is a reasonable guess, not observed behaviour.
 | `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
 | `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
 | `qt_available` | `$qt_floor_margin` ≥ 0 in NAV with `$quantum_seen` (re-arms at −250 or −15 % of the floor, the deeper) | info | vehicle | 300 s | on | no |
+| `pull_up` | `$time_to_ground` ≤ 4 s (re-arms at 8), in a spaceship with the gear up, not landed; for 0.3 s | critical | pilot | 10 s | on | no |
+| `heart_rate_high` | `actor.vitals.heart_rate` ≥ 160 (re-arms at 130) for 3 s while alive | warn | any | 120 s | off | no |
 
 Notes on the table:
 
@@ -185,6 +187,12 @@ Notes on the table:
   with a 300 s cooldown, so low NAV flight around the floor does not repeat it; switching to
   NAV above the floor is a baseline, not a crossing. Unverified: the floor is modelled and has
   never been checked in flight.
+- `pull_up`: `$time_to_ground` is the radar altitude divided by the sink rate, in seconds. It reads
+  999 (far away) below a sink rate of 20 m/s and in quantum travel, and has no value without a radar
+  altitude, so a slow approach is silent. It counts the present sink rate only: rising ground
+  ahead in level flight is not seen. Unverified: the 4 s and the 20 m/s have never been tried in flight.
+- `heart_rate_high` is off by default: how high a sprint alone takes the pulse is not known. 160 is
+  where the panels turn the pulse red.
 
 ## Kept different from sc-telemetry on purpose
 

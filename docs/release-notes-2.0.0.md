@@ -33,6 +33,10 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 - Game.log events: panels, alert sounds and overlays can react to what the game writes to its log, such as a contract done or a blueprint received. You can watch for up to eight texts of your own.
 - Joystick slots (experimental, off): shows which stick the game has in which slot, and what to do when they moved. It only reads; it never changes your binds.
 - Local MCP server: many wrong answers are fixed. You can ask for a ship by its name and where to buy one, and ask about contracts and what they need, reputation, crafted stats, plants and travel.
+- Alerts in words: the display window, a phone's cockpit screen and Cockpit view in full window name an alert when it fires, for a few seconds.
+- Two new alerts: Pull up (sinking fast close to the ground with the gear up; not yet tried in flight) and High heart rate (off until you turn it on).
+- Hold to switch off: on cockpit screens, turning off shields, weapons or G-safe, and opening or unlocking doors, takes a 0.6 second hold.
+- Full dashboard and Pocket show peak G and the coupled, G-safe and ESP state while you fly.
 
 - WHERE TO GET lines on about 125 more armour and clothing items. Home asks to re-apply once for this.
 
