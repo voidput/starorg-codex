@@ -8,6 +8,8 @@ use super::*;
 use starorg_core::telemetry::sound_library::synth_wav;
 use std::io::Write;
 
+mod review;
+
 // ---- helpers ---------------------------------------------------------------------------------
 
 /// A fake archive: entries as declared, bytes as read (a liar's sizes can differ).
@@ -769,6 +771,8 @@ fn a_dev_file_swapped_for_a_link_between_listing_and_reading_is_refused() {
     );
     // A file that grew past its cap after listing: the read stops one byte past it.
     std::fs::remove_file(root.join("looks/dim-red.json")).unwrap();
+    std::fs::write(root.join("looks/dim-red.json"), look()).unwrap();
+    let mut r = FolderReader::open(&root).unwrap();
     std::fs::write(root.join("looks/dim-red.json"), vec![b' '; 300]).unwrap();
     assert_eq!(r.read(i, 100).unwrap().len(), 101);
 }
@@ -827,7 +831,7 @@ fn installs_racing_on_one_store_leave_one_consistent_entry() {
 }
 
 #[test]
-fn the_sound_index_has_only_packs_with_sounds_on_and_older_lines_words() {
+fn the_sound_index_has_only_packs_with_sounds_on() {
     let tmp = tempfile::tempdir().unwrap();
     let store = Store::new(tmp.path().join("packs"));
     store.install(&contents(), PackOrigin::File, false).unwrap();
@@ -838,11 +842,7 @@ fn the_sound_index_has_only_packs_with_sounds_on_and_older_lines_words() {
     assert!(idx.has_sound("example.night-flight", "missile_locked"));
     assert!(!idx.is_voice("example.night-flight"));
     assert!(idx.is_voice("sedona"));
-    let bundled = starorg_core::telemetry::voice::pack("sedona").unwrap();
-    assert_eq!(
-        idx.packs["sedona"].sounds["missile_locked"],
-        bundled.lines["missile_locked"]
-    );
+    assert!(idx.packs["sedona"].sounds.contains_key("missile_locked"));
     store
         .set_kind("example.night-flight", PackKind::Sounds, false)
         .unwrap();

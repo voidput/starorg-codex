@@ -13,6 +13,8 @@ pub const VERSION: u64 = 1;
 
 pub const NAME_MAX: usize = 60;
 pub const AUTHOR_MAX: usize = 80;
+/// An older sound pack's author line (the bundled ones name the voice and who made them).
+pub const LEGACY_AUTHOR_MAX: usize = 200;
 pub const LICENSE_MAX: usize = 64;
 pub const ABOUT_MAX: usize = 400;
 /// Most kinds a pack may list.
@@ -53,11 +55,12 @@ pub struct LegacyManifest {
     pub voice: Option<String>,
 }
 
-/// A pack id: `a-z 0-9 . -`, 3 to 64, starting and ending with a letter or digit, no `..`, and
-/// no name Windows keeps for a device (it is a folder name in `packs/`).
+/// A pack id: `a-z 0-9 . -`, 3 to 64, starting and ending with a letter or digit, no `..`,
+/// and no name Windows keeps for a device or the store uses for itself (it is a folder name in
+/// `packs/`).
 pub fn valid_id(id: &str) -> bool {
     // One rule with the sound choices that name a pack (`pack:<id>:<sound>`).
-    starorg_core::telemetry::sounds::valid_pack_id(id)
+    starorg_core::telemetry::sounds::valid_pack_id(id) && !super::store::reserved(id)
 }
 
 /// A pack version: `A-Z a-z 0-9 . + -`, 1 to 32, the same ends rule (also a folder name).
@@ -69,13 +72,14 @@ pub fn valid_version(v: &str) -> bool {
 }
 
 /// The id of an older sound pack (its folder's name): the voice pack rule, `a-z 0-9 _`, 1 to
-/// 32, not `system`.
+/// 32, not `system` and no name of the store's own.
 pub fn valid_legacy_id(id: &str) -> bool {
     (1..=32).contains(&id.len())
         && id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         && id != starorg_core::telemetry::voice::SYSTEM_VOICE
+        && !super::store::reserved(id)
         && safe_segment(id)
 }
 
@@ -149,7 +153,7 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, String> {
     let id = str_field(&o, "id")?.unwrap_or("");
     if !valid_id(id) {
         return Err(format!(
-            "pack.json: the id \"{}\" is not allowed (3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit).",
+            "pack.json: the id \"{}\" is not allowed (3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit, and not a name the app keeps for itself).",
             clean(id, 64)
         ));
     }
@@ -232,7 +236,7 @@ fn legacy(o: &serde_json::Map<String, Value>) -> Result<Manifest, String> {
     };
     Ok(Manifest::Legacy(LegacyManifest {
         name: clean_opt(str_field(o, "name")?, NAME_MAX),
-        author: clean(str_field(o, "author")?.unwrap_or(""), 200),
+        author: clean(str_field(o, "author")?.unwrap_or(""), LEGACY_AUTHOR_MAX),
         kind: kind.into(),
         category: str_field(o, "category")?.map(|c| clean(c, 32)),
         explicit,
