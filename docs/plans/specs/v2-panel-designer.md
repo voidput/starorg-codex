@@ -955,7 +955,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | **Mining** | | | | |
 | In a mining vehicle (sc-mining) |  |  | `control.operator_mode` | Panel (P5) |
 | Mining and salvage buttons | no | no | laser type, modules, salvage heads | Panel (P5), more than parity |
-| Signature lookup keypad (sc-mining) |  |  | nothing here takes a signature number yet; the Mining screen shows each deposit. A panel takes no input | not matched: needs an input screen |
+| Signature lookup keypad (sc-mining) |  |  | the Mining screen shows the signature of each rock, but does not look one up by number yet. A panel takes no input | not matched: needs an input screen |
 | Refinery orders typed in, READY (sc-mining) |  |  | the Refinery orders card on Commodities has the same timers; `alert.refinery_done` counts the game's notices for a panel | another screen; Panel (P5), part |
 | Laser power, charge, rock mass and resistance | no | no |  | No data |
 | **Ground vehicle** | | | | |
