@@ -11,3 +11,8 @@ c1453dd9ea3aa14380c5c7ec87aef21c1b285a3a:.gitleaksignore:generic-api-key:3
 3c7c617ba2258d089adff8ce9a73377e62ca50ec:crates/starorg-cli/tests/mcp.rs:generic-api-key:170
 # A made-up pairing secret in the QR code test (lan/qr.rs; later commits draw a random one).
 419d715b057886840b57b5bb5225e3b6c9c5bdd3:app/src-tauri/src/lan/qr.rs:generic-api-key:252
+# Counting placeholders (0123456789abcdef...) for the preview token of a content pack in the contract samples (a real run uses a random one).
+e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src-tauri/src/contract/tests_packs.rs:generic-api-key:88
+e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src-tauri/src/contract/tests_packs.rs:generic-api-key:103
+e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src/lib/contract/samples.gen.json:generic-api-key:25569
+e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src/lib/contract/samples.gen.json:generic-api-key:25638
