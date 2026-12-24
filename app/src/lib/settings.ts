@@ -90,9 +90,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'advanced',
     name: 'Advanced',
-    desc: 'Developer mode, the local MCP server and the command line.',
+    desc: 'Developer mode, plugins, the local MCP server and the command line.',
     children: [
       { id: 'dev-mode', label: 'Developer mode', anchor: 'advanced' },
+      { id: 'plugins', label: 'Plugins', anchor: 'plugins' },
       { id: 'mcp', label: 'Local MCP server', anchor: 'experimental' },
       { id: 'cli', label: 'Command line', anchor: 'cli' },
     ],
@@ -200,6 +201,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dev-mode', cat: 'advanced', sec: 'Developer mode', label: 'Developer mode', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'explorer datasets diff files developer', anchor: 'dev-mode' },
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
+  { id: 'plugins', cat: 'advanced', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause', anchor: 'plugins' },
   { id: 'mcp', cat: 'advanced', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental', anchor: 'mcp-server' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
