@@ -15,6 +15,10 @@ impl PluginBackend for RealBackend {
     fn plugins_host(&self) -> &starorg_plugin_host::Host {
         self.plugins.host()
     }
+
+    fn plugins_attach(&self, b: std::sync::Weak<dyn crate::contract::Backend>) {
+        self.plugins.attach(b);
+    }
 }
 
 impl RealBackend {

@@ -364,6 +364,10 @@ pub trait PluginBackend {
     /// The one plugin host of this backend.
     fn plugins_host(&self) -> &host::Host;
 
+    /// The backend is shared now (`crate::run`): the built-ins may reach it. A backend whose
+    /// plugins need no backend ignores it.
+    fn plugins_attach(&self, _b: std::sync::Weak<dyn super::Backend>) {}
+
     /// Every row, in start order. Runs a host pass first, so conditions that changed without a
     /// command (a game channel set up, a port freed) are read again.
     fn plugins_list(&self) -> CmdResult<PluginList> {

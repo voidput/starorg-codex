@@ -67,8 +67,12 @@ fn backend() -> (
         // Slow enough to see progress in the window, fast enough not to annoy.
         let b = contract::mock::MockBackend::new(std::time::Duration::from_millis(250));
         let tray = b.tray_slot();
+        let state = BackendState::new(b);
+        {
+            state.0.plugins_attach(std::sync::Arc::downgrade(&state.0));
+        }
         (
-            BackendState::new(b),
+            state,
             slot,
             update::HostSlot::default(),
             Default::default(),
@@ -86,6 +90,12 @@ fn backend() -> (
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
         b.log_folder_migration(&migration);
+        // The plugin host (crate::plugins): its built-ins reach the backend from now on.
+        {
+            use contract::plugins::PluginBackend;
+            let shared: std::sync::Arc<dyn contract::Backend> = b.clone();
+            b.plugins_attach(std::sync::Arc::downgrade(&shared));
+        }
         let host = b.update_host();
         let feed = b.job_feed();
         let tray = b.tray_slot();
@@ -229,6 +239,21 @@ pub fn run() {
             ));
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
         }
+        // The Plugins list (crate::plugins): the whole list goes to the window after every
+        // host pass that changed it.
+        {
+            use tauri::Emitter;
+            let b = app.state::<BackendState>().0.clone();
+            let handle = app.handle().clone();
+            b.plugins_host().set_sink(std::sync::Arc::new(
+                move |l: &starorg_plugin_host::PluginList| {
+                    let _ = handle.emit(
+                        contract::plugins::PLUGINS_EVENT,
+                        contract::plugins::PluginList::from(l),
+                    );
+                },
+            ));
+        }
         // The telemetry bridge's stream with the screen closed (off by default): starts here
         // only when Live telemetry and the bridge switch were both left on. Off the start-up
         // path (a first stream of a build reads the schema from the exe).
@@ -313,8 +338,12 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             let b = app.state::<BackendState>().0.clone();
-            let _ = b.set_mcp_enabled(contract::types::McpToggle { enabled: false });
             contract::relay::RelayBackend::relay_host(b.as_ref()).shutdown();
+            // The plugin host stops its plugins in reverse start order (MCP, the bridge, Live
+            // telemetry), each once, and starts nothing again. The calls below stay: they are
+            // no-ops for what the host already stopped and cover a plugin it never started.
+            contract::plugins::PluginBackend::plugins_host(b.as_ref()).shutdown();
+            let _ = b.set_mcp_enabled(contract::types::McpToggle { enabled: false });
             // For good: the telemetry bridge's own stream and its loopback server stop too,
             // and neither starts again.
             b.telemetry_shutdown();
