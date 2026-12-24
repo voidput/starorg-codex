@@ -43,6 +43,16 @@ test('the display list the designer assumes is the one Rust serves', () => {
   assert.deepEqual(surfaceReport(BUILTIN_PANELS['builtin-speed']!), surfaceReport(BUILTIN_PANELS['builtin-speed']!, serves));
 });
 
+test('the overlay says what CrimeStat off does to the alert summaries', () => {
+  const p: Panel = { format: 'starorg-codex-panel', version: 1, name: 'O', size: { default: [8, 6], min: [8, 6], max: [8, 6] }, elements: [
+    { kind: 'readout', at: [0, 0, 8, 8], signal: 'alert.active.count' },
+    { kind: 'lamp', at: [8, 0, 8, 8], signal: 'alert.fired' },
+  ] };
+  const { reasons } = surfaceReport(p).find((x) => x.surface === 'overlay')!;
+  assert.ok(reasons.some((x) => /leaves CrimeStat alerts out unless/.test(x)), reasons.join(' | '));
+  assert.ok(reasons.some((x) => /it counts CrimeStat alerts too/.test(x)), reasons.join(' | '));
+});
+
 test('the overlay says what it will and will not show, per binding', () => {
   const p: Panel = { format: 'starorg-codex-panel', version: 1, name: 'O', size: { default: [8, 6], min: [8, 6], max: [8, 6] }, elements: [
     { kind: 'readout', at: [0, 0, 8, 8], signal: 'game.crime_stat' },

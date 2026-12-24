@@ -8,15 +8,23 @@
 //!   ([`crate::designer::panel_overlay::project_panel`]: buttons as state lamps, no action name),
 //!   the look), `config` when the saved source, panel or look changed, `state` (the link), `values`
 //!   (only the signals the panel reads, never identity-class ones, minus what the source's CrimeStat
-//!   switch keeps back, plus `game.link`; from `telemetry_signals`, already identity-free), `beat`.
+//!   switch keeps back, plus `game.link`; from `telemetry_signals`, already identity-free), `beat`
+//!   every second (the page tells a quiet stream from a stuck one by it).
+//! - While the overlay's Sample data is on, `values` is made up from the catalogue
+//!   ([`crate::designer::panel_overlay::sample_values`]) and the bus is not read.
 //! - Read-only: no `POST` route, nothing here can reach a game action. Nothing is reachable while
 //!   the overlay's switch is off (the server is not listening).
 //!
 //! The sources, panels and looks are read from the cockpit layouts document through the backend
-//! (`telemetry_cockpit_doc`) when a page opens and every [`super::SLOW_INTERVAL`] after.
+//! (`telemetry_cockpit_doc`), once a round for every slot: when a page opens (at most every
+//! [`OPEN_AGE`]) and every [`super::SLOW_INTERVAL`] after. They are projected again only when the
+//! document changed.
 
-use super::{Core, HEARTBEAT, RETRY_MS, STREAMS_PER_ID, empty, link_of, lock};
-use crate::designer::panel_overlay::{self, PANEL_SLOTS, PanelSource, served_ids, served_values};
+use super::{Core, RETRY_MS, SLOW_INTERVAL, STREAMS_PER_ID, empty, link_of, lock, now_ms};
+use crate::contract::cockpit::CockpitDoc;
+use crate::designer::panel_overlay::{
+    self, PANEL_SLOTS, PanelPrivacy, sample_values, served_ids, served_values,
+};
 use serde_json::{Value as Json, json};
 use starorg_bridge::{Reply, Router, SseEvent, SseSender};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -29,11 +37,34 @@ pub const ENTRY: &str = "panel-overlay.html";
 /// Values go to a page at most this often (and only when they changed).
 pub const VALUES_INTERVAL: Duration = Duration::from_millis(250);
 
+/// A `beat` goes to each page this often.
+pub const BEAT: Duration = Duration::from_secs(1);
+/// A page that opens takes a document read less than this ago.
+const OPEN_AGE: Duration = Duration::from_millis(250);
+
+/// What one source serves now: its page config, the signals its stream may carry and its
+/// switches (not in the config: a page has no use for them).
+#[derive(Clone, PartialEq)]
+struct Served {
+    config: Json,
+    ids: BTreeSet<String>,
+    privacy: PanelPrivacy,
+}
+
+type Slots = BTreeMap<String, Served>;
+
+/// The document last read and what its sources serve.
+#[derive(Default)]
+struct Cache {
+    at: Option<Instant>,
+    doc: Option<CockpitDoc>,
+    slots: Arc<Slots>,
+}
+
 struct Client {
     id: String,
     tx: SseSender,
-    config: Option<Json>,
-    served: BTreeSet<String>,
+    served: Served,
     values: Option<BTreeMap<String, Json>>,
     link: Option<&'static str>,
 }
@@ -42,27 +73,54 @@ struct Client {
 #[derive(Default)]
 pub struct PanelPages {
     clients: std::sync::Mutex<Vec<Client>>,
+    cache: std::sync::Mutex<Cache>,
 }
 
 impl PanelPages {
-    /// Open event streams now (they count toward the overlay's hold on the live stream).
+    /// Open event streams now.
     pub fn count(&self) -> usize {
         lock(&self.clients)
             .iter()
             .filter(|c| !c.tx.is_closed())
             .count()
     }
+
+    /// The server stopped: no page is left ([`Core::panel_pages_now`] under the same lock).
+    pub(super) fn clear(&self, core: &Core) {
+        let mut clients = lock(&self.clients);
+        clients.clear();
+        core.panel_pages_now(0);
+    }
 }
 
-/// What one source serves now: its page config and the signals its stream may carry.
-fn source_now(core: &Core, id: &str) -> Option<(Json, BTreeSet<String>)> {
-    let doc = core.backend()?.telemetry_cockpit_doc()?;
-    let src: PanelSource = panel_overlay::sources(&doc.overlays)
+fn project(doc: &CockpitDoc) -> Slots {
+    panel_overlay::sources(&doc.overlays)
         .into_iter()
-        .find(|s| s.id == id)?;
-    let (config, projected) = panel_overlay::page_config(&src, &doc.panels, &doc.looks)?;
-    let served = served_ids(&projected, src.privacy);
-    Some((config, served))
+        .filter_map(|src| {
+            let (config, projected) = panel_overlay::page_config(&src, &doc.panels, &doc.looks)?;
+            let served = Served {
+                config,
+                ids: served_ids(&projected, src.privacy),
+                privacy: src.privacy,
+            };
+            Some((src.id, served))
+        })
+        .collect()
+}
+
+/// What every slot serves, from a document read at most `age` ago. The whole document is
+/// compared, not its `rev` alone: a file put back by hand can carry an old number.
+fn slots_now(core: &Core, age: Duration) -> Arc<Slots> {
+    let mut c = lock(&core.panel_pages.cache);
+    if c.at.is_none_or(|at| at.elapsed() >= age) {
+        let doc = core.backend().and_then(|b| b.telemetry_cockpit_doc());
+        if c.doc != doc {
+            c.slots = Arc::new(doc.as_ref().map(project).unwrap_or_default());
+            c.doc = doc;
+        }
+        c.at = Some(Instant::now());
+    }
+    c.slots.clone()
 }
 
 fn hello(core: &Core, config: &Json) -> SseEvent {
@@ -74,7 +132,7 @@ fn hello(core: &Core, config: &Json) -> SseEvent {
 
 /// `GET /p/<slot>/events`.
 fn open_events(core: &Arc<Core>, id: &str, tx: SseSender) -> Result<(), Reply> {
-    let Some((config, served)) = source_now(core, id) else {
+    let Some(served) = slots_now(core, OPEN_AGE).get(id).cloned() else {
         return Err(empty(404));
     };
     let mut clients = lock(&core.panel_pages.clients);
@@ -83,17 +141,16 @@ fn open_events(core: &Arc<Core>, id: &str, tx: SseSender) -> Result<(), Reply> {
         return Err(empty(503).header("Retry-After", "2"));
     }
     let _ = tx.send(&SseEvent::retry(RETRY_MS));
-    let _ = tx.send(&hello(core, &config));
+    let _ = tx.send(&hello(core, &served.config));
     clients.push(Client {
         id: id.to_owned(),
         tx,
-        config: Some(config),
         served,
         values: None,
         link: None,
     });
+    core.panel_pages_now(clients.len());
     drop(clients);
-    core.pages_now(lock(&core.clients).len());
     core.emit();
     Ok(())
 }
@@ -109,8 +166,8 @@ pub(super) fn routes(
     for id in PANEL_SLOTS {
         let (c, h) = (core.clone(), html.clone());
         r = r.get(&format!("/p/{id}"), move |_| {
-            match (&h, source_now(&c, id)) {
-                (Some(h), Some(_)) => Reply::new(200)
+            match (&h, slots_now(&c, OPEN_AGE).contains_key(id)) {
+                (Some(h), true) => Reply::new(200)
                     .header("Content-Type", "text/html; charset=utf-8")
                     .header("Cache-Control", "no-store")
                     .body(h.as_ref().clone()),
@@ -149,30 +206,34 @@ pub(super) fn routes(
 pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
     let beat = SseEvent::named("beat", "{}");
     let mut last_beat = Instant::now();
-    let mut last_read: Option<Instant> = None;
-    let mut configs: BTreeMap<String, Option<(Json, BTreeSet<String>)>> = BTreeMap::new();
     while !stop.load(Ordering::SeqCst) {
         let tick = Instant::now();
         if lock(&core.panel_pages.clients).is_empty() {
-            configs.clear();
-            last_read = None;
+            // No page: the document is not kept.
+            let mut c = lock(&core.panel_pages.cache);
+            if c.at.is_some_and(|at| at.elapsed() >= SLOW_INTERVAL) {
+                *c = Cache::default();
+            }
+            drop(c);
             std::thread::sleep(VALUES_INTERVAL);
             continue;
         }
-        if last_read.is_none_or(|t| t.elapsed() >= super::SLOW_INTERVAL) {
-            last_read = Some(Instant::now());
-            configs = PANEL_SLOTS
-                .iter()
-                .map(|id| ((*id).to_owned(), source_now(&core, id)))
-                .collect();
-        }
-        let values = core
-            .backend()
-            .and_then(|b| b.telemetry_signals().ok())
-            .map(|s| s.values)
-            .unwrap_or_default();
-        let link = link_of(&core.hub, false);
-        let beat_due = last_beat.elapsed() >= HEARTBEAT;
+        let slots = slots_now(&core, SLOW_INTERVAL);
+        // Sample data on: the bus is not even read.
+        let sample = core.sample_on().then(|| core.sample_since_ms()).flatten();
+        let values = match sample {
+            Some(since) => {
+                let now = now_ms();
+                sample_values((now - since).max(0) as f64 / 1000.0, now)
+            }
+            None => core
+                .backend()
+                .and_then(|b| b.telemetry_signals().ok())
+                .map(|s| s.values)
+                .unwrap_or_default(),
+        };
+        let link = link_of(&core.hub, sample.is_some());
+        let beat_due = last_beat.elapsed() >= BEAT;
         if beat_due {
             last_beat = Instant::now();
         }
@@ -183,14 +244,16 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
                 return false;
             }
             // The source was removed (or its panel is gone): the page closes and gets 404 on reconnect.
-            let Some(Some((config, served))) = configs.get(&c.id) else {
+            let Some(now) = slots.get(&c.id) else {
                 return false;
             };
             let mut out = Vec::new();
-            if c.config.as_ref() != Some(config) {
-                out.push(SseEvent::named("config", &config.to_string()));
-                c.config = Some(config.clone());
-                c.served = served.clone();
+            if c.served != *now {
+                if c.served.config != now.config {
+                    out.push(SseEvent::named("config", &now.config.to_string()));
+                }
+                // Also when only a switch changed, which the config does not tell.
+                c.served = now.clone();
                 c.values = None;
             }
             if c.link != Some(link) {
@@ -199,8 +262,10 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
                     "state",
                     &json!({ "link": link }).to_string(),
                 ));
+                // The page drops its values while nothing streams: send them again.
+                c.values = None;
             }
-            let v = served_values(&values, &c.served);
+            let v = served_values(&values, &c.served.ids, c.served.privacy);
             if c.values.as_ref() != Some(&v) {
                 out.push(SseEvent::named(
                     "values",
@@ -214,9 +279,11 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
             out.iter().all(|e| c.tx.send(e).is_ok())
         });
         let changed = clients.len() != before;
+        if changed {
+            core.panel_pages_now(clients.len());
+        }
         drop(clients);
         if changed {
-            core.pages_now(lock(&core.clients).len());
             core.emit();
         }
         std::thread::sleep(VALUES_INTERVAL.saturating_sub(tick.elapsed()));

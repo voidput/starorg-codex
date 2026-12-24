@@ -441,6 +441,8 @@ impl TelemetryBackend for MockBackend {
         self.plugins.host().refresh();
     }
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        self.cockpit_doc_reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         crate::contract::cockpit::CockpitBackend::cockpit_layouts_get(self)
             .ok()
             .map(|v| v.doc)
