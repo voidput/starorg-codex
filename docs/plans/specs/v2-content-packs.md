@@ -340,6 +340,40 @@ panels).**
   `id`: the address, name and size come from the saved source, never from the window. The dialog
   and the source list use the same setup as the preset overlays (`OverlayObsSetup.svelte`).
 
+**Step 5 (2026-12-23): second security review** (`packs/tests/review2.rs`, `sound_strip.rs`).
+
+- **A list this version cannot read whole.** `installed.json` is changed, not rewritten from what
+  this version understands. An entry that does not read, a kind this version does not know (and
+  its items) and any other field go back as they came; an unknown kind only makes that kind
+  unavailable. A pack whose own entry does not read cannot be replaced. When the file does not
+  read at all, install, remove and the kind switches refuse (`needs-decision`) and nothing is
+  written.
+- **The way on.** `PacksStatus.index` says `ok`, `partial` or `damaged`, and the Packs section offers
+  **Start a clean list** (`packs_start_clean`): the file becomes `installed.damaged-<ms>.json` (a
+  name no pack id may take, never replaced), a new list starts with the entries that read, and
+  the version folders it does not name are noted in it (`kept_folders`), so no later sweep takes
+  them, even after the copy is deleted.
+- **No list.** With `installed.json` missing the sweep takes staging folders only. The first
+  install then starts a list before it places a folder, noting the folders already there, so a
+  folder without a list is never taken for a leftover.
+- **What is deleted.** The `.codex-pack` marker also names each file written, with its SHA-256.
+  Remove, replace and the sweep delete those files where they are still as written, and the
+  folder only when nothing else is in it. A marker without that list (written by builds before
+  this step) names no file, so its folder stays.
+- **Export.** A WAV whose samples claim more than the file or its RIFF holds, or that take in a
+  later chunk, is refused. An MP3's tail tags go before its frames are counted, and a mark of a tag
+  not taken apart (Lyrics3, an ID3v2 at the end) refuses the file; a last frame cut short is left
+  out. An Ogg page after the end-of-stream page, or a header packet among the audio (a second
+  stream that lost its beginning flag), refuses the file. A seeded mutation test runs over all
+  three formats.
+- **Previews** are refused to the display window by its label, for documents and sounds, and a
+  preview's sound is looked up only in the store it belongs to.
+- **Dev item ids** also depend on the folder: two dev folders of one pack no longer share an id. An
+  id a design kept from before this step reads as missing.
+- **Sharing a design** names each pack it copies looks or panels from, with the licence, and can
+  leave them out (their panels come off the pages, the HUD look stands in). A pack item that is
+  missing leaves no id in the file.
+
 Not built yet: icons shown; a share code for one item; `mfd` and `bars` (K3); repositories
 (K4).
 
