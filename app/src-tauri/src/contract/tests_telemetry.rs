@@ -450,6 +450,15 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
             ..TelemetryRuleOverride::default()
         },
     );
+    let watches_none = b.telemetry_log_watches().unwrap();
+    let watch_saved = b
+        .telemetry_log_watch_save(log_watch(1, "Added notification"))
+        .unwrap();
+    let watch_tested = b
+        .telemetry_log_watch_test(TelemetryLogWatchTest {
+            pattern: "Added notification * Armistice".into(),
+        })
+        .unwrap();
     let sounds_empty = b.telemetry_sounds().unwrap();
     let sound_added = b.telemetry_sound_import().unwrap();
     let fid = sound_added.files[0].id.clone();
@@ -611,7 +620,46 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_sound_import", json!(sound_added)),
         ("telemetry_sound_rename", json!(sound_renamed)),
         ("telemetry_sound_data", json!(sound_data)),
+        ("telemetry_log_watches", json!(watches_none)),
+        ("telemetry_log_watch_save", json!(watch_saved)),
+        ("telemetry_log_watch_test", json!(watch_tested)),
     ]
+}
+
+fn log_watch(slot: u8, pattern: &str) -> TelemetryLogWatch {
+    TelemetryLogWatch {
+        slot,
+        name: "Mock watch".into(),
+        pattern: pattern.into(),
+        active_s: 10,
+    }
+}
+
+#[test]
+fn log_watches_are_saved_checked_and_removed() {
+    let b = MockBackend::default();
+    let save = |s, p| b.telemetry_log_watch_save(log_watch(s, p));
+    save(3, "door * open").unwrap();
+    save(1, "hangar").unwrap();
+    // The same slot again replaces it.
+    let v = save(3, "door shut").unwrap();
+    let slots: Vec<_> = v
+        .watches
+        .iter()
+        .map(|w| (w.slot, w.pattern.as_str()))
+        .collect();
+    assert_eq!(slots, [(1, "hangar"), (3, "door shut")]);
+    for (s, p) in [(0, "door"), (9, "door"), (2, "a*b"), (2, "")] {
+        assert_eq!(save(s, p).unwrap_err().code, ErrorCode::Invalid, "{s} {p}");
+    }
+    let test = |p: &str| b.telemetry_log_watch_test(TelemetryLogWatchTest { pattern: p.into() });
+    assert!(test("***").is_err());
+    assert!(test("Added notification").unwrap().matched > 0);
+    // What Test found is nowhere else.
+    let v = b
+        .telemetry_log_watch_remove(TelemetryLogWatchRef { slot: 1 })
+        .unwrap();
+    assert_eq!(v.watches.len(), 1);
 }
 
 #[test]

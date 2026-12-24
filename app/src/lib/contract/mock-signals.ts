@@ -10,7 +10,7 @@
  * - A replay: as a stream, alert levels N/A (a replay has no alert engine).
  */
 import type * as L from './telemetry';
-import { SIGNALS, type SignalDef } from '../designer/signals.ts';
+import { CATALOGUE_VERSION, SIGNALS, type SignalDef } from '../designer/signals.ts';
 
 export type MockSignalStep = 'foot' | 'ship' | 'ground' | 'quantum' | 'mining' | 'salvage';
 
@@ -29,6 +29,8 @@ export interface MockSignalsInput {
   now: number;
   /** A counter that goes up with each answer that changed something. */
   seq: number;
+  /** Slots of the Game.log watches that are set up; left out (a designer's sample): all of them. */
+  watches?: readonly number[];
 }
 
 const NA = { special: 'na' } as const;
@@ -51,7 +53,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   if (!i.streaming) {
     v['game.link'] = state('off');
     v['game.running'] = false;
-    return { version: 1, seq: i.seq, at_ms: i.now, values: v };
+    return { version: CATALOGUE_VERSION, seq: i.seq, at_ms: i.now, values: v };
   }
   const t = i.t;
   const foot = i.step === 'foot';
@@ -106,6 +108,22 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'ship.quantum.state': state(quantum ? 'traveling' : 'idle'),
     'ship.quantum.spool': quantum ? 1 : 0,
     'ship.quantum.calibration': quantum ? 1 : r2(0.5 + 0.5 * sin(8)),
+    'ship.altitude_radar': r0(ground ? 1 : 380 + 200 * sin(11)),
+    'ship.atmosphere': quantum ? 0 : 0.84,
+    'ship.landed': false,
+    'ship.boost.engaged': sin(3) > 0.6,
+    'ship.boost.critical': 0.5 + 0.5 * sin(3) < 0.1,
+    'ship.cruise': false,
+    'ship.guns.total': ground ? 1 : 4,
+    'ship.guns.ready': ground ? 1 : 3,
+    'ship.power.coolers': onOff(true),
+    'ship.power.life_support': onOff(true),
+    'ship.power.sensors': onOff(true),
+    'ship.power.shield_emitters': onOff(true),
+    'ship.power.gravity_generators': onOff(false),
+    'ship.quantum.distance': quantum ? Math.round(2.4e7 * (1 - (t % 40) / 40)) * 1000 : NA,
+    'ship.quantum.progress': quantum ? r2((t % 40) / 40) : NA,
+    'ship.quantum.floor': quantum || ground ? NA : state(sin(11) > 0 ? 'clear' : 'low', { caution: sin(11) <= 0 }),
     'ship.quantum.eta': quantum ? r0(40 - (t % 40)) : NA,
     'control.lights': onOff(i.lights),
     'control.gear': state(i.gear ? 'DOWN' : 'UP', { on: i.gear, caution: i.gear }),
@@ -127,6 +145,17 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'control.weapons.pip_lag': state('LEAD'),
   };
   for (const [id, x] of Object.entries(ship)) v[id] = foot ? NO_SHIP : x;
+  v['actor.health'] = r2(0.86 + 0.08 * sin(17));
+  v['actor.oxygen'] = r2(0.72 + 0.2 * sin(21));
+  v['actor.heart_rate'] = r0(foot ? 96 + 18 * sin(6) : 68 + 6 * sin(6));
+  v['actor.body_temperature'] = r1(37 + 0.4 * sin(19));
+  v['actor.gravity'] = foot ? 0.9 : r1(1 + 2.5 * Math.abs(sin(4)));
+  v['actor.food'] = r2(0.64 - ((t / 3000) % 0.4));
+  v['actor.drink'] = r2(0.48 - ((t / 2400) % 0.3));
+  v['actor.intoxication'] = 0;
+  v['actor.environment.temperature'] = foot ? -31 : 21;
+  v['actor.environment.radiation'] = 0;
+  v['actor.environment.breathable'] = !foot;
   const mode = foot ? 'NONE' : i.step === 'mining' ? 'MINING' : i.step === 'salvage' ? 'SALVAGE' : quantum ? 'QUANTUM' : 'FLIGHT';
   v['control.operator_mode'] = state(mode);
   v['control.operator_guns'] = state('NOT GUNS');
@@ -149,6 +178,31 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['alert.active.count'] = i.replay ? NA : active;
   v['alert.active.severity'] = i.replay ? NA : state(active ? 'warn' : 'none');
 
+  // Game.log: each event some time ago (never the same for two), one that comes every 20 seconds.
+  const LOG_EVERY = 20;
+  let ago = 45;
+  for (const d of SIGNALS) {
+    if (d.id.startsWith('game.log.watch') || !d.id.startsWith('game.log.')) continue;
+    if (d.id.endsWith('.since')) v[d.id] = d.id === 'game.log.quantum_routed.since' ? r0(t) % LOG_EVERY : r0(t) + (ago += 37);
+  }
+  v['game.log.quantum_routed'] = { count: Math.floor(t / LOG_EVERY) };
+  v['game.log.last_event'] = `Quantum route set (${1 + Math.floor(t / LOG_EVERY)})`;
+  v['game.log.in_session'] = true;
+  v['game.log.place'] = state('game');
+  v['game.log.session_time'] = 47 * 60 + r0(t);
+  v['game.log.queue_position'] = NA;
+  v['game.log.ships_nearby'] = 6;
+  v['game.log.disconnects'] = 1;
+  for (let n = 1; n <= 8; n++) {
+    const set = i.watches?.includes(n) ?? true;
+    // A watch that is not set up reads N/A, as in Rust.
+    const since = (r0(t) + n * 7) % 60;
+    v[`game.log.watch${n}`] = { count: set ? Math.floor((t + n * 7) / 60) : 0 };
+    v[`game.log.watch${n}.count`] = set ? Math.floor((t + n * 7) / 60) : NA;
+    v[`game.log.watch${n}.since`] = set ? since : NA;
+    v[`game.log.watch${n}.active`] = set ? since < 10 : NA;
+  }
+
   v['mission.active.count'] = 2;
   v['mission.tracked.objectives_done'] = 1;
   v['mission.tracked.objectives_total'] = 3;
@@ -157,5 +211,14 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['mission.cooldown.next_ready_at'] = i.now + 5 * 60_000 - Math.round(t * 1000);
   v['mission.server.health'] = state('ok');
   v['mission.server.score'] = 87;
-  return { version: 1, seq: i.seq, at_ms: i.now, values: v };
+  v['mission.tracked.present'] = true;
+  v['mission.session.play_time'] = 2 * 3600 + 14 * 60 + r0(t);
+  v['mission.session.accepted'] = 9;
+  v['mission.session.completed'] = 6;
+  v['mission.session.not_completed'] = 1;
+  v['mission.session.deaths'] = 1;
+  v['mission.session.disconnects'] = 0;
+  v['mission.session.blueprints'] = 2;
+  v['mission.session.ships_lost'] = 0;
+  return { version: CATALOGUE_VERSION, seq: i.seq, at_ms: i.now, values: v };
 }

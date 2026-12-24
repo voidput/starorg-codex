@@ -55,7 +55,8 @@ export interface Design {
   name: string;
   /** A hint only: the input kind it was made for (a note on import; changes nothing). */
   made_for?: InputKind;
-  hints: { shape: Shape; look: string };
+  /** `follow_maker`: draw in the look of the ship being flown, `look` without one (viewer.ts `makerLook`). */
+  hints: { shape: Shape; look: string; follow_maker?: boolean };
   pages: DesignPage[];
   /** Page logic (section 8): which page shows from what the player is doing. Absent: the page stays where it is picked. */
   logic?: PageLogic;
@@ -197,7 +198,7 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
   const hints = obj(own(o, 'hints')) ?? {};
   const shape = isShape(own(hints, 'shape')) ? (own(hints, 'shape') as Shape) : 'wide';
   const look = isId(own(hints, 'look')) ? (own(hints, 'look') as string) : 'hud';
-  const d: Design = { kind: DESIGN_KIND, id, name: name(own(o, 'name'), 'Design', 'name', issues), hints: { shape, look }, pages: [] };
+  const d: Design = { kind: DESIGN_KIND, id, name: name(own(o, 'name'), 'Design', 'name', issues), hints: { shape, look, ...(own(hints, 'follow_maker') === true ? { follow_maker: true } : {}) }, pages: [] };
   const mf = own(o, 'made_for');
   if ((INPUT_KINDS as readonly unknown[]).includes(mf)) d.made_for = mf as InputKind;
   const raw = own(o, 'pages');

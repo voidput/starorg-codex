@@ -16,8 +16,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FAMILIES = ['control', 'ship', 'alert', 'mission', 'game', 'identity'] as const;
-const UNITS = ['', 'm/s', 'm', 'deg', 'G', 'ratio', '%', 's', 'ms', 'fps', 'credits'] as const;
+const FAMILIES = ['control', 'ship', 'alert', 'mission', 'game', 'identity', 'actor'] as const;
+const UNITS = ['', 'm/s', 'm', 'deg', 'G', 'ratio', '%', 's', 'ms', 'fps', 'credits', 'bpm', '°C', 'kg/m³'] as const;
 const SEVERITIES = ['info', 'warn', 'critical'] as const;
 
 interface GoldenRow {

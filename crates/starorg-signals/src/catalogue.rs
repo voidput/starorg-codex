@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use crate::table::TABLE;
 
 /// Goes up when signals are added or retired. Every signal carries the version that added it.
-pub const CATALOGUE_VERSION: u32 = 1;
+pub const CATALOGUE_VERSION: u32 = 3;
 
 /// The first segment of an id. Each family has one publisher at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -27,16 +27,19 @@ pub enum Family {
     Mission,
     Game,
     Identity,
+    /// The player's own body and the air around it (catalogue version 2).
+    Actor,
 }
 
 impl Family {
-    pub const ALL: [Family; 6] = [
+    pub const ALL: [Family; 7] = [
         Family::Control,
         Family::Ship,
         Family::Alert,
         Family::Mission,
         Family::Game,
         Family::Identity,
+        Family::Actor,
     ];
 
     /// The id prefix without the dot: `control`.
@@ -48,6 +51,7 @@ impl Family {
             Family::Mission => "mission",
             Family::Game => "game",
             Family::Identity => "identity",
+            Family::Actor => "actor",
         }
     }
 
@@ -94,6 +98,10 @@ pub enum Unit {
     Milliseconds,
     FramesPerSecond,
     Credits,
+    BeatsPerMinute,
+    Celsius,
+    /// Air density.
+    KilogramsPerCubicMeter,
 }
 
 impl Unit {
@@ -110,6 +118,9 @@ impl Unit {
             Unit::Milliseconds => "ms",
             Unit::FramesPerSecond => "fps",
             Unit::Credits => "credits",
+            Unit::BeatsPerMinute => "bpm",
+            Unit::Celsius => "°C",
+            Unit::KilogramsPerCubicMeter => "kg/m³",
         }
     }
 }
@@ -176,6 +187,13 @@ pub struct SignalDef {
     pub needs_ship: bool,
     /// Catalogue version that retired it; it reads `NotAvailable` from then on.
     pub retired: Option<u32>,
+}
+
+impl SignalDef {
+    /// Read from Game.log, not from a frame (a stream that goes stale leaves it).
+    pub fn from_log(&self) -> bool {
+        self.id.starts_with("game.log.")
+    }
 }
 
 /// Every signal, in catalogue order. The order is append-only.

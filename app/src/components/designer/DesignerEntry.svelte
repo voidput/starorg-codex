@@ -37,7 +37,7 @@
   <Card.Content class="grid gap-3">
     <div class="flex flex-wrap gap-2">
       <Button variant="outline" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button>
-      <Button variant="outline" disabled={!designer.designs.length} onclick={() => app.go('tele-view')}><LayoutDashboard aria-hidden="true" /> Cockpit view</Button>
+      <Button variant="outline" onclick={() => app.go('tele-view')}><LayoutDashboard aria-hidden="true" /> Cockpit view</Button>
       <span class="text-muted-foreground self-center text-[12px]">{designer.designs.length} {designer.designs.length === 1 ? 'design' : 'designs'}, {mine} {mine === 1 ? 'panel' : 'panels'} of yours</span>
     </div>
     {#if designs.length}

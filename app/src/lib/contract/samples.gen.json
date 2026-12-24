@@ -44675,9 +44675,1480 @@
         "states": [],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.health",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.oxygen",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.heart_rate",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "bpm",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.body_temperature",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "°C",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.gravity",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "G",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.food",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.drink",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.intoxication",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.environment.temperature",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "°C",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.environment.radiation",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.environment.breathable",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.altitude_radar",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.atmosphere",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "kg/m³",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.landed",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.boost.engaged",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.boost.critical",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.guns.total",
+        "kind": "count",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.guns.ready",
+        "kind": "count",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.coolers",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.life_support",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.sensors",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.shield_emitters",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.gravity_generators",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.distance",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.progress",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.floor",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "clear",
+          "low"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.cruise",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.tracked.present",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.play_time",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.accepted",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.completed",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.not_completed",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.deaths",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.disconnects",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.blueprints",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.ships_lost",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_accepted",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_accepted.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_completed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_completed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_failed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_failed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_shared",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_shared.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.blueprint_received",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.blueprint_received.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.spawned",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.spawned.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.respawned",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.respawned.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_destroyed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_destroyed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_lost",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_lost.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_routed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_routed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_arrived",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_arrived.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_entered",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_entered.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_left",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_left.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_entered",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_entered.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_left",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_left.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.jurisdiction_changed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.jurisdiction_changed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.refinery_done",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.refinery_done.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_joined",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_joined.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_left",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_left.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.disconnected",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.disconnected.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.atc_called",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.atc_called.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.in_session",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.place",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "menu",
+          "game",
+          "arena"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_time",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.queue_position",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ships_nearby",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.disconnects",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.last_event",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
       }
     ],
-    "version": 1
+    "version": 3
   },
   "starorg_pull": {
     "added": [
@@ -45514,6 +46985,78 @@
       {
         "kind": "respawned",
         "label": "Respawned"
+      },
+      {
+        "kind": "contract_accepted",
+        "label": "Contract accepted"
+      },
+      {
+        "kind": "contract_completed",
+        "label": "Contract completed"
+      },
+      {
+        "kind": "contract_failed",
+        "label": "Contract failed"
+      },
+      {
+        "kind": "contract_shared",
+        "label": "Contract shared with you"
+      },
+      {
+        "kind": "blueprint_received",
+        "label": "Blueprint received"
+      },
+      {
+        "kind": "armistice_entered",
+        "label": "Armistice entered"
+      },
+      {
+        "kind": "monitored_entered",
+        "label": "Monitored space entered"
+      },
+      {
+        "kind": "monitored_left",
+        "label": "Monitored space left"
+      },
+      {
+        "kind": "jurisdiction_changed",
+        "label": "Jurisdiction changed"
+      },
+      {
+        "kind": "atc_called",
+        "label": "ATC called"
+      },
+      {
+        "kind": "watch1",
+        "label": "Game log watch 1"
+      },
+      {
+        "kind": "watch2",
+        "label": "Game log watch 2"
+      },
+      {
+        "kind": "watch3",
+        "label": "Game log watch 3"
+      },
+      {
+        "kind": "watch4",
+        "label": "Game log watch 4"
+      },
+      {
+        "kind": "watch5",
+        "label": "Game log watch 5"
+      },
+      {
+        "kind": "watch6",
+        "label": "Game log watch 6"
+      },
+      {
+        "kind": "watch7",
+        "label": "Game log watch 7"
+      },
+      {
+        "kind": "watch8",
+        "label": "Game log watch 8"
       }
     ],
     "recent": [],
@@ -46777,6 +48320,78 @@
       {
         "kind": "respawned",
         "label": "Respawned"
+      },
+      {
+        "kind": "contract_accepted",
+        "label": "Contract accepted"
+      },
+      {
+        "kind": "contract_completed",
+        "label": "Contract completed"
+      },
+      {
+        "kind": "contract_failed",
+        "label": "Contract failed"
+      },
+      {
+        "kind": "contract_shared",
+        "label": "Contract shared with you"
+      },
+      {
+        "kind": "blueprint_received",
+        "label": "Blueprint received"
+      },
+      {
+        "kind": "armistice_entered",
+        "label": "Armistice entered"
+      },
+      {
+        "kind": "monitored_entered",
+        "label": "Monitored space entered"
+      },
+      {
+        "kind": "monitored_left",
+        "label": "Monitored space left"
+      },
+      {
+        "kind": "jurisdiction_changed",
+        "label": "Jurisdiction changed"
+      },
+      {
+        "kind": "atc_called",
+        "label": "ATC called"
+      },
+      {
+        "kind": "watch1",
+        "label": "Game log watch 1"
+      },
+      {
+        "kind": "watch2",
+        "label": "Game log watch 2"
+      },
+      {
+        "kind": "watch3",
+        "label": "Game log watch 3"
+      },
+      {
+        "kind": "watch4",
+        "label": "Game log watch 4"
+      },
+      {
+        "kind": "watch5",
+        "label": "Game log watch 5"
+      },
+      {
+        "kind": "watch6",
+        "label": "Game log watch 6"
+      },
+      {
+        "kind": "watch7",
+        "label": "Game log watch 7"
+      },
+      {
+        "kind": "watch8",
+        "label": "Game log watch 8"
       }
     ],
     "recent": [],
@@ -48062,6 +49677,78 @@
       {
         "kind": "respawned",
         "label": "Respawned"
+      },
+      {
+        "kind": "contract_accepted",
+        "label": "Contract accepted"
+      },
+      {
+        "kind": "contract_completed",
+        "label": "Contract completed"
+      },
+      {
+        "kind": "contract_failed",
+        "label": "Contract failed"
+      },
+      {
+        "kind": "contract_shared",
+        "label": "Contract shared with you"
+      },
+      {
+        "kind": "blueprint_received",
+        "label": "Blueprint received"
+      },
+      {
+        "kind": "armistice_entered",
+        "label": "Armistice entered"
+      },
+      {
+        "kind": "monitored_entered",
+        "label": "Monitored space entered"
+      },
+      {
+        "kind": "monitored_left",
+        "label": "Monitored space left"
+      },
+      {
+        "kind": "jurisdiction_changed",
+        "label": "Jurisdiction changed"
+      },
+      {
+        "kind": "atc_called",
+        "label": "ATC called"
+      },
+      {
+        "kind": "watch1",
+        "label": "Game log watch 1"
+      },
+      {
+        "kind": "watch2",
+        "label": "Game log watch 2"
+      },
+      {
+        "kind": "watch3",
+        "label": "Game log watch 3"
+      },
+      {
+        "kind": "watch4",
+        "label": "Game log watch 4"
+      },
+      {
+        "kind": "watch5",
+        "label": "Game log watch 5"
+      },
+      {
+        "kind": "watch6",
+        "label": "Game log watch 6"
+      },
+      {
+        "kind": "watch7",
+        "label": "Game log watch 7"
+      },
+      {
+        "kind": "watch8",
+        "label": "Game log watch 8"
       }
     ],
     "recent": [],
@@ -52614,6 +54301,43 @@
       1795123458000
     ]
   },
+  "telemetry_log_watch_save": {
+    "active_max_s": 3600,
+    "max": 8,
+    "pattern_max": 200,
+    "pattern_min": 4,
+    "watches": [
+      {
+        "active_s": 10,
+        "name": "Mock watch",
+        "pattern": "Added notification",
+        "slot": 1
+      }
+    ]
+  },
+  "telemetry_log_watch_test": {
+    "first_ms": 1798112810000,
+    "found": true,
+    "last_ms": 1798113000000,
+    "lines": [
+      {
+        "t_ms": 1798113000000,
+        "text": "[Notice] <SHUDEvent_OnNotification> Added notification \"Leaving Armistice Zone - Caution Advised: \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]"
+      },
+      {
+        "t_ms": 1798112810000,
+        "text": "[Notice] <SHUDEvent_OnNotification> Added notification \"Entering Armistice Zone - Combat Prohibited: \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]"
+      }
+    ],
+    "matched": 2
+  },
+  "telemetry_log_watches": {
+    "active_max_s": 3600,
+    "max": 8,
+    "pattern_max": 200,
+    "pattern_min": 4,
+    "watches": []
+  },
   "telemetry_mission_cooldowns": {
     "config_timers": 3,
     "farm": {
@@ -55157,6 +56881,17 @@
     "at_ms": 1795000000200,
     "seq": 2,
     "values": {
+      "actor.body_temperature": null,
+      "actor.drink": null,
+      "actor.environment.breathable": null,
+      "actor.environment.radiation": null,
+      "actor.environment.temperature": null,
+      "actor.food": null,
+      "actor.gravity": null,
+      "actor.health": null,
+      "actor.heart_rate": null,
+      "actor.intoxication": null,
+      "actor.oxygen": null,
       "alert.active.count": null,
       "alert.active.severity": null,
       "alert.body_cold": null,
@@ -55271,6 +57006,87 @@
         "pending": false
       },
       "game.locomotion": null,
+      "game.log.armistice_entered": null,
+      "game.log.armistice_entered.since": null,
+      "game.log.armistice_left": null,
+      "game.log.armistice_left.since": null,
+      "game.log.atc_called": null,
+      "game.log.atc_called.since": null,
+      "game.log.blueprint_received": null,
+      "game.log.blueprint_received.since": null,
+      "game.log.contract_accepted": null,
+      "game.log.contract_accepted.since": null,
+      "game.log.contract_completed": null,
+      "game.log.contract_completed.since": null,
+      "game.log.contract_failed": null,
+      "game.log.contract_failed.since": null,
+      "game.log.contract_shared": null,
+      "game.log.contract_shared.since": null,
+      "game.log.disconnected": null,
+      "game.log.disconnected.since": null,
+      "game.log.disconnects": null,
+      "game.log.in_session": null,
+      "game.log.jurisdiction_changed": null,
+      "game.log.jurisdiction_changed.since": null,
+      "game.log.last_event": null,
+      "game.log.monitored_entered": null,
+      "game.log.monitored_entered.since": null,
+      "game.log.monitored_left": null,
+      "game.log.monitored_left.since": null,
+      "game.log.place": null,
+      "game.log.quantum_arrived": null,
+      "game.log.quantum_arrived.since": null,
+      "game.log.quantum_routed": null,
+      "game.log.quantum_routed.since": null,
+      "game.log.queue_position": null,
+      "game.log.refinery_done": null,
+      "game.log.refinery_done.since": null,
+      "game.log.respawned": null,
+      "game.log.respawned.since": null,
+      "game.log.session_joined": null,
+      "game.log.session_joined.since": null,
+      "game.log.session_left": null,
+      "game.log.session_left.since": null,
+      "game.log.session_time": null,
+      "game.log.ship_destroyed": null,
+      "game.log.ship_destroyed.since": null,
+      "game.log.ship_lost": null,
+      "game.log.ship_lost.since": null,
+      "game.log.ships_nearby": null,
+      "game.log.spawned": null,
+      "game.log.spawned.since": null,
+      "game.log.watch1": null,
+      "game.log.watch1.active": null,
+      "game.log.watch1.count": null,
+      "game.log.watch1.since": null,
+      "game.log.watch2": null,
+      "game.log.watch2.active": null,
+      "game.log.watch2.count": null,
+      "game.log.watch2.since": null,
+      "game.log.watch3": null,
+      "game.log.watch3.active": null,
+      "game.log.watch3.count": null,
+      "game.log.watch3.since": null,
+      "game.log.watch4": null,
+      "game.log.watch4.active": null,
+      "game.log.watch4.count": null,
+      "game.log.watch4.since": null,
+      "game.log.watch5": null,
+      "game.log.watch5.active": null,
+      "game.log.watch5.count": null,
+      "game.log.watch5.since": null,
+      "game.log.watch6": null,
+      "game.log.watch6.active": null,
+      "game.log.watch6.count": null,
+      "game.log.watch6.since": null,
+      "game.log.watch7": null,
+      "game.log.watch7.active": null,
+      "game.log.watch7.count": null,
+      "game.log.watch7.since": null,
+      "game.log.watch8": null,
+      "game.log.watch8.active": null,
+      "game.log.watch8.count": null,
+      "game.log.watch8.since": null,
       "game.mode": null,
       "game.net.packet_loss": null,
       "game.net.ping": null,
@@ -55285,18 +57101,34 @@
       "mission.cooldown.running.count": null,
       "mission.server.health": null,
       "mission.server.score": null,
+      "mission.session.accepted": null,
+      "mission.session.blueprints": null,
+      "mission.session.completed": null,
+      "mission.session.deaths": null,
+      "mission.session.disconnects": null,
+      "mission.session.not_completed": null,
+      "mission.session.play_time": null,
+      "mission.session.ships_lost": null,
       "mission.tracked.ends_at": 1795000600000,
       "mission.tracked.objectives_done": null,
       "mission.tracked.objectives_total": null,
+      "mission.tracked.present": null,
       "ship.altitude": null,
+      "ship.altitude_radar": null,
+      "ship.atmosphere": null,
       "ship.boost": null,
+      "ship.boost.critical": null,
+      "ship.boost.engaged": null,
       "ship.class": "SYN_Ship_001",
       "ship.countermeasures.decoy": 12,
       "ship.countermeasures.noise": null,
+      "ship.cruise": null,
       "ship.fuel.hydrogen": null,
       "ship.fuel.quantum": null,
       "ship.g": null,
       "ship.g_peak": null,
+      "ship.guns.ready": null,
+      "ship.guns.total": null,
       "ship.heading": null,
       "ship.hull": 0.82,
       "ship.lamp.cool": null,
@@ -55309,8 +57141,17 @@
       "ship.lamp.shld": null,
       "ship.lamp.thr": null,
       "ship.lamp.wpn": null,
+      "ship.landed": null,
+      "ship.power.coolers": null,
+      "ship.power.gravity_generators": null,
+      "ship.power.life_support": null,
+      "ship.power.sensors": null,
+      "ship.power.shield_emitters": null,
       "ship.quantum.calibration": null,
+      "ship.quantum.distance": null,
       "ship.quantum.eta": null,
+      "ship.quantum.floor": null,
+      "ship.quantum.progress": null,
       "ship.quantum.spool": null,
       "ship.quantum.state": null,
       "ship.shield": null,
@@ -55322,7 +57163,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 1
+    "version": 3
   },
   "telemetry_sound_data": {
     "data": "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",

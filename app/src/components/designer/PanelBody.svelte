@@ -25,6 +25,7 @@
   import { lookToCssVars, type Look } from '@/lib/designer/look';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
+  import { FACE_WIDTH, SIZE_FACTOR, wordPx } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
   import { readSignal, toneFor, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
@@ -55,6 +56,7 @@
     context = null,
     preview = false,
     performance = false,
+    scale = 1,
     button = undefined,
     spark = undefined,
     class: klass = '',
@@ -71,6 +73,8 @@
     preview?: boolean;
     /** The overlay's performance mode: effects and backdrops off. */
     performance?: boolean;
+    /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
+    scale?: number;
     button?: Snippet<[ButtonEl, TelemetrySignals | null, boolean, boolean]>;
     spark?: Snippet<[SparkEl, boolean]>;
     class?: string;
@@ -93,15 +97,28 @@
   const shown = $derived<DrawElement[]>(elementsFor(panel, rule, shape));
   const outside = $derived(!!panel.needs && context !== null && !panel.needs.context.includes(context));
 
-  const vars = $derived(lookToCssVars(look, { reducedMotion: reduced, performance }));
+  /** The face's width: words are fitted by their length in characters. */
+  const wide = $derived(FACE_WIDTH[look?.type?.face] ?? 1);
+  const base = $derived(lookToCssVars(look, { reducedMotion: reduced, performance }));
+  const px = (v: string | undefined, d: number) => (parseInt(v ?? '', 10) || d) * scale;
+  const labelPx = $derived(px(base['--look-label-size'], 14));
+  const valuePx = $derived(px(base['--look-value-size'], 18));
+  const vars = $derived<Record<string, string>>({ ...base, '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(scale), '--cp-face': String(wide) });
   const style = $derived(Object.entries(vars).map(([k, v]) => `${k}: ${v}`).join('; '));
-  const labelPx = $derived(parseInt(vars['--look-label-size'] ?? '14', 10) || 14);
-  const valuePx = $derived(parseInt(vars['--look-value-size'] ?? '18', 10) || 18);
-  const railCount = $derived(Number(vars['--look-rail-count'] ?? '0') || 0);
+  const railCount = $derived(Number(base['--look-rail-count'] ?? '0') || 0);
   const pressable = $derived(canPress(input));
 
-  /** The element's place on the 24 by 24 grid. */
-  const place = (e: DrawElement) => `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}`;
+  /** An element's own type sizes: the look's, times its `size`. */
+  const typeOf = (e: DrawElement) => {
+    const f = SIZE_FACTOR[('size' in e && e.size) || 'm'];
+    return { label: Math.round(labelPx * f.label * 10) / 10, value: Math.round(valuePx * f.value * 10) / 10 };
+  };
+  /** The element's place on the 24 by 24 grid, and its type sizes when it has its own. */
+  const place = (e: DrawElement) => {
+    const t = typeOf(e);
+    const own = 'size' in e && e.size && e.size !== 'm' ? `; --look-label-size: ${t.label}px; --look-value-size: ${t.value}px` : '';
+    return `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}${own}`;
+  };
 
   type Bound = { r: Reading; def: SignalDef | undefined; wrong: boolean };
   function boundOf(e: DrawElement): Bound {
@@ -142,7 +159,7 @@
     </span>
   {/if}
   <header class="cp-head">
-    <h3 id="{uid}-title" class="cp-title">{panel.title ?? panel.name}</h3>
+    <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx((panel.title ?? panel.name).length, (w - (stale ? 70 * scale : 0)) / wide, labelPx)}px">{panel.title ?? panel.name}</h3>
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
   <div class="cp-body" bind:clientWidth={w} bind:clientHeight={h}>
@@ -150,17 +167,17 @@
       <p class="cp-empty">{panel.needs?.empty ?? 'Not now'}</p>
     {:else}
       {#each items as { i, e, b } (i)}
-        <div class="cp-el" data-kind={e.kind} style={place(e)}>
+        <div class="cp-el" data-kind={e.kind} data-size={'size' in e ? e.size : undefined} style={place(e)}>
           {#if e.kind === 'readout'}
-            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} {labelPx} {valuePx} variant={vars['--look-readout-variant'] ?? 'plain'} />
+            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} {wide} />
           {:else if e.kind === 'text'}
             <TextElement el={e} />
           {:else if e.kind === 'bar'}
-            <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} />
+            <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} labelPx={typeOf(e).label} {wide} />
           {:else if e.kind === 'gauge'}
             <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} variant={vars['--look-gauge-variant'] ?? 'arc'} />
           {:else if e.kind === 'tape'}
-            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} {labelPx} />
+            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} labelPx={typeOf(e).label} />
           {:else if e.kind === 'compass'}
             <CompassElement el={e} r={b.r} def={b.def} wrong={b.wrong} />
           {:else if e.kind === 'lamp'}

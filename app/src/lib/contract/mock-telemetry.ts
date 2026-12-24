@@ -26,6 +26,7 @@ import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
 import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
 import { validActionName } from '../designer/panel.ts';
+import { patternProblem } from '../logWatches.ts';
 import { mockSignals } from './mock-signals.ts';
 
 export interface TelemetryMockData {
@@ -317,6 +318,10 @@ export interface TelemetryHandlers {
   telemetry_sound_rename: H<{ req: L.TelemetrySoundRename }, L.TelemetrySoundLibrary>;
   telemetry_sound_delete: H<{ req: L.TelemetrySoundRef }, L.TelemetrySoundLibrary>;
   telemetry_sound_data: H<{ req: L.TelemetrySoundRef }, L.TelemetrySoundData>;
+  telemetry_log_watches: H<Record<string, never>, L.TelemetryLogWatches>;
+  telemetry_log_watch_save: H<{ req: L.TelemetryLogWatch }, L.TelemetryLogWatches>;
+  telemetry_log_watch_remove: H<{ req: { slot: number } }, L.TelemetryLogWatches>;
+  telemetry_log_watch_test: H<{ req: { pattern: string } }, L.TelemetryLogWatchResult>;
   telemetry_gamelog: H<Record<string, never>, L.GameLogView | null>;
   telemetry_people_clear: H<Record<string, never>, L.GameLogView | null>;
   telemetry_sessions: H<Record<string, never>, L.TelemetrySessions>;
@@ -466,6 +471,9 @@ export function shape(a: L.TelemetryAlert, s: L.TelemetryAlertSettings): L.Telem
     s.notifications !== 'in_app_sound' ? null : a.sound_only ? planEvent(s.sounds, a.rule.replace(/^event:/, ''), a.text) : planRule(s.sounds, a.rule, a.severity, a.sound !== null, a.speech, a.text);
   return { ...a, plan, sound: plan?.tone ?? null, speech: plan?.speech ?? null };
 }
+
+/** Synthetic lines for a watch's Test. */
+const MOCK_LOG = ['<Mock Door> Door 1 is open', '<Mock Door> Door 1 is shut', '<Mock Door> Door 2 is open', '<Mock Lift> Lift called'];
 
 /** A short mono 16-bit WAV of a 440 Hz tone (the mock's "own" sounds; no audio file in the repo). */
 export function synthWav(ms: number, rate = 8000): Uint8Array<ArrayBuffer> {
@@ -890,6 +898,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let alertSettings: L.TelemetryAlertSettings = clone(data.alerts.settings);
   /** The sound library (memory): each import adds a synthetic beep. */
   let sounds: { file: L.TelemetrySoundFile; bytes: Uint8Array }[] = [];
+  let watches: L.TelemetryLogWatch[] = [];
+  const logWatches = (): L.TelemetryLogWatches => ({ watches: watches.map((w) => ({ ...w })), max: 8, pattern_min: 4, pattern_max: 200, active_max_s: 3600 });
   const soundView = (): L.TelemetrySoundLibrary => ({ files: sounds.map((x) => clone(x.file)), max_files: 32, max_bytes: 2 * 1024 * 1024, max_duration_ms: 10_000, path: '/synthetic/data/telemetry/sounds' });
   let recent: L.TelemetryAlert[] = [];
   const engine = mockAlertEngine();
@@ -1292,6 +1302,33 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const x = sounds.find((s) => s.file.id === req.id) ?? ctx.fail('not-found', `No sound ${req.id}`);
       return { id: x.file.id, mime: 'audio/wav', data: b64(x.bytes) };
     },
+    telemetry_log_watches: () => logWatches(),
+    telemetry_log_watch_save: ({ req }) => {
+      const w = { ...req, name: req.name.trim(), pattern: req.pattern.trim() };
+      const bad = !w.name || w.name.length > 40 ? 'Give the watch a name of 1 to 40 characters.' : !(w.active_s >= 1 && w.active_s <= 3600) ? '"Active for" is 1 to 3600 seconds.' : patternProblem(w.pattern, logWatches());
+      if (bad || !(w.slot >= 1 && w.slot <= 8)) ctx.fail('invalid', bad ?? 'A watch is number 1 to 8.');
+      watches = [...watches.filter((x) => x.slot !== w.slot), w].sort((a, b) => a.slot - b.slot);
+      return logWatches();
+    },
+    telemetry_log_watch_remove: ({ req }) => {
+      watches = watches.filter((x) => x.slot !== req.slot);
+      return logWatches();
+    },
+    telemetry_log_watch_test: ({ req }) => {
+      const bad = patternProblem(req.pattern, logWatches());
+      if (bad) ctx.fail('invalid', bad);
+      const parts = req.pattern.trim().split('*').filter(Boolean);
+      const hits = MOCK_LOG.filter((l) => {
+        let at = 0;
+        return parts.every((p) => {
+          const i = l.indexOf(p, at);
+          at = i + p.length;
+          return i >= 0;
+        });
+      });
+      const t = (i: number) => Date.now() - (hits.length - i) * 60_000;
+      return { found: true, matched: hits.length, first_ms: hits.length ? t(0) : null, last_ms: hits.length ? t(hits.length - 1) : null, lines: hits.map((text, i) => ({ t_ms: t(i), text })).reverse().slice(0, 5) };
+    },
     telemetry_gamelog: () => gamelogView(),
     telemetry_sessions: () => clone(sessions),
     telemetry_usage: () => clone(usage),
@@ -1347,7 +1384,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
       const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
       signalSeq += 1;
-      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq });
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot) });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

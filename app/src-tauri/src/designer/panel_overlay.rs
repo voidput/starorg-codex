@@ -260,6 +260,13 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
     json!({ "at": at, "kind": "placeholder", "wanted": wanted })
 }
 
+/// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
+const SIZED: [&str; 11] = [
+    "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "timer",
+    "list",
+];
+const SIZES: [&str; 3] = ["m", "l", "xl"];
+
 fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
     let kind = o.get("kind").and_then(Json::as_str).unwrap_or("");
     let mut out = Map::new();
@@ -286,6 +293,11 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         let r = rules::validate(s).ok()?;
         cx.rule_reads(&r);
         out.insert("show".into(), rules::to_json(&r));
+    }
+    if SIZED.contains(&kind)
+        && let Some(v) = pick(o, "size", &SIZES)
+    {
+        out.insert("size".into(), v);
     }
     match kind {
         "button" => {
@@ -1006,6 +1018,19 @@ mod tests {
             vec!["control.gear", "ship.fuel.hydrogen", "ship.g"]
         );
         assert!(p.panel["shapes"].get("evil").is_none());
+    }
+
+    #[test]
+    fn a_text_size_comes_from_the_list_and_only_on_kinds_that_have_one() {
+        let p = project_panel(&panel(json!([
+            {"kind": "readout", "at": [0, 0, 8, 8], "signal": "ship.speed", "size": "xl"},
+            {"kind": "readout", "at": [8, 0, 8, 8], "signal": "ship.speed", "size": "99px"},
+            {"kind": "frame", "at": [16, 0, 8, 8], "size": "l"}
+        ])))
+        .unwrap();
+        let e = p.panel["elements"].as_array().unwrap();
+        assert_eq!(e[0]["size"], "xl");
+        assert!(e[1].get("size").is_none() && e[2].get("size").is_none());
     }
 
     #[test]

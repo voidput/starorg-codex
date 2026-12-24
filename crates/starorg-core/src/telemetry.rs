@@ -979,6 +979,7 @@ pub mod sound_library;
 pub mod sound_strip;
 pub mod sounds;
 pub mod voice;
+pub mod watches;
 
 #[cfg(test)]
 mod tests;

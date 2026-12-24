@@ -181,6 +181,8 @@ pub struct TelemetryMock {
     pub overlay: starorg_core::config::OverlayPrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
+    /// The Game.log watches (in memory).
+    pub watches: Vec<TelemetryLogWatch>,
     /// "Keep <Settings port>" answered for this log port (in memory).
     pub port_kept_over: Option<u16>,
     /// Where a remembered OBS password is (no value; in memory).
@@ -228,6 +230,7 @@ impl Default for TelemetryMock {
             bridge: starorg_core::config::BridgePrefs::default(),
             lan: starorg_core::config::LanPrefs::default(),
             overlay: starorg_core::config::OverlayPrefs::default(),
+            watches: Vec::new(),
             sounds: Vec::new(),
             port_kept_over: None,
             obs_password: None,
@@ -276,7 +279,21 @@ fn version_of(b: &Build) -> Option<starorg_core::build::GameVersion> {
         .and_then(starorg_core::build::GameVersion::from_branch)
 }
 
+/// The newest synthetic line's time in a watch test (2026-12-24T12:00:00Z).
+const MOCK_LOG_MS: i64 = 1_798_113_600_000;
+
 impl MockBackend {
+    fn change_watches(&self, f: impl FnOnce(&mut Vec<TelemetryLogWatch>)) -> TelemetryLogWatches {
+        let all = {
+            let mut t = self.tele();
+            f(&mut t.watches);
+            t.watches.sort_by_key(|w| w.slot);
+            t.watches.clone()
+        };
+        self.telemetry.set_log_watches(all.clone());
+        TelemetryLogWatches::of(all)
+    }
+
     /// Live telemetry's switch (the relay counts only while it is on).
     pub(crate) fn telemetry_settings_enabled(&self) -> bool {
         self.tele().settings.enabled
@@ -870,6 +887,38 @@ impl TelemetryBackend for MockBackend {
         let packs = crate::contract::packs::PacksBackend::packs_store(self).sound_index();
         crate::telemetry::alert_test_with(&a, &packs, &req.rule)
             .map_err(|(c, m)| AppError::new(c, m))
+    }
+
+    fn telemetry_log_watches(&self) -> CmdResult<TelemetryLogWatches> {
+        Ok(TelemetryLogWatches::of(self.tele().watches.clone()))
+    }
+
+    fn telemetry_log_watch_save(&self, req: TelemetryLogWatch) -> CmdResult<TelemetryLogWatches> {
+        let w = req
+            .checked()
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        Ok(self.change_watches(|all| {
+            all.retain(|x| x.slot != w.slot);
+            all.push(w);
+        }))
+    }
+
+    fn telemetry_log_watch_remove(
+        &self,
+        req: TelemetryLogWatchRef,
+    ) -> CmdResult<TelemetryLogWatches> {
+        Ok(self.change_watches(|all| all.retain(|x| x.slot != req.slot)))
+    }
+
+    /// Against the synthetic lines, through the same reader as the real one.
+    fn telemetry_log_watch_test(
+        &self,
+        req: TelemetryLogWatchTest,
+    ) -> CmdResult<TelemetryLogWatchResult> {
+        use starorg_telemetry::gamelog::{mock, watch};
+        let lines = mock::session_lines(MOCK_LOG_MS, false).join("\n") + "\n";
+        watch::scan_bytes(lines.as_bytes(), &req.pattern)
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))
     }
 
     fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {

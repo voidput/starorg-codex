@@ -343,6 +343,56 @@ missions fold "and nowhere else" (`telemetry.rs:1302-1304`). Nothing in 1.x may 
 identity from the bus, so P1 does not copy it into a second place. Filling starts in P2, when the broker can check a grant
 (`v2-plugin-host.md`). Other people's handles (the People panel) are never signals.
 
+**Version 2** (`CATALOGUE_VERSION` 2, 36 signals, all plain, appended; the panels of
+[v2-panel-designer.md](v2-panel-designer.md), "Built-in parity", need them). Every value is one the
+frame or the Game.log fold already carries: nothing new is parsed. The app's snapshot type did not
+grow; what it lacks is read from the frame's own JSON in `publish.rs`, so no stream changed.
+
+| Signals | Kind | Source |
+|---|---|---|
+| `actor.health`, `.oxygen`, `.food`, `.drink` | Number 0..1 | `actor.vitals` (health is 0..100 there) |
+| `actor.heart_rate`, `.body_temperature`, `.gravity`, `.intoxication` | bpm, °C, G, Count | `actor.vitals` |
+| `actor.environment.temperature`, `.radiation`, `.breathable` | °C, Number, Bool | `actor.environment` |
+| `ship.altitude_radar`, `ship.atmosphere`, `ship.landed`, `ship.cruise` | m, kg/m³, Bool, Bool | `vehicle.state.flight` |
+| `ship.boost.engaged`, `ship.boost.critical` | Bool | `instruments.boost` |
+| `ship.guns.total`, `ship.guns.ready` | Count | `weapons.weapons[]`: ready and not without power; an empty list is N/A |
+| `ship.power.coolers`, `.life_support`, `.sensors`, `.shield_emitters`, `.gravity_generators` | State OFF, ON | the five power switches with no control group; off is a caution, except the gravity generators, which many ships do not have |
+| `ship.quantum.distance`, `ship.quantum.progress` | m, 0..1 (unverified) | the distance left; progress counts from the longest distance seen in the jump (`JumpProgress`, one per stream in the feed) |
+| `ship.quantum.floor` | State `clear`, `low` | the altitude against `frame.qt_floor`. A word only: the height, with the altitude, would name the body |
+| `mission.tracked.present` | Bool | the tracked contract |
+| `mission.session.play_time`, `.accepted`, `.completed`, `.not_completed`, `.deaths`, `.disconnects`, `.blueprints`, `.ships_lost` | s, Counts | the session card's counts. No amount: wallet changes stay out |
+
+**Version 3** (`CATALOGUE_VERSION` 3, 81 signals, all plain, appended): Game.log as events, times,
+counts and states, `game.log.*`. The folds already read every line behind them; nothing new is
+parsed. They read `NoData` while "Read Game.log events" is off, and the contract and blueprint ones
+`N/A` while "Missions" is off.
+
+| Signals | Kind | Source |
+|---|---|---|
+| `game.log.contract_accepted`, `.contract_completed`, `.contract_failed`, `.contract_shared`, `.blueprint_received` | Pulse | the missions fold; failed is only what the game calls failed (not given up, withdrawn or out of time) |
+| `game.log.spawned`, `.respawned`, `.ship_destroyed`, `.ship_lost` | Pulse | the spawn and `Vehicle Destroyed` lines; lost is a ship you flew, disabled counts as neither |
+| `game.log.quantum_routed`, `.quantum_arrived` | Pulse | your own route and arrival |
+| `game.log.armistice_entered`, `.armistice_left`, `.monitored_entered`, `.monitored_left`, `.jurisdiction_changed`, `.refinery_done` | Pulse | the HUD notices; the first jurisdiction on a server is no change |
+| `game.log.session_joined`, `.session_left`, `.disconnected`, `.atc_called` | Pulse | the session fold; lines to one ATC within 10 s are one call |
+| each of those 21 with `.since` | s | since the newest one, by the log's time; `N/A` before the first |
+| `game.log.in_session`, `.place`, `.session_time` | Bool; State `menu`, `game`, `arena`; s | the session fold |
+| `game.log.queue_position`, `.ships_nearby`, `.disconnects` | Count | login queue (`N/A` outside it); ships streamed in, no class; disconnects in this Game.log |
+| `game.log.last_event` | Text 40 | one of 21 fixed phrases and its number: `Contract accepted (3)` |
+| `game.log.watch1` to `watch8`, each with `.count`, `.since`, `.active` | Pulse, Count, s, Bool | the user's log watches; `.count` reads `N/A` when the watch is not set up |
+
+- `gamelog/marks.rs` turns kept events into marks (which, how often, when), `gamelog/watch.rs`
+  matches the watches, `publish::LogSignals` makes the batch, once a poll (500 ms) and only when
+  something changed. A signal has at most one pulse a poll; `.count` has every match.
+- A pulse is news: an event more than 30 s old (a log read from its start) has its time and count
+  but no pulse. While a long log is caught up nothing is published. With the game closed, times
+  and states read `N/A`; counts stay.
+- They do not come from a frame, so a stale stream leaves them (`Publisher::frames_stale`). They
+  are in `game.*`, so a wildcard for that family matches them; none can name anything.
+- Nothing of it is in the Game.log view the windows, the bridge, the LAN view and the relay get, so
+  no stream golden changed.
+
+The family `actor` is the seventh. A plugin that reads `game.*` does not get it: it is its own grant.
+
 ### 5. The bus
 
 One `Bus` per app process. It keeps the latest `Sample` of every catalogue id and tells
@@ -678,7 +728,8 @@ lines. A recording of a real session is never a fixture.
 3. **Player vitals** (health, oxygen, heart rate, hunger, thirst, `frames.rs:195`) have no
    family in the umbrella. Recommendation: leave them out of version 1; the vitals alerts
    cover the light-a-lamp case. Add an `actor.*` family in a later catalogue version if a
-   sink asks for numbers.
+   sink asks for numbers. **Done in version 2** (panel designer parity): see section 4,
+   "Version 2".
 4. **Is location identity?** The umbrella lists handle, ship name, shard and balance. A
    place name alone names nobody, but with a shard it finds a player. Recommendation:
    `identity.location` as designed, and `game.armistice` plain. A class can be loosened

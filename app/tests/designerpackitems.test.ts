@@ -61,7 +61,7 @@ test('grouped by pack; the user’s own wins an id; look pickers list them under
   const own = { [LOOK]: { ...BUILTIN_LOOKS.dark, name: 'Mine' } };
   assert.equal(withPackLooks(own, items)[LOOK]!.name, 'Mine');
   const o = lookOptions({}, [...items, ...more]);
-  assert.deepEqual(o.map((x) => x.label), ['Built-in', 'Pack: A pack (local)', 'Pack: Night flight']);
+  assert.deepEqual(o.map((x) => x.label), ['Built-in', 'Ship makers', 'Pack: A pack (local)', 'Pack: Night flight']);
 });
 
 function placed() {
@@ -203,7 +203,7 @@ test('a pack screen is read as an import, with the panels and looks it brings', 
   assert.equal(packGroups(all, 'panel').length + packGroups(all, 'look').length, 0);
   assert.equal(packGroups(all, 'screen')[0]!.name, 'Night flight');
   assert.deepEqual(packDesigns(all).map((d) => d.id), [SCREEN]);
-  assert.deepEqual(lookOptions({}, all).map((g) => g.label), ['Built-in']);
+  assert.ok(!lookOptions({}, all).some((g) => g.label.startsWith('Pack')), 'only the built-in groups');
 });
 
 test('a pack screen never names a panel or look of this PC', () => {

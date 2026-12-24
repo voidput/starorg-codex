@@ -11,7 +11,7 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::catalogue::{Family, SignalId, signals};
+use crate::catalogue::{Family, SignalDef, SignalId, signals};
 use crate::frames::FrameSlot;
 use crate::select::{Access, Selector};
 use crate::value::{Sample, Source, Sources, Value, fit, initial};
@@ -496,6 +496,12 @@ impl Publisher {
         self.clear(epoch, mask, at_ms, false);
     }
 
+    /// [`Self::stale`] for the frames only: what comes from Game.log stays as it is.
+    pub fn frames_stale(&self, epoch: Epoch, families: &[Family], at_ms: u64) {
+        let mask = families.iter().fold(0, |m, f| m | f.bit()) & self.families;
+        self.clear_if(epoch, mask, at_ms, false, |d| !d.from_log());
+    }
+
     /// The stream is over: every signal of this publisher's families goes back to its first
     /// value and the epoch ends.
     pub fn end(&self, epoch: Epoch, at_ms: u64) {
@@ -503,6 +509,17 @@ impl Publisher {
     }
 
     fn clear(&self, epoch: Epoch, families: u8, at_ms: u64, end: bool) {
+        self.clear_if(epoch, families, at_ms, end, |_| true);
+    }
+
+    fn clear_if(
+        &self,
+        epoch: Epoch,
+        families: u8,
+        at_ms: u64,
+        end: bool,
+        pick: fn(&SignalDef) -> bool,
+    ) {
         let mut inner = self.shared.lock();
         if !inner.current(self.slot, self.token, epoch) {
             inner.dropped += 1;
@@ -515,7 +532,7 @@ impl Publisher {
         let mut woke = false;
         for id in SignalId::all() {
             let def = id.def();
-            if families & def.family.bit() != 0 && !def.kind.is_pulse() {
+            if families & def.family.bit() != 0 && !def.kind.is_pulse() && pick(def) {
                 let source = inner.slots[id.index()].source;
                 woke |= inner.put(id, initial(def), source, at_ms);
             }

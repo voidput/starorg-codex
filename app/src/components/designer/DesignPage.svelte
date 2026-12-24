@@ -9,6 +9,7 @@
   import CustomPanel from './CustomPanel.svelte';
   import { pageArrangement, rangesFor, shapeArrangement, type DesignPage } from '@/lib/designer/designs';
   import { missingLabel } from '@/lib/designer/packItems';
+  import { surfaceScale } from '@/lib/designer/fit';
   import type { Look } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
   import type { InputKind, Shape } from '@/lib/designer/shapes';
@@ -61,7 +62,7 @@
   {#each arrangement?.items ?? [] as it (it.p)}
     <div class="dz-cell" style:grid-column="{it.x + 1} / span {it.w}" style:grid-row="{it.y + 1} / span {it.h}">
       {#if panelOf(refOf(it.p))}
-        <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} {preview} />
+        <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, h)} />
       {:else}
         <div class="dz-missing"><span><strong class="font-semibold">{missing(refOf(it.p))}</strong><br />It was deleted, its pack was removed or switched off, or it needs a newer version.</span></div>
       {/if}

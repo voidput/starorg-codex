@@ -33,7 +33,7 @@
       {/if}
     {/if}
   </svg>
-  <span class="cp-gauge-mid">
+  <span class="cp-gauge-mid" style:--n={(el.label ?? '').length}>
     {#if wrong || isMissing(r) || level === null}
       <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || (!isMissing(r) && level === null)} compact />
     {:else}

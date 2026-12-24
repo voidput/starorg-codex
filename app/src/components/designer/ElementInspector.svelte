@@ -18,7 +18,7 @@
   import ActionPicker from './ActionPicker.svelte';
   import RuleBuilder from './RuleBuilder.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
@@ -288,6 +288,9 @@
         </fieldset>
       {:else if el.kind === 'frame'}
         {@render pickSelect('edge', 'Edge', el.edge, FRAME_EDGES)}
+      {/if}
+      {#if 'at' in el && SIZED_KINDS.includes(el.kind as ElementKind)}
+        {@render pickSelect('size', 'Text size', 'size' in el ? el.size : undefined, SIZES, { m: "The look's", l: 'Large', xl: 'Very large' })}
       {/if}
 
       <fieldset class="grid gap-1 border-t pt-3">

@@ -1,14 +1,14 @@
 <script lang="ts">
   /**
    * `readout`: a number or word with its label, unit and icon; variants plain, boxed, row (the
-   * look). In a small cell the label goes first, then the tone word, then the type shrinks, last
-   * the value shows alone (lib/designer/fit.ts `readoutFit`): a value is never cut short. The
+   * look). In a small cell the tone word goes first, then the type shrinks, then the unit goes, last
+   * the label (lib/designer/fit.ts `readoutFit`): a value is never cut short. The
    * screen reader text always has every part.
    */
   import type { ReadoutEl, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import { TONE_WORD, isMissing, readingText, unitOf, type Reading } from '@/lib/designer/values';
-  import { readoutFit } from '@/lib/designer/fit';
+  import { readoutFit, toneWordPx } from '@/lib/designer/fit';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
@@ -22,7 +22,9 @@
     labelPx = 14,
     valuePx = 18,
     variant = 'plain',
-  }: { el: ReadoutEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; now: number; labelPx?: number; valuePx?: number; variant?: string } = $props();
+    wide = 1,
+  }: { el: ReadoutEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; now: number; labelPx?: number; valuePx?: number; variant?: string; wide?: number } = $props();
+  const missing = $derived(wrong || isMissing(r));
   const unit = $derived(el.unit ?? unitOf(def, el.format));
   const text = $derived(wrong || isMissing(r) ? '' : readingText(r, def, { format: el.format, map: el.map, now }));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
@@ -31,21 +33,20 @@
   // The variant's own frame takes room: boxed a border and padding, row its left bar.
   const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' ? 10 : 0);
   const fit = $derived(
-    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: text, unit, toneWord: word, labelPx, valuePx, row: variant === 'row' }),
+    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : text, unit: missing ? '' : unit, toneWord: word, labelPx, valuePx, row: variant === 'row', wide }),
   );
-  const missing = $derived(wrong || isMissing(r));
 </script>
 
 <div class="cp-readout" data-align={el.align ?? 'start'} data-tone={tone ?? undefined} bind:clientWidth={w} bind:clientHeight={h}>
-  {#if (el.label || el.icon) && (missing || fit.label)}
-    <span class="cp-label" aria-hidden={missing ? undefined : 'true'}>{#if el.icon}<PanelIcon name={el.icon} class="cp-icon" />{/if}{el.label ?? ''}</span>
+  {#if (el.label || el.icon) && fit.label}
+    <span class="cp-label" style:font-size="{fit.labelPx}px" aria-hidden={missing ? undefined : 'true'}>{#if el.icon}<PanelIcon name={el.icon} class="cp-icon" />{/if}{el.label ?? ''}</span>
   {/if}
   {#if missing}
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} {wrong} />
   {:else}
     <span class="cp-readout-line" aria-hidden="true">
       <span class="cp-value" style:font-size="{fit.valuePx}px">{text}{#if unit && fit.unit}<span class="cp-unit">{unit}</span>{/if}</span>
-      {#if word && fit.tone}<span class="cp-tone-word">{word}</span>{/if}
+      {#if word && fit.tone}<span class="cp-tone-word" style:font-size="{toneWordPx(fit.labelPx)}px">{word}</span>{/if}
     </span>
     <span class="cp-sr">{el.label ? `${el.label}: ` : ''}{text}{unit ? ` ${unit}` : ''}{word ? `, ${word}` : ''}</span>
   {/if}

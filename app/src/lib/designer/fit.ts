@@ -1,17 +1,40 @@
 /**
  * What a small element shows (docs/plans/specs/v2-panel-designer.md 3.1): a value is never cut
- * with an ellipsis. In a cell too small for everything a readout drops its label first, then its
- * tone word (the tone's colour stays, and the value keeps its tone in the screen reader text),
- * then shrinks its type down to the look's label size, and last shows the value alone without
- * its unit. Widths are estimated from character counts (the bundled faces are near 0.6 em a
+ * with an ellipsis. In a cell too small for everything a readout drops its tone word first (the
+ * tone's colour stays, and the value keeps its tone in the screen reader text), then shrinks its
+ * type down to the look's label size, then drops its unit, and last its label. Widths are estimated from character counts (the bundled faces are near 0.6 em a
  * figure, bold caps with their letter spacing near 0.78 em; 8 % is kept spare), so the choice is a pure function of the cell's size. Node tests
  * (tests/designerfit.test.ts).
  */
+import type { TextSize } from './panel.ts';
 
 /** Width of `chars` characters at `px` (a figure of the bundled faces is about 0.6 em; caps a little wider). */
 export function textWidth(chars: number, px: number, caps = false): number {
   return chars * px * (caps ? 0.78 : 0.62);
 }
+
+/** Smallest type a small cell shrinks its words to; under it they are cut with an ellipsis. */
+export const MIN_WORD_PX = 11;
+
+/** What an element's `size` does to the look's value and label size. */
+export const SIZE_FACTOR: Readonly<Record<TextSize, { value: number; label: number }>> = {
+  m: { value: 1, label: 1 },
+  l: { value: 1.8, label: 1.15 },
+  xl: { value: 3.2, label: 1.3 },
+};
+
+/**
+ * How much larger a look's type is drawn on a whole screen of `w` by `h` CSS px, so a page reads
+ * at arm's length: 1 up to a tablet, about 1.4 on a 2560x720 strip, 1.5 on a 1080p monitor. By
+ * the screen's area, so turning it changes nothing. A panel drawn on its own keeps 1.
+ */
+export function surfaceScale(w: number, h: number): number {
+  if (!(w > 0 && h > 0)) return 1;
+  return Math.round(Math.min(2.2, Math.max(1, Math.sqrt(w * h) / 950)) * 100) / 100;
+}
+
+/** How much wider a look's face runs than the others (Orbitron is a wide one). */
+export const FACE_WIDTH: Readonly<Record<string, number>> = { inter: 1, jetbrains_mono: 1, orbitron: 1.22 };
 
 export interface ReadoutFitIn {
   /** The cell's inner size, CSS px. */
@@ -24,9 +47,14 @@ export interface ReadoutFitIn {
   toneWord: string;
   labelPx: number;
   valuePx: number;
+  /** The face's own width (`FACE_WIDTH`). */
+  wide?: number;
   /** The look's variant: `row` puts the label beside the value. */
   row: boolean;
 }
+
+/** The tone word's size beside a label of `labelPx`. */
+export const toneWordPx = (labelPx: number): number => Math.max(MIN_WORD_PX, Math.round(labelPx * 7.5) / 10);
 
 export interface ReadoutFit {
   label: boolean;
@@ -42,37 +70,56 @@ const GAP = 6;
 
 /** Which parts of a readout show in its cell, and the value's size. */
 export function readoutFit(i: ReadoutFitIn): ReadoutFit {
-  const w = Math.max(0, i.w);
+  // A wide face is a narrower cell.
+  const w = Math.max(0, i.w) / (i.wide ?? 1);
   const h = Math.max(0, i.h);
   const minPx = Math.max(9, Math.min(i.labelPx, i.valuePx));
-  const unitW = (px: number) => (i.unit ? textWidth(i.unit.length, px * 0.6) + 3 : 0);
+  const unitW = (px: number) => (i.unit ? textWidth(i.unit.length, Math.max(11, px * 0.6)) + 3 : 0);
   const valueW = (px: number, unit: boolean) => textWidth(i.value.length, px) + (unit ? unitW(px) : 0);
-  const toneW = (lpx: number) => (i.toneWord ? textWidth(i.toneWord.length, lpx * 0.85, true) + GAP : 0);
+  const toneW = (lpx: number) => (i.toneWord ? textWidth(i.toneWord.length, toneWordPx(lpx), true) + GAP : 0);
   const labelW = (lpx: number) => (i.label ? textWidth(i.label.length, lpx, true) : 0);
-  // The label's size follows the cell's height as the CSS does (30 % of it at most).
-  const labelPx = Math.max(8, Math.min(i.labelPx, h * 0.3));
+  // The label's size follows its cell as the CSS does: 30 % of the height at most, shrunk to the
+  // width (in a row, to half of it), 11 px at least.
+  const labelPx = i.label ? wordPx(i.label.length, i.row ? w / 2 : w, Math.max(8, Math.min(i.labelPx, h * 0.3))) : i.labelPx;
 
   const fits = (label: boolean, tone: boolean, unit: boolean, px: number) => {
     const lineH = px * 1.15;
     const labelH = label && !i.row ? labelPx * 1.2 + 2 : 0;
     if (lineH + labelH > h + 0.5) return false;
-    const valueLine = valueW(px, unit) + (tone ? toneW(labelPx) : 0);
-    const width = i.row && label ? labelW(labelPx) + GAP + valueLine : Math.max(valueLine, label ? labelW(labelPx) : 0);
-    return width * 1.08 <= w + 0.5;
+    if (label && !i.row && labelW(labelPx) > w + 0.5) return false;
+    const valueLine = (valueW(px, unit) + (tone ? toneW(labelPx) : 0)) * 1.08;
+    return (i.row && label ? labelW(labelPx) + GAP : 0) + valueLine <= w + 0.5;
   };
-
-  const steps: [boolean, boolean, boolean][] = [
-    [!!i.label, !!i.toneWord, !!i.unit],
-    [false, !!i.toneWord, !!i.unit],
-    [false, false, !!i.unit],
-  ];
-  // The value at its own size (capped by the height), then smaller, down to the label size.
   const top = Math.min(i.valuePx, Math.max(minPx, h / 1.15));
-  for (const [label, tone, unit] of steps) if (fits(label, tone, unit, top)) return { label, tone, unit, valuePx: top, labelPx };
-  for (let px = Math.floor(top) - 1; px >= minPx; px--) if (fits(false, false, !!i.unit, px)) return { label: false, tone: false, unit: !!i.unit, valuePx: px, labelPx };
+  const out = (label: boolean, tone: boolean, unit: boolean, px: number): ReadoutFit => ({ label, tone, unit, valuePx: px, labelPx });
+  // The tone word goes first (the colour says it too), then the value shrinks beside its label:
+  // a figure that does not say what it is is worse than a smaller one.
+  if (fits(!!i.label, !!i.toneWord, !!i.unit, top)) return out(!!i.label, !!i.toneWord, !!i.unit, top);
+  for (let px = top; px >= minPx; px = Math.floor(px) - (px === Math.floor(px) ? 1 : 0)) if (fits(!!i.label, false, !!i.unit, px)) return out(!!i.label, false, !!i.unit, px);
+  // Then the unit, then the label.
+  if (fits(!!i.label, false, false, minPx)) return out(!!i.label, false, false, minPx);
+  if (fits(false, !!i.toneWord, !!i.unit, top)) return out(false, !!i.toneWord, !!i.unit, top);
+  for (let px = top; px >= minPx; px = Math.floor(px) - (px === Math.floor(px) ? 1 : 0)) if (fits(false, false, !!i.unit, px)) return out(false, false, !!i.unit, px);
   // Last: the value alone, as large as the width allows (never under 8 px).
   const alone = Math.max(8, Math.min(minPx, w / Math.max(1, textWidth(i.value.length, 1))));
-  return { label: false, tone: false, unit: false, valuePx: Math.floor(alone), labelPx };
+  return out(false, false, false, Math.floor(alone));
+}
+
+/** The size at which `chars` bold capitals fit `w` px, at most `px`, never under `MIN_WORD_PX`. */
+export function wordPx(chars: number, w: number, px: number): number {
+  if (!(w > 0) || chars <= 0) return px;
+  return Math.round(Math.max(Math.min(px, MIN_WORD_PX), Math.min(px, w / textWidth(chars, 1, true))) * 10) / 10;
+}
+
+/** A bar's words: its label at one end, its value and tone word at the other. The tone word goes first, then the type shrinks. */
+export function barFit(i: { w: number; h: number; label: string; value: string; toneWord: string; labelPx: number; stacked: boolean; wide?: number }): { px: number; tone: boolean } {
+  const w = i.w / (i.wide ?? 1);
+  if (!(w > 0)) return { px: i.labelPx, tone: !!i.toneWord };
+  const px = Math.min(i.labelPx, Math.max(MIN_WORD_PX, i.h * 0.4));
+  const chars = (tone: boolean) => (i.stacked ? Math.max(i.label.length, i.value.length, tone ? i.toneWord.length : 0) : i.label.length + i.value.length + 1 + (tone ? i.toneWord.length + 1 : 0));
+  // The tone word is drawn at 22 % of the cell's height at most: under 11 px it says nothing.
+  const tone = !!i.toneWord && i.h * 0.22 >= MIN_WORD_PX && textWidth(chars(true), px, true) <= w;
+  return { px: wordPx(chars(tone), w, px), tone };
 }
 
 /**

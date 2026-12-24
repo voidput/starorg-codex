@@ -1237,6 +1237,35 @@ export interface TelemetrySoundRef {
   id: string;
 }
 
+/** One of the user's Game.log watches (Rust `starorg_core::telemetry::watches`): the signals `game.log.watch<slot>`. */
+export interface TelemetryLogWatch {
+  /** 1 to 8. */
+  slot: number;
+  name: string;
+  /** Plain text; `*` is anything within the line. Upper and lower case differ. */
+  pattern: string;
+  active_s: number;
+}
+
+export interface TelemetryLogWatches {
+  /** By slot. */
+  watches: TelemetryLogWatch[];
+  max: number;
+  pattern_min: number;
+  pattern_max: number;
+  active_max_s: number;
+}
+
+/** A pattern against the Game.log there is now: for the Settings page only, never kept. */
+export interface TelemetryLogWatchResult {
+  found: boolean;
+  matched: number;
+  first_ms: number | null;
+  last_ms: number | null;
+  /** The newest five, newest first. */
+  lines: { t_ms: number | null; text: string }[];
+}
+
 export interface TelemetrySoundRename {
   id: string;
   name: string;
@@ -1466,6 +1495,10 @@ export interface TelemetryCommandMap {
   telemetry_sound_rename: [{ req: TelemetrySoundRename }, TelemetrySoundLibrary];
   telemetry_sound_delete: [{ req: TelemetrySoundRef }, TelemetrySoundLibrary];
   telemetry_sound_data: [{ req: TelemetrySoundRef }, TelemetrySoundData];
+  telemetry_log_watches: [Record<string, never>, TelemetryLogWatches];
+  telemetry_log_watch_save: [{ req: TelemetryLogWatch }, TelemetryLogWatches];
+  telemetry_log_watch_remove: [{ req: { slot: number } }, TelemetryLogWatches];
+  telemetry_log_watch_test: [{ req: { pattern: string } }, TelemetryLogWatchResult];
   telemetry_gamelog: [Record<string, never>, GameLogView | null];
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
@@ -1515,6 +1548,10 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_sound_rename',
   'telemetry_sound_delete',
   'telemetry_sound_data',
+  'telemetry_log_watches',
+  'telemetry_log_watch_save',
+  'telemetry_log_watch_remove',
+  'telemetry_log_watch_test',
   'telemetry_gamelog',
   'telemetry_people_clear',
   'telemetry_sessions',
@@ -1594,6 +1631,12 @@ export const telemetryApi = {
   deleteSound: (id: string) => call('telemetry_sound_delete', { req: { id } }),
   /** A library sound's bytes by id (base64). */
   soundData: (id: string) => call('telemetry_sound_data', { req: { id } }),
+  /** The user's Game.log watches (config.toml on this PC only). */
+  logWatches: () => call('telemetry_log_watches', none),
+  saveLogWatch: (req: TelemetryLogWatch) => call('telemetry_log_watch_save', { req }),
+  removeLogWatch: (slot: number) => call('telemetry_log_watch_remove', { req: { slot } }),
+  /** Reads the current Game.log once; the only answer with lines of it. Nothing of it is kept. */
+  testLogWatch: (pattern: string) => call('telemetry_log_watch_test', { req: { pattern } }),
   /** The Game.log view now (null while the reader does not run). */
   gamelog: () => call('telemetry_gamelog', none),
   /** Forget every person the People panel lists. */

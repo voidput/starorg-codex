@@ -58,7 +58,7 @@
   import { SHAPES, INPUT_KINDS, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { MAX_NAME, type Panel } from '@/lib/designer/panel';
   import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
-  import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
+  import { PANEL_GROUPS } from '@/lib/designer/builtins/index';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
   import { lookFor, panelFor, sampleValues, VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
@@ -107,7 +107,7 @@
   };
   const catalogue = $derived([
     ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, from: 'yours' })),
-    ...Object.entries(BUILTIN_PANELS).map(([k, p]) => ({ ref: k, panel: p, from: 'built-in' })),
+    ...PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([k, p]) => ({ ref: k, panel: p, from: `built-in, ${g.label}` }))),
     ...designer.packItems.flatMap((it) => (it.panel && !Object.hasOwn(designer.data.panels, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: `pack: ${it.packName}` }] : [])),
   ]);
 
@@ -405,6 +405,10 @@
     <select id="{uid}-look" class={sel} value={d.hints.look} onchange={(e) => commit({ ...d, hints: { ...d.hints, look: e.currentTarget.value } })}>
       <LookOptions current={d.hints.look} design={d} />
     </select>
+    <label class="flex items-start gap-2 text-[12.5px]">
+      <input type="checkbox" class="mt-0.5" checked={!!d.hints.follow_maker} onchange={(e) => commit({ ...d, hints: { shape: d.hints.shape, look: d.hints.look, ...(e.currentTarget.checked ? { follow_maker: true } : {}) } })} />
+      <span>Follow the ship's maker<span class="text-muted-foreground block text-[11.5px]">In a ship of a maker that has a look, the pages without a look of their own are drawn in it; otherwise in the look above.</span></span>
+    </label>
     {#if !lookThere(d.hints.look, designer.looks)}<p class="text-warning text-[11.5px]" role="status">{missingLabel(d, d.hints.look)}. Drawn in the HUD look until it is back or you pick another.</p>{/if}
   </div>
   <h3 class="mt-2 border-t pt-3 text-[14px] font-semibold">This page</h3>

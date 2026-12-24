@@ -15,6 +15,7 @@
   import { controls } from '@/lib/stores/controls.svelte';
   import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
   import LampFace from './LampFace.svelte';
+  import PanelIcon, { iconOf } from './PanelIcon.svelte';
 
   let { el, values, pressable, preview = false }: { el: ButtonEl; values: TelemetrySignals | null; pressable: boolean; preview?: boolean } = $props();
   const def = $derived(el.state ? signalDef(el.state) : undefined);
@@ -29,14 +30,14 @@
   });
 </script>
 
-<div class="cp-button" data-view={pressable ? undefined : ''}>
+<div class="cp-button" data-view={pressable ? undefined : ''} style:--n={label.length + (preview && r.t === 'state' ? r.key.length + 3 : 0)}>
   {#if preview}
     <!-- A drawing of the button (the designer's previews): its look, never pressable, no control states read. -->
-    <span class="cp-ab relative inline-flex min-w-0 items-stretch" aria-hidden="true"><span class="ab-btn relative grid min-w-0 flex-1 content-center justify-items-center rounded-xl border text-center text-[14px] font-medium"><span class="ab-text flex"><span>{label}{r.t === 'state' ? ` · ${r.key}` : ''}</span></span></span></span>
+    <span class="cp-ab relative inline-flex min-w-0 items-stretch" aria-hidden="true"><span class="ab-btn relative grid min-w-0 flex-1 content-center justify-items-center rounded-xl border text-center text-[14px] font-medium"><span class="ab-text flex items-center gap-1">{#if el.icon}<PanelIcon name={el.icon} class="cp-icon" />{/if}<span>{label}{r.t === 'state' ? ` · ${r.key}` : ''}</span></span></span></span>
     <span class="cp-sr">{label}: {real}, preview</span>
   {:else if pressable}
     {#if relabelled}<span class="cp-label cp-button-real" title={el.action}>{label} → {real}</span>{/if}
-    <ActionButton cell={{ kind: 'one', action: el.action }} size="bar" text={label} class="cp-ab" />
+    <ActionButton cell={{ kind: 'one', action: el.action }} size="bar" text={label} icon={iconOf(el.icon)} class="cp-ab" />
   {:else}
     <LampFace label={label} icon={el.icon} {r} {def} tone={toneFor(r, undefined, def)} />
     <span class="cp-sr">{real}, view only</span>

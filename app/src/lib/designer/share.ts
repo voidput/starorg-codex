@@ -130,7 +130,7 @@ export function exportDesign(d: Design, app: string, userPanel: (id: string) => 
     id: 'd0',
     name: d.name,
     ...(d.made_for ? { made_for: d.made_for } : {}),
-    hints: { shape: d.hints.shape, look: lookIdx.get(d.hints.look) ?? d.hints.look },
+    hints: { shape: d.hints.shape, look: lookIdx.get(d.hints.look) ?? d.hints.look, ...(d.hints.follow_maker ? { follow_maker: true } : {}) },
     pages: d.pages.map((p, i) => {
       const ids = new Map(p.panels.map((x, k) => [x.id, `p${k + 1}`]));
       const forms: Raw = {};

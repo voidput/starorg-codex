@@ -175,3 +175,10 @@ test('a file carries only its own kind of item', () => {
   const panel = take(JSON.stringify({ format: SHARE_FORMAT, version: 1, kind: 'panel', name: 'P', panels: [mine], looks: [BUILTIN_LOOKS.ops] }));
   assert.equal(panel.looks.length, 0);
 });
+
+test('a shared design keeps "Follow the ship\'s maker"', () => {
+  const d = newDesign('a', 'A', 'wide', 'maker-drake');
+  d.hints.follow_maker = true;
+  const r = applyImport(take(exportDesign(d, '2', () => null, () => null).text), { panelIds: [], lookIds: [], designIds: [], panelNames: [], lookNames: [], designNames: [] });
+  assert.deepEqual(r.design!.hints, { shape: 'wide', look: 'maker-drake', follow_maker: true });
+});

@@ -4,6 +4,7 @@
  * pack's screen keeps its name beside the choice, so the place says what is missing when the pack
  * is removed or switched off.
  */
+import { builtinDesignOf } from '@/lib/designer/builtins/designs';
 import { VIEW_DESIGN_KEY, VIEW_NAME_KEY } from './viewer';
 import type { Design } from './designs';
 import { designer } from './store.svelte';
@@ -23,7 +24,8 @@ function write(win: 'main' | 'display', id: string): void {
 
 /** The pack's screen this window should show and cannot: "missing: <pack>: <screen>"; null when it is there. */
 export function missingScreen(win: 'main' | 'display', id: string | null): string | null {
-  if (!id || !designer.loaded || designer.shown.some((d) => d.id === id)) return null;
+  // A ready-made screen ships with the app: it is never missing.
+  if (!id || !designer.loaded || builtinDesignOf(id) || designer.shown.some((d) => d.id === id)) return null;
   try {
     const name = localStorage.getItem(VIEW_NAME_KEY(win));
     return name ? `missing: ${name.slice(0, 120)}` : null;

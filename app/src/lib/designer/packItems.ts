@@ -205,10 +205,13 @@ export interface LookOptionGroup {
   options: LookOption[];
 }
 
-/** A look picker's groups: built-in, yours, then each pack's by name. */
+const builtin = (keep: (id: string) => boolean): LookOption[] => BUILTIN_LOOK_IDS.filter(keep).map((id) => ({ id, name: BUILTIN_LOOKS[id]!.name }));
+
+/** A look picker's groups: built-in, the ship makers', yours, then each pack's by name. */
 export function lookOptions(user: Readonly<Record<string, Look>>, items: readonly PackItem[]): LookOptionGroup[] {
   return [
-    { label: 'Built-in', options: BUILTIN_LOOK_IDS.map((k) => ({ id: k as string, name: BUILTIN_LOOKS[k].name })) },
+    { label: 'Built-in', options: builtin((k) => !k.startsWith('maker-')) },
+    { label: 'Ship makers', options: builtin((k) => k.startsWith('maker-')) },
     { label: 'Yours', options: Object.entries(user).map(([id, l]) => ({ id, name: l.name })) },
     ...packGroups(items, 'look').map((g) => ({
       label: `Pack: ${g.name}${g.local ? ' (local)' : ''}`,

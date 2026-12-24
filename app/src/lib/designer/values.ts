@@ -6,7 +6,7 @@
  *
  * Every special case has its own reading, so each element draws it on purpose:
  * `no_data` (null), `no_ship`, `na`, `unknown_signal` (an id this build lacks), `identity`
- * (never served to a panel), `bad` (a value of a shape the encoding does not have).
+ * (never served to a panel), `no_watch` (a Game.log watch that is not set up on this PC), `bad` (a value of a shape the encoding does not have).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
 import type { RuleValues } from './rules.ts';
@@ -18,6 +18,7 @@ export type Reading =
   | { t: 'no_ship' }
   | { t: 'na' }
   | { t: 'unknown_signal' }
+  | { t: 'no_watch' }
   | { t: 'identity' }
   | { t: 'bad' }
   | { t: 'bool'; v: boolean }
@@ -29,10 +30,10 @@ export type Reading =
   | { t: 'pulse'; count: number };
 
 /** The readings with no value to draw. */
-export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'identity' | 'bad' }>;
+export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'identity' | 'bad' }>;
 
 export function isMissing(r: Reading): r is MissingReading {
-  return r.t === 'no_data' || r.t === 'no_ship' || r.t === 'na' || r.t === 'unknown_signal' || r.t === 'identity' || r.t === 'bad';
+  return r.t === 'no_data' || r.t === 'no_ship' || r.t === 'na' || r.t === 'unknown_signal' || r.t === 'no_watch' || r.t === 'identity' || r.t === 'bad';
 }
 
 /** The words each missing reading is drawn with. */
@@ -41,6 +42,7 @@ export const MISSING_WORD: Readonly<Record<MissingReading['t'], string>> = {
   no_ship: 'NO SHIP',
   na: 'N/A',
   unknown_signal: 'Needs a newer version',
+  no_watch: 'Needs a log watch',
   identity: 'Not shown here',
   bad: 'N/A',
 };
@@ -72,6 +74,9 @@ export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   if (!def) return { t: 'unknown_signal' };
   if (def.identity) return { t: 'identity' };
   if (!sig || !sig.values || typeof sig.values !== 'object' || !own(sig.values, id)) return { t: 'no_data' };
+  // A watch that is not set up reads N/A in its count (publish.rs `LogSignals`).
+  const watch = /^game\.log\.watch[1-8](?=\.|$)/.exec(id)?.[0];
+  if (watch && decodeWire(sig.values[`${watch}.count`]).t === 'na') return { t: 'no_watch' };
   return decodeWire(sig.values[id]);
 }
 
