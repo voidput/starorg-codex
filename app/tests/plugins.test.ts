@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, ownRow, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { pluginOfSection } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
 
@@ -103,9 +104,8 @@ test('the in-browser mock keeps the host rules in small', () => {
   assert.equal(row(on.list, 'tools.starorg.mcp').state.state, 'running');
 });
 
-test('the MCP server has one place: its row is its settings, so the row links nowhere else', () => {
+test('the MCP server has one place: its settings are on its own page', () => {
   const mcp = list.plugins.find((p) => p.id === MCP_PLUGIN)!;
   assert.equal(mcp.setup, MCP_ROW);
-  assert.equal(ownRow(MCP_PLUGIN), MCP_ROW);
-  assert.equal(ownRow('tools.starorg.bridge'), null);
+  assert.equal(pluginOfSection(MCP_ROW), MCP_PLUGIN);
 });

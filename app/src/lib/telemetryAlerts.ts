@@ -11,12 +11,15 @@ import { hasSound } from './soundPlan.ts';
 
 export { TONES, tonePattern, type TonePattern } from './alertTones.ts';
 
-/** The notifications choice (Settings -> Live telemetry -> Alerts and sounds, and the Live page's quick settings). */
+/** The notifications choice (Settings -> Add-ons -> Live telemetry -> Alerts and sounds, and the Live page's quick settings). */
 export const NOTIFICATION_MODES: { id: TelemetryNotifications; label: string; hint: string }[] = [
   { id: 'off', label: 'Off', hint: 'No alerts are checked.' },
   { id: 'in_app', label: 'In app', hint: 'A toast and the Alerts panel on the Live telemetry screen. Silent.' },
   { id: 'in_app_sound', label: 'In app + sound', hint: 'Also a sound: a tone made by the app, a spoken callout or your own file, chosen under Sounds.' },
 ];
+
+/** The closed Alerts and sounds section in one line. */
+export const alertsSummary = (m: TelemetryNotifications): string => NOTIFICATION_MODES.find((x) => x.id === m)?.label ?? '';
 
 const RANK: Record<AlertSeverity, number> = { info: 0, warn: 1, critical: 2 };
 

@@ -23,7 +23,7 @@ device's page (`app/remote.html`, `app/src/remote.ts`, `RemoteApp.svelte`, `app/
 
 - In every shipped build: the app crate's `lan` cargo feature is in `default`. A build without
   it never opens a socket and shows no LAN control.
-- **Off until the user turns it on.** The **LAN view** card (Settings -> Live telemetry, and the
+- **Off until the user turns it on.** The **LAN view** card (Settings -> LAN view and overlay, and the
   same card on Cockpit -> Sharing) has **Turn on** / **Turn off**, the address (blank:
   automatic), the port, **Pair a device** (only while listening) and the paired devices. The
   Live telemetry page's **Telemetry settings** drawer has a **LAN view** switch, a status line,

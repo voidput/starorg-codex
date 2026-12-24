@@ -49,6 +49,9 @@
   import { overlayStatusLine } from '@/lib/overlayCard';
   import { app } from '@/lib/stores/app.svelte';
   import { bridge } from '@/lib/stores/bridge.svelte';
+  import PluginOff from '@/components/common/PluginOff.svelte';
+  import { BRIDGE_PLUGIN } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -306,6 +309,9 @@
     <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: monitor, first page and more <ArrowRight class="size-3" aria-hidden="true" /></button>
   </section>
 
+  {#if plugins.phase(BRIDGE_PLUGIN) === 'off'}
+  <div class="border-b py-3.5"><PluginOff plugin={BRIDGE_PLUGIN} name="Telemetry bridge" text="For Stream Deck keys and dashboards on this PC." /></div>
+  {:else if plugins.phase(BRIDGE_PLUGIN) !== 'loading'}
   <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-bridge">
     <div class="grid gap-0.5">
       <h3 id="{uid}-bridge" class="text-[13px] font-semibold">Telemetry bridge</h3>
@@ -349,6 +355,7 @@
       {#if bridge.error}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{bridge.error}</p>{/if}
     {/if}
   </section>
+  {/if}
 
   <div class="py-3.5">
     <button type="button" class={LINK} onclick={() => openSettings('telemetry')}>All telemetry settings <ArrowRight class="size-3" aria-hidden="true" /></button>

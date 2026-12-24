@@ -609,7 +609,7 @@ const shots = [
   ['cockpit-missions-other-page', 'tele-missions', async (p) => {
     await p.locator('[data-other-page="live"]').waitFor({ timeout: 25000 });
   }, '&telemetry=missions'],
-  // "Follow what I'm doing" in Settings > Live telemetry (search finds it).
+  // "Follow what I'm doing" in Settings > Add-ons > Live telemetry (search finds it).
   ['settings-telemetry-follow', 'settings', async (p) => {
     await p.locator('[data-cat="telemetry"]').click();
     const row = p.locator('#tele-follow');

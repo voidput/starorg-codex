@@ -24,6 +24,7 @@
   import { INPUT_KINDS, SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
   import LookOptions from './LookOptions.svelte';
+  import DesignSummary from './DesignSummary.svelte';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, dropDesign, putDesign } from '@/lib/designer/layouts';
@@ -50,9 +51,6 @@
   const all = $derived(designsOf(designer.data));
   const designs = $derived(all.designs);
   const full = $derived(all.designs.length + all.others.length >= MAX_DESIGNS);
-  const panelOf = (ref: string) => panelFor(ref, designer.panels);
-  /** The card preview's scale: the shape's representative size into 260 by 160. */
-  const fit = (s: Shape) => Math.min(260 / SHAPE_SIZE[s][0], 160 / SHAPE_SIZE[s][1]);
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
 
   function open(id: string | null, start: Design) {
@@ -113,15 +111,7 @@
       <ul class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
         {#each designs as d (d.id)}
           <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
-            <div class="dz-frame mx-auto" style:width="{SHAPE_SIZE[d.hints.shape][0] * fit(d.hints.shape)}px" style:height="{SHAPE_SIZE[d.hints.shape][1] * fit(d.hints.shape)}px">
-              <div class="origin-top-left" inert style:width="{SHAPE_SIZE[d.hints.shape][0]}px" style:height="{SHAPE_SIZE[d.hints.shape][1]}px" style:transform="scale({fit(d.hints.shape)})">
-                <DesignPage page={d.pages[0]!} look={lookFor(d.pages[0]!.look ?? d.hints.look, designer.looks)} {panelOf} {sample} shape={d.hints.shape} input="pointer" gap={8} preview missing={(r) => missingLabel(d, r)} />
-              </div>
-            </div>
-            <div class="min-w-0">
-              <h3 class="truncate text-[13.5px] font-semibold">{d.name}</h3>
-              <p class="text-muted-foreground text-[11.5px]">{SHAPE_LABEL[d.hints.shape]} · made for {d.made_for ?? 'pointer'} · {lookThere(d.hints.look, designer.looks) ? lookFor(d.hints.look, designer.looks).name : missingLabel(d, d.hints.look)} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}</p>
-            </div>
+            <DesignSummary design={d} {sample} />
             <div class="flex flex-wrap items-center gap-1">
               <Button size="sm" variant="outline" onclick={() => open(d.id, d)}><Pencil aria-hidden="true" /> Edit</Button>
               <Button size="sm" variant="outline" onclick={() => view(d)}><Play aria-hidden="true" /> View live</Button>

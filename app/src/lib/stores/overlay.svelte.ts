@@ -1,6 +1,6 @@
 /**
  * The stream overlay's state in the app window (docs/plans/specs/obs-overlay.md): the card on
- * COCKPIT > Sharing and Settings > Live telemetry (OverlaySection) and the Live page's
+ * COCKPIT > Sharing and Settings > LAN view and overlay (OverlaySection) and the Live page's
  * Telemetry settings drawer (QuickSettingsPanel). `overlay_status` says `available` only in a build with
  * the app's `overlay` cargo feature (every shipped one). `watch()` keeps `status` fresh every
  * 2 s while the card shows, and stops asking in a build without it (which answers the same
@@ -27,6 +27,14 @@ class OverlayView {
   private stop: (() => void) | null = null;
   /** Polls and changes are numbered; an older answer never overwrites a newer one. */
   private order = new AnswerOrder();
+
+  private asked = false;
+  /** Read the status once (the sidebar and Sharing say whether it is on); `watch` keeps it fresh. */
+  ensure(): void {
+    if (this.asked) return;
+    this.asked = true;
+    if (!this.status) void this.read();
+  }
 
   watch(): () => void {
     this.watchers++;

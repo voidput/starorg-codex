@@ -560,6 +560,9 @@ its section; it does not copy it. Since 2.0 the card sits in Add-ons, and the MC
 no section of its own: its row holds the connection details (`McpPluginRow.svelte`), as the
 relay's holds its controls.
 
+Since 2.0's Settings tree every plugin has its own page under Plugins and the list is short and
+nested; see [settings-tree](settings-tree.md), "Built so far". What follows is the first version.
+
 One row per plugin, in start order:
 
 | Part | Content |

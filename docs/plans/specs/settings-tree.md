@@ -19,6 +19,26 @@ Three parts, shipped together on `feat/settings-tree`:
   change while playing.
 - **C.** The telemetry bridge answers `GET /` with a short static page.
 
+## Built so far
+
+2.0 (2026-12-24) moved every plugin's settings to a page of its own. Where a section below differs,
+this one is right.
+
+- **Three levels**: Add-ons › Plugins › one child per plugin, under the first plugin it needs
+  (`pluginTree` in `lib/plugins.ts`, from the host's `requires`; the UI knows no parent). Packs and
+  Export a pack sit beside Plugins. `visibleNodes` and `stepTree` (`lib/navTree.ts`) walk all levels;
+  `starorg:settings-tree` also keeps the plugin branches.
+- **Plugins** is the short nested list (`PluginsSection.svelte`). A plugin's page is
+  `plugins/PluginPage.svelte`: its switch and one line while off; while on, its state and its own
+  settings as closed `PluginSection`s, open only where something is needed.
+- The category `telemetry` keeps LAN view and the stream overlay, which are not plugins, and is named
+  **LAN view and overlay**. It and Advanced have one line that points to the plugin.
+- **Anchors**: `plugin-<id>` is a plugin's switch. `pluginOfSection` maps every older anchor
+  (`telemetry`, `tele-more`, `telemetry-alerts`, `telemetry-bridge`, `tele-relay`, `experimental`,
+  `mcp-server`, ...) to the plugin's page; while the plugin is off it lands on the switch.
+- Switches and their questions are one store (`stores/pluginSwitch`), the plugin list another
+  (`stores/plugins`, with `loading` so nothing goes from on to off).
+
 ## A. The tree
 
 Model: `app/src/lib/settings.ts` (`SETTINGS_CATEGORIES[].children`, `stepTree`,

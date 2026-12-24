@@ -1023,7 +1023,7 @@ const subContrast = (arg) => {
               if (b.tabbable !== 1) fail(tag, `${b.tabbable} toolbar buttons in the Tab order`);
               if (b.sticky !== 'sticky') fail(tag, `the quick bar is not in the sticky header (${b.sticky})`);
               if (st.id === 'ready' && !b.n) fail(tag, 'no quick bar buttons');
-              if (st.id === 'off' && (b.n || !/^Game actions are off .*"Metrics \+ actions" under Settings > Live telemetry\.$/.test(b.reason))) fail(tag, `off: ${b.n} buttons, "${b.reason}"`);
+              if (st.id === 'off' && (b.n || !/^Game actions are off .*"Metrics \+ actions" under Settings > Add-ons > Live telemetry\.$/.test(b.reason))) fail(tag, `off: ${b.n} buttons, "${b.reason}"`);
               if (b.clipped) fail(tag, `the bar's reason is cut off: "${b.reason}"`);
             }
             if (tab === 'actions') {
@@ -1378,7 +1378,7 @@ const subContrast = (arg) => {
     await ctx.close();
   }
 
-  // Settings > Live telemetry > Connection: the display window's mode (closed:
+  // Settings > Add-ons > Live telemetry > Connection: the display window's mode (closed:
   // Windowed and Borderless; a first-ever user sees Windowed).
   if (wanted('main') || wanted('settings')) {
     for (const theme of ['dark', 'light']) {

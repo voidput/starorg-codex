@@ -20,5 +20,5 @@ export const LOCAL_FILES_NOTE =
 /** Credits for what others worked out (About -> Credits; docs/user-guide.md names them too). */
 export const CREDITS: readonly string[] = [
   "Ship maker themes (each maker's HUD colour, border shape and weight, Drake's amber glass): pulled from the game by AdobeWan AVS.",
-  `Voice callouts (Settings -> Live telemetry -> Sounds): voice lines generated with ElevenLabs voices (${voiceCredits()}) by the StarOrg Codex owner.`,
+  `Voice callouts (Settings -> Add-ons -> Live telemetry -> Sounds): voice lines generated with ElevenLabs voices (${voiceCredits()}) by the StarOrg Codex owner.`,
 ];

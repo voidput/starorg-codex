@@ -30,6 +30,8 @@ export { DesignerConflict } from '@/lib/designer/saveFlow';
 class DesignerStore {
   data = $state.raw<LoadedLayouts>(emptyLayouts());
   loaded = $state(false);
+  /** A design another page asks the Designer to open for editing; taken once by it. */
+  editNext: string | null = null;
   error = $state<string | null>(null);
   readonly userPanels = $derived(userPanelCount(this.data));
   readonly designs = $derived<Design[]>(designsOf(this.data).designs);

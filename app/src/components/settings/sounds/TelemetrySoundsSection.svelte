@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Live telemetry -> Notifications -> Sounds (docs/plans/specs/alert-sounds.md), shown
+   * Settings -> Add-ons -> Live telemetry -> Notifications -> Sounds (docs/plans/specs/alert-sounds.md), shown
    * with "In app + sound": what each severity plays (a rule's own choice sits on its row in Rules),
    * this PC's volumes, Mute and "critical only" (sound only: toasts and the Alerts panel stay),
    * which window plays, the callout voice (this computer's or a bundled voice pack, grouped by

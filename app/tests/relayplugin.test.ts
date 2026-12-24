@@ -170,9 +170,9 @@ test('no relay part shows while its plugin is off', () => {
   assert.equal(relayOn(demo('ready')), true);
   assert.equal(relayOn(null), false);
   assert.equal(relayOn({ ...demo('ready'), available: false }), false);
-  // Every relay part in the window asks for it.
+  // Every relay part in the window asks for it. (The Settings tree lists the plugin itself, off or on.)
   const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-  for (const f of ['components/screens/TelemetryScreen.svelte', 'components/telemetry/RelayIndicator.svelte', 'components/settings/SettingsSearchResults.svelte', 'components/settings/SettingsTree.svelte']) {
+  for (const f of ['components/screens/TelemetryScreen.svelte', 'components/telemetry/RelayIndicator.svelte', 'components/settings/SettingsSearchResults.svelte']) {
     assert.match(src(f), /relay\.on\b/, f);
     assert.doesNotMatch(src(f), /relay\.available/, f);
   }
