@@ -434,6 +434,12 @@ impl MockBackend {
 }
 
 impl TelemetryBackend for MockBackend {
+    fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        crate::contract::cockpit::CockpitBackend::cockpit_layouts_get(self)
+            .ok()
+            .map(|v| v.doc)
+    }
+
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }

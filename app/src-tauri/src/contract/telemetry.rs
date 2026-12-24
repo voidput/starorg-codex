@@ -1420,6 +1420,11 @@ pub trait TelemetryBackend {
     /// Every plain signal's latest value on the bus (`super::signals`; the panel designer's
     /// renderer polls it while a custom panel is on screen). Identity-class signals are never
     /// in it. Reading only.
+    /// The cockpit layouts document as saved (the stream overlay's panel sources, their panels
+    /// and looks; crate::overlay::panels). `None`: this backend keeps none.
+    fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        None
+    }
     fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
         let at_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

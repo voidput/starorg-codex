@@ -1653,6 +1653,12 @@ impl TelemetryHost {
         self.signals.bus()
     }
 
+    /// Tests: the feed that fills the bus (a test publishes a synthetic cut through it).
+    #[cfg(test)]
+    pub(crate) fn signal_feed(&self) -> &crate::signal_feed::SignalFeed {
+        &self.signals
+    }
+
     /// Write a live frame to the stream's recording (opened at its first frame).
     fn record_frame(&self, session: u64, channel: &str, schema_key: &str, f: &Frame) {
         let mut rec = lock(&self.rec);
