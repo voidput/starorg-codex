@@ -1,0 +1,418 @@
+---
+title: "2.x panel designer: user-made panels, looks and overlays"
+tags: [docs, plans, specs]
+status: draft
+updated: 2026-12-23
+---
+
+# 2.x panel designer: user-made panels, looks and overlays
+
+Owner asks (2026-12-23): "need to design a mfd designer and features to build and theme uis and
+elements maybe overlays too"; "not themes of our app but making configurable mfds/ panels and
+overlays"; "lets work on it in 2.0 of the app along with the plugins and addons for user added
+sounds themes etc".
+
+Umbrella: [v2-plugin-framework.md](v2-plugin-framework.md). Sharing and user-added content:
+[v2-content-packs.md](v2-content-packs.md). Signals: [v2-signals.md](v2-signals.md).
+
+Builds on the interactive cockpit spec (`telemetry-interactive-cockpit.md`, on the branches that
+carry the display window and LAN view; not in this worktree yet). That spec owns the panel
+registry, the page grid, edit mode, layouts, several windows and layout sharing. This spec adds
+the layer below it and the layer beside it:
+
+- **below:** a panel the user builds from elements bound to signals, with no code;
+- **beside:** a look (colours, shapes, type, effects) for display surfaces, apart from the app's
+  own Appearance;
+- **outward:** the same panels as stream overlays, and later over the game.
+
+Words: an **MFD** is one display surface (a display window, a pop-out, a paired device, an
+overlay source) showing a layout. A **page** is one screen of a layout. A **panel** is one tile
+on a page. An **element** is one thing drawn in a panel. A **look** is how a surface is drawn.
+
+## 1. Scope and non-goals
+
+In scope
+
+1. A panel format: elements, each bound to a signal, laid out on the panel's own inner grid.
+2. A renderer for it (`CustomPanel`), registered in the cockpit panel registry as one more type.
+3. A panel designer in the main window: catalogue, canvas, inspector, sample data.
+   Several designs at once, an arrangement per screen shape, and touch, pointer or view-only
+   screens (5.4).
+4. Looks: a token set per surface, a look editor, built-in looks, a look per MFD and per page.
+5. Small built-in panels written in the same format, so the format is proven by our own use.
+6. Overlays made of the same panels (after the overlay becomes a plugin, umbrella P4).
+7. Page logic: the rules that pick a page from what the player is doing, editable.
+
+Non-goals
+
+- **No code in a panel.** No script, no expression language, no markup, no URL, no remote
+  image, no font file. A panel is data. Code is a tier 3 plugin of kind Panel (umbrella P6).
+- **No change to the app's Appearance** (dark, light, ship maker). A look never restyles the
+  main window's chrome, Settings or any screen outside a display surface.
+- **No new data.** An element shows a signal from the catalogue or nothing. The wallet balance
+  stays out (umbrella section 7, `identity.*`).
+- **No new way to press.** A button element is the existing `ActionButton` behind the existing
+  gate. No hold or repeat beyond what the cockpit spec allows; dangerous actions keep asking.
+- **No marketplace** in this spec. Sharing is files, codes and pack folders
+  ([v2-content-packs.md](v2-content-packs.md)).
+- **No designer on a phone.** A device shows panels; it edits page order only (cockpit 4.3).
+
+## 2. What a user can do when this is built
+
+- Open **Cockpit > Designer**, pick "New panel", drag "Speed" from the signal list onto the
+  canvas, pick "tape" in the inspector, set a caution above 900 m/s, save.
+- Put that panel on any page of any layout, next to built-in ones.
+- Pick a look for the Edge display, another for the phone, a third for the stream overlay.
+- Change one colour of a look and see every surface that uses it follow.
+- Copy a panel, a look or a whole MFD as a code or a file for a friend.
+- Add one panel as an OBS source with a see-through background.
+- Edit when the display flips page: "mining laser on: Mining page".
+
+## 3. Panel format
+
+One JSON document per panel. Version 1. Stored inside the cockpit layouts file (`panels` map,
+by id) and exportable alone. Field names are this app's own.
+
+```json
+{
+  "format": "starorg-codex-panel",
+  "version": 1,
+  "name": "Speed and heading",
+  "size": { "default": [8, 6], "min": [6, 4], "max": [24, 12] },
+  "needs": { "context": ["ship"], "empty": "No ship" },
+  "title": "Flight",
+  "elements": [
+    { "kind": "readout", "at": [0, 0, 24, 12], "signal": "ship.speed",
+      "format": "int", "unit": "m/s",
+      "tones": [{ "above": 900, "tone": "warn" }] },
+    { "kind": "tape", "at": [0, 12, 24, 6], "signal": "ship.heading" },
+    { "kind": "button", "at": [0, 18, 8, 6], "action": "v_lights",
+      "state": "control.lights" }
+  ]
+}
+```
+
+- `size`: page grid cells (the cockpit grid, 24 columns), as the registry needs.
+- `at`: `[x, y, w, h]` on the panel's **inner grid, 24 by 24**, whole numbers. Whole numbers
+  keep import checks simple (cockpit 8.2: "grid numbers whole and in range"). Elements may
+  touch, never overlap, except inside a `stack`.
+- `needs.context`: any of the Follow contexts (foot, ship, ground, quantum, mining, salvage).
+  Outside them the panel shows `empty` and elements are not drawn.
+- `signal`, `state`: ids from the signal catalogue ([v2-signals.md](v2-signals.md), section 4).
+  An id the build does not know draws the element as "not in this version".
+- `action`: a game action name; must pass `trigger::valid_action_name`.
+- Caps: 48 elements a panel, names 40 characters, labels 24, `text` 120, nesting depth 3.
+
+### 3.1 Elements (version 1)
+
+| Kind | Shows | Signal types | Own fields |
+|---|---|---|---|
+| `readout` | a number or word, label, unit, icon | any | `format`, `unit`, `label`, `icon`, `map`, `tones`, `align` |
+| `text` | fixed words | none | `text`, `role` (title, label, note), `align` |
+| `bar` | a level | number with a range | `label`, `tones`, `dir` (right, up) |
+| `gauge` | a level on an arc | number with a range | `label`, `tones`, `sweep` |
+| `tape` | a moving scale under a fixed mark | heading, altitude, speed | `step`, `span` |
+| `compass` | heading on a ring | heading | |
+| `lamp` | one state light | enum, bool, lamp level | `label`, `icon`, `map` |
+| `lamps` | a row or grid of lamps | several | `items[]`, `columns` |
+| `shield` | the shield diagram | shield faces | `total` |
+| `spark` | a short history line | a series the history has | `window_s` |
+| `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
+| `list` | newest lines of a feed | alerts, events, objectives | `rows` |
+| `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
+| `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
+| `frame` | a border or divider | none | `edge` |
+
+Rules that hold for all:
+
+- **Formats** are a fixed list: `int`, `1dp`, `percent`, `distance`, `speed`, `heading`,
+  `duration`, `clock`, `credits_delta`, `text`. No format string.
+- **`map`** renames enum values (`DOWN` to "Gear down"). Plain text, capped.
+- **`tones`** turn a value into `ok`, `warn`, `danger` or `dim`: `above`, `below`, `between`,
+  `is`. A signal's own defaults apply when `tones` is absent (caution amber, major red), as
+  bindings do (umbrella 3.3), so a dragged-in element is right with no setup.
+- **`show`** on any element: a rule (3.2). Hidden elements leave their space empty.
+- **Icons** are names from the icon set the app already bundles, by an allowlisted subset. A
+  file cannot bring an icon.
+- **A button's real action is always visible.** The label is free text, so a shared panel could
+  call a self-destruct "Lights". Therefore: the import preview lists every button as
+  "label: real action name"; a label that differs from the action's own name is marked; long
+  press or right click shows the real name; dangerous actions are stripped from imports unless
+  kept by hand and always confirm with the real name (cockpit 8.2, question 4).
+- **Unverified control groups** (20 of 35 today) draw their state as unknown, never a guess.
+- `N/A`, `NO DATA` and `NO SHIP` are values (signals spec): each element kind has one drawing
+  for them. Stale data dims; it does not freeze silently.
+
+### 3.2 Rules
+
+One small shape, used by `show`, `stack.cases[].when`, `needs` and page logic (section 8):
+
+```json
+{ "any": [ { "signal": "control.gear", "is": "DOWN" },
+           { "all": [ { "signal": "ship.altitude_radar", "below": 100 },
+                      { "signal": "ship.speed", "below": 40 } ] } ] }
+```
+
+Operators: `is`, `not`, `above`, `below`, `between`. Groups: `all`, `any`. Depth 4, 16 leaves.
+Pure function of the current signal values; no memory, no timers. Evaluated in TypeScript for
+drawing and in Rust wherever the result decides what a surface is served (overlays, section 7).
+One shared fixture keeps the two in step.
+
+## 4. Renderer and registry
+
+- `lib/designer/panel.ts` (pure): parse, validate, migrate, `elementsFor(panel, values)`.
+  Node tests only.
+- `components/designer/CustomPanel.svelte`: draws a panel document. Elements are Svelte
+  components over the existing parts (`BigGauge`, `LampStrip`, the shield diagram,
+  `ActionButton`, `HistoryPanel`'s line), not new drawings.
+- Registry: one type `custom`, option `panel: <id>`. The catalogue sheet lists built-in types
+  and the user's panels in one list.
+- **Surfaces.** A custom panel is offered on a surface only when every signal it binds is
+  served there. The designer says which surface drops it and why ("Phone: ship name is not
+  sent to devices").
+- **Rate.** Elements read the one `$state.raw` frame the page already has; no element
+  subscribes alone. Numbers redraw at most 10 times a second (signals spec caps).
+- **Built-ins as data.** About 30 small panels ship written in this format (speed, heading,
+  altitude, G, fuel, hull, shields, power, lamps, gear and lights, quantum, vitals, oxygen,
+  mission tracker, cooldowns, session, alerts). They are read-only; **Duplicate** makes an
+  editable copy. The larger classic panels stay as components.
+
+## 5. The designer
+
+Entry: **Cockpit > Designer** in the main window. Three tabs: **Panels**, **Looks**, **MFDs**.
+MFDs is the cockpit spec's layout editor, reached from here too; it is not rebuilt.
+
+### 5.1 Panel editor
+
+Three columns and a foot bar, the usual shape of a design tool:
+
+- **Left, catalogue.** Tabs **Signals** (by family, searchable, each with its live value and
+  type) and **Elements**. Dragging a signal onto the canvas adds the default element for its
+  type (a level becomes a bar, an enum a lamp, heading a tape). Dragging an element adds it
+  unbound.
+- **Centre, canvas.** The panel at a real size, on the chosen surface frame: wide strip
+  (2560x720), 16:9, upright phone, overlay on a checkerboard. Snap to the inner grid, a ghost
+  outline while dragging, alignment guides, zoom to fit. Elements list below the canvas
+  (order, select, hide in editor).
+- **Right, inspector.** For the selection: Signal, Draw as (kinds the type allows), Label,
+  Unit and format, Tones, Show when, Size and place as numbers. For the panel: name, title,
+  sizes, needs.
+- **Foot, sample data.** Live, or a sample: the mock's contexts (`?context=` walk), a saved
+  recording played back, or sliders for the bound signals. A panel can be designed with the
+  game closed.
+
+Rules kept from cockpit 4.3: pointer events (no HTML5 drag and drop), 44 px handles on touch,
+full keyboard path (grab, arrows, Shift + arrows, Enter, Esc) with a live region, a list editor
+that does everything without dragging, Undo and Redo (50 steps), Cancel, Save, Duplicate.
+
+Buttons in the editor are inert: nothing presses while designing.
+
+### 5.2 Look editor
+
+Two columns: tokens on the left, a live preview on the right (a fixed page of sample panels
+covering every element kind and tone), with contrast figures beside it.
+
+A look, version 1:
+
+| Group | Tokens |
+|---|---|
+| Colour | `bg`, `surface`, `edge`, `heading`, `muted`, `text`, `accent`, `on_accent`, `track`, `ok`, `warn`, `danger` |
+| Shape | `corner` (round, cut, square), `radius`, `edge_width`, `pad`, `gap` |
+| Type | `face` (from the bundled list), `label_size`, `value_size`, `caps` |
+| Effects | `glow` 0-1, `scan` 0-1, `motion` (none, fade, slide) |
+| Variants | per element kind: bar `solid` or `segments`; gauge `arc` or `ring`; readout `plain` or `boxed`; lamp `dot` or `tile`; button `flat` or `legend`; tape `ticks` or `ladder` |
+
+- **Contrast is checked while editing:** text on surface, muted on surface, on_accent on
+  accent, each tone on surface. Below 4.5:1 (3:1 for large values) the pair is marked and
+  **Save** names it; the built-in looks pass in a test (`contrast_tests.rs` gains them).
+- **Tone colours stay distinct:** `ok`, `warn`, `danger` must differ from each other by a set
+  distance, and a tone is never colour alone (icon or word with it).
+- **Effects respect the machine:** off under reduced motion, off in the overlay's performance
+  mode, off on a paired device by default.
+- **See-through surfaces:** `bg` and `surface` take opacity. Over a game or a stream the
+  background is unknown, so text gets an outline or the surface a floor of 60 % unless the
+  user lowers it knowingly.
+- **Where a look applies:** per MFD, with an optional override per page. `look: "app"` (the
+  default in the main window) follows Appearance and the ship maker accent as today. The three
+  overlay themes that exist (hud, dark, light) become three built-in looks with the same
+  values, so nothing changes for a saved overlay.
+- **Ship maker accent** stays a switch on top of any look: it replaces `accent` and the frame
+  shape while seated, as the maker theme does now.
+- Built-in looks: the three above plus four to six of our own, named and drawn by us. Read-only;
+  duplicate to edit.
+
+### 5.3 Design references
+
+Structure and behaviour only; fonts, colours and tokens stay this app's own.
+
+- Editor shell (layers, canvas, inspector): the common three-pane layout of design tools.
+- Look editor: token list beside a live preview with contrast badges
+  (<https://21st.dev/@infiniterraetincelle/components/theme-token-studio>).
+- Bar variant `segments`: <https://21st.dev/@educalvolpz/components/energy-meter>.
+- Gauge variant `arc` with ticks: <https://21st.dev/@xevrion/components/xevrion-gauge>.
+- Dense glanceable tiles: <https://21st.dev/@emiralbayrak038/components/ev-drive-widgets>.
+
+### 5.4 Several designs, arrangements and screens
+
+Owner ask (2026-12-23): "allow for more then 1 design and aragment as people could use a 2nd
+screen a phoen tablet a xeon edge etc touch or non touch".
+
+People run different hardware at once: a second monitor with a mouse, a wide touch strip, a
+tablet on a stand, a phone, a stream. One design cannot fit them all, so:
+
+**Designs.** A player keeps any number of MFDs (designs), each named, each with its own pages,
+panels and look. Each screen in use is assigned one: every display window, every pop-out,
+every paired device, every overlay source. The same design may be assigned to several screens.
+Duplicate makes a variant ("Flight deck, phone"). Caps follow the cockpit spec's import limits.
+
+**Arrangements.** One design holds one arrangement per screen shape, so it can move between
+screens without being rebuilt. This widens the cockpit spec's `forms` (wide, desk, narrow):
+
+| Shape | Roughly | Typical screen |
+|---|---|---|
+| `strip` | 32:9 and wider | wide touch strip, lying down |
+| `wide` | 16:9, 16:10 | second monitor lying down, tablet lying down |
+| `desk` | 4:3, 3:2 | tablet, small window |
+| `tall` | 9:16, 10:16 | second monitor turned upright, phone or tablet upright |
+| `column` | 9:32 and narrower | strip standing up |
+
+- A screen uses the arrangement for its own shape; with none made, the nearest shape is
+  reflowed (`reflow`, cockpit 4.2) and the editor marks it "automatic".
+- Each arrangement is edited by itself: same panels, own places and sizes, and a panel may be
+  left out of a shape (a phone need not carry everything a monitor does).
+- A panel may also carry inner arrangements: `elements` is the default, `shapes.tall.elements`
+  and so on replace it when the panel's own tile is that shape. Optional; most panels scale.
+- Shape comes from the screen's size as it is now, never from what kind of device it is: a
+  monitor mounted upright is `tall`, the same as a phone, and differs only in input kind and
+  in how much fits.
+- Turning a device picks the other arrangement at once; nothing is saved by turning.
+
+**Input kind.** Each screen is one of:
+
+| Kind | Means | The design then |
+|---|---|---|
+| `touch` | fingers, no hover | 44 px targets, 8 px gaps, swipe between pages, nothing hover-only, long press for detail |
+| `pointer` | mouse or trackpad, keyboard | denser tiles allowed, hover detail, keyboard paths, right click for detail |
+| `view` | nothing presses | buttons draw as state lamps; no page controls (overlays, a monitor out of reach) |
+
+- Found by itself (a coarse pointer means touch; an overlay is always `view`), and set by hand
+  per screen under Display window or This device. Stored with the screen, not in the design,
+  so a shared design carries no assumption about the other person's hardware.
+- A design may hint `made_for: touch | pointer | view`. It only drives a note on import
+  ("made for touch"); it changes nothing.
+- The designer checks the design against the kind of the frame being previewed: a button
+  under 44 px on a touch frame, a detail reachable only by hover, text under the size floor.
+  Each is listed with the element and a fix.
+
+**Screen frames in the designer.** The canvas frame picker gains named frames and their turned
+forms: second monitor 1920x1080 and 1080x1920 (a monitor can stand upright too), wide strip 2560x720 and 720x2560, tablet 4:3 both ways, phone
+both ways, overlay, and a typed size. Each frame has a touch / pointer / view toggle. A side
+by side mode shows two frames at once, to check a design on the screens actually owned.
+
+**Getting a design onto a device.** In 2.0 a paired device takes a design by pasted code, as
+the cockpit spec decided (its question 6); the PC serving designs to devices is that spec's
+"later". Display windows, pop-outs and overlays on the same PC read the layouts file directly.
+
+## 6. Storage and sharing
+
+- Panels and looks live in the cockpit layouts file, owned by Rust, saved with `base_rev`
+  (cockpit section 5): `CockpitDoc` gains `panels: Record<id, Panel>` and
+  `looks: Record<id, Look>`; `Layout.hints.look` becomes a look id; `Page` gains `look?`.
+- Export kinds added to the layout file and code (cockpit 8.1): `panel`, `look`, and `mfd`
+  (one layout with the custom panels and the look it uses, in one file).
+- Import follows cockpit 8.2 unchanged in spirit: size caps, checksum, rebuilt by allowlist,
+  preview before save, always a new named item, never touches a gate. Added for this spec: the
+  button list (3.1), unknown signals and element kinds listed as "needs a newer version",
+  `identity.*` signals listed by name.
+- As a folder on disk and in a pack: [v2-content-packs.md](v2-content-packs.md).
+
+## 7. Overlays
+
+Today an overlay is a preset: a fixed widget list and cosmetics, served on loopback, read-only,
+built by allowlist in Rust (`obs-overlay.md`). In 2.x the overlay becomes a sink plugin
+(umbrella P4). Then:
+
+- An overlay source can show **one custom panel or one page** in a chosen look, on a
+  see-through background, at a size the designer states for OBS.
+- **Rust decides what is served.** The saved panel is validated in Rust; the stream for that
+  source carries exactly the signals the panel binds, minus any whose privacy switch is off,
+  minus everything not on the overlay's allowlist. The page gets nothing else. Rules that
+  decide visibility are evaluated in Rust for the same reason.
+- **No buttons.** A `button` element on an overlay draws as its state lamp. The overlay server
+  keeps no `POST` route.
+- Privacy defaults stay: location, names, shard, ship name and CrimeStat off; the wallet never.
+- The designer's overlay frame shows the checkerboard and the OBS width and height to type.
+- "Any panel as an overlay": a **Use as overlay** action on a panel creates the source and
+  copies its URL.
+
+Later, not designed here: a click-through, always-on-top window over the game (borderless
+games only). Decision 5 in section 12.
+
+## 8. Page logic
+
+"Follow what I'm doing" maps a context to a page with a fixed table. With rules (3.2) it
+becomes editable:
+
+- A layout has an ordered list: `{ when: Rule, page: <id> }`, first match wins, then a
+  default page. `wait_ms` (default 1000) stops flicker; a manual pick still pauses following
+  until the context changes, as now.
+- Editor: a list of "when ... show ..." rows built from pickers. No tree drawing in version 1.
+- The fixed table of today is the built-in rule list, so behaviour does not change until a
+  user edits it.
+
+## 9. Phases
+
+Depends on cockpit stages 2 (registry, static layouts) and 3 (edit mode, layouts file), and on
+P1 signals for ids.
+
+| Phase | Ships | Needs | Target |
+|---|---|---|---|
+| D1 | Panel format, validator, `CustomPanel`, registry type, built-in small panels | cockpit 2, P1 | 2.0 |
+| D2 | Panel editor (catalogue, canvas, inspector, sample data); screen frames, shapes and input kinds (5.4) | D1, cockpit 3 | 2.0 |
+| D3 | Looks: tokens, built-ins, look editor, per MFD and per page | D1 | 2.0 |
+| D4 | Share: `panel`, `look`, `mfd` kinds; packs | D2, D3, cockpit 4, content packs | 2.0 or 2.1 |
+| D5 | Overlays from panels | D1, D3, umbrella P4 | 2.1 |
+| D6 | Page logic editor | D1 | 2.1 |
+| Later | Window over the game; panels drawn by tier 3 plugins | umbrella P6 | open |
+
+## 10. Tests and gates
+
+- `panel.test.ts`: every element kind with every special value; caps; unknown kinds and
+  signals; overlap refusal; migration.
+- `rules.test.ts` and a Rust twin over one fixture.
+- Registry walk: each built-in panel against `display-commands.json`, `REMOTE_SERVED` and the
+  overlay allowlist.
+- Wallet canary: a frame seeded with a balance never reaches a custom panel on any surface.
+- Hostile imports (cockpit stage 4 list) plus: a mislabelled dangerous button, 10 000
+  elements, a rule 50 deep, an `identity.*` binding, an icon name outside the allowlist.
+- Contrast test over built-in looks; reduced-motion render.
+- Shapes: nearest-shape pick and reflow for every pair of shapes; a turned device swaps
+  arrangement and saves nothing; a panel left out of a shape stays out after a round trip.
+- Input kinds: a `view` screen never renders a pressable button; touch checks flag a 43 px
+  button and pass a 44 px one; an exported design holds no input kind of a screen.
+- Renders: each built-in panel at minimum size, each look, dark and light, every surface frame.
+
+## 11. Not verified
+
+Pointer drag and resize on WebKitGTK inside the designer; glow and scan cost on a second
+webview and in an OBS browser source; the oldest OBS Chromium the overlay page must run on;
+which bundled faces are licensed for embedding in a served page; whether every signal a
+built-in panel wants is in catalogue version 1.
+
+## 12. Decisions
+
+Owner, 2026-12-23: no preference between the options, "as long as it hits a usecase". So each
+question takes the recommended option, and each is tied to the use it serves. Any of them can
+be reopened.
+
+| # | Decided | Use case it serves |
+|---|---|---|
+| 1 | The page is **Designer**, with tabs Panels, Looks, MFDs | one place to build a display |
+| 2 | Inner grid of 24 by 24 whole cells; no free pixel placement | one panel reads well on a strip, a tablet and a phone; shared files stay easy to check |
+| 3 | Seven built-in looks: the three overlay looks plus four new ones | a second screen in a dark room, a bright room, a stream, and one loud "cockpit" style |
+| 4 | Custom labels on action buttons, with the real action in every import preview and one press away | button boxes in the player's own words, without a shared panel being able to mislead |
+| 5 | A window over the game is **later**, after overlays from panels (D5) | players with one monitor; not built until the borderless, Wayland and focus limits are measured |
+| 6 | D1 to D3 are 2.0 work, built beside P2 and P3; D1 first, since everything else draws through it | a 2.0 that shows something new on screen, not only a new framework underneath |
+| 7 | Any number of designs, one arrangement per screen shape (strip, wide, desk, tall, column), and an input kind per screen (touch, pointer, view), stored with the screen | a second monitor, a phone, a tablet and a wide touch strip in use together, each with a layout that fits it |
+
+Each phase names its use case before it starts; a phase that cannot name one is dropped.
