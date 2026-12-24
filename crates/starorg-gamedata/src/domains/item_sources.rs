@@ -17,7 +17,7 @@ use crate::collate::compare_names;
 use crate::domain::{Domain, DomainError, ParseContext, field};
 use crate::helpers_items::item_common::{attach_def, display_name};
 use crate::helpers_items::tags::{TagIndex, build_tag_index};
-use crate::localization::Localization;
+use crate::localization::{Localization, is_placeholder_name, loc_key, localize};
 use crate::records::{GameRecord, RecordSet, at, num, ref_path, ref_path_str, str_};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -78,6 +78,7 @@ pub struct LootArea {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ContractAward {
     pub generator: String,
     pub contract: String,
@@ -86,6 +87,60 @@ pub struct ContractAward {
     pub amount: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weighting: Option<f64>,
+    /// The contract's localised `Title`, when it is a real name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// String-table keys of the contract's `Title` and `Description` params.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description_key: Option<String>,
+    /// Set on a generator's `introContracts` (offered once, before its `contracts`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub intro: bool,
+    /// The generator or the contract is flagged `notForRelease` or `workInProgress`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub not_for_release: bool,
+}
+
+/// What a contract contributes to each of its award rows.
+#[derive(Debug, Clone, Default)]
+struct ContractInfo {
+    generator: String,
+    contract: String,
+    title: Option<String>,
+    title_key: Option<String>,
+    description_key: Option<String>,
+    intro: bool,
+    not_for_release: bool,
+}
+
+impl ContractInfo {
+    fn award(&self, item: String, amount: Option<f64>, weighting: Option<f64>) -> ContractAward {
+        ContractAward {
+            generator: self.generator.clone(),
+            contract: self.contract.clone(),
+            item,
+            amount,
+            weighting,
+            title: self.title.clone(),
+            title_key: self.title_key.clone(),
+            description_key: self.description_key.clone(),
+            intro: self.intro,
+            not_for_release: self.not_for_release,
+        }
+    }
+}
+
+/// A contract's `paramOverrides.stringParamOverrides` value for one param (`Title`).
+fn string_param<'a>(contract: &'a Value, param: &str) -> Option<&'a Value> {
+    contract
+        .get("paramOverrides")?
+        .get("stringParamOverrides")?
+        .as_array()?
+        .iter()
+        .find(|p| str_(p.get("param")) == Some(param))?
+        .get("value")
 }
 
 /// The last segment of a `refPath` string.
@@ -350,48 +405,51 @@ fn parse_area(record: &GameRecord, ctx: &Context<'_>) -> Option<LootArea> {
     (!configs.is_empty()).then_some(LootArea { name, configs })
 }
 
-/// `contractAwards`: every item a contract generator record awards.
-pub fn contract_awards(record: &GameRecord) -> Vec<ContractAward> {
-    fn walk(
-        value: &Value,
-        weighting: Option<f64>,
-        names: (&str, &str),
-        out: &mut Vec<ContractAward>,
-    ) {
+/// `contractAwards`: every item a contract generator record awards on success, from its
+/// `contracts` and `introContracts`. Two record shapes hand items over: a plain
+/// `ContractResult_Item` (`entityClass`, `amount`) and the weighted `ItemAwardEntityClass`
+/// choices The Collector uses. A result whose `missionResults` list does not start with
+/// `true` is not a success result and is skipped, as `domains::wikelo` does.
+pub fn contract_awards(record: &GameRecord, localization: &Localization) -> Vec<ContractAward> {
+    fn walk(value: &Value, weighting: Option<f64>, info: &ContractInfo, out: &mut Vec<ContractAward>) {
         match value {
             Value::Array(list) => {
                 for v in list {
-                    walk(v, weighting, names, out);
+                    walk(v, weighting, info, out);
                 }
             }
-            Value::Object(obj) => match obj.get("_Type_").and_then(Value::as_str) {
-                Some("ItemAwardWeightings") => {
-                    let w = num(obj.get("weighting"));
-                    for v in obj.values() {
-                        walk(v, w, names, out);
-                    }
+            Value::Object(obj) => {
+                if let Some(Value::Array(results)) = obj.get("missionResults")
+                    && results.first() != Some(&Value::Bool(true))
+                {
+                    return;
                 }
-                Some("ItemAwardEntityClass") => {
+                let mut award = |amount: &str| {
                     if let Some(item) = record_name_of(obj.get("entityClass")) {
-                        out.push(ContractAward {
-                            generator: names.0.to_string(),
-                            contract: names.1.to_string(),
-                            item,
-                            amount: num(obj.get("amountToAward")),
-                            weighting,
-                        });
+                        out.push(info.award(item, num(obj.get(amount)), weighting));
+                    }
+                };
+                match obj.get("_Type_").and_then(Value::as_str) {
+                    Some("ContractResult_Item") => award("amount"),
+                    Some("ItemAwardEntityClass") => award("amountToAward"),
+                    Some("ItemAwardWeightings") => {
+                        let w = num(obj.get("weighting"));
+                        for v in obj.values() {
+                            walk(v, w, info, out);
+                        }
+                    }
+                    _ => {
+                        for v in obj.values() {
+                            walk(v, weighting, info, out);
+                        }
                     }
                 }
-                _ => {
-                    for v in obj.values() {
-                        walk(v, weighting, names, out);
-                    }
-                }
-            },
+            }
             _ => {}
         }
     }
 
+    let flagged = |v: &Value| js_truthy(v.get("notForRelease")) || js_truthy(v.get("workInProgress"));
     let mut out = Vec::new();
     for generator in record
         .value
@@ -404,18 +462,35 @@ pub fn contract_awards(record: &GameRecord) -> Vec<ContractAward> {
             continue;
         }
         let generator_name = str_(generator.get("debugName")).unwrap_or(&record.short_name);
-        for contract in generator
-            .get("contracts")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            if !js_truthy(Some(contract)) {
-                continue;
-            }
-            let contract_name = str_(contract.get("debugName")).unwrap_or(generator_name);
-            if let Some(results) = contract.get("contractResults") {
-                walk(results, None, (generator_name, contract_name), &mut out);
+        for (list, intro) in [("contracts", false), ("introContracts", true)] {
+            for contract in generator
+                .get(list)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if !js_truthy(Some(contract)) {
+                    continue;
+                }
+                let Some(results) = contract.get("contractResults") else {
+                    continue;
+                };
+                let title = string_param(contract, "Title");
+                let info = ContractInfo {
+                    generator: generator_name.to_string(),
+                    contract: str_(contract.get("debugName"))
+                        .unwrap_or(generator_name)
+                        .to_string(),
+                    title: localize(localization, title)
+                        .filter(|t| !is_placeholder_name(Some(t)))
+                        .map(str::to_string),
+                    title_key: loc_key(localization, title).map(str::to_string),
+                    description_key: loc_key(localization, string_param(contract, "Description"))
+                        .map(str::to_string),
+                    intro,
+                    not_for_release: flagged(generator) || flagged(contract),
+                };
+                walk(results, None, &info, &mut out);
             }
         }
     }
@@ -499,7 +574,7 @@ impl Domain for ItemSources {
             .records
             .iter()
             .filter(|r| under(r, "contracts/contractgenerator/"))
-            .flat_map(contract_awards)
+            .flat_map(|r| contract_awards(r, ctx.localization))
             .collect();
         awards.sort_by(|a, b| {
             compare_names(&a.item, &b.item).then_with(|| compare_names(&a.contract, &b.contract))
@@ -675,9 +750,47 @@ mod tests {
     #[test]
     fn lists_contract_item_awards_with_their_weighting() {
         assert_eq!(
-            serde_json::to_value(contract_awards(&collector())).unwrap(),
+            serde_json::to_value(contract_awards(&collector(), &Localization::new())).unwrap(),
             json!([{"generator": "TheCollector_Small_Items", "contract": "TheCollector_OrbArm",
                     "item": "arms_02", "amount": 1.0, "weighting": 2.0}])
+        );
+    }
+
+    /// A plain `ContractResult_Item` is an award too; only success results count, intro
+    /// contracts are read, and the contract's title comes along with its string keys.
+    #[test]
+    fn reads_plain_item_results_of_success_only() {
+        let item = |ok: bool, class: &str, amount: u32| {
+            json!({"_Type_": "ContractResult_Item", "missionResults": [ok, false, false, false, false],
+                   "entityClass": format!("{ROOT}entities/scitem/carryables/{class}.json"), "amount": amount})
+        };
+        let contract = |name: &str, results: Vec<Value>| {
+            json!({"debugName": name,
+                   "paramOverrides": {"stringParamOverrides": [
+                       {"param": "Title", "value": "@Patrol_Title"},
+                       {"param": "Description", "value": "@Patrol_Desc"}]},
+                   "contractResults": {"contractResults": results}})
+        };
+        let record = rec(
+            "ContractGenerator",
+            "contracts/contractgenerator/foxwell_patrol",
+            json!({"generators": [{"debugName": "Foxwell_Patrol", "notForRelease": false,
+                "contracts": [contract("Patrol_Easy", vec![item(true, "scrip_merc_1", 3), item(false, "consolation", 1)]),
+                              {"debugName": "Dev", "workInProgress": true,
+                               "contractResults": {"contractResults": [item(true, "scrip_merc_1", 9)]}}],
+                "introContracts": [contract("Patrol_Intro", vec![item(true, "hat_01", 1)])]}]}),
+        );
+        let localization = parse_global_ini("Patrol_Title=Security Patrol\nPatrol_Desc=Fly the route.\n");
+        assert_eq!(
+            serde_json::to_value(contract_awards(&record, &localization)).unwrap(),
+            json!([
+                {"generator": "Foxwell_Patrol", "contract": "Patrol_Easy", "item": "scrip_merc_1", "amount": 3.0,
+                 "title": "Security Patrol", "titleKey": "Patrol_Title", "descriptionKey": "Patrol_Desc"},
+                {"generator": "Foxwell_Patrol", "contract": "Dev", "item": "scrip_merc_1", "amount": 9.0,
+                 "notForRelease": true},
+                {"generator": "Foxwell_Patrol", "contract": "Patrol_Intro", "item": "hat_01", "amount": 1.0,
+                 "title": "Security Patrol", "titleKey": "Patrol_Title", "descriptionKey": "Patrol_Desc",
+                 "intro": true}])
         );
     }
 }

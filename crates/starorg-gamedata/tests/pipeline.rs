@@ -52,25 +52,29 @@ fn manufacturers_file_is_byte_exact() {
       "code": "987",
       "recordName": "SCItemManufacturer.987",
       "id": "id-987",
-      "name": "987"
+      "name": "987",
+      "nameKey": "manufacturer_Name987"
     },
     {
       "code": "AEGS",
       "recordName": "SCItemManufacturer.AEGS",
       "id": "id-AEGS",
-      "name": "Aegis Dynamics"
+      "name": "Aegis Dynamics",
+      "nameKey": "manufacturer_NameAEGS"
     },
     {
       "code": "FSKI",
       "recordName": "SCItemManufacturer.FSKI",
       "id": "id-FSKI",
-      "name": "Aegis Dynamics"
+      "name": "Aegis Dynamics",
+      "nameKey": "manufacturer_NameAEGS"
     },
     {
       "code": "UBA",
       "recordName": "SCItemManufacturer.UBA",
       "id": "id-UBA",
-      "name": "Universal Body Armor"
+      "name": "Universal Body Armor",
+      "nameKey": "manufacturer_NameUBA"
     }
   ],
   "byCode": {

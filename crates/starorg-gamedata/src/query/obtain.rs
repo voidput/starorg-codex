@@ -1641,7 +1641,7 @@ pub fn obtain(
         .contract_awards
         .iter()
         .flatten()
-        .filter(|a| a.item.to_lowercase() == cls)
+        .filter(|a| a.item.to_lowercase() == cls && !a.not_for_release)
         .cloned()
         .collect();
     let name_key = squash(&item.name);
@@ -2012,11 +2012,18 @@ pub fn render_obtain(report: &ObtainReport, limit: usize, shops_loaded: Option<b
     if !report.contract_awards.is_empty() {
         let mut by: Vec<&str> = Vec::new();
         for a in &report.contract_awards {
-            if !by.contains(&a.contract.as_str()) {
-                by.push(&a.contract);
+            if !by.contains(&a.label()) {
+                by.push(a.label());
             }
         }
-        lines.push(format!("  contracts  awarded by {}", by.join(", ")));
+        // Scrip is paid by over a hundred contracts: name the first few.
+        const MAX_CONTRACTS: usize = 8;
+        let more = match by.len().saturating_sub(MAX_CONTRACTS) {
+            0 => String::new(),
+            n => format!(" and {n} more"),
+        };
+        by.truncate(MAX_CONTRACTS);
+        lines.push(format!("  contracts  awarded by {}{more}", by.join(", ")));
     } else if !report.wikelo_inferred.is_empty() {
         let n: Vec<&str> = report
             .wikelo_inferred

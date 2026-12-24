@@ -24,6 +24,15 @@ pub struct ItemTags {
     pub manufacturer: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_template: Option<bool>,
+    /// String-table key of the name, as the table spells it (`,P` included).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_key: Option<String>,
+    /// Set when the game has no real name for the item (absent = real); `name` then falls
+    /// back to the class name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_status: Option<crate::localization::NameStatus>,
     /// Tag paths below Global, e.g. `Weapon/FPS/Stocked/LMG`.
     #[serde(default)]
     pub tags: Vec<String>,
@@ -104,4 +113,32 @@ pub struct ContractAward {
     pub amount: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weighting: Option<f64>,
+    /// The contract's localised title, when the game has a real one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, rename = "titleKey", skip_serializing_if = "Option::is_none")]
+    pub title_key: Option<String>,
+    #[serde(
+        default,
+        rename = "descriptionKey",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub description_key: Option<String>,
+    /// An intro contract: offered once, before the generator's other contracts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub intro: bool,
+    /// Developer or unfinished content, kept and flagged as `game-missions` does.
+    #[serde(
+        default,
+        rename = "notForRelease",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub not_for_release: bool,
+}
+
+impl ContractAward {
+    /// What to call the contract: its title, else its debug name.
+    pub fn label(&self) -> &str {
+        self.title.as_deref().unwrap_or(&self.contract)
+    }
 }

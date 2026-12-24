@@ -20,7 +20,7 @@ use crate::collate::compare_names;
 use crate::domain::{Domain, DomainError, ParseContext, field};
 use crate::domains::socpak::{BodySpin, ContainerZones, Containers, PlacedContainer};
 use crate::helpers_world::{js_hypot, js_round, last_segment};
-use crate::localization::{Localization, is_placeholder_name, localize};
+use crate::localization::{LocRefs, Localization, is_placeholder_name, loc_refs, localize};
 use crate::output::js_key_order;
 use crate::records::{GameRecord, RecordSet, array, at, num, ref_path, ref_short_name, str_};
 use serde::Serialize;
@@ -68,6 +68,9 @@ pub struct Location {
     pub display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     /// Record name of the containing body, forming the hierarchy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
@@ -252,6 +255,7 @@ pub fn parse_location(
         } else {
             description.map(str::to_string)
         },
+        loc: loc_refs(localization, v.get("name"), v.get("description")),
         parent: resolve_record(v.get("parent"), records)
             .map(|r| r.name.clone())
             .or_else(|| ref_short_name(v.get("parent")).map(str::to_string)),

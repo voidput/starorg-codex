@@ -147,7 +147,7 @@ pub(crate) fn resource_core(name: &str) -> String {
 }
 
 /// Abramowitz-Stegun 7.1.26 (error below 1.5e-7).
-fn erf(x: f64) -> f64 {
+pub(crate) fn erf(x: f64) -> f64 {
     let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
     let y = 1.0
         - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t
@@ -157,7 +157,7 @@ fn erf(x: f64) -> f64 {
     if x < 0.0 { -y } else { y }
 }
 
-fn phi(x: f64, mean: f64, sd: f64) -> f64 {
+pub(crate) fn phi(x: f64, mean: f64, sd: f64) -> f64 {
     0.5 * (1.0 + erf((x - mean) / (sd * std::f64::consts::SQRT_2)))
 }
 
