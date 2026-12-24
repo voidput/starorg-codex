@@ -250,7 +250,8 @@
   }
 
   /** Raw ids and file locations only with Developer mode on. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   /** The detail's reason without a leading "Not needed:" / "Target changed:" (state words the
    *  badge beside it says already). Only those exact words, so a name before a colon stays. */
   function plainReason(r: string | null): string {
@@ -359,11 +360,11 @@
         </Alert.Root>
       {/if}
     {/if}
-    {#if devOn}<p class="text-muted-foreground text-[12px]">Your patches are kept per channel in the app's data folder; the command line reads the same files.</p>{/if}
+    {#if internal}<p class="text-muted-foreground text-[12px]">Your patches are kept per channel in the app's data folder; the command line reads the same files.</p>{/if}
   </div>
 {/if}
 
-<Sheet bind:open={sheet} title={detail?.patch.title ?? 'Patch'} code={detail && devOn ? detail.patch.id : null} description={detail ? `${detail.kind === 'data' ? 'Game data patch' : 'Text patch'}${detail.range ? ` · game versions ${detail.range}` : ''}` : null}>
+<Sheet bind:open={sheet} title={detail?.patch.title ?? 'Patch'} code={detail && internal ? detail.patch.id : null} description={detail ? `${detail.kind === 'data' ? 'Game data patch' : 'Text patch'}${detail.range ? ` · game versions ${detail.range}` : ''}` : null}>
   {#if !detail}
     <Skeleton class="h-40 w-full" />
   {:else}

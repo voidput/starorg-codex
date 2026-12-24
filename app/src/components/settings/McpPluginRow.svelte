@@ -59,7 +59,7 @@
 {#if st}
   <div class="grid gap-2 text-[12px] [overflow-wrap:anywhere]" data-mcp-row>
     {#if st.running && !app.settings?.advanced.developer_mode}
-      <!-- The limit also holds MCP extractions; Advanced only shows it with Developer mode on. -->
+      <!-- The limit also holds MCP extractions; Developer tools' page shows it while that plugin is on. -->
       <MemoryLimitRow />
     {/if}
     {#if st.running && st.url && st.token}

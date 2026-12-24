@@ -435,3 +435,15 @@ test('search: "qr" finds LAN view pairing only in a build with LAN view', () => 
   assert.ok(searchSettings('qr', false, false, true).hits.some((e) => e.id === 'lan-pair'));
   assert.deepEqual(searchSettings('qr', false, false, false).hits, []);
 });
+
+test('search: Show internal names is a Look setting for everyone, not a developer one', () => {
+  for (const q of ['internal names', 'class name', 'guid']) {
+    const hits = searchSettings(q, false, false, false).hits;
+    const e = hits.find((x) => x.id === 'internal-names');
+    assert.ok(e, q);
+    assert.equal(e.cat, 'look');
+    assert.ok(!e.dev && !e.plugin);
+  }
+  // Developer mode's old words find Developer tools, under Add-ons.
+  assert.ok(searchSettings('developer mode', false, false, false).hits.some((x) => x.id === 'devtools' && x.plugin === 'tools.starorg.devtools'));
+});

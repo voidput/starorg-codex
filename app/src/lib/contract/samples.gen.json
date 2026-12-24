@@ -22046,6 +22046,7 @@
       "maker_accent": "default",
       "palette": "void",
       "reduce_effects": true,
+      "show_internal_names": false,
       "theme": "dark",
       "ui_scale": 100
     },

@@ -177,7 +177,8 @@
   const shipName = $derived(shipLabel(ship?.name));
   const className_ = $derived(shipLabel(ship?.class_name));
   /** The game's class name only in Developer mode. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   const mode = $derived(ship?.master_mode ?? null);
   const seen = $derived(seatView(snap, mode_));
   const blindText = (v: number | null, text: string) => (seen.blind && v === null ? 'unknown' : text);
@@ -525,7 +526,7 @@
       <div class="ck-head grid gap-3">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 class="text-[16px] font-semibold break-words">{shipName ?? 'Ship'}</h2>
-          {#if devOn && className_ && className_ !== shipName}<span class="mono text-muted-foreground text-[12px] break-all">{className_}</span>{/if}
+          {#if internal && className_ && className_ !== shipName}<span class="mono text-muted-foreground text-[12px] break-all">{className_}</span>{/if}
           {#if seat.seat}<span class="text-[12.5px] font-medium">{seat.seat}</span>{/if}
           {#if seat.vehicle || seat.since}<span class="text-muted-foreground text-[12px]">{[seat.vehicle, seat.since].filter(Boolean).join(', ')}</span>{/if}
           {@render whereLine()}

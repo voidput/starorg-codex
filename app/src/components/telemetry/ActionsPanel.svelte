@@ -40,7 +40,8 @@
   // telemetry_trigger gate.
   const triggersOn = $derived(gameActionsOn(telemetry.status?.settings));
   /** Raw action names only in Developer mode. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   const list = $derived(controls.list);
   const states = $derived(controls.states);
 
@@ -113,11 +114,11 @@
               {#each g.cells as c (c.kind === 'one' ? c.action : `row:${c.group}`)}
                 <li class={cn('grid gap-1 rounded-md border px-2 py-1.5', c.kind === 'row' && '@min-[420px]/actions:col-span-2')}>
                   {#if c.kind === 'one'}
-                    <div class="text-[13px] [overflow-wrap:anywhere]" title={devOn ? c.action : undefined}>{humanName(c.action)}</div>
-                    {#if devOn}<div class="mono text-muted-foreground text-[11px] [overflow-wrap:anywhere]">{c.action}</div>{/if}
+                    <div class="text-[13px] [overflow-wrap:anywhere]" title={internal ? c.action : undefined}>{humanName(c.action)}</div>
+                    {#if internal}<div class="mono text-muted-foreground text-[11px] [overflow-wrap:anywhere]">{c.action}</div>{/if}
                     {@const note = controls.view(c.action).note}
                     {#if note}<p class="text-muted-foreground line-clamp-2 text-[11px] [overflow-wrap:anywhere]" title={note}>{note}</p>{/if}
-                  {:else if devOn}
+                  {:else if internal}
                     <div class="mono text-muted-foreground text-[11px] [overflow-wrap:anywhere]">{c.actions.join(', ')}</div>
                   {/if}
                   <ActionButton cell={c} size="tab" {hold} />

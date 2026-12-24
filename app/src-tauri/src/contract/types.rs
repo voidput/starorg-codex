@@ -1806,6 +1806,11 @@ pub struct Appearance {
     /// Missing in older saved settings = default.
     #[serde(default)]
     pub maker_accent: MakerAccent,
+    /// Settings -> Look -> "Show internal names": ids, class names, file paths and raw codes
+    /// beside the readable names. Display only. Missing in settings saved before 2.1: Developer
+    /// mode's value (the real backend fills it when it reads app.json).
+    #[serde(default)]
+    pub show_internal_names: bool,
 }
 
 /// The steps of Settings -> Appearance -> Interface size, in percent.

@@ -22,7 +22,7 @@
     time,
     open,
     last,
-    devOn,
+    internal,
     blocked,
     highlight = false,
     foreignBackup = null,
@@ -38,7 +38,7 @@
     open: boolean;
     /** Last entry of the whole list: the rail stops at its dot. */
     last: boolean;
-    devOn: boolean;
+    internal: boolean;
     /** Why restoring is not possible now (game running), or null. */
     blocked: string | null;
     /** The backup "Undo last apply" goes back to, while that button is hovered or focused. */
@@ -87,7 +87,7 @@
           </p>
         {/if}
       </div>
-      {#if !slim || devOn}
+      {#if !slim || internal}
         <Button variant="ghost" size="icon-sm" aria-expanded={open} aria-controls="{uid}-more" aria-label={open ? 'Hide details' : 'Show details'} onclick={ontoggle}>
           <ChevronDown class={cn('transition-transform', open && 'text-primary rotate-180')} aria-hidden="true" />
         </Button>
@@ -131,9 +131,9 @@
             {#if mismatch}<dt class="text-muted-foreground">Game is now</dt><dd class="m-0">game {buildText(ch.build)}</dd>{/if}
             {#if b.size != null}<dt class="text-muted-foreground">Size</dt><dd class="m-0">{fmtSize(b.size)}</dd>{/if}
             {#if b.pinned}<dt class="text-muted-foreground">Kept</dt><dd class="m-0">Always: the file from before StarOrg Codex</dd>{/if}
-            {#if devOn}<dt class="text-muted-foreground">Backup id</dt><dd class="mono m-0 text-[11.5px] break-all">{b.id}</dd>{/if}
+            {#if internal}<dt class="text-muted-foreground">Backup id</dt><dd class="mono m-0 text-[11.5px] break-all">{b.id}</dd>{/if}
           {/if}
-          {#if devOn && e.log}<dt class="text-muted-foreground">Log line</dt><dd class="mono m-0 text-[11.5px] break-words">{e.log.message}</dd>{/if}
+          {#if internal && e.log}<dt class="text-muted-foreground">Log line</dt><dd class="mono m-0 text-[11.5px] break-words">{e.log.message}</dd>{/if}
           {#if !b && !e.log && !e.restored}<dt class="text-muted-foreground">Details</dt><dd class="m-0">Nothing else was recorded.</dd>{/if}
         </dl>
         {#if e.log}

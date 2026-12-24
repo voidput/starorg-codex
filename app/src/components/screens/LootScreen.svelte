@@ -143,7 +143,10 @@
   const groupEpoch = guard();
   let groupLive: () => boolean = () => false;
 
+  /** Developer tools is on: "Open in Explorer". */
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  /** Settings > Look > "Show internal names": the row's id, the records with this gear. */
+  const internal = $derived(app.internalNames);
   const stamp = $derived(`${app.targetKey}|${app.rev}|${tick}`);
   const list = $derived(lists[view]?.stamp === stamp ? lists[view]!.list : null);
   const hasList = $derived(list !== null);
@@ -634,7 +637,7 @@
                     ? `can spawn wearing ${unit(currentRow.count, 'item', 'items')}`
                     : `${unit(currentRow.count, 'item', 'items')} can drop here`
                   : `found in ${placesText(currentRow)}`} · best {oddsText(currentRow.best)} {rowPer(view, currentRow)}
-                {#if devOn}<span class="mono block truncate text-[11px]" title={currentRow.id}>{currentRow.id}</span>{/if}
+                {#if internal}<span class="mono block truncate text-[11px]" title={currentRow.id}>{currentRow.id}</span>{/if}
               </p>
               {#if view === 'areas' && (isNpc(currentRow.id) || isGear(currentRow.id))}
                 {@const npc = shownDetail?.npc ?? null}
@@ -654,7 +657,7 @@
                       <button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2" title="What this NPC type can spawn wearing" onclick={() => goTo(g.id)}>Worn gear: {g.name}</button>
                     {/each}
                   </div>
-                  {#if devOn && Array.isArray(npc.classes) && npc.classes.length > 1}
+                  {#if internal && Array.isArray(npc.classes) && npc.classes.length > 1}
                     <p class="text-muted-foreground truncate pt-0.5 text-[11px]" title={npc.classes.join('\n')}>{int(npc.classes.length)} records with this gear: <span class="mono">{npc.classes.join(', ')}</span></p>
                   {/if}
                 {/if}

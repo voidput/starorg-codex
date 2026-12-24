@@ -307,6 +307,73 @@ struct AppFile {
 }
 
 const APP_JSON: &str = "app.json";
+
+/// `app.json` as saved by any version. Appearance's `show_internal_names` came in 2.1: a file
+/// without it takes Developer mode's value, which showed the same ids before. A file that does
+/// not parse reads as the defaults, as before.
+fn app_file_from_json(mut v: serde_json::Value) -> AppFile {
+    let dev = v
+        .pointer("/dev/developer_mode")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if let Some(ap) = v
+        .get_mut("appearance")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        ap.entry("show_internal_names")
+            .or_insert(serde_json::Value::Bool(dev));
+    }
+    serde_json::from_value(v).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod app_file_tests {
+    use super::*;
+
+    fn names(text: &str) -> Option<bool> {
+        let a = app_file_from_json(serde_json::from_str(text).unwrap());
+        a.appearance.map(|ap| ap.show_internal_names)
+    }
+
+    const AP: &str = r#""theme":"dark","accent":"cyan","palette":"void","reduce_effects":false"#;
+
+    /// A settings file without the field takes Developer mode's value; one with it keeps its own.
+    #[test]
+    fn show_internal_names_missing_takes_developer_modes_value() {
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP}}},"dev":{{"developer_mode":true}}}}"#
+            )),
+            Some(true)
+        );
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP}}},"dev":{{"developer_mode":false}}}}"#
+            )),
+            Some(false)
+        );
+        assert_eq!(names(&format!(r#"{{"appearance":{{{AP}}}}}"#)), Some(false));
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP},"show_internal_names":false}},"dev":{{"developer_mode":true}}}}"#
+            )),
+            Some(false),
+            "a saved value wins"
+        );
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP},"show_internal_names":true}}}}"#
+            )),
+            Some(true)
+        );
+        // No appearance at all: the defaults are built from Developer mode in `settings()`.
+        let a = app_file_from_json(serde_json::json!({"dev": {"developer_mode": true}}));
+        assert!(a.appearance.is_none() && a.dev.developer_mode);
+        // Junk reads as the defaults, as before.
+        let a = app_file_from_json(serde_json::json!({"appearance": 3}));
+        assert!(a.appearance.is_none() && !a.dev.developer_mode);
+    }
+}
 /// Our record of the last apply's numbers (M1's `applied.json` keeps no counts).
 const LAST_APPLY_JSON: &str = "app-last-apply.json";
 const LOG_KEEP: usize = 500;
@@ -1687,9 +1754,10 @@ impl RealBackend {
     // -----------------------------------------------------------------------------------
 
     fn app_file(&self) -> AppFile {
-        fsutil::read_json(&self.dirs().config.join(APP_JSON))
+        fsutil::read_json::<serde_json::Value>(&self.dirs().config.join(APP_JSON))
             .ok()
             .flatten()
+            .map(app_file_from_json)
             .unwrap_or_default()
     }
 
@@ -1739,6 +1807,7 @@ impl RealBackend {
                     reduce_effects: false,
                     ui_scale: DEFAULT_UI_SCALE,
                     maker_accent: MakerAccent::Default,
+                    show_internal_names: a.dev.developer_mode,
                 }),
             // published_dumps: Developer mode's Diff may download published LIVE builds
             // (addendum §1). An older app.json could only store it off.

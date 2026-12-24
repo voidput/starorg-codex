@@ -106,7 +106,8 @@
   let mViewH = $state(480);
 
   const uexOn = $derived(!!app.settings?.network.uex);
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   /** `Metal › Unrefined Ores`: the group path as the list headers show it. */
   const pathText = (label: string) => label.replaceAll(' > ', ' › ');
   $effect(() => {
@@ -687,7 +688,7 @@
             <p class="text-muted-foreground py-6 text-center">Pick a place.</p>
           {/if}
         {:else if mMissing !== null}
-          <p class="text-muted-foreground py-6 text-center text-[12px]">This resource is not mined in this build{#if devOn}{' '}(<span class="mono">{mMissing}</span>){/if}. Pick one from the list.</p>
+          <p class="text-muted-foreground py-6 text-center text-[12px]">This resource is not mined in this build{#if internal}{' '}(<span class="mono">{mMissing}</span>){/if}. Pick one from the list.</p>
         {:else if mInfoError}
           <ErrorState title="Could not read this mineral" error={mInfoError} onretry={() => tick++} />
         {:else if mineral && mdir}

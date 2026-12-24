@@ -2339,6 +2339,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
   if (params.get('dev')) {
     settings.advanced = { developer_mode: true };
+    settings.appearance = { ...settings.appearance, show_internal_names: true };
     // A 1.x user with Developer mode on: both exports on (the app's migration).
     // (`?plugins=none` has no row to set.)
     const hasDevtools = pluginsMock.handlers.plugins_list().plugins.some((p) => p.id === 'tools.starorg.devtools');

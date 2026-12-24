@@ -459,6 +459,7 @@ impl MockBackend {
                     reduce_effects: true,
                     ui_scale: DEFAULT_UI_SCALE,
                     maker_accent: MakerAccent::Default,
+                    show_internal_names: false,
                 },
                 network: NetworkSettings {
                     check_updates: false,

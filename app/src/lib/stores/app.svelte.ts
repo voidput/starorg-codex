@@ -48,6 +48,8 @@ const ACTION_NAME: Record<Action, string> = { apply: 'Apply', remove: 'Remove', 
 class AppState {
   overview = $state<T.Overview | null>(null);
   settings = $state<T.Settings | null>(null);
+  /** Settings > Look > "Show internal names": ids, class names, paths and raw codes. */
+  readonly internalNames = $derived(!!this.settings?.appearance.show_internal_names);
   loading = $state(true);
   error = $state<ContractError | null>(null);
   installId = $state<string | null>(null);

@@ -18,7 +18,7 @@ export function resolveTheme(setting: ThemeSetting, prefersDark: boolean): 'dark
 export const isLinux = () => /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
 
 export function defaultAppearance(): Appearance {
-  return { theme: 'dark', accent: 'cyan', palette: 'void', reduce_effects: isLinux(), ui_scale: 100, maker_accent: 'default' };
+  return { theme: 'dark', accent: 'cyan', palette: 'void', reduce_effects: isLinux(), ui_scale: 100, maker_accent: 'default', show_internal_names: false };
 }
 
 let unwatch: (() => void) | null = null;
