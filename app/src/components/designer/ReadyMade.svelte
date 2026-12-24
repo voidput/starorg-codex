@@ -7,6 +7,7 @@
    */
   import Play from '@lucide/svelte/icons/play';
   import Copy from '@lucide/svelte/icons/copy';
+  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import { Button } from '@/components/ui/button';
   import Segmented from '@/components/common/Segmented.svelte';
   import DesignPage from './DesignPage.svelte';
@@ -16,7 +17,7 @@
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
   import { pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
 
-  let { onopen, onduplicate, full = false, level = 2 }: { onopen: (d: Design) => void; onduplicate: (d: Design) => void; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
+  let { onopen, onduplicate, ondisplay, displayBusy = false, full = false, level = 2 }: { onopen: (d: Design) => void; onduplicate: (d: Design) => void; /** Show on the display window (the Screens page). */ ondisplay?: (d: Design) => void; displayBusy?: boolean; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
 
   const uid = $props.id();
   let shape = $state<Shape>('wide');
@@ -66,8 +67,9 @@
           <p class="text-muted-foreground text-[11.5px]">Made for {d.made_for ?? 'pointer'} · {BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look{d.hints.follow_maker ? ", follows the ship's maker" : ''} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}{d.logic?.on ? ' that follow what you do' : ''}</p>
         </div>
         <div class="flex flex-wrap items-center gap-1 self-end">
-          <Button size="sm" aria-label="Open {d.name}" onclick={() => onopen(d)}><Play aria-hidden="true" /> Open</Button>
-          <Button size="sm" variant="outline" aria-label="Duplicate {d.name}" disabled={full} onclick={() => onduplicate(d)}><Copy aria-hidden="true" /> Duplicate</Button>
+          <Button size="sm" class="pointer-coarse:min-h-11" aria-label="Open {d.name}" onclick={() => onopen(d)}><Play aria-hidden="true" /> Open</Button>
+          <Button size="sm" class="pointer-coarse:min-h-11" variant="outline" aria-label="Duplicate {d.name}" disabled={full} onclick={() => onduplicate(d)}><Copy aria-hidden="true" /> Duplicate</Button>
+          {#if ondisplay}<Button size="sm" class="pointer-coarse:min-h-11" variant="outline" aria-label="Show {d.name} on the display window" disabled={displayBusy} onclick={() => ondisplay(d)}><MonitorUp aria-hidden="true" /> Show on display</Button>{/if}
         </div>
       </li>
     {/each}
