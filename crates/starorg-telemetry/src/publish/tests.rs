@@ -140,6 +140,7 @@ fn frame_of(raw: Json) -> Frame {
         seq: 1,
         received_ms: T0,
         snapshot: Snapshot::from_json(&raw),
+        guns: crate::guns::of(&raw, None),
         raw,
         qt_floor: None,
         qt_no_data: false,
@@ -492,8 +493,11 @@ fn no_identity_reaches_the_bus() {
             assert_eq!(value, Value::NoData, "{}", def.id);
         }
         if let Value::Text(t) = &value {
+            // A gun's model, without the number of the item itself.
+            let gun = def.id.starts_with("ship.gun") && def.id.ends_with(".name");
+            assert!(!gun || !t.contains('_'), "{}: {t}", def.id);
             assert!(
-                ["ship.class", "game.channel", "game.locomotion"].contains(&def.id),
+                gun || ["ship.class", "game.channel", "game.locomotion"].contains(&def.id),
                 "{} carries text",
                 def.id
             );
@@ -551,7 +555,7 @@ fn the_ship_values_read_from_the_frame() {
             }
         }},
         "weapons": {"weapons": [
-            {"is_powered": true, "ready_to_fire": true},
+            {"name": "MOCK_LaserRepeater_S2_900000000001", "is_powered": true, "ready_to_fire": true},
             {"is_powered": false, "ready_to_fire": true},
             {"is_powered": true, "ready_to_fire": false}
         ]}
@@ -566,6 +570,24 @@ fn the_ship_values_read_from_the_frame() {
     assert_eq!(rig.get("ship.cruise"), Value::Bool(false));
     assert_eq!(rig.get("ship.guns.total"), Value::Count(3));
     assert_eq!(rig.get("ship.guns.ready"), Value::Count(1));
+    let gun = |i: u8| match rig.get(&format!("ship.gun{i}.state")) {
+        Value::State(s) => Some((s.key, s.caution)),
+        _ => None,
+    };
+    assert_eq!(
+        rig.get("ship.gun1.name"),
+        Value::Text("MOCK Laser Repeater S2".into()),
+        "the model, without the item's number"
+    );
+    assert_eq!(
+        rig.get("ship.gun2.name"),
+        Value::NotAvailable,
+        "no name sent"
+    );
+    assert_eq!(gun(1), Some(("ready", false)));
+    assert_eq!(gun(2), Some(("off", true)));
+    assert_eq!(gun(3), Some(("not_ready", false)));
+    assert_eq!(rig.get("ship.gun4.state"), Value::NotAvailable);
     let caution = |id: &str| match rig.get(id) {
         Value::State(s) => (s.key, s.caution),
         other => panic!("{id}: {other:?}"),

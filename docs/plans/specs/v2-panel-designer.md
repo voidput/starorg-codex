@@ -119,6 +119,7 @@ by id) and exportable alone. Field names are this app's own.
 | `spark` | a short history line | a series the history has | `window_s` |
 | `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
 | `list` | newest lines of a feed | alerts, events, objectives | `rows` |
+| `guns` | the seat's guns by name with their state, as many as fit and "+3 more" | fixed: `ship.gun1` to `ship.gun8`, `ship.guns.total` | `rows` (1-8); no signal, no text |
 | `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |

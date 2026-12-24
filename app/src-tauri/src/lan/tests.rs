@@ -67,6 +67,7 @@ fn secret_events() -> (Vec<TelemetryEvent>, Vec<String>) {
         raw: secret_frame(),
         qt_floor: None,
         qt_no_data: false,
+        guns: Vec::new(),
     };
     let ev = TelemetryEvent::of(
         3,
@@ -852,6 +853,7 @@ fn the_quantum_floor_reaches_the_lan_device_as_the_app_has_it() {
         raw: json!({}),
         qt_floor: Some(floor),
         qt_no_data: false,
+        guns: Vec::new(),
     };
     let e = TelemetryEvent::of(
         3,
@@ -1071,6 +1073,7 @@ fn plain_frame(seq: u64) -> TelemetryEvent {
             raw,
             qt_floor: None,
             qt_no_data: false,
+            guns: Vec::new(),
         })),
     )
 }
@@ -3397,7 +3400,7 @@ fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_wat
 }
 
 /// The catalogue's signals, and those a device never gets.
-const SIGNALS_ALL: usize = 268;
+const SIGNALS_ALL: usize = 284;
 const SIGNALS_HELD: usize = 49;
 
 /// What a device gets of one made-up game; `hidden`: the same game with things in it that a device
@@ -3430,6 +3433,7 @@ fn served_of(hidden: bool) -> Value {
         raw,
         qt_floor: None,
         qt_no_data: false,
+        guns: Vec::new(),
     };
     let ctx =
         starorg_telemetry::context::context_of(Some(&frame.raw), true, &Default::default()).ctx;

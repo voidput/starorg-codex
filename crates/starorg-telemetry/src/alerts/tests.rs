@@ -1699,6 +1699,7 @@ fn qt_available_survives_frames_without_a_body_through_the_hold() {
                 raw: raw.clone(),
                 qt_floor: None,
                 qt_no_data: false,
+                guns: Vec::new(),
             };
             let q = if hold {
                 h.floor(Some(&floors), &f)

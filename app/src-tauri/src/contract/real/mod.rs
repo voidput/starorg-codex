@@ -3082,7 +3082,7 @@ impl Backend for RealBackend {
             }
             sources = self.log_step_sources(&f, &ch.name, "Mining data", sources);
             // The cockpit's quantum floors come from game-bodies, read just now.
-            self.telemetry_qt_floors_refresh();
+            self.telemetry_game_data_refresh();
             // NPC gear: what each NPC type can spawn wearing (game-npc-loadouts), for the Loot
             // screen's worn-gear rows. A failure is only a warning: the screen then says the
             // worn gear is not read yet.

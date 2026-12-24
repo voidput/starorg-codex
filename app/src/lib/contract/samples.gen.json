@@ -27673,6 +27673,7 @@
     "spots_read": false,
     "state": "not-read"
   },
+
   "obtain_status": {
     "files": [
       {
@@ -48228,9 +48229,241 @@
         ],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun1.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun1.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun2.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun2.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun3.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun3.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun4.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun4.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun5.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun5.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun6.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun6.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun7.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun7.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun8.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun8.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
       }
     ],
-    "version": 3
+    "version": 4
   },
   "starorg_pull": {
     "added": [
@@ -54800,6 +55033,7 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "guns": [],
       "qt_floor": null,
       "qt_no_data": false,
       "raw": {
@@ -55023,9 +55257,13 @@
           },
           "weapons": [
             {
+              "is_powered": true,
+              "name": "MOCK_LaserRepeater_S2_1",
               "ready_to_fire": false
             },
             {
+              "is_powered": true,
+              "name": "MOCK_BallisticGatling_S3_2",
               "ready_to_fire": false
             }
           ]
@@ -55178,6 +55416,7 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "guns": [],
       "qt_floor": null,
       "qt_no_data": false,
       "raw": {
@@ -55401,9 +55640,13 @@
           },
           "weapons": [
             {
+              "is_powered": true,
+              "name": "MOCK_LaserRepeater_S2_1",
               "ready_to_fire": false
             },
             {
+              "is_powered": true,
+              "name": "MOCK_BallisticGatling_S3_2",
               "ready_to_fire": false
             }
           ]
@@ -59209,6 +59452,22 @@
       "ship.fuel.quantum": null,
       "ship.g": null,
       "ship.g_peak": null,
+      "ship.gun1.name": null,
+      "ship.gun1.state": null,
+      "ship.gun2.name": null,
+      "ship.gun2.state": null,
+      "ship.gun3.name": null,
+      "ship.gun3.state": null,
+      "ship.gun4.name": null,
+      "ship.gun4.state": null,
+      "ship.gun5.name": null,
+      "ship.gun5.state": null,
+      "ship.gun6.name": null,
+      "ship.gun6.state": null,
+      "ship.gun7.name": null,
+      "ship.gun7.state": null,
+      "ship.gun8.name": null,
+      "ship.gun8.state": null,
       "ship.guns.ready": null,
       "ship.guns.total": null,
       "ship.heading": null,
@@ -59245,7 +59504,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 3
+    "version": 4
   },
   "telemetry_sound_data": {
     "data": "UklGRuQSAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YcASAAAAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/UAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/UAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/UAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/U=",

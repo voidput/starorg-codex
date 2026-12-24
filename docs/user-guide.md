@@ -1215,6 +1215,11 @@ Each tab lists its own **Not active** rows. What the panels show:
     pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**
     counts, and an **Off:** line with the power switches the game reports off as chips (a ship
     without the part reads off too);
+  - your guns by name, each **Ready**, **Not ready** or **Off** (the first six, then how many
+    more). The game does not say why a gun is not ready: overheated, out of ammunition or another
+    mode all read the same. The names come from this build's game data (**Read game data**), else
+    from the game's own class name. A seat that reports no guns shows no list. The Combat and
+    Gunner screens have the same list, and the Designer has it as **Guns by name**;
   - **Ship model**, closed by default (the app remembers whether you left it open): the ship
     you are in, in 3D, as the Explorer's Model tab draws it (geometry only), at its lightest
     detail. It needs Developer mode and reads the model from the game files of the channel

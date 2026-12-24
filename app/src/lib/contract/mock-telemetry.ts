@@ -593,7 +593,13 @@ export function mockFrame(template: Obj, seq: number, t: number, st: MockState, 
     put(raw, `${q}.eta_seconds`, f32(left));
     put(raw, `${q}.remaining_distance_m`, (240_000_000 * left) / 20);
   }
-  return { seq, received_ms: now, snapshot: snapshotFromRaw(raw), raw };
+  // As the Rust mock's two guns (mock_telemetry.rs `mock_gun_names`): ready in combat mode only.
+  const list = at(raw, 'weapons.weapons');
+  const guns = (Array.isArray(list) ? list : []).map((w, i): L.TelemetryGun => ({
+    name: ['Mock Badger Repeater', 'MOCK Ballistic Gatling S3'][i % 2]!,
+    state: (w as Obj | null)?.ready_to_fire === true ? 'ready' : 'not_ready',
+  }));
+  return { seq, received_ms: now, snapshot: snapshotFromRaw(raw), raw, guns };
 }
 
 const TOGGLES: [keyof MockState, string, string, string][] = [

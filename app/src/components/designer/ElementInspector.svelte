@@ -255,6 +255,8 @@
         {@render textInput('done_text', 'Words when done', el.done_text, MAX_LABEL)}
       {:else if el.kind === 'list'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
+      {:else if el.kind === 'guns'}
+        <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 8, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="8" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 4) })} /></div>
       {:else if el.kind === 'button'}
         <div class="grid gap-1">
           <span class="text-[12px] font-medium" id="{uid}-act-l">Action</span>

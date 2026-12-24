@@ -41,6 +41,14 @@ const r2 = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 100) / 100;
 const state = (key: string, o: { on?: boolean | null; pending?: boolean; caution?: boolean } = {}): L.SignalWire => ({ key, on: o.on ?? null, pending: o.pending ?? false, caution: o.caution ?? false });
 const onOff = (on: boolean, caution = false): L.SignalWire => state(on ? 'ON' : 'OFF', { on, caution });
 
+/** The mock ship's guns: made-up names, one without power. */
+const MOCK_GUNS: readonly (readonly [string, string])[] = [
+  ['Mock Badger Repeater', 'ready'],
+  ['Mock Badger Repeater', 'ready'],
+  ['Mock Mantis Gatling', 'ready'],
+  ['Mock Panther Laser Cannon', 'off'],
+];
+
 /** Every plain signal of the catalogue, NO DATA. */
 function empty(): Record<string, L.SignalWire> {
   const out: Record<string, L.SignalWire> = {};
@@ -117,7 +125,13 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'ship.boost.critical': 0.5 + 0.5 * sin(3) < 0.1,
     'ship.cruise': false,
     'ship.guns.total': ground ? 1 : 4,
-    'ship.guns.ready': ground ? 1 : 4,
+    'ship.guns.ready': ground ? 1 : 3,
+    ...Object.fromEntries(
+      MOCK_GUNS.slice(0, ground ? 1 : 4).flatMap(([name, key], k) => [
+        [`ship.gun${k + 1}.name`, name],
+        [`ship.gun${k + 1}.state`, state(key, { caution: key === 'off' })],
+      ]),
+    ),
     'ship.power.coolers': onOff(true),
     'ship.power.life_support': onOff(true),
     'ship.power.sensors': onOff(true),

@@ -77,10 +77,11 @@ const EVERY_KIND = [
   { kind: 'selector', at: [12, 12, 4, 4], label: 'Mode', items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' }, icon: 'swords' }, { label: 'NAV', action: 'v_master_mode_set_nav' }] },
   { kind: 'stepper', at: [16, 12, 4, 4], minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', signal: 'ship.speed', label: 'Focus', unit: 'x', format: 'int' },
   { kind: 'page', at: [20, 12, 4, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
+  { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
 ];
 
-test('all 27 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 27);
+test('all 28 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 28);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);

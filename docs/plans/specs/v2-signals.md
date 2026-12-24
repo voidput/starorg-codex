@@ -394,6 +394,20 @@ parsed. They read `NoData` while "Read Game.log events" is off, and the contract
 
 The family `actor` is the seventh. A plugin that reads `game.*` does not get it: it is its own grant.
 
+**Version 4** (`CATALOGUE_VERSION` 4, 16 signals, all plain, appended): the seat's first eight guns
+in the game's order, `weapons.weapons[]`.
+
+| Signals | Kind | Source |
+|---|---|---|
+| `ship.gun1.name` to `ship.gun8.name` | Text 48 | the model: the build's name for the class (cached `game-weapons`), else the class tidied ("KLWE Laser Repeater S2") |
+| `ship.gun1.state` to `ship.gun8.state` | State `ready`, `not_ready`, `off`, `unknown` | `is_powered` false is off, else `ready_to_fire` |
+
+- The game sends no heat and no ammunition per gun, so no state says so: such a gun reads
+  `not_ready`. A slot without a gun reads `N/A`; `ship.guns.total` has how many there are.
+- The entity name ends in the number of that one item: it is dropped before anything is published
+  (`starorg-telemetry` `guns.rs`), so the text is a model name and the class stays plain. A paired
+  device gets them as other ship data; the relay does not.
+
 ### 5. The bus
 
 One `Bus` per app process. It keeps the latest `Sample` of every catalogue id and tells

@@ -521,6 +521,15 @@ export interface TelemetryFrame {
   qt_floor?: TelemetryQtFloor | null;
   /** The streamed build's planet and moon data (`game-bodies`) is not read yet: no floor can be known ("Read game data"). */
   qt_no_data?: boolean;
+  /** The seat's guns by name with their state; empty or absent: the seat reports none. */
+  guns?: TelemetryGun[];
+}
+
+/** Mirrors `starorg_telemetry::guns::Gun`. No heat, no ammunition: the game sends neither. */
+export interface TelemetryGun {
+  /** The model's name from the build's game data, else its class tidied; empty when the game sent none. */
+  name: string;
+  state: 'ready' | 'not_ready' | 'off' | 'unknown';
 }
 
 /** Mirrors `starorg_telemetry::qtfloor::QtFloor`: the lowest altitude a quantum drive may engage at on one planet or moon (an estimate from game data, never checked in flight). */

@@ -170,6 +170,7 @@ pub(super) fn fixed_frame(schema: &Schema, k: u64) -> (f64, Frame) {
         raw,
         qt_floor: None,
         qt_no_data: false,
+        guns: Vec::new(),
     };
     (t, f)
 }

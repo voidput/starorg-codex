@@ -203,6 +203,25 @@ fn version_2_adds_36_plain_signals() {
 }
 
 #[test]
+fn version_4_adds_16_plain_gun_signals() {
+    let added: Vec<_> = signals()
+        .iter()
+        .filter(|d| d.since == 4 && d.id.starts_with("ship.gun"))
+        .collect();
+    assert_eq!(added.len(), 16);
+    for d in added {
+        assert!(d.family == Family::Ship && d.needs_ship, "{}", d.id);
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        match d.kind {
+            Kind::Text { .. } => assert!(d.id.ends_with(".name"), "{}", d.id),
+            // No heat, no ammunition: the frame does not send them.
+            Kind::State { keys } => assert_eq!(keys, ["ready", "not_ready", "off", "unknown"]),
+            other => panic!("{}: {other:?}", d.id),
+        }
+    }
+}
+
+#[test]
 fn version_3_adds_81_plain_log_signals() {
     let added: Vec<_> = signals().iter().filter(|d| d.since == 3).collect();
     assert_eq!(added.len(), 81);
@@ -220,7 +239,7 @@ fn version_3_adds_81_plain_log_signals() {
     assert_eq!(texts, ["game.log.last_event"]);
 }
 
-/// Free text can hold a name. Every text signal is identity class, except these four,
+/// Free text can hold a name. Every text signal is identity class, except these,
 /// whose values come from a closed or build-defined list (spec Open 9; threat model R19).
 #[test]
 fn text_signals_are_identity_unless_listed() {
@@ -229,6 +248,15 @@ fn text_signals_are_identity_unless_listed() {
         "game.channel",
         "game.locomotion",
         "game.log.last_event",
+        // Ship gun models: game data's names, or the class without the item's number.
+        "ship.gun1.name",
+        "ship.gun2.name",
+        "ship.gun3.name",
+        "ship.gun4.name",
+        "ship.gun5.name",
+        "ship.gun6.name",
+        "ship.gun7.name",
+        "ship.gun8.name",
     ];
     for def in signals() {
         if matches!(def.kind, Kind::Text { .. }) {

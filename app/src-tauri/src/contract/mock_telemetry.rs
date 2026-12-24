@@ -666,6 +666,8 @@ impl TelemetryBackend for MockBackend {
         self.telemetry.set_alerts(&alerts);
         self.telemetry
             .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
+        self.telemetry
+            .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
         // The stream already running for the telemetry bridge: the screen takes it over.
         if !self.telemetry.attach(&req, sink.clone()) {
             self.telemetry.start_mock(req, sink);
@@ -856,6 +858,8 @@ impl TelemetryBackend for MockBackend {
         self.telemetry
             .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
         self.telemetry
+            .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
+        self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
         Ok(self.tele_status())
@@ -1008,6 +1012,14 @@ impl TelemetryBackend for MockBackend {
             data: starorg_core::assetcache::base64(bytes),
         })
     }
+}
+
+/// A made-up name for one of the mock ship's two guns; the other shows its tidied class.
+pub fn mock_gun_names() -> starorg_telemetry::guns::GunNames {
+    starorg_telemetry::guns::GunNames::from_game_weapons(&serde_json::json!({"shipWeapons": [
+        {"recordName": "EntityClassDefinition.MOCK_LaserRepeater_S2", "name": "Mock Badger Repeater"}
+    ]}))
+    .expect("one gun")
 }
 
 /// The mock stream's body ("Mock Planet") with a made-up quantum floor of 3,200 m, above the

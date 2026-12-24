@@ -40,6 +40,9 @@ pub struct Frame {
     /// The app has no floors for the streamed build (its `game-bodies` is not read yet), so
     /// `qt_floor` says nothing about the place: the cockpit hints at "Read game data".
     pub qt_no_data: bool,
+    /// The seat's guns by name with their state ([`crate::guns`]); the app fills in the build's
+    /// own names. Empty: the seat reports none.
+    pub guns: Vec<crate::guns::Gun>,
 }
 
 /// Headline values. `ship` is `None` outside a vehicle; `place` is `None` on a build without

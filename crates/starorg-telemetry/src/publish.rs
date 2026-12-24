@@ -19,6 +19,7 @@ use crate::gamelog::marks::{self, LogNow, LogPlace, Mark, Marks, Slot};
 use crate::gamelog::missions::MissionsView;
 use crate::gamelog::missions::cooldowns::{MissionCooldowns, ReadyStage, ready_stage};
 use crate::gamelog::missions::health::{HealthLevel, ServerNet};
+use crate::guns::GunState;
 
 /// Map group id to signal id, in map order. A pin test holds the two tables together.
 pub const CONTROL_SIGNALS: [(&str, &str); 35] = [
@@ -161,7 +162,7 @@ fn controls(batch: &mut Batch, index: &Index, raw: Option<&Json>) {
 
 // ---- ship ---------------------------------------------------------------------------------
 
-const SHIP_SIGNALS: [&str; 46] = [
+const SHIP_SIGNALS: [&str; 62] = [
     "ship.speed",
     "ship.vertical_speed",
     "ship.heading",
@@ -208,7 +209,26 @@ const SHIP_SIGNALS: [&str; 46] = [
     "ship.quantum.progress",
     "ship.quantum.floor",
     "ship.cruise",
+    "ship.gun1.name",
+    "ship.gun1.state",
+    "ship.gun2.name",
+    "ship.gun2.state",
+    "ship.gun3.name",
+    "ship.gun3.state",
+    "ship.gun4.name",
+    "ship.gun4.state",
+    "ship.gun5.name",
+    "ship.gun5.state",
+    "ship.gun6.name",
+    "ship.gun6.state",
+    "ship.gun7.name",
+    "ship.gun7.state",
+    "ship.gun8.name",
+    "ship.gun8.state",
 ];
+
+/// Guns with signals of their own.
+const GUN_SLOTS: usize = 8;
 
 /// The [`crate::frames::POWER_KEYS`] with no control group of their own.
 const POWER_SIGNALS: [&str; 5] = [
@@ -313,6 +333,22 @@ fn ship_more(batch: &mut Batch, frame: &Frame, jump: Option<f64>) {
                 .count() as u32
         });
     set("ship.guns.ready", count(ready));
+    for i in 0..GUN_SLOTS {
+        let gun = frame.guns.get(i);
+        let id = |part: &str| sig(&format!("ship.gun{}.{part}", i + 1));
+        set(id("name").as_str(), text(gun.map(|g| g.name.as_str())));
+        let state = match gun {
+            Some(g) => state_value(
+                id("state"),
+                g.state.key(),
+                None,
+                g.state == GunState::Off,
+                false,
+            ),
+            None => Value::NotAvailable,
+        };
+        set(id("state").as_str(), state);
+    }
     for key in POWER_SIGNALS {
         let id = sig(&format!("ship.power.{key}"));
         let value = match vs["power"][key].as_bool() {

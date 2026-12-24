@@ -110,6 +110,16 @@ const fn log(id: &'static str, kind: Kind) -> SignalDef {
     }
 }
 
+/// Added in catalogue version 4.
+const fn v4(d: SignalDef) -> SignalDef {
+    SignalDef { since: 4, ..d }
+}
+
+/// What the frame says about one gun: no heat, no ammunition.
+const GUN: Kind = Kind::State {
+    keys: &["ready", "not_ready", "off", "unknown"],
+};
+
 const SECONDS: Kind = number(Unit::Seconds, Some(0.0), None, 1.0);
 
 const fn unverified(d: SignalDef) -> SignalDef {
@@ -562,4 +572,23 @@ pub(crate) static TABLE: &[SignalDef] = &[
     log("game.log.watch8.count", Kind::Count),
     log("game.log.watch8.since", SECONDS),
     log("game.log.watch8.active", Kind::Bool),
+    // ---- version 4 ----
+    // The seat's first eight guns, in the game's order: the model's name (never the number of
+    // the item itself) and its state.
+    v4(ship("ship.gun1.name", text(48))),
+    v4(ship("ship.gun1.state", GUN)),
+    v4(ship("ship.gun2.name", text(48))),
+    v4(ship("ship.gun2.state", GUN)),
+    v4(ship("ship.gun3.name", text(48))),
+    v4(ship("ship.gun3.state", GUN)),
+    v4(ship("ship.gun4.name", text(48))),
+    v4(ship("ship.gun4.state", GUN)),
+    v4(ship("ship.gun5.name", text(48))),
+    v4(ship("ship.gun5.state", GUN)),
+    v4(ship("ship.gun6.name", text(48))),
+    v4(ship("ship.gun6.state", GUN)),
+    v4(ship("ship.gun7.name", text(48))),
+    v4(ship("ship.gun7.state", GUN)),
+    v4(ship("ship.gun8.name", text(48))),
+    v4(ship("ship.gun8.state", GUN)),
 ];
