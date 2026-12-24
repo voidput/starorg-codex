@@ -1,0 +1,134 @@
+[
+  {
+    "case": "control state, on",
+    "priority": 0,
+    "shows": "#00ff00",
+    "signal": "control.gear"
+  },
+  {
+    "case": "control state, off",
+    "priority": 0,
+    "shows": "off",
+    "signal": "control.gear"
+  },
+  {
+    "case": "control state with caution",
+    "priority": 0,
+    "shows": "#ffbf00, slow blink",
+    "signal": "control.gear"
+  },
+  {
+    "case": "control state, no on/off reading",
+    "priority": 0,
+    "shows": "off",
+    "signal": "control.master_mode"
+  },
+  {
+    "case": "lamp state",
+    "priority": 0,
+    "shows": "off",
+    "signal": "ship.lamp.pwr"
+  },
+  {
+    "case": "no data",
+    "priority": 0,
+    "shows": "release",
+    "signal": "control.gear"
+  },
+  {
+    "case": "no ship",
+    "priority": 0,
+    "shows": "release",
+    "signal": "control.gear"
+  },
+  {
+    "case": "N/A",
+    "priority": 110,
+    "shows": "release",
+    "signal": "alert.hull_half"
+  },
+  {
+    "case": "alert active, info",
+    "priority": 100,
+    "shows": "#ffffff",
+    "signal": "alert.qt_available"
+  },
+  {
+    "case": "alert active, warn",
+    "priority": 110,
+    "shows": "#ffbf00, slow blink",
+    "signal": "alert.hull_half"
+  },
+  {
+    "case": "alert active, critical",
+    "priority": 120,
+    "shows": "#ff0000, fast blink",
+    "signal": "alert.missile_incoming"
+  },
+  {
+    "case": "alert not active",
+    "priority": 120,
+    "shows": "pass",
+    "signal": "alert.missile_incoming"
+  },
+  {
+    "case": "alert pulse",
+    "priority": 120,
+    "shows": "pass",
+    "signal": "alert.you_died"
+  },
+  {
+    "case": "yes/no, yes",
+    "priority": 0,
+    "shows": "#00ff00",
+    "signal": "game.armistice"
+  },
+  {
+    "case": "yes/no, no",
+    "priority": 0,
+    "shows": "off",
+    "signal": "game.armistice"
+  },
+  {
+    "case": "number on a light",
+    "priority": 0,
+    "shows": "release",
+    "signal": "ship.hull"
+  },
+  {
+    "case": "number on a level",
+    "priority": 0,
+    "shows": "level",
+    "signal": "ship.hull"
+  },
+  {
+    "case": "count on a level",
+    "priority": 0,
+    "shows": "level",
+    "signal": "ship.countermeasures.decoy"
+  },
+  {
+    "case": "state on a level",
+    "priority": 0,
+    "shows": "release",
+    "signal": "control.gear"
+  },
+  {
+    "case": "number on a text",
+    "priority": 0,
+    "shows": "text",
+    "signal": "ship.hull"
+  },
+  {
+    "case": "state on a text",
+    "priority": 0,
+    "shows": "text",
+    "signal": "control.master_mode"
+  },
+  {
+    "case": "text on a text",
+    "priority": 0,
+    "shows": "text",
+    "signal": "game.locomotion"
+  }
+]

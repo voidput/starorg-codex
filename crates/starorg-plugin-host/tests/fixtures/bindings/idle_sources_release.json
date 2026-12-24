@@ -1,0 +1,306 @@
+{
+  "about": "Idle (panel off, strip release), accepted sources (replay lights nothing by default), provider off and back, last unbind, unplug of the last bound device drops the hold, exit. Level and text outputs on the strip.",
+  "out": [
+    {
+      "hold": true,
+      "step": 0
+    },
+    {
+      "frame": {
+        "led.0": "off"
+      },
+      "step": 0,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00"
+      },
+      "step": 1,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "bar": "level 4",
+        "led.0": "#ffffff",
+        "text": "text SCM"
+      },
+      "step": 1,
+      "unit": "strip"
+    },
+    {
+      "frame": {
+        "led.0": "off"
+      },
+      "step": 2,
+      "unit": "panel"
+    },
+    {
+      "release": true,
+      "step": 2,
+      "unit": "strip"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00"
+      },
+      "step": 3,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "bar": "level 2",
+        "led.0": "#ffffff",
+        "text": "text SCM"
+      },
+      "step": 3,
+      "unit": "strip"
+    },
+    {
+      "release": true,
+      "step": 4,
+      "unit": "panel"
+    },
+    {
+      "release": true,
+      "step": 4,
+      "unit": "strip"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00"
+      },
+      "step": 5,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "bar": "level 2",
+        "led.0": "#ffffff",
+        "text": "text SCM"
+      },
+      "step": 5,
+      "unit": "strip"
+    },
+    {
+      "frame": {
+        "led.0": "off"
+      },
+      "step": 6,
+      "unit": "panel"
+    },
+    {
+      "release": true,
+      "step": 6,
+      "unit": "strip"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00"
+      },
+      "step": 7,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "bar": "level 2",
+        "led.0": "#ffffff",
+        "text": "text SCM"
+      },
+      "step": 7,
+      "unit": "strip"
+    },
+    {
+      "release": true,
+      "step": 8,
+      "unit": "panel"
+    },
+    {
+      "hold": false,
+      "step": 9
+    },
+    {
+      "hold": true,
+      "step": 10
+    },
+    {
+      "frame": {
+        "bar": "level 2",
+        "led.0": "#ffffff",
+        "text": "text SCM"
+      },
+      "step": 10,
+      "unit": "strip"
+    },
+    {
+      "hold": false,
+      "step": 11
+    },
+    {
+      "release": true,
+      "step": 11,
+      "unit": "panel"
+    },
+    {
+      "release": true,
+      "step": 11,
+      "unit": "strip"
+    }
+  ],
+  "steps": [
+    {
+      "at": 0,
+      "provider": "running",
+      "set": [
+        [
+          "game.link",
+          {
+            "state": "connecting"
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 100,
+      "set": [
+        [
+          "game.link",
+          {
+            "state": "streaming"
+          },
+          "game"
+        ],
+        [
+          "control.gear",
+          {
+            "on": true,
+            "state": "DOWN"
+          },
+          "game"
+        ],
+        [
+          "ship.hull",
+          {
+            "number": 0.5
+          },
+          "game"
+        ],
+        [
+          "control.master_mode",
+          {
+            "state": "SCM"
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 200,
+      "set": [
+        [
+          "game.link",
+          {
+            "state": "streaming"
+          },
+          "replay"
+        ],
+        [
+          "control.gear",
+          {
+            "on": false,
+            "state": "UP"
+          },
+          "replay"
+        ],
+        [
+          "ship.hull",
+          {
+            "number": 0.9
+          },
+          "replay"
+        ]
+      ]
+    },
+    {
+      "at": 300,
+      "set": [
+        [
+          "game.link",
+          {
+            "state": "streaming"
+          },
+          "game"
+        ],
+        [
+          "control.gear",
+          {
+            "on": true,
+            "state": "DOWN"
+          },
+          "game"
+        ],
+        [
+          "ship.hull",
+          {
+            "number": 0.25
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 400,
+      "provider": "off"
+    },
+    {
+      "at": 500,
+      "provider": "running"
+    },
+    {
+      "at": 600,
+      "set": [
+        [
+          "game.link",
+          {
+            "state": "ended"
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 700,
+      "set": [
+        [
+          "game.link",
+          {
+            "state": "streaming"
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 800,
+      "table": "[devices]\nformat = 1\n\n[[devices.device]]\nid = \"ffff:0002:ff00\"\n\n[[devices.device.binding]]\noutput = \"led.0\"\nsignal = \"control.gear\"\n\n[[devices.device.binding]]\noutput = \"bar\"\nsignal = \"ship.hull\"\n\n[[devices.device.binding]]\noutput = \"text\"\nsignal = \"control.master_mode\"\n"
+    },
+    {
+      "at": 900,
+      "unplug": "strip"
+    },
+    {
+      "at": 1000,
+      "plug": "strip"
+    },
+    {
+      "at": 1100,
+      "shutdown": true
+    }
+  ],
+  "table": "[devices]\nformat = 1\n\n[[devices.device]]\nid = \"ffff:0001:ff00/SN-0001\"\nidle = \"off\"\n\n[[devices.device.binding]]\noutput = \"led.0\"\nsignal = \"control.gear\"\n\n[[devices.device]]\nid = \"ffff:0002:ff00\"\n\n[[devices.device.binding]]\noutput = \"led.0\"\nsignal = \"control.gear\"\n\n[[devices.device.binding]]\noutput = \"bar\"\nsignal = \"ship.hull\"\n\n[[devices.device.binding]]\noutput = \"text\"\nsignal = \"control.master_mode\"\n",
+  "units": [
+    "panel",
+    "strip"
+  ]
+}
