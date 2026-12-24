@@ -898,6 +898,30 @@ Security fixes found in review
   a token and a `Revoker`; the host keeps the revokers of each start and ends them after
   `stop`, so a handle a plugin kept reads and writes nothing, and its family claim is free for
   the next start. A handle issued while its start ends is refused.
+- Audit list: refusals sit in a part of their own (100 of the 500) that cannot evict starts,
+  grants or presses; equal entries merge across the list (not only in a row), moving to the
+  newest place; one plugin holds at most 16 distinct refusals, the rest count in one
+  `<more refused>` entry. `ctx.report` from an ended start is dropped at send and one plugin
+  queues at most 64 reports (`REPORTS_QUEUED`).
+- `ctx.dependency` reads the reconciler's states as each pass computes them (seeded `Off`), so
+  a call inside the first `start` no longer indexes an empty list on the host thread.
+- Storage: a manifest `storage` above 16 MiB (`MAX_STORAGE`, the read limit) is refused and a
+  cap is clamped to it; the temp file is created new after removing a leftover (a planted link
+  is never written through), synced, renamed, and the folder synced; `live()` is checked again
+  under the plugin's lock.
+- `audit_word` runs under `catch_unwind` (falls back to `other`); `HoldPort::set_hold` returns a
+  `Result` and the engine's `held` follows only a hold the host took; log lines drop Unicode
+  format characters and one plugin keeps at most 50 (`LOG_LINES_PER_PLUGIN`);
+  `FrameReader::next` checks the start again after the wait.
+- Ownership: `Host::frame_tap_for(ctx, class)`, `ActionService::port_for(ctx)` and
+  `Host::add_driver_for(ctx, matches, make)` mint from the plugin's own context and bind to that
+  start (`CtxBackend::as_any`, `PluginCtx::backend_any`: only the host's own type downcasts, so
+  a context made elsewhere is refused whatever id it claims). A driver's owner and grants come
+  from the manifest. `ActionService::provider_slot()` gives the provider a handle that can only
+  register itself. `Host::set_devices(registry)`: the host removes a plugin's drivers whenever
+  it stops, fails or panics. The id-named `frame_tap` and `port` remain for the app's own
+  wiring; nothing in the app calls either yet. A Windows device name (`con`, `prn`, `aux`,
+  `nul`, `com0`-`com9`, `lpt0`-`lpt9`) is refused as an id label.
 
 ## Tests and gates
 
