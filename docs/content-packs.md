@@ -16,7 +16,9 @@ spec is [v2-content-packs](plans/specs/v2-content-packs.md).
 - **Add from a file** (a `.codexpack`) or **Add from a folder** opens your system's file
   dialog. The app reads the pack and checks it in memory, then shows a preview: its name,
   author, licence and about text, every sound (with **Play**), look and panel it adds, what was
-  skipped and why, and any kind this version does not know. Nothing is written until you click
+  skipped and why, and any kind this version does not know. Looks and panels are drawn with
+  sample data (nothing presses), each button's label beside the action it really presses,
+  dangerous buttons named and removed, contrast failures and what needs a newer version. Nothing is written until you click
   **Add pack**.
 - If a pack with the same id is installed, the preview says which version, and **Replace**
   needs its own tick box. The very same pack twice is refused. A look or panel of the same file
@@ -95,27 +97,45 @@ couple of seconds, with any error named by file and line.
   is not bundled as the default voice; if an older version saves the alert settings, those
   choices are gone.
 
+## Using pack looks and panels
+
+- **Cockpit > Designer** lists the looks and panels of every pack with that kind switched on under
+  **Pack: <name>**, read-only: open one to look, **Duplicate** for a copy of your own to change.
+  A file that does not read is listed with the reason. Dangerous buttons of a pack panel are
+  always removed; a duplicate does not bring them back.
+- They can be placed on a screen design and picked as its look, straight from the pack.
+- Switch the kind off, or remove the pack, and the design keeps its place for it: the panel reads
+  **missing: <pack>: <panel>**, the look picker **missing: <pack>: <look>** (drawn in the HUD look).
+  Nothing is taken out of the design; switch it back on and it is there again. A pack that was
+  removed and added again gets new ids, so place its items again (**Replace** keeps them).
+- **Use as overlay** copies the panel (and a pack's look, if picked) into yours first.
+- Sharing a design puts copies of the pack panels and looks it uses in the file: their licence is
+  the pack's, and keeping to it is your responsibility.
+- A **local** pack in `packs/dev/` is read again every two seconds while the Designer is open.
+
 ## Removing a pack
 
-**Remove** says what goes and what will point at nothing afterwards: a saved layout that uses
-one of its looks (it falls back to the default look) or panels (an empty tile), or an alert
-setting that names it. Removing deletes the pack's folder only; copies you made from it and
+**Remove** says what goes and what will point at nothing afterwards: each design, page and
+panel overlay that uses one of its looks (drawn in the default look instead) or panels (its place
+shows "missing"), or an alert setting that names it. Removing deletes the pack's folder only; copies you made from it and
 your settings stay as they are.
 
 ## Export a pack
 
-**Settings > Add-ons > Export a pack** saves the sounds your alerts use as a `.codexpack`:
-type an id, name, author, licence and about, tick the sounds, then pick where to save it.
+**Settings > Add-ons > Export a pack** saves the sounds your alerts use, and your own
+looks and panels, as a `.codexpack`: type an id, name, author, licence and about, tick what goes
+in, then pick where to save it.
 
 - Your own sounds start ticked. Callouts recorded for the bundled voice packs start unticked:
   whether they may be shared on is not settled yet.
+- Your own looks and panels start unticked. Each goes in as sharing writes it: rebuilt from the
+  fields a look or panel has, without its id. Whoever adds the pack gets equal content, except
+  that dangerous buttons are removed there, as on any import.
 - Only what you tick and type goes in. No handle, path, device name, token, setting or session
   data can be in the file; each sound is named by its alert id.
 - The app re-licenses nothing: sounds you did not make are your responsibility.
 
 ## Not in this version
 
-- Pack looks and panels are not yet in the designer's pickers; the designer reads them through
-  `packs_documents`.
 - Pack icons are kept but not shown.
 - Pack repositories (finding packs online) come later; 2.0 is files and folders only.

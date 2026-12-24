@@ -807,8 +807,8 @@ Readings taken and differences:
   not already plain are refused, so Rust is never looser than TypeScript.
 - **Not built:** sample data for panel sources, a whole page as one source, page logic on an
   overlay (out of scope), history lines (N/A on the overlay), the bundle budget for the new entry
-  (its closure is about 270 KB raw, with fonts separate), "Add to OBS" beyond the three steps in
-  the dialog (the sibling branch's setup flow can take over there).
+  (its closure is about 270 KB raw, with fonts separate), "Add to OBS" from the dialog
+  (added since: v2-content-packs.md, step 3).
 - **Rust evaluation** now exists for the rule shape; nothing served depends on a rule yet (rules
   still only decide what the page draws), so a rule deciding what another device or an overlay
   is sent is still to be wired where that arrives.
