@@ -1,0 +1,131 @@
+---
+title: "Designer: your own panels, looks and screens for Live telemetry"
+tags: [docs]
+updated: 2026-12-23
+---
+
+# Designer: your own panels, looks and screens for Live telemetry
+
+The Designer makes the displays you put on a second screen: **panels** (elements bound to live
+values), **looks** (how they are drawn) and **screen designs** (pages of panels for one screen:
+a second monitor either way up, a wide touch strip, a tablet, a phone). **Cockpit view** shows a
+design live, in the main window, full window, or on the telemetry display window.
+
+Written from the code: `app/src/components/screens/DesignerScreen.svelte`,
+`CockpitViewScreen.svelte`, `app/src/components/designer/` and the pure modules in
+`app/src/lib/designer/` (`editor.ts`, `ruleEdit.ts`, `history.ts`, `designs.ts`, `share.ts`,
+`lookEdit.ts`, `catalog.ts`, `viewer.ts`). The design is in
+[the panel designer spec](plans/specs/v2-panel-designer.md).
+
+## Where it is
+
+Sidebar, COCKPIT group (shown while Live telemetry is on): **Designer** and **Cockpit view**. The
+Live telemetry page's Now tab has a **Your own screens** card with both, and your designs one
+press away.
+
+Everything you make is saved in `cockpit-layouts.json` beside the app's settings (`app.json`),
+read and written by the app only. Panels hold signal names and action names, nothing about you.
+
+## Panels
+
+The Panels tab lists your panels and the built-in ones. Built-in panels are read-only: open one to
+look at it, or **Duplicate** it and change the copy. Yours can be edited, duplicated, shared and
+deleted (a toast offers **Undo**).
+
+The panel editor has three columns:
+
+- **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
+  with its type and the value it reads now. *Elements*: the 15 kinds (readout, bar, gauge, tape,
+  compass, lamp, lamp row, shield diagram, history line, timer, list, button, text, frame,
+  switch). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
+  element is added without a signal and asks for one.
+- **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
+  its 24 by 24 grid. Drag an element to move it, drag its corner to resize; a drop onto another
+  element snaps back. With the keyboard: Tab to an element, arrows move it one cell, Shift and
+  arrows resize, Delete removes it, Escape lets go. Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and
+  redo, 50 steps. Under the canvas: what drives the drawing (sample data for a chosen activity,
+  or live data; the look; the screen; touch, pointer or view only), the element list (select and
+  reorder without dragging), the issues, and a preview in the chosen look or in every look.
+- **Inspector** (right): for the selected element its signal (picked from a searchable list of
+  the signals it can draw), "Draw as", label, unit, format, tones, its own fields, **Show when**
+  (conditions on signals, "all of" or "any of", 4 levels and 16 conditions at most) and its
+  place as numbers. With nothing selected: the panel's name, title, sizes on a page and the
+  activities it is shown in.
+
+**Arrangements.** Above the canvas: Default and one per screen shape (strip, wide, desk, tall,
+column). A shape is *automatic* (it draws the default arrangement) until you **Customise** it;
+**Reset to automatic** removes its own.
+
+**Buttons** press nothing while you design. A button's action is picked from the game's own list
+(or the actions the app knows while the game is not answering); dangerous actions are marked and
+take a second click to choose, and they always ask before they press, naming the real action.
+A label that says something other than the action is shown with both.
+
+**Save** waits while an issue would drop an element (an element with no signal, a button with no
+action, an empty lamp row). If another window saved the same panel since you opened it, you are
+asked whether to write yours over it or keep theirs.
+
+## Looks
+
+A look styles your screen designs only, never the app's own screens. Built-in looks: HUD, Dark
+and Light (the stream overlay's), and Phosphor (one green hue, grid, corner marks), Operations
+(near-black blue, cyan, orange for what matters), Bulkhead (cut corners, a double orange edge with
+glow) and Rail console (a band that turns into a side rail of colour blocks, pill buttons). They
+are read-only; Duplicate one to make your own.
+
+The look editor has every token on the left (colour, shape, type, effects, frame, variants per
+element kind) and a live sample page on the right with the contrast figures. Text on the surface,
+muted text, headings and text on the accent need 4.5:1; tones 3:1 when values are 24 px or more;
+the ok, caution and warning tones must look different from each other; a see-through surface over
+a see-through background keeps 60 % unless you turn that floor off. A failure is shown beside the
+tokens that cause it, and **Save** waits until none is left. Effects are off under the system's
+reduced motion setting.
+
+## Screens
+
+A screen design is a named set of pages (8 at most, 24 panels a page) for one screen. Each has the
+shape it is made for, a look (and a look per page if you like) and a "made for" note (touch,
+pointer or view only) that only tells someone importing it what you had in mind: every screen
+keeps its own input kind.
+
+The design editor puts panels (built-in and yours) on a page of 24 columns and 12 rows. Like
+panels, each screen shape has its own arrangement, automatic (reflowed from the nearest one)
+until you customise it; a panel may be left out of a shape and put back. **On each screen**
+previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.
+**Copy for another screen** makes a variant for a screen of another shape. You can keep 16 designs.
+
+## Cockpit view
+
+Pick a design; it shows live (the stream starts while the page is open, as on Live telemetry).
+The shape of the area picks the arrangement; turning a device or resizing changes it at once and
+saves nothing. **This screen is**: Automatic (a coarse pointer is touch), Touch (44 px targets,
+swipe between pages), Pointer (page tabs, Left / Right / Home / End, Page Up / Page Down) or View
+only (buttons show their state and press nothing; no page controls). **Full window** covers the
+app window; Escape leaves it.
+
+**Show on the display window** opens the telemetry display window with the design in place of its
+classic pages (and sets the display's own input kind); **Classic pages** on either window goes
+back. The choice is kept on this PC only.
+
+## Sharing
+
+**Share** on a panel, look or design gives a file (`<name>.codexlayout.json`) or a code for chat
+(`SCL1.`, compressed, with a checksum). It holds the item only: no name of yours, no date, nothing
+about your screens; a design carries the panels and the look of yours it uses.
+
+**Import** reads a file (256 KB at most, checked before it is read) or a pasted code or text, and
+shows what it holds before anything is saved: every button as what it shows beside the action it
+really presses (relabelled ones marked), dangerous buttons removed unless you tick to keep them
+(they still ask every time), signals about who you are (shown as "Not shown here" on every
+screen), anything that needs a newer version, and a look's contrast failures. An import is always
+added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
+turns on Allow game actions or any other switch.
+
+## Limits
+
+- The designer is for the main window. The display window shows a design; it edits nothing.
+  Paired devices (LAN view), pop-outs and the stream overlay do not show designs yet.
+- What a page shows does not follow what you do in game yet (page logic is planned).
+- "Save as file" hands the file to the window's download; there is no native save dialog yet.
+- Panels draw only the signals the game sends: no radar, no contacts, no targets.

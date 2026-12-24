@@ -544,7 +544,7 @@ Branch `feat/v2-designer`. Nothing here is the designer itself (D2); this is wha
 | Layouts store | `lib/designer/layouts.ts` (`loadLayouts`, `docForSave`), `lib/designer/store.svelte.ts` (`designer.load()`, `designer.save()`) | `designerstore.test.ts` |
 | 16 built-in panels as data | `lib/designer/builtins/` (`BUILTIN_PANELS`): speed, heading, altitude, G, fuel, hull, shields, quantum, countermeasures, power, system lamps, gear and lights, flight assists, vitals, alerts, mission tracker | `designerbuiltins.test.ts`: zero issues as an import, catalogue signals only (no identity, none retired), actions from the game's list, none dangerous, 44 px buttons at default size |
 | Renderer | `components/designer/CustomPanel.svelte`, `elements/*.svelte`, `customPanel.css` | `designerrender.test.ts` (static rules); headless renders on the mock only |
-| Preview | "Custom panels (preview)" card on Live telemetry > Now (`CustomPanelsPreview.svelte`, `lib/designer/preview.ts`) | `designerstore.test.ts` |
+| Preview (removed in U2) | "Custom panels (preview)" card on Live telemetry > Now (`CustomPanelsPreview.svelte`, `lib/designer/preview.ts`) | `designerstore.test.ts` |
 
 **Value encoding** (`SignalWire`): NO DATA `null`; N/A `{ "special": "na" }`; NO SHIP
 `{ "special": "no_ship" }`; bool, number (also counts and Unix ms), text as themselves; a state
@@ -598,12 +598,90 @@ Readings taken and differences from the spec and the cockpit spec:
   tone borders and icons inside the look's colours. Enumerated tokens are read from the
   `lookToCssVars` output into data attributes on the wrapper (CSS cannot branch on a variable).
 - **Shapes.** The inner arrangement follows the panel's own tile size (`shapeOf` of the body).
-- **Preview card**: shown with a user panel saved or `localStorage['starorg.designer.preview'] = '1'`;
+- **Preview card** (removed in step U2, replaced by the "Your own screens" card): shown with a user panel saved or `localStorage['starorg.designer.preview'] = '1'`;
   page grid 24 columns of 40 px rows (two columns of whole panels under 860 px); hud look.
 
 Not verified: the real backend against a running game (only the mock's synthetic stream and the
 Rust tests' seeded bus were exercised); WebKitGTK and WebView2 rendering (headless Chromium renders
 of the mock only); `cqh`/`cqw` container units and `color-mix` on the oldest supported webviews.
+
+### Built so far: step U2 (the designer, D2 and D3, most of D4)
+
+Branch `feat/v2-designer`. No Rust change: everything is `app/src`. User guide:
+[telemetry-designer.md](../../telemetry-designer.md).
+
+| Part | Where | Tests |
+|---|---|---|
+| Undo history (50 steps, typing in one field is one step) | `lib/designer/history.ts` | `designerhistory.test.ts` |
+| Panel editor model: layers (an arrangement, or a case of a stack), add / move / resize through `grid.ts` (never overlapping), duplicate, reorder, patch, "Draw as", customise / reset a shape, the issue list (parsePanel + touch check, blocking ones), tile size, what the canvas draws | `lib/designer/editor.ts` | `designereditor.test.ts` |
+| Rule builder model: edits by path, depth 4 and 16 leaves enforced, operators and values per signal kind, words | `lib/designer/ruleEdit.ts` | `designerruleedit.test.ts` |
+| Signal and action catalogue for the pickers (identity never offered; the game's action list or the known ones) | `lib/designer/catalog.ts` | `designercatalog.test.ts` |
+| Screen designs in the `layouts` array (`kind: 'design'`), parser by allowlist with caps, page editor operations, arrangements per shape | `lib/designer/designs.ts`; `layouts.ts` (`putPanel`, `dropPanel`, `putLook`, `dropLook`, `designsOf`, `putDesign`, `dropDesign`) | `designerdesigns.test.ts` |
+| Look editor model: token edits, failures beside their tokens, figures, the sample page (every kind, every tone) | `lib/designer/lookEdit.ts` | `designerlookedit.test.ts` |
+| Four built-in looks of our own: `phosphor`, `ops`, `bulkhead`, `console` | `lib/designer/look.ts` (`BUILTIN_LOOK_IDS`) | `designerviewer.test.ts` (checkLook, round trip, token ranges covered, no overlay colour reused) |
+| Sharing: files, `SCL1.` / `SCL0.` codes, import preview, apply with fresh ids | `lib/designer/share.ts` | `designershare.test.ts` |
+| Viewer helpers: refs, sample data, per-window keys, page steps, swipe | `lib/designer/viewer.ts` | `designerviewer.test.ts` |
+| Store: item saves (`designer.change`) with stale handling, reload on `cockpit-layouts` | `lib/designer/store.svelte.ts`; `onCockpitLayouts` on every transport (`lib/contract/client.ts`, mock, remote) | through the node tests of the pure parts |
+| Screens | `components/screens/DesignerScreen.svelte` (tabs Panels, Looks, Screens), `CockpitViewScreen.svelte`; `components/designer/*Tab.svelte`, `PanelEditor`, `PanelCanvas`, `ElementInspector`, `RuleBuilder`, `TonesEditor`, `SignalPicker`, `ActionPicker`, `LookEditor`, `LookPreview`, `DesignEditor`, `PageCanvas`, `DesignPage`, `DesignViewer`, `ShareDialog`, `ImportDialog`, `DesignerEntry`, `designer.css` | headless renders on the mock |
+
+Readings taken where this spec or the brief is open, and differences:
+
+- **Names.** The tabs are Panels, Looks and **Screens** (decision 1 says MFDs; the step's brief
+  says Screens). The sidebar's COCKPIT group gains **Designer** and **Cockpit view**
+  (`tele-designer`, `tele-view`). The Live telemetry "Custom panels (preview)" card and its
+  developer flag are gone; a "Your own screens" card on the Now tab leads to both.
+- **Keyboard on the canvases.** Arrows move the focused element (or page panel) one cell,
+  Shift + arrows resize, Delete removes, Escape lets go; there is no separate grab step and no
+  "put back" on Escape (Undo does it). The live region names the element and its place.
+- **Not built in the panel editor:** alignment guides, a zoom control (it zooms to fit), "hide in
+  editor", a typed frame size, side by side frames (the design editor previews every named frame
+  instead), a recording played back or sliders as sample data (sample data is the mock's
+  synthetic values for a chosen activity), editing `map` (kept as it is), stacks inside stacks
+  (entered one level deep; the palette offers no stack inside a case), the surface check ("Phone:
+  ship name is not sent").
+- **Save** waits while an issue would drop an element (`bad_signal`, `bad_action`, `overlap`,
+  `bad_rule`, an empty lamp row, an empty text...). Other issues are notes.
+- **Stale saves.** A save that finds the file changed reads it again and makes the same item edit
+  once more when that item is as the editor found it; otherwise a dialog asks to write over it or
+  keep theirs. Deletes and undos are item edits too.
+- **Looks.** Save waits for every `checkLook` failure (contrast, tones too alike, the floor), as
+  the brief asks (the spec says Save "names it"). An imported look that fails is saved as it is
+  and cannot be saved from the editor until fixed. The elbow frame was drawn as a tapered top
+  border; it is now a band with a rounded outer corner, an inner fillet and a strip down the rail
+  side (`customPanel.css`). The operations board's "heading with a square mark and a hairline" is
+  not a token and is not drawn. No condensed face is bundled: the rail console uses Inter caps.
+  The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
+  the looks.
+- **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,
+  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 8 pages,
+  24 panels a page, 16 layouts in all (other objects in `layouts` are kept as they came). Pages
+  are `fit: 'height'` only (12 rows). A panel added to a page goes into the shape being edited
+  (made its own first) and into every other customised shape with room. Duplicate makes a
+  variant with a new id, a name and a shape.
+- **Input kind** is per window in localStorage (`starorg.cockpit.<main|display>.input`), set on
+  Cockpit view; the design's `made_for` is a note on import only.
+- **Viewer.** Cockpit view holds the stream while open (`createTelemetryView`, as Live telemetry).
+  "Full window" is a fixed layer over the app window with Escape, not the OS fullscreen. The
+  display window draws a design while `starorg.cockpit.display.design` names one (set from
+  Cockpit view, followed through the `storage` event, no Rust command; cockpit 9 is not needed
+  for it); "Classic pages" clears it. When the arrangement has no room for some panels on this
+  screen, a line says so. Paired devices, pop-outs and overlays show no designs; Follow does not
+  pick a design's page (section 8).
+- **Sharing.** The file envelope is the layout file's with `kind` `panel`, `look` or `mfd`; a bare
+  panel or look document is read too. Codes are built as cockpit 8.1 says; readings: the CRC-32 is
+  of the minified JSON's UTF-8 bytes, 8 lower-case hex digits, base64url without padding, the
+  inflated text capped at 512 KB by a counting reader. "Save as file" is the webview's download
+  (no `cockpit_layout_export` dialog in Rust yet); import is the File API (size checked before
+  reading) or pasted text or code. An element kind this build does not know is written back
+  under its own name with its place. Packs are not built.
+- **Mock.** `&designer=demo` starts the in-memory layouts file with a demo panel, look and a
+  two-page design (synthetic); `?screen=tele-designer&dtab=...&dedit=<id>|new` deep-links the
+  editors for renders.
+
+Not verified: the real backend (only the browser mock ran; no Tauri window was opened), the
+webview download for "Save as file" in WebKitGTK and WebView2, the `storage` event between the
+two Tauri windows, pointer drag on touch hardware, `CompressionStream` on the oldest webviews
+(they fall back to `SCL0.`), the cost of many custom panels at once on the display window.
 
 ## 10. Tests and gates
 

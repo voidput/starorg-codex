@@ -22,6 +22,7 @@ updated: 2026-12-23
 - [LAN view: Live telemetry on your phone or tablet, pairing, what a device sees, action gates](telemetry-lan-view.md)
 - [Stream overlay (OBS): Browser Sources on this PC, what each switch serves, limits](telemetry-overlay.md)
 - [Live telemetry missions: contracts, cooldowns, earnings, server health and stats](telemetry-missions.md)
+- [Designer: your own panels, looks and screen designs, Cockpit view, sharing](telemetry-designer.md)
 - [Uninstall: back to stock, remove, delete data](uninstall.md)
 
 ## Maintainers
