@@ -12,16 +12,30 @@ pub(super) fn runtime(
     telemetry: &crate::telemetry::TelemetryHost,
     devices: &crate::devices::DevicesRuntime,
     dirs: &starorg_core::appdirs::AppDirs,
-    config_writes: &std::sync::Arc<std::sync::Mutex<()>>,
+    options: &std::sync::Arc<crate::plugins::options::ConfigOptions>,
 ) -> PluginRuntime {
     PluginRuntime::builtins(
         telemetry.signal_bus().clone(),
         devices,
         Some(dirs.data.join("plugins")),
-        Some(std::sync::Arc::new(
-            crate::plugins::options::ConfigOptions::new(dirs.clone(), config_writes.clone()),
-        )),
+        Some(options.clone()),
     )
+}
+
+/// Plugin options in config.toml (`[plugins."<id>"]`), under the backend's config lock.
+/// Developer tools' exports take Developer mode's saved value until their table exists.
+pub(super) fn options(
+    dirs: &starorg_core::appdirs::AppDirs,
+    config_writes: &std::sync::Arc<std::sync::Mutex<()>>,
+    developer_mode: bool,
+) -> std::sync::Arc<crate::plugins::options::ConfigOptions> {
+    let o = crate::plugins::options::ConfigOptions::new(dirs.clone(), config_writes.clone());
+    o.set_legacy(
+        crate::plugins::DEVTOOLS_ID,
+        &crate::plugins::devtools::OPTIONS,
+        developer_mode,
+    );
+    std::sync::Arc::new(o)
 }
 
 impl PluginBackend for RealBackend {

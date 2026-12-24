@@ -101,7 +101,7 @@
       online: s ? downloadsSummary(downloadRows(s, { storeManaged: storeManaged(updates.status) })) : '',
       storage: storageSummary(storage?.total_bytes, sizeText),
       addons: addonsSummary(packs.status?.packs.length ?? 0, packs.status?.dev.length ?? 0, plugins.rows.length ? pluginsSummary(plugins.rows) : ''),
-      advanced: advancedSummary(s?.advanced.developer_mode ?? false),
+      advanced: advancedSummary(),
       telemetry: shareSummary(lan.status?.available ? lan.status.settings.enabled : null, overlay.status?.available ? overlay.status.enabled : null),
     };
   });

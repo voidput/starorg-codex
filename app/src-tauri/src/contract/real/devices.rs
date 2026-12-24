@@ -41,7 +41,7 @@ impl RealBackend {
             &self.telemetry,
             &self.devices,
             self.dirs(),
-            &self.config_writes,
+            &self.plugin_options,
         );
         self
     }

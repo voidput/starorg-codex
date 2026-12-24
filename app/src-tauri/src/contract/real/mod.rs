@@ -520,6 +520,8 @@ pub struct RealBackend {
     registering: Mutex<()>,
     /// [`Self::config_lock`]; shared with the plugin options store (`[plugins]`).
     config_writes: Arc<Mutex<()>>,
+    /// Plugin options (`[plugins]` in config.toml); the plugin host reads the same store.
+    plugin_options: Arc<crate::plugins::options::ConfigOptions>,
     /// Held across a blueprint log scan in this process (and `list_characters` noting the
     /// channel it scanned): a second caller waits for the running scan instead of losing the
     /// store lock and reading the store mid-scan.
@@ -733,13 +735,19 @@ impl RealBackend {
         );
         let devices = devices::runtime(&telemetry);
         let config_writes = Arc::new(Mutex::new(()));
-        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs, &config_writes);
+        let developer_mode = fsutil::read_json::<AppFile>(&cfg.ctx.dirs.config.join(APP_JSON))
+            .ok()
+            .flatten()
+            .is_some_and(|a| a.dev.developer_mode);
+        let plugin_options = plugins::options(&cfg.ctx.dirs, &config_writes, developer_mode);
+        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs, &plugin_options);
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
             registering: Mutex::new(()),
             config_writes,
+            plugin_options,
             scans: Mutex::new(()),
             update,
             dev: dev::DevState::default(),
@@ -3694,6 +3702,10 @@ impl Backend for RealBackend {
         Ok(self.settings())
     }
 
+    fn developer_mode(&self) -> bool {
+        self.app_file().dev.developer_mode
+    }
+
     fn save_settings(&self, req: Settings) -> CmdResult<Settings> {
         if !UI_SCALES.contains(&req.appearance.ui_scale) {
             return Err(err(ErrorCode::Invalid, "Pick one of the interface sizes."));
@@ -3707,6 +3719,12 @@ impl Backend for RealBackend {
         a.show_older_channels = req.show_older_channels;
         a.auto_apply = req.auto_apply;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
+        if a.dev.developer_mode != req.advanced.developer_mode {
+            // Developer tools' exports stop following Developer mode (their migration).
+            self.plugin_options
+                .freeze(crate::plugins::DEVTOOLS_ID)
+                .map_err(|m| err(ErrorCode::Internal, m))?;
+        }
         a.dev.developer_mode = req.advanced.developer_mode;
         self.save_app_file(&a)?;
         self.telemetry

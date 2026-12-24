@@ -211,7 +211,7 @@ export function createAssetMock(data: AssetMockData, ctx: AssetMockCtx): { handl
   };
 
   const on = (r: T.ChannelRef) => {
-    if (!ctx.devOn()) ctx.fail('dev-disabled', 'Developer mode is off (Settings > Advanced).');
+    if (!ctx.devOn()) ctx.fail('dev-disabled', 'Developer tools is off (Settings > Add-ons > Plugins > Developer tools).');
     if (!ctx.hasChannel(r)) ctx.fail('not-found', `No channel ${r.channel} in install ${r.install}`);
   };
   const openW = (r: T.ChannelRef) => {

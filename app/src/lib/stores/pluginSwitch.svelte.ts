@@ -5,15 +5,18 @@
  * - off, while others that are on need it: what else pauses (`needs_confirm`);
  * - on, while the one it needs is off: the switch is saved, then the way to that one;
  * - the relay off while it shares: that sharing stops and how to start it again;
- * - the local MCP server: how much memory its workers can take.
+ * - the local MCP server and Developer tools: how much memory their workers can take; model
+ *   exports, an option of Developer tools, the same for an export.
+ * Developer tools' switch is Developer mode's: after it, app.settings is read again.
  * Live telemetry is never one click: switching it on opens its Connection section (`settingUp`).
  */
 import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo } from '@/lib/contract/plugins';
-import { MCP_PLUGIN, RELAY_PLUGIN, offProvider, optionQuestion, pauseConfirm, providerConfirm, type ConfirmText } from '@/lib/plugins';
+import { DEVTOOLS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, offProvider, optionQuestion, pauseConfirm, providerConfirm, type ConfirmText } from '@/lib/plugins';
 import { offConfirm } from '@/lib/relayplugin';
 import { settingsNav } from '@/lib/settingsNav.svelte';
+import { app } from './app.svelte';
 import { plugins } from './plugins.svelte';
 import { relay } from './relay.svelte';
 
@@ -29,6 +32,8 @@ class PluginSwitch {
   confirm = $state.raw<Confirm | null>(null);
   /** The memory question of the local MCP server is open. */
   mcpAsk = $state(false);
+  /** The memory question of Developer tools is open. */
+  devAsk = $state(false);
   /** A plugin that is off and is being set up: its own page shows the settings it needs first. */
   settingUp = $state<string | null>(null);
   /** An option whose question is open (`optionQuestion`): it shows on until answered. */
@@ -61,6 +66,10 @@ class PluginSwitch {
       this.mcpAsk = true;
       return;
     }
+    if (on && !ok && p.id === DEVTOOLS_PLUGIN) {
+      this.devAsk = true;
+      return;
+    }
     this.busy.add(p.id);
     this.error = null;
     try {
@@ -74,6 +83,7 @@ class PluginSwitch {
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       plugins.take(r.list);
       if (p.id === RELAY_PLUGIN) await relay.load(true);
+      if (p.id === DEVTOOLS_PLUGIN) await app.loadSettings();
       if (this.settingUp === p.id) this.settingUp = null;
       if (r.outcome === 'needs_confirm') {
         this.confirm = { text: pauseConfirm(p, r.pauses), run: () => this.set(p, false, true) };

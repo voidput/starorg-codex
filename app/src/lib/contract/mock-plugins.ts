@@ -53,6 +53,7 @@ function virpilRow(gone: boolean): T.PluginInfo {
 
 const NEEDS_SETUP = new Set(['tools.starorg.telemetry']);
 const RELAY = 'tools.starorg.relay';
+const DEVTOOLS = 'tools.starorg.devtools';
 
 const NEED: Partial<Record<RelayBlock, string>> = {
   no_address: "the relay's address",
@@ -99,6 +100,8 @@ export interface PluginsMockCtx {
   switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
   /** An option changed (Developer tools' exports: the other mocks follow it). */
   options?(id: string, key: string, on: boolean): void;
+  /** Developer tools' switch: the settings mock's Developer mode, whatever `?plugins=` says. */
+  devtools?: { get(): boolean; set(on: boolean): void };
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
@@ -108,6 +111,11 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
   /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
   function followSwitches() {
+    const d = byId(DEVTOOLS);
+    if (ctx?.devtools && d && d.state.state !== 'unavailable') {
+      d.enabled = ctx.devtools.get();
+      d.state = d.enabled ? { state: 'running' } : { state: 'off' };
+    }
     if (!ctx?.switches) return;
     for (const [id, s] of Object.entries(ctx.switches)) {
       const p = byId(id);
@@ -198,6 +206,10 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       }
       if (p.id === RELAY && ctx) {
         ctx.setRelayPlugin(req.enabled);
+        return result('done');
+      }
+      if (p.id === DEVTOOLS && ctx?.devtools) {
+        ctx.devtools.set(req.enabled);
         return result('done');
       }
       ctx?.switches?.[p.id]?.set?.(req.enabled);

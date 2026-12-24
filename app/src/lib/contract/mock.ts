@@ -1173,6 +1173,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
+    // Developer tools is Developer mode, as in the app: off stops the explorer mock's workers.
+    devtools: {
+      get: () => settings.advanced.developer_mode,
+      set: (on: boolean) => void (settings = { ...settings, advanced: { ...settings.advanced, developer_mode: on } }),
+    },
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
       ? {
@@ -2334,6 +2339,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
   if (params.get('dev')) {
     settings.advanced = { developer_mode: true };
+    // A 1.x user with Developer mode on: both exports on (the app's migration).
+    // (`?plugins=none` has no row to set.)
+    const hasDevtools = pluginsMock.handlers.plugins_list().plugins.some((p) => p.id === 'tools.starorg.devtools');
+    if (hasDevtools) for (const key of ['model_exports', 'sound_exports']) pluginsMock.handlers.plugin_set_option({ req: { id: 'tools.starorg.devtools', key, on: true } });
     dev.addFolder();
     if (params.get('dev') === 'open' && installs[0]) void dev.handlers.dev_types({ req: { install: installs[0].id, channel: 'LIVE' } });
   }

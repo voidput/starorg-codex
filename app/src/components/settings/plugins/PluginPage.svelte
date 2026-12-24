@@ -14,7 +14,8 @@
   import McpPluginPage from './McpPluginPage.svelte';
   import RelayPluginPage from './RelayPluginPage.svelte';
   import VirpilPluginPage from './VirpilPluginPage.svelte';
-  import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
+  import DevtoolsPluginPage from './DevtoolsPluginPage.svelte';
+  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -43,7 +44,8 @@
       {:else if id === BRIDGE_PLUGIN}<BridgePluginPage />
       {:else if id === MCP_PLUGIN}<McpPluginPage {p} />
       {:else if id === RELAY_PLUGIN}<RelayPluginPage />
-      {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />{/if}
+      {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />
+      {:else if id === DEVTOOLS_PLUGIN}<DevtoolsPluginPage />{/if}
       {#if on && Array.isArray(p.options) && p.options.length}
         <PluginSection title="Options" summary={optionsSummary(p.options)} open>
           <PluginOptions {p} />

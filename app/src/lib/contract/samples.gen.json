@@ -20886,7 +20886,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -29640,6 +29640,44 @@
       },
       {
         "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Shows a synthetic panel in a page of its own.",
         "enabled": true,
         "experimental": true,
@@ -30056,6 +30094,44 @@
         },
         {
           "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
           "description": "Shows a synthetic panel in a page of its own.",
           "enabled": true,
           "experimental": true,
@@ -30449,6 +30525,44 @@
           ],
           "session_only": false,
           "setup": "tele-relay",
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
           "state": {
             "state": "off"
           },
@@ -30865,6 +30979,44 @@
         },
         {
           "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
           "description": "Shows a synthetic panel in a page of its own.",
           "enabled": true,
           "experimental": true,
@@ -31258,6 +31410,44 @@
           ],
           "session_only": false,
           "setup": "tele-relay",
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
           "state": {
             "state": "off"
           },
@@ -31678,6 +31868,44 @@
         ],
         "session_only": false,
         "setup": "tele-relay",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
         "state": {
           "state": "off"
         },
@@ -32283,6 +32511,44 @@
       },
       {
         "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
         "description": "Shows a synthetic panel in a page of its own.",
         "enabled": true,
         "experimental": true,
@@ -32670,6 +32936,44 @@
         ],
         "session_only": false,
         "setup": "tele-relay",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
         "state": {
           "state": "off"
         },

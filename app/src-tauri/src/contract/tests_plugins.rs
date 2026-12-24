@@ -290,7 +290,8 @@ fn old_and_new_paths_agree() {
             "tools.starorg.bridge",
             "tools.starorg.mcp",
             "tools.starorg.virpil",
-            "tools.starorg.relay"
+            "tools.starorg.relay",
+            "tools.starorg.devtools"
         ]
     );
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
@@ -357,6 +358,43 @@ fn old_and_new_paths_agree() {
     let bridge = row(&r.list, "tools.starorg.bridge");
     assert!(bridge.enabled, "a paused bridge keeps its switch");
     assert!(b.telemetry_bridge_prefs().enabled);
+}
+
+/// Developer tools' switch is Developer mode: the list's switch saves the setting, a saved
+/// setting moves the switch, and its two export options are off until set.
+#[test]
+fn developer_tools_is_developer_mode() {
+    use super::Backend;
+    let b = builtins();
+    let dev = |b: &MockBackend| row(&b.plugins_list().unwrap(), "tools.starorg.devtools").clone();
+    let d = dev(&b);
+    assert!(!d.enabled);
+    assert_eq!(d.state, PluginStateInfo::Off);
+    let opts: Vec<(&str, bool)> = d.options.iter().map(|o| (o.key.as_str(), o.on)).collect();
+    assert_eq!(opts, [("model_exports", false), ("sound_exports", false)]);
+    let r = set(&b, "tools.starorg.devtools", true, false);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(b.get_settings().unwrap().advanced.developer_mode);
+    assert_eq!(dev(&b).state, PluginStateInfo::Running);
+    let l = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "tools.starorg.devtools".into(),
+            key: "sound_exports".into(),
+            on: true,
+        })
+        .unwrap();
+    assert!(
+        row(&l, "tools.starorg.devtools")
+            .options
+            .iter()
+            .any(|o| o.key == "sound_exports" && o.on)
+    );
+    // Settings, then the list.
+    let mut s = b.get_settings().unwrap();
+    s.advanced.developer_mode = false;
+    b.save_settings(s).unwrap();
+    assert!(!dev(&b).enabled);
+    assert!(!b.developer_mode());
 }
 
 #[test]

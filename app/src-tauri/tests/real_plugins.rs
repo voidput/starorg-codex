@@ -31,6 +31,11 @@ struct Fake {
 }
 
 fn fake() -> Fake {
+    fake_with(None)
+}
+
+/// [`fake`] over an `app.json` left by an older build.
+fn fake_with(app_json: Option<&str>) -> Fake {
     // Never dial a real game that may be listening on this PC.
     let closed: Vec<u16> = (0..5)
         .map(|_| {
@@ -55,6 +60,10 @@ fn fake() -> Fake {
     .unwrap();
     std::fs::write(d.join("USER.cfg"), "g_language = english\r\n").unwrap();
     let dirs = AppDirs::under(&base.join("app"));
+    if let Some(text) = app_json {
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        std::fs::write(dirs.config.join("app.json"), text).unwrap();
+    }
     let backend = Arc::new(RealBackend::new(RealConfig {
         ctx: Ctx::new(dirs.clone(), "0.0.0-test", "test"),
         discovery: DiscoveryRequest {
@@ -153,7 +162,8 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
             "tools.starorg.bridge",
             "tools.starorg.mcp",
             "tools.starorg.virpil",
-            "tools.starorg.relay"
+            "tools.starorg.relay",
+            "tools.starorg.devtools"
         ]
     );
     // Nothing on in a new config: no grant, nothing started.
@@ -284,4 +294,69 @@ fn diagnostics_list_the_plugins() {
             .contains("tools.starorg.telemetry: running, switch on; audit: granted")
     );
     assert!(d.text.contains("tools.starorg.mcp: off, switch off"));
+}
+
+const DEVTOOLS: &str = "tools.starorg.devtools";
+
+fn exports(l: &PluginList) -> Vec<(String, bool)> {
+    row(l, DEVTOOLS)
+        .options
+        .iter()
+        .map(|o| (o.key.clone(), o.on))
+        .collect()
+}
+
+/// Developer mode on in 1.x: Developer tools arrives on with both exports on, and they stay
+/// on after it is switched off and on again (saved at the switch, in config.toml).
+#[test]
+fn developer_mode_on_before_arrives_with_both_exports_on() {
+    let f = fake_with(Some(r#"{"dev":{"developer_mode":true}}"#));
+    f.attach();
+    let l = f.backend.plugins_list().unwrap();
+    assert!(row(&l, DEVTOOLS).enabled);
+    let both = |on: bool| {
+        vec![
+            ("model_exports".to_string(), on),
+            ("sound_exports".to_string(), on),
+        ]
+    };
+    assert_eq!(exports(&l), both(true));
+    assert!(
+        !f.dirs.config_toml().exists() || !f.config().contains("[plugins"),
+        "reading saves nothing"
+    );
+    let r = f.set(DEVTOOLS, false, false);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(!f.backend.get_settings().unwrap().advanced.developer_mode);
+    assert!(
+        f.config().contains("[plugins.\"tools.starorg.devtools\"]"),
+        "{}",
+        f.config()
+    );
+    f.set(DEVTOOLS, true, false);
+    assert_eq!(exports(&f.backend.plugins_list().unwrap()), both(true));
+    f.backend.plugins_host().shutdown();
+}
+
+/// A new user: Developer tools off, and switching it on leaves both exports off.
+#[test]
+fn a_new_user_turns_developer_tools_on_with_both_exports_off() {
+    let f = fake();
+    f.attach();
+    assert!(!row(&f.backend.plugins_list().unwrap(), DEVTOOLS).enabled);
+    f.set(DEVTOOLS, true, false);
+    assert!(f.backend.get_settings().unwrap().advanced.developer_mode);
+    let l = f.backend.plugins_list().unwrap();
+    assert!(row(&l, DEVTOOLS).enabled);
+    assert!(exports(&l).iter().all(|(_, on)| !on), "{:?}", exports(&l));
+    let l = f
+        .backend
+        .plugin_set_option(PluginOptionRequest {
+            id: DEVTOOLS.into(),
+            key: "model_exports".into(),
+            on: true,
+        })
+        .unwrap();
+    assert_eq!(exports(&l)[0], ("model_exports".to_string(), true));
+    f.backend.plugins_host().shutdown();
 }

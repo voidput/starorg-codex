@@ -10,7 +10,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import type { PluginInfo } from '@/lib/contract/plugins';
   import RelayPluginRow from '@/components/settings/RelayPluginRow.svelte';
-  import { MCP_PLUGIN, RELAY_PLUGIN, SESSION_ONLY_TEXT, chipOf, missingProvider, pluginAnchor, stateLine } from '@/lib/plugins';
+  import { DEVTOOLS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, SESSION_ONLY_TEXT, chipOf, missingProvider, pluginAnchor, stateLine } from '@/lib/plugins';
   import { settingsNav } from '@/lib/settingsNav.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
@@ -28,7 +28,7 @@
 
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
   <label class={cn('flex min-h-11 items-center gap-2.5', needs && 'opacity-65')} for={id}>
-    <Switch {id} bind:checked={() => p.enabled || (pluginSwitch.mcpAsk && p.id === MCP_PLUGIN), (v) => void pluginSwitch.set(p, v)} disabled={gone || pluginSwitch.busy.has(p.id)} aria-describedby="{id}-about" />
+    <Switch {id} bind:checked={() => p.enabled || (pluginSwitch.mcpAsk && p.id === MCP_PLUGIN) || (pluginSwitch.devAsk && p.id === DEVTOOLS_PLUGIN), (v) => void pluginSwitch.set(p, v)} disabled={gone || pluginSwitch.busy.has(p.id)} aria-describedby="{id}-about" />
     <span class="font-medium">{p.name}</span>
   </label>
   {#if p.experimental}<span class="text-muted-foreground rounded border px-1.5 text-[11px]">Experimental</span>{/if}

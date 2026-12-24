@@ -194,6 +194,7 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         setup: Some(p::RELAY_SETUP),
         ..MockPlugin::new(p::RELAY_MANIFEST, false)
     };
+    let devtools = MockPlugin::new(p::DEVTOOLS_MANIFEST, false);
     let overlay = MockPlugin {
         start_error: Some("the example page could not open its window"),
         ..MockPlugin::new(OVERLAY, true)
@@ -210,10 +211,12 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         activity: Some("Showing 2 ticks"),
         ..MockPlugin::new(PANEL, true)
     };
-    [telemetry, bridge, mcp, relay, overlay, lights, clock, panel]
-        .into_iter()
-        .map(Arc::new)
-        .collect()
+    [
+        telemetry, bridge, mcp, relay, devtools, overlay, lights, clock, panel,
+    ]
+    .into_iter()
+    .map(Arc::new)
+    .collect()
 }
 
 /// A host over [`scripted`], with its own bus (the mock's stream does not feed it).
