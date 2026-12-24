@@ -43,8 +43,10 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
     d.insert(
         "game-ships",
         json!({"_build": "4.10", "vehicles": [
-            {"name": "Aegis Gladius", "displayName": "Aegis Gladius", "recordName": "EntityClassDefinition.AEGS_Gladius", "id": "id-gladius", "manufacturer": "aegs", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": 220, "boostSpeed": 1200}, "loadout": [1, 2, 3]},
-            {"name": "Anvil Arrow", "displayName": "Anvil Arrow", "recordName": "EntityClassDefinition.ANVL_Arrow", "id": "id-arrow", "manufacturer": "anvl", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": if ptu { 240 } else { 230 }, "boostSpeed": 1250}, "loadout": []}
+            {"name": "Aegis Gladius", "displayName": "Aegis Gladius", "recordName": "EntityClassDefinition.AEGS_Gladius", "id": "id-gladius", "manufacturer": "aegs", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": 220, "boostSpeed": 1200}, "totals": {"cargoScu": 0},
+             "loadout": {"quantumDrives": [{"item": "QDRV_ZZ_S01_Quasar", "name": "Quasar", "size": 1}], "coolers": [{"item": "COOL_ZZ", "name": "Chill", "size": 1, "count": 2}], "armor": {"item": "ARMR_ZZ", "name": "Hull Armor", "size": 1}}},
+            {"name": "Anvil Arrow", "displayName": "Anvil Arrow", "recordName": "EntityClassDefinition.ANVL_Arrow", "id": "id-arrow", "manufacturer": "anvl", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": if ptu { 240 } else { 230 }, "boostSpeed": 1250}, "totals": {"cargoScu": 6},
+             "loadout": {"cargoGrids": [{"item": "CargoGrid_ZZ", "size": 1}]}}
         ]}),
     );
     d.insert(
@@ -100,6 +102,9 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "M5A Cannon", "recordName": "EntityClassDefinition.BEHR_LaserCannon_S3", "id": "id-m5a", "category": "weapons", "type": "WeaponGun", "subType": "Gun", "size": 3, "manufacturer": "BEHR", "power": 1.3},
             {"name": "Deadbolt III Cannon", "recordName": "EntityClassDefinition.KRIG_BallisticCannon_S3", "id": "id-deadbolt", "category": "weapons", "type": "WeaponGun", "subType": "Gun", "size": 3, "manufacturer": "KRIG", "power": 1.1},
             {"name": "WEAP_Template", "isTemplate": true, "recordName": "EntityClassDefinition.WEAP_Template", "id": "id-tpl", "type": "WeaponGun"}
+        ], "quantumDrives": [
+            {"name": "Quasar", "recordName": "EntityClassDefinition.QDRV_ZZ_S01_Quasar", "id": "id-quasar", "type": "QuantumDrive", "size": 1,
+             "stats": {"driveSpeed": 100000000.0, "stageOneAccelRate": 10000000.0, "spoolUpTime": 5.0, "cooldownTime": 7.0, "quantumFuelRequirement": 0.01}}
         ], "shields": [
             {"name": "5SA 'Rhada'", "recordName": "EntityClassDefinition.SHLD_BEHR_S01_5SA_SCItem", "id": "id-rhada", "type": "Shield", "size": 1, "manufacturer": "BEHR"}
         ], "summary": {"weapons": 3, "shields": 1}}),
@@ -229,6 +234,50 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Zz_Veteran", "recordName": "SReputationStandingParams.Zz_Veteran", "id": "s2", "displayName": "Veteran", "organisation": "Zz", "minReputation": 5000},
             {"name": "Zz_Top", "recordName": "SReputationStandingParams.Zz_Top", "id": "s3", "displayName": "Top Hunter", "organisation": "Zz", "minReputation": 20000}
         ], "byOrganisation": {}, "summary": {"standings": 3}}),
+    );
+    // Synthetic law, refining, starmap and rule datasets.
+    d.insert(
+        "game-law",
+        json!({"crimes": [
+            {"name": "ZzTrespass", "displayName": "Zz Trespassing", "category": "misdemeanours", "triggers": ["ZzEnter"],
+             "parameters": {"isFelony": false, "escalatedPaymentFineMultiplier": 64, "lifetime": 168, "coolOffTime": 5}},
+            {"name": "ZzMurder", "displayName": "Zz Murder", "category": "felonies", "triggers": [], "parameters": {"isFelony": true, "felonyMerits": 3000, "lifetime": 168}}
+        ], "jurisdictions": [
+            {"name": "ZzCorp", "displayName": "Zz Corporation", "parent": "uee", "respectsParentLaws": true, "isPrison": false, "baseFine": 125,
+             "maxStolenGoodsPossessionScu": 1, "crimes": [{"crime": "ZzTrespass"}], "prohibitedGoods": ["zzweed"], "controlledSubstanceClasses": []}
+        ], "summary": {"crimes": 2}}),
+    );
+    d.insert(
+        "game-refining",
+        json!({"processes": [
+            {"name": "ZzSlow", "displayName": "Zz Slow Method", "ratings": {"yield": "High", "cost": "Low", "speed": "Slow", "yieldRank": 3, "costRank": 1, "speedRank": 1}},
+            {"name": "ZzFast", "displayName": "Zz Fast Method", "ratings": {"yield": "Low", "cost": "High", "speed": "Fast", "yieldRank": 1, "costRank": 3, "speedRank": 3}}
+        ], "refinables": [{"raw": "Ore_Zzite", "rawDisplayName": "Zzite (Ore)", "refined": "Zzite", "refinedDisplayName": "Zzite", "group": "Metal"}],
+           "workloadTiers": [{"level": "Low", "text": "Quiet."}], "settings": {"refiningQualityUnitMultiplier": 2}, "summary": {"processes": 2}}),
+    );
+    d.insert(
+        "game-starmap",
+        json!({"locations": [
+            {"name": "ZzPlanet", "recordName": "StarMapObject.ZzPlanet", "displayName": "Zz Prime", "type": "Planet", "system": "ZzSystem", "jurisdiction": "ZzCorp",
+             "position": {"x": 0.0, "y": 0.0, "z": 0.0}},
+            {"name": "ZzCity", "recordName": "StarMapObject.ZzCity", "displayName": "Zz City", "type": "LandingZone", "system": "ZzSystem", "parent": "StarMapObject.ZzPlanet",
+             "local": {"x": 1.0, "y": 2.0, "z": 3.0}},
+            {"name": "ZzStation", "recordName": "StarMapObject.ZzStation", "displayName": "Zz Station", "type": "Manmade", "system": "ZzSystem",
+             "position": {"x": 30000000000.0, "y": 40000000000.0, "z": 0.0}},
+            {"name": "YyPlanet", "recordName": "StarMapObject.YyPlanet", "displayName": "Yy Prime", "type": "Planet", "system": "YySystem", "position": {"x": 1.0, "y": 0.0, "z": 0.0}}
+        ], "byType": {}, "summary": {"locations": 4}}),
+    );
+    d.insert(
+        "game-salvage",
+        json!({"structural": {"vehicleFractureForceScale": 0.25}, "repairBeam": {"hitsPerSecond": 10}, "summary": {"records": 2}}),
+    );
+    d.insert(
+        "game-quantum",
+        json!({"rules": {"minimumAltitudeForQuantum": 2000}, "summary": {"records": 1}}),
+    );
+    d.insert(
+        "game-cargo",
+        json!({"manifests": [], "loading": {"cargoDeckLoadingTimePerSCU": 0.024}, "byCategory": {}, "summary": {"manifests": 0}}),
     );
     d.insert(
         "game-strings-english",
@@ -480,6 +529,12 @@ fn lifecycle_and_schemas() {
             "where_mined",
             "scan_signature",
             "contract",
+            "reputation",
+            "law",
+            "refine",
+            "travel",
+            "cargo",
+            "rules",
             "reward_pools",
             "how_to_obtain",
             "mission",
@@ -550,7 +605,8 @@ fn search_and_item() {
     );
     assert_ne!(p1["rows"][0]["key"], p2["rows"][0]["key"]);
     // World furniture only with all.
-    assert_eq!(ok(&s, "search", json!({"query": "door"}))["total"], 0);
+    let door = ok(&s, "search", json!({"query": "door"}));
+    assert_eq!(door["total"], 0, "{door}");
     assert_eq!(
         ok(&s, "search", json!({"query": "door", "all": true}))["total"],
         1
@@ -563,8 +619,14 @@ fn search_and_item() {
     assert_eq!(it["stats"]["record"]["fireRate"], 750);
     let ship = ok(&s, "item", json!({"key": "AEGS_Gladius"}));
     assert_eq!(ship["item"]["kind"], "ship");
-    assert_eq!(ship["stats"]["loadoutPorts"], 3);
-    assert!(ship["stats"].get("loadout").is_none());
+    // Parts counted with their counts; the loadout as short lines per category.
+    assert_eq!(ship["stats"]["loadoutPorts"], 4);
+    assert_eq!(ship["stats"]["loadout"]["coolers"], json!(["Chill S1 x2"]));
+    assert_eq!(ship["stats"]["loadout"]["armor"], json!(["Hull Armor S1"]));
+    // An argument a tool does not take is refused and named.
+    let (err, v) = call(&s, "item", json!({"key": "AEGS_Gladius", "nmae": "x"}));
+    assert!(err);
+    assert!(v.as_str().unwrap().contains("nmae"), "{v}");
     // A typo finds the closest name.
     assert_eq!(
         ok(&s, "item", json!({"key": "verdcit"}))["item"]["key"],
@@ -1001,6 +1063,24 @@ fn where_to_buy_found_and_how_to_obtain() {
         json!({"item": "FS-9 LMG", "owned_by": "active"}),
     );
     assert_eq!(active["ownedBy"]["characters"], json!(["Pilot_A"]));
+    // A pool's blueprints owned, and the ones still missing; the same on contracts.
+    let pool = ok(
+        &s,
+        "reward_pools",
+        json!({"query": "rewards_a", "owned_by": "Pilot_A"}),
+    );
+    assert_eq!(pool["pools"]["rows"][0]["owned"], "1/2", "{pool}");
+    assert_eq!(pool["pools"]["rows"][0]["missing"], json!(["Verdict LMG"]));
+    assert_eq!(pool["ownedBy"]["characters"], json!(["Pilot_A"]));
+    let c = ok(
+        &s,
+        "contract",
+        json!({"query": "zz bounty", "owned_by": "Pilot_B"}),
+    );
+    assert_eq!(
+        c["contracts"]["rows"][0]["gives"]["blueprintPools"][0]["owned"],
+        "0/2"
+    );
     // PTU has no app data folder: owned_by is an error there, not a guess.
     assert!(
         call(
@@ -1109,6 +1189,8 @@ fn mission_compare_string_diff_status() {
         ok(&s, "contract", json!({"query": "nothing here"}))["contracts"]["total"],
         0
     );
+    // What finishing the intro unlocks.
+    assert_eq!(row["unlocks"]["contracts"], json!(["Zz Bounty"]));
     let collector = ok(&s, "mission", json!({"query": "collector"}));
     assert_eq!(
         collector["contracts"]["rows"][0]["items"][0]["item"],
@@ -2758,5 +2840,71 @@ fn fps_weapon_stats_and_crafted_ranges() {
             .iter()
             .any(|r| r["field"] == "fireRate"),
         "{cmp}"
+    );
+}
+
+#[test]
+fn reputation_law_refine_travel_cargo_and_rules() {
+    let w = World::new();
+    let s = w.server();
+    // Reputation: the ladder from the ranks contracts name, rep per contract.
+    let r = ok(&s, "reputation", json!({"faction": "zz hunters"}));
+    let row = &r["scopes"]["rows"][0];
+    assert_eq!(row["scope"], "ZzScope", "{r}");
+    let ranks: Vec<&str> = row["ranks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["rank"].as_str().unwrap())
+        .collect();
+    assert_eq!(ranks, ["Rookie", "Veteran", "Top Hunter"]);
+    assert_eq!(row["repPerContract"]["min"].as_f64(), Some(50.0));
+    assert_eq!(row["repPerContract"]["max"].as_f64(), Some(400.0));
+
+    // Law: a crime, a jurisdiction, and a place's jurisdiction through its parent.
+    let l = ok(&s, "law", json!({"crime": "trespass"}));
+    assert_eq!(l["crimes"]["rows"][0]["crime"], "Zz Trespassing");
+    assert_eq!(l["crimes"]["rows"][0]["escalatedFineMultiplier"], 64);
+    let at = ok(&s, "law", json!({"at": "zz city"}));
+    assert_eq!(at["place"], "Zz City");
+    assert_eq!(at["jurisdiction"]["name"], "Zz Corporation");
+    assert_eq!(at["jurisdiction"]["baseFine"], 125);
+    assert_eq!(at["jurisdiction"]["localCrimes"], json!(["Zz Trespassing"]));
+    assert!(ok(&s, "law", json!({}))["jurisdictions"].is_array());
+
+    // Refining: best yield first, an ore's forms.
+    let f = ok(&s, "refine", json!({"ore": "zzite"}));
+    assert_eq!(f["methods"][0]["method"], "Zz Slow Method");
+    assert_eq!(f["ores"][0]["refined"], "Zzite");
+
+    // Travel: 50 Gm from the city (the planet's position) to the station; a ship's drive.
+    let t = ok(
+        &s,
+        "travel",
+        json!({"from": "zz city", "to": "zz station", "ship": "AEGS_Gladius"}),
+    );
+    assert_eq!(t["distance"]["gm"].as_f64(), Some(50.0), "{t}");
+    assert_eq!(t["from"]["positionOf"], "Zz Prime");
+    assert_eq!(t["quantum"]["drive"], "Quasar");
+    // 5e10 m at 1e8 m/s with 1e7 m/s2: 500 + 10 s, plus 5 s spool.
+    assert_eq!(t["quantum"]["seconds"].as_f64(), Some(515.0));
+    let other = ok(&s, "travel", json!({"from": "zz prime", "to": "yy prime"}));
+    assert!(other.get("distance").is_none());
+    assert!(other["note"].as_str().unwrap().contains("jump"));
+
+    // Cargo: a ship, and ships by capacity.
+    let c = ok(&s, "cargo", json!({"ship": "ANVL_Arrow"}));
+    assert_eq!(c["cargoScu"].as_f64(), Some(6.0));
+    let list = ok(&s, "cargo", json!({"min_scu": 1}));
+    assert_eq!(list["ships"]["total"], 1);
+
+    // Rules by topic; an unknown topic names the topics.
+    assert_eq!(
+        ok(&s, "rules", json!({"topic": "salvage"}))["repairBeam"]["hitsPerSecond"],
+        10
+    );
+    assert_eq!(
+        ok(&s, "rules", json!({"topic": "quantum"}))["rules"]["minimumAltitudeForQuantum"],
+        2000
     );
 }

@@ -1,0 +1,723 @@
+//! Gameplay tools over datasets the item and source tools do not read: reputation ladders,
+//! law, refining, quantum travel, cargo and the game's global rules. A child module of
+//! `tools`, so it shares the dispatch's context and helpers.
+
+use super::{
+    Args, Ctx, Thing, ToolResult, all_words, compact, faction_label, find_thing, page, tool_err,
+    with_header, words,
+};
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, HashMap};
+
+fn s(v: &Value, k: &str) -> Option<String> {
+    v.get(k).and_then(Value::as_str).map(str::to_string)
+}
+
+fn arr<'v>(v: &'v Value, k: &str) -> &'v [Value] {
+    v.get(k)
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+}
+
+// --- reputation -------------------------------------------------------------------------
+
+/// The ladder family of a standing's short name: the word after `ReputationStanding`, and
+/// the last word when there are four or more (`Bounty_<rank>_BountyHuntersGuild`); with
+/// three (`FactionRep_Rank1`) the last word is the rank itself.
+fn family(short: &str) -> Option<(String, String)> {
+    let t: Vec<&str> = short.split('_').collect();
+    match t.len() {
+        0..=2 => None,
+        3 => Some((t[1].to_string(), String::new())),
+        _ => Some((t[1].to_string(), t[t.len() - 1].to_string())),
+    }
+}
+
+/// Most contracts a reputation row names.
+const MAX_REP_CONTRACTS: usize = 3;
+
+pub(super) fn reputation(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let w = words(a.need("faction")?);
+    let contracts = ctx.json("game-contracts")?;
+    let rep = ctx.json("game-reputation")?;
+    let standings = arr(&rep, "standings");
+    let by_record: HashMap<&str, &Value> = standings
+        .iter()
+        .filter_map(|r| Some((r.get("recordName")?.as_str()?, r)))
+        .collect();
+    // Scope -> (factions, standings contracts name, reputation amounts, contract titles).
+    #[derive(Default)]
+    struct Scope {
+        factions: Vec<String>,
+        standings: Vec<String>,
+        amounts: Vec<f64>,
+        titles: Vec<String>,
+    }
+    let mut scopes: BTreeMap<String, Scope> = BTreeMap::new();
+    let push = |v: &mut Vec<String>, x: String| {
+        if !v.contains(&x) {
+            v.push(x);
+        }
+    };
+    for c in arr(&contracts, "contracts") {
+        let flagged = |k: &str| c.get(k).and_then(Value::as_bool) == Some(true);
+        if flagged("notForRelease") || flagged("workInProgress") {
+            continue;
+        }
+        let title = s(c, "title")
+            .or_else(|| s(c, "debugName"))
+            .unwrap_or_default();
+        let conds = c.get("standing").into_iter().chain(
+            c.pointer("/requires/reputation")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten(),
+        );
+        for st in conds {
+            let Some(scope) = s(st, "scope") else {
+                continue;
+            };
+            let e = scopes.entry(scope).or_default();
+            if let Some(f) = s(st, "faction") {
+                push(&mut e.factions, faction_label(&f));
+            }
+            for k in ["minStanding", "maxStanding"] {
+                if let Some(r) = s(st, k) {
+                    push(&mut e.standings, r);
+                }
+            }
+        }
+        for r in c
+            .pointer("/results/reputation")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(scope) = s(r, "scope") else { continue };
+            let e = scopes.entry(scope).or_default();
+            if let Some(f) = s(r, "faction") {
+                push(&mut e.factions, faction_label(&f));
+            }
+            if let Some(x) = r.get("amount").and_then(Value::as_f64) {
+                e.amounts.push(x);
+                if e.titles.len() < MAX_REP_CONTRACTS * 4 {
+                    push(&mut e.titles, title.clone());
+                }
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for (scope, e) in &scopes {
+        let hay = format!("{scope} {}", e.factions.join(" "));
+        if !all_words(&hay, &w) && !all_words(&faction_label(&hay), &w) {
+            continue;
+        }
+        // The ranks contracts name, and every standing of their families.
+        let families: Vec<(String, String)> = e
+            .standings
+            .iter()
+            .filter_map(|r| family(r.rsplit('.').next().unwrap_or(r)))
+            .collect();
+        let mut ladder: Vec<&Value> = standings
+            .iter()
+            .filter(|st| {
+                let rn = st
+                    .get("recordName")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                e.standings.iter().any(|x| x == rn)
+                    || st
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .and_then(family)
+                        .is_some_and(|f| families.contains(&f))
+            })
+            .collect();
+        ladder.sort_by(|x, y| {
+            let r = |v: &Value| {
+                v.get("minReputation")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(f64::MIN)
+            };
+            r(x).total_cmp(&r(y))
+        });
+        ladder.dedup_by(|x, y| x.get("recordName") == y.get("recordName"));
+        let ranks: Vec<Value> = ladder
+            .iter()
+            .map(|st| {
+                compact(
+                    &json!({
+                        "rank": st.get("displayName").or_else(|| st.get("name")),
+                        "rep": st.get("minReputation"),
+                        "drift": st.get("driftReputation").map(|d| json!({"amount": d, "everyHours": st.get("driftTimeHours")})),
+                    }),
+                    0,
+                )
+            })
+            .collect();
+        let named = e
+            .standings
+            .iter()
+            .filter(|r| by_record.contains_key(r.as_str()))
+            .count();
+        let (lo, hi) = e
+            .amounts
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(*x), h.max(*x)));
+        let mut row = json!({
+            "scope": scope,
+            "factions": e.factions,
+            "ranks": ranks,
+        });
+        if !e.amounts.is_empty() {
+            row["repPerContract"] = json!({"min": lo, "max": hi, "contracts": e.amounts.len(),
+                "e.g.": e.titles.iter().take(MAX_REP_CONTRACTS).collect::<Vec<_>>()});
+        }
+        if named == 0 && ranks.is_empty() {
+            row["note"] = json!("no contract names a rank of this scope");
+        }
+        rows.push(row);
+    }
+    // Scopes with a ladder first.
+    rows.sort_by_key(|r| r["ranks"].as_array().map_or(0, Vec::len) == 0);
+    Ok(with_header(
+        ctx,
+        json!({
+            "scopes": page(&rows, a)?,
+            "note": "a scope is one reputation track of a faction (the game keeps several per faction). ranks: the ladder, rep = where each rank starts, drift = rep lost back toward neutral per period. Inferred: the ladder is the ranks contracts name plus the ranks whose record names share their family; the game's own scope records are not extracted. repPerContract: what released contracts give on this scope",
+        }),
+    ))
+}
+
+// --- law --------------------------------------------------------------------------------
+
+/// The jurisdiction a starmap place falls under: its own, else the nearest parent's.
+fn jurisdiction_at(starmap: &Value, place: &Value) -> Option<String> {
+    let by_record: HashMap<&str, &Value> = arr(starmap, "locations")
+        .iter()
+        .filter_map(|l| Some((l.get("recordName")?.as_str()?, l)))
+        .collect();
+    let mut cur = Some(place);
+    for _ in 0..12 {
+        let l = cur?;
+        if let Some(j) = s(l, "jurisdiction") {
+            return Some(j);
+        }
+        cur = l
+            .get("parent")
+            .and_then(Value::as_str)
+            .and_then(|p| by_record.get(p).copied());
+    }
+    None
+}
+
+/// The starmap place `query` names: an exact display name, else every word, the shortest
+/// name first (a planet before its stations).
+fn find_place<'v>(starmap: &'v Value, query: &str) -> Option<&'v Value> {
+    let locs = arr(starmap, "locations");
+    let q = query.trim().to_lowercase();
+    let name = |l: &Value| {
+        s(l, "displayName")
+            .or_else(|| s(l, "name"))
+            .unwrap_or_default()
+    };
+    if let Some(l) = locs.iter().find(|l| name(l).to_lowercase() == q) {
+        return Some(l);
+    }
+    let w = words(query);
+    locs.iter()
+        .filter(|l| {
+            all_words(
+                &format!("{} {}", name(l), s(l, "name").unwrap_or_default()),
+                &w,
+            )
+        })
+        .min_by_key(|l| (l.get("position").is_none(), name(l).len()))
+}
+
+fn crime_row(c: &Value) -> Value {
+    let p = c.get("parameters").cloned().unwrap_or_default();
+    compact(
+        &json!({
+            "crime": c.get("displayName").or_else(|| c.get("name")),
+            "record": c.get("name"),
+            "category": c.get("category"),
+            "felony": p.get("isFelony"),
+            "crimeStatPoints": p.get("felonyMerits"),
+            "lifetime": p.get("lifetime"),
+            "coolOff": p.get("coolOffTime"),
+            "earlyPaymentPeriod": p.get("earlyPaymentPeriod"),
+            "escalatedFineMultiplier": p.get("escalatedPaymentFineMultiplier"),
+            "triggers": c.get("triggers"),
+        }),
+        0,
+    )
+}
+
+pub(super) fn law(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let law = ctx.json("game-law")?;
+    let crimes = arr(&law, "crimes");
+    let jurisdictions = arr(&law, "jurisdictions");
+    let mut out = Map::new();
+    if let Some(q) = a.str("crime") {
+        let w = words(q);
+        let rows: Vec<Value> = crimes
+            .iter()
+            .filter(|c| {
+                all_words(
+                    &format!(
+                        "{} {}",
+                        s(c, "displayName").unwrap_or_default(),
+                        s(c, "name").unwrap_or_default()
+                    ),
+                    &w,
+                )
+            })
+            .map(crime_row)
+            .collect();
+        out.insert("crimes".into(), page(&rows, a)?);
+    }
+    let mut juris: Option<String> = a.str("jurisdiction").map(str::to_string);
+    if let Some(place) = a.str("at") {
+        let starmap = ctx.json("game-starmap")?;
+        let Some(p) = find_place(&starmap, place) else {
+            return tool_err(format!("no place matches {place:?}"));
+        };
+        out.insert(
+            "place".into(),
+            json!(s(p, "displayName").or_else(|| s(p, "name"))),
+        );
+        match jurisdiction_at(&starmap, p) {
+            Some(j) => juris = Some(j),
+            None => {
+                out.insert(
+                    "jurisdiction".into(),
+                    json!("none recorded for this place or its parents"),
+                );
+            }
+        }
+    }
+    if let Some(q) = juris {
+        let w = words(&q);
+        let hit = jurisdictions
+            .iter()
+            .find(|j| s(j, "name").is_some_and(|n| n.eq_ignore_ascii_case(&q)))
+            .or_else(|| {
+                jurisdictions.iter().find(|j| {
+                    all_words(
+                        &format!(
+                            "{} {}",
+                            s(j, "displayName").unwrap_or_default(),
+                            s(j, "name").unwrap_or_default()
+                        ),
+                        &w,
+                    )
+                })
+            });
+        let Some(j) = hit else {
+            return tool_err(format!("no jurisdiction matches {q:?}"));
+        };
+        let local: Vec<Value> = arr(j, "crimes")
+            .iter()
+            .filter_map(|c| c.get("crime").and_then(Value::as_str))
+            .map(|n| {
+                crimes
+                    .iter()
+                    .find(|c| s(c, "name").as_deref() == Some(n))
+                    .and_then(|c| c.get("displayName").cloned())
+                    .unwrap_or_else(|| json!(n))
+            })
+            .collect();
+        let substances: Vec<Value> = arr(j, "controlledSubstanceClasses")
+            .iter()
+            .map(|c| compact(&json!({"class": c.get("name").or_else(|| c.get("class")), "commodities": c.get("commodities")}), 0))
+            .collect();
+        out.insert(
+            "jurisdiction".into(),
+            compact(
+                &json!({
+                    "name": j.get("displayName").or_else(|| j.get("name")),
+                    "parent": j.get("parent"),
+                    "respectsParentLaws": j.get("respectsParentLaws"),
+                    "prison": j.get("isPrison"),
+                    "baseFine": j.get("baseFine"),
+                    "maxStolenGoodsScu": j.get("maxStolenGoodsPossessionScu"),
+                    "localCrimes": local,
+                    "prohibitedGoods": j.get("prohibitedGoods"),
+                    "controlledSubstances": substances,
+                }),
+                0,
+            ),
+        );
+    }
+    if out.is_empty() {
+        let names: Vec<Value> = jurisdictions
+            .iter()
+            .map(|j| json!(j.get("displayName").or_else(|| j.get("name"))))
+            .collect();
+        out.insert("jurisdictions".into(), json!(names));
+        out.insert("crimeCount".into(), json!(crimes.len()));
+        out.insert(
+            "hint".into(),
+            json!("ask with crime, jurisdiction or at (a place)"),
+        );
+    }
+    out.insert(
+        "note".into(),
+        json!("the records give no fine formula: baseFine is the jurisdiction's, escalatedFineMultiplier the crime's late-payment escalation. lifetime, coolOff and earlyPaymentPeriod carry no unit (168 fits hours). localCrimes: crimes this jurisdiction lists itself; with respectsParentLaws its parent's laws apply too"),
+    );
+    Ok(with_header(ctx, Value::Object(out)))
+}
+
+// --- refining ---------------------------------------------------------------------------
+
+pub(super) fn refine(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let r = ctx.json("game-refining")?;
+    let mut methods: Vec<Value> = arr(&r, "processes")
+        .iter()
+        .map(|p| {
+            let rt = p.get("ratings").cloned().unwrap_or_default();
+            compact(
+                &json!({
+                    "method": p.get("displayName").or_else(|| p.get("name")),
+                    "yield": rt.get("yield"),
+                    "cost": rt.get("cost"),
+                    "speed": rt.get("speed"),
+                    "ranks": {"yield": rt.get("yieldRank"), "cost": rt.get("costRank"), "speed": rt.get("speedRank")},
+                }),
+                0,
+            )
+        })
+        .collect();
+    if let Some(m) = a.str("method") {
+        let w = words(m);
+        methods.retain(|x| all_words(x["method"].as_str().unwrap_or_default(), &w));
+    }
+    // Best yield first.
+    methods.sort_by(|x, y| {
+        let k = |v: &Value| {
+            v.pointer("/ranks/yield")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+        };
+        k(y).total_cmp(&k(x))
+    });
+    let mut out = json!({"methods": methods});
+    if let Some(ore) = a.str("ore") {
+        let w = words(ore);
+        let rows: Vec<Value> = arr(&r, "refinables")
+            .iter()
+            .filter(|x| {
+                all_words(
+                    &format!(
+                        "{} {} {} {}",
+                        s(x, "raw").unwrap_or_default(),
+                        s(x, "rawDisplayName").unwrap_or_default(),
+                        s(x, "refined").unwrap_or_default(),
+                        s(x, "refinedDisplayName").unwrap_or_default()
+                    ),
+                    &w,
+                )
+            })
+            .map(|x| {
+                compact(
+                    &json!({
+                        "raw": x.get("rawDisplayName").or_else(|| x.get("raw")),
+                        "refined": x.get("refinedDisplayName").or_else(|| x.get("refined")),
+                        "group": x.get("group"),
+                        "densityRaw": x.get("rawDensityGramsPerCc"),
+                        "densityRefined": x.get("refinedDensityGramsPerCc"),
+                    }),
+                    0,
+                )
+            })
+            .collect();
+        out["ores"] = json!(rows);
+    }
+    out["settings"] = r.get("settings").cloned().unwrap_or_default();
+    out["workload"] = json!(
+        arr(&r, "workloadTiers")
+            .iter()
+            .map(|t| compact(t, 0))
+            .collect::<Vec<_>>()
+    );
+    out["note"] = json!(
+        "ratings and ranks as the game states them (higher rank = more of it); the records hold no yield percentages, prices or durations, and do not say which refinery offers which method. dismantleBlacklistResources: resources the game does not give back when an item is dismantled"
+    );
+    Ok(with_header(ctx, out))
+}
+
+// --- travel -----------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct Pos {
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+fn pos_of(v: Option<&Value>) -> Option<Pos> {
+    let v = v?;
+    Some(Pos {
+        x: v.get("x")?.as_f64()?,
+        y: v.get("y")?.as_f64()?,
+        z: v.get("z").and_then(Value::as_f64).unwrap_or(0.0),
+    })
+}
+
+/// A place's system position: its own, else the nearest parent's (a surface place or a
+/// station inside an orbit carries only a local offset). The second value names the parent
+/// used.
+fn place_pos(starmap: &Value, place: &Value) -> Option<(Pos, Option<String>)> {
+    let by_record: HashMap<&str, &Value> = arr(starmap, "locations")
+        .iter()
+        .filter_map(|l| Some((l.get("recordName")?.as_str()?, l)))
+        .collect();
+    let mut cur = place;
+    for depth in 0..12 {
+        if let Some(p) = pos_of(cur.get("position")) {
+            let via = (depth > 0).then(|| {
+                s(cur, "displayName")
+                    .or_else(|| s(cur, "name"))
+                    .unwrap_or_default()
+            });
+            return Some((p, via));
+        }
+        cur = by_record.get(cur.get("parent")?.as_str()?)?;
+    }
+    None
+}
+
+/// Seconds to cover `d` metres at top speed `v` with acceleration `acc` up and down.
+fn qt_seconds(d: f64, v: f64, acc: f64) -> f64 {
+    if acc <= 0.0 || v <= 0.0 {
+        return d / v.max(1.0);
+    }
+    if d >= v * v / acc {
+        d / v + v / acc
+    } else {
+        2.0 * (d / acc).sqrt()
+    }
+}
+
+/// The quantum drive a `drive` name or the ship a `ship` name carries.
+fn quantum_drive(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Option<(Value, Option<String>)>> {
+    let comps = ctx.json("game-ship-components")?;
+    let drives = arr(&comps, "quantumDrives");
+    if let Some(ship) = a.str("ship") {
+        let (thing, _) = find_thing(ctx, ship)?;
+        let Thing::Ship(v) = thing else {
+            return tool_err(format!("{ship:?} is not a ship"));
+        };
+        let name = v
+            .get("displayName")
+            .or_else(|| v.get("name"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let class = v
+            .pointer("/loadout/quantumDrives/0/item")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let Some(class) = class else {
+            return tool_err(format!(
+                "{} has no quantum drive in its default loadout",
+                name.unwrap_or_default()
+            ));
+        };
+        let d = drives.iter().find(|d| {
+            d.get("recordName")
+                .and_then(Value::as_str)
+                .is_some_and(|r| {
+                    r.rsplit('.')
+                        .next()
+                        .is_some_and(|t| t.eq_ignore_ascii_case(&class))
+                })
+        });
+        return Ok(d.map(|d| (d.clone(), name)));
+    }
+    if let Some(q) = a.str("drive") {
+        let w = words(q);
+        let d = drives
+            .iter()
+            .find(|d| s(d, "name").is_some_and(|n| n.eq_ignore_ascii_case(q)))
+            .or_else(|| {
+                drives
+                    .iter()
+                    .find(|d| all_words(&s(d, "name").unwrap_or_default(), &w))
+            });
+        let Some(d) = d else {
+            return tool_err(format!("no quantum drive matches {q:?}"));
+        };
+        return Ok(Some((d.clone(), None)));
+    }
+    Ok(None)
+}
+
+pub(super) fn travel(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let starmap = ctx.json("game-starmap")?;
+    let mut ends = Vec::new();
+    for k in ["from", "to"] {
+        let q = a.need(k)?;
+        let Some(p) = find_place(&starmap, q) else {
+            return tool_err(format!("{k}: no place matches {q:?}"));
+        };
+        let Some((pos, via)) = place_pos(&starmap, p) else {
+            return tool_err(format!("{k}: {q:?} has no position in the starmap"));
+        };
+        ends.push((p, pos, via));
+    }
+    let (fa, fp, fv) = &ends[0];
+    let (ta, tp, tv) = &ends[1];
+    let place = |p: &Value, via: &Option<String>| {
+        compact(
+            &json!({"name": p.get("displayName").or_else(|| p.get("name")), "system": p.get("system"), "positionOf": via}),
+            0,
+        )
+    };
+    let mut out = json!({"from": place(fa, fv), "to": place(ta, tv)});
+    if fa.get("system") != ta.get("system") {
+        out["note"] =
+            json!("different systems: the trip needs a jump point, which this does not route");
+        return Ok(with_header(ctx, out));
+    }
+    let d = ((fp.x - tp.x).powi(2) + (fp.y - tp.y).powi(2) + (fp.z - tp.z).powi(2)).sqrt();
+    out["distance"] = json!({"km": (d / 1000.0).round(), "gm": (d / 1e9 * 100.0).round() / 100.0});
+    if let Some((drive, ship)) = quantum_drive(ctx, a)? {
+        let st = drive.get("stats").cloned().unwrap_or_default();
+        let f = |k: &str| st.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let (v, acc, spool) = (f("driveSpeed"), f("stageOneAccelRate"), f("spoolUpTime"));
+        let t = qt_seconds(d, v, acc) + spool;
+        out["quantum"] = compact(
+            &json!({
+                "drive": drive.get("name"),
+                "ship": ship,
+                "speedKmS": (v / 1000.0).round(),
+                "spoolSeconds": spool,
+                "seconds": t.round(),
+                "cooldownSeconds": st.get("cooldownTime"),
+                "fuelRequirement": st.get("quantumFuelRequirement"),
+            }),
+            0,
+        );
+    }
+    out["note"] = json!(
+        "straight-line distance between system positions; a surface place or a station without its own position uses its parent's (positionOf), so the figure is off by up to that body's size. Quantum time is an estimate: top speed with stage-one acceleration up and down plus spool, no routing around planets, no calibration. The fuel requirement is the drive's own figure; the records do not give its unit"
+    );
+    Ok(with_header(ctx, out))
+}
+
+// --- cargo ------------------------------------------------------------------------------
+
+pub(super) fn cargo(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let rules = ctx.json("game-cargo").ok();
+    let loading = rules.as_ref().and_then(|r| r.get("loading").cloned());
+    if let Some(ship) = a.str("ship") {
+        let (thing, marker) = find_thing(ctx, ship)?;
+        let Thing::Ship(v) = thing else {
+            return tool_err(format!("{ship:?} is not a ship"));
+        };
+        let grids: Vec<Value> = v
+            .pointer("/loadout/cargoGrids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|g| {
+                compact(
+                    &json!({"grid": g.get("item"), "size": g.get("size"), "count": g.get("count")}),
+                    0,
+                )
+            })
+            .collect();
+        let mut out = json!({
+            "ship": v.get("displayName").or_else(|| v.get("name")),
+            "cargoScu": v.pointer("/totals/cargoScu"),
+            "grids": grids,
+            "loading": loading,
+        });
+        if let Some(m) = marker {
+            out["inexact"] = m;
+        }
+        return Ok(with_header(ctx, out));
+    }
+    let min = a.0.get("min_scu").and_then(Value::as_f64).unwrap_or(1.0);
+    let ships = super::ships(ctx)?;
+    let mut rows: Vec<(f64, Value)> = arr(&ships, "vehicles")
+        .iter()
+        .filter_map(|v| {
+            let scu = v.pointer("/totals/cargoScu")?.as_f64()?;
+            (scu >= min).then(|| (scu, json!({"ship": v.get("displayName").or_else(|| v.get("name")), "cargoScu": scu})))
+        })
+        .collect();
+    rows.sort_by(|x, y| y.0.total_cmp(&x.0));
+    // Variants that share a name and a capacity are one row.
+    rows.dedup_by(|x, y| x.0 == y.0 && x.1["ship"] == y.1["ship"]);
+    let rows: Vec<Value> = rows.into_iter().map(|(_, v)| v).collect();
+    Ok(with_header(
+        ctx,
+        json!({"ships": page(&rows, a)?, "minScu": min, "loading": loading,
+               "note": "loading: the game's cargo timing rules (box sizes in SCU, times without a stated unit, seconds by their size)"}),
+    ))
+}
+
+// --- rules ------------------------------------------------------------------------------
+
+/// The global rule blocks: `(topic, dataset, keys)`.
+const RULES: &[(&str, &str, &[&str])] = &[
+    ("salvage", "game-salvage", &["structural", "repairBeam"]),
+    ("quantum", "game-quantum", &["rules"]),
+    ("cargo", "game-cargo", &["loading"]),
+    ("refining", "game-refining", &["settings", "workloadTiers"]),
+];
+
+pub(super) fn rules(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let topic = a.need("topic")?.to_lowercase();
+    let Some((t, ds, keys)) = RULES.iter().find(|(t, ..)| *t == topic) else {
+        return tool_err(format!(
+            "unknown topic {topic:?}; one of {}",
+            RULES
+                .iter()
+                .map(|(t, ..)| *t)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    };
+    let data = ctx.json(ds)?;
+    let mut out = Map::new();
+    out.insert("topic".into(), json!(t));
+    for k in *keys {
+        if let Some(v) = data.get(*k) {
+            out.insert((*k).to_string(), v.clone());
+        }
+    }
+    out.insert("note".into(), json!("the game's global settings for this topic, as the records state them; units are not given unless a key names one"));
+    Ok(with_header(ctx, Value::Object(out)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn families_group_ranks_of_one_ladder() {
+        assert_eq!(
+            family("ReputationStanding_Bounty_Agent_BountyHuntersGuild"),
+            family("ReputationStanding_Bounty_Applicant_BountyHuntersGuild")
+        );
+        assert_eq!(
+            family("ReputationStanding_FactionRep_Rank1"),
+            family("ReputationStanding_FactionRep_Rank6")
+        );
+        assert_ne!(
+            family("ReputationStanding_FactionRep_Rank1"),
+            family("ReputationStanding_Bounty_Agent_BountyHuntersGuild")
+        );
+        assert_eq!(family("Short_One"), None);
+    }
+
+    #[test]
+    fn quantum_time_covers_short_and_long_hops() {
+        // Long: cruise plus one ramp; short: never reaches top speed.
+        assert!((qt_seconds(1e10, 1e8, 1e7) - 110.0).abs() < 1e-9);
+        assert!((qt_seconds(1e6, 1e8, 1e7) - 2.0 * (0.1f64).sqrt()).abs() < 1e-9);
+    }
+}
