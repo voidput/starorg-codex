@@ -87,6 +87,13 @@
     }
   });
   const set = (patch: Partial<FinderPrefs>) => (prefs = { ...prefs, ...patch });
+  // An open link's search (starorg-codex://open/blueprints?q=), once this channel's prefs are
+  // read (they hold the search): the search box with that text; the filters stay as they are.
+  $effect(() => {
+    if (!prefsFor) return;
+    const q = app.takeOpenSearch('blueprints');
+    if (q) untrack(() => set({ search: q }));
+  });
   const flip = (f: FacetId, id: string) => (prefs = toggle(prefs, f, id));
 
   // The view (per viewer) ---------------------------------------------------------------------------

@@ -310,15 +310,19 @@ it starts. It extracts what is missing, applies, and logs to
 `~/.cache/starorg-codex/hook-background.log`; the next hook then finds everything up to date.
 `--json` says `"background_job": true` when one was started.
 
-## The join link (starorg-codex)
+## The app link (starorg-codex)
 
-The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
-only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+Two kinds of `starorg-codex://` link open the app:
 
-**Not in this version:** release builds of this version leave sharing with a relay out. An
-AppImage or a build you run unpacked does not register the link when it starts, and the app
-ignores every such link (Activity says so); deb and rpm still register it with their menu entry,
-and the link is ignored there too. The rest of this section is for when it returns.
+- `starorg-codex://open/<screen>?q=<search>` opens a screen with its search filled in, for
+  example from an answer of the local MCP server ([user guide](user-guide.md#links-that-open-a-screen)).
+  It only navigates.
+- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
+  only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+
+**Not in this version:** release builds of this version leave sharing with a relay out: the app
+ignores every `starorg-codex://relay/join` link (Activity says so). Open links work, and the
+registration below is the same in every build.
 
 - **deb and rpm** register the link with their menu entry.
 - **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
@@ -344,10 +348,11 @@ xdg-mime default starorg-codex-app-handler.desktop x-scheme-handler/starorg-code
 xdg-mime query default x-scheme-handler/starorg-codex  # prints the file name above
 ```
 
-To test it, run `xdg-open 'starorg-codex://relay/join?v=1'`. The app starts if it is not
-running, and Activity says the link was ignored (this test link has no relay address). A valid
-link from the relay's page brings the window to the front with the dialog. To undo it, delete the
-file, then remove the `x-scheme-handler/starorg-codex` line from `~/.config/mimeapps.list`.
+To test it, run `xdg-open 'starorg-codex://open/loot?q=Compboard'`. The app starts if it is not
+running (or comes to the front) on Loot with "Compboard" in the search, and Activity says a
+link opened Loot. A valid link from the relay's page brings the window to the front with the
+join dialog. To undo it, delete the file, then remove the `x-scheme-handler/starorg-codex` line
+from `~/.config/mimeapps.list`.
 
 ## Virpil LEDs (device access)
 

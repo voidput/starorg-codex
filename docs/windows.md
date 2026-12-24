@@ -200,14 +200,17 @@ the Store app, use the in-app steps above.
   Store app is removed. Use **Remove** (or `starorg-codex remove --all` from the zip) first.
 - Writes to the game folder go to the real folder (it is not part of the package), so the
   launcher's "Verify files" or a game patch behave as with the direct download.
-- The relay's join link (`starorg-codex://relay/join?...`,
-  [user guide](user-guide.md#share-with-a-relay)) is registered by the package manifest
-  (`app/scripts/msix.ts`). The Store version never writes the link to the registry itself. The
-  installer (NSIS) registers it for your user. A portable or dev copy registers it when it
-  starts, but never over a copy that is installed.
-  **Not in this version:** release builds of this version leave sharing with a relay out. A
-  portable or dev copy does not register the link when it starts, and the app ignores every
-  such link (Activity says so), also when the installer or the Store package registered it.
+- The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
+  with its search filled in ([user guide](user-guide.md#links-that-open-a-screen)), and the
+  relay's join link (`starorg-codex://relay/join?...`,
+  [user guide](user-guide.md#share-with-a-relay)) fills in a dialog you confirm. The package
+  manifest (`app/scripts/msix.ts`) registers the link; the Store version never writes it to the
+  registry itself. The installer (NSIS) registers it for your user. A portable or dev copy
+  registers it when it starts, but never over a copy that is installed. To test it, run
+  `start starorg-codex://open/loot?q=Compboard` in a command prompt.
+  **Not in this version:** release builds of this version leave sharing with a relay out: the
+  app ignores every `starorg-codex://relay/join` link (Activity says so). Open links work in
+  every build.
 
 ## Live telemetry on Windows
 

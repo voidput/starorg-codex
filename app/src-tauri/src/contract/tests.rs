@@ -287,6 +287,13 @@ fn samples() -> Value {
         v[k] = x;
     }
     v["open_link"] = json!(b.open_link(ExternalLink::Support).unwrap());
+    // Open links (contract/open.rs): the event's payload is the link `open_pending_link` returns.
+    v["open_link_event"] = json!(super::open::OPEN_LINK_EVENT);
+    v["open_pending_link"] = json!(Some(super::open::OpenLink {
+        screen: super::open::OpenScreen::Blueprints,
+        q: "P8-AR Rifle".into(),
+    }));
+    v["open_pending_link_none"] = json!(None::<super::open::OpenLink>);
     for (k, x) in super::tests_telemetry::telemetry_samples() {
         v[k] = x;
     }
@@ -1775,6 +1782,11 @@ fn fleet_import_prune_drops_ships_the_new_fleet_lacks() {
 }
 
 #[test]
+fn open_pending_link_over_ipc_is_null_until_a_link_arrives() {
+    assert_eq!(ipc("open_pending_link", json!({})), Ok(Value::Null));
+}
+
+#[test]
 fn ts_client_lists_every_command() {
     let ts = std::fs::read_to_string(app_src().join("client.ts")).unwrap();
     let start = ts
@@ -1799,6 +1811,7 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::assets::{name},"))
                 || src.contains(&format!("$crate::contract::telemetry::{name},"))
                 || src.contains(&format!("$crate::contract::relay::{name},"))
+                || src.contains(&format!("$crate::contract::open::{name},"))
                 || src.contains(&format!("$crate::contract::lan::{name},"))
                 || src.contains(&format!("$crate::contract::overlay::{name},"))
                 || src.contains(&format!("$crate::contract::plugins::{name},"))

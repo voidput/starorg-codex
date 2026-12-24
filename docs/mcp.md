@@ -107,6 +107,8 @@ UEX_TOKEN=... starorg-codex mcp --online       # also UEX's 15-day averages
 claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
 ```
 
+When UEX refuses the token (expired or mistyped), each request is asked once more without it, so the public endpoints keep working; only the endpoints that need a token then fail, with the token error.
+
 What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
 are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`
 tool says so per channel. The string table and the `string` tool need a game install.
@@ -208,20 +210,46 @@ variable.
 ## Tools
 
 Every tool takes an optional `channel` (`LIVE`, `PTU`, ...; default the app's default channel,
-else LIVE). Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
+else LIVE). An argument a tool does not take is an error that names it and what the tool takes
+(a misheard name is not ignored).
+
+**Map links.** `planet`, `travel` (each end), `law` with `at`, and `where_mined` add `map`: a
+link to the StarOrg Labs map (`https://lab.starorg.tools/map.html`) opened on the place (a
+planet or moon on its surface, mining tab) or the ore's mining layer. The map is baked from its
+own build of the game, which can be older than the one the answer read; a place it does not
+know opens the system instead. Only LIVE and PTU get links (the map has no other channels).
+
+**App links.** Answers about an item, an ore or a body add `app`, a
+`starorg-codex://open/<screen>?q=<text>` link that opens the StarOrg Codex app on that screen
+with its search filled: `blueprints` (an item a blueprint makes, a mission's blueprints),
+`loot` (`where_found`, `how_to_obtain` without a blueprint), `shops` (`where_to_buy`),
+`mining` (`where_mined`, `planet`). Screens the link accepts: blueprints, mining, commodities,
+loot, wikelo, shops, missions. The link only navigates: it never applies, launches or turns
+anything on. Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
 previous page as `cursor`. Answers are compact JSON.
 
 | Tool | Asks | Reads |
 |---|---|---|
 | `search` | items, ship weapons and components, and ships by name, class, maker, type (fuzzy, typos allowed) | `game-search-index` (from item-tags + ships), ship-components |
-| `item` | one item or ship: identity, tags, loot eligibility, stats | item-tags; the stats dataset of its type (fps-weapons, weapons, armor, ship-components, consumables) or ships |
+| `item` | one item or ship: identity, tags, loot eligibility, stats (an FPS weapon: game-weapons' full stats joined with fps-weapons); `crafted` for an item a blueprint makes (below); `magazine` (name, key, rounds) for a weapon; a ship's `loadout` as short lines per category and `loadoutPorts`, the parts it holds | item-tags; the stats dataset of its type (weapons + fps-weapons, armor, ship-components, consumables) or ships; blueprints |
 | `where_to_buy` | shops for an item (cheapest first), or what a place sells | item-tags + UEX files, if there |
 | `shop_inventory` | everything one shop sells (`terminal`: a UEX terminal name or id), by category, with buy and sell prices, the day UEX last confirmed each row and the class name when linked; `category` keeps one category. A name several shops fit (a place) answers their list with ids | UEX files; item-tags (+ ship-components) to name and link rows |
-| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy` |
-| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares) | mining-spawns, item-sources, commodities |
-| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy` |
-| `mission` | missions and contracts by name, giver, type, with the blueprints and items contracts award | missions, blueprints, item-sources |
-| `compare` | 2 to 4 items or ships side by side, every numeric stat they share | as `item` |
+| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below); `harvested`: where a plant or other harvestable grows (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares). A harvestable asked here (not an ore) gets `harvested`; a misspelt ore name (`quantanium`) is answered with the closest ore and `inexact` (a typo only: one edit for 4 to 6 letters and never a replaced letter, two from 7 letters) | mining-spawns, item-sources, commodities; bodies |
+| `scan_signature` | what a mining scan shows: with `signature`, the rocks it can be as a count of one rock's signature (a cluster shows the sum), with mining kind, tier, site and scanner names, or the three closest marked `inexact`; without it, the table of every rock signature, optionally filtered by `ore` | mining-spawns |
+| `contract` | what a contract needs and gives (`unlocks`: contracts finishing it opens; `owned_by`: a pool's blueprints owned, `1/10`), by words in its title, contractor, type or codename: the standing range (rank names and the reputation each starts at), other reputation conditions (`not`: must not hold), crime stat, earlier contracts to finish (count and which grant the unlock), buy-in; reputation amounts per faction and scope, payout (`calculated`: no amount in the records), items, blueprint pools with chance, badges; cooldown (no unit in the records), once only, localities. Variants alike are merged (`variants`, `where` combined); sorted by rank needed; `unreleased` adds not-for-release rows | contracts, reputation, item-tags |
+| `reputation` | a faction's reputation tracks (scopes): ranks in order with the reputation each starts at and its drift, and the rep released contracts give on the track (min, max, examples). Inferred: the ladder is the ranks contracts name plus the ranks of their record-name family; the game's scope records are not extracted | contracts, reputation |
+| `law` | crimes (`crime`: felony, CrimeStat points, lifetime, cool-off, late-fine escalation), jurisdictions (`jurisdiction`, or `at` a place: its own or its nearest parent's) with base fine, stolen goods allowed, prohibited goods, controlled substances, local crimes. No fine formula in the records | law, starmap |
+| `refine` | refining methods with the game's yield, cost and speed ratings (best yield first), an ore's raw and refined form (`ore`), workload levels and settings. No percentages, prices, durations or stations in the records | refining |
+| `travel` | straight-line distance between two places of one system; with `ship` (its default drive) or `drive`, an estimated quantum time (top speed, stage-one acceleration up and down, spool). A place without a position uses its parent's (`positionOf`); different systems are not routed | starmap, ship-components, ships |
+| `cargo` | a ship's cargo SCU and grids (`ship`), or ships with at least `min_scu`, largest first (variants of one name and capacity merged), with the game's loading rules | ships, cargo |
+| `rules` | global settings by `topic`: salvage, quantum, cargo, refining | salvage, quantum, cargo, refining |
+| `planet` | a planet, moon, belt or Lagrange point: atmosphere (pressure, temperature at altitude 0, gases), gravity, day length, weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem layers, the nearest thing to biomes in the data) with the mining rocks (deposit, tier, scan signature, density) and hand pickups on each; others list their spawn-table groups with shares. No creature spawns are extracted | bodies, mining-spawns |
+| `voice_guide` | every player-facing name, for a voice assistant's speech recognition and name matching: ores (the game's commodity name, with mining kinds), harvestables, systems, bodies (with map key), stations, ships, weapons, components, commodities, factions (contractors). Skins folded into the base name (`Vendetta "Snow Camo" HMG` -> `Vendetta HMG`); string keys, class names and test records left out; alphabetical (the data gives no use counts). `spoken` has say-forms for Roman numerals (`Nyx I` -> `Nyx One`). `kinds` picks lists, `limit` caps each. Meant for a program at start-up | mining-spawns, commodities, item-tags, starmap, ships, weapons, contracts |
+| `reward_pools` | the pools missions award crafting blueprints from (`owned_by`: `owned` count and the `missing` names): per pool matching `query` (pool name, a blueprint in it, or a contract, mission or generator awarding from it) its blueprints with weight and share, and `awardedBy` (contract, mission, generator, chance). Share = weight / pool total, one blueprint per award (inferred). Pools nothing awards from say so | blueprints |
+| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `mission` | missions and contracts by name, giver, type, with the blueprints (each with its reward pool, the contract's chance to award from it, its weight and the pool's total) and items contracts award | missions, blueprints, item-sources |
+| `compare` | 2 to 4 items or ships side by side, every numeric stat they share (FPS weapons with the joined stats) | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
 | `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`) | that dataset, twice |
 | `status` | channels, cached builds and datasets, what extracting each cost, server memory | nothing |
@@ -271,6 +299,57 @@ name spells, see [enemy drops](enemy-drops.md)) and up to five example `classes`
 in all; `where`, which always says the data ties no NPC to a place or mission; and
 `assumptions`. Unlootable and test actors are left out. The field is missing while the NPC
 loadouts are not read for the build.
+
+### Harvestables
+
+A plant, fungus or the like picked by hand (item-tags subType `Harvestable`) is not a rock, so
+`where_mined` has no ore for it. `where_found` and `how_to_obtain` add `harvested`: one row per
+planet or moon, `body` (display name), `system`, `key`, and `from`:
+
+- `spawn table`: a provider preset entry of `game-mining-spawns` `locations[]` (no `rock`),
+  with `spawnShare` (its weight, summed over entries; comparable only between spawn-table rows)
+  and `patch` (fewest and most placed in one spawn);
+- `planet file`: rows of the body's planet file (`source: planetFile`), with `grounds` and the
+  highest `density` the file gives (unit not stated);
+- `resource library`: only `game-bodies` `planetResources[]` (`minable: false`) names the body.
+
+No record links the item to a preset or a library entry: the join is by name (lower case,
+`harvestable_` / `plant_` dropped, letters and digits only, and a looser match without `the`).
+When a name fits the plant's commodity boxes first, the plant is answered as a fourth result.
+`where_mined` asked for a harvestable answers the same rows under `harvested`; a hand-mined
+mineral (`Harvestable_Mineral_...`) is pointed at `where_mined` (`seeAlso`).
+
+### Crafted stats
+
+`item` adds `crafted` to an item a blueprint makes (`game-blueprints` `produces`):
+`blueprint` (name, record), `properties[]` and, when the item's stats record has the fields,
+`stats[]`. Each property is the blueprint's slot modifiers combined: `slots`, `kind` (`factor`
+or `additive`), `q0` and `q1000` (every slot at that material quality), `min` and `max` (any mix
+of slot qualities), and `noRange` for slots whose modifier records no range (left out). `stats`
+applies them to the base stats the record has (`base`, `q0`, `q1000`, `min`, `max`, `from`,
+`estimated`): `alpha`, `fireRate`, `dps` of a weapon, with a row per fire mode (`mode`) when
+it has several; `shieldHealth`, `powerOutput` (additive steps), `coolantOutput`, `driveSpeed`,
+`quantumFuelRequirement` and `health` of a ship component; and for armour `damageTaken` (the
+share of damage let through, one row per value with the damage types in `of`),
+`temperatureMin`, `temperatureMax` and `radiationDissipationRate`. `estimated` is true when a property applied sits on two or more slots, so the value
+rests on the combine rule below; false means one slot each. `materials` lists each slot's
+material with the quality it is recorded to come in (`game-commodities`, place overrides
+included, not below the recipe's minimum quality; a refined material without a recorded quality
+takes its raw ore's), and properties and stats give `atMaterialLow` and `atMaterialHigh`: every
+slot at the low or high end of that. They are absent when a slot's material has no recorded
+quality. The game data states only the per-slot ranges (quality 0 to 1000, start
+and end values, a `Linear` or `LinearIntegerAdditive` range type). What the answer adds is
+inferred and says so in `rules` and `statsNote`: linear inside a range, slots multiplying
+(factors) or adding (steps), and the property-to-stat link read from the names
+(`gpp_weapon_damage` to alpha, `gpp_weapon_firerate` to fire rate, both to dps,
+`gpp_shield_maxhealth` to shield health and so on). The armour formulas are inferred too:
+damage mitigation scales the blocked share (`1 - (1 - multiplier) x factor`, not below 0), a
+temperature bound moves away from the middle of the stock range by its factor, radiation
+dissipation is multiplied. A quality outside every range (the 500 / 501 gap of two-range
+modifiers, ranges that start at 500) takes the value at the nearest range end. A recorded
+factor below 0.25 or above 4 is marked `suspect`, shown as recorded and applied to no stat. Local extraction
+reads the modifiers (`modifiers[]` on cost nodes, `slot` on choices, `summary.withModifiers`),
+with sc-gamedata's field names; a dataset written before that answers a note instead.
 
 ### Shop prices
 
@@ -476,6 +555,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-commodities` | 1 | 4.10.200.58746 | `resources`, `items`, `damage`, `byGroup`, `summary` (quality) | `description` | compatible; redacted dumps filled |
 | `game-consumables` | 1 | 4.10.200.58746 | `consumables`, `subtypes`, `summary` | | compatible |
 | `game-containers` | 1 | 4.10.200.58746 | `containers`, `summary` | | compatible |
+| `game-contracts` | 1 | | `contracts`, `localities`, `summary` (contract requirements and rewards) | | compatible; the local extraction equals LIVE 5.0.205.51942 r2's |
 | `game-fps-weapons` | 1 | | `weapons`, `summary` | | not for 4.10.200.58746 (stale records) |
 | `game-item-sources` | 1 | 4.10.200.58746 | `areas`, `contractAwards`, `summary` (loot areas, awards) | | compatible |
 | `game-item-tags` | 1 | | `items`, `summary.withAmmo`, `summary.tags` (item tags) | | not for 4.10.200.58746: no `ammoItems`, stale records |

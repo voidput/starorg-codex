@@ -295,6 +295,9 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onRelayLink() {
       return () => {};
     },
+    async onOpenLink() {
+      return () => {};
+    },
     async onLan() {
       return () => {};
     },
@@ -326,6 +329,7 @@ export function unpairedTransport(): Transport {
     onTelemetryAlerts: none,
     onRelay: none,
     onRelayLink: none,
+    onOpenLink: none,
     onLan: none,
     onPlugins: none,
     onCockpitLayouts: none,

@@ -1205,6 +1205,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...pluginsMock.handlers,
     ...devicesMock.handlers,
     ...packsMock.handlers,
+    open_pending_link: () => null,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -2328,6 +2329,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onRelayLink(cb) {
       return relay.onRelayLink(cb);
+    },
+    // A link cannot reach the browser mock: no event ever (`?screen=` opens a screen instead).
+    async onOpenLink() {
+      return () => {};
     },
     // No LAN view in this version: no event ever.
     async onLan() {

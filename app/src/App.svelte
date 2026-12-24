@@ -58,6 +58,9 @@
   import { zoomKey, zoomTarget } from '@/lib/uiscale';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
   import { useDisplayAutoOpen } from '@/lib/stores/displayAutoOpen.svelte';
+  import { api } from '@/lib/contract/client';
+  import { openApi } from '@/lib/contract/open';
+  import { watchOpenLinks } from '@/lib/openlink';
 
   // Appearance > Ship maker on Auto: the accent and cockpit frames follow the ship's maker.
   useMakerTheme();
@@ -137,6 +140,9 @@
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
+  // A starorg-codex://open/<screen>?q= link (at start or later): that screen with its search
+  // filled in. Only navigates; nothing is applied or saved.
+  onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));
   onMount(() => app.watchStatus());
   // Cockpit > Display window "Open the display when the game starts": on each status read above.
   useDisplayAutoOpen();

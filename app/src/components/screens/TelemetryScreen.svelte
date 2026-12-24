@@ -153,6 +153,12 @@
   }
   /** Each page's tab; the shown one is the page's. */
   const tabs = $state<Record<TelemetryPage, TelemetryTab>>(readTabs());
+  // An open link (starorg-codex://open/missions?q=): Missions & stats has no search box, so
+  // the link shows its Missions tab (not saved as your tab); the search text is not used.
+  $effect(() => {
+    if (page !== 'missions') return;
+    if (app.takeOpenSearch('tele-missions') !== null) untrack(() => (tabs.missions = 'missions'));
+  });
   const tab = $derived(tabs[page]);
   // Following shows Now and the Cockpit without saving the tab: the remembered one stays yours.
   const follow = useFollow({

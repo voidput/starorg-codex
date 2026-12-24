@@ -6,6 +6,7 @@
 //! names are internal slot presets; [`area_place`] adds the place for the few whose
 //! location the asset paths show and the records do not name.
 
+use super::fuzzy;
 use super::obtain::area_label;
 use super::types::LootArea;
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,9 @@ pub struct MinedRock {
     pub rock: String,
     pub kind: Option<String>,
     pub tier: Option<String>,
+    /// What the scanner calls the rock (`Gold (Ore)`, `Granite Deposit`); may be an
+    /// unresolved string key (`@items_commodities_iron_ore`).
+    pub deposit: Option<String>,
     /// The scanner's RS signature.
     pub signature: Option<f64>,
     pub ores: Vec<MinedOre>,
@@ -78,6 +82,11 @@ pub struct SpawnPlace {
     /// That object's star map size, metres (read as the body radius); absent in data written
     /// before it was read.
     pub body_size: Option<f64>,
+    pub system: Option<String>,
+    /// Readable body or belt name when the strings or the star map have one.
+    pub body: Option<String>,
+    /// `planetFile` when the entries are the rows of the body's planet file.
+    pub source: Option<String>,
     pub entries: Vec<SpawnPlaceEntry>,
 }
 
@@ -85,11 +94,17 @@ pub struct SpawnPlace {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SpawnPlaceEntry {
+    /// The harvestable preset (`plant_zz`), or the planet resource's name on a planet
+    /// file row; what a plant or other non-rock entry is known by.
+    pub harvestable: Option<String>,
     pub rock: Option<String>,
     pub kind: Option<String>,
     pub spawn_share: Option<f64>,
     /// How it spawns in patches; absent in data written before patch sizes were read.
     pub cluster: Option<PatchSize>,
+    /// Planet file rows only: the ground it is tied to and the file's density there.
+    pub ground: Option<String>,
+    pub density: Option<f64>,
 }
 
 /// How many of a rock one spawn places together (`locations[].entries[].cluster`).
@@ -280,17 +295,7 @@ pub fn ore_parts(spawns: &MiningSpawns, rock: &str, ore: &str) -> f64 {
 /// The ore element keys a query names: by element key, rock name or plain name
 /// ("Sadaryx", "Carryable_..._Mineral_Sadaryx", "ResourceType.Sadaryx" all name Sadaryx).
 fn ores_for(spawns: &MiningSpawns, query: &str) -> Vec<String> {
-    let mut known: BTreeMap<String, String> = BTreeMap::new();
-    for r in &spawns.rocks {
-        for o in &r.ores {
-            known.insert(ore_core(&o.element), o.element.clone());
-        }
-    }
-    for s in &spawns.ore_spawns {
-        known
-            .entry(ore_core(&s.ore))
-            .or_insert_with(|| s.ore.clone());
-    }
+    let known = known_ores(spawns);
     let q = query.trim();
     if q.is_empty() {
         return Vec::new();
@@ -332,12 +337,284 @@ fn ores_for(spawns: &MiningSpawns, query: &str) -> Vec<String> {
     if !(marked || words <= 2) {
         return Vec::new();
     }
-    let last = q
-        .rsplit(['_', '.', ' '])
+    known.get(&last_word(q)).into_iter().cloned().collect()
+}
+
+/// The last word of a name that is not `ore` or `raw`, as an ore core.
+fn last_word(q: &str) -> String {
+    q.rsplit(['_', '.', ' '])
         .find(|w| !w.eq_ignore_ascii_case("ore") && !w.eq_ignore_ascii_case("raw"))
         .map(ore_core)
-        .unwrap_or_default();
-    known.get(&last).into_iter().cloned().collect()
+        .unwrap_or_default()
+}
+
+/// Every ore the spawns know, by [`ore_core`]: core -> element key.
+fn known_ores(spawns: &MiningSpawns) -> BTreeMap<String, String> {
+    let mut known: BTreeMap<String, String> = BTreeMap::new();
+    for r in &spawns.rocks {
+        for o in &r.ores {
+            known.insert(ore_core(&o.element), o.element.clone());
+        }
+    }
+    for s in &spawns.ore_spawns {
+        known
+            .entry(ore_core(&s.ore))
+            .or_insert_with(|| s.ore.clone());
+    }
+    known
+}
+
+/// Every ore the rocks hold, by name as `where_mined` takes it (`Quantainium`), with its
+/// element and the mining kinds (`ship`, `vehicle`, `hand`) of the rocks that hold it.
+/// Test elements (a name with `test` in it) are left out. Sorted by name.
+pub fn ore_names(spawns: &MiningSpawns) -> Vec<(String, String, Vec<String>)> {
+    known_ores(spawns)
+        .into_iter()
+        .filter(|(core, _)| !core.contains("test"))
+        .map(|(core, element)| {
+            let mut kinds: Vec<String> = spawns
+                .rocks
+                .iter()
+                .filter(|r| r.ores.iter().any(|o| ore_core(&o.element) == core))
+                .filter_map(|r| r.kind.clone())
+                .collect();
+            kinds.sort();
+            kinds.dedup();
+            (title(&core), element, kinds)
+        })
+        .collect()
+}
+
+/// One scanner signature: the rocks of one mining kind, tier and site that show it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanRow {
+    /// The RS signature of one such rock.
+    pub signature: f64,
+    /// "ship", "vehicle" or "hand".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Rarity tier of a ship-mined ore rock (`Legendary`); none on plain deposits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tier: Option<String>,
+    /// `asteroid` or `surface`, when every rock of the row is of that one site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<&'static str>,
+    /// What the scanner calls these rocks, up to [`SCAN_NAMES`].
+    pub names: Vec<String>,
+    /// Names beyond those listed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more_names: Option<usize>,
+}
+
+/// Names one [`ScanRow`] lists.
+pub const SCAN_NAMES: usize = 6;
+
+/// A rock's scanner name: its deposit, or for an unresolved string key the ore it names
+/// (`@items_commodities_raw_ice` -> `Ice`).
+fn scan_name(r: &MinedRock) -> Option<String> {
+    let d = r.deposit.as_deref()?.trim();
+    match d.strip_prefix('@') {
+        None => (!d.is_empty()).then(|| d.to_string()),
+        Some(key) => {
+            let key = key.to_lowercase();
+            let key = key.strip_prefix("items_commodities_").unwrap_or(&key);
+            let key = key.strip_prefix("raw_").unwrap_or(key);
+            Some(title(&ore_core(key)))
+        }
+    }
+}
+
+/// Every scanner signature the rocks record, lowest first: one row per signature, mining
+/// kind and tier, with the names of the rocks that share it.
+pub fn scan_table(spawns: &MiningSpawns) -> Vec<ScanRow> {
+    let mut rows: Vec<(ScanRow, Vec<String>)> = Vec::new();
+    let mut mixed: Vec<bool> = Vec::new();
+    for r in &spawns.rocks {
+        let Some(signature) = r.signature.filter(|s| *s > 0.0) else {
+            continue;
+        };
+        let lower = r.rock.to_lowercase();
+        let site = if lower.contains("_surface") {
+            Some("surface")
+        } else if lower.contains("_asteroid") {
+            Some("asteroid")
+        } else {
+            None
+        };
+        let name = scan_name(r);
+        let at = rows
+            .iter()
+            .position(|(x, _)| x.signature == signature && x.kind == r.kind && x.tier == r.tier);
+        if let Some(i) = at
+            && rows[i].0.site != site
+        {
+            mixed[i] = true;
+        }
+        let i = at.unwrap_or_else(|| {
+            mixed.push(false);
+            rows.push((
+                ScanRow {
+                    signature,
+                    kind: r.kind.clone(),
+                    tier: r.tier.clone(),
+                    site,
+                    names: Vec::new(),
+                    more_names: None,
+                },
+                Vec::new(),
+            ));
+            rows.len() - 1
+        });
+        if let Some(n) = name
+            && !rows[i].1.contains(&n)
+        {
+            rows[i].1.push(n);
+        }
+    }
+    let mut out: Vec<ScanRow> = rows
+        .into_iter()
+        .zip(mixed)
+        .map(|((mut row, mut names), mixed)| {
+            if mixed {
+                row.site = None;
+            }
+            names.sort();
+            row.more_names = names.len().checked_sub(SCAN_NAMES).filter(|n| *n > 0);
+            names.truncate(SCAN_NAMES);
+            row.names = names;
+            row
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        a.signature
+            .total_cmp(&b.signature)
+            .then_with(|| a.kind.cmp(&b.kind))
+    });
+    out
+}
+
+/// What a scanned signature can be: `rocks` rocks of one [`ScanRow`] together.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanMatch {
+    /// How many rocks add up to the signature (a cluster shows the sum).
+    pub rocks: u32,
+    #[serde(flatten)]
+    pub row: ScanRow,
+    /// Only on a closest guess: the signature asked minus `rocks` times the row's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<f64>,
+}
+
+/// Most rocks one scanned signature is read as.
+pub const SCAN_MAX_ROCKS: u32 = 30;
+
+/// The rocks a scanned signature can be: every row whose signature times a whole number
+/// of rocks (1 to [`SCAN_MAX_ROCKS`]) is the number asked, fewest rocks first. That a
+/// cluster shows the sum of its rocks is how the scanner is known to behave, not a record.
+/// The second value is true when nothing adds up exactly and the three closest are given
+/// instead, each with how far `off` it is.
+pub fn scan_lookup(spawns: &MiningSpawns, signature: f64) -> (Vec<ScanMatch>, bool) {
+    let table = scan_table(spawns);
+    let mut exact = Vec::new();
+    let mut near: Vec<ScanMatch> = Vec::new();
+    for row in &table {
+        let n = (signature / row.signature)
+            .round()
+            .clamp(1.0, f64::from(SCAN_MAX_ROCKS));
+        let off = signature - n * row.signature;
+        let m = ScanMatch {
+            rocks: n as u32,
+            row: row.clone(),
+            off: None,
+        };
+        if off == 0.0 {
+            exact.push(m);
+        } else {
+            near.push(ScanMatch {
+                off: Some(off),
+                ..m
+            });
+        }
+    }
+    if !exact.is_empty() {
+        exact.sort_by_key(|m| m.rocks);
+        return (exact, false);
+    }
+    near.sort_by(|a, b| {
+        let d = |m: &ScanMatch| m.off.unwrap_or(0.0).abs();
+        d(a).total_cmp(&d(b)).then(a.rocks.cmp(&b.rocks))
+    });
+    near.truncate(3);
+    (near, true)
+}
+
+/// Whether a short name (one edit allowed) may be a typo of `core`: the same first letter,
+/// and a letter dropped, added or swapped with its neighbour, never replaced. One replaced
+/// letter in a short word is as a rule another word ("icon" is not Iron, "cold" not Gold).
+fn short_typo(asked: &str, core: &str) -> bool {
+    let sorted = |s: &str| {
+        let mut v: Vec<char> = s.chars().collect();
+        v.sort_unstable();
+        v
+    };
+    asked.chars().next() == core.chars().next()
+        && (asked.chars().count() != core.chars().count() || sorted(asked) == sorted(core))
+}
+
+/// An ore a misspelt name may mean.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OreGuess {
+    /// Element key (`quantainium_raw`): what [`where_mined`] takes.
+    pub ore: String,
+    /// Readable ore name (`Quantainium`).
+    pub name: String,
+    /// Edits between the name asked and this one.
+    pub distance: usize,
+}
+
+/// The ores whose name is a typo away from `query` ("quantanium", "oratite"), closest first:
+/// for a name [`where_mined`] finds nothing for. The whole name, or its last word when it
+/// has at most two, is compared with every ore name under [`fuzzy::typo_budget`] (no edit
+/// under 4 letters, 1 for 4 to 6, 2 from 7), and a name of 4 to 6 letters must also pass
+/// [`short_typo`], so that another short word ("cold", "icon") names no ore.
+/// Empty when none is that close: a guess is never further than a typo.
+pub fn closest_ores(spawns: &MiningSpawns, query: &str) -> Vec<OreGuess> {
+    let q = query.trim();
+    let mut asked = vec![ore_core(q)];
+    if q.split(['_', '.', ' ']).filter(|w| !w.is_empty()).count() <= 2 {
+        asked.push(last_word(q));
+    }
+    asked.retain(|a| !a.is_empty());
+    asked.dedup();
+    let mut out: Vec<OreGuess> = Vec::new();
+    for (core, element) in known_ores(spawns) {
+        let best = asked
+            .iter()
+            .filter_map(|a| {
+                let budget = fuzzy::typo_budget(a.chars().count());
+                if budget == 0 || (budget == 1 && !short_typo(a, &core)) {
+                    return None;
+                }
+                let d = fuzzy::edit_distance(a, &core, Some(budget));
+                (d <= budget).then_some(d)
+            })
+            .min();
+        if let Some(distance) = best {
+            out.push(OreGuess {
+                ore: element,
+                name: title(&core),
+                distance,
+            });
+        }
+    }
+    out.sort_by(|a, b| {
+        a.distance
+            .cmp(&b.distance)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    out
 }
 
 /// Where the ores a query names are mined. Empty when it names none.
@@ -547,6 +824,92 @@ mod tests {
             ["quantainium_raw", "iron_ore"]
         );
         assert!(ores_for(&s, "  ").is_empty());
+    }
+
+    #[test]
+    fn scan_signatures_name_rocks_and_clusters() {
+        let s: MiningSpawns = serde_json::from_value(serde_json::json!({"rocks": [
+            {"rock": "MineableRock_AsteroidRare_Zz", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 3500},
+            {"rock": "MineableRock_AsteroidRare_Zz_b", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 3500},
+            {"rock": "MineableRock_AsteroidCommon_Yy", "kind": "ship", "tier": "Common", "deposit": "Yy (Ore)", "signature": 4200},
+            {"rock": "MineableRock_SurfaceCommon_Yy", "kind": "ship", "tier": "Common", "deposit": "Yy (Ore)", "signature": 4200},
+            {"rock": "MineableRock_SurfaceRare_Zz", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 1750},
+            {"rock": "MineableRock_AsteroidCommon_Ice", "kind": "ship", "tier": "Common", "deposit": "@items_commodities_raw_yyice", "signature": 4300},
+            {"rock": "MineableRock_FPS_Xx", "kind": "hand", "deposit": "Xxite", "signature": 3000},
+            {"rock": "MineableRock_FPS_NoScan", "kind": "hand", "deposit": "Blocker"}
+        ]}))
+        .unwrap();
+        let t = scan_table(&s);
+        let sigs: Vec<f64> = t.iter().map(|r| r.signature).collect();
+        assert_eq!(sigs, [1750.0, 3000.0, 3500.0, 4200.0, 4300.0]);
+        assert_eq!(t[3].site, None, "asteroid and surface rocks share the row");
+        assert_eq!(
+            (t[0].site, t[2].site, t[1].site),
+            (Some("surface"), Some("asteroid"), None)
+        );
+        assert_eq!(t[2].names, ["Zzium (Ore)"], "two rocks, one name");
+        assert_eq!(t[4].names, ["Yyice"], "an unresolved key names its ore");
+        // One rock, and a cluster: 7000 is two asteroid rocks or four surface ones.
+        let (m, guess) = scan_lookup(&s, 4300.0);
+        assert_eq!((m.len(), m[0].rocks, guess), (1, 1, false));
+        let (m, guess) = scan_lookup(&s, 7000.0);
+        let got: Vec<(u32, f64)> = m.iter().map(|x| (x.rocks, x.row.signature)).collect();
+        assert_eq!((got, guess), (vec![(2, 3500.0), (4, 1750.0)], false));
+        // Nothing adds up: the closest, with how far off.
+        let (m, guess) = scan_lookup(&s, 4310.0);
+        assert!(guess);
+        assert_eq!(
+            (m[0].row.signature, m[0].rocks, m[0].off),
+            (4300.0, 1, Some(10.0))
+        );
+        assert!(scan_lookup(&MiningSpawns::default(), 4300.0).0.is_empty());
+    }
+
+    #[test]
+    fn a_typo_names_the_closest_ore_and_another_word_names_none() {
+        let mut s = spawns();
+        s.rocks.push(MinedRock {
+            rock: "MineableRock_Zz".into(),
+            ores: ["gold_ore", "iron_ore", "ouratite_raw"]
+                .iter()
+                .map(|e| MinedOre {
+                    element: e.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let names =
+            |q: &str| -> Vec<String> { closest_ores(&s, q).into_iter().map(|g| g.name).collect() };
+        assert_eq!(names("quantanium"), ["Quantainium"]);
+        assert_eq!(names("Quantanium Ore"), ["Quantainium"]);
+        assert_eq!(names("oratite"), ["Ouratite"]);
+        assert_eq!(names("sadarix"), ["Sadaryx"]);
+        let g = &closest_ores(&s, "quantanium")[0];
+        assert_eq!((g.ore.as_str(), g.distance), ("quantainium_raw", 1));
+        // The guess is a key where_mined answers.
+        assert_eq!(where_mined(&s, &[], &g.ore)[0].name, "Quantainium");
+        // Short names: a typo keeps the first letter, another word is no ore.
+        assert_eq!(names("glod"), ["Gold"]);
+        assert_eq!(names("golds"), ["Gold"]);
+        assert!(names("irn ore").is_empty(), "under 4 letters");
+        for q in [
+            "cold",
+            "bold",
+            "golf",
+            "golt",
+            "icon",
+            "ion",
+            "FS-9 LMG",
+            "Arrowhead",
+            "quantum",
+            "  ",
+        ] {
+            assert!(names(q).is_empty(), "{q}: {:?}", names(q));
+        }
+        // More than a typo away from every ore.
+        assert!(names("pouchweed").is_empty());
+        assert!(names("rrs_armor_sadarix_01").is_empty());
     }
 
     #[test]

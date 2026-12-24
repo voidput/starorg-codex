@@ -38,13 +38,16 @@ no crash upload and no account of its own.**
   balance, handle, ship name, shard or location. They are never sent anywhere.
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
-- The relay's join link (`starorg-codex://`): the installers register it, and this version
-  ignores such a link. When the relay returns, an AppImage, portable or
-  self-built copy registers it when it starts (this version does not), unless an installed copy handles it already: on
+- The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
+  with its search filled in and does nothing else
+  ([user guide](user-guide.md#links-that-open-a-screen)); Activity notes the screen, never the
+  search. This version ignores the relay's join link (`starorg-codex://relay/join`). The
+  installers register the link; an AppImage, portable or self-built copy registers it when it
+  starts, unless an installed copy handles it already: on
   Linux the file `~/.local/share/applications/starorg-codex-app-handler.desktop` and one line in
   `~/.config/mimeapps.list`, on Windows the key `HKEY_CURRENT_USER\Software\Classes\starorg-codex`.
   Removing the app's folders does not remove these; delete them by hand
-  ([Linux](linux.md#the-join-link-starorg-codex)). The link itself sends nothing.
+  ([Linux](linux.md#the-app-link-starorg-codex)). The link itself sends nothing.
 - Developer mode (Settings -> Advanced, off by default) only reads: `Data.p4k` (read only, as
   for extraction) and the JSON folders you pick. Record and type exports go only to a file you
   choose in a save dialog. It makes no network request; the folder list is kept in `app.json`.
