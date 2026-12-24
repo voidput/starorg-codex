@@ -356,6 +356,17 @@ impl Host {
         crate::link::frame_tap(&self.shared, id, class)
     }
 
+    /// The action service for one provider (H15). The app builds it once, with the reader of
+    /// the saved triggers switch; the provider registers itself on it while it runs. The
+    /// provider must be a built-in.
+    pub fn action_service<P: crate::actions::ActionProvider>(
+        &self,
+        provider: &str,
+        triggers: crate::actions::TriggersSwitch,
+    ) -> Result<crate::actions::ActionService<P>, Denied> {
+        crate::actions::service(&self.shared, provider, triggers)
+    }
+
     /// Recent [`starorg_plugin_api::PluginCtx::log`] lines, oldest first.
     pub fn log_lines(&self) -> Vec<LogLine> {
         lock(&self.shared.logs).iter().cloned().collect()
