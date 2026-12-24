@@ -39,7 +39,8 @@ Where a section below differs, this one is right.
 - **Sharing** (`SharingScreen.svelte`): four rows with a state and one line (`lib/share.ts`,
   `stores/shareState`). Each page is `SharePage.svelte` with the same component as in Settings. Off:
   `PluginOff` for the bridge and the relay, the switch and one line for LAN view and the overlay.
-- **Screens** (`ScreensOverviewScreen.svelte`): the designs with Open, Edit and Show on display
+- **Screens** (`ScreensOverviewScreen.svelte`): your designs with Open, Edit and Show on display, then the
+  screens of packs (read-only: Open, Show on display, Duplicate)
   (`lib/designer/show.ts`, shared with Cockpit view); the summary is the Designer's
   (`DesignSummary.svelte`).
 - Every older id, `?screen=` value and open link still names its page (`tests/nav.test.ts`). The
