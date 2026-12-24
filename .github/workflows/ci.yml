@@ -109,10 +109,11 @@ jobs:
       # Without the `online` feature (`mcp --online`) the CLI holds no HTTP client and no GUI
       # library; with it (the default, release builds) the only client is ureq, the one
       # starorg-net uses for the app, and still no GUI library. The CLI and the MCP server (its
-      # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code.
+      # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code,
+      # nor the device lights crate or its HID library.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-signals|starorg-plugin-api|starorg-plugin-host|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-signals|starorg-plugin-api|starorg-plugin-host|starorg-devices|hidapi|starorg-telemetry|tungstenite|tokio-tungstenite) '
           for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
             # shellcheck disable=SC2086 # the spec is a package plus its flags
             tree=$(cargo tree -p $spec --locked -e normal --prefix none)

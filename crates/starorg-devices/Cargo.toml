@@ -1,0 +1,27 @@
+[package]
+name = "starorg-devices"
+description = "Device lights for the desktop app's 2.x plugin framework: device identity, output kinds, the driver and I/O traits, the registry with one worker per open device, the write guard and the mock device. Names no signal (only the app and the plugin host may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri and starorg-plugin-host may depend on this crate: the CLI and the MCP
+# server never carry device code or the HID library (crates/starorg-cli/tests/no_http.rs and
+# ci.yml's cli-deps job). It must never depend on starorg-signals: a driver never sees a signal
+# (tests/no_signals.rs).
+
+[dependencies]
+# The `hid` capability type of a manifest.
+starorg-plugin-api.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# tests/no_signals.rs reads this crate's manifest.
+toml.workspace = true
+
+[lints]
+workspace = true
