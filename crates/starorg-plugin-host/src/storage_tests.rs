@@ -179,3 +179,34 @@ fn a_host_without_a_storage_folder_refuses() {
     let _host = Host::with_clock(r.seal().unwrap(), Bus::new(), Arc::new(|| 0));
     assert!(p.ctx().unwrap().storage().is_err());
 }
+
+/// Review finding: the temp file was written with `fs::write`, which follows a link planted at
+/// its name.
+#[cfg(unix)]
+#[test]
+fn a_planted_link_at_the_temp_name_is_never_written_through() {
+    let f = fx();
+    let s = f.lights.ctx().unwrap().storage().unwrap();
+    let dir = f.dir.path().join("plugins");
+    std::fs::create_dir_all(&dir).unwrap();
+    let victim = f.dir.path().join("victim.txt");
+    std::fs::write(&victim, "keep").unwrap();
+    std::os::unix::fs::symlink(&victim, dir.join(format!("{LIGHTS}.kv.tmp"))).unwrap();
+    s.set("a", "1").unwrap();
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+    assert_eq!(s.get("a").unwrap().as_deref(), Some("1"));
+}
+
+/// A handle of a stopped start writes nothing, also when it was waiting on the lock.
+#[test]
+fn a_write_never_lands_after_stop_or_remove() {
+    let f = fx();
+    let s = f.lights.ctx().unwrap().storage().unwrap();
+    s.set("a", "1").unwrap();
+    f.host.set_enabled(LIGHTS, false, true);
+    assert_eq!(s.set("b", "2"), Err(StorageError::NotRunning));
+    f.host.remove_storage(LIGHTS).unwrap();
+    assert_eq!(s.set("c", "3"), Err(StorageError::NotRunning));
+    let file = f.dir.path().join("plugins").join(format!("{LIGHTS}.kv"));
+    assert!(!file.exists());
+}

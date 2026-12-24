@@ -25,8 +25,9 @@ use starorg_plugin_api::{StorageBackend, StorageError};
 use crate::host::{Shared, lock};
 
 const HEADER: &str = "starorg-plugin-storage 1";
-/// A file is read only up to this size, whatever its cap.
-const READ_LIMIT: u64 = 16 * 1024 * 1024;
+/// A file is read only up to this size; a manifest cannot ask for more, and a cap is held to
+/// it in any case.
+const READ_LIMIT: u64 = starorg_plugin_api::MAX_STORAGE;
 
 pub(crate) fn file(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.kv"))
@@ -102,11 +103,39 @@ fn write(dir: &Path, path: &Path, map: &BTreeMap<String, String>) -> Result<(), 
     }
     std::fs::create_dir_all(dir).map_err(io)?;
     let tmp = path.with_extension("kv.tmp");
-    std::fs::write(&tmp, encode(map)).map_err(io)?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        io(e)
-    })
+    write_via(&tmp, path, encode(map).as_bytes()).map_err(io)
+}
+
+/// Write `bytes` to `tmp`, sync it, rename it over `target`, sync the folder (as
+/// `starorg_core::fsutil::write_via`, which this crate does not depend on). A leftover at
+/// `tmp`, a link included (never what it points to), is removed first and `tmp` is created
+/// new, so a planted link is never written through. On error `tmp` is removed.
+fn write_via(tmp: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    match std::fs::remove_file(tmp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let result = (|| {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(tmp, target)?;
+        #[cfg(unix)]
+        if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::File::open(dir)?.sync_all()?;
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
 }
 
 /// One plugin start's handle on its space. Refuses once that start is over.
@@ -141,17 +170,18 @@ impl Space {
     ) -> Result<(), StorageError> {
         self.live()?;
         let _guard = lock(&self.shared.storage_locks[self.idx]);
+        // Again under the lock: a stop or a remove_storage that came in between wins, so no
+        // write lands after either.
+        self.live()?;
         let path = self.path();
         let (mut map, before) = read(&path)?;
         if !f(&mut map) {
             return Ok(());
         }
+        let cap = self.cap.min(READ_LIMIT);
         let after = encode(&map).len() as u64;
-        if after > self.cap && after >= before {
-            return Err(StorageError::Full {
-                needed: after,
-                cap: self.cap,
-            });
+        if after > cap && after >= before {
+            return Err(StorageError::Full { needed: after, cap });
         }
         write(&self.dir, &path, &map)
     }
@@ -159,6 +189,7 @@ impl Space {
     fn snapshot(&self) -> Result<(BTreeMap<String, String>, u64), StorageError> {
         self.live()?;
         let _guard = lock(&self.shared.storage_locks[self.idx]);
+        self.live()?;
         read(&self.path())
     }
 }

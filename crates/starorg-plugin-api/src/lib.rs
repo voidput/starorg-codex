@@ -78,8 +78,8 @@ mod storage;
 
 pub use id::{MAX_ID_LEN, PluginId, Version};
 pub use manifest::{
-    Capabilities, Depends, FrameName, HidEntry, Manifest, ManifestError, PluginKind, Rule,
-    SettingField, SettingType, SettingValue, Trusted,
+    Capabilities, Depends, FrameName, HidEntry, MAX_STORAGE, Manifest, ManifestError, PluginKind,
+    Rule, SettingField, SettingType, SettingValue, Trusted,
 };
 pub use plugin::{CtxBackend, Plugin, PluginCtx};
 pub use state::{

@@ -17,6 +17,9 @@ use crate::id::{PluginId, Version};
 
 /// Longest `name`, in characters.
 pub const MAX_NAME_CHARS: usize = 40;
+/// The largest `storage` a manifest may ask for: the host reads a storage file only up to
+/// this size, so a larger cap would let the file grow until it could not be read.
+pub const MAX_STORAGE: u64 = 16 * 1024 * 1024;
 /// Longest `description`, in characters.
 pub const MAX_DESCRIPTION_CHARS: usize = 120;
 /// Longest settings field key, in characters.
@@ -949,7 +952,11 @@ fn parse_size(text: &str) -> Result<u64, String> {
             "{text:?} is zero; leave the key out for no storage"
         ));
     }
-    n.checked_mul(mul).ok_or_else(bad)
+    let bytes = n.checked_mul(mul).ok_or_else(bad)?;
+    if bytes > MAX_STORAGE {
+        return Err(format!("{text:?} is more than the 16MiB a plugin may keep"));
+    }
+    Ok(bytes)
 }
 
 fn int_in<T: TryFrom<i64>>(v: &Value, key: &str, what: &str) -> Result<T, ManifestError> {
@@ -1222,6 +1229,10 @@ mod tests {
         assert_eq!(parse_size("64KiB"), Ok(65536));
         assert_eq!(parse_size("1MiB"), Ok(1 << 20));
         assert_eq!(parse_size("100B"), Ok(100));
+        assert_eq!(parse_size("16MiB"), Ok(MAX_STORAGE));
+        // Review finding: a cap above what the host reads let the file grow past reading.
+        assert!(parse_size("17MiB").is_err());
+        assert!(parse_size("16777217B").is_err());
         for bad in [
             "", "KiB", "64", "64kb", "64 KiB", "064KiB", "0KiB", "-1KiB", "1GiB",
         ] {
