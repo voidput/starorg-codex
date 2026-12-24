@@ -4854,6 +4854,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "starorg-core",
+ "starorg-data",
  "starorg-gamedata",
  "starorg-mcp",
  "starorg-net",

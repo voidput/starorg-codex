@@ -5,6 +5,7 @@
 //! - [`tools`]: the tools and their answers, over [`starorg_gamedata::query`];
 //! - [`store`]: datasets per channel and build, extracted once by a worker process and
 //!   cached as JSON under the app cache directory;
+//! - [`identity`]: which game data an archive holds (names the cached build folder);
 //! - [`worker`]: that extraction worker (`mcp-extract-worker`), with its own RSS measurement;
 //! - [`owned`]: owned blueprints from the app's store, for `how_to_obtain`;
 //! - [`sources`]: the app explorer's Sources card (loot containers, where an ore is mined);
@@ -25,6 +26,7 @@ pub mod carried;
 pub mod commodities;
 pub mod extract;
 pub mod hints;
+pub mod identity;
 pub mod loot;
 pub mod loot_tree;
 pub mod mining;

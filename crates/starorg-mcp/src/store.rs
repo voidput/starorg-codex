@@ -6,9 +6,11 @@
 //! version of the code ([`crate::stamps`]; the layout before keys is taken over when its stamp
 //! names this code) (or, in the app with the setting
 //! on, taken from a verified prebuilt dump of the same build, [`crate::prebuilt`]);
-//! afterwards it is read from there. The fingerprint covers the archive's size,
-//! its last bytes (its own index) and the cache format, so a patched `Data.p4k` gets a folder
-//! of its own and one the game only touched (a new modification time) keeps the one it has.
+//! afterwards it is read from there. The fingerprint covers the archive entries the datasets
+//! read ([`crate::identity`]) and the cache format, so a patch that changes one of them gets a
+//! folder of its own, and one that changes only other files (audio, textures), or a new
+//! modification time, keeps the one it has. A dataset read while the archive changed under
+//! the worker is not kept.
 //! The code that wrote each dataset is in its stamp ([`crate::stamps`]): a dataset is served
 //! only while its stamp names this app's code for it, so an app update extracts again only
 //! the datasets whose code changed and keeps the rest. Parsed datasets stay in memory for
@@ -24,10 +26,10 @@
 //! game data caches", which knows every install, removes its folders, and the old folders of
 //! every channel, once unused for [`RECENT_USE`] ([`Sweep::Now`]).
 
+use crate::identity;
 use crate::stamps;
 use crate::worker::{Extractor, Measurement};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use starorg_gamedata::search_index;
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -429,20 +431,6 @@ pub fn channel_cache_in(cache_dir: &Path, ch: &ChannelSource) -> PathBuf {
     cache_dir.join(segment(&ch.name.to_ascii_uppercase()))
 }
 
-/// How much of the archive's end its fingerprint reads.
-const ARCHIVE_END: u64 = 64 * 1024;
-
-/// The last [`ARCHIVE_END`] bytes of the archive (all of a smaller one).
-fn archive_end(p4k: &Path) -> std::io::Result<Vec<u8>> {
-    use std::io::{Read, Seek, SeekFrom};
-    let mut f = std::fs::File::open(p4k)?;
-    let len = f.metadata()?.len();
-    f.seek(SeekFrom::Start(len.saturating_sub(ARCHIVE_END)))?;
-    let mut end = Vec::new();
-    f.take(ARCHIVE_END).read_to_end(&mut end)?;
-    Ok(end)
-}
-
 /// `<cache>/<CHANNEL>/<build>-<fingerprint>` for the channel's current archive.
 pub fn build_dir_in(cache_dir: &Path, ch: &ChannelSource) -> PathBuf {
     let build = segment(ch.build.as_deref().unwrap_or("unknown"));
@@ -451,7 +439,7 @@ pub fn build_dir_in(cache_dir: &Path, ch: &ChannelSource) -> PathBuf {
     let id = if ch.dump_only {
         "dump".to_string()
     } else {
-        Store::fingerprint(&ch.p4k)
+        identity::of(Some(cache_dir), &ch.p4k).id
     };
     channel_cache_in(cache_dir, ch).join(format!("{build}-{id}"))
 }
@@ -915,32 +903,11 @@ impl Store {
         Keep::of(&self.cfg.cache_dir, &self.cfg.channels)
     }
 
-    /// The archive's identity: size, last bytes and cache format. The code that writes each
-    /// dataset is in its stamp, not here ([`crate::stamps`]).
-    ///
-    /// The archive ends with its index (names, checksums and places of the files in it, and
-    /// where that index starts), so a patch changes these bytes. The modification time does
-    /// not count: starting the game can change it on an archive that is the same, and every
-    /// dataset would be extracted again. It stands in only when the end cannot be read.
+    /// The archive's identity over the files the datasets read ([`crate::identity`]), nothing
+    /// remembered on disk. The code that writes each dataset is in its stamp, not here
+    /// ([`crate::stamps`]).
     pub fn fingerprint(p4k: &Path) -> String {
-        let meta = std::fs::metadata(p4k).ok();
-        let len = meta.as_ref().map_or(0, std::fs::Metadata::len);
-        let mut h = Sha256::new();
-        h.update(format!("{len}:{CACHE_FORMAT}:"));
-        match archive_end(p4k) {
-            Ok(end) => h.update(end),
-            Err(_) => {
-                let mtime = meta
-                    .and_then(|m| m.modified().ok())
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_secs());
-                h.update(format!("mtime:{mtime}"));
-            }
-        }
-        h.finalize()[..4]
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
+        identity::of(None, p4k).id
     }
 
     /// `<cache>/<CHANNEL>/<build>-<fingerprint>` for the channel's current archive.
@@ -1746,6 +1713,7 @@ impl Store {
             }
             return Ok(());
         }
+        let seen = identity::Seen::of(&ch.p4k);
         self.say(format!(
             "MCP: extracting {dataset} for {} ({build}), once per build",
             ch.name
@@ -1761,11 +1729,21 @@ impl Store {
             N.fetch_add(1, Ordering::SeqCst)
         ));
         let _ = std::fs::create_dir_all(&staging);
-        let result = self.cfg.extractor.extract(&ch.p4k, dataset, &staging);
+        // The folder may have been asked for before a patch; it takes only its own archive's.
+        let result = if self.build_dir(ch) == dir {
+            self.cfg.extractor.extract(&ch.p4k, dataset, &staging)
+        } else {
+            Err(Self::archive_changed(ch))
+        };
         let staged = staging.join(format!("{dataset}.json"));
         let placed = result.and_then(|m| {
             if !staged.is_file() {
                 return Err("the worker wrote no file".to_string());
+            }
+            // The worker checked every file it read against the archive's directory; this
+            // checks that the directory still is the one `dir` is named after.
+            if !self.same_archive(ch, dir, seen) {
+                return Err(Self::archive_changed(ch));
             }
             self.put_in_place(dir, dataset, &staged, stamps::LOCAL, m.sha256.as_deref())
                 .map(|_| m)
@@ -1780,8 +1758,12 @@ impl Store {
                 ));
                 return Ok(());
             }
-            Err(e) => {
+            Err(mut e) => {
                 self.reading(ch, dataset, ReadStep::Failed);
+                // A checksum error in the worker, say: the patch is the reason to give.
+                if self.build_dir(ch) != dir {
+                    e = Self::archive_changed(ch);
+                }
                 return tool_err(format!("{dataset}: {e}"));
             }
         };
@@ -1795,6 +1777,24 @@ impl Store {
         self.recorded(dir, &m);
         self.reading(ch, dataset, ReadStep::Done);
         Ok(())
+    }
+
+    /// The archive's directory, read again, still gives the folder `dir`. Where only the
+    /// archive's end could be read, its size and modification time must be as `seen` too.
+    fn same_archive(&self, ch: &ChannelSource, dir: &Path, seen: Option<identity::Seen>) -> bool {
+        let now = identity::again(Some(&self.cfg.cache_dir), &ch.p4k);
+        let named = dir
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().ends_with(&format!("-{}", now.id)));
+        named && (now.whole || identity::Seen::of(&ch.p4k) == seen)
+    }
+
+    fn archive_changed(ch: &ChannelSource) -> String {
+        format!(
+            "Data.p4k of {} changed while it was read (the launcher is updating the game?), so \
+             nothing was kept; ask again when the update is done",
+            ch.name
+        )
     }
 
     /// A dataset just put in place: its measurement, then the storage cap.
@@ -2160,37 +2160,44 @@ mod tests {
         }
     }
 
-    /// Starting the game can give the archive a new modification time and nothing else: the
-    /// datasets stay. A patch changes the archive's end, its size, or both.
+    /// A worker during whose run the launcher patches the archive.
+    struct Patched(Vec<u8>);
+    impl Extractor for Patched {
+        fn extract(&self, p4k: &Path, dataset: &str, out: &Path) -> Result<Measurement, String> {
+            std::fs::write(p4k, &self.0).unwrap();
+            Fake(AtomicUsize::new(0)).extract(p4k, dataset, out)
+        }
+    }
+
     #[test]
-    fn a_touched_archive_keeps_its_folder_and_a_patched_one_gets_its_own() {
-        let dir = tempfile::tempdir().unwrap();
-        let p4k = dir.path().join("Data.p4k");
-        let mut bytes = vec![7u8; 3 * ARCHIVE_END as usize];
-        std::fs::write(&p4k, &bytes).unwrap();
-        let first = Store::fingerprint(&p4k);
-        assert_eq!(first.len(), 8);
-        std::fs::File::options()
-            .write(true)
-            .open(&p4k)
-            .unwrap()
-            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(90))
-            .unwrap();
-        assert_eq!(Store::fingerprint(&p4k), first, "only touched");
-        // The same size, another index.
-        let at = bytes.len() - 100;
-        bytes[at] = 8;
-        std::fs::write(&p4k, &bytes).unwrap();
-        let patched = Store::fingerprint(&p4k);
-        assert_ne!(patched, first);
-        // Another size, the same end.
-        bytes.insert(0, 7);
-        std::fs::write(&p4k, &bytes).unwrap();
-        assert_ne!(Store::fingerprint(&p4k), patched);
-        // A small file and none at all: no panic.
-        std::fs::write(&p4k, b"p4k").unwrap();
-        assert_eq!(Store::fingerprint(&p4k).len(), 8);
-        assert_eq!(Store::fingerprint(&dir.path().join("none")).len(), 8);
+    fn a_dataset_read_while_the_archive_changes_is_not_kept() {
+        use starorg_data::directory::synthetic::archive;
+        let dcb = ("Data\\Game2.dcb", &b"one"[..]);
+        let sound = ("Data\\Libs\\GameAudio\\a.xml", &b"<s/>"[..]);
+        let before = archive(&[dcb, sound], 0);
+        let run = |after: Vec<u8>, before: &[u8]| {
+            let dir = tempfile::tempdir().unwrap();
+            let mut s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+            s.cfg.extractor = Arc::new(Patched(after));
+            let live = s.channel(Some("LIVE")).unwrap().clone();
+            std::fs::write(&live.p4k, before).unwrap();
+            let folder = s.build_dir(&live);
+            let got = s.json(&live, "game-loot").map(|_| ());
+            let kept = stamps::file(&folder, "game-loot").exists();
+            // A folder asked for before the patch is never filled from the patched archive.
+            let late = s.json_in(&live, &folder, "game-weapons", true).is_ok();
+            (got, kept, late)
+        };
+        // The DataCore was replaced.
+        let (got, kept, late) = run(archive(&[(dcb.0, b"two"), sound], 0), &before);
+        assert!(got.unwrap_err().0.contains("changed while"));
+        assert!(!kept && !late);
+        // Only a sound was: the dataset holds.
+        let (got, kept, late) = run(archive(&[dcb, (sound.0, b"<t/>")], 9), &before);
+        assert!(got.is_ok() && kept && late, "{got:?}");
+        // An archive whose directory cannot be read: any change counts.
+        let (got, kept, _) = run(b"other".to_vec(), b"p4k");
+        assert!(got.is_err() && !kept);
     }
 
     fn store(dir: &Path, fake: Arc<Fake>) -> Store {
