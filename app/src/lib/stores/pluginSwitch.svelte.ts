@@ -8,10 +8,11 @@
  * - the local MCP server: how much memory its workers can take.
  * Live telemetry is never one click: switching it on opens its Connection section (`settingUp`).
  */
+import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo } from '@/lib/contract/plugins';
-import { MCP_PLUGIN, RELAY_PLUGIN, offProvider, pauseConfirm, providerConfirm, type ConfirmText } from '@/lib/plugins';
+import { MCP_PLUGIN, RELAY_PLUGIN, offProvider, pauseConfirm, pluginAnchor, providerConfirm, type ConfirmText } from '@/lib/plugins';
 import { offConfirm } from '@/lib/relayplugin';
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { plugins } from './plugins.svelte';
@@ -69,7 +70,15 @@ class PluginSwitch {
       this.error = why;
     } finally {
       this.busy.delete(p.id);
+      void this.keepFocus(p.id);
     }
+  }
+
+  /** The switch is off while it works, which drops the keyboard's place: back to it, unless a question or another page took it. */
+  private async keepFocus(id: string): Promise<void> {
+    await tick();
+    if (document.activeElement && document.activeElement !== document.body) return;
+    document.getElementById(pluginAnchor(id))?.focus({ preventScroll: true });
   }
 
   async retry(p: PluginInfo): Promise<void> {

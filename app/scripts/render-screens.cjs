@@ -15,6 +15,17 @@ const toNetwork = () => {
   m.scrollTop += document.getElementById('network').getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
 };
 
+/** A plugin's own page (Settings > Add-ons > Plugins > it), with these of its closed sections opened. */
+const openPlugin = async (p, id, ...sections) => {
+  await p.evaluate(() => localStorage.setItem('starorg:settings-tree', JSON.stringify(['addons', 'addons/plugins', 'addons/plugins/tools.starorg.telemetry'])));
+  await p.reload();
+  await p.locator('[data-cat="addons"]').click();
+  await p.locator(`[data-tree-node="addons/plugins/${id}"]:visible`).first().click();
+  await p.locator(`#main [data-plugin="${id}"]`).waitFor();
+  for (const name of sections) await p.locator('[data-plugin-section] > h3 > button', { hasText: name }).first().click();
+};
+const TELEMETRY = 'tools.starorg.telemetry';
+
 /** Scroll <main> so `el` is at the top. */
 const scrollTo = (el) =>
   el.evaluate((e) => {
@@ -279,7 +290,7 @@ const shots = [
   }],
   // Alert sounds (docs/plans/specs/alert-sounds.md): the Sounds part, its lists open.
   ['settings-telemetry-sounds', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Alerts and sounds');
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.locator('[data-event-sounds] summary').click();
     await p.locator('[data-sound-library] summary').click();
@@ -290,7 +301,7 @@ const shots = [
     });
   }, '&telemetry=gamelog&alerts=sound'],
   ['settings-telemetry-sounds-rules', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Alerts and sounds');
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.getByText(/^Rules \(/).click();
     await p.locator('#snd-g_load').waitFor();
@@ -305,7 +316,7 @@ const shots = [
     await p.locator('[data-port-notice]').waitFor();
   }, '&telemetry=on&port=notice'],
   ['settings-telemetry-remember', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Connection');
     await p.locator('#tele-remember').waitFor();
     await p.evaluate(() => {
       const m = document.getElementById('main');
@@ -323,25 +334,23 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&lan=pairing'],
-  // Settings tree (docs/plans/specs/settings-tree.md): the rail, the Live telemetry branch off
+  // Settings tree (docs/plans/specs/settings-tree.md): the rail, Live telemetry's own page off
   // and on, search into the branch. Narrow chips come from the 1000x700 size.
   ['settings-tree', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
   }],
   ['settings-tree-telemetry-off', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
-    await p.locator('#telemetry-on').waitFor();
+    await openPlugin(p, TELEMETRY);
+    await p.locator(`[id="plugin-${TELEMETRY}"]`).waitFor();
   }],
   ['settings-tree-telemetry', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Alerts and sounds');
     await p.locator('[data-telemetry-sounds]').waitFor();
-    const child = p.locator('[data-node="telemetry/alerts"]:visible').first();
-    await child.click();
     await p.waitForTimeout(400);
   }, '&telemetry=gamelog&alerts=sound'],
   ['settings-tree-search', 'settings', async (p) => {
     await p.getByRole('searchbox', { name: 'Find a setting' }).fill('volume');
-    await p.getByText(/Live telemetry › Alerts and sounds/).first().waitFor();
+    await p.getByText(/Add-ons > Live telemetry/).first().waitFor();
   }, '&telemetry=on&alerts=sound'],
   // LAN view listening (`&lan=on`): its rail child and its card at the end of the branch.
   ['settings-tree-lan', 'settings', async (p) => {
@@ -361,7 +370,7 @@ const shots = [
     // Over the page (narrow) the quick drawer is modal: the relay button is reached by a click event.
     await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
     await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
-  }, '&telemetry=on&alerts=sound'],
+  }, '&telemetry=on&alerts=sound&relay=ready'],
   // The Cockpit group (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
   // each page. Run with SIZES=1280x800,1000x700 for the two sizes the spec asks for.
   ['cockpit-live', 'telemetry', async (p) => {
@@ -370,7 +379,8 @@ const shots = [
   }, '&telemetry=missions'],
   ['cockpit-live-collapsed', 'telemetry', async (p) => {
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
-    await p.getByRole('button', { name: 'Missions & stats' }).waitFor();
+    await p.getByRole('button', { name: /^Live telemetry, and the pages/ }).click();
+    await p.getByRole('menuitem', { name: 'Missions & stats' }).waitFor();
   }, '&telemetry=missions', true],
   // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the Live
   // page: ready, a hold in progress, armed, disabled with the reason said once (game actions
@@ -426,13 +436,22 @@ const shots = [
     await p.getByRole('tab', { name: /^Stats/ }).click();
     await p.waitForTimeout(400);
   }, '&telemetry=missions'],
+  // Sharing: the four rows; then each way of sharing on its own page.
   ['cockpit-sharing', 'tele-sharing', async (p) => {
-    await p.locator('#overlay-on').waitFor();
-    await p.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
-  }, '&telemetry=on&lan=pairing'],
-  // The Stream overlay (OBS) card in a build with it (`&overlay=on`): the switch, the overlays
-  // and the selected one's rows, scrolled so its Look row (style, frame colours) is in view.
-  ['cockpit-sharing-overlay', 'tele-sharing', async (p) => {
+    const rows = p.getByRole('list', { name: 'Ways of sharing' }).getByRole('listitem');
+    await rows.first().waitFor();
+    if ((await rows.count()) !== 4) throw new Error(`${await rows.count()} ways of sharing`);
+  }, '&telemetry=on&plugins=on&lan=on&overlay=on&relay=sharing'],
+  ['cockpit-share-bridge', 'share-bridge', async (p) => p.getByRole('button', { name: /^Key presses/ }).waitFor(), '&plugins=on'],
+  ['cockpit-share-bridge-off', 'share-bridge', async (p) => p.getByText('Telemetry bridge is off.').waitFor(), '&plugins=mix'],
+  ['cockpit-share-relay', 'share-relay', async (p) => p.getByRole('button', { name: 'Stop sharing' }).waitFor(), '&plugins=on&relay=sharing'],
+  ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
+  ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
+  ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],
+  ['cockpit-screens', 'tele-screens', async (p) => p.getByRole('button', { name: /^Edit / }).first().waitFor(), '&plugins=on&designer=demo'],
+  ['cockpit-telemetry-off', 'telemetry', async (p) => p.getByText('Live telemetry is off.').waitFor(), '&plugins=off'],
+  ['whats-new', 'home', async (p) => p.getByRole('heading', { name: 'What is new in 2.0' }).waitFor(), '&whatsnew=1'],
+  ['cockpit-sharing-overlay', 'share-overlay', async (p) => {
     const card = p.locator('#stream-overlay');
     const look = card.getByRole('group', { name: 'Style' });
     await look.waitFor();
@@ -442,7 +461,7 @@ const shots = [
     });
   }, '&telemetry=on&overlay=on'],
   // The overlay's alert sound switch with its notes, and Add to OBS with the by-hand steps open.
-  ['cockpit-sharing-overlay-obs', 'tele-sharing', async (p) => {
+  ['cockpit-sharing-overlay-obs', 'share-overlay', async (p) => {
     const card = p.locator('#stream-overlay');
     await card.getByRole('button', { name: /Alert pop-ups/ }).first().click();
     const sound = card.getByRole('switch', { name: 'Play alert sounds in the overlay' });
@@ -456,10 +475,9 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&telemetry=on&overlay=on'],
-  ['cockpit-sharing-lan', 'tele-sharing', async (p) => {
-    const card = p.getByRole('region', { name: 'LAN view', exact: true });
+  ['cockpit-sharing-lan', 'share-lan', async (p) => {
+    const card = p.getByRole('region', { name: 'Phone or tablet', exact: true });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
-    await p.locator('#overlay-on').scrollIntoViewIfNeeded();
     await card.evaluate((el) => {
       const m = document.getElementById('main');
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
@@ -467,7 +485,7 @@ const shots = [
   }, '&telemetry=on&lan=pairing'],
   // The paired devices on Sharing (stage 5): name, online or last seen, Rename, Remove, the
   // "Allow actions" switch (one device allowed in the demo), and the question before turning it on.
-  ['cockpit-sharing-devices', 'tele-sharing', async (p) => {
+  ['cockpit-sharing-devices', 'share-lan', async (p) => {
     const list = p.locator('[data-lan-devices]');
     await list.getByRole('switch').first().waitFor();
     await list.evaluate((el) => {
@@ -475,7 +493,7 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&telemetry=on&lan=pairing'],
-  ['cockpit-sharing-allow-actions', 'tele-sharing', async (p) => {
+  ['cockpit-sharing-allow-actions', 'share-lan', async (p) => {
     const list = p.locator('[data-lan-devices]');
     await list.getByRole('switch', { checked: false }).first().click();
     await p.getByRole('dialog').getByText(/^Allow actions from/).waitFor();
@@ -497,7 +515,7 @@ const shots = [
     await p.locator('[data-pair-drawer]').getByRole('button', { name: 'Turn on LAN view' }).click();
     await p.locator('[data-pair-drawer]').getByText(/Closes in/).waitFor();
   }, '&telemetry=on&lan=disabled'],
-  ['cockpit-sharing-pair', 'tele-sharing', async (p) => {
+  ['cockpit-sharing-pair', 'share-lan', async (p) => {
     await p.getByRole('button', { name: 'Pair a device' }).first().click();
     await p.locator('[data-pair-drawer]').getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
   }, '&telemetry=on&lan=pairing'],
@@ -559,7 +577,7 @@ const shots = [
     await scrollTo(card);
   }, '&lan=expired'],
   ['settings-rail-lan', 'settings', async (p) => {
-    await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor();
+    await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor({ state: 'attached' });
   }, '&telemetry=on&lan=on'],
   ['cockpit-display', 'tele-display', async (p) => {
     await p.getByRole('combobox', { name: 'Monitor the display window opens on' }).waitFor();
@@ -611,7 +629,7 @@ const shots = [
   }, '&telemetry=missions'],
   // "Follow what I'm doing" in Settings > Add-ons > Live telemetry (search finds it).
   ['settings-telemetry-follow', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Display window');
     const row = p.locator('#tele-follow');
     await row.waitFor();
     await row.evaluate((el) => {
@@ -663,7 +681,7 @@ const shots = [
 ];
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const errors = [];
   const overflow = [];
   const prepFailed = [];
@@ -678,6 +696,8 @@ const shots = [
         const page = await ctx.newPage();
         page.setDefaultTimeout(8000);
         await page.addInitScript((c) => {
+          if (sessionStorage.getItem('shot')) return; // A reload in a prep step keeps what it set.
+          sessionStorage.setItem('shot', '1');
           localStorage.setItem('starorg:sidebar', JSON.stringify({ w: 208, collapsed: c }));
           // Each shot starts from the default Settings tree (Game expanded).
           localStorage.removeItem('starorg:settings-tree');

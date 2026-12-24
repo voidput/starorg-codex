@@ -132,7 +132,7 @@
     {#if !options}
       <p class="text-muted-foreground text-[12.5px]">{error ?? 'Reading your sounds…'}</p>
     {:else if !options.sounds.length && !docs.length}
-      <p class="text-muted-foreground text-[12.5px]">No alert uses one of your own sounds or a recorded voice yet. Pick sounds under Live telemetry -> Alerts and sounds, or make a screen, look or panel in the Designer first.</p>
+      <p class="text-muted-foreground text-[12.5px]">No alert uses one of your own sounds or a recorded voice yet. Pick sounds under Live telemetry > Alerts and sounds, or make a screen, look or panel in the Designer first.</p>
     {:else}
       <div class="grid gap-2 sm:grid-cols-2">
         <div class="grid gap-1"><Label for="{uid}-id">Pack id</Label><Input id="{uid}-id" bind:value={id} spellcheck={false} autocomplete="off" /></div>

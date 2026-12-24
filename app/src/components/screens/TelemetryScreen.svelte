@@ -355,7 +355,7 @@
 
 {#if !st?.settings.enabled}
   <FullEmpty icon={Gauge} title="Live telemetry is off">
-    Turn it on under Settings → Add-ons → Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
+    Turn it on under Settings > Add-ons > Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
     {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button>{/snippet}
   </FullEmpty>
 {:else if offered.length === 0}
@@ -448,7 +448,7 @@
           {/if}
         {:else}
           <Empty class="rounded-xl border border-dashed">
-            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Add-ons → Live telemetry.
+            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings > Add-ons > Live telemetry.
             {#snippet action()}<Button size="sm" variant="outline" onclick={openSettings}>Open Settings</Button>{/snippet}
           </Empty>
         {/if}

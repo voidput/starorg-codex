@@ -637,7 +637,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Add-ons -> Live telemetry first.",
+                "Turn on Live telemetry under Settings > Add-ons > Live telemetry first.",
             ));
         }
         self.tele_offered(&req)?;
@@ -834,7 +834,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Add-ons -> Live telemetry first.",
+                "Turn on Live telemetry under Settings > Add-ons > Live telemetry first.",
             ));
         }
         // The mock build's floors, as for the mock stream.

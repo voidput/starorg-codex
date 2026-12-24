@@ -1027,7 +1027,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return { status: status(), telemetry_line: tl, triggers_line: gl, displayinfo_line: dl, warnings: [] };
     },
     telemetry_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Add-ons -> Live telemetry first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings > Add-ons > Live telemetry first.');
       offered(req);
       begin(`live ${req.install}/${req.channel}`);
       session++;
@@ -1125,7 +1125,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });
       if (!triggersOn()) return refuse('disabled', 'game action triggers are off');
-      if (!streaming) return { action: req.action, outcome: null, refused: null, error: 'live telemetry is not running; open the Live telemetry screen' };
+      if (!streaming) return { action: req.action, outcome: null, refused: null, error: 'live telemetry is not running; open the Live telemetry page' };
       if (!validActionName(req.action)) return refuse('invalid_name', 'action names are 1-64 characters of a-z, 0-9 and _');
       if (req.hold_ms !== null && (req.hold_ms < 1 || req.hold_ms > 10_000)) return refuse('invalid_hold', 'a hold is 1-10000 ms');
       const a = data.actions.actions.find((x) => x.action_name === req.action);
@@ -1207,7 +1207,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return recordingsView();
     },
     telemetry_replay_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Add-ons -> Live telemetry first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings > Add-ons > Live telemetry first.');
       if (recording?.name === req.name) recording = null;
       const rec = recordings.find((r) => r.name === req.name) ?? ctx.fail('invalid', `No recording ${req.name}`);
       startReplay(rec);
@@ -1259,7 +1259,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return alertView();
     },
     telemetry_alert_test: ({ req }) => {
-      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings -> Add-ons -> Live telemetry -> Alerts and sounds first.');
+      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings > Add-ons > Live telemetry > Alerts and sounds first.');
       if (req.rule.startsWith('event:')) {
         const e = (data.alerts.event_sounds ?? []).find((x) => `event:${x.kind}` === req.rule) ?? ctx.fail('not-found', `No Game.log event ${req.rule.slice(6)}`);
         return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, sound_only: true }, alertSettings);

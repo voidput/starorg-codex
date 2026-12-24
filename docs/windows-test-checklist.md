@@ -10,7 +10,7 @@ For the person testing StarOrg Codex on a real Windows PC with Star Citizen inst
 (spec 13 and 14, Q19). Takes about 45 minutes plus one game start. Nothing here needs
 administrator rights; please do **not** use "Run as administrator" at any point.
 
-Before you start, note: Windows version (Settings -> System -> About, e.g. "Windows 11 24H2"),
+Before you start, note: Windows version (Settings > System > About, e.g. "Windows 11 24H2"),
 where the game library is (e.g. `D:\Roberts Space Industries\StarCitizen`), which channels are
 installed, and whether Smart Citizen or another localization tool is installed.
 
@@ -98,10 +98,10 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 - [ ] Backups lists that file as from another tool (Smart Citizen).
 - [ ] Remove (or restore that backup): Smart Citizen's file is back byte for byte (Smart Citizen
       still works in game).
-- [ ] Blueprints -> Import from Smart Citizen: the picker opens in Downloads (or the folder of
+- [ ] Blueprints > Import from Smart Citizen: the picker opens in Downloads (or the folder of
       the last import); pick the file to check, and again to confirm. The character list shows each of your
       characters once (two with one name show "newest" / "last seen").
-- [ ] Blueprints -> Fix owned blueprints -> Re-scan game logs and Re-import from Smart Citizen:
+- [ ] Blueprints > Fix owned blueprints > Re-scan game logs and Re-import from Smart Citizen:
       each shows what changes before Confirm. After Confirm, Overview offers a re-apply ("owned
       blueprints"), and missions list blueprints you own with [Owned].
 
@@ -110,7 +110,7 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 - [ ] Note which build is under test: Microsoft Store or the installer.
 - [ ] With the game closed, open Live telemetry: within a few seconds it says "Game not
       running" (not a long "Connecting").
-- [ ] Settings -> Add-ons -> Live telemetry: choose Metrics for the 5.0
+- [ ] Settings > Add-ons > Live telemetry: choose Metrics for the 5.0
       channel. Set no launcher variables. Start the game.
 - [ ] In the channel's `Game.log`, near the top: `[User CFG ] server.game.telemetry.enabled=true`
       and a line `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`.
@@ -123,7 +123,7 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
       Type the passphrase from the game's Options > Comms into the field (the field stays put
       while the page retries), press Use: it connects within about 10 s. Press Stop then
       Start: the typed one is gone.
-- [ ] Remember passphrase: under the passphrase field (or Settings -> Add-ons -> Live telemetry -> More
+- [ ] Remember passphrase: under the passphrase field (or Settings > Add-ons > Live telemetry > More
       from Live telemetry) turn on "Remember passphrase on this PC" and type a wrong
       passphrase first: it is refused and nothing is remembered (no Credential Manager entry).
       Type the right one: once it connects it says "Remembered in the system keyring". Windows Credential Manager -> Windows
@@ -165,9 +165,9 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 
 Needs a phone on the same home Wi-Fi as the PC, and the game running for the action steps.
 
-- [ ] Settings -> Network & internet -> your connection: note the **Network profile type**. It
+- [ ] Settings > Network & internet -> your connection: note the **Network profile type**. It
       should be **Private**.
-- [ ] Turn on Live telemetry. On Settings -> LAN view and overlay -> **LAN view**, press **Turn on**.
+- [ ] Turn on Live telemetry. On Settings > LAN view and overlay > **LAN view**, press **Turn on**.
       The card shows "Address in use: 192.168.x.x (private address), automatic" and the port
       (8766). Activity says `LAN view: listening (port 8766)`.
 - [ ] Firewall prompt: the first time it listens, Windows Defender Firewall asks about
@@ -203,7 +203,7 @@ Needs a phone on the same home Wi-Fi as the PC, and the game running for the act
 
 Needs OBS Studio on the same PC.
 
-- [ ] Turn on Live telemetry. On COCKPIT -> Sharing -> **Stream overlay (OBS)** turn the switch
+- [ ] Turn on Live telemetry. On COCKPIT > Sharing > **Stream overlay (OBS)** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page". No firewall
       question appears.
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
@@ -231,7 +231,7 @@ Needs OBS Studio on the same PC.
 
 ## 9. Odds and ends
 
-- [ ] Settings -> Online and privacy: everything is off by default except "Download patches from patch
+- [ ] Settings > Online and privacy: everything is off by default except "Download patches from patch
       repositories". Turning on "Check for updates" and pressing Check now gives a result (or a
       clear "can't see releases" message).
 - [ ] **Microsoft Store build only** (installed from the Store; the app never asks GitHub, see
@@ -257,9 +257,9 @@ Needs OBS Studio on the same PC.
         switch on shows "Updates come from the Microsoft Store." and nothing else; the app does
         not crash; Activity says "Update check: the Microsoft Store could not tell", followed by
         a Windows error code such as "(Windows error 0x80073D54)" (no package identity).
-- [ ] Activity -> Diagnostics: export a report. Open it: your Windows user name does not appear.
+- [ ] Activity > Diagnostics: export a report. Open it: your Windows user name does not appear.
 - [ ] Close and reopen the app: it does not ask to set up again; LIVE state is as you left it.
-- [ ] Uninstall from Settings -> Apps, after Remove: the game folder has no `global.ini` from us.
+- [ ] Uninstall from Settings > Apps, after Remove: the game folder has no `global.ini` from us.
 
 ## Report template
 

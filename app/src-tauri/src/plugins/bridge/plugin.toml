@@ -11,7 +11,7 @@ experimental = true
 
 [depends]
 requires = ["tools.starorg.telemetry"]
-holds = true                  # the stream runs with the Live telemetry screen closed
+holds = true                  # the stream runs with the Live telemetry page closed
 
 [capabilities]
 signal_sources = ["game", "replay", "mock"]

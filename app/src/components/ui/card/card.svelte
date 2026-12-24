@@ -2,6 +2,7 @@
 	import { cn, type WithElementRef } from "@/lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
 
+	// A card with a title it is named by is a region: a name on a plain div is not read out.
 	let {
 		ref = $bindable(null),
 		class: className,
@@ -16,6 +17,7 @@
 	data-slot="card"
 	data-size={size}
 	class={cn("ring-foreground/10 bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm ring-1 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl group/card flex flex-col", className)}
+	role={restProps['aria-labelledby'] ? 'region' : undefined}
 	{...restProps}
 >
 	{@render children?.()}

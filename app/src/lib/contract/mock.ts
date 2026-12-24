@@ -50,6 +50,7 @@
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
+ * `&whatsnew=1` shows the one-time "What is new in 2.0" on Home (without it, as if closed).
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -62,6 +63,7 @@ import staleCases from './stale.gen.json';
 import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
 import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
+import { WHATS_NEW_KEY } from '../whatsNew';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
 import { mockFinder, mockMaterials, seedOwned } from './mock-finder';
@@ -666,6 +668,7 @@ function autoNoteLine(channel: string, why: T.AutoApply, kind: T.AutoApplyNoteKi
 export function createMockTransport(opts: { delay?: number; ready?: boolean } = {}): Transport {
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const delay = opts.delay ?? (params.has('delay') ? Number(params.getAll('delay').at(-1)) : 250);
+  if (params.get('state') === 'ready') globalThis.localStorage?.setItem(WHATS_NEW_KEY, params.has('whatsnew') ? '0' : '1');
   const startReady = opts.ready ?? params.get('state') === 'ready';
 
   /** Every command this page called: the display renders check the display window's against
@@ -730,7 +733,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const starorg: T.StarOrgStatus = { ...clone(SAMPLES.starorg_status), ...signedOut, expired: false, sync_characters: [] };
   const signIn = () =>
     Object.assign(starorg, { ...clone(SAMPLES.set_starorg_guild), sync_characters: starorg.sync_characters, push_count: starorg.push_count, last_sync: starorg.last_sync });
-  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync.`);
+  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings > Online and privacy > StarOrg Tools > What to sync.`);
   let hooks: T.HooksStatus = clone(SAMPLES.hooks_status);
   // `&hooks=windows`: no launch hooks (Windows); `&hooks=nolug`: Linux without the LUG Helper.
   if (params.get('hooks') === 'windows') hooks = { supported: false, cli_on_path: false, scripts: [] };
@@ -850,8 +853,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       : (SAMPLES.list_characters.notice ?? null),
   });
   const starorgGuild = (): string => {
-    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
-    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).');
+    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings > Online and privacy first.');
+    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings > Online and privacy > StarOrg Tools).');
     return starorg.guild!;
   };
   const firstRun = () => !installs.some((i) => i.channels.some((c) => c.set_up));
@@ -1487,7 +1490,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No network here: the three files appear with the sample's time.
     fetch_uex: () => {
-      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings -> Online and privacy first.');
+      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings > Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);
       addLog('info', 'uex', null, 'Downloaded UEX market data: 24,146 prices for 2,438 items, 2,598 for 124 commodities, at 826 terminals (7.9 MB)');
       return clone(uex);
@@ -1772,7 +1775,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return reposView();
     },
     preview_patch_repo: ({ req }) => {
-      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings -> Online and privacy first.');
+      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings > Online and privacy first.');
       return repoMock.preview(req.url);
     },
     cancel_patch_repo_preview: ({ req }) => {
@@ -2016,7 +2019,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     starorg_status: ({ channel }) => starorgView(channel),
     starorg_login: ({ channel }) => {
-      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
+      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings > Online and privacy first.');
       signIn();
       return starorgView(channel);
     },
@@ -2071,7 +2074,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       liveOnly(channel);
       starorgGuild();
       const p = settings.starorg;
-      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');
+      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings > Online and privacy > StarOrg Tools > What to sync.');
       const reports: T.SyncReport[] = [];
       const skipped: string[] = [];
       const target = { install: installs[0]!.id, channel };

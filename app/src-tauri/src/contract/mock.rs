@@ -185,7 +185,7 @@ pub const REPO_PATCH_REFUSED: &str =
     "Patches from a repository are switched off or copied, not deleted.";
 
 /// `preview_patch_repo` while "Download text fixes from patch repositories" is off.
-pub const PATCH_REPOS_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings -> Online and privacy first.";
+pub const PATCH_REPOS_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings > Online and privacy first.";
 
 /// A channel's Patches list: its built-in and own patches (the official copy of
 /// [`repos::REPLACED`] in its built-in's row while the official repo is on), then the pinned
@@ -214,7 +214,7 @@ pub const MOCK_UEX_FETCHED: &str = "2026-11-21T09:00:00Z";
 
 /// `fetch_uex` while "Download UEX market prices" is off.
 pub const UEX_OFF: &str =
-    "Turn on \"Download UEX market prices\" under Settings -> Online and privacy first.";
+    "Turn on \"Download UEX market prices\" under Settings > Online and privacy first.";
 
 fn mock_uex_fetched(t: &str) -> ObtainStatus {
     ObtainStatus {
@@ -1298,7 +1298,7 @@ fn sync_off(what: &str) -> AppError {
     AppError::new(
         ErrorCode::Invalid,
         format!(
-            "{what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync."
+            "{what} is off under Settings > Online and privacy > StarOrg Tools > What to sync."
         ),
     )
 }
@@ -3233,7 +3233,7 @@ impl Backend for MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ));
         }
         s.starorg.connected = true;
@@ -3391,7 +3391,7 @@ impl Backend for MockBackend {
         if !(p.push_blueprints || p.pull_blueprints || p.pull_fleet) {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.",
+                "Nothing to sync: turn on a StarOrg switch under Settings > Online and privacy > StarOrg Tools > What to sync.",
             ));
         }
         let mut reports = Vec::new();
@@ -3973,14 +3973,14 @@ impl MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ));
         }
         match (&s.starorg.connected, &s.starorg.guild) {
             (true, Some(g)) => Ok(g.clone()),
             _ => Err(AppError::new(
                 ErrorCode::NeedsDecision,
-                "Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).",
+                "Sign in to StarOrg Tools first (Settings > Online and privacy > StarOrg Tools).",
             )),
         }
     }

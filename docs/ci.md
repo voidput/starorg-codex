@@ -52,7 +52,7 @@ ignores PR, cancelled and skipped runs; a successful re-run of a failed attempt 
 run-history lookup fails, the recovery post is skipped with a warning rather than failing a green run. The release
 post goes out as soon as the release exists; assets keep uploading from the build jobs for a while after.
 
-Set up a webhook: in Discord, Server Settings -> Integrations -> Webhooks -> New Webhook, pick the channel, Copy
+Set up a webhook: in Discord, Server Settings > Integrations > Webhooks > New Webhook, pick the channel, Copy
 Webhook URL. Then store it as a repo secret (`gh` prompts for the value, so it never lands in shell history):
 ```sh
 gh secret set DISCORD_RELEASE_WEBHOOK_DEV -R voidput/starorg-codex

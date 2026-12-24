@@ -155,7 +155,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'tele-people', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'People', one: 'Also lists the player names Game.log mentions, in memory only.', words: 'players crew party names handles', anchor: 'tele-people', fallback: 'tele-more' },
   { id: 'tele-sessions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Shard history', one: 'Keeps a list of the shards you join, on this PC.', words: 'sessions server region', anchor: 'tele-sessions', fallback: 'tele-more' },
   { id: 'tele-missions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
-  { id: 'tele-display-mode', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Telemetry display window', one: 'Windowed, Borderless or Fullscreen; its monitor and page on Cockpit → Display window.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
+  { id: 'tele-display-mode', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Telemetry display window', one: 'Windowed, Borderless or Fullscreen; its monitor and page on Screens > Display window.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
   { id: 'tele-follow', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: "Follow what I'm doing", one: 'The display window and the Live telemetry page switch to what you do in game, after 10 s left alone.', words: 'follow auto switch page context cockpit now foot ship quantum mining salvage display', anchor: 'tele-follow', fallback: 'telemetry' },
   { id: 'relay', cat: 'addons', sec: 'Telemetry relay', plugin: RELAY_PLUGIN, label: "Share with your team's relay", one: 'Its address, sign-in and what is sent.', words: 'relay team share', relay: true, anchor: 'tele-relay' },
   { id: 'notifications', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
@@ -165,7 +165,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'tele-voice', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Callout voice', one: "Who speaks the callouts: this computer's voice or a recorded voice pack.", words: 'voice pack spoken callouts speech recorded narrator male female funny rude sedona butler pirate surfer elevenlabs', anchor: 'tele-voice', fallback: 'tele-sounds-h' },
   { id: 'log-watches', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Game log watches', one: "A text of your own to look for in the game's log, for panels, sounds and lights.", words: 'game.log pattern match line watch wildcard event', anchor: 'telemetry-log-watches' },
   { id: 'bridge', cat: 'addons', sec: 'Telemetry bridge', plugin: BRIDGE_PLUGIN, label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck dashboard port 8765 programs', anchor: 'telemetry-bridge' },
-  { id: 'bridge-keys', cat: 'addons', sec: 'Telemetry bridge', plugin: BRIDGE_PLUGIN, label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry screen offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
+  { id: 'bridge-keys', cat: 'addons', sec: 'Telemetry bridge', plugin: BRIDGE_PLUGIN, label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry page offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
   { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port pair qr', lan: true, anchor: 'lan-view' },
   { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code qr scan camera accept decline remove devices', lan: true, anchor: 'lan-view' },
   { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay' },
@@ -209,7 +209,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dev-mode', cat: 'advanced', sec: 'Developer mode', label: 'Developer mode', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'explorer datasets diff files developer', anchor: 'dev-mode' },
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
-  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share', anchor: 'plugins' },
+  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices', anchor: 'plugins' },
   { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
@@ -385,14 +385,15 @@ export function storageSummary(totalBytes: number | null | undefined, sizeText: 
 
 /** Add-ons' line: the plugins that are on, how many packs are installed (and how many dev folders). */
 export function addonsSummary(packs: number, dev = 0, plugins = ''): string {
-  const n = packs === 0 ? 'No packs' : packs === 1 ? '1 pack' : `${packs} packs`;
-  const p = dev > 0 ? `${n}, ${dev} local` : n;
-  return plugins ? (packs || dev ? `${plugins} · ${p}` : plugins) : p;
+  const n = (k: number) => (k === 0 ? 'No packs' : k === 1 ? '1 pack' : `${k} packs`);
+  // The rail has room for the plugins alone; the packs are named on the page.
+  if (plugins) return plugins;
+  return dev > 0 ? `${n(packs)}, ${dev} local` : n(packs);
 }
 
 /** LAN view and the overlay in one line; nothing for a part not known yet or not in this build. */
 export function shareSummary(lanOn: boolean | null, overlayOn: boolean | null): string {
-  return [lanOn === null ? '' : `LAN view ${lanOn ? 'on' : 'off'}`, overlayOn === null ? '' : `overlay ${overlayOn ? 'on' : 'off'}`].filter(Boolean).join(' · ');
+  return [lanOn === null ? '' : `LAN ${lanOn ? 'on' : 'off'}`, overlayOn === null ? '' : `overlay ${overlayOn ? 'on' : 'off'}`].filter(Boolean).join(' · ');
 }
 
 export function advancedSummary(devMode: boolean): string {
@@ -496,7 +497,7 @@ export const AREA_ONE: Record<string, string> = {
   'asset-exports': 'Decoded sounds, exported models and previews.',
   temporary: 'Removed after each read; leftovers go after an hour.',
   telemetry: 'The game service layout for Live telemetry; the last 3 builds.',
-  'telemetry-recordings': 'Replays you recorded; delete them on the Live telemetry screen.',
+  'telemetry-recordings': 'Replays you recorded; delete them in Missions & stats > Recordings.',
   'telemetry-sessions': 'Shards you joined; never a server address or player name.',
   'telemetry-missions': 'Contracts you finished; no mission id, title, giver or money.',
   'telemetry-sounds': 'Alert sounds you added; copies that never leave this PC.',

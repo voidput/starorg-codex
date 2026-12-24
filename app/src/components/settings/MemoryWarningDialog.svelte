@@ -77,13 +77,13 @@
         <span class="font-medium">{limitText(s.limit_gb)}</span>{s.is_default ? ' (the default)' : ''} and stopped at {s.stop_percent}% of it; a job estimated above that is refused before it starts. The app and the game keep running.
       </p>
       {#if shipsOver}
-        <p class="text-destructive" role="status">At {limitText(s.limit_gb)}, Ships (about 4.1 GB) does not fit, so search and ship questions will be refused. Raise the limit to at least 5 GB under Settings > Advanced > Memory limit.</p>
+        <p class="text-destructive" role="status">At {limitText(s.limit_gb)}, Ships (about 4.1 GB) does not fit, so search and ship questions will be refused. Raise the limit to at least 5 GB under Memory limit on the Local MCP server's page in Settings.</p>
       {/if}
       {#if lowFree}
         <p class="text-warning" role="status">Less than {limitText(s.limit_gb)} is free right now{s.available_bytes !== null ? ` (${gbText(s.available_bytes)})` : ''}. If the game is running, close it before big exports.</p>
       {/if}
       {#if s.note}<p class="text-warning" role="status">{s.note}</p>{/if}
-      <p class="text-muted-foreground text-[12px]">{enforcementText(s.enforcement)} Change the limit under Settings > Advanced > Memory limit.</p>
+      <p class="text-muted-foreground text-[12px]">{enforcementText(s.enforcement)} Change it under Memory limit, {what === 'mcp' ? "on the Local MCP server's page in Settings" : 'in Settings > Advanced'}.</p>
     {:else}
       <p class="text-muted-foreground">Reading this computer's memory…</p>
     {/if}

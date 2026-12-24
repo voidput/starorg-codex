@@ -16,7 +16,7 @@ Three ways to run it, same tools:
 
 | | Command line, stdio | Command line, HTTP | App |
 |---|---|---|---|
-| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Add-ons -> Plugins -> **Local MCP server** |
+| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings > Add-ons > Plugins > **Local MCP server** |
 | Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`; a free port unless `--port` | streamable HTTP on `127.0.0.1`, a free port |
 | Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start unless `STARORG_MCP_TOKEN` gives one | bearer token, new at every start |
 | Stops | when the client closes stdin | Ctrl+C | when switched off, and when the app exits |
@@ -30,7 +30,7 @@ address and token stay the same from start to start, so a client you connected o
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
 The app's server is the built-in plugin `tools.starorg.mcp` ([user guide](user-guide.md#plugins)),
-with a page of its own under Settings -> Add-ons -> **Plugins**. That page is its only place in
+with a page of its own under Settings > Add-ons > **Plugins**. That page is its only place in
 Settings: its switch (still never saved; turning it on asks about memory first), and under it the
 address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
 command-line server is not a plugin and is not in that list.
@@ -39,8 +39,8 @@ command-line server is not a plugin and is not in that list.
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
 adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
---setup-prompt` prints the same text, and the Local MCP server's page in Settings -> Add-ons -> Plugins has
-it under **How to connect** -> **Prompt for Claude Code**.
+--setup-prompt` prints the same text, and the Local MCP server's page in Settings > Add-ons > Plugins has
+it under **How to connect** > **Prompt for Claude Code**.
 
 ```text
 Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
@@ -79,7 +79,7 @@ You cannot run commands on my computer, so walk me through it one step at a time
 Good to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.
 ```
 
-By hand, the same thing: Claude menu -> Settings -> Developer -> **Edit Config**, add the
+By hand, the same thing: Claude menu -> Settings > Developer > **Edit Config**, add the
 `starorg-codex` entry shown under [Connect a client](#connect-a-client) (with the full path of
 `starorg-codex` as `command` when the app does not find it), save, quit the app completely and
 start it again. Claude in a web browser (claude.ai) cannot use it: a browser chat only reaches
@@ -381,7 +381,7 @@ with sc-gamedata's field names; a dataset written before that answers a note ins
 
 Shop stock is server-side and in no game file. Prices come only from UEX (player-reported)
 files in the cache folder, `<cache>/mcp/uex/uex-item-prices.json` and `uex-terminals.json`
-(the `status` tool prints the folder). The app downloads them when Settings -> Online and privacy ->
+(the `status` tool prints the folder). The app downloads them when Settings > Online and privacy >
 *Download UEX market prices* is on and you press **Fetch now**; or put the files
 `sc-gamedata fetch uex-item-prices uex-terminals` writes there yourself (same shape). The MCP
 server itself never downloads anything; it reads a file again once it changed, and answers
@@ -527,7 +527,7 @@ The string table is cheap anyway (it reads `global.ini` only).
 
 ### Prebuilt datasets
 
-In the app, while Settings -> Game -> "Download prebuilt game data" is on (the default,
+In the app, while Settings > Game > "Download prebuilt game data" is on (the default,
 for people updating too; stored as `[data] prebuilt_dumps` in `config.toml`), a dataset the
 cache lacks for build `B` of channel `C` is first looked for in
 [voidput/sc-gamedata-dumps](https://github.com/voidput/sc-gamedata-dumps), which publishes one

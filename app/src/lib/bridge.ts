@@ -64,7 +64,7 @@ export const TRIGGERS_WARNING =
 
 /** Above the dangerous actions list. */
 export const DANGEROUS_HINT =
-  'These can destroy your ship, throw you out of it, cut its power or dump cargo. Programs are refused all of them unless you tick one here, and a program must still confirm each press. The Live telemetry screen asks you itself, whatever is ticked.';
+  'These can destroy your ship, throw you out of it, cut its power or dump cargo. Programs are refused all of them unless you tick one here, and a program must still confirm each press. The Live telemetry page asks you itself, whatever is ticked.';
 
 /** Plain words for a dangerous action (the raw name is shown beside it). */
 const DANGEROUS_WORDS: Record<string, string> = {

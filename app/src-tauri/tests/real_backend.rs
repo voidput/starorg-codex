@@ -151,7 +151,7 @@ struct Fake {
     base: PathBuf,
     lib: PathBuf,
     dirs: AppDirs,
-    backend: RealBackend,
+    backend: Arc<RealBackend>,
     pick: Arc<Mutex<Option<PathBuf>>>,
     /// The folder the last file picker was asked to open in (`None` = Downloads).
     pick_dir: Arc<Mutex<Option<Option<PathBuf>>>>,
@@ -187,6 +187,17 @@ impl Fake {
         sources: TestSources,
         tokens: Option<Arc<dyn TokenStore>>,
     ) -> Self {
+        Self::with_files(starorg_base, sources, tokens, |_, _, _| {})
+    }
+
+    /// `prepare` puts files in place before the backend is built: the temp folder, the game
+    /// folder (LIVE and PTU are there) and the app's folders.
+    fn with_files(
+        starorg_base: &str,
+        sources: TestSources,
+        tokens: Option<Arc<dyn TokenStore>>,
+        prepare: impl FnOnce(&std::path::Path, &std::path::Path, &AppDirs),
+    ) -> Self {
         let t = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(t.path()).unwrap();
         let prefix = base.join("prefix");
@@ -217,6 +228,7 @@ impl Fake {
         )
         .unwrap();
         let dirs = AppDirs::under(&base.join("app"));
+        prepare(&base, &lib, &dirs);
         let mut ctx = Ctx::new(dirs.clone(), "0.0.0-test", "test");
         // The synthetic stock file is small; the real minimum is for real game files.
         ctx.min_stock_keys = 10;
@@ -251,7 +263,7 @@ impl Fake {
             }
         });
         let uex = Arc::new(FakeUex::default());
-        let backend = backend.with_uex(UexDeps::with(uex.clone()));
+        let backend = Arc::new(backend.with_uex(UexDeps::with(uex.clone())));
         Self {
             _t: t,
             base,
@@ -3102,6 +3114,7 @@ fn update_check_asks_only_with_the_switch_on_and_keeps_its_state() {
         _t, dirs, backend, ..
     } = Fake::new();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let backend = Arc::into_inner(backend).unwrap();
     let backend = backend.with_updater(Updater::with_fetch(
         dirs.data.join(UPDATE_JSON),
         Box::new(FakeGitHub {
@@ -4158,4 +4171,318 @@ fn uex_token_removal_over_a_refusing_keyring_says_so_and_never_sends_it_again() 
         &None,
         "sent after removal"
     );
+}
+
+// ---- The update from 1.13 (docs/release.md) -----------------------------------------------
+
+#[cfg(not(windows))]
+use starorg_codex_app::contract::{plugins::*, telemetry::*};
+
+#[cfg(not(windows))]
+fn json<T: serde::Serialize>(v: T) -> serde_json::Value {
+    serde_json::to_value(v).unwrap()
+}
+
+/// Everything a 1.13 user set, as the backend reads it: the same questions to 1.13 and to this
+/// version (fixtures/update-1.13/README.md).
+#[cfg(not(windows))]
+fn what_the_user_has(f: &Fake) -> serde_json::Value {
+    let cfg = starorg_core::config::Config::load(&f.dirs).unwrap();
+    let relay = starorg_core::config::relay_prefs(&cfg);
+    let lan = starorg_core::config::lan_prefs(&cfg);
+    let overlay = starorg_core::config::overlay_prefs(&cfg);
+    let bridge = starorg_core::config::bridge_prefs(&cfg);
+    let read = |p: PathBuf| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+    };
+    let fleet = f
+        .backend
+        .fleet_view(FleetViewRequest {
+            target: f.live(),
+            read_game_data: false,
+        })
+        .unwrap();
+    let patches: Vec<_> = f
+        .backend
+        .list_patches(f.live())
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let v = json(p);
+            serde_json::json!([v["id"], v["enabled"]])
+        })
+        .collect();
+    let t = f.backend.telemetry_status().unwrap();
+    serde_json::json!({
+        "settings": json(f.backend.get_settings().unwrap()),
+        "window": json(f.backend.window_settings().unwrap()),
+        "profile": json(f.backend.get_profile(f.live()).unwrap()),
+        "overrides": json(f.backend.list_overrides(f.live()).unwrap()),
+        "patches": patches,
+        "characters": json(f.backend.list_characters(f.live()).unwrap()),
+        "owned": json(f.backend.owned_blueprints(CharacterRequest { target: f.live(), character: "300003".into() }).unwrap()),
+        "ships": [json(fleet.scope), json(fleet.settings)],
+        "backups": json(f.backend.list_backups(f.live()).unwrap())["backups"].as_array().map(Vec::len),
+        "set_up": f.backend.overview().unwrap().installs[0].channels.iter().map(|c| (c.channel.clone(), c.set_up)).collect::<Vec<_>>(),
+        "telemetry": json(t.settings),
+        "alerts": json(f.backend.telemetry_alerts().unwrap().settings),
+        "sounds": json(f.backend.telemetry_sounds().unwrap()),
+        "bridge": [json(bridge.enabled), json(bridge.port), json(bridge.allow_triggers), json(bridge.approved)],
+        "lan": [json(lan.enabled), json(&lan.bind), json(lan.port)],
+        "lan_devices": read(f.dirs.config.join("lan-devices.json")),
+        "overlay": [json(overlay.enabled), json(overlay.port), json(&overlay.views)],
+        "relay": [json(&relay.address), json(&relay.room), json(&relay.member_name), json([relay.groups.ship, relay.groups.pilot, relay.groups.flight, relay.groups.location, relay.groups.crime, relay.groups.contract])],
+    })
+}
+
+#[cfg(not(windows))]
+fn update_fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/update-1.13")
+}
+
+/// Every file under `from`, as paths under it.
+#[cfg(not(windows))]
+fn files_under(from: &std::path::Path) -> Vec<PathBuf> {
+    walk(from)
+        .into_iter()
+        .filter(|p| p.is_file())
+        .map(|p| p.strip_prefix(from).unwrap().to_owned())
+        .collect()
+}
+
+/// The fixture's name of a file as it is called in this temp folder.
+#[cfg(not(windows))]
+fn real_name(rel: &std::path::Path, cfg_hash: &str) -> PathBuf {
+    let text = rel.to_str().unwrap();
+    PathBuf::from(
+        text.replace("Game.log.txt", "Game.log")
+            .replace("cfg/PTU.", &format!("cfg/{cfg_hash}.")),
+    )
+}
+
+/// The profile 1.13.0 wrote, under the fake install, as a user's PC has it at the update.
+#[cfg(not(windows))]
+fn updated_from_1_13() -> Fake {
+    // Never dial a real game that may be listening on this PC.
+    starorg_core::telemetry::discover::test_set_fixed_ports(Some(vec![]));
+    Fake::with_files(
+        "http://127.0.0.1:9",
+        TestSources::default(),
+        None,
+        |base, lib, dirs| {
+            let hash = starorg_core::usercfg::path_hash(&lib.join("PTU/USER.cfg"));
+            for (part, to) in [
+                ("app", dirs.config.parent().unwrap().to_owned()),
+                ("game", lib.to_owned()),
+            ] {
+                let from = update_fixture().join(part);
+                for rel in files_under(&from) {
+                    let bytes = std::fs::read(from.join(&rel)).unwrap();
+                    let bytes = match String::from_utf8(bytes) {
+                        Ok(t) => t
+                            .replace("@BASE@", base.to_str().unwrap())
+                            .replace("cfg/PTU.", &format!("cfg/{hash}."))
+                            .into_bytes(),
+                        Err(e) => e.into_bytes(),
+                    };
+                    let dst = to.join(real_name(&rel, &hash));
+                    std::fs::create_dir_all(dst.parent().unwrap()).unwrap();
+                    std::fs::write(dst, bytes).unwrap();
+                }
+            }
+        },
+    )
+}
+
+/// `now` still says everything `was` said; new keys may stand beside them. Differences as
+/// `path: was -> now`.
+#[cfg(not(windows))]
+fn lost(was: &serde_json::Value, now: &serde_json::Value, at: &str, out: &mut Vec<String>) {
+    match (was, now) {
+        (serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+            for (k, v) in a {
+                match b.get(k) {
+                    Some(n) => lost(v, n, &format!("{at}.{k}"), out),
+                    None => out.push(format!("{at}.{k}: {v} -> gone")),
+                }
+            }
+        }
+        (serde_json::Value::Array(a), serde_json::Value::Array(b)) if a.len() == b.len() => {
+            for (i, (v, n)) in a.iter().zip(b).enumerate() {
+                lost(v, n, &format!("{at}[{i}]"), out);
+            }
+        }
+        _ if was == now => {}
+        _ => out.push(format!("{at}: {was} -> {now}")),
+    }
+}
+
+/// What a JSON or TOML file holds; `None` for any other kind.
+#[cfg(not(windows))]
+fn parsed(path: &std::path::Path) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(path).ok()?;
+    match path.extension()?.to_str()? {
+        "json" => Some(serde_json::from_str(&text).unwrap()),
+        "toml" => Some(json(text.parse::<toml::Table>().unwrap())),
+        _ => None,
+    }
+}
+
+/// What the files 1.13 wrote no longer say (1.13 must still open them after a way back).
+#[cfg(not(windows))]
+fn files_lost(f: &Fake) -> Vec<String> {
+    let base = f.base.to_str().unwrap();
+    let hash = starorg_core::usercfg::path_hash(&f.lib.join("PTU/USER.cfg"));
+    let from = update_fixture().join("app");
+    let mut out = Vec::new();
+    for rel in files_under(&from) {
+        let now = f.base.join("app").join(real_name(&rel, &hash));
+        let name = rel.file_name().unwrap().to_str().unwrap().to_owned();
+        assert!(now.is_file(), "{} is gone", rel.display());
+        let Some(was) = parsed(&from.join(&rel)) else {
+            assert_eq!(
+                std::fs::read(from.join(&rel)).unwrap(),
+                std::fs::read(&now).unwrap(),
+                "{name}"
+            );
+            continue;
+        };
+        let was = was
+            .to_string()
+            .replace("@BASE@", base)
+            .replace("cfg/PTU.", &format!("cfg/{hash}."));
+        lost(
+            &serde_json::from_str(&was).unwrap(),
+            &parsed(&now).unwrap(),
+            &name,
+            &mut out,
+        );
+    }
+    out
+}
+
+/// The update from 1.13 with every setting used: nothing is lost, nothing new is on, and what
+/// this version leaves still holds all 1.13 wrote, in the shapes it reads. (Paths inside the
+/// profile are those of Linux; the formats are the same on Windows.)
+#[cfg(not(windows))]
+#[test]
+fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
+    let f = updated_from_1_13();
+    let mut said: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(update_fixture().join("as-1.13-reads-it.json"))
+            .unwrap()
+            .replace("@BASE@", f.base.to_str().unwrap()),
+    )
+    .unwrap();
+    // Not the user's: when the log was last read, and the game's own text of an edited line,
+    // which comes from the cache the fixture leaves out.
+    said["characters"]
+        .as_object_mut()
+        .unwrap()
+        .remove("last_scan");
+    said["overrides"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("original");
+    let nothing_lost = |f: &Fake, when: &str| {
+        let mut out = Vec::new();
+        lost(&said, &what_the_user_has(f), "", &mut out);
+        assert!(out.is_empty(), "{when}: {out:#?}");
+    };
+
+    // The first start: an update, not a new install, and the parts that were on are on.
+    assert!(!f.backend.overview().unwrap().first_run);
+    let shared: Arc<dyn Backend> = f.backend.clone();
+    // As `crate::run` does, in its order.
+    starorg_codex_app::contract::relay::RelayBackend::relay_host(&*f.backend).settle_update();
+    f.backend.plugins_attach(Arc::downgrade(&shared));
+    nothing_lost(&f, "first start");
+    let list = f.backend.plugins_list().unwrap();
+    let on: Vec<&str> = list
+        .plugins
+        .iter()
+        .filter(|p| p.enabled)
+        .map(|p| p.id.as_str())
+        .collect();
+    assert_eq!(on, ["tools.starorg.telemetry", "tools.starorg.bridge"]);
+    assert!(!f.backend.mcp_status().unwrap().running);
+    // Sharing never goes on by itself: the user is asked once.
+    let relay =
+        || starorg_core::config::relay_prefs(&starorg_core::config::Config::load(&f.dirs).unwrap());
+    assert!(!relay().plugin && !relay().sharing());
+    // A build without the relay leaves the switch alone (and cannot share).
+    assert_eq!(relay().was_on, cfg!(feature = "relay"), "asked once");
+    // Meant to change: sharing goes off, the profile's number goes up (1.13 reads it without a
+    // complaint: docs/release.md), and the copied log has another time than the one scanned.
+    let unexpected = |f: &Fake| -> Vec<String> {
+        files_lost(f)
+            .into_iter()
+            .filter(|l| {
+                l != "config.toml.relay.enabled: true -> gone"
+                    && l != "profile.toml.schema: 3 -> 4"
+                    && !l.starts_with("scan.json.files.Game.log.mtime_ns:")
+            })
+            .collect()
+    };
+    assert_eq!(
+        unexpected(&f),
+        Vec::<String>::new(),
+        "a start loses nothing"
+    );
+
+    // Used for a while: each part is saved again as it is, and one thing changes.
+    f.backend
+        .save_settings(f.backend.get_settings().unwrap())
+        .unwrap();
+    let profile = f.backend.get_profile(f.live()).unwrap();
+    f.backend
+        .save_profile(SaveProfileRequest {
+            target: f.live(),
+            profile,
+        })
+        .unwrap();
+    let alerts = f.backend.telemetry_alerts().unwrap().settings;
+    f.backend.telemetry_alerts_configure(alerts).unwrap();
+    let ships = f
+        .backend
+        .fleet_view(FleetViewRequest {
+            target: f.live(),
+            read_game_data: false,
+        })
+        .unwrap();
+    f.backend
+        .save_ship_names(SaveShipNamesRequest {
+            target: f.live(),
+            scope: ships.scope,
+            settings: ships.settings,
+        })
+        .unwrap();
+    f.backend
+        .plugin_set_enabled(PluginSetRequest {
+            id: "tools.starorg.bridge".into(),
+            enabled: false,
+            confirm: true,
+        })
+        .unwrap();
+    f.backend
+        .plugin_set_enabled(PluginSetRequest {
+            id: "tools.starorg.bridge".into(),
+            enabled: true,
+            confirm: true,
+        })
+        .unwrap();
+    nothing_lost(&f, "after saving each part");
+    assert_eq!(unexpected(&f), Vec::<String>::new());
+
+    if let Ok(out) = std::env::var("UPDATE_OUT") {
+        let out = PathBuf::from(out);
+        for (part, from) in [("app", f.base.join("app")), ("game", f.lib.clone())] {
+            for rel in files_under(&from) {
+                let dst = out.join(part).join(&rel);
+                std::fs::create_dir_all(dst.parent().unwrap()).unwrap();
+                std::fs::copy(from.join(&rel), dst).unwrap();
+            }
+        }
+        std::fs::write(out.join("base.txt"), f.base.to_str().unwrap()).unwrap();
+    }
 }

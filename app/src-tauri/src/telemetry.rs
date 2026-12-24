@@ -530,7 +530,7 @@ pub fn alert_test_with(
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
-            "Turn on Notifications under Settings -> Add-ons -> Live telemetry -> Alerts and sounds first."
+            "Turn on Notifications under Settings > Add-ons > Live telemetry > Alerts and sounds first."
                 .into(),
         ));
     }
@@ -3448,7 +3448,7 @@ impl TelemetryHost {
             error: Some(e),
         };
         if triggers_active && lock(&self.state).source.is_none() {
-            return failed("live telemetry is not running; open the Live telemetry screen".into());
+            return failed("live telemetry is not running; open the Live telemetry page".into());
         }
         let need_list = {
             let mut r = lock(&self.state);
@@ -3475,7 +3475,7 @@ impl TelemetryHost {
         }
         let _release = Release(&self.state, action);
         let sent = match source {
-            None => Err("live telemetry is not running; open the Live telemetry screen".to_owned()),
+            None => Err("live telemetry is not running; open the Live telemetry page".to_owned()),
             Some(Source::Mock { game, .. }) => {
                 Ok(lock(&game).trigger(action, hold_ms, Instant::now()))
             }

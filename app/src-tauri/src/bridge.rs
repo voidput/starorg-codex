@@ -162,7 +162,7 @@ pub const ROOT_PAGE: &str = r#"<!doctype html>
 <body>
 <h1>StarOrg Codex telemetry bridge</h1>
 <p>This is the StarOrg Codex telemetry bridge on this PC. It serves your Live telemetry to programs on this computer, such as Stream Deck keys and dashboards. There is nothing to use here in a browser, and this page shows no data.</p>
-<p>Only programs on this PC can reach it. It runs while Live telemetry and the bridge are both on: StarOrg Codex &rarr; Settings &rarr; Live telemetry &rarr; Bridge.</p>
+<p>Only programs on this PC can reach it. It runs while Live telemetry and the bridge are both on: StarOrg Codex, Settings > Add-ons > Telemetry bridge.</p>
 <h2>Endpoints programs use</h2>
 <ul>
 <li><code>GET /events</code>: live updates (server-sent events)</li>

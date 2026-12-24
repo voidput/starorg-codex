@@ -21,7 +21,8 @@
   let { id }: { id: string } = $props();
 
   const p = $derived(plugins.rows.find((x) => x.id === id));
-  const settingUp = $derived(pluginSwitch.settingUp === id);
+  /** Until it is on: its Connection section turns it on, not the switch. */
+  const settingUp = $derived(pluginSwitch.settingUp === id && !p?.enabled);
   const on = $derived(!!p && p.enabled && p.state.state !== 'unavailable');
   const refs = $derived(p ? [refsText('Needs', p.requires), refsText('Used by', p.used_by)].filter(Boolean).join(' · ') : '');
   const holds = $derived(p && plugins.list ? holdsText(p, plugins.list) : null);

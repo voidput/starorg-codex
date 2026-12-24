@@ -666,7 +666,7 @@ impl TelemetryBackend for RealBackend {
         if !s.enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Add-ons -> Live telemetry first.",
+                "Turn on Live telemetry under Settings > Add-ons > Live telemetry first.",
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
@@ -977,7 +977,7 @@ impl TelemetryBackend for RealBackend {
         if !self.telemetry_settings().enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Add-ons -> Live telemetry first.",
+                "Turn on Live telemetry under Settings > Add-ons > Live telemetry first.",
             ));
         }
         // The channel streamed before the replay replaces it (the screen's selected one); set

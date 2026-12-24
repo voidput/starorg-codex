@@ -1,0 +1,71 @@
+default_channel = "LIVE"
+
+[[installs]]
+id = "778adec7cc9137f2"
+path = "@BASE@/prefix/drive_c/Program Files/Roberts Space Industries/StarCitizen"
+
+[installs.channels]
+LIVE = 13165946
+PTU = 13189690
+
+[sync]
+environment = "production"
+import_game_log = true
+push_blueprints = false
+pull_blueprints = false
+pull_fleet = false
+auto_sync = false
+
+[patch_repos]
+download = false
+
+[bridge]
+allow_triggers = true
+enabled = true
+port = 48765
+
+[data]
+prebuilt_dumps = false
+
+[dev]
+memory_limit_gb = 4.0
+
+[experimental]
+telemetry = true
+telemetry_gamelog = true
+telemetry_missions = true
+telemetry_notifications = "in_app_sound"
+telemetry_people = true
+telemetry_port = 2942
+telemetry_record = true
+telemetry_sessions = true
+telemetry_sound_critical = "file:628bad4b2d6a3b07"
+telemetry_sound_critical_only = true
+telemetry_sound_display = true
+telemetry_sound_info = "tone:warn"
+telemetry_sound_volume = 60
+telemetry_triggers = true
+
+[lan]
+enabled = true
+port = 48766
+
+[overlay]
+enabled = true
+port = 48768
+
+[overlay.views.ship-bar.privacy]
+ship_name = true
+
+[relay]
+address = "wss://relay.example.org"
+enabled = true
+member_name = "Test Pilot"
+room = "alpha"
+
+[relay.groups]
+location = true
+ship = true
+
+[window]
+close_to_tray = true

@@ -41,7 +41,7 @@
       {#if recordOn}
         Record sessions is on: each stream is saved here from its first frame, {list?.record_hz ?? 4} frames a second.
       {:else}
-        Record sessions is off. Turn it on under Settings → Add-ons → Live telemetry to save your sessions and replay them here.
+        Record sessions is off. Turn it on under Settings > Add-ons > Live telemetry to save your sessions and replay them here.
       {/if}
       Saved on this computer only{list ? `: ${list.max_files} at most, ${sizeText(list.max_total_bytes)} in all, the oldest go first` : ''}.
     </Card.Description>

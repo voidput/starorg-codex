@@ -11,7 +11,7 @@
   import type { PluginInfo } from '@/lib/contract/plugins';
   import RelayPluginRow from '@/components/settings/RelayPluginRow.svelte';
   import { MCP_PLUGIN, RELAY_PLUGIN, SESSION_ONLY_TEXT, chipOf, missingProvider, pluginAnchor, stateLine } from '@/lib/plugins';
-  import { settingsNav } from '@/lib/settingsNav.svelte';
+  import { revealSetting } from '@/lib/settingsNav.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
   import { cn } from '@/lib/utils';
@@ -33,13 +33,13 @@
   </label>
   {#if p.experimental}<span class="text-muted-foreground rounded border px-1.5 text-[11px]">Experimental</span>{/if}
   {#if on && !needs}<ToneBadge tone={chip.tone} label={chip.label} class="ml-auto" />{/if}
-  {#if !page && on}<Button size="sm" variant="link" class={cn('px-0 pointer-coarse:min-h-11', needs && 'ml-auto')} aria-label="Settings of {p.name}" onclick={() => settingsNav.openPlugin(p.id)}>Settings <ArrowRight aria-hidden="true" /></Button>{/if}
+  {#if !page && on}<Button size="sm" variant="link" class={cn('px-0 pointer-coarse:min-h-11', needs && 'ml-auto')} aria-label="Settings of {p.name}" onclick={() => void revealSetting('addons', pluginAnchor(p.id))}>Settings <ArrowRight aria-hidden="true" /></Button>{/if}
 </div>
 <div id="{id}-about" class="grid gap-0.5 text-[12px]">
   <p class="text-muted-foreground">{p.description}</p>
   {#if gone}<p>{line?.text}</p>
   {:else if needs}
-    <p>Needs {needs.name}. <Button size="xs" variant="link" class="h-auto p-0 align-baseline" onclick={() => settingsNav.openPlugin(needs.id)}>Open {needs.name} <ArrowRight aria-hidden="true" /></Button></p>
+    <p>Needs {needs.name}. <Button size="xs" variant="link" class="h-auto p-0 align-baseline" onclick={() => void revealSetting('addons', pluginAnchor(needs.id))}>Open {needs.name} <ArrowRight aria-hidden="true" /></Button></p>
   {:else if on}
     {#if line?.text}<p>{line.text}</p>{/if}
     {#if p.session_only}<p class="text-muted-foreground">{SESSION_ONLY_TEXT}</p>{/if}

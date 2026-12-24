@@ -102,12 +102,12 @@
       <SwitchRow
         id="{uid}-keys"
         label="Allow key presses from the bridge"
-        hint="Lets those programs press the game keys the Live telemetry screen offers."
+        hint="Lets those programs press the game keys the Live telemetry page offers."
         checked={st.triggers.allow_triggers}
         disabled={busy}
         onchange={(on) => void saveKeys(on, st!.triggers.approved)}
       >
-        {#snippet details()}<p>Off by default. Only actions the game lists can be pressed, like the buttons on the Live telemetry screen. Each press is noted in Activity.</p>{/snippet}
+        {#snippet details()}<p>Off by default. Only actions the game lists can be pressed, like the buttons on the Live telemetry page. Each press is noted in Activity.</p>{/snippet}
       </SwitchRow>
       <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {TRIGGERS_WARNING}</p>
       {#if triggerNote}<p class="text-muted-foreground text-[12px]">{triggerNote}</p>{/if}

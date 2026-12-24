@@ -217,7 +217,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
 
   /** As the app: every command but an accepted link is refused while the plugin is off. */
   function needPlugin(): void {
-    if (!plugin) ctx.fail('invalid', 'The Telemetry relay is off. Turn it on in Settings, Add-ons, Plugins.');
+    if (!plugin) ctx.fail('invalid', 'The Telemetry relay is off. Turn it on in Settings > Add-ons > Plugins.');
   }
 
   function setPlugin(on: boolean): void {

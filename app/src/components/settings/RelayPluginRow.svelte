@@ -79,7 +79,7 @@
       {#each actions as a (a)}
         <Button size="sm" variant={PRIMARY.has(a) ? 'default' : 'outline'} class="min-h-11" disabled={busy || (relay.busy && a !== 'cancel_sign_in')} onclick={() => ((acted = true), run[a]())}>{ACTION_LABEL[a]}</Button>
       {/each}
-      <Button size="sm" variant="link" class="min-h-11 px-0" onclick={() => app.go('tele-sharing')}>Open the Sharing page</Button>
+      <Button size="sm" variant="link" class="min-h-11 px-0" onclick={() => app.go('share-relay')}>Open the Team relay page</Button>
     </div>
   </div>
 {/if}

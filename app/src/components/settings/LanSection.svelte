@@ -14,7 +14,7 @@
    * address and port are this card's own, until saved.
    * `drawer`: the page has the "Pair a device" drawer (PairDrawer.svelte; Cockpit > Sharing).
    * "Pair a device" then opens it, and the pairing (and the shared error line) shows there, not
-   * twice on the page.
+   * twice on the page. That page has the title, so the card has none there.
    *
    * While it is off the card is its switch and one line; everything else shows once it is on.
    */
@@ -63,14 +63,18 @@
 {#if lan.status?.available}
   {@const s = lan.status}
   {@const tone = lanStatusLine(s).tone}
-  <Card.Root id="lan-view" aria-labelledby="lan-view-title">
-    <Card.Header>
-      <div class="flex flex-wrap items-center gap-2">
-        <Card.Title id="lan-view-title" tabindex={-1} class={titleCls}>LAN view</Card.Title>
-        <ToneBadge {tone} label={s.state.replaceAll('_', ' ')} />
-      </div>
-    </Card.Header>
+  <Card.Root id="lan-view" aria-labelledby={drawer ? 'page-title' : 'lan-view-title'}>
+    {#if !drawer}
+      <Card.Header>
+        <div class="flex flex-wrap items-center gap-2">
+          <Card.Title id="lan-view-title" tabindex={-1} class={titleCls}>LAN view</Card.Title>
+          {#if s.settings.enabled}<ToneBadge {tone} label={s.state.replaceAll('_', ' ')} />{/if}
+        </div>
+      </Card.Header>
+    {/if}
     <Card.Content class="grid gap-2">
+      <!-- On its own page the page's title is the title. -->
+      {#if drawer && s.settings.enabled}<div><ToneBadge {tone} label={s.state.replaceAll('_', ' ')} /></div>{/if}
       <SwitchRow id="lan-on" label="LAN view" hint="Shows the live data on your own phone or tablet on this network." checked={s.settings.enabled} onchange={(v) => void save(v)} />
       {#if s.settings.enabled}
       <p class="text-muted-foreground text-[12px]">{LAN_ABOUT}</p>

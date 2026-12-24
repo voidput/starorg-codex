@@ -32,7 +32,7 @@ pub const OFFICIAL_HEADING: &str = "Official StarOrg Codex patches";
 /// Longest one repo check may take before it stops between two requests.
 pub const CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
 /// `preview_patch_repo` and friends while the master switch is off.
-pub const DOWNLOAD_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings -> Online and privacy first.";
+pub const DOWNLOAD_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings > Online and privacy first.";
 
 fn pin_view(p: &PinRef) -> RepoPinView {
     RepoPinView {

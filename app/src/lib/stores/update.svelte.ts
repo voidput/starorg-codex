@@ -64,7 +64,7 @@ class UpdateState {
   async skip(version: string): Promise<void> {
     try {
       this.status = await api.skipUpdate(version);
-      if (version) toast('info', `Skipping ${version}`, 'A newer version will show again. Settings -> Online and privacy can undo this.');
+      if (version) toast('info', `Skipping ${version}`, 'A newer version will show again. Settings > Online and privacy can undo this.');
     } catch (e) {
       toast('error', 'Could not skip this version', toContractError(e).message);
     }

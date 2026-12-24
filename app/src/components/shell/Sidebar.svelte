@@ -3,7 +3,7 @@
    * Sidebar (spec 9.3): grouped nav, collapses to icons, resizable 168-384 px by drag or arrow keys
    * on the handle. Alt+1..9 jump from anywhere (App).
    * The Cockpit group is a small tree: a parent opens its own page, and a separate arrow beside it
-   * opens or closes its branch (remembered; going to a page opens the branch it is in). Up and
+   * opens or closes its branch (remembered; going to a page opens the branch it is in, or its own). Up and
    * Down move over the shown items, Right opens a branch or moves into it, Left closes it or
    * moves to the parent, Home and End (lib/navTree.ts; roving focus). It is navigation, so every
    * item is a plain button in nested lists, the arrow says `aria-expanded`, not role=tree.
@@ -50,7 +50,7 @@
   import Joystick from '@lucide/svelte/icons/joystick';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import { DropdownMenu } from 'bits-ui';
-  import { NAV_OPEN_KEY, flatItems, navGroups, parentOf, parseOpenBranches, shownItems, type CockpitParts, type NavItem, type ScreenId } from '@/lib/nav';
+  import { NAV_OPEN_KEY, findNav, flatItems, navGroups, parentOf, parseOpenBranches, shownItems, type CockpitParts, type NavItem, type ScreenId } from '@/lib/nav';
   import { stepTree } from '@/lib/navTree';
   import { cn } from '@/lib/utils';
 
@@ -84,18 +84,22 @@
       /* storage blocked: remembered while the app runs */
     }
   }
-  // Going to a page opens the branch it is in. Before the first paint for the page the app opens
+  /** The branch a page is in, or its own. */
+  function branchOf(id: ScreenId): ScreenId | null {
+    return parentOf(id) ?? (findNav(id).children?.length ? id : null);
+  }
+  // Going to a page opens the branch it is in, or its own. Before the first paint for the page the app opens
   // with, so nothing moves after it.
   // svelte-ignore state_referenced_locally
   let last = current;
   // svelte-ignore state_referenced_locally
-  const first = parentOf(current);
+  const first = branchOf(current);
   if (first) setOpen(first, true);
   $effect.pre(() => {
     const now = current;
     if (now === last) return;
     last = now;
-    const p = parentOf(now);
+    const p = branchOf(now);
     if (p) setOpen(p, true);
   });
   const MIN = 168;

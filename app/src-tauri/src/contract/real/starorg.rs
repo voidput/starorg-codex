@@ -141,7 +141,7 @@ fn off(what: &str) -> AppError {
     err(
         ErrorCode::Invalid,
         format!(
-            "{what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync."
+            "{what} is off under Settings > Online and privacy > StarOrg Tools > What to sync."
         ),
     )
 }
@@ -224,7 +224,7 @@ impl RealBackend {
         } else {
             Err(err(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ))
         }
     }
@@ -243,7 +243,7 @@ impl RealBackend {
         let not_in = || {
             err(
                 ErrorCode::Invalid,
-                "Not signed in to StarOrg Tools. Sign in under Settings -> Online and privacy -> StarOrg Tools.",
+                "Not signed in to StarOrg Tools. Sign in under Settings > Online and privacy > StarOrg Tools.",
             )
         };
         if !acc.signed_in {
@@ -836,7 +836,7 @@ impl RealBackend {
         if !p.any_network() {
             return Err(err(
                 ErrorCode::Invalid,
-                "Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.",
+                "Nothing to sync: turn on a StarOrg switch under Settings > Online and privacy > StarOrg Tools > What to sync.",
             ));
         }
         // Signed in, or nothing runs.
