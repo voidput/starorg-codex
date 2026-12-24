@@ -4,8 +4,9 @@
    * Sharing and Settings > Live telemetry (rail child `overlay`, anchor `stream-overlay`). Every shipped
    * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
    * and port, the overlays (presets and custom copies) with what each shows, its privacy
-   * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert, the
-   * OBS steps and the privacy notes. In a build without the feature (`--no-default-features`)
+   * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert,
+   * "Play alert sounds in the overlay" (overlays with alerts), Add to OBS with the by-hand steps
+   * (OverlayObsSetup) and the privacy notes. In a build without the feature (`--no-default-features`)
    * it is one line saying so; nothing is read or listening.
    *
    * Look also edits the overlay's cosmetics (size, corner, theme, plate opacity, scale, when data
@@ -23,6 +24,7 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import OverlayObsSetup from '@/components/settings/OverlayObsSetup.svelte';
   import type { Accent, Corner, Cosmetics, OverlayAlertFilter, OverlayMinSeverity, OverlayStatus, OverlayWidgets, Style } from '@/lib/contract/overlay';
   import { CORNER_OPTIONS, cosmeticNumber, PendingNumbers, emptyApplies, footApplies, HIDE_SHOW_OPTIONS, NUMBER_FIELDS, overlayBadge, PRIVACY_SWITCHES, STALE_OPTIONS, THEME_OPTIONS } from '@/lib/overlayCard';
   import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
@@ -256,28 +258,33 @@
               {#each CATEGORIES as c (c.key)}
                 <SwitchRow id="overlay-{view.id}-alerts-{c.key}" size="sm" label={c.label} hint={c.hint} checked={view.alerts[c.key]} onchange={(on) => void alertsUpdate(view.id, { [c.key]: on })} />
               {/each}
+              <SwitchRow
+                id="overlay-{view.id}-sound"
+                size="sm"
+                label="Play alert sounds in the overlay"
+                hint="Off by default. Viewers hear the tones and recorded voice lines these alerts play, as picked under Alerts and sounds. Only an alert this overlay shows makes a sound."
+                checked={view.sound.play}
+                onchange={(on) => void overlay.update({ id: view.id, widgets: null, cosmetics: null, privacy: null, alerts: null, sound: { play: on } })}
+              />
+              {#if view.sound.play}
+                <ul class="text-muted-foreground grid list-disc gap-1 pl-5" data-overlay-sound-notes>
+                  <li>In OBS, tick <b>Control audio via OBS</b> on this Browser Source, so OBS mixes the sounds into your stream (Add to OBS below ticks it for you). Set the level in OBS's Audio Mixer.</li>
+                  <li class="text-warning">The app window on this PC plays the same sounds. If OBS also captures your desktop audio, viewers hear every alert twice. Mute one of them: <b>Mute sounds</b> on the Live telemetry page silences the app and the overlay keeps playing, or turn this switch off.</li>
+                  <li>Two overlays with sounds on, both in your scene, both play every alert: turn this on for one of them only.</li>
+                  <li>A spoken alert plays its recorded voice line. Without one, the overlay plays a tone instead: it never uses the computer's own voice. Your own sound files stay on this PC, so the overlay plays the alert's tone for them.</li>
+                  <li>Sounds need Notifications set to In app + sound (Settings, Live telemetry, Alerts and sounds). Test alert plays the Hull critical sound.</li>
+                </ul>
+              {/if}
             </fieldset>
           {/if}
         </section>
         {/key}
+        <OverlayObsSetup {view} overlayOn={s.enabled} />
       {/if}
 
       <div class="flex flex-wrap gap-2">
         <SwitchRow id="overlay-sample" size="sm" label="Sample data" hint="Every overlay shows made-up values instead of the game's." checked={s.sample} onchange={(v) => void overlay.sample(v)} />
       </div>
-
-      <details class="grid gap-1">
-        <summary class="cursor-pointer font-medium">Add it in OBS</summary>
-        <ol class="list-decimal grid gap-1 pl-5">
-          <li>In OBS: <b>+</b> then <b>Browser</b>. Name it, for example "Codex ship bar".</li>
-          <li>Leave <b>Local file</b> unticked and paste the URL into <b>URL</b>.</li>
-          <li>Enter the <b>Width</b> and <b>Height</b> shown above.</li>
-          <li>Leave <b>Custom CSS</b> as OBS sets it. Add nothing.</li>
-          <li>Recommended: tick <b>Shutdown source when not visible</b> and <b>Refresh browser when scene becomes active</b>. With <b>Use custom frame rate</b>, set 30.</li>
-          <li>Set <b>Page permissions</b> to <b>No access to OBS Studio</b>.</li>
-          <li>Leave <b>Control audio via OBS</b> off.</li>
-        </ol>
-      </details>
 
       <p class="text-muted-foreground">The overlay runs only on this PC (127.0.0.1): programs on this PC, such as OBS, can read what it serves; other computers cannot reach it. OBS draws it into your stream, so anything you switch on here is visible to everyone watching. The URL holds no password and no private settings, so showing it on stream is safe. Your balance is never shown.</p>
       <p class="text-muted-foreground">Alerts follow your Notifications setting: with Notifications Off, only Test alert shows.</p>

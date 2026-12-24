@@ -2398,9 +2398,11 @@ export type * from './assets';
 export type * from './telemetry';
 export type * from './relay';
 export type * from './lan';
+export type * from './cockpit';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';
+export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
 /** One HTTP request the local MCP server answered. */

@@ -31,6 +31,8 @@
 //! loopback bind keep everything else out (the spec's "Do we need a token? No").
 
 pub mod alert_text;
+pub mod obs;
+pub mod panels;
 pub mod project;
 pub mod views;
 
@@ -217,6 +219,8 @@ struct Core {
     /// The ship class display name last looked up: (class, name).
     class_name: Mutex<Option<(String, Option<String>)>>,
     build: Mutex<String>,
+    /// Panel overlay sources' pages (overlay/panels.rs).
+    panel_pages: panels::PanelPages,
     /// Tests: run before the next server's pump ([`OverlayHost::hold_next_pump`]).
     #[cfg(test)]
     pump_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -227,9 +231,10 @@ impl Core {
         lock(&self.backend).as_ref().and_then(|w| w.upgrade())
     }
 
-    /// `n` pages have their event stream open now (`clients` just changed).
+    /// `n` pages have their event stream open now (`clients` just changed); panel sources'
+    /// pages count too.
     fn pages_now(&self, n: usize) {
-        self.hold.set(n);
+        self.hold.set(n + self.panel_pages.count());
     }
 
     fn emit(&self) {
@@ -296,6 +301,7 @@ fn config_json(v: &View) -> Value {
         "id": v.id,
         "widgets": v.config.widgets.names(),
         "cosmetics": v.config.cosmetics,
+        "sound": v.config.plays_sound(),
     })
 }
 
@@ -377,6 +383,26 @@ fn routes(core: &Arc<Core>) -> Router {
         });
         r = r.get(&format!("/o/{id}/probe"), |_| Reply::new(204));
     }
+    let assets = lock(&core.assets).clone();
+    for f in page.as_ref().map(|p| p.lazy.clone()).unwrap_or_default() {
+        let Some(a) = assets.clone() else { break };
+        // Read once, on the first request (a voice line the overlay plays), then kept.
+        let cell: Arc<std::sync::OnceLock<Option<Arc<Vec<u8>>>>> = Arc::default();
+        let cache = if f.immutable {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-store"
+        };
+        r = r.get(&f.route, move |_| {
+            match cell.get_or_init(|| a.get(&f.path).map(|(b, _)| Arc::new(b))) {
+                Some(b) => Reply::new(200)
+                    .header("Content-Type", &f.content_type)
+                    .header("Cache-Control", cache)
+                    .body(b.as_ref().clone()),
+                None => empty(404),
+            }
+        });
+    }
     for f in page.map(|p| p.files).unwrap_or_default() {
         let cache = if f.immutable {
             "public, max-age=31536000, immutable"
@@ -391,7 +417,10 @@ fn routes(core: &Arc<Core>) -> Router {
                 .body(bytes.as_ref().clone())
         });
     }
-    r
+    // Panel overlay sources (overlay/panels.rs), after the preset page's files: a chunk both
+    // pages share is routed once.
+    let assets = lock(&core.assets).clone();
+    panels::routes(core, r, assets.as_deref())
 }
 
 /// Reads the slow inputs: missions, session, the Notifications choice, game data's place list.
@@ -550,7 +579,14 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>, mut seen_alert: u64, mut seen_hu
                     if only.as_deref().is_some_and(|o| o != c.id) || a.id <= c.since_alert {
                         continue;
                     }
-                    if let Some(x) = project::overlay_alert(a, &cfg.alerts, &cfg.privacy) {
+                    if let Some(mut x) = project::overlay_alert(a, &cfg.alerts, &cfg.privacy) {
+                        // Its sound only on an overlay that plays them, and only with the card:
+                        // an alert this overlay does not show is never heard either.
+                        if cfg.plays_sound()
+                            && let Some(snd) = a.plan.as_ref().and_then(project::overlay_sound)
+                        {
+                            x["sound"] = snd;
+                        }
                         out.push(SseEvent::named("alert", &x.to_string()));
                     }
                 }
@@ -603,6 +639,8 @@ struct Live {
     server: BridgeServer,
     stop: Arc<AtomicBool>,
     pump: Option<JoinHandle<()>>,
+    /// The panel sources' pump (overlay/panels.rs).
+    panel_pump: Option<JoinHandle<()>>,
     core: Arc<Core>,
 }
 
@@ -617,6 +655,9 @@ impl Drop for Live {
         self.core.pages_now(0);
         drop(clients);
         if let Some(p) = self.pump.take() {
+            let _ = p.join();
+        }
+        if let Some(p) = self.panel_pump.take() {
             let _ = p.join();
         }
     }
@@ -639,13 +680,21 @@ fn start(core: &Arc<Core>, port: u16) -> Result<Live, BridgeError> {
             }
             pump(c, s, seen_alert, seen_hub)
         }) {
-        Ok(h) => Ok(Live {
-            port,
-            server,
-            stop,
-            pump: Some(h),
-            core: core.clone(),
-        }),
+        Ok(h) => {
+            let (c, s) = (core.clone(), stop.clone());
+            let panel_pump = std::thread::Builder::new()
+                .name("overlay-panel-pump".into())
+                .spawn(move || panels::pump(c, s))
+                .ok();
+            Ok(Live {
+                port,
+                server,
+                stop,
+                pump: Some(h),
+                panel_pump,
+                core: core.clone(),
+            })
+        }
         Err(source) => {
             server.stop();
             Err(BridgeError::Listen { port, source })
@@ -715,6 +764,7 @@ impl OverlayHost {
                 test_seq: AtomicU64::new(0),
                 class_name: Mutex::default(),
                 build: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
+                panel_pages: panels::PanelPages::default(),
                 #[cfg(test)]
                 pump_hold: Mutex::default(),
             }),
@@ -902,7 +952,9 @@ impl OverlayHost {
     }
 
     /// One sample alert card for the pages of `id` (every overlay showing alerts: `None`).
-    /// Display only: no sound, nothing in the app's own alert list.
+    /// Nothing in the app's own alert list. An overlay that plays alert sounds plays the hull
+    /// alert's sound as the PC's choices give it ([`test_plan`]), so the streamer can check
+    /// that OBS mixes the page's audio.
     /// Nothing happens while no page is connected (no queue for a later page).
     pub fn test_alert(&self, id: Option<&str>) {
         if self.open_streams() == 0 {
@@ -923,6 +975,7 @@ impl OverlayHost {
             test: true,
             boot: String::new(),
             supersedes: Vec::new(),
+            plan: Some(test_plan(self.core.backend().as_deref())),
         };
         let mut q = lock(&self.core.tests);
         if q.len() < TEST_ALERTS_QUEUED {
@@ -977,6 +1030,34 @@ impl OverlayHost {
     }
 }
 
+/// What a test card plays on an overlay with alert sounds: the hull alert's sound as the PC's
+/// choices give it (a test plays even with Notifications off or silent, as the alert sounds
+/// settings' Test does), else the critical tone.
+fn test_plan(
+    b: Option<&(dyn TelemetryBackend + Send + Sync)>,
+) -> starorg_telemetry::alerts::SoundPlan {
+    use starorg_telemetry::alerts::{Notifications, SoundPlan};
+    let critical = || SoundPlan {
+        tone: Some("critical".into()),
+        speech: None,
+        file: None,
+        fallback_tone: "critical".into(),
+        voice: None,
+    };
+    let Some(b) = b else {
+        return critical();
+    };
+    let Ok(view) = b.telemetry_alerts() else {
+        return critical();
+    };
+    let mut settings = view.settings;
+    settings.notifications = Notifications::InAppSound;
+    crate::telemetry::alert_test(&settings, "hull_critical")
+        .ok()
+        .and_then(|a| a.plan)
+        .unwrap_or_else(critical)
+}
+
 /// One overlay as the app's card lists it.
 pub fn view_info(v: &View, port: u16, connected: u32) -> OverlayViewInfo {
     let c = &v.config;
@@ -990,6 +1071,7 @@ pub fn view_info(v: &View, port: u16, connected: u32) -> OverlayViewInfo {
         cosmetics: c.cosmetics,
         privacy: c.privacy,
         alerts: c.alerts,
+        sound: c.sound,
         url: views::url(port, &v.id, c, false),
         url_with_options: views::url(port, &v.id, c, true),
         size: format!("{} x {}", c.cosmetics.w, c.cosmetics.h),

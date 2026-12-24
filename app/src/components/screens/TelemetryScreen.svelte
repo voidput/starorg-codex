@@ -87,6 +87,7 @@
   import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
+  import DesignerEntry from '@/components/designer/DesignerEntry.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { sharingNote } from '@/lib/relay';
   import { PAGE_SCREEN, PAGE_TABS, TELEMETRY_TAB_KEYS, liveNote, lastEventSeq, loadPageTabs, pageOfTab, rowsForTab, sectionPlan, tabBadges, type SectionId, type TelemetryPage, type TelemetryTab } from '@/lib/telemetry';
@@ -221,6 +222,11 @@
 
   // Leaving the screen lets go of the stream: it stops unless the telemetry display holds it.
   onDestroy(() => void telemetry.release());
+  // A dangerous press's question still open when the page closes is dropped, never shown later.
+  onDestroy(() => {
+    controls.confirmOpen = false;
+    controls.confirm = null;
+  });
 
   const frame = $derived(v.frame);
   const hasFrame = $derived(v.hasFrame);
@@ -402,6 +408,7 @@
         {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}
+        <DesignerEntry />
       {:else if tab === 'actions'}
         {#if showActions}<ActionsPanel />{/if}
       {:else if tab === 'missions'}

@@ -1,5 +1,5 @@
 {
-  "$comment": "Shared cases for the alert sound resolution: starorg_core::telemetry::sounds (Rust) and app/src/lib/soundPlan.ts (TS) must give the same plan. sounds: speech (the old switch), info/warn/critical, rules, events as config.toml choice strings, voice (telemetry_sound_voice; absent: the default voice). rule: [id, severity, rules file has a tone, callout, toast text]; event: [kind, text]. Synthetic.",
+  "$comment": "Shared cases for the alert sound resolution: starorg_core::telemetry::sounds (Rust) and app/src/lib/soundPlan.ts (TS) must give the same plan. sounds: speech (the old switch), info/warn/critical, rules, events as config.toml choice strings (rules also voice:<pack>, tone_voice:<tone>:<pack>), voice (telemetry_sound_voice; absent: the default voice). rule: [id, severity, rules file has a tone, callout, toast text]; event: [kind, text]. Synthetic.",
   "cases": [
     {
       "name": "fresh default: the rule's severity tone",
@@ -338,6 +338,331 @@
       "plan": {
         "tone": "warn",
         "speech": "Taking hits",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "a rule's own recorded voice wins over the callout voice",
+      "sounds": {
+        "speech": true,
+        "voice": "butler",
+        "rules": {
+          "missile_incoming": "voice:santa"
+        }
+      },
+      "rule": [
+        "missile_incoming",
+        "critical",
+        true,
+        "Missile inbound",
+        "Missile inbound"
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "Missile inbound",
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": {
+          "pack": "santa",
+          "rule": "missile_incoming"
+        }
+      }
+    },
+    {
+      "name": "a rule's own tone, then a recorded voice, with this computer's voice as the callout voice",
+      "sounds": {
+        "voice": "system",
+        "rules": {
+          "hull_half": "tone_voice:chime:santa"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": "chime",
+        "speech": "Hull half",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": {
+          "pack": "santa",
+          "rule": "hull_half"
+        }
+      }
+    },
+    {
+      "name": "a recorded voice without a line for the rule: the rule's default",
+      "sounds": {
+        "speech": true,
+        "rules": {
+          "session_dropped": "voice:santa"
+        }
+      },
+      "rule": [
+        "session_dropped",
+        "warn",
+        true,
+        null,
+        "Connection dropped"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "a recorded voice no longer bundled: the rule's default",
+      "sounds": {
+        "rules": {
+          "hull_half": "tone_voice:siren:gone_pack"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "a recorded voice without a line on an untoned rule: silent, its default",
+      "sounds": {
+        "rules": {
+          "session_join": "voice:santa"
+        }
+      },
+      "rule": [
+        "session_join",
+        "info",
+        false,
+        null,
+        "Joined"
+      ],
+      "plan": null
+    },
+    {
+      "name": "a blank callout counts as none: an own Spoken choice says the toast",
+      "sounds": {
+        "rules": {
+          "hull_half": "speech"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "   ",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "Hull 50%",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "a recorded voice with a blank callout and blank toast: the line's own words",
+      "sounds": {
+        "rules": {
+          "hull_half": "voice:santa"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "  ",
+        "  "
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "Hull at half. The sleigh's seen worse!",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": {
+          "pack": "santa",
+          "rule": "hull_half"
+        }
+      }
+    },
+    {
+      "name": "a pack sound of an installed pack plays as a file",
+      "sounds": {
+        "rules": {
+          "hull_half": "pack:example.night-flight:missile_locked"
+        }
+      },
+      "packs": {
+        "packs": {
+          "example.night-flight": {
+            "name": "Night flight",
+            "voice": false,
+            "sounds": {
+              "missile_locked": ""
+            }
+          },
+          "my.voice": {
+            "name": "My voice",
+            "voice": true,
+            "sounds": {
+              "hull_half": ""
+            }
+          }
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": null,
+        "speech": null,
+        "file": "pack:example.night-flight:missile_locked",
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "a pack sound whose pack is gone: the rule's default",
+      "sounds": {
+        "rules": {
+          "hull_half": "pack:example.night-flight:missile_locked"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": null
+      }
+    },
+    {
+      "name": "a severity's pack sound that is gone: the severity's tone",
+      "sounds": {
+        "critical": "pack:gone.pack:missile_locked"
+      },
+      "rule": [
+        "hull_critical",
+        "critical",
+        true,
+        "Hull",
+        "Hull"
+      ],
+      "plan": {
+        "tone": "critical",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "critical",
+        "voice": null
+      }
+    },
+    {
+      "name": "an event's pack sound that is gone: the info tone, never silent",
+      "sounds": {
+        "events": {
+          "qt_route": "pack:gone.pack:missile_locked"
+        }
+      },
+      "event": [
+        "qt_route",
+        "Route set"
+      ],
+      "plan": {
+        "tone": "info",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "info",
+        "voice": null
+      }
+    },
+    {
+      "name": "an installed voice pack as the callout voice",
+      "sounds": {
+        "speech": true,
+        "voice": "my.voice"
+      },
+      "packs": {
+        "packs": {
+          "example.night-flight": {
+            "name": "Night flight",
+            "voice": false,
+            "sounds": {
+              "missile_locked": ""
+            }
+          },
+          "my.voice": {
+            "name": "My voice",
+            "voice": true,
+            "sounds": {
+              "hull_half": ""
+            }
+          }
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": "Hull half",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": {
+          "pack": "my.voice",
+          "rule": "hull_half"
+        }
+      }
+    },
+    {
+      "name": "an added voice pack that is gone: this computer's voice",
+      "sounds": {
+        "speech": true,
+        "voice": "my.voice"
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": "Hull half",
         "file": null,
         "fallback_tone": "warn",
         "voice": null

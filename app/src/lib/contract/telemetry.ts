@@ -1172,8 +1172,20 @@ export interface TelemetryVoiceLine {
   rule: string;
 }
 
-/** What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>). */
-export type TelemetrySoundChoice = { kind: 'silent' } | { kind: 'speech' } | { kind: 'tone'; tone: string } | { kind: 'tone_speech'; tone: string } | { kind: 'file'; file: string };
+/**
+ * What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>;
+ * a rule's own choice also voice:<pack>, tone_voice:<tone>:<pack>: a bundled voice pack's line, alone or after a tone).
+ */
+export type TelemetrySoundChoice =
+  | { kind: 'silent' }
+  | { kind: 'speech' }
+  | { kind: 'tone'; tone: string }
+  | { kind: 'tone_speech'; tone: string }
+  | { kind: 'file'; file: string }
+  | { kind: 'voice'; pack: string }
+  | { kind: 'tone_voice'; tone: string; pack: string }
+  /** One sound of an installed content pack (Settings -> Add-ons): `sound` is its alert id there. */
+  | { kind: 'pack_sound'; pack: string; sound: string };
 
 /** Sound choices and this PC's playback preferences (docs/plans/specs/alert-sounds.md). */
 export interface TelemetrySoundSettings {
@@ -1275,6 +1287,8 @@ export interface TelemetryAlertRule {
   /** fraction (0-1, shown as %) | count | value */
   unit: string | null;
   message: string;
+  /** Its spoken callout, or null. */
+  speech: string | null;
   sound: string | null;
   verified: boolean;
   debounce_s: number;
@@ -1357,6 +1371,33 @@ export interface TelemetryControlStates {
   caps_known: boolean;
 }
 
+/**
+ * One signal's value in `telemetry_signals` (app/src-tauri/src/contract/signals.rs): `null` is
+ * NO DATA; `{ special: 'na' }` N/A and `{ special: 'no_ship' }` NO SHIP; a state is its key with
+ * its flags; a ratio list an array (0..1); an alert level `{ active, value }`; a pulse its count.
+ */
+export type SignalWire =
+  | null
+  | boolean
+  | number
+  | string
+  | number[]
+  | { special: 'na' | 'no_ship' }
+  | { key: string; on: boolean | null; pending: boolean; caution: boolean }
+  | { active: boolean; value: number | null }
+  | { count: number };
+
+/** `telemetry_signals`: every plain signal's latest value on the bus; identity-class signals are never in it. */
+export interface TelemetrySignals {
+  /** The catalogue version of the build that answered. */
+  version: number;
+  /** The bus's sequence number: unchanged means nothing changed. */
+  seq: number;
+  /** When the answer was made (Unix ms). */
+  at_ms: number;
+  values: Record<string, SignalWire>;
+}
+
 /** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */
 export interface TelemetryBridgeSettings {
   /** Serve the telemetry to programs on this PC (off by default). */
@@ -1435,6 +1476,7 @@ export interface TelemetryCommandMap {
   telemetry_mission_history_clear: [Record<string, never>, TelemetryMissionHistory];
   telemetry_mission_cooldowns: [Record<string, never>, MissionCooldowns | null];
   telemetry_control_states: [Record<string, never>, TelemetryControlStates];
+  telemetry_signals: [Record<string, never>, TelemetrySignals];
   telemetry_bridge_status: [Record<string, never>, TelemetryBridgeStatus];
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
@@ -1483,6 +1525,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_mission_history_clear',
   'telemetry_mission_cooldowns',
   'telemetry_control_states',
+  'telemetry_signals',
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
@@ -1570,6 +1613,8 @@ export const telemetryApi = {
   missionCooldowns: () => call('telemetry_mission_cooldowns', none),
   /** Every mapped action's state on the latest frame (poll while the Actions panel shows). */
   controlStates: () => call('telemetry_control_states', none),
+  /** Every plain signal's latest value (poll while a custom panel shows; lib/stores/signals.svelte.ts). */
+  signals: () => call('telemetry_signals', none),
   /** The telemetry bridge's switch, port and state (poll while its card shows). */
   bridgeStatus: () => call('telemetry_bridge_status', none),
   /** Save the bridge's switch and port; the server starts, moves or stops to match. */

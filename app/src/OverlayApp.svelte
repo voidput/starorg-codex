@@ -4,7 +4,8 @@
    * its overlay's event stream and draws its widgets in a transparent box of the chosen size.
    * Nothing is drawn while the app has no live data (`idle`) or before the first event; while
    * disconnected every widget hides (or dims) after 5 s. Never a "disconnected" text or
-   * spinner. No input, no command, nothing sent back.
+   * spinner. No input, no command, nothing sent back. Alert sounds only where the app's "Play
+   * alert sounds in the overlay" is on (lib/overlay/sound.ts).
    *
    * Two looks (`style`): `graphic` (gauges, segmented bars, a shield diagram, framed widgets;
    * the default) and `text` (labels and values with thin bars). With `accent=maker` and the
@@ -22,6 +23,8 @@
   import { overlayIdOf } from '@/lib/overlay/options';
   import { addCard, liveCards, overlay, STALE_GRACE_MS } from '@/lib/overlay/state.svelte';
   import { browserDeps, openOverlayStream, shouldReload } from '@/lib/overlay/stream';
+  import { overlayPlayer, soundAlert } from '@/lib/overlay/sound';
+  import { allowSpeech, playSteps, stopAll, unlock } from '@/lib/alertSound';
   import type { Corner, WidgetName } from '@/lib/overlay/types';
 
   overlay.url = window.location.href;
@@ -29,6 +32,12 @@
   let firstBuild: string | null = null;
   let staleTimer: number | null = null;
   let pruneTimer: number | null = null;
+
+  // Alert sounds, only on an overlay whose "Play alert sounds in the overlay" is on: the cards'
+  // sounds through the app's own player. Never this computer's speech (a spoken alert plays its
+  // voice pack line, else its stand-in tone).
+  allowSpeech(false);
+  const player = overlayPlayer({ play: (steps, severity) => playSteps(steps, severity), stopAll });
 
   const prune = () => {
     pruneTimer = null;
@@ -68,6 +77,11 @@
           alert(a) {
             const now = Date.now();
             overlay.cards = addCard(liveCards(overlay.cards, now), a, now);
+            const heard = overlay.sound ? soundAlert(a, now) : null;
+            if (heard) {
+              unlock();
+              player.submit([heard]);
+            }
             if (pruneTimer !== null) window.clearTimeout(pruneTimer);
             pruneTimer = null;
             schedulePrune(now);
@@ -87,6 +101,7 @@
     : null;
 
   onDestroy(() => {
+    player.stop();
     stream?.stop();
     if (staleTimer !== null) window.clearTimeout(staleTimer);
     if (pruneTimer !== null) window.clearTimeout(pruneTimer);
@@ -154,6 +169,13 @@
       live = false;
       window.clearTimeout(first);
     };
+  });
+
+  // The sound switch: on, the audio starts (OBS's browser lets a page start audio by itself;
+  // elsewhere it waits for a click); off, anything playing or waiting stops.
+  $effect(() => {
+    if (overlay.sound) unlock();
+    else player.stop();
   });
 </script>
 

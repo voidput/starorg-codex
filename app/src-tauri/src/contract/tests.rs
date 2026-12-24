@@ -320,6 +320,8 @@ fn samples() -> Value {
         .chain(super::tests_overlay::overlay_samples())
         .chain(super::tests_plugins::plugin_samples())
         .chain(super::tests_devices::device_samples())
+        .chain(super::tests_packs::packs_samples())
+        .chain(super::cockpit::tests::cockpit_samples())
     {
         v[k] = x;
     }
@@ -1800,7 +1802,9 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::lan::{name},"))
                 || src.contains(&format!("$crate::contract::overlay::{name},"))
                 || src.contains(&format!("$crate::contract::plugins::{name},"))
-                || src.contains(&format!("$crate::contract::devices::{name},")),
+                || src.contains(&format!("$crate::contract::devices::{name},"))
+                || src.contains(&format!("$crate::contract::packs::{name},"))
+                || src.contains(&format!("$crate::contract::cockpit::{name},")),
             "{name} missing from contract_handler!"
         );
     }

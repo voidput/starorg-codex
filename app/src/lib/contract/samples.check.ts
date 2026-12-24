@@ -274,6 +274,10 @@ interface Samples {
   telemetry_mission_history_clear: T.TelemetryMissionHistory;
   telemetry_mission_cooldowns: T.MissionCooldowns | null;
   telemetry_control_states: T.TelemetryControlStates;
+  telemetry_signals: T.TelemetrySignals;
+  cockpit_layouts_get: T.CockpitLayoutsView;
+  cockpit_layouts_save: T.CockpitLayoutsView;
+  cockpit_layouts_event: string;
   telemetry_bridge_status: T.TelemetryBridgeStatus;
   telemetry_bridge_configure: T.TelemetryBridgeStatus;
   telemetry_bridge_triggers: T.TelemetryBridgeStatus;
@@ -345,6 +349,21 @@ interface Samples {
   device_bindings_copy: T.DevicesStatus;
   signals_catalogue: T.SignalsCatalogue;
   devices_event: T.DevicesEvent;
+  overlay_obs_info: T.OverlayObsInfo;
+  overlay_obs_added: T.OverlayObsAdded;
+  packs_list_empty: T.PacksStatus;
+  packs_list: T.PacksStatus;
+  packs_preview_file: T.PackPreview | null;
+  packs_preview_installed: T.PackPreview | null;
+  packs_sound_data: T.PackSoundData;
+  packs_install: T.PacksStatus;
+  packs_set_kind: T.PacksStatus;
+  packs_remove_plan: T.PackRemovePlan;
+  packs_documents: T.PackDocument[];
+  packs_export_options: T.PackExportOptions;
+  packs_export: T.PackExported | null;
+  packs_remove: T.PacksStatus;
+  packs_cancel_preview: null;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

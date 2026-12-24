@@ -468,6 +468,13 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         .sounds
         .events
         .insert("qt_route".into(), TelemetrySoundChoice::tone("rise"));
+    chosen.sounds.rules.insert(
+        "missile_incoming".into(),
+        TelemetrySoundChoice::ToneVoice {
+            tone: "siren".into(),
+            pack: "santa".into(),
+        },
+    );
     let alerts_on = b.telemetry_alerts_configure(chosen).unwrap();
     // The quick Mute changes that switch only.
     let muted = b
@@ -544,6 +551,13 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_bridge_configure", json!(bridge_on)),
         ("telemetry_bridge_triggers", json!(bridge_keys)),
         ("telemetry_control_states", json!(control_states)),
+        (
+            "telemetry_signals",
+            json!(super::signals::view(
+                &super::signals::tests::seeded_bus(),
+                1_795_000_000_200
+            )),
+        ),
         ("telemetry_sessions", json!(sessions)),
         ("telemetry_sessions_clear", json!(sessions_cleared)),
         ("telemetry_usage", json!(usage)),
@@ -2898,5 +2912,44 @@ fn sound_library_round_trip_and_delete_falls_back() {
     assert!(
         b.telemetry_sound_delete(TelemetrySoundRef { id: f.id })
             .is_err()
+    ); // A recorded voice is a rule's own choice: refused on a severity or an event.
+    let santa = TelemetrySoundChoice::Voice {
+        pack: "santa".into(),
+    };
+    let mut bad = b.telemetry_alerts().unwrap().settings;
+    bad.sounds.info = santa.clone();
+    let e = b.telemetry_alerts_configure(bad).unwrap_err();
+    assert!(e.message.contains("chosen per rule"), "{}", e.message);
+    let mut bad = b.telemetry_alerts().unwrap().settings;
+    bad.sounds.events.insert("qt_route".into(), santa.clone());
+    assert!(b.telemetry_alerts_configure(bad).is_err());
+    // On a rule it plays that pack's line, whatever the callout voice; a pack that is gone is
+    // kept and plays the rule's default.
+    let mut ok = b.telemetry_alerts().unwrap().settings;
+    ok.sounds.voice = Some("butler".into());
+    ok.sounds.rules.insert("missile_locked".into(), santa);
+    ok.sounds.rules.insert(
+        "hull_half".into(),
+        TelemetrySoundChoice::Voice {
+            pack: "gone_pack".into(),
+        },
+    );
+    b.telemetry_alerts_configure(ok).unwrap();
+    let test = |rule: &str| {
+        b.telemetry_alert_test(TelemetryAlertTestRequest { rule: rule.into() })
+            .unwrap()
+            .plan
+    };
+    let p = test("missile_locked").unwrap();
+    assert_eq!((p.tone, p.voice.unwrap().pack), (None, "santa".to_string()));
+    // The default (fresh: the warn tone alone), not the gone pack's speech.
+    let p = test("hull_half").unwrap();
+    assert_eq!(
+        (p.tone.as_deref(), p.speech.as_deref(), p.voice),
+        (Some("warn"), None, None)
+    );
+    assert!(
+        b.telemetry_alerts().unwrap().settings.sounds.rules["hull_half"].pack()
+            == Some("gone_pack")
     );
 }

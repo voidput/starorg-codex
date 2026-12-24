@@ -183,6 +183,8 @@ pub struct TelemetryMock {
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
     /// "Keep <Settings port>" answered for this log port (in memory).
     pub port_kept_over: Option<u16>,
+    /// Where a remembered OBS password is (no value; in memory).
+    pub obs_password: Option<crate::contract::types::TokenStoreKind>,
     /// "Remember passphrase on this PC" and where (in memory).
     pub remember: TelemetryPassphraseMemory,
     /// The remembered passphrases' store: memory only, never a keyring.
@@ -228,6 +230,7 @@ impl Default for TelemetryMock {
             overlay: starorg_core::config::OverlayPrefs::default(),
             sounds: Vec::new(),
             port_kept_over: None,
+            obs_password: None,
             remember: TelemetryPassphraseMemory::default(),
             tokens: MockTokens::default(),
             #[cfg(test)]
@@ -437,6 +440,11 @@ impl TelemetryBackend for MockBackend {
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
+    fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        crate::contract::cockpit::CockpitBackend::cockpit_layouts_get(self)
+            .ok()
+            .map(|v| v.doc)
+    }
 
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
@@ -618,6 +626,9 @@ impl TelemetryBackend for MockBackend {
         let rec = self.tele().settings.record_active();
         self.telemetry.set_record(rec);
         let alerts = self.tele().alerts.clone();
+        self.telemetry.set_installed_packs(
+            crate::contract::packs::PacksBackend::packs_store(self).sound_index(),
+        );
         self.telemetry.set_alerts(&alerts);
         self.telemetry
             .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
@@ -854,7 +865,9 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         let a = self.tele().alerts.clone();
-        crate::telemetry::alert_test(&a, &req.rule).map_err(|(c, m)| AppError::new(c, m))
+        let packs = crate::contract::packs::PacksBackend::packs_store(self).sound_index();
+        crate::telemetry::alert_test_with(&a, &packs, &req.rule)
+            .map_err(|(c, m)| AppError::new(c, m))
     }
 
     fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {

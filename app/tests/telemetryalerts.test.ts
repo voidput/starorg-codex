@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlertAudioQueue, AlertPlayer, NOTIFICATION_MODES, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
+import { AlertAudioQueue, AlertPlayer, MISSILE_STALE_CAP_MS, NOTIFICATION_MODES, STALE_CAP_MS, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import { migratedSounds } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
@@ -172,6 +172,113 @@ test("an own file's real length holds the next alert back", () => {
   q.played(a.alert, 0, 60_000);
   q.submit(alert('c', 'warn'), 8100);
   assert.equal(q.next(10_700)?.alert.rule, 'c');
+});
+
+test('a stand-in tone for words nothing could speak holds the next alert back for the tone only', async () => {
+  const words = 'Hydrogen is low, find a station and refuel before the tank runs dry out here';
+  const spoken = (rule: string): TelemetryAlert => ({ ...alert(rule, 'warn', null), speech: words, plan: { tone: null, speech: words, file: null, fallback_tone: 'warn', voice: null } });
+  for (const toneInstead of [false, true]) {
+    const q = new AlertAudioQueue(2000, 6, 60_000);
+    q.submit(spoken('a'), 0);
+    const a = q.next(0)!;
+    q.played(a.alert, 0, toneInstead ? 400 : 0, null, toneInstead);
+    q.submit(alert('b', 'warn'), 100);
+    // The callout's guess (75 ms a character) is about 6 s; the stand-in tone is 0.4 s.
+    assert.equal(q.next(2000)?.alert.rule ?? null, toneInstead ? 'b' : null, `toneInstead ${toneInstead}`);
+  }
+  // The LAN view page's player passes it on.
+  let now = 0;
+  const p = new AlertPlayer({ steps: () => [{ kind: 'speech', text: words, volume: 1, fallback: 'warn', fallbackGain: 0.18 }], play: async () => ({ ms: 400, voiceEndMs: null, toneInstead: true }), stopAll: () => {}, now: () => now });
+  p.submit([spoken('a'), alert('b', 'warn')]);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(p.queue.wakeAt(0)! <= 2000, 'no wait for words that were never spoken');
+  p.stop();
+});
+
+test('a late pump (a hidden window throttles timers to 1 s, then about a minute) does not drop a waiting alert, within a cap', () => {
+  const q = new AlertAudioQueue(2000, 6, 10_000);
+  q.submit(alert('a', 'warn'), 0);
+  const a = q.next(0)!;
+  assert.equal(a.alert.rule, 'a');
+  q.played(a.alert, 0, 0);
+  q.submit(alert('b', 'warn'), 100);
+  // The pump asks to run at the end of the gap; the hidden window's timer fires a minute later.
+  const due = q.wakeAt(100)!;
+  assert.equal(due, 2000);
+  assert.equal(q.next(25_000)?.alert.rule, 'b', 'still there 25 s later: the wait was the timer, not the alert');
+  // But never minutes late (a PC asleep, a phone locked): older than ttl + STALE_CAP_MS is dropped.
+  const late = new AlertAudioQueue(2000, 6, 10_000);
+  late.submit(alert('a', 'warn'), 0);
+  late.played(late.next(0)!.alert, 0, 0);
+  late.submit(alert('b', 'warn'), 100);
+  late.wakeAt(100);
+  assert.equal(late.next(10_000 + STALE_CAP_MS + 101), null, 'past the cap: dropped whatever the credit');
+  // The missile stages get a tighter cap: a stale callout is worse than silence.
+  const m = new AlertAudioQueue(2000, 6, 10_000);
+  m.submit(alert('hull', 'warn'), 0);
+  m.played(m.next(0)!.alert, 0, 0);
+  m.submit(alert('missile_locked', 'warn'), 100);
+  m.submit(alert('fuel', 'warn'), 100);
+  m.wakeAt(100);
+  const n = m.next(10_000 + MISSILE_STALE_CAP_MS + 1000);
+  assert.equal(n?.alert.rule, 'fuel', 'the missile stage is gone, the other alert plays');
+  assert.equal(m.size, 0);
+  // A test alert never expires.
+  const t = new AlertAudioQueue(2000, 6, 10_000);
+  t.submit({ ...alert('x', 'warn'), test: true }, 0);
+  assert.equal(t.next(600_000)?.alert.rule, 'x');
+  // Only the time the pump could have run counts: waiting past the TTL while pumps came on time drops it.
+  const q2 = new AlertAudioQueue(2000, 6, 10_000);
+  q2.submit(alert('hull', 'critical'), 0);
+  q2.played(q2.next(0)!.alert, 0, 30_000);
+  q2.submit(alert('fuel', 'warn'), 100);
+  assert.equal(q2.wakeAt(100), 30_000, 'waits behind a long file');
+  assert.equal(q2.next(30_000), null, 'waited 29.9 s with the pump on time: expired');
+  // A pump that runs early (a submit) counts no lateness.
+  const q3 = new AlertAudioQueue(2000, 6, 10_000);
+  q3.submit(alert('x', 'warn'), 0);
+  q3.played(q3.next(0)!.alert, 0, 0);
+  q3.submit(alert('y', 'info'), 500);
+  q3.wakeAt(500);
+  q3.submit(alert('z', 'info'), 1000);
+  assert.equal(q3.next(1000), null, 'still in the gap');
+  assert.equal(q3.next(11_500), null, 'no timer was asked for since: y and z expired');
+});
+
+test('the queue holds the next alert back by how late the last one sounded (waitMs)', () => {
+  const q = new AlertAudioQueue(2000, 6, 60_000);
+  q.submit(alert('a', 'warn'), 0);
+  const a = q.next(0)!;
+  // A voice line waited for 3 s in vain: the words came 3 s later than the tone's end.
+  q.played(a.alert, 0, 600, null, false, 3000);
+  q.submit(alert('b', 'warn'), 100);
+  assert.equal(q.next(3000), null, 'not over the late words');
+  assert.ok(q.wakeAt(3000)! >= 3600);
+});
+
+test('the player pumps on wake (focus, visibility): what a throttled timer held back plays now', async () => {
+  let now = 0;
+  const played: string[] = [];
+  const p = new AlertPlayer({
+    steps: () => [{ kind: 'tone', tone: 'warn', gain: 0.5 }],
+    play: async () => ({ ms: 300, voiceEndMs: null }),
+    stopAll: () => {},
+    now: () => now,
+  });
+  const orig = p.queue.next.bind(p.queue);
+  p.queue.next = (t: number) => {
+    const n = orig(t);
+    if (n) played.push(n.alert.rule);
+    return n;
+  };
+  p.submit([alert('a', 'warn'), alert('b', 'warn')]);
+  assert.deepEqual(played, ['a']);
+  await new Promise((r) => setTimeout(r, 0));
+  // The page was hidden; its timer has not fired 25 s later. Focus comes back.
+  now = 25_000;
+  p.wake();
+  assert.deepEqual(played, ['a', 'b'], 'b plays on wake, not dropped as 25 s old');
+  p.stop();
 });
 
 test('tones, the recent list and thresholds as typed', () => {

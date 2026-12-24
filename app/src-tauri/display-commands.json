@@ -13,13 +13,16 @@
     "telemetry_actions",
     "telemetry_trigger",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_alerts",
     "telemetry_alerts_mute",
     "telemetry_sound_data",
+    "packs_sound_data",
     "telemetry_missions",
     "telemetry_mission_cooldowns",
     "telemetry_mission_history",
     "telemetry_sessions",
-    "telemetry_usage"
+    "telemetry_usage",
+    "cockpit_layouts_get"
   ]
 }

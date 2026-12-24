@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The Settings rail (docs/plans/specs/settings-tree.md): the six categories as a two-level tree
+   * The Settings rail (docs/plans/specs/settings-tree.md): the categories as a two-level tree
    * as disclosure navigation (not role=tree): every node is a plain button in the tab order, so
    * Tab reaches each category, its chevron and its sections, in browse mode too.
    * - A category button opens its page (`aria-current="page"`), with its live summary line.
@@ -21,6 +21,7 @@
   import Globe from '@lucide/svelte/icons/globe';
   import Database from '@lucide/svelte/icons/database';
   import Wrench from '@lucide/svelte/icons/wrench';
+  import Puzzle from '@lucide/svelte/icons/puzzle';
   import { SETTINGS_CATEGORIES, parseTreeKey, stepCategory, stepTree, treeKey, visibleChildren, type SettingsCat, type TreeKey } from '@/lib/settings';
   import { settingsNav } from '@/lib/settingsNav.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
@@ -34,7 +35,7 @@
     onsection,
   }: { summaries: Record<SettingsCat, string>; searching: boolean; onpick: (c: SettingsCat) => void; onsection: (c: SettingsCat, child: string) => void } = $props();
 
-  const ICONS = { game: Gamepad, telemetry: Gauge, look: Palette, online: Globe, storage: Database, advanced: Wrench } as const;
+  const ICONS = { game: Gamepad, telemetry: Gauge, look: Palette, online: Globe, addons: Puzzle, storage: Database, advanced: Wrench } as const;
 
   let listEl = $state<HTMLElement | null>(null);
   const relayOn = $derived(relay.available);

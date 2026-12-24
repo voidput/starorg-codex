@@ -35,7 +35,7 @@ test('the Cockpit group sits between Game and Dev only while Live telemetry is o
     assert.ok(!navItems(dev).some((i) => isCockpitScreen(i.id)), 'hidden while Live telemetry is off');
     assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'));
   }
-  const cockpit = ['Cockpit', ['telemetry:', 'tele-missions:', 'tele-sharing:', 'tele-display:', 'devices:']];
+  const cockpit = ['Cockpit', ['telemetry:', 'tele-missions:', 'tele-sharing:', 'tele-display:', 'tele-designer:', 'tele-view:', 'devices:']];
   assert.deepEqual(layout(false, true)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
   assert.deepEqual(layout(false, true)[3], cockpit);
   assert.deepEqual(layout(false, true).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
@@ -49,7 +49,7 @@ test('the Cockpit group sits between Game and Dev only while Live telemetry is o
 
 test('Live telemetry keeps its id and Experimental badge; the pages have labels and icons-only names', () => {
   const items = navItems(false, true).filter((i) => isCockpitScreen(i.id));
-  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Display window']);
+  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Display window', 'Designer', 'Cockpit view']);
   assert.equal(items[0]!.badge, 'Experimental');
   assert.ok(items.slice(1).every((i) => !i.badge));
   assert.ok(items.every((i) => i.description.length > 0));

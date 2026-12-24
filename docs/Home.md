@@ -21,6 +21,8 @@ updated: 2026-12-23
 - [[telemetry-lan-view|LAN view: Live telemetry on your phone or tablet, pairing, what a device sees, action gates]] ([plain](telemetry-lan-view.md))
 - [[telemetry-overlay|Stream overlay (OBS): Browser Sources on this PC, what each switch serves, limits]] ([plain](telemetry-overlay.md))
 - [[telemetry-missions|Live telemetry missions: contracts, cooldowns, earnings, server health and stats]] ([plain](telemetry-missions.md))
+- [[content-packs|Content packs: sounds, looks and panels you add, the checks, export]] ([plain](content-packs.md))
+- [[telemetry-designer|Designer: your own panels, looks and screen designs, Cockpit view, sharing]] ([plain](telemetry-designer.md))
 - [[uninstall|Uninstall: back to stock, remove, delete data]] ([plain](uninstall.md))
 
 ## Maintainers

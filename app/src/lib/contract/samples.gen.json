@@ -6716,6 +6716,52 @@
     },
     "skipped_version": null
   },
+  "cockpit_layouts_event": "cockpit-layouts",
+  "cockpit_layouts_get": {
+    "doc": {
+      "layouts": [],
+      "looks": {},
+      "overlays": {},
+      "panels": {},
+      "rev": 0,
+      "v": 1
+    },
+    "state": "none"
+  },
+  "cockpit_layouts_save": {
+    "doc": {
+      "layouts": [
+        {
+          "name": "Flight deck"
+        }
+      ],
+      "looks": {
+        "look-1": {
+          "format": "starorg-codex-look",
+          "name": "Copy of HUD",
+          "version": 1
+        }
+      },
+      "overlays": {},
+      "panels": {
+        "p0": {
+          "elements": [],
+          "format": "starorg-codex-panel",
+          "name": "Speed",
+          "size": {
+            "default": [
+              6,
+              4
+            ]
+          },
+          "version": 1
+        }
+      },
+      "rev": 1,
+      "v": 1
+    },
+    "state": "ok"
+  },
   "commodity_detail": {
     "commodity": {
       "cargo": [
@@ -25733,6 +25779,24 @@
     "sample": false,
     "streams": 2
   },
+  "overlay_obs_added": {
+    "created": true,
+    "info": {
+      "password_saved": true,
+      "password_store": "keyring",
+      "port": 4455,
+      "source_prefix": "StarOrg Codex"
+    },
+    "message": "Added \"StarOrg Codex: Alert pop-ups\" to the scene \"Scene\" in OBS.",
+    "scene": "Scene",
+    "source_name": "StarOrg Codex: Alert pop-ups"
+  },
+  "overlay_obs_info": {
+    "password_saved": false,
+    "password_store": null,
+    "port": 4455,
+    "source_prefix": "StarOrg Codex"
+  },
   "overlay_status": {
     "available": true,
     "enabled": true,
@@ -25792,6 +25856,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -25849,6 +25916,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -25906,6 +25976,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -25963,6 +26036,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -26020,6 +26096,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -26077,6 +26156,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -26135,6 +26217,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -26193,6 +26278,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -26255,6 +26343,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {
@@ -26328,6 +26419,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -26385,6 +26479,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -26442,6 +26539,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -26499,6 +26599,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -26556,6 +26659,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -26613,6 +26719,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -26671,6 +26780,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -26729,6 +26841,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -26791,6 +26906,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {
@@ -26864,6 +26982,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -26921,6 +27042,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -26978,6 +27102,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -27035,6 +27162,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -27092,6 +27222,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -27149,6 +27282,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -27207,6 +27343,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -27265,6 +27404,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -27327,6 +27469,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {
@@ -27415,6 +27560,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "1280 x 64",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-bar",
         "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -27472,6 +27620,9 @@
           "ship class, speed, G, hull, shields, fuel, ship systems"
         ],
         "size": "320 x 200",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/ship-card",
         "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
         "widgets": {
@@ -27529,6 +27680,9 @@
           "shields"
         ],
         "size": "220 x 220",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/shields",
         "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -27586,6 +27740,9 @@
           "hull, fuel"
         ],
         "size": "360 x 140",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/hull-fuel",
         "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -27643,6 +27800,9 @@
           "speed, G, quantum travel"
         ],
         "size": "280 x 210",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/speed",
         "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
         "widgets": {
@@ -27700,6 +27860,9 @@
           "alerts"
         ],
         "size": "480 x 240",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/alerts",
         "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -27758,6 +27921,9 @@
           "mission rewards"
         ],
         "size": "440 x 160",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/mission",
         "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
         "widgets": {
@@ -27816,6 +27982,9 @@
           "earnings"
         ],
         "size": "360 x 180",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/session",
         "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
         "widgets": {
@@ -27878,6 +28047,9 @@
           "earnings"
         ],
         "size": "1920 x 1080",
+        "sound": {
+          "play": false
+        },
         "url": "http://127.0.0.1:8768/o/full",
         "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
         "widgets": {
@@ -28249,6 +28421,700 @@
       ]
     }
   ],
+  "packs_cancel_preview": null,
+  "packs_documents": [
+    {
+      "id": "000000000000d0c1",
+      "kind": "look",
+      "local": false,
+      "name": "Dim red",
+      "pack": "example.night-flight",
+      "pack_name": "Night flight",
+      "text": "{\"format\":\"starorg-codex-look\",\"version\":1,\"name\":\"Dim red\",\"colors\":{\"bg\":\"#100000\",\"text\":\"#ff6a5c\"}}"
+    },
+    {
+      "id": "000000000000d0c2",
+      "kind": "look",
+      "local": true,
+      "name": "Dim red",
+      "pack": "example.dev-look",
+      "pack_name": "Dev look",
+      "text": "{\"format\":\"starorg-codex-look\",\"version\":1,\"name\":\"Dim red\",\"colors\":{\"bg\":\"#100000\",\"text\":\"#ff6a5c\"}}"
+    }
+  ],
+  "packs_export": {
+    "bytes": 900,
+    "file_name": "my.sounds.codexpack",
+    "sounds": 1
+  },
+  "packs_export_options": {
+    "sounds": [
+      {
+        "alert": "health_low",
+        "file": null,
+        "label": "Health low",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "hit_warning",
+        "file": null,
+        "label": "Hit warning",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "hull_critical",
+        "file": null,
+        "label": "Hull critical",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "hydrogen_low",
+        "file": null,
+        "label": "Hydrogen low",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "missile_incoming",
+        "file": null,
+        "label": "Missile incoming",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "missile_locked",
+        "file": "3739b3d5dfa76de2",
+        "label": "Missile locked",
+        "name": "Mock beep 1",
+        "pack": null,
+        "source": "own",
+        "ticked": true
+      },
+      {
+        "alert": "missile_locked",
+        "file": null,
+        "label": "Missile locked",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "oxygen_low",
+        "file": null,
+        "label": "Oxygen low",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "proximity_warning",
+        "file": null,
+        "label": "Proximity warning",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "qt_arrived",
+        "file": null,
+        "label": "Qt arrived",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      },
+      {
+        "alert": "shield_emitters_lost",
+        "file": null,
+        "label": "Shield emitters lost",
+        "name": "Sedona",
+        "pack": "sedona",
+        "source": "voice",
+        "ticked": false
+      }
+    ],
+    "unused_own": 0
+  },
+  "packs_install": {
+    "dev": [],
+    "dev_errors": [],
+    "packs": [
+      {
+        "docs": [
+          {
+            "bytes": 103,
+            "file": "dim-red",
+            "id": "000000000000d0c1",
+            "kind": "look",
+            "name": "Dim red",
+            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          },
+          {
+            "bytes": 98,
+            "file": "speed",
+            "id": "000000000000d0c2",
+            "kind": "panel",
+            "name": "Speed",
+            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          }
+        ],
+        "has_icon": false,
+        "has_license": true,
+        "info": {
+          "about": "A dim red look, a speed panel and two short tones.",
+          "author": "Example",
+          "id": "example.night-flight",
+          "legacy": false,
+          "license": "CC-BY-4.0",
+          "name": "Night flight",
+          "pack_version": "1.0.0",
+          "sounds_kind": "tones"
+        },
+        "kinds": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "kinds_on": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "local": false,
+        "origin": "file",
+        "skipped": [],
+        "sounds": [
+          {
+            "alert": "hull_critical",
+            "bytes": 4844,
+            "duration_ms": 300,
+            "format": "wav",
+            "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+          },
+          {
+            "alert": "missile_locked",
+            "bytes": 2444,
+            "duration_ms": 150,
+            "format": "wav",
+            "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+          }
+        ]
+      }
+    ]
+  },
+  "packs_list": {
+    "dev": [
+      {
+        "docs": [
+          {
+            "bytes": 103,
+            "file": "dim-red",
+            "id": "000000000000d0c3",
+            "kind": "look",
+            "name": "Dim red",
+            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          },
+          {
+            "bytes": 98,
+            "file": "speed",
+            "id": "000000000000d0c4",
+            "kind": "panel",
+            "name": "Speed",
+            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          }
+        ],
+        "has_icon": false,
+        "has_license": true,
+        "info": {
+          "about": "A dim red look, a speed panel and two short tones.",
+          "author": "Example",
+          "id": "example.dev-look",
+          "legacy": false,
+          "license": "CC-BY-4.0",
+          "name": "Dev look",
+          "pack_version": "1.0.0",
+          "sounds_kind": "tones"
+        },
+        "kinds": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "kinds_on": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "local": true,
+        "origin": null,
+        "skipped": [],
+        "sounds": [
+          {
+            "alert": "hull_critical",
+            "bytes": 4844,
+            "duration_ms": 300,
+            "format": "wav",
+            "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+          },
+          {
+            "alert": "missile_locked",
+            "bytes": 2444,
+            "duration_ms": 150,
+            "format": "wav",
+            "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+          }
+        ]
+      }
+    ],
+    "dev_errors": [
+      {
+        "file": "broken",
+        "reason": "pack.json line 3: key must be a string (column 3)"
+      }
+    ],
+    "packs": [
+      {
+        "docs": [
+          {
+            "bytes": 103,
+            "file": "dim-red",
+            "id": "000000000000d0c1",
+            "kind": "look",
+            "name": "Dim red",
+            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          },
+          {
+            "bytes": 98,
+            "file": "speed",
+            "id": "000000000000d0c2",
+            "kind": "panel",
+            "name": "Speed",
+            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          }
+        ],
+        "has_icon": false,
+        "has_license": true,
+        "info": {
+          "about": "A dim red look, a speed panel and two short tones.",
+          "author": "Example",
+          "id": "example.night-flight",
+          "legacy": false,
+          "license": "CC-BY-4.0",
+          "name": "Night flight",
+          "pack_version": "1.0.0",
+          "sounds_kind": "tones"
+        },
+        "kinds": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "kinds_on": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "local": false,
+        "origin": "file",
+        "skipped": [],
+        "sounds": [
+          {
+            "alert": "hull_critical",
+            "bytes": 4844,
+            "duration_ms": 300,
+            "format": "wav",
+            "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+          },
+          {
+            "alert": "missile_locked",
+            "bytes": 2444,
+            "duration_ms": 150,
+            "format": "wav",
+            "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+          }
+        ]
+      }
+    ]
+  },
+  "packs_list_empty": {
+    "dev": [],
+    "dev_errors": [],
+    "packs": []
+  },
+  "packs_preview_file": {
+    "bytes": 7871,
+    "installed": null,
+    "origin": "file",
+    "pack": {
+      "docs": [
+        {
+          "bytes": 103,
+          "file": "dim-red",
+          "id": null,
+          "kind": "look",
+          "name": "Dim red",
+          "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+        },
+        {
+          "bytes": 98,
+          "file": "speed",
+          "id": null,
+          "kind": "panel",
+          "name": "Speed",
+          "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+        }
+      ],
+      "has_icon": false,
+      "has_license": true,
+      "info": {
+        "about": "A dim red look, a speed panel and two short tones.",
+        "author": "Example",
+        "id": "example.night-flight",
+        "legacy": false,
+        "license": "CC-BY-4.0",
+        "name": "Night flight",
+        "pack_version": "1.0.0",
+        "sounds_kind": "tones"
+      },
+      "kinds": [
+        "sounds",
+        "look",
+        "panel"
+      ],
+      "kinds_on": [
+        "sounds",
+        "look",
+        "panel"
+      ],
+      "local": false,
+      "origin": null,
+      "skipped": [],
+      "sounds": [
+        {
+          "alert": "hull_critical",
+          "bytes": 4844,
+          "duration_ms": 300,
+          "format": "wav",
+          "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+        },
+        {
+          "alert": "missile_locked",
+          "bytes": 2444,
+          "duration_ms": 150,
+          "format": "wav",
+          "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+        }
+      ]
+    },
+    "same": false,
+    "token": "0123456789abcdef0123456789abcdef",
+    "unknown_kinds": []
+  },
+  "packs_preview_installed": {
+    "bytes": 7871,
+    "installed": "1.0.0",
+    "origin": "file",
+    "pack": {
+      "docs": [
+        {
+          "bytes": 103,
+          "file": "dim-red",
+          "id": null,
+          "kind": "look",
+          "name": "Dim red",
+          "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+        },
+        {
+          "bytes": 98,
+          "file": "speed",
+          "id": null,
+          "kind": "panel",
+          "name": "Speed",
+          "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+        }
+      ],
+      "has_icon": false,
+      "has_license": true,
+      "info": {
+        "about": "A dim red look, a speed panel and two short tones.",
+        "author": "Example",
+        "id": "example.night-flight",
+        "legacy": false,
+        "license": "CC-BY-4.0",
+        "name": "Night flight",
+        "pack_version": "1.0.0",
+        "sounds_kind": "tones"
+      },
+      "kinds": [
+        "sounds",
+        "look",
+        "panel"
+      ],
+      "kinds_on": [
+        "sounds",
+        "look",
+        "panel"
+      ],
+      "local": false,
+      "origin": null,
+      "skipped": [],
+      "sounds": [
+        {
+          "alert": "hull_critical",
+          "bytes": 4844,
+          "duration_ms": 300,
+          "format": "wav",
+          "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+        },
+        {
+          "alert": "missile_locked",
+          "bytes": 2444,
+          "duration_ms": 150,
+          "format": "wav",
+          "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+        }
+      ]
+    },
+    "same": true,
+    "token": "fedcba9876543210fedcba9876543210",
+    "unknown_kinds": []
+  },
+  "packs_remove": {
+    "dev": [
+      {
+        "docs": [
+          {
+            "bytes": 103,
+            "file": "dim-red",
+            "id": "000000000000d0c1",
+            "kind": "look",
+            "name": "Dim red",
+            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          },
+          {
+            "bytes": 98,
+            "file": "speed",
+            "id": "000000000000d0c2",
+            "kind": "panel",
+            "name": "Speed",
+            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          }
+        ],
+        "has_icon": false,
+        "has_license": true,
+        "info": {
+          "about": "A dim red look, a speed panel and two short tones.",
+          "author": "Example",
+          "id": "example.dev-look",
+          "legacy": false,
+          "license": "CC-BY-4.0",
+          "name": "Dev look",
+          "pack_version": "1.0.0",
+          "sounds_kind": "tones"
+        },
+        "kinds": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "kinds_on": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "local": true,
+        "origin": null,
+        "skipped": [],
+        "sounds": [
+          {
+            "alert": "hull_critical",
+            "bytes": 4844,
+            "duration_ms": 300,
+            "format": "wav",
+            "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+          },
+          {
+            "alert": "missile_locked",
+            "bytes": 2444,
+            "duration_ms": 150,
+            "format": "wav",
+            "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+          }
+        ]
+      }
+    ],
+    "dev_errors": [
+      {
+        "file": "broken",
+        "reason": "pack.json line 3: key must be a string (column 3)"
+      }
+    ],
+    "packs": []
+  },
+  "packs_remove_plan": {
+    "dangling": [],
+    "id": "example.night-flight",
+    "looks": 1,
+    "name": "Night flight",
+    "panels": 1,
+    "sounds": 2,
+    "version": "1.0.0"
+  },
+  "packs_set_kind": {
+    "dev": [
+      {
+        "docs": [
+          {
+            "bytes": 103,
+            "file": "dim-red",
+            "id": "000000000000d0c3",
+            "kind": "look",
+            "name": "Dim red",
+            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          },
+          {
+            "bytes": 98,
+            "file": "speed",
+            "id": "000000000000d0c4",
+            "kind": "panel",
+            "name": "Speed",
+            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          }
+        ],
+        "has_icon": false,
+        "has_license": true,
+        "info": {
+          "about": "A dim red look, a speed panel and two short tones.",
+          "author": "Example",
+          "id": "example.dev-look",
+          "legacy": false,
+          "license": "CC-BY-4.0",
+          "name": "Dev look",
+          "pack_version": "1.0.0",
+          "sounds_kind": "tones"
+        },
+        "kinds": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "kinds_on": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "local": true,
+        "origin": null,
+        "skipped": [],
+        "sounds": [
+          {
+            "alert": "hull_critical",
+            "bytes": 4844,
+            "duration_ms": 300,
+            "format": "wav",
+            "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+          },
+          {
+            "alert": "missile_locked",
+            "bytes": 2444,
+            "duration_ms": 150,
+            "format": "wav",
+            "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+          }
+        ]
+      }
+    ],
+    "dev_errors": [
+      {
+        "file": "broken",
+        "reason": "pack.json line 3: key must be a string (column 3)"
+      }
+    ],
+    "packs": [
+      {
+        "docs": [
+          {
+            "bytes": 103,
+            "file": "dim-red",
+            "id": "000000000000d0c1",
+            "kind": "look",
+            "name": "Dim red",
+            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          },
+          {
+            "bytes": 98,
+            "file": "speed",
+            "id": "000000000000d0c2",
+            "kind": "panel",
+            "name": "Speed",
+            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          }
+        ],
+        "has_icon": false,
+        "has_license": true,
+        "info": {
+          "about": "A dim red look, a speed panel and two short tones.",
+          "author": "Example",
+          "id": "example.night-flight",
+          "legacy": false,
+          "license": "CC-BY-4.0",
+          "name": "Night flight",
+          "pack_version": "1.0.0",
+          "sounds_kind": "tones"
+        },
+        "kinds": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "kinds_on": [
+          "sounds",
+          "panel"
+        ],
+        "local": false,
+        "origin": "file",
+        "skipped": [],
+        "sounds": [
+          {
+            "alert": "hull_critical",
+            "bytes": 4844,
+            "duration_ms": 300,
+            "format": "wav",
+            "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+          },
+          {
+            "alert": "missile_locked",
+            "bytes": 2444,
+            "duration_ms": 150,
+            "format": "wav",
+            "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+          }
+        ]
+      }
+    ]
+  },
+  "packs_sound_data": {
+    "alert": "missile_locked",
+    "data": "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",
+    "mime": "audio/wav",
+    "pack": "example.night-flight"
+  },
   "patch_detail": {
     "examples": [
       {
@@ -44119,6 +44985,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost {pct_words} percent",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -44141,6 +45008,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost depleted",
         "threshold": 0.01,
         "unit": "fraction",
         "verified": true
@@ -44163,6 +45031,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hydrogen {pct_words} percent",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": true
@@ -44185,6 +45054,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hydrogen critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": true
@@ -44207,6 +45077,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Quantum fuel low",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": false
@@ -44229,6 +45100,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shields low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -44251,6 +45123,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shield face down",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -44273,6 +45146,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Shield emitters offline",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -44295,6 +45169,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hull fifty percent",
         "threshold": 0.5,
         "unit": "fraction",
         "verified": false
@@ -44317,6 +45192,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hull critical",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -44339,6 +45215,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Lock warning",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -44361,6 +45238,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Missile locked",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -44383,6 +45261,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Missile inbound",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -44405,6 +45284,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Taking hits",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -44427,6 +45307,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Proximity",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -44449,6 +45330,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Oxygen low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -44471,6 +45353,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Health fifty",
         "threshold": 50.0,
         "unit": "value",
         "verified": false
@@ -44493,6 +45376,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Health low",
         "threshold": 30.0,
         "unit": "value",
         "verified": true
@@ -44515,6 +45399,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Food low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -44537,6 +45422,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Food critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -44559,6 +45445,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Drink low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -44581,6 +45468,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Drink critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -44603,6 +45491,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Radiation detected",
         "threshold": 0.3,
         "unit": "value",
         "verified": false
@@ -44625,6 +45514,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Radiation critical",
         "threshold": 0.7,
         "unit": "value",
         "verified": false
@@ -44647,6 +45537,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature low",
         "threshold": 35.0,
         "unit": "value",
         "verified": false
@@ -44669,6 +45560,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hypothermia",
         "threshold": 34.0,
         "unit": "value",
         "verified": false
@@ -44691,6 +45583,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature high",
         "threshold": 39.0,
         "unit": "value",
         "verified": false
@@ -44713,6 +45606,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hyperthermia",
         "threshold": 40.0,
         "unit": "value",
         "verified": false
@@ -44735,6 +45629,7 @@
         "scope": "on_foot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Unbreathable atmosphere",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -44757,6 +45652,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Gear down, overspeed",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -44779,6 +45675,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "G load",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -44801,6 +45698,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Decoys empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -44823,6 +45721,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Noise empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -44845,6 +45744,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "CrimeStat raised",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -44867,6 +45767,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "CrimeStat high",
         "threshold": 3.0,
         "unit": "count",
         "verified": false
@@ -44889,6 +45790,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Server FPS low",
         "threshold": 10.0,
         "unit": "value",
         "verified": false
@@ -44911,6 +45813,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "High ping",
         "threshold": 200.0,
         "unit": "value",
         "verified": false
@@ -44933,6 +45836,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Packet loss",
         "threshold": 2.0,
         "unit": "value",
         "verified": false
@@ -44955,6 +45859,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Leaving armistice",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -44977,6 +45882,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -44999,6 +45905,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45021,6 +45928,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45043,6 +45951,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45065,6 +45974,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45087,6 +45997,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Arrived",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45109,6 +46020,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You died",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45131,6 +46043,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You are down",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45153,6 +46066,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45175,6 +46089,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45197,6 +46112,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Refinery order ready",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45219,6 +46135,7 @@
         "scope": "vehicle",
         "severity": "info",
         "sound": "info",
+        "speech": "Quantum available",
         "threshold": 0.0,
         "unit": "value",
         "verified": false
@@ -45331,6 +46248,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost {pct_words} percent",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -45353,6 +46271,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost depleted",
         "threshold": 0.01,
         "unit": "fraction",
         "verified": true
@@ -45375,6 +46294,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hydrogen {pct_words} percent",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": true
@@ -45397,6 +46317,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hydrogen critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": true
@@ -45419,6 +46340,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Quantum fuel low",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": false
@@ -45441,6 +46363,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shields low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -45463,6 +46386,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shield face down",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -45485,6 +46409,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Shield emitters offline",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45507,6 +46432,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hull fifty percent",
         "threshold": 0.6,
         "unit": "fraction",
         "verified": false
@@ -45529,6 +46455,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hull critical",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -45551,6 +46478,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Lock warning",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45573,6 +46501,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Missile locked",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45595,6 +46524,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Missile inbound",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45617,6 +46547,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Taking hits",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45639,6 +46570,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Proximity",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45661,6 +46593,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Oxygen low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -45683,6 +46616,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Health fifty",
         "threshold": 50.0,
         "unit": "value",
         "verified": false
@@ -45705,6 +46639,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Health low",
         "threshold": 30.0,
         "unit": "value",
         "verified": true
@@ -45727,6 +46662,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Food low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -45749,6 +46685,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Food critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -45771,6 +46708,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Drink low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -45793,6 +46731,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Drink critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -45815,6 +46754,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Radiation detected",
         "threshold": 0.3,
         "unit": "value",
         "verified": false
@@ -45837,6 +46777,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Radiation critical",
         "threshold": 0.7,
         "unit": "value",
         "verified": false
@@ -45859,6 +46800,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature low",
         "threshold": 35.0,
         "unit": "value",
         "verified": false
@@ -45881,6 +46823,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hypothermia",
         "threshold": 34.0,
         "unit": "value",
         "verified": false
@@ -45903,6 +46846,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature high",
         "threshold": 39.0,
         "unit": "value",
         "verified": false
@@ -45925,6 +46869,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hyperthermia",
         "threshold": 40.0,
         "unit": "value",
         "verified": false
@@ -45947,6 +46892,7 @@
         "scope": "on_foot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Unbreathable atmosphere",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -45969,6 +46915,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Gear down, overspeed",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -45991,6 +46938,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "G load",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46013,6 +46961,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Decoys empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -46035,6 +46984,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Noise empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -46057,6 +47007,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "CrimeStat raised",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -46079,6 +47030,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "CrimeStat high",
         "threshold": 3.0,
         "unit": "count",
         "verified": false
@@ -46101,6 +47053,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Server FPS low",
         "threshold": 10.0,
         "unit": "value",
         "verified": false
@@ -46123,6 +47076,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "High ping",
         "threshold": 200.0,
         "unit": "value",
         "verified": false
@@ -46145,6 +47099,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Packet loss",
         "threshold": 2.0,
         "unit": "value",
         "verified": false
@@ -46167,6 +47122,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Leaving armistice",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46189,6 +47145,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46211,6 +47168,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46233,6 +47191,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46255,6 +47214,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46277,6 +47237,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46299,6 +47260,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Arrived",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46321,6 +47283,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You died",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46343,6 +47306,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You are down",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46365,6 +47329,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46387,6 +47352,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46409,6 +47375,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Refinery order ready",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46431,6 +47398,7 @@
         "scope": "vehicle",
         "severity": "info",
         "sound": "info",
+        "speech": "Quantum available",
         "threshold": 0.0,
         "unit": "value",
         "verified": false
@@ -46467,6 +47435,11 @@
         "rules": {
           "g_load": {
             "kind": "tone_speech",
+            "tone": "siren"
+          },
+          "missile_incoming": {
+            "kind": "tone_voice",
+            "pack": "santa",
             "tone": "siren"
           }
         },
@@ -46560,6 +47533,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost {pct_words} percent",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -46582,6 +47556,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Boost depleted",
         "threshold": 0.01,
         "unit": "fraction",
         "verified": true
@@ -46604,6 +47579,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hydrogen {pct_words} percent",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": true
@@ -46626,6 +47602,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hydrogen critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": true
@@ -46648,6 +47625,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Quantum fuel low",
         "threshold": 0.2,
         "unit": "fraction",
         "verified": false
@@ -46670,6 +47648,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shields low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": true
@@ -46692,6 +47671,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Shield face down",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -46714,6 +47694,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Shield emitters offline",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46736,6 +47717,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Hull fifty percent",
         "threshold": 0.6,
         "unit": "fraction",
         "verified": false
@@ -46758,6 +47740,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hull critical",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -46780,6 +47763,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Lock warning",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46802,6 +47786,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Missile locked",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46824,6 +47809,7 @@
         "scope": "vehicle",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Missile inbound",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -46846,6 +47832,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Taking hits",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46868,6 +47855,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Proximity",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -46890,6 +47878,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Oxygen low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -46912,6 +47901,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Health fifty",
         "threshold": 50.0,
         "unit": "value",
         "verified": false
@@ -46934,6 +47924,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Health low",
         "threshold": 30.0,
         "unit": "value",
         "verified": true
@@ -46956,6 +47947,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Food low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -46978,6 +47970,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Food critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -47000,6 +47993,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Drink low",
         "threshold": 0.25,
         "unit": "fraction",
         "verified": false
@@ -47022,6 +48016,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Drink critical",
         "threshold": 0.1,
         "unit": "fraction",
         "verified": false
@@ -47044,6 +48039,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Radiation detected",
         "threshold": 0.3,
         "unit": "value",
         "verified": false
@@ -47066,6 +48062,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Radiation critical",
         "threshold": 0.7,
         "unit": "value",
         "verified": false
@@ -47088,6 +48085,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature low",
         "threshold": 35.0,
         "unit": "value",
         "verified": false
@@ -47110,6 +48108,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hypothermia",
         "threshold": 34.0,
         "unit": "value",
         "verified": false
@@ -47132,6 +48131,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Body temperature high",
         "threshold": 39.0,
         "unit": "value",
         "verified": false
@@ -47154,6 +48154,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "Hyperthermia",
         "threshold": 40.0,
         "unit": "value",
         "verified": false
@@ -47176,6 +48177,7 @@
         "scope": "on_foot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Unbreathable atmosphere",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -47198,6 +48200,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Gear down, overspeed",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47220,6 +48223,7 @@
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
+        "speech": "G load",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47242,6 +48246,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Decoys empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -47264,6 +48269,7 @@
         "scope": "pilot",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Noise empty",
         "threshold": 0.0,
         "unit": "count",
         "verified": false
@@ -47286,6 +48292,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "CrimeStat raised",
         "threshold": 1.0,
         "unit": "count",
         "verified": false
@@ -47308,6 +48315,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "CrimeStat high",
         "threshold": 3.0,
         "unit": "count",
         "verified": false
@@ -47330,6 +48338,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Server FPS low",
         "threshold": 10.0,
         "unit": "value",
         "verified": false
@@ -47352,6 +48361,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "High ping",
         "threshold": 200.0,
         "unit": "value",
         "verified": false
@@ -47374,6 +48384,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": "Packet loss",
         "threshold": 2.0,
         "unit": "value",
         "verified": false
@@ -47396,6 +48407,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Leaving armistice",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47418,6 +48430,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47440,6 +48453,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47462,6 +48476,7 @@
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47484,6 +48499,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47506,6 +48522,7 @@
         "scope": "any",
         "severity": "info",
         "sound": null,
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47528,6 +48545,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Arrived",
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47550,6 +48568,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You died",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -47572,6 +48591,7 @@
         "scope": "any",
         "severity": "critical",
         "sound": "critical",
+        "speech": "You are down",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -47594,6 +48614,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": true
@@ -47616,6 +48637,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": null,
         "threshold": null,
         "unit": null,
         "verified": false
@@ -47638,6 +48660,7 @@
         "scope": "any",
         "severity": "info",
         "sound": "info",
+        "speech": "Refinery order ready",
         "threshold": null,
         "unit": null,
         "verified": false
@@ -47660,6 +48683,7 @@
         "scope": "vehicle",
         "severity": "info",
         "sound": "info",
+        "speech": "Quantum available",
         "threshold": 0.0,
         "unit": "value",
         "verified": false
@@ -47696,6 +48720,11 @@
         "rules": {
           "g_load": {
             "kind": "tone_speech",
+            "tone": "siren"
+          },
+          "missile_incoming": {
+            "kind": "tone_voice",
+            "pack": "santa",
             "tone": "siren"
           }
         },
@@ -53571,6 +54600,177 @@
     "max_items": 2000,
     "path": null,
     "revision": 2
+  },
+  "telemetry_signals": {
+    "at_ms": 1795000000200,
+    "seq": 2,
+    "values": {
+      "alert.active.count": null,
+      "alert.active.severity": null,
+      "alert.body_cold": null,
+      "alert.body_cold_critical": null,
+      "alert.body_hot": null,
+      "alert.body_hot_critical": null,
+      "alert.boost_empty": null,
+      "alert.boost_low": null,
+      "alert.contract_ready": null,
+      "alert.corpse": null,
+      "alert.crimestat_high": null,
+      "alert.crimestat_raised": null,
+      "alert.decoys_empty": null,
+      "alert.fired": null,
+      "alert.g_load": null,
+      "alert.gear_overspeed": null,
+      "alert.health_half": null,
+      "alert.health_low": null,
+      "alert.hit_warning": null,
+      "alert.hull_critical": null,
+      "alert.hull_half": {
+        "active": false,
+        "value": null
+      },
+      "alert.hunger_critical": null,
+      "alert.hunger_low": null,
+      "alert.hydrogen_critical": null,
+      "alert.hydrogen_low": null,
+      "alert.leaving_armistice": null,
+      "alert.missile_incoming": null,
+      "alert.missile_lock": null,
+      "alert.missile_locked": null,
+      "alert.noise_empty": null,
+      "alert.oxygen_low": null,
+      "alert.packet_loss": null,
+      "alert.ping_high": null,
+      "alert.proximity_warning": null,
+      "alert.qt_arrived": {
+        "count": 1
+      },
+      "alert.qt_available": null,
+      "alert.quantum_low": null,
+      "alert.radiation": null,
+      "alert.radiation_critical": null,
+      "alert.refinery_done": null,
+      "alert.server_fps_low": null,
+      "alert.session_dropped": null,
+      "alert.session_hub_down": null,
+      "alert.session_hub_up": null,
+      "alert.session_join": null,
+      "alert.session_queue": null,
+      "alert.shield_emitters_lost": null,
+      "alert.shield_face_down": null,
+      "alert.shields_low": null,
+      "alert.thirst_critical": null,
+      "alert.thirst_low": null,
+      "alert.unbreathable": null,
+      "alert.you_died": null,
+      "alert.you_down": null,
+      "control.adv_hud": null,
+      "control.door_locks": null,
+      "control.doors": null,
+      "control.g_meter": null,
+      "control.gear": {
+        "caution": true,
+        "key": "DOWN",
+        "on": true,
+        "pending": false
+      },
+      "control.ifcs.command": null,
+      "control.ifcs.core": null,
+      "control.ifcs.decoupled": null,
+      "control.ifcs.esp": null,
+      "control.ifcs.g_safe": null,
+      "control.ifcs.gravity_comp": null,
+      "control.ifcs.proximity_assist": null,
+      "control.ifcs.speed_limiter": null,
+      "control.ifcs.stability": null,
+      "control.ifcs.wind_comp": null,
+      "control.light_amp": null,
+      "control.lights": {
+        "special": "no_ship"
+      },
+      "control.master_mode": null,
+      "control.operator_guns": null,
+      "control.operator_mode": null,
+      "control.power.main": null,
+      "control.power.shields": null,
+      "control.power.thrusters": null,
+      "control.power.weapons": null,
+      "control.quantum_drive": null,
+      "control.radar": null,
+      "control.transform": null,
+      "control.vtol": {
+        "special": "na"
+      },
+      "control.weapons.gimbals": null,
+      "control.weapons.magnified_ui": null,
+      "control.weapons.pip_fade": null,
+      "control.weapons.pip_lag": null,
+      "control.weapons.pip_single": null,
+      "control.weapons.precision_lines": null,
+      "control.weapons.stagger": null,
+      "game.armistice": null,
+      "game.channel": null,
+      "game.crime_stat": null,
+      "game.in_ship": true,
+      "game.link": {
+        "caution": false,
+        "key": "off",
+        "on": null,
+        "pending": false
+      },
+      "game.locomotion": null,
+      "game.mode": null,
+      "game.net.packet_loss": null,
+      "game.net.ping": null,
+      "game.net.server_fps": null,
+      "game.on_foot": null,
+      "game.perf.fps": null,
+      "game.perf.frame_time": null,
+      "game.perf.gpu_time": null,
+      "game.running": false,
+      "mission.active.count": null,
+      "mission.cooldown.next_ready_at": null,
+      "mission.cooldown.running.count": null,
+      "mission.server.health": null,
+      "mission.server.score": null,
+      "mission.tracked.ends_at": 1795000600000,
+      "mission.tracked.objectives_done": null,
+      "mission.tracked.objectives_total": null,
+      "ship.altitude": null,
+      "ship.boost": null,
+      "ship.class": "SYN_Ship_001",
+      "ship.countermeasures.decoy": 12,
+      "ship.countermeasures.noise": null,
+      "ship.fuel.hydrogen": null,
+      "ship.fuel.quantum": null,
+      "ship.g": null,
+      "ship.g_peak": null,
+      "ship.heading": null,
+      "ship.hull": 0.82,
+      "ship.lamp.cool": null,
+      "ship.lamp.hit": null,
+      "ship.lamp.misl": null,
+      "ship.lamp.prox": null,
+      "ship.lamp.pwr": null,
+      "ship.lamp.qdrv": null,
+      "ship.lamp.radr": null,
+      "ship.lamp.shld": null,
+      "ship.lamp.thr": null,
+      "ship.lamp.wpn": null,
+      "ship.quantum.calibration": null,
+      "ship.quantum.eta": null,
+      "ship.quantum.spool": null,
+      "ship.quantum.state": null,
+      "ship.shield": null,
+      "ship.shield.faces": [
+        0.82,
+        0.5
+      ],
+      "ship.speed": 212.0,
+      "ship.vehicle_type": null,
+      "ship.vertical_speed": null
+    },
+    "version": 1
   },
   "telemetry_sound_data": {
     "data": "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",

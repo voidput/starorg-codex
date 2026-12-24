@@ -42,4 +42,20 @@ impl OverlayBackend for MockBackend {
     fn overlay_has_channel(&self) -> bool {
         crate::contract::telemetry::has_stream_channel(self)
     }
+
+    fn overlay_tokens(&self) -> Option<std::sync::Arc<dyn crate::tokens::TokenStore>> {
+        Some(self.telemetry_tokens())
+    }
+
+    fn overlay_obs_saved(&self) -> Option<crate::contract::types::TokenStoreKind> {
+        self.tele().obs_password
+    }
+
+    fn overlay_obs_saved_put(
+        &self,
+        store: Option<crate::contract::types::TokenStoreKind>,
+    ) -> CmdResult<()> {
+        self.tele().obs_password = store;
+        Ok(())
+    }
 }

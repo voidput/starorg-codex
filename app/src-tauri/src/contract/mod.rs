@@ -12,6 +12,7 @@
 //! is a straight `invoke(name, { req })`.
 
 pub mod assets;
+pub mod cockpit;
 pub mod dev;
 pub mod devices;
 pub mod finder;
@@ -36,6 +37,8 @@ pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_overlay;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_packs;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_patch_repos;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_plugins;
@@ -46,10 +49,12 @@ pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
 pub mod overlay;
+pub mod packs;
 pub mod plugins;
 pub mod real;
 pub mod relay;
 pub mod schema;
+pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
 pub mod types;
@@ -75,7 +80,9 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
-/// [`devices::DeviceBackend`] half.
+/// [`devices::DeviceBackend`] half; content packs the
+/// [`packs::PacksBackend`] half;
+/// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -85,6 +92,8 @@ pub trait Backend:
     + overlay::OverlayBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
+    + packs::PacksBackend
+    + cockpit::CockpitBackend
     + Send
     + Sync
     + 'static
@@ -720,6 +729,7 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_mission_history_clear,
             $crate::contract::telemetry::telemetry_mission_cooldowns,
             $crate::contract::telemetry::telemetry_control_states,
+            $crate::contract::telemetry::telemetry_signals,
             $crate::contract::telemetry::telemetry_bridge_status,
             $crate::contract::telemetry::telemetry_bridge_configure,
             $crate::contract::telemetry::telemetry_bridge_triggers,
@@ -777,6 +787,23 @@ macro_rules! contract_handler {
             $crate::contract::devices::device_layout_import,
             $crate::contract::devices::device_bindings_copy,
             $crate::contract::devices::signals_catalogue,
+            $crate::contract::overlay::overlay_obs_info,
+            $crate::contract::overlay::overlay_obs_add,
+            $crate::contract::overlay::overlay_obs_forget,
+            $crate::contract::packs::packs_list,
+            $crate::contract::packs::packs_preview_file,
+            $crate::contract::packs::packs_preview_folder,
+            $crate::contract::packs::packs_cancel_preview,
+            $crate::contract::packs::packs_install,
+            $crate::contract::packs::packs_remove_plan,
+            $crate::contract::packs::packs_remove,
+            $crate::contract::packs::packs_set_kind,
+            $crate::contract::packs::packs_sound_data,
+            $crate::contract::packs::packs_documents,
+            $crate::contract::packs::packs_export_options,
+            $crate::contract::packs::packs_export,
+            $crate::contract::cockpit::cockpit_layouts_get,
+            $crate::contract::cockpit::cockpit_layouts_save,
         ]
     };
 }
@@ -982,6 +1009,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_mission_history_clear",
     "telemetry_mission_cooldowns",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",
@@ -1039,6 +1067,23 @@ pub const COMMAND_NAMES: &[&str] = &[
     "device_layout_import",
     "device_bindings_copy",
     "signals_catalogue",
+    "overlay_obs_info",
+    "overlay_obs_add",
+    "overlay_obs_forget",
+    "packs_list",
+    "packs_preview_file",
+    "packs_preview_folder",
+    "packs_cancel_preview",
+    "packs_install",
+    "packs_remove_plan",
+    "packs_remove",
+    "packs_set_kind",
+    "packs_sound_data",
+    "packs_documents",
+    "packs_export_options",
+    "packs_export",
+    "cockpit_layouts_get",
+    "cockpit_layouts_save",
 ];
 
 #[cfg(test)]
@@ -1055,6 +1100,8 @@ mod tests_lan;
 mod tests_loot;
 #[cfg(test)]
 mod tests_overlay;
+#[cfg(test)]
+mod tests_packs;
 #[cfg(test)]
 mod tests_plugins;
 #[cfg(test)]

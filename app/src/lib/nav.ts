@@ -1,7 +1,7 @@
 /**
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
  * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit (Live telemetry,
- * Missions & stats, Sharing, Display window; only while Live telemetry is on,
+ * Missions & stats, Sharing, Display window, Designer, Cockpit view; only while Live telemetry is on,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
  * opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
@@ -10,7 +10,7 @@ export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'bluepr
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed last in the Cockpit group. */
 export type DevicesScreenId = 'devices';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
-export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | 'tele-display';
+export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | 'tele-display' | 'tele-designer' | 'tele-view';
 export type DevScreenId = 'explorer' | 'datasets' | 'diff' | 'files';
 
 export interface NavItem {
@@ -74,6 +74,8 @@ export const COCKPIT_GROUP: NavGroup = {
     { id: 'tele-missions', label: 'Missions & stats', description: 'Contracts, this session, play time, mission and shard history, recordings', key: '' },
     { id: 'tele-sharing', label: 'Sharing', description: 'Send live telemetry to programs on this PC, your team or a device on your network', key: '' },
     { id: 'tele-display', label: 'Display window', description: 'The telemetry display window: open it, its monitor, frame and first page', key: '' },
+    { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },
+    { id: 'tele-view', label: 'Cockpit view', description: 'One of your screen designs, live, full window', key: '' },
   ],
 };
 /**
@@ -83,7 +85,7 @@ export const COCKPIT_GROUP: NavGroup = {
 export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', description: 'Lights on your own hardware that follow the game: bind, test, customise', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
-export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'tele-display'];
+export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'tele-display', 'tele-designer', 'tele-view'];
 /** A page of the Cockpit group (hidden, and routed to Home, while Live telemetry is off). */
 export const isCockpitScreen = (s: ScreenId): s is CockpitScreenId => (COCKPIT_SCREENS as readonly string[]).includes(s);
 /** Live telemetry and Missions & stats: one screen (TelemetryScreen.svelte) on two pages. */

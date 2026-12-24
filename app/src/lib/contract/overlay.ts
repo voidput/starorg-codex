@@ -9,6 +9,7 @@
  */
 import { call } from './client';
 import type { Cosmetics } from '../overlay/types';
+import type { TokenStoreKind } from './types';
 
 export type { Accent, Corner, Cosmetics, HideShow, OnOff, OverlayTheme, Stale, Style } from '../overlay/types';
 
@@ -50,6 +51,11 @@ export interface OverlayAlertFilter {
   session: boolean;
 }
 
+/** "Play alert sounds in the overlay": off by default; plays only on an overlay that shows alerts. */
+export interface OverlaySound {
+  play: boolean;
+}
+
 export interface OverlayConnected {
   pages: number;
 }
@@ -64,6 +70,7 @@ export interface OverlayViewInfo {
   cosmetics: Cosmetics;
   privacy: OverlayPrivacy;
   alerts: OverlayAlertFilter;
+  sound: OverlaySound;
   /** The short OBS URL (the default copy). */
   url: string;
   url_with_options: string;
@@ -110,6 +117,7 @@ export interface OverlayViewUpdate {
   cosmetics: Partial<Cosmetics> | null;
   privacy: Partial<OverlayPrivacy> | null;
   alerts: Partial<OverlayAlertFilter> | null;
+  sound?: Partial<OverlaySound> | null;
 }
 
 export interface OverlayDuplicateRequest {
@@ -134,6 +142,39 @@ export interface OverlayTestAlertRequest {
   id: string | null;
 }
 
+/** "Add to OBS": OBS's WebSocket port (always on 127.0.0.1) and whether a password is remembered. */
+export interface OverlayObsInfo {
+  port: number;
+  password_saved: boolean;
+  password_store: TokenStoreKind | null;
+  /** What the app's Browser Sources are named with ("StarOrg Codex"); each overlay has its own, "StarOrg Codex: <overlay name>". */
+  source_prefix: string;
+}
+
+/**
+ * Create (or update) overlay `id`'s Browser Source in OBS. `password`: as typed, for this one
+ * call (null or empty: the remembered one when `remember`). `remember`: keep the typed password
+ * in the app's secret store once OBS took it; false forgets any kept one.
+ */
+export interface OverlayObsAddRequest {
+  id: string;
+  port: number;
+  password: string | null;
+  remember: boolean;
+}
+
+export interface OverlayObsAdded {
+  /** A new source; false: this overlay's own source (found by its address) was updated. */
+  created: boolean;
+  /** The scene the source went into (a new one's, or the scene an existing one was added to); null: it was there. */
+  scene: string | null;
+  /** The source's name in OBS (an updated one keeps the name it has there). */
+  source_name: string;
+  /** One sentence for the card. */
+  message: string;
+  info: OverlayObsInfo;
+}
+
 export interface OverlayCommandMap {
   overlay_status: [Record<string, never>, OverlayStatus];
   overlay_configure: [{ req: OverlayConfigureRequest }, OverlayStatus];
@@ -144,6 +185,9 @@ export interface OverlayCommandMap {
   overlay_url: [{ req: OverlayUrlRequest }, string];
   overlay_sample: [{ req: OverlaySampleRequest }, OverlayStatus];
   overlay_test_alert: [{ req: OverlayTestAlertRequest }, OverlayStatus];
+  overlay_obs_info: [Record<string, never>, OverlayObsInfo];
+  overlay_obs_add: [{ req: OverlayObsAddRequest }, OverlayObsAdded];
+  overlay_obs_forget: [Record<string, never>, OverlayObsInfo];
 }
 
 /** Same order as `OVERLAY_COMMAND_NAMES` in contract/overlay.rs (a Rust test compares them). */
@@ -157,6 +201,9 @@ export const OVERLAY_COMMANDS = [
   'overlay_url',
   'overlay_sample',
   'overlay_test_alert',
+  'overlay_obs_info',
+  'overlay_obs_add',
+  'overlay_obs_forget',
 ] as const satisfies readonly (keyof OverlayCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -170,4 +217,7 @@ export const overlayApi = {
   url: (id: string, withOptions: boolean) => call('overlay_url', { req: { id, with_options: withOptions } }),
   sample: (on: boolean) => call('overlay_sample', { req: { on } }),
   testAlert: (id: string | null) => call('overlay_test_alert', { req: { id } }),
+  obsInfo: () => call('overlay_obs_info', none),
+  obsAdd: (req: OverlayObsAddRequest) => call('overlay_obs_add', { req }),
+  obsForget: () => call('overlay_obs_forget', none),
 };

@@ -331,6 +331,11 @@ impl TelemetryBackend for RealBackend {
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
+    fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        crate::contract::cockpit::CockpitBackend::cockpit_layouts_get(self)
+            .ok()
+            .map(|v| v.doc)
+    }
 
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
@@ -645,6 +650,9 @@ impl TelemetryBackend for RealBackend {
         LoopbackAddr::from_socket_addr(gate::endpoint(s.port))
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
         self.telemetry.set_record(s.record_active());
+        self.telemetry.set_installed_packs(
+            crate::contract::packs::PacksBackend::packs_store(self).sound_index(),
+        );
         for w in self.telemetry.set_alerts(&self.telemetry_alert_settings()) {
             self.log(
                 LogLevel::Warn,
@@ -1020,7 +1028,8 @@ impl TelemetryBackend for RealBackend {
     }
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
-        crate::telemetry::alert_test(&self.telemetry_alert_settings(), &req.rule)
+        let packs = crate::contract::packs::PacksBackend::packs_store(self).sound_index();
+        crate::telemetry::alert_test_with(&self.telemetry_alert_settings(), &packs, &req.rule)
             .map_err(|(code, m)| err(code, m))
     }
 

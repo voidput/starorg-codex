@@ -1,0 +1,378 @@
+<script lang="ts">
+  /**
+   * The panel editor's inspector (docs/plans/specs/v2-panel-designer.md 5.1, right column): for
+   * the selected element its signal, "Draw as", label, unit and format, tones, the kind's own
+   * fields, "Show when" and its place as numbers; with nothing selected, the panel's name, title,
+   * sizes and needs. Every change goes up as a patch (the editor keeps the history); typing in
+   * one field is one undo step (`key`).
+   */
+  import Copy from '@lucide/svelte/icons/copy';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Layers from '@lucide/svelte/icons/layers';
+  import Plus from '@lucide/svelte/icons/plus';
+  import X from '@lucide/svelte/icons/x';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import { Button } from '@/components/ui/button';
+  import { Input } from '@/components/ui/input';
+  import SignalPicker from './SignalPicker.svelte';
+  import ActionPicker from './ActionPicker.svelte';
+  import RuleBuilder from './RuleBuilder.svelte';
+  import TonesEditor from './TonesEditor.svelte';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
+  import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
+  import { MAX_MAP } from '@/lib/designer/panel';
+  import { signalDef } from '@/lib/designer/signals';
+  import { DANGEROUS_ACTIONS } from '@/lib/designer/panel';
+  import type { Rule } from '@/lib/designer/rules';
+  import { humanName } from '@/lib/telemetry';
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+  import type { FollowPage } from '@/lib/followPage';
+
+  let {
+    panel,
+    layer,
+    el,
+    index,
+    values,
+    onpatch,
+    onpanel,
+    onkind,
+    onplace,
+    onenter,
+    onremove,
+    onduplicate,
+    readonly = false,
+  }: {
+    panel: Panel;
+    layer: LayerRef;
+    el: Element | null;
+    index: number | null;
+    values: TelemetrySignals | null;
+    onpatch: (patch: Record<string, unknown>, key?: string) => void;
+    onpanel: (patch: Partial<Panel>, key?: string) => void;
+    onkind: (k: ElementKind) => void;
+    onplace: (x: number, y: number, w: number, h: number) => void;
+    onenter: (branch: number | 'else') => void;
+    onremove: () => void;
+    onduplicate: () => void;
+    readonly?: boolean;
+  } = $props();
+
+  const uid = $props.id();
+  const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60';
+  let signalFor = $state<null | { key: 'signal' | 'state' | 'item'; item?: number }>(null);
+  let actionOpen = $state(false);
+
+  const def = $derived(el && 'signal' in el && el.signal ? signalDef(el.signal) : undefined);
+  const drawAs = $derived(def ? kindsFor(def) : []);
+  const FORMAT_WORDS: Record<string, string> = { int: 'Whole number', '1dp': 'One decimal', percent: 'Percent', distance: 'Distance', speed: 'Speed', heading: 'Heading', duration: 'Duration', clock: 'Clock', credits_delta: 'Credits change', text: 'Text as sent' };
+  const ROLE_WORDS: Record<string, string> = { title: 'Title', label: 'Label', note: 'Note' };
+  const CONTEXT_WORDS: Record<FollowPage, string> = { foot: 'On foot', ship: 'In a ship', ground: 'Ground vehicle', quantum: 'Quantum travel', mining: 'Mining', salvage: 'Salvage' };
+
+  const pickFilter = $derived.by(() => {
+    const k = signalFor?.key;
+    if (k === 'state') return (d: NonNullable<typeof def>) => accepts('button_state', d);
+    if (k === 'item') return (d: NonNullable<typeof def>) => accepts('lamp_item', d);
+    const kind = el?.kind;
+    if (!kind || kind === 'placeholder' || kind === 'text' || kind === 'frame' || kind === 'button' || kind === 'stack' || kind === 'lamps') return () => true;
+    return (d: NonNullable<typeof def>) => accepts(kind === 'lamp' ? 'lamp_item' : kind, d);
+  });
+  const pickCurrent = $derived(!el || !signalFor ? null : signalFor.key === 'state' && el.kind === 'button' ? (el.state ?? null) : signalFor.key === 'item' && el.kind === 'lamps' ? (el.items[signalFor.item ?? 0]?.signal ?? null) : 'signal' in el ? el.signal : null);
+
+  function picked(id: string) {
+    const f = signalFor;
+    signalFor = null;
+    if (!el || !f) return;
+    if (f.key === 'state') onpatch({ state: id });
+    else if (f.key === 'item' && el.kind === 'lamps') {
+      const items = [...el.items];
+      if (f.item === undefined || f.item >= items.length) items.push({ signal: id });
+      else items[f.item] = { ...items[f.item]!, signal: id };
+      onpatch({ items });
+    } else onpatch({ signal: id });
+  }
+
+  const txt = (v: string, max: number) => (v.trim() === '' ? undefined : v.slice(0, max));
+  const int = (v: string, lo: number, hi: number, fallback: number) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
+  };
+  const numOr = (v: string, lo: number, hi: number) => {
+    if (v.trim() === '') return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : undefined;
+  };
+</script>
+
+{#snippet field(id: string, label: string, hint: string | null = null)}
+  <label for={id} class="text-[12px] font-medium">{label}{#if hint}<span class="text-muted-foreground font-normal"> · {hint}</span>{/if}</label>
+{/snippet}
+
+{#snippet textInput(key: string, label: string, value: string | undefined, max: number, hint: string | null = null)}
+  <div class="grid gap-1">
+    {@render field(`${uid}-${key}`, label, hint)}
+    <Input id="{uid}-{key}" value={value ?? ''} maxlength={max} disabled={readonly} oninput={(e) => onpatch({ [key]: txt(e.currentTarget.value, max) }, `${index}.${key}`)} />
+  </div>
+{/snippet}
+
+{#snippet pickSelect(key: string, label: string, value: string | number | undefined, options: readonly (string | number)[], words: Record<string, string> | null = null, none = 'Default')}
+  <div class="grid gap-1">
+    {@render field(`${uid}-${key}`, label)}
+    <select id="{uid}-{key}" class={sel} disabled={readonly} value={value === undefined ? '' : String(value)} onchange={(e) => onpatch({ [key]: e.currentTarget.value === '' ? undefined : typeof options[0] === 'number' ? Number(e.currentTarget.value) : e.currentTarget.value })}>
+      <option value="">{none}</option>
+      {#each options as o (o)}<option value={String(o)}>{words?.[String(o)] ?? o}</option>{/each}
+    </select>
+  </div>
+{/snippet}
+
+{#snippet mapEditor(map: Record<string, string> | undefined)}
+  {#if def && mapKeysFor(def).length}
+    <fieldset class="grid gap-1">
+      <legend class="mb-1 text-[12px] font-medium">Words for each state <span class="text-muted-foreground font-normal">empty: as the game says it</span></legend>
+      {#each mapKeysFor(def).slice(0, MAX_MAP) as k (k)}
+        <div class="grid grid-cols-[7rem_1fr] items-center gap-2">
+          <label for="{uid}-map-{k}" class="mono text-muted-foreground truncate text-[11.5px]">{k === 'true' ? 'yes' : k === 'false' ? 'no' : k}</label>
+          <Input
+            id="{uid}-map-{k}"
+            class="h-8"
+            maxlength={MAX_LABEL}
+            disabled={readonly}
+            value={map?.[k] ?? ''}
+            oninput={(e) => {
+              const next: Record<string, string> = { ...(map ?? {}) };
+              const v = txt(e.currentTarget.value, MAX_LABEL);
+              if (v) next[k] = v;
+              else delete next[k];
+              onpatch({ map: Object.keys(next).length ? next : undefined }, `${index}.map.${k}`);
+            }}
+          />
+        </div>
+      {/each}
+    </fieldset>
+  {/if}
+{/snippet}
+
+{#snippet signalButton(id: string | undefined, label: string, key: 'signal' | 'state', clearable = false)}
+  <div class="grid gap-1">
+    <span class="text-[12px] font-medium" id="{uid}-{key}-l">{label}</span>
+    <div class="flex items-center gap-1.5">
+      <Button variant="outline" size="sm" class="min-w-0 flex-1 justify-start" aria-describedby="{uid}-{key}-l" disabled={readonly} onclick={() => (signalFor = { key })}>
+        <span class="truncate">{id ? signalWords(id) : 'Pick a signal…'}</span>
+      </Button>
+      {#if clearable && id}<Button size="icon-sm" variant="ghost" aria-label="Clear {label.toLowerCase()}" disabled={readonly} onclick={() => onpatch({ [key]: undefined })}><X aria-hidden="true" /></Button>{/if}
+    </div>
+    {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{signalDef(id) ? ` · ${kindWords(signalDef(id)!)}` : ' · needs a newer version'}</span>{/if}
+  </div>
+{/snippet}
+
+<div class="grid gap-3 p-3">
+  {#if el && index !== null}
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <h3 class="text-[14px] font-semibold">{KIND_LABEL[el.kind]}</h3>
+        <p class="text-muted-foreground truncate text-[12px]">{elementName(el)}</p>
+      </div>
+      {#if !readonly}
+        <div class="flex shrink-0 gap-1">
+          <Button size="icon-sm" variant="ghost" aria-label="Duplicate this element" onclick={onduplicate}><Copy aria-hidden="true" /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Remove this element" onclick={onremove}><Trash2 aria-hidden="true" /></Button>
+        </div>
+      {/if}
+    </div>
+
+    {#if el.kind === 'placeholder'}
+      <p class="text-muted-foreground text-[12.5px]">A <span class="mono">{el.wanted}</span> element needs a newer version of the app. It keeps its place; its other fields are not kept by this version.</p>
+    {:else}
+      {#if 'signal' in el}
+        {@render signalButton(el.signal || undefined, 'Signal', 'signal')}
+        {#if drawAs.length > 1}
+          <div class="grid gap-1">
+            {@render field(`${uid}-kind`, 'Draw as')}
+            <select id="{uid}-kind" class={sel} disabled={readonly} value={el.kind} onchange={(e) => onkind(e.currentTarget.value as ElementKind)}>
+              {#each drawAs as k (k)}<option value={k}>{KIND_LABEL[k]}</option>{/each}
+            </select>
+          </div>
+        {/if}
+      {/if}
+
+      {#if el.kind === 'readout'}
+        {@render textInput('label', 'Label', el.label, MAX_LABEL)}
+        <div class="grid grid-cols-2 gap-2">
+          {@render textInput('unit', 'Unit', el.unit, MAX_UNIT)}
+          {@render pickSelect('format', 'Format', el.format, FORMATS, FORMAT_WORDS)}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          {@render pickSelect('align', 'Align', el.align, ALIGNS)}
+          {@render pickSelect('icon', 'Icon', el.icon, ICONS, null, 'None')}
+        </div>
+        <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones</legend><TonesEditor tones={el.tones} {def} onchange={(t) => onpatch({ tones: t })} /></fieldset>
+        {@render mapEditor(el.map)}
+      {:else if el.kind === 'text'}
+        <div class="grid gap-1">
+          {@render field(`${uid}-text`, 'Words', `${MAX_TEXT} at most`)}
+          <textarea id="{uid}-text" class="border-input bg-background min-h-16 rounded-md border px-2 py-1.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50" maxlength={MAX_TEXT} disabled={readonly} value={el.text} oninput={(e) => onpatch({ text: e.currentTarget.value.slice(0, MAX_TEXT) }, `${index}.text`)}></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          {@render pickSelect('role', 'Role', el.role, TEXT_ROLES, ROLE_WORDS)}
+          {@render pickSelect('align', 'Align', el.align, ALIGNS)}
+        </div>
+      {:else if el.kind === 'bar' || el.kind === 'gauge'}
+        {@render textInput('label', 'Label', el.label, MAX_LABEL)}
+        {#if el.kind === 'bar'}{@render pickSelect('dir', 'Direction', el.dir, BAR_DIRS)}{:else}{@render pickSelect('sweep', 'Sweep (degrees)', el.sweep, GAUGE_SWEEPS)}{/if}
+        <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones</legend><TonesEditor tones={el.tones} {def} onchange={(t) => onpatch({ tones: t })} /></fieldset>
+      {:else if el.kind === 'tape'}
+        <div class="grid grid-cols-2 gap-2">
+          <div class="grid gap-1">{@render field(`${uid}-step`, 'Step')}<Input id="{uid}-step" type="number" min="0.1" max="10000" step="any" disabled={readonly} value={el.step ?? ''} onchange={(e) => onpatch({ step: numOr(e.currentTarget.value, 0.1, 10_000) })} /></div>
+          <div class="grid gap-1">{@render field(`${uid}-span`, 'Span')}<Input id="{uid}-span" type="number" min="1" max="100000" step="any" disabled={readonly} value={el.span ?? ''} onchange={(e) => onpatch({ span: numOr(e.currentTarget.value, 1, 100_000) })} /></div>
+        </div>
+      {:else if el.kind === 'lamp'}
+        {@render textInput('label', 'Label', el.label, MAX_LABEL)}
+        {@render pickSelect('icon', 'Icon', el.icon, ICONS, null, 'None')}
+        {@render mapEditor(el.map)}
+      {:else if el.kind === 'lamps'}
+        <fieldset class="grid gap-1.5">
+          <legend class="mb-1 text-[12px] font-medium">Lamps ({el.items.length} of {MAX_LAMPS})</legend>
+          {#each el.items as it, i (i)}
+            <div class="flex items-center gap-1.5">
+              <Button variant="outline" size="sm" class="min-w-0 flex-1 justify-start" disabled={readonly} onclick={() => (signalFor = { key: 'item', item: i })}><span class="truncate">{signalWords(it.signal)}</span></Button>
+              <label class="sr-only" for="{uid}-it-{i}">Label of lamp {i + 1}</label>
+              <Input id="{uid}-it-{i}" class="h-8 w-24" placeholder="Label" maxlength={MAX_LABEL} disabled={readonly} value={it.label ?? ''} oninput={(e) => onpatch({ items: el.items.map((x, k) => (k === i ? { ...x, label: txt(e.currentTarget.value, MAX_LABEL) } : x)) }, `${index}.items.${i}`)} />
+              <Button size="icon-sm" variant="ghost" aria-label="Remove lamp {i + 1}" disabled={readonly} onclick={() => onpatch({ items: el.items.filter((_, k) => k !== i) })}><X aria-hidden="true" /></Button>
+            </div>
+          {/each}
+          <div><Button size="sm" variant="ghost" disabled={readonly || el.items.length >= MAX_LAMPS} onclick={() => (signalFor = { key: 'item', item: el.items.length })}><Plus aria-hidden="true" /> Lamp</Button></div>
+        </fieldset>
+        <div class="grid gap-1">{@render field(`${uid}-cols`, 'Columns', '1 to 8')}<Input id="{uid}-cols" type="number" min="1" max="8" disabled={readonly} value={el.columns ?? ''} onchange={(e) => onpatch({ columns: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 1) })} /></div>
+      {:else if el.kind === 'shield'}
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" class="size-4" disabled={readonly} checked={!!el.total} onchange={(e) => onpatch({ total: e.currentTarget.checked || undefined })} /> Also show the total</label>
+      {:else if el.kind === 'spark'}
+        <div class="grid gap-1">{@render field(`${uid}-win`, 'Window (seconds)', '10 to 3600')}<Input id="{uid}-win" type="number" min="10" max="3600" disabled={readonly} value={el.window_s ?? ''} onchange={(e) => onpatch({ window_s: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 10, 3600, 60) })} /></div>
+        <p class="text-muted-foreground text-[11.5px]">A history line draws the series the graphs keep: {Object.keys(SPARK_SERIES).map(signalWords).join(', ')}.</p>
+      {:else if el.kind === 'timer'}
+        {@render textInput('label', 'Label', el.label, MAX_LABEL)}
+        {@render textInput('done_text', 'Words when done', el.done_text, MAX_LABEL)}
+      {:else if el.kind === 'list'}
+        <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
+      {:else if el.kind === 'button'}
+        <div class="grid gap-1">
+          <span class="text-[12px] font-medium" id="{uid}-act-l">Action</span>
+          <Button variant="outline" size="sm" class="justify-start" aria-describedby="{uid}-act-l" disabled={readonly} onclick={() => (actionOpen = true)}>{el.action ? humanName(el.action) : 'Pick an action…'}</Button>
+          {#if el.action}<span class="mono text-muted-foreground text-[11px]">{el.action}</span>{/if}
+          {#if DANGEROUS_ACTIONS.includes(el.action)}<p class="text-destructive flex items-center gap-1 text-[12px]"><TriangleAlert class="size-3.5" aria-hidden="true" /> Dangerous: it asks every time, naming {humanName(el.action)}.</p>{/if}
+        </div>
+        {@render textInput('label', 'Label', el.label, MAX_LABEL, 'your own words')}
+        {#if el.action && isRelabelled(el.label, el.action)}<p class="text-warning text-[12px]">Shows "{el.label}" but presses {humanName(el.action)}. Others see both when you share it.</p>{/if}
+        {@render pickSelect('icon', 'Icon', el.icon, ICONS, null, 'None')}
+        {@render signalButton(el.state, 'State shown on it', 'state', true)}
+        <p class="text-muted-foreground text-[11.5px]">Buttons press nothing while you design. On a screen they go through Allow game actions, as every button does.</p>
+      {:else if el.kind === 'stack'}
+        <fieldset class="grid gap-2">
+          <legend class="mb-1 text-[12px] font-medium">Cases: the first whose rule holds shows ({el.cases.length} of {MAX_CASES})</legend>
+          {#each el.cases as c, i (i)}
+            <div class="grid gap-1.5 rounded-md border p-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[12.5px] font-semibold">Case {i + 1} · {c.elements.length} {c.elements.length === 1 ? "element" : "elements"}</span>
+                <div class="flex gap-1">
+                  <Button size="sm" variant="outline" onclick={() => onenter(i)}><Layers aria-hidden="true" /> Edit elements</Button>
+                  <Button size="icon-sm" variant="ghost" aria-label="Remove case {i + 1}" disabled={readonly || el.cases.length <= 1} onclick={() => onpatch({ cases: el.cases.filter((_, k) => k !== i) })}><X aria-hidden="true" /></Button>
+                </div>
+              </div>
+              <RuleBuilder label="Case {i + 1} shows when" rule={c.when} {values} onchange={(r: Rule | undefined) => onpatch({ cases: el.cases.map((x, k) => (k === i ? { ...x, when: r ?? x.when } : x)) })} />
+            </div>
+          {/each}
+          <div class="flex flex-wrap gap-1.5">
+            <Button size="sm" variant="ghost" disabled={readonly || el.cases.length >= MAX_CASES} onclick={() => onpatch({ cases: [...el.cases, { when: { signal: 'control.gear', is: 'UP' }, elements: [] }] })}><Plus aria-hidden="true" /> Case</Button>
+            <Button size="sm" variant="outline" onclick={() => onenter('else')}><Layers aria-hidden="true" /> Edit "otherwise" ({el.else?.length ?? 0})</Button>
+          </div>
+        </fieldset>
+      {:else if el.kind === 'frame'}
+        {@render pickSelect('edge', 'Edge', el.edge, FRAME_EDGES)}
+      {/if}
+
+      <fieldset class="grid gap-1 border-t pt-3">
+        <legend class="mb-1 text-[12px] font-medium">Show when</legend>
+        <RuleBuilder label="Show this element when" rule={el.show} {values} onchange={(r: Rule | undefined) => onpatch({ show: r })} />
+      </fieldset>
+    {/if}
+
+    <fieldset class="grid grid-cols-4 gap-1.5 border-t pt-3">
+      <legend class="mb-1 text-[12px] font-medium">Place and size (cells of 24)</legend>
+      {#each [['x', 'Column', 0, el.at[0]], ['y', 'Row', 0, el.at[1]], ['w', 'Width', 1, el.at[2]], ['h', 'Height', 1, el.at[3]]] as const as [k, l, lo, v] (k)}
+        <div class="grid gap-0.5">
+          <label for="{uid}-at-{k}" class="text-muted-foreground text-[11px]">{l}</label>
+          <Input
+            id="{uid}-at-{k}"
+            type="number"
+            min={lo}
+            max={24}
+            disabled={readonly}
+            value={k === 'x' || k === 'y' ? v + 1 : v}
+            onchange={(e) => {
+              const n = int(e.currentTarget.value, k === 'x' || k === 'y' ? 1 : 1, 24, 1);
+              const at = [...el.at];
+              const pos = { x: 0, y: 1, w: 2, h: 3 }[k];
+              at[pos] = k === 'x' || k === 'y' ? n - 1 : n;
+              onplace(at[0]!, at[1]!, at[2]!, at[3]!);
+            }}
+          />
+        </div>
+      {/each}
+    </fieldset>
+  {:else}
+    <h3 class="text-[14px] font-semibold">Panel</h3>
+    <div class="grid gap-1">
+      {@render field(`${uid}-name`, 'Name', `${MAX_NAME} at most`)}
+      <Input id="{uid}-name" value={panel.name} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ name: e.currentTarget.value.slice(0, MAX_NAME) || 'Panel' }, 'panel.name')} />
+    </div>
+    <div class="grid gap-1">
+      {@render field(`${uid}-title`, 'Title on the panel', 'empty: the name')}
+      <Input id="{uid}-title" value={panel.title ?? ''} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ title: txt(e.currentTarget.value, MAX_NAME) }, 'panel.title')} />
+    </div>
+    <fieldset class="grid gap-1.5">
+      <legend class="mb-1 text-[12px] font-medium">Size on a page (columns of 24, rows)</legend>
+      {#each [['default', 'Default'], ['min', 'Smallest'], ['max', 'Largest']] as const as [k, l] (k)}
+        <div class="grid grid-cols-[5.5rem_1fr_1fr] items-center gap-1.5">
+          <span class="text-muted-foreground text-[12px]">{l}</span>
+          <label class="sr-only" for="{uid}-sz-{k}-w">{l} width</label>
+          <Input id="{uid}-sz-{k}-w" type="number" min="1" max={PAGE_COLS} disabled={readonly} value={panel.size[k][0]} onchange={(e) => onpanel({ size: { ...panel.size, [k]: [int(e.currentTarget.value, 1, PAGE_COLS, panel.size[k][0]), panel.size[k][1]] } })} />
+          <label class="sr-only" for="{uid}-sz-{k}-h">{l} height</label>
+          <Input id="{uid}-sz-{k}-h" type="number" min="1" max={PAGE_MAX_ROWS} disabled={readonly} value={panel.size[k][1]} onchange={(e) => onpanel({ size: { ...panel.size, [k]: [panel.size[k][0], int(e.currentTarget.value, 1, PAGE_MAX_ROWS, panel.size[k][1])] } })} />
+        </div>
+      {/each}
+    </fieldset>
+    <fieldset class="grid gap-1.5">
+      <legend class="mb-1 text-[12px] font-medium">Shown only while</legend>
+      <div class="grid grid-cols-2 gap-1">
+        {#each CONTEXTS as c (c)}
+          <label class="flex items-center gap-2 text-[12.5px]">
+            <input
+              type="checkbox"
+              class="size-4"
+              disabled={readonly}
+              checked={panel.needs?.context.includes(c) ?? false}
+              onchange={(e) => {
+                const now = panel.needs?.context ?? [];
+                const context = e.currentTarget.checked ? CONTEXTS.filter((x) => x === c || now.includes(x)) : now.filter((x) => x !== c);
+                onpanel({ needs: context.length ? { context, ...(panel.needs?.empty ? { empty: panel.needs.empty } : {}) } : undefined });
+              }}
+            />
+            {CONTEXT_WORDS[c]}
+          </label>
+        {/each}
+      </div>
+      {#if panel.needs}
+        <div class="grid gap-1">
+          {@render field(`${uid}-empty`, 'Words shown otherwise')}
+          <Input id="{uid}-empty" value={panel.needs.empty ?? ''} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ needs: { context: panel.needs!.context, ...(txt(e.currentTarget.value, MAX_NAME) ? { empty: txt(e.currentTarget.value, MAX_NAME) } : {}) } }, 'panel.empty')} />
+        </div>
+      {:else}
+        <p class="text-muted-foreground text-[11.5px]">None ticked: always shown.</p>
+      {/if}
+    </fieldset>
+    <p class="text-muted-foreground text-[12px]">Select an element on the canvas or in the list to edit it. {layer.stack ? 'You are inside a switch case.' : ''}</p>
+  {/if}
+</div>
+
+<SignalPicker bind:open={() => signalFor !== null, (v) => !v && (signalFor = null)} title={signalFor?.key === 'state' ? 'State shown on the button' : 'Pick a signal'} filter={pickFilter} current={pickCurrent} {values} onpick={picked} />
+<ActionPicker bind:open={actionOpen} current={el?.kind === 'button' ? el.action : ''} onpick={(a) => onpatch({ action: a })} />

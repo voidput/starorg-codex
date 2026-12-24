@@ -29,6 +29,8 @@
   import Share2 from '@lucide/svelte/icons/share-2';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
+  import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
+  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import { Button } from '@/components/ui/button';
@@ -42,7 +44,7 @@
     telemetry = false,
   }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on: the Cockpit group shows. */ telemetry?: boolean } = $props();
 
-  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'tele-display': MonitorUp, devices: Lightbulb, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
+  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'tele-display': MonitorUp, 'tele-designer': PencilRuler, 'tele-view': LayoutDashboard, devices: Lightbulb, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const NAV = $derived(navGroups(dev, telemetry));
   const NAV_ITEMS = $derived(navItems(dev, telemetry));
   const MIN = 168;

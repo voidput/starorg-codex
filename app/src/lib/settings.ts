@@ -1,5 +1,5 @@
 /**
- * Settings page model (components/screens/SettingsScreen.svelte): the six categories as a
+ * Settings page model (components/screens/SettingsScreen.svelte): the categories as a
  * two-level tree (each category opens one page; its children are the sections on that page,
  * jump points in the rail), the searchable index of every setting and action ("Find a setting"),
  * which category holds a section id that other screens jump to (`app.settingsSection`), the live
@@ -8,7 +8,7 @@
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'storage' | 'advanced';
+export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
 
 /** One section of a category: a child in the rail. `anchor` is the DOM id on the page. */
 export interface SettingsChild {
@@ -79,6 +79,16 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     ],
   },
   {
+    id: 'addons',
+    name: 'Add-ons',
+    desc: 'Plugins that run inside the app, and packs of sounds, looks and panels you add. A pack is data only: nothing in it runs.',
+    children: [
+      { id: 'plugins', label: 'Plugins', anchor: 'plugins' },
+      { id: 'packs', label: 'Packs', anchor: 'packs' },
+      { id: 'pack-export', label: 'Export a pack', anchor: 'pack-export' },
+    ],
+  },
+  {
     id: 'storage',
     name: 'Storage and help',
     desc: 'What the app keeps on this PC, and tools for when something goes wrong.',
@@ -90,10 +100,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'advanced',
     name: 'Advanced',
-    desc: 'Developer mode, plugins, the local MCP server and the command line.',
+    desc: 'Developer mode, the local MCP server and the command line.',
     children: [
       { id: 'dev-mode', label: 'Developer mode', anchor: 'advanced' },
-      { id: 'plugins', label: 'Plugins', anchor: 'plugins' },
       { id: 'mcp', label: 'Local MCP server', anchor: 'experimental' },
       { id: 'cli', label: 'Command line', anchor: 'cli' },
     ],
@@ -192,6 +201,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'sync-fleet', cat: 'online', sec: 'StarOrg Tools', label: 'Pull fleet and hangar', one: 'Adds your hangar from starorg.tools to Ships.', words: 'ships fleet', anchor: 'sync-fleet', fallback: 'starorg' },
   { id: 'sync-auto', cat: 'online', sec: 'StarOrg Tools', label: 'Sync automatically after the game closes', one: 'Runs the sync switches when you quit the game.', words: 'auto exit', anchor: 'sync-auto', fallback: 'starorg' },
   { id: 'sync-chars', cat: 'online', sec: 'StarOrg Tools', label: 'Characters to push', one: 'Which characters a push covers.', words: 'character', anchor: 'sync-chars', fallback: 'starorg' },
+  // Add-ons
+  { id: 'packs', cat: 'addons', sec: 'Packs', label: 'Packs', one: 'Add, preview, switch and remove packs of sounds, looks and panels.', words: 'addon add-on pack codexpack sounds tones voice look theme panel install remove folder dev', anchor: 'packs' },
+  { id: 'pack-export', cat: 'addons', sec: 'Export a pack', label: 'Export a pack', one: 'Saves your own alert sounds as a .codexpack to share.', words: 'share export codexpack sounds', anchor: 'pack-export' },
   // Storage and help
   { id: 'storage', cat: 'storage', sec: 'Storage', label: 'Cache folder and what it holds', one: 'Sizes of the game data cache, datasets, prices, history and backups.', words: 'disk space cap measure clear history missions shard sessions backups size', anchor: 'storage' },
   { id: 'clear-assets', cat: 'storage', sec: 'Storage', label: 'Clear asset cache', one: 'Deletes decoded sounds, exported models and previews.', dev: true, anchor: 'set-clear-assets', fallback: 'storage' },
@@ -201,7 +213,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dev-mode', cat: 'advanced', sec: 'Developer mode', label: 'Developer mode', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'explorer datasets diff files developer', anchor: 'dev-mode' },
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
-  { id: 'plugins', cat: 'advanced', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause', anchor: 'plugins' },
+  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause', anchor: 'plugins' },
   { id: 'mcp', cat: 'advanced', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental', anchor: 'mcp-server' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
@@ -363,6 +375,12 @@ export function gameSummary(channels: readonly { channel: string; set_up: boolea
 
 export function storageSummary(totalBytes: number | null | undefined, sizeText: (n: number) => string): string {
   return totalBytes == null ? 'Sizes not measured yet' : `${sizeText(totalBytes)} on this PC`;
+}
+
+/** Add-ons' line: how many packs are installed (and how many dev folders). */
+export function addonsSummary(packs: number, dev = 0): string {
+  const n = packs === 0 ? 'No packs' : packs === 1 ? '1 pack' : `${packs} packs`;
+  return dev > 0 ? `${n}, ${dev} local` : n;
 }
 
 export function advancedSummary(devMode: boolean): string {

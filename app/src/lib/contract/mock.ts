@@ -39,10 +39,12 @@
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
  * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
- * Plugins (Settings > Advanced): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
+ * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
+ * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
+ * that does not read: the Settings > Add-ons > Packs list).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
@@ -75,6 +77,8 @@ import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { createPluginsMock, pluginsMockFor } from './mock-plugins';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
+import { createPacksMock } from './mock-packs';
+import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -191,6 +195,13 @@ const SAMPLES = samples as unknown as {
   device_outputs_unknown?: T.DeviceDetail;
   device_bindings?: T.DeviceBindings;
   signals_catalogue?: T.SignalsCatalogue;
+  /** Absent from samples written before content packs. */
+  packs_list_empty?: T.PacksStatus;
+  packs_list?: T.PacksStatus;
+  packs_preview_file?: T.PackPreview | null;
+  packs_sound_data?: T.PackSoundData;
+  packs_documents?: T.PackDocument[];
+  packs_export_options?: T.PackExportOptions;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -1155,8 +1166,29 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     }),
     (c, m) => fail(c, m),
   );
+  // Content packs (mock-packs.ts): none installed; `&packs=demo` shows the Rust sample list
+  // (an installed pack, a local folder and one that does not read).
+  const noPacks: T.PacksStatus = { packs: [], dev: [], dev_errors: [] };
+  const packsMock = createPacksMock(
+    {
+      empty: SAMPLES.packs_list_empty ?? noPacks,
+      demo: SAMPLES.packs_list ?? noPacks,
+      preview: SAMPLES.packs_preview_file ?? null,
+      soundData: SAMPLES.packs_sound_data ?? { pack: '', alert: '', mime: 'audio/wav', data: '' },
+      documents: SAMPLES.packs_documents ?? [],
+      exportOptions: SAMPLES.packs_export_options ?? { sounds: [], unused_own: 0 },
+    },
+    (c, m) => fail(c, m),
+    params.get('packs') === 'demo',
+  );
+
+  // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
+  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
+  const designerParam = params.get('designer');
+  const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
 
   const h: Handlers = {
+    ...cockpit.handlers,
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
@@ -1165,6 +1197,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...overlayMock.handlers,
     ...pluginsMock.handlers,
     ...devicesMock.handlers,
+    ...packsMock.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -2295,6 +2328,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // Every Plugins change answers its own command: no event.
     async onPlugins() {
+      return () => {};
+    },
+    // One window: no other window saves the cockpit layouts.
+    async onCockpitLayouts() {
       return () => {};
     },
   };

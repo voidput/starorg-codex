@@ -170,6 +170,10 @@ pub struct MockBackend {
     pub(crate) plugins: crate::plugins::PluginRuntime,
     /// Device lights over the mock device (mock_devices.rs), made on first use.
     pub(crate) devices: super::mock_devices::MockDevices,
+    /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
+    pub(crate) packs: super::mock_packs::PacksMock,
+    /// The cockpit layouts document, in memory (contract/cockpit.rs).
+    cockpit: Mutex<Option<Vec<u8>>>,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -539,6 +543,8 @@ impl MockBackend {
             relay,
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
+            packs: super::mock_packs::PacksMock::new(),
+            cockpit: Mutex::new(None),
         };
         me.log(
             LogLevel::Info,
@@ -4543,4 +4549,10 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
         });
     }
     out
+}
+
+impl super::cockpit::CockpitBackend for MockBackend {
+    fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
+        super::cockpit::CockpitStore::Memory(&self.cockpit)
+    }
 }

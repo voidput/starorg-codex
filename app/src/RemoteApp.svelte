@@ -54,7 +54,7 @@
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
   import { LINK_DIAGRAM } from '@/lib/linkDiagram';
   import { DEFAULT_PREFS, planOfAlert, playbackSteps } from '@/lib/soundPlan';
-  import { playSteps, stopAll, unlock } from '@/lib/alertSound';
+  import { keepAudioAlive, playSteps, stopAll, unlock, warmVoices } from '@/lib/alertSound';
   import { AlertPlayer } from '@/lib/telemetryAlerts';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
@@ -135,7 +135,14 @@
     else player.stop();
     sound = on;
   }
-  onDestroy(() => player.stop());
+  // Sound stays on once turned on: a tap, focus or the page coming back resumes the audio the
+  // OS suspended, and runs what a hidden page's late timer held back. Turning it on still
+  // takes the "Sound on this device" tap.
+  const stopAlive = keepAudioAlive({ wants: () => sound, onWake: () => player.wake() });
+  onDestroy(() => {
+    stopAlive();
+    player.stop();
+  });
   const dismiss = (rule: string) => (banners = banners.filter((b) => b.rule !== rule));
   // Gone banners leave on their own.
   $effect(() => {
@@ -307,6 +314,8 @@
   /** No context menu on a long press: nothing here offers one. */
   const noMenu = (e: Event) => e.preventDefault();
   onMount(() => {
+    // This device's speech voices load late in Chromium: ask now, before the first alert.
+    warmVoices();
     window.addEventListener('hashchange', onHash);
     if (paired) void connect(paired);
     document.addEventListener('contextmenu', noMenu);

@@ -16,6 +16,8 @@ class OverlayState {
   /** Cosmetics from the app (`hello`, `config`); the page's own URL options win over them. */
   saved = $state<Cosmetics | null>(null);
   widgets = $state<WidgetName[]>([]);
+  /** This overlay plays alert sounds (its switch on, and it shows alerts). */
+  sound = $state(false);
   link = $state<Link>('idle');
   connected = $state(false);
   /** Disconnected for longer than the grace. */
@@ -51,6 +53,7 @@ class OverlayState {
   configure(c: OverlayConfig) {
     this.saved = c.cosmetics;
     this.widgets = Array.isArray(c.widgets) ? c.widgets : [];
+    this.sound = c.sound === true && this.widgets.includes('alerts');
   }
 }
 

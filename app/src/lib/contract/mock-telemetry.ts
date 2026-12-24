@@ -25,6 +25,7 @@ import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
 import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
+import { mockSignals } from './mock-signals.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -325,6 +326,7 @@ export interface TelemetryHandlers {
   telemetry_mission_history_clear: H<Record<string, never>, L.TelemetryMissionHistory>;
   telemetry_mission_cooldowns: H<Record<string, never>, L.MissionCooldowns | null>;
   telemetry_control_states: H<Record<string, never>, L.TelemetryControlStates>;
+  telemetry_signals: H<Record<string, never>, L.TelemetrySignals>;
   telemetry_bridge_status: H<Record<string, never>, L.TelemetryBridgeStatus>;
   telemetry_bridge_configure: H<{ req: L.TelemetryBridgeSettings }, L.TelemetryBridgeStatus>;
   telemetry_bridge_triggers: H<{ req: L.TelemetryBridgeTriggers }, L.TelemetryBridgeStatus>;
@@ -450,7 +452,7 @@ export function mockAlertEngine() {
         if (!on || t - s.last < r.cooldown_s) continue;
         s.armed = false;
         s.last = t;
-        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
+        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: r.speech ? renderAlert(r.speech, v) : null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
       }
       return out;
     },
@@ -611,6 +613,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let link: L.LinkStatus = { state: 'disabled' };
   let stopTimer: (() => void) | null = null;
   const st: MockState = { lights: true, gear: false, shields: true };
+  /** `telemetry_signals`'s sequence number. */
+  let signalSeq = 0;
   const lastPress = new Map<string, number>();
   let sessions: L.TelemetrySessions = clone(data.sessions ?? { items: [], max_items: 2000, path: null, revision: 0, backfill_pending: 0, error: null });
   /** The mission run history (memory only): the synthetic runs that ended while "Missions" was on, as the Rust host writes them. */
@@ -1220,11 +1224,20 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       }
       const snd = req.sounds;
       const tones = data.alerts.tones ?? [];
-      const okChoice = (c: L.TelemetrySoundChoice) => c.kind === 'silent' || c.kind === 'speech' || (c.kind === 'file' ? sounds.some((x) => x.file.id === c.file) : tones.includes(c.tone));
+      // A pack id need only be well formed (one no longer bundled plays the rule's default), and only a rule may name one.
+      // Bundled voice pack ids, or content pack ids (Settings -> Add-ons), as the Rust `valid_pack_ref`.
+      const okPack = (p: string) => p !== SYSTEM_VOICE && (/^[a-z0-9_]{1,48}$/.test(p) || /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/.test(p)) && !p.includes('..');
+      const okChoice = (c: L.TelemetrySoundChoice, rule = false): boolean => {
+        if (c.kind === 'silent' || c.kind === 'speech') return true;
+        if (c.kind === 'file') return sounds.some((x) => x.file.id === c.file);
+        if (c.kind === 'voice') return rule && okPack(c.pack);
+        if (c.kind === 'pack_sound') return okPack(c.pack) && /^[a-z0-9_]{1,48}$/.test(c.sound);
+        return tones.includes(c.tone) && (c.kind !== 'tone_voice' || (rule && okPack(c.pack)));
+      };
       for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
-      for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
+      for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c, true)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
       for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
-      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
+      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice) && !okPack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
       alertSettings = clone(req);
@@ -1241,7 +1254,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, sound_only: true }, alertSettings);
       }
       const r = rules().find((x) => x.id === req.rule) ?? ctx.fail('not-found', `No alert rule ${req.rule}`);
-      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
+      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: r.speech ? renderAlert(r.speech, r.threshold) : null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
       return shape(a, alertSettings);
     },
     telemetry_sounds: () => soundView(),
@@ -1327,6 +1340,13 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (!gamelogView()) return null;
       peopleCleared = true;
       return gamelogView();
+    },
+    // The bus's values while the mock streams (mock-signals.ts); NO DATA otherwise.
+    telemetry_signals: () => {
+      const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
+      const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
+      signalSeq += 1;
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

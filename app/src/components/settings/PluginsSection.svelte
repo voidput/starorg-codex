@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings > Advanced > Plugins (docs/plans/specs/v2-plugin-host.md, section 10): one row per
+   * Settings > Add-ons > Plugins (docs/plans/specs/v2-plugin-host.md, section 10): one row per
    * plugin in start order, with its state as words, its switch, what it needs and what uses
    * it, a link to its own settings and, behind Details, its id, tier, version and what it may
    * do. Live telemetry, the bridge and the MCP server keep their own sections; a row links to
