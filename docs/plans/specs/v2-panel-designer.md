@@ -775,6 +775,44 @@ Each with a test that failed before it where one could be written (`designersave
 - A Rust test calls `cockpit_layouts_save` from the display window through the real invoke guard
   (refused, `invalid`, before it runs) and `cockpit_layouts_get` (served).
 
+### Built so far: step U5 (overlays from panels, the Rust rule twin)
+
+Section 7, for one panel per source. User guide: [telemetry-overlay.md](../../telemetry-overlay.md)
+("Panel overlay sources").
+
+| Part | Where | Tests |
+|---|---|---|
+| Rust twin of the rule shape: `validate`, `eval`, `signals`, `to_json` | `app/src-tauri/src/designer/rules.rs` | the shared fixture `fixtures/designer-rules.json` (limits, every valid case rebuilt and evaluated, every invalid one refused), depth 50 and 120 |
+| Allowlist projection of a stored panel for an overlay; look projection; served signal ids and values; sources by slot | `app/src-tauri/src/designer/panel_overlay.rs` | buttons as state lamps with no action anywhere, identity bindings never served, the wallet canary, CrimeStat behind its switch, hostile panels (10 000 elements, a 50-deep rule, markup ids, an icon outside the list, a control character, half cells, unknown kinds with fields), stacks and shapes, looks and sources |
+| Serving: `/p/panel-<n>`, `/p/panel-<n>/events`, `/p/panel-<n>/probe`; the panel page's files (a chunk shared with the preset page routed once); a second pump | `app/src-tauri/src/overlay/panels.rs`; five hook lines in `overlay.rs` (module, `Core` field, `pages_now` counts panel pages, routes, the pump thread) | a loopback test: the page and its files, 404 for an empty slot, `hello` with the projection, `values` with only the bound, non-identity, permitted ids (no wallet, no unbound `ship.g`, no CrimeStat, no action name) |
+| Sources in the layouts document (`overlays`, by slot) | Rust `CockpitDoc.overlays` (envelope: slots only, objects), TS `lib/designer/overlaySources.ts`, `layouts.ts` (`putOverlay`, `dropOverlay`) | `designerpaneloverlay.test.ts`; contract samples regenerated (`overlays: {}`) |
+| The page | `panel-overlay.html`, `src/panelOverlay.ts`, `PanelOverlayApp.svelte`, `lib/designer/panelOverlay.ts`, `lib/designer/panelStream.ts` | `designerpaneloverlay.test.ts` (slot, source, values without trust, stream and reconnect); headless renders with a stand-in stream |
+| Shared drawing | `PanelBody.svelte` (the drawing, every element component and `customPanel.css`); `CustomPanel.svelte` is now PanelBody over the window's signal store with the app's button and history line | `designerrender.test.ts` |
+| Designer | "Use as overlay" (`PanelOverlayDialog.svelte`: name, look, size, CrimeStat; URL, Copy, OBS steps, the overlay switch's state), the source list (`OverlaySourcesList.svelte`: Copy URL, Remove with Undo); "Where it shows" says per binding what the overlay shows | `designersurfaces.test.ts` |
+
+Readings taken and differences:
+
+- **Slots, not ids.** The bridge router matches exact paths, so a source takes one of eight fixed
+  slots (`panel-1`..`panel-8`), as the preset overlays have custom slots. No token in the URL, as
+  for every overlay page (the guard and the loopback bind keep everything else out).
+- **Where the sources live.** In the layouts document (`overlays`), beside the panels and looks
+  they name, not in `config.toml`'s `[overlay]`, so the overlay's own settings code is untouched.
+  The server reads the document through the backend (`telemetry_cockpit_doc`) when a page opens
+  and every 2 s.
+- **Privacy switches.** Each source has its own CrimeStat switch (the only plain-class signals the
+  preset switches cover; every other one is identity class and never served at all).
+- **Built-in panels** are not served by id (Rust does not carry the built-ins): "Use as overlay" on
+  one copies it into the user's panels first.
+- **Text** is cleaned in Rust without Unicode normalisation (no new dependency); rule words that are
+  not already plain are refused, so Rust is never looser than TypeScript.
+- **Not built:** sample data for panel sources, a whole page as one source, page logic on an
+  overlay (out of scope), history lines (N/A on the overlay), the bundle budget for the new entry
+  (its closure is about 270 KB raw, with fonts separate), "Add to OBS" beyond the three steps in
+  the dialog (the sibling branch's setup flow can take over there).
+- **Rust evaluation** now exists for the rule shape; nothing served depends on a rule yet (rules
+  still only decide what the page draws), so a rule deciding what another device or an overlay
+  is sent is still to be wired where that arrives.
+
 ## 10. Tests and gates
 
 - `panel.test.ts`: every element kind with every special value; caps; unknown kinds and
