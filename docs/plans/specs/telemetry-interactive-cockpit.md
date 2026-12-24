@@ -418,7 +418,7 @@ a slot. For N:
 - **Paired devices in a set** (owner, 2026-12-24). A phone or tablet is a display like the others:
   each has a cockpit screen of its own, never the PC's. The device picks it itself (its Screens tab,
   remembered there); the PC can also set it, per device in its row and as a line of a set. Only
-  for a device with "Show screens" on; the device opens it at once when connected, else when it comes
+  for a device with "Screens on this device" on; the device opens it at once when connected, else when it comes
   back, and a tap on Back there still wins until the PC sets it again.
 - **Sets under Wayland.** An app cannot place a window there. To test first: fullscreen on a chosen
   output (the protocol allows it; the app does not use it today). If it works, a set's monitor counts
