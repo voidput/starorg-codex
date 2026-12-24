@@ -58,7 +58,8 @@
         app.settingsSection = 'telemetry';
         app.go('settings');
       }
-      relay.openWizard('missing');
+      // Not over the next link's own question.
+      if (!relay.joinWaiting) relay.openWizard('missing');
     } catch (e) {
       error = toContractError(e).message;
     } finally {
@@ -87,7 +88,7 @@
     {:else if model?.kind === 'join'}
       <Dialog.Header>
         <Dialog.Title>Use this relay?</Dialog.Title>
-        <Dialog.Description>{JOIN_ONLY_FILLS}</Dialog.Description>
+        <Dialog.Description>{model.pluginText ?? JOIN_ONLY_FILLS}</Dialog.Description>
       </Dialog.Header>
       <div class="grid gap-3 text-[12.5px]">
         <div class="grid gap-0.5 rounded-md border px-3 py-2">

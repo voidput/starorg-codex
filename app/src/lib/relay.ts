@@ -122,6 +122,11 @@ export function signInNeeded(s: Pick<RelayStatus, 'sign_in'> & Partial<Pick<Rela
   return !s.sign_in.signed_in && !s.sign_in.checking;
 }
 
+/** The relay's parts show: it is in this build and its plugin is on. Fails closed, as [`relayAvailable`]. */
+export function relayOn(s: Pick<RelayStatus, 'available' | 'plugin'> | null | undefined): boolean {
+  return relayAvailable(s) && s?.plugin === true;
+}
+
 /** A setup block in a few words, for "Still needed: …" under Start sharing. */
 export const NEED_WORD: Record<RelayBlock, string> = {
   telemetry_off: 'Live telemetry on',
@@ -285,9 +290,11 @@ export function expiryText(expires: number | null | undefined, now = Date.now())
 
 export type JoinModel =
   | { kind: 'refused'; message: string }
-  | { kind: 'join'; host: string; relay: string; room: string; hasInvite: boolean; inviteText: string; replaces: string | null; replaceText: string | null; turnsSharingOff: boolean; pauseText: string | null; sendsText: string };
+  | { kind: 'join'; host: string; relay: string; room: string; hasInvite: boolean; inviteText: string; replaces: string | null; replaceText: string | null; turnsSharingOff: boolean; pauseText: string | null; pluginText: string | null; sendsText: string };
 
 /** In the dialog when sharing is on and the link names another relay or room. */
+/** In the dialog while the plugin is off. */
+export const JOIN_PLUGIN_ON = 'The Telemetry relay is off in Settings. Accepting also turns it on. It does not start sharing.';
 export const JOIN_TURNS_OFF = 'Sharing is on now. Accepting turns it off, so nothing is sent to this room until you turn sharing on again.';
 
 /** The confirm dialog's content from `relay_parse_link`. A refused link shows the reason only. */
@@ -309,6 +316,7 @@ export function joinModel(check: RelayLinkCheck): JoinModel {
     replaceText: j.replaces ? `This replaces the relay you have now (${j.replaces}).` : null,
     turnsSharingOff: !!j.turns_sharing_off,
     pauseText: j.turns_sharing_off ? JOIN_TURNS_OFF : null,
+    pluginText: j.turns_plugin_on ? JOIN_PLUGIN_ON : null,
     sendsText: sends.length ? `Once you turn sharing on, these are sent: ${sends.map((g) => GROUP_LABEL[g] ?? g).join(', ')}. The link changes none of them.` : 'No data is chosen. You pick what to send yourself.',
   };
 }
@@ -316,6 +324,62 @@ export function joinModel(check: RelayLinkCheck): JoinModel {
 /** The text pasted in "Join from a link": trimmed; anything else the backend refuses with a reason. */
 export function cleanLink(text: string): string {
   return text.trim();
+}
+
+/** "Sharing with <host> was on before the update. Start it again?"; null when there is nothing to ask. */
+export function wasOnText(s: Pick<RelayStatus, 'was_on' | 'settings' | 'host'> | null | undefined): string | null {
+  return s?.was_on && !s.settings.enabled ? `Sharing with ${s.host ?? 'your relay'} was on before the update. Start it again?` : null;
+}
+
+/** The same while the plugin is off: turning it on comes first. */
+export const WAS_ON_OFF = (host: string | null): string => `Sharing with ${host ?? 'your relay'} was on before the update. Turn the Telemetry relay on to start it again.`;
+
+/** The pause between an answered join dialog and the next link's: a second click meant for the first never lands on it. */
+export const JOIN_GAP_MS = 600;
+
+/**
+ * The join link in the confirm dialog, and the one that came while it was open. What the user
+ * reads never changes under the pointer: a new link waits (the latest one only) until this one
+ * is answered, then opens its own dialog after [`JOIN_GAP_MS`].
+ */
+export class JoinQueue<T> {
+  private open: T | null = null;
+  private next: T | null = null;
+  private show: (j: T | null) => void;
+  private later: (f: () => void) => void;
+
+  constructor(show: (j: T | null) => void, later: (f: () => void) => void = (f) => void setTimeout(f, JOIN_GAP_MS)) {
+    this.show = show;
+    this.later = later;
+  }
+
+  /** A checked link arrived. */
+  offer(j: T): void {
+    if (this.open !== null || this.next !== null) {
+      this.next = j;
+      return;
+    }
+    this.open = j;
+    this.show(j);
+  }
+
+  /** The dialog was answered (used, cancelled or closed). */
+  done(): void {
+    if (this.open === null) return;
+    this.open = null;
+    this.show(null);
+    if (this.next === null) return;
+    this.later(() => {
+      const j = this.next;
+      this.next = null;
+      if (j !== null) this.offer(j);
+    });
+  }
+
+  /** Another link waits for its own dialog. */
+  get waiting(): boolean {
+    return this.next !== null;
+  }
 }
 
 /** Where join links that reached the app come from (`api.onRelayLink`, `relayApi.pendingLink`). */

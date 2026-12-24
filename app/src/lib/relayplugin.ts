@@ -6,7 +6,7 @@
  */
 import type { RelayStatus } from './contract/relay';
 import type { ConfirmText } from './plugins';
-import { GROUP_LABEL, RELAY_WARNING, needsText, publisherView, setupBlock, signInNeeded } from './relay.ts';
+import { GROUP_LABEL, RELAY_WARNING, needsText, relaySteps, publisherView, setupBlock, signInNeeded } from './relay.ts';
 
 export type RelayAction = 'set_up' | 'start' | 'stop' | 'retry' | 'sign_in' | 'cancel_sign_in' | 'change_address' | 'choose_data' | 'check_room' | 'sign_out';
 
@@ -70,7 +70,37 @@ export function rowNote(s: RowStatus, hidden: boolean): string | null {
   return null;
 }
 
-/** The question before sharing starts from the Plugins list: what is sent, to whom, who reads it. */
+/** The page's collapsible parts in the order they are filled in. */
+export type RelayPart = 'join' | 'sign_in' | 'data';
+
+/** The first part that still needs something, or null. What the keyring has not told yet is not missing. */
+export function firstNeeded(s: Parameters<typeof relaySteps>[0]): RelayPart | null {
+  const d = relaySteps(s);
+  return d.join === false ? 'join' : d.signIn === false ? 'sign_in' : !d.data ? 'data' : null;
+}
+
+/** One line for each closed part. */
+export function partSummary(s: RowStatus & Pick<RelayStatus, 'door'>, waiting: boolean): Record<RelayPart, string> {
+  const room = s.settings.room;
+  const door = s.door || s.sign_in.checking ? '' : ', no password or invite yet';
+  const sign = signInText(s, waiting);
+  return {
+    join: !s.host ? 'No relay address yet' : room ? `${s.host}, room ${room}${door}` : `${s.host}, no room yet`,
+    sign_in: sign.startsWith('as ') ? `Signed in ${sign}` : sign,
+    data: sentText(s) ?? 'Nothing chosen yet',
+  };
+}
+
+/** Switching the plugin off while it shares. */
+export function offConfirm(s: Pick<RelayStatus, 'host'>): ConfirmText {
+  return {
+    title: 'Turn off the Telemetry relay?',
+    lines: [`Sharing with ${s.host ?? 'the relay'} stops at once.`, 'The address, room, sign-in and your choices are kept.'],
+    confirm: 'Turn off',
+  };
+}
+
+/** The question before sharing starts: what is sent, to whom, who reads it. */
 export function startConfirm(s: Pick<RelayStatus, 'host' | 'groups' | 'settings'>): ConfirmText {
   return {
     title: `Start sharing with ${s.host ?? 'the relay'}?`,

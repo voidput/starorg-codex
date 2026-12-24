@@ -1969,8 +1969,9 @@ Credit: the colours, border shapes and weights of each maker's HUD were pulled f
 of your live data you choose, so the team sees each other on the relay's page. It sends
 nothing until all of these are true:
 
+- the **Telemetry relay** plugin is on ([Plugins](#plugins); off by default);
 - Live telemetry is on and streaming the game (never the practice stream or a replay);
-- you started sharing (**Start sharing**, or the switch in the [Plugins](#plugins) list);
+- you clicked **Start sharing** and answered its question;
 - a relay address is entered (`wss://relay.example.org`; the field is empty and suggests
   nothing);
 - a room is set, with its password, or an invite from a join link;
@@ -1978,27 +1979,34 @@ nothing until all of these are true:
   browser; or paste a client token from the relay's page);
 - at least one data group is on.
 
-The relay's settings are on the **Live telemetry** page, not in Settings, because you change
-them while you play: click **Relay settings** (the gear button in the status strip, next to the
-connection state) to open or close the relay drawer. On a wide window it docks on the right and
-the page makes room, so the cockpit stays in view; on a narrower one it covers the page (Esc,
-the X or a click beside it closes it). The drawer starts with the connection state and what is
-still missing, then three numbered steps, **Join** (link or address, room, password, your name),
-**Sign in** and **What is sent**, each ticked when done, and ends with **Start sharing** (grey
-until nothing is missing) or **Stop sharing**. Stopping keeps your sign-in and choices; **Sign
-out** removes the sign-in. Settings → Live telemetry → Relay only has a button that takes you there.
+With the plugin off, the Sharing page only says "Telemetry relay is off." with a link to its
+switch, and the relay is nowhere else in the app. With it on, the same relay panel is on
+**Cockpit -> Sharing** and behind **Relay settings** on the **Live telemetry** page (the gear button
+in the status strip; the drawer docks on the right of a wide window and covers a narrower one; Esc,
+the X or a click beside it closes it), so you can change it while you play:
+
+- On top, always open: whether it shares and why not, with **Start sharing** (grey until nothing is
+  missing; it asks first) or **Stop sharing**. Stopping keeps your sign-in and choices.
+- **Relay and room**: a join link, or the address, room, password and your name.
+- **Sign-in**: **Sign out** removes the sign-in and stops sharing.
+- **What is sent**: one switch per kind of data, with its exact fields.
+
+The three parts are closed, each with a line that says what is set; the first one that still needs
+something is open.
 
 #### Set up the relay
 
 You need a relay your team runs, a room on it and its password (or a join link), and a Discord
 account that relay lets in. Then:
 
-1. **Settings -> Add-ons -> Plugins -> Telemetry relay -> Set up** (or **Set up relay sharing** in
-   the relay drawer). It opens at the first thing still missing.
-2. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
+1. **Settings -> Add-ons -> Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
+   the app and sends nothing.
+2. **Set up** in the same row (or **Set up step by step** on the Sharing page). It opens at the
+   first thing still missing.
+3. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
    before that.
-3. To stop, click **Stop sharing** in the same row or on the Sharing page. Both are the same
-   switch.
+4. To stop, click **Stop sharing** in the same row or on the Sharing page. Turning the plugin off
+   stops too.
 
 If something stops it, the row, the Sharing page and the setup say the same thing and what to do:
 
@@ -2012,8 +2020,7 @@ If something stops it, the row, the Sharing page and the setup say the same thin
 | Waiting for someone in the room to let you in | They have to let you in; nothing to do here |
 | Waiting for the game | Start the game with Live telemetry on |
 
-**Set up relay sharing** at the top of that panel walks you through it in five steps. Once an
-address and room are saved it reads **Change relay setup**.
+The setup has five steps:
 
 1. **Relay**: type the address, or paste a join link and click **Check link**. The link's
    relay host is shown large with its room; only **Use this relay** fills them in.
@@ -2048,7 +2055,8 @@ ends it.
 A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog with the
 relay's host and room; **Use this relay** saves the address, room and invite and opens the setup
 at what is still missing. It never turns on
-Live telemetry, the relay or a group, and never signs you in: you still do each yourself. If
+Live telemetry, sharing or a group, and never signs you in: you still do each yourself. If the
+Telemetry relay plugin is off, the dialog says that accepting turns it on too. If
 sharing is on and the link names another relay or room, accepting it turns sharing off (the
 dialog says so first): turn it on again to share in the new room.
 ([privacy](privacy.md#telemetry-relay-off-by-default))
@@ -2637,12 +2645,15 @@ A row is in one of five states:
   by itself.
 - **Not in this version**: the plugin is not part of this build; its switch cannot be used.
 
-**Telemetry relay.** Its switch is **Start sharing** and **Stop sharing**: the row and the
-Sharing page always agree. The row says what is sent and to which relay, whether you are signed
-in, and has **Set up**, **Change address**, **Sign in with Discord** / **Sign out**, **Choose what
-is sent** and **Start sharing** / **Stop sharing**. Turning it on asks first, naming the relay and the data; if something is
-missing, the setup opens there instead and nothing is sent. Turning it off keeps your sign-in.
-Another address stops sharing until you start it again.
+**Telemetry relay.** Its switch puts the relay into the app and never starts sharing. Off (the
+default, also after an update from 1.x), nothing of the relay runs, shows or reads your keyring. On,
+the row says to which relay, whether you are signed in and what would be sent, and has **Set up**,
+**Change address**, **Sign in with Discord** / **Sign out**, **Choose what is sent** and **Start
+sharing** / **Stop sharing**. Starting asks first, naming the relay, the data and who can read it.
+Turning the plugin off while it shares asks too, stops at once and keeps the address, room, sign-in
+and choices. Another address stops sharing until you start it again. If sharing was on in 1.x, the
+row and the Sharing page ask "Start it again?" once. **Sign out** stops sharing; signing in again
+does not start it.
 
 **Pausing.** Turning off a plugin others need asks first ("Turn off Live telemetry? This also
 pauses: Telemetry bridge."). Paused plugins keep their switches and start again by themselves

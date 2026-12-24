@@ -4,7 +4,7 @@
    * is on ("Sharing to <room>", or the problem in a few words), and a labelled "Relay settings"
    * button with a gear ("· off" while sharing is off) that opens and closes the page's Relay
    * settings drawer (`relay.panelOpen`, RelayDrawer.svelte). Nothing at all in a build without the
- * relay (`relay.available`).
+ * relay or with its plugin off (`relay.on`).
    */
   import { untrack } from 'svelte';
   import Radio from '@lucide/svelte/icons/radio';
@@ -42,7 +42,7 @@
     {view.label}
   </span>
 {/if}
-{#if relay.available}
+{#if relay.on}
   <Button
     {id}
     size="sm"

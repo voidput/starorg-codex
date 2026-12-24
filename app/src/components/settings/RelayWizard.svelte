@@ -423,7 +423,7 @@
             {#if st.sign_in.error}<p class="text-destructive" role="alert">{sentence(st.sign_in.error)}</p>{/if}
             <details class="grid gap-1.5">
               <summary class="text-primary w-fit cursor-pointer">Paste a token instead</summary>
-              <p class="text-muted-foreground pt-1">Copy a client token from the relay's own page and paste it here. It is kept in your system keyring and the field is cleared.</p>
+              <p class="text-muted-foreground pt-1">Copy a client token from the relay's own page and paste it here. It is kept in your system keyring (or, when there is none, in a file only your user can read) and the field is cleared.</p>
               <div class="flex flex-wrap items-center gap-2">
                 <label for="{uid}-token" class="sr-only">Client token</label>
                 <Input

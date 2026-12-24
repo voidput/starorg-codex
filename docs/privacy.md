@@ -660,13 +660,15 @@ off until you turn it on; the switch, the port and each overlay's settings are s
 
 A team can host its own relay (a small server, for example sc-tel-relay) so its members see
 each other's ship and vitals. Sharing with one is the only way live telemetry leaves the PC,
-and it needs every one of these, each set by you:
+and it needs every one of these, each set by you. While the **Telemetry relay** plugin is off
+(Settings -> Add-ons -> Plugins; off by default, `[relay] plugin` in `config.toml`), the app contacts
+no relay, renews no sign-in and does not open the keyring for one:
 
 1. Live telemetry is on and is streaming the game itself. The practice stream of the mock and a
    replay of a recording are never sent. With the Telemetry bridge on, the stream (and so
    sharing) runs from app start even with the Live telemetry screen closed.
-2. Sharing is started (**Start sharing**, or the **Telemetry relay** switch in the Plugins list,
-   which asks first; stored as `[relay] enabled` in `config.toml`; off by default).
+2. The plugin is on, and sharing is started: **Start sharing**, which asks first (stored as `[relay]
+   enabled` in `config.toml`; off by default). Turning the plugin on starts nothing.
 3. A relay address you typed (empty by default; the app suggests no host). `wss://` or
    `https://` only; `ws://` and `http://` only for an address on this computer.
 4. A room, with its password or the invite from a join link.
@@ -687,7 +689,8 @@ off): your browser opens `<relay>/auth/login` with a one-time port, state and ch
 app sends one HTTPS request to that relay to exchange the code the browser hands back for a
 token. While sharing, about 5 minutes before the token expires, the app sends one more request
 to that relay to renew it; that request carries the token. Nothing else goes to the relay
-outside the data connection. Pasting a token instead sends nothing until sharing starts.
+outside the data connection. If the relay keeps closing the connection, the app waits longer each
+time (up to 30 seconds) before it sends the token and the room password again. Pasting a token instead sends nothing until sharing starts.
 
 **Who can read it**: whoever runs the relay, and everyone in the room. They see the fields of
 your groups, the name you show in the room, your Discord user id and the name the relay took
@@ -717,28 +720,36 @@ balance, entity ids, the server address, shard and session ids, the raw frame, g
 **Where the secrets are**: the relay's token and the room password or invite live in the OS
 keyring (or, when there is none, files only your user can read in the app's config folder),
 each tied to the relay (and room) it was given for, so a changed address never receives them.
-They are never in `config.toml`, the Activity log, an error, a diagnostics report or the
-window. **Sign out** deletes the token; a renewal or a browser sign-in still under way at that moment is discarded and never brings it back. If the keyring refuses or does not answer the delete (for example, it is locked and you dismiss the unlock prompt, or its service is there but does not answer), Sign out still stops sharing and says plainly that it could not remove the sign-in. You stay signed out all the same: the app notes the relay's address (no secret) in `relay-signed-out.json` in its data folder, ignores any token for that relay the keyring still holds, and removes it again at Retry or the next start. When the app cannot tell for sure which relay the sign-in it removes was for (it was never read, or it came from the fallback file in the config folder because the keyring held nothing or did not answer, while the keyring may still hold another), the note covers every relay, including any signed in to again since an earlier such note; only a new sign-in or a pasted token clears the note, for that relay only (if the note cannot be read, every relay counts as signed out, a token found then is left where it is, and a new sign-in lets in only its own relay). If the note cannot be saved in the data folder, it is saved beside the token files in the config folder instead (sign-outs only; a new sign-in needs the data folder written again). If it cannot be saved in either, Sign out says so and never reports a clean sign-out, also when the sign-in was removed as far as the app can tell (a keyring it cannot reach may still hold it): after a restart the keyring may hand the sign-in back, so remove it there by hand, or sign out again once the folder can be written. Its copy in the fallback file is always removed too; on a system with no keyring service at all that copy was the only one, and Sign out is done once it is gone (the note is kept all the same). **Stop sharing** keeps it, so you can start again without signing in. A join link
+They are never in `config.toml`, the Activity log, an error or a diagnostics report, and the app
+never hands a kept one back to its window. The window sees only what you give it: a password or
+token while you type or paste it, and a join link with its invite until you answer its question.
+**Sign out** deletes the token and turns sharing off; a renewal or a browser sign-in still under way at that moment is discarded and never brings it back. If the keyring refuses or does not answer the delete (for example, it is locked and you dismiss the unlock prompt, or its service is there but does not answer), Sign out still stops sharing and says plainly that it could not remove the sign-in. You stay signed out all the same: the app notes the relay's address (no secret) in `relay-signed-out.json` in its data folder, ignores any token for that relay the keyring still holds, and removes it again at Retry or the next start. When the app cannot tell for sure which relay the sign-in it removes was for (it was never read, or it came from the fallback file in the config folder because the keyring held nothing or did not answer, while the keyring may still hold another), the note covers every relay, including any signed in to again since an earlier such note; only a new sign-in or a pasted token clears the note, for that relay only (if the note cannot be read, every relay counts as signed out, a token found then is left where it is, and a new sign-in lets in only its own relay). If the note cannot be saved in the data folder, it is saved beside the token files in the config folder instead (sign-outs only; a new sign-in needs the data folder written again). If it cannot be saved in either, Sign out says so and never reports a clean sign-out, also when the sign-in was removed as far as the app can tell (a keyring it cannot reach may still hold it): after a restart the keyring may hand the sign-in back, so remove it there by hand, or sign out again once the folder can be written. Its copy in the fallback file is always removed too; on a system with no keyring service at all that copy was the only one, and Sign out is done once it is gone (the note is kept all the same). **Stop sharing** keeps it, so you can start again without signing in. A join link
 (`starorg-codex://relay/join?...`) only fills in the address, room and invite after you
 confirm; it never turns on Live telemetry, the relay or a group and never carries a token.
 When sharing is on and the link names another relay or room, accepting it turns sharing off:
 nothing goes to the new room until you turn sharing on again.
 
 **To stop**: click **Stop sharing** (Live telemetry -> Relay settings, Cockpit -> Sharing, or
-the Telemetry relay row in Settings -> Add-ons -> Plugins). The connection closes at once and
+the Telemetry relay row in Settings -> Add-ons -> Plugins), or turn the plugin off, which keeps the
+address, room, sign-in and choices. The connection closes at once and
 stays closed until you start it again. **To remove the sign-in** from this PC, click **Sign out**.
 Entering another relay address stops sharing too; the old relay's token, password and invite are
 never given to the new address.
 
-**After an update from 1.x**: sharing you had started in a build with the relay goes on as
-before. A `[relay]` section with the switch on but no password, invite or sign-in kept on this
-PC is switched off at start, and Activity says so.
+**After an update from 1.x**: sharing never starts by itself. If it was on in 1.x, it is off at the
+first start of 2.0, Activity says so once, and so is the plugin; once you turn the plugin on, its row
+and the Sharing page ask whether to start sharing again. Your sign-in, room password and choices are
+kept. Only **Start sharing** in this version writes the consent (`[relay] consent` in
+`config.toml`); with it, sharing you left on goes on after a normal restart, whenever Live
+telemetry streams your game, also in the background for the Telemetry bridge. A switch left on
+with no password, invite or sign-in on this PC is switched off at start too.
 
 The **Plugins list**, its activity list and the plugins part of a diagnostics report name the
 relay's host, the groups and the state, never the token, password, invite, room, your name or
 the relay's own message.
 
-**Activity** notes when sharing starts and stops (with the relay's host and the groups, never
+**Activity** gives the relay's close code, never its own words (those are on the Sharing page
+only), and counts repeated connects and losses instead of listing them. It notes when sharing starts and stops (with the relay's host and the groups, never
 the room, password or token), the sign-in and sign-out, connects, refusals and renewals. Each of
 these lines names the relay's host; none names your Discord account or the name in the room.
 A diagnostics report copies the last Activity lines, so it can show the relay's host.

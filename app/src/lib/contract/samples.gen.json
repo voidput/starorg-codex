@@ -34450,6 +34450,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -34477,7 +34478,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_cancel_sign_in": {
     "address_error": null,
@@ -34578,6 +34580,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -34605,7 +34608,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_dismiss_link": null,
   "relay_event": "relay",
@@ -34636,6 +34640,7 @@
       "room": "alpha",
       "sends": [],
       "signed_in": false,
+      "turns_plugin_on": false,
       "turns_sharing_off": false
     },
     "refused": null
@@ -34749,6 +34754,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -34776,7 +34782,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_pending_link": {
     "check": {
@@ -34788,6 +34795,7 @@
         "room": "alpha",
         "sends": [],
         "signed_in": false,
+        "turns_plugin_on": false,
         "turns_sharing_off": false
       },
       "refused": null
@@ -34894,6 +34902,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -34921,7 +34930,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_sign_in": {
     "address_error": null,
@@ -35022,6 +35032,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -35049,7 +35060,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_sign_out": {
     "address_error": null,
@@ -35154,6 +35166,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -35181,7 +35194,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_status": {
     "address_error": null,
@@ -35286,6 +35300,7 @@
       "Game actions"
     ],
     "origin": null,
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -35313,7 +35328,50 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_status_plugin_off": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [],
+    "host": null,
+    "live": false,
+    "never_sent": [],
+    "origin": null,
+    "plugin": false,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": null,
+      "room": ""
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false,
+    "was_on": false
   },
   "relay_status_sharing": {
     "address_error": null,
@@ -35411,6 +35469,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": {
       "frame": {
         "shared": [
@@ -35479,7 +35538,8 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
-    "telemetry_on": true
+    "telemetry_on": true,
+    "was_on": false
   },
   "relay_status_unavailable": {
     "address_error": null,
@@ -35492,6 +35552,7 @@
     "live": false,
     "never_sent": [],
     "origin": null,
+    "plugin": false,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -35519,7 +35580,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "remove_changes": {
     "backup": null,
@@ -36332,6 +36394,7 @@
       "Game actions"
     ],
     "origin": "https://relay.example.org",
+    "plugin": true,
     "preview": null,
     "publisher": {
       "state": "off"
@@ -36359,7 +36422,8 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false
+    "telemetry_on": false,
+    "was_on": false
   },
   "set_starorg_guild": {
     "connected": true,

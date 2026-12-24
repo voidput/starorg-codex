@@ -8,6 +8,8 @@
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
+import { pluginOfAnchor } from './plugins.ts';
+
 export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
 
 /** One section of a category: a child in the rail. `anchor` is the DOM id on the page. */
@@ -238,6 +240,7 @@ const ANCHOR_MOVES: Record<string, string> = { experimental: 'mcp-server' };
 /** The category that shows this section or setting anchor; null when unknown. */
 export function categoryOfSection(id: string | null | undefined): SettingsCat | null {
   if (!id) return null;
+  if (pluginOfAnchor(id)) return 'addons';
   return (
     SETTINGS_CATEGORIES.find((c) => c.children.some((ch) => ch.anchor === id))?.id ??
     SECTION_ALIASES[id] ??

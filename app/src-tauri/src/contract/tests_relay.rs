@@ -44,6 +44,13 @@ fn save(b: &MockBackend, s: RelaySettings, password: Option<&str>) -> RelayStatu
     .unwrap()
 }
 
+/// The plugin switched off: no relay part shows.
+fn plugin_off() -> RelayStatus {
+    let b = MockBackend::default().with_relay_available(true);
+    b.relay_host().set_plugin(false).unwrap();
+    b.relay_status().unwrap()
+}
+
 /// A relay host sharing a live stream (stand-ins), for the "sharing" sample.
 fn sharing() -> RelayStatus {
     let relay = FakeRelay::default();
@@ -122,6 +129,7 @@ pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
         ("relay_event", json!(RELAY_EVENT)),
         ("relay_status", json!(off)),
         ("relay_status_sharing", json!(sharing())),
+        ("relay_status_plugin_off", json!(plugin_off())),
         (
             "relay_status_unavailable",
             json!(
