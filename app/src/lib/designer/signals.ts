@@ -6,7 +6,7 @@
  * tests/designersignals.test.ts fails when this file and a fresh generation differ.
  */
 
-export const CATALOGUE_VERSION = 3;
+export const CATALOGUE_VERSION = 4;
 
 export type Family = 'control' | 'ship' | 'alert' | 'mission' | 'game' | 'identity' | 'actor';
 export type Unit = '' | 'm/s' | 'm' | 'deg' | 'G' | 'ratio' | '%' | 's' | 'ms' | 'fps' | 'credits' | 'bpm' | '°C' | 'kg/m³';
@@ -308,6 +308,8 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "game.log.watch8.count", family: 'game', kind: { t: 'count' }, identity: false, since: 3, retired: null, verified: true, needsShip: false },
   { id: "game.log.watch8.since", family: 'game', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 3, retired: null, verified: true, needsShip: false },
   { id: "game.log.watch8.active", family: 'game', kind: { t: 'bool' }, identity: false, since: 3, retired: null, verified: true, needsShip: false },
+  { id: "alert.pull_up", family: 'alert', kind: { t: 'alert_level', severity: "critical" }, identity: false, since: 4, retired: null, verified: true, needsShip: false },
+  { id: "alert.heart_rate_high", family: 'alert', kind: { t: 'alert_level', severity: "warn" }, identity: false, since: 4, retired: null, verified: true, needsShip: false },
 ];
 
 const BY_ID: ReadonlyMap<string, SignalDef> = new Map(SIGNALS.map((s) => [s.id, s]));

@@ -15,12 +15,12 @@ const rule = (id: string) => view.rules.find((r) => r.id === id)!;
 
 const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false, plan: null, sound_only: false });
 
-test('the Rust samples: off by default, every rule but corpse on, alerts on the frame event', () => {
+test('the Rust samples: off by default, every rule but corpse and heart rate on, alerts on the frame event', () => {
   assert.equal(view.settings.notifications, 'off');
   assert.deepEqual(view.settings.sounds, migratedSounds(false), 'each severity its own tone, nothing else');
   assert.deepEqual(view.settings.overrides, {});
-  // Every rule on except corpse, which ships off (spec C4); none changed from its default.
-  assert.ok(view.rules.length >= 15 && view.rules.every((r) => r.enabled === (r.id !== 'corpse') && !isChanged(r)));
+  // Every rule on except corpse (spec C4) and heart rate, which ship off; none changed from its default.
+  assert.ok(view.rules.length >= 15 && view.rules.every((r) => r.enabled === !['corpse', 'heart_rate_high'].includes(r.id) && !isChanged(r)));
   const ev = samples.telemetry_event_alert as TelemetryEvent;
   assert.equal(ev.alerts.length, 1);
   assert.equal(ev.alerts[0]!.rule, 'hull_half');

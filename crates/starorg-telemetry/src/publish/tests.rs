@@ -96,9 +96,12 @@ fn annunciator_labels_map_to_keys() {
 #[test]
 fn alert_table_equals_the_rules_file() {
     let rules = alerts::defaults();
-    let ids = family(Family::Alert);
-    assert_eq!(rules.len(), 51);
-    assert_eq!(ids.len(), 51 + 3);
+    // The three that are no rule's own; a rule added later comes after them (append only).
+    let (rest, ids): (Vec<_>, Vec<_>) = family(Family::Alert)
+        .into_iter()
+        .partition(|id| id.as_str().starts_with("alert.active.") || id.as_str() == "alert.fired");
+    assert_eq!(rules.len(), 53);
+    assert_eq!(ids.len(), 53);
     for (rule, id) in rules.iter().zip(&ids) {
         assert_eq!(id.as_str(), format!("alert.{}", rule.id), "file order");
         let want = match rule.severity {
@@ -115,7 +118,7 @@ fn alert_table_equals_the_rules_file() {
             (_, kind) => panic!("{}: a frame rule is {kind:?}", rule.id),
         }
     }
-    let rest: Vec<&str> = ids[51..].iter().map(|id| id.as_str()).collect();
+    let rest: Vec<&str> = rest.iter().map(|id| id.as_str()).collect();
     assert_eq!(
         rest,
         ["alert.active.count", "alert.active.severity", "alert.fired"]

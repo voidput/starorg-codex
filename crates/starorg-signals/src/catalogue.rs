@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use crate::table::TABLE;
 
 /// Goes up when signals are added or retired. Every signal carries the version that added it.
-pub const CATALOGUE_VERSION: u32 = 3;
+pub const CATALOGUE_VERSION: u32 = 4;
 
 /// The first segment of an id. Each family has one publisher at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

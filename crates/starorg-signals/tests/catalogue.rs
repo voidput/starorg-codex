@@ -178,11 +178,11 @@ fn version_1_has_151_signals() {
     assert_eq!(verified_controls, 15);
     let levels = signals()
         .iter()
-        .filter(|d| matches!(d.kind, Kind::AlertLevel { .. }))
+        .filter(|d| d.since == 1 && matches!(d.kind, Kind::AlertLevel { .. }))
         .count();
     let pulses = signals()
         .iter()
-        .filter(|d| matches!(d.kind, Kind::AlertPulse { .. }))
+        .filter(|d| d.since == 1 && matches!(d.kind, Kind::AlertPulse { .. }))
         .count();
     assert_eq!((levels, pulses), (39, 12));
 }
@@ -218,6 +218,17 @@ fn version_3_adds_81_plain_log_signals() {
         .map(|d| d.id)
         .collect();
     assert_eq!(texts, ["game.log.last_event"]);
+}
+
+#[test]
+fn version_4_adds_two_plain_alerts() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 4).collect();
+    let ids: Vec<_> = added.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["alert.pull_up", "alert.heart_rate_high"]);
+    for d in added {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(matches!(d.kind, Kind::AlertLevel { .. }), "{}", d.id);
+    }
 }
 
 /// Free text can hold a name. Every text signal is identity class, except these four,

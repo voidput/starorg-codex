@@ -3397,7 +3397,7 @@ fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_wat
 }
 
 /// The catalogue's signals, and those a device never gets.
-const SIGNALS_ALL: usize = 268;
+const SIGNALS_ALL: usize = 270;
 const SIGNALS_HELD: usize = 49;
 
 /// What a device gets of one made-up game; `hidden`: the same game with things in it that a device

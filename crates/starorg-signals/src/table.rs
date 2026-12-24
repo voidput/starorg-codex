@@ -1,7 +1,7 @@
-//! Catalogue version 3: 268 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! Catalogue version 4: 270 signals. Version 1 has 151 (control 35, ship 30, alert 54,
 //! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
 //! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
-//! (`game.log.*`), all plain. Append only: a new signal goes at the end with `since` set to the bumped
+//! (`game.log.*`), all plain; version 4 adds two alerts (pull up, heart rate). Append only: a new signal goes at the end with `since` set to the bumped
 //! [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
@@ -108,6 +108,11 @@ const fn log(id: &'static str, kind: Kind) -> SignalDef {
         since: 3,
         ..game(id, kind)
     }
+}
+
+/// Added in catalogue version 4.
+const fn v4(d: SignalDef) -> SignalDef {
+    SignalDef { since: 4, ..d }
 }
 
 const SECONDS: Kind = number(Unit::Seconds, Some(0.0), None, 1.0);
@@ -562,4 +567,7 @@ pub(crate) static TABLE: &[SignalDef] = &[
     log("game.log.watch8.count", Kind::Count),
     log("game.log.watch8.since", SECONDS),
     log("game.log.watch8.active", Kind::Bool),
+    // ---- version 4 ----
+    v4(level("alert.pull_up", CRIT)),
+    v4(level("alert.heart_rate_high", WARN)),
 ];

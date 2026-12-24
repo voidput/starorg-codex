@@ -119,7 +119,9 @@ impl Op {
 /// read above 0 on this vehicle), `$qt_floor_margin` (metres above the body's estimated quantum
 /// floor, negative below it; none without a floor from the app, [`AlertEngine::set_qt_floor`],
 /// or without an altitude; a threshold on it re-arms no higher than [`QT_REARM_MIN_M`] or
-/// [`QT_REARM_SHARE`] of the floor below it, whichever is deeper).
+/// [`QT_REARM_SHARE`] of the floor below it, whichever is deeper), `$time_to_ground` (seconds to
+/// the ground at the present sink rate: radar altitude / sink rate; [`TTG_MAX_S`] while not
+/// sinking at [`TTG_MIN_SINK`] or more, or in quantum travel; none without both readings).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Cond {
@@ -470,6 +472,27 @@ struct Derived {
     qt_margin: Option<f64>,
     /// The deepest re-arm point of a threshold on `$qt_floor_margin` (negative metres).
     qt_rearm: Option<f64>,
+    time_to_ground: Option<f64>,
+}
+
+/// A sink rate under this (m/s) is not a dive: `$time_to_ground` reads [`TTG_MAX_S`].
+pub const TTG_MIN_SINK: f64 = 20.0;
+/// The most `$time_to_ground` reads: "not heading for the ground".
+pub const TTG_MAX_S: f64 = 999.0;
+
+/// `$time_to_ground` of a frame's `vehicle.state`.
+fn time_to_ground(vs: &Value) -> Option<f64> {
+    let height = num(vs, "flight.instruments.radar_altitude")?;
+    let sink = -num(vs, "flight.instruments.vertical_speed_indicator")?;
+    let traveling = matches!(
+        get(vs, "quantum_travel.state").and_then(clean),
+        Some(Val::Str(s)) if enum_str(s, "TRAVELING")
+    );
+    Some(if traveling || sink < TTG_MIN_SINK || height <= 0.0 {
+        TTG_MAX_S
+    } else {
+        (height / sink).min(TTG_MAX_S)
+    })
 }
 
 /// `$qt_floor_margin`.
@@ -495,6 +518,7 @@ fn resolve<'a>(frame: &'a Value, d: &Derived, path: &str) -> Option<Val<'a>> {
             "shield_faces_down" => d.faces_down.map(Val::Num),
             "quantum_seen" => Some(Val::Bool(d.quantum_seen)),
             "qt_floor_margin" => d.qt_margin.map(Val::Num),
+            "time_to_ground" => d.time_to_ground.map(Val::Num),
             _ => None,
         };
     }
@@ -1095,6 +1119,7 @@ impl AlertEngine {
             }
         }
         if let Some(vs) = get(frame, "vehicle.state").filter(|v| v.is_object()) {
+            d.time_to_ground = time_to_ground(vs);
             if num(vs, "flight.instruments.quantum_fuel").is_some_and(|q| q > 0.0) {
                 self.quantum_seen = true;
             }

@@ -48228,9 +48228,33 @@
         ],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.pull_up",
+        "kind": "alert_level",
+        "needs_ship": false,
+        "severity": "critical",
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.heart_rate_high",
+        "kind": "alert_level",
+        "needs_ship": false,
+        "severity": "warn",
+        "states": [],
+        "unit": null,
+        "verified": true
       }
     ],
-    "version": 3
+    "version": 4
   },
   "starorg_pull": {
     "added": [
@@ -50316,6 +50340,52 @@
         "threshold": 0.0,
         "unit": "value",
         "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.3,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": 8.0,
+        "default_threshold": 4.0,
+        "description": "Flying a spaceship with the landing gear up, the ground is 4 seconds away or less at the present sink rate (height over the ground / sink rate). Only while sinking at 20 m/s or more, so a slow approach stays silent; not while landed, with the gear out or moving, or in quantum travel. Re-arms once it is 8 seconds away or the ship no longer sinks that fast",
+        "enabled": true,
+        "id": "pull_up",
+        "kind": "threshold",
+        "message": "Pull up",
+        "op": "<=",
+        "path": "$time_to_ground",
+        "rearm": 8.0,
+        "scope": "pilot",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Pull up",
+        "threshold": 4.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": false,
+        "default_rearm": 130.0,
+        "default_threshold": 160.0,
+        "description": "Heart rate at or above 160 beats a minute for 3 s while alive, on foot or in a seat (re-arms below 130). Off by default: how high a sprint alone takes it is not known",
+        "enabled": false,
+        "id": "heart_rate_high",
+        "kind": "threshold",
+        "message": "Heart rate {value:.0f}",
+        "op": ">=",
+        "path": "actor.vitals.heart_rate",
+        "rearm": 130.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Heart rate high",
+        "threshold": 160.0,
+        "unit": "value",
+        "verified": false
       }
     ],
     "settings": {
@@ -51649,6 +51719,52 @@
         "sound": "info",
         "speech": "Quantum available",
         "threshold": 0.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.3,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": 8.0,
+        "default_threshold": 4.0,
+        "description": "Flying a spaceship with the landing gear up, the ground is 4 seconds away or less at the present sink rate (height over the ground / sink rate). Only while sinking at 20 m/s or more, so a slow approach stays silent; not while landed, with the gear out or moving, or in quantum travel. Re-arms once it is 8 seconds away or the ship no longer sinks that fast",
+        "enabled": true,
+        "id": "pull_up",
+        "kind": "threshold",
+        "message": "Pull up",
+        "op": "<=",
+        "path": "$time_to_ground",
+        "rearm": 8.0,
+        "scope": "pilot",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Pull up",
+        "threshold": 4.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": false,
+        "default_rearm": 130.0,
+        "default_threshold": 160.0,
+        "description": "Heart rate at or above 160 beats a minute for 3 s while alive, on foot or in a seat (re-arms below 130). Off by default: how high a sprint alone takes it is not known",
+        "enabled": false,
+        "id": "heart_rate_high",
+        "kind": "threshold",
+        "message": "Heart rate {value:.0f}",
+        "op": ">=",
+        "path": "actor.vitals.heart_rate",
+        "rearm": 130.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Heart rate high",
+        "threshold": 160.0,
         "unit": "value",
         "verified": false
       }
@@ -53006,6 +53122,52 @@
         "sound": "info",
         "speech": "Quantum available",
         "threshold": 0.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.3,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": 8.0,
+        "default_threshold": 4.0,
+        "description": "Flying a spaceship with the landing gear up, the ground is 4 seconds away or less at the present sink rate (height over the ground / sink rate). Only while sinking at 20 m/s or more, so a slow approach stays silent; not while landed, with the gear out or moving, or in quantum travel. Re-arms once it is 8 seconds away or the ship no longer sinks that fast",
+        "enabled": true,
+        "id": "pull_up",
+        "kind": "threshold",
+        "message": "Pull up",
+        "op": "<=",
+        "path": "$time_to_ground",
+        "rearm": 8.0,
+        "scope": "pilot",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Pull up",
+        "threshold": 4.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": false,
+        "default_rearm": 130.0,
+        "default_threshold": 160.0,
+        "description": "Heart rate at or above 160 beats a minute for 3 s while alive, on foot or in a seat (re-arms below 130). Off by default: how high a sprint alone takes it is not known",
+        "enabled": false,
+        "id": "heart_rate_high",
+        "kind": "threshold",
+        "message": "Heart rate {value:.0f}",
+        "op": ">=",
+        "path": "actor.vitals.heart_rate",
+        "rearm": 130.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Heart rate high",
+        "threshold": 160.0,
         "unit": "value",
         "verified": false
       }
@@ -58992,6 +59154,7 @@
       "alert.gear_overspeed": null,
       "alert.health_half": null,
       "alert.health_low": null,
+      "alert.heart_rate_high": null,
       "alert.hit_warning": null,
       "alert.hull_critical": null,
       "alert.hull_half": {
@@ -59011,6 +59174,7 @@
       "alert.packet_loss": null,
       "alert.ping_high": null,
       "alert.proximity_warning": null,
+      "alert.pull_up": null,
       "alert.qt_arrived": {
         "count": 1
       },
@@ -59245,7 +59409,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 3
+    "version": 4
   },
   "telemetry_sound_data": {
     "data": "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",

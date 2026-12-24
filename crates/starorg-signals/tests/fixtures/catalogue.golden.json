@@ -2411,7 +2411,25 @@
       "retired": null,
       "since": 3,
       "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "alert.pull_up",
+      "kind": "alert_level:critical",
+      "needs_ship": false,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "alert.heart_rate_high",
+      "kind": "alert_level:warn",
+      "needs_ship": false,
+      "retired": null,
+      "since": 4,
+      "verified": true
     }
   ],
-  "version": 3
+  "version": 4
 }

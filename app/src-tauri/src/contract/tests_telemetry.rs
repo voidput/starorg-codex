@@ -672,8 +672,14 @@ fn notifications_are_off_by_default_and_their_own_choice() {
     assert_eq!(a.settings.sounds, TelemetrySoundSettings::default());
     assert_eq!(a.tones.len(), 10);
     assert!(a.event_sounds.iter().any(|e| e.kind == "qt_route"));
-    // Every rule on by default except sc-telemetry's own off one (a corpse nearby).
-    assert!(a.rules.len() >= 15 && a.rules.iter().all(|r| r.enabled == (r.id != "corpse")));
+    // Every rule on by default except sc-telemetry's own off one (a corpse nearby) and heart rate.
+    let off_by_default = ["corpse", "heart_rate_high"];
+    assert!(
+        a.rules.len() >= 15
+            && a.rules
+                .iter()
+                .all(|r| r.enabled != off_by_default.contains(&r.id.as_str()))
+    );
     assert!(a.active.is_empty());
     // Metrics + actions on: notifications stay off.
     configure(&b, ptu(), on(true));
