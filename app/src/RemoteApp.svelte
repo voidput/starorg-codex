@@ -11,6 +11,8 @@
    * - Actions (stage 5, ActionsPad.svelte, shared with the PC's display window; `remotePad`): a tab only while the PC allows this device to
    *   press (`/api/me`, asked every 4 s); the PC's switch, its "Allow game actions" and a
    *   running game decide, and the page shows why a press cannot go through.
+   * - The Helmet key where there is no air asks once more in this page (PressConfirm.svelte,
+   *   lib/cockpit/helmetAir.ts); the PC gets one plain press, never a confirmation.
    * - Quick bar (QuickBar.svelte) pinned under the pages while the PC allows this device to
    *   press: this device's own bar (its own storage), dangerous actions inert ("On the PC only").
    * - Cockpit buttons (stage 1.5): the Cockpit page's lamps, gauges and pills press while the PC
@@ -66,6 +68,7 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
+  import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
 
   telemetry.quietAlerts = true;
@@ -482,6 +485,8 @@
       {#if LINK_DIAGRAM.pc_connecting}<LinkDiagram view={LINK_DIAGRAM.pc_connecting} />{/if}
     </div>
   {/if}
+  <!-- The helmet where there is no air asks here; no confirmation is ever sent. -->
+  {#if paired && !removed}<PressConfirm />{/if}
   {#if paired && !removed}<AlertFrame fire={frameFire} />{/if}
 </div>
 

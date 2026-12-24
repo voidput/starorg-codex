@@ -1927,6 +1927,12 @@ your displays by hand and press **Save what is open now as a set**.
   fits 2560x720 without scrolling; upright it is one column with large numbers. Missions and
   Session show the same panels as the Live page (the balance is never shown, only gains and
   spends). Alerts, History, Events, People, Stats and Recordings stay in the main window.
+- **Helmet where there is no air.** When the last reading says the air is not breathable, the
+  **Helmet on / off** button reads **No air here** (**Open space** while you float outside without
+  a reading) and a tap asks first; **Press anyway** sends it. The game does not say whether your
+  helmet is on, so it asks either way. It is a warning, not a promise: with good air, or no
+  reading at all, the button works as always and nothing says the air is safe. The same goes for
+  the quick bar, your own panels and a paired phone.
 - **Actions.** Buttons that press game actions (lights, landing gear, shields...), all one
   size and on one grid, in groups that sit side by side across the whole width (up to ten
   buttons across on the Edge) so most of them fit without scrolling. On foot the
