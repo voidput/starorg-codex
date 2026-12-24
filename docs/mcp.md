@@ -384,11 +384,35 @@ extracts each needed dataset from `Data.p4k` (read only) in a **separate short-l
 process** (`starorg-codex mcp-extract-worker` / `starorg-codex-app mcp-extract-worker`, one
 dataset per process), into a staging folder; the file is then put in place as
 `<cache>/mcp/<CHANNEL>/<build>-<fingerprint>/by-code/<dataset>.<key>.json` and its cost recorded
-in `by-code/measurements.json`. Later questions read the JSON. The fingerprint covers the
-archive's size, its last 64 KB (the archive's own index) and the cache format, so a game patch
-gets a folder of its own. Its modification time does not count: starting the game can change it
-on the same archive, and everything would be read again. The first start of 2.0 reads the game
-data once more, because folders made before it have the old name.
+in `by-code/measurements.json`. Later questions read the JSON. The fingerprint covers what
+the datasets read and nothing else: name, size and checksum of each input entry, taken from the
+archive's own directory, in name order, plus the cache format. The launcher applies small patches
+under the same version and change number, and most touch only audio, textures or models: those
+keep the folder, as does a new modification time (starting the game can change it). A patch that
+adds, removes or changes an input gets a folder of its own, and every dataset is read again. The
+first start of 2.0 reads the game data once more, because folders made before it have the old
+name.
+
+*The inputs* are what the code declares (`starorg-gamedata/src/inputs.rs` collects them; nothing
+is listed twice): `Data/Game2.dcb` (`Data/Game.dcb`), `Data/Localization/english/global.ini`, and
+each domain's `files()` and `follows()`: every `.socpak` below `Data/ObjectContainers/` (the star
+map follows containers from file to file), `**/Libs/Planets/resources/*.resource` and
+`Data/Scripts/Loadouts/**`. A domain is handed only the files it declares, so reading anything
+else fails its dataset (and a test) instead of going stale unseen. The checksum is the entry's
+CRC-32C of the content; an entry with content whose field is 0 counts by the archive's SHA-256 of
+its stored bytes.
+
+*Remembered.* Reading the directory (about 490 MB) takes a moment, so the fingerprint is kept
+in memory and in `<cache>/mcp/archive-identity.json` per archive path, size and modification
+time. A damaged file, or one from a version that reads other inputs, is computed again. An
+archive modified in the last 3 seconds is not remembered. When the directory cannot be read (it
+is being written, or is a p4k v2 container), the archive's size and last 64 KB stand in.
+
+*While the launcher is patching.* The worker reads only from an archive whose directory is whole
+(as many entries as declared), and every file it reads must match its size and checksum there; a
+mismatch fails the dataset. When the worker is done, the server reads the directory again: if the
+fingerprint is no longer the folder's, the file is thrown away and the tool answers that
+`Data.p4k` changed while it was read. A patch that touched no input during the read keeps it.
 
 **One file per version of the code.** `<key>` (16 hex) is a hash of the dataset's code key
 below (and, for a prebuilt dataset, the rule it may be taken under; for the search index, the
@@ -408,8 +432,9 @@ this version's key is taken over, not extracted again: hard-linked (copied where
 possible) into `by-code` with its stamp and measurement, as a pair; the file stays for the
 older version. Older versions never look inside `by-code`. A stamp names this version's key
 only while the code that writes the dataset is unchanged, so the takeover saves the
-extraction only for those datasets: from 1.12.0 to this release all 30 dataset keys are the
-same (checked by building both, 2026-12-22), so a 1.12.0 cache is taken over whole. A later
+extraction only for those datasets: from 1.12.0 to 1.13.0 all 30 dataset keys are the
+same (checked by building both, 2026-12-22), so a 1.12.0 cache is taken over whole there. 2.0
+changes the shared core (every read is checked), so all its keys are new. A later
 change to the extraction code (or to a starorg-core module the keys hash) re-extracts the
 datasets it covers as any app update does. Until 1.12.0's files go with their folder, a
 dataset taken over by a hard link counts twice toward the cache size on disk, as on Windows

@@ -30,6 +30,7 @@ sha2.workspace = true
 tempfile.workspace = true
 # Tests write the UEX files with the real fetch code (a fake transport, no network).
 starorg-net.workspace = true
+starorg-data = { workspace = true, features = ["synthetic-dcb"] }
 starorg-mcp = { path = ".", features = ["http"] }
 
 [lints]
