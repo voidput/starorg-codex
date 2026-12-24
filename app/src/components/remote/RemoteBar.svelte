@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * The paired page's bar: the link as a dot and a word, the "Now" word and place on one line
-   * that shortens to fit, the page tabs (Actions only for a device the PC allows to press), and
+   * that shortens to fit, the page tabs (Screens only for a device the PC shows screens on, Actions
+   * only for one it allows to press), and
    * "This device" (its name, the PC it is paired with, Forget this device; its icon alone on a
    * narrow phone). One row where it fits, 48 px in all as the display's bar (44 px targets, 2 px
    * above and below, a hairline drawn inside); on a narrow upright phone the tabs get their own
@@ -19,19 +20,20 @@
   import { DISPLAY_PAGES, DISPLAY_PAGE_LABELS } from '@/lib/display';
   import { cn } from '@/lib/utils';
 
-  /** A tab of the paired page: the display's pages, and Actions. */
-  type Tab = (typeof DISPLAY_PAGES)[number] | 'actions';
+  /** A tab of the paired page: the display's pages, Screens and Actions. */
+  type Tab = (typeof DISPLAY_PAGES)[number] | 'screens' | 'actions';
 
   let {
     page,
     bar,
     showActions = false,
+    showScreens = false,
     onpage,
     ondevice,
-  }: { page: Tab | 'device'; bar: ShellBar; showActions?: boolean; onpage: (p: Tab) => void; ondevice: () => void } = $props();
+  }: { page: Tab | 'device'; bar: ShellBar; showActions?: boolean; showScreens?: boolean; onpage: (p: Tab) => void; ondevice: () => void } = $props();
 
-  const tabs = $derived<Tab[]>(showActions ? [...DISPLAY_PAGES, 'actions'] : [...DISPLAY_PAGES]);
-  const label = (t: Tab) => (t === 'actions' ? 'Actions' : DISPLAY_PAGE_LABELS[t]);
+  const tabs = $derived<Tab[]>([...DISPLAY_PAGES, ...(showScreens ? (['screens'] as const) : []), ...(showActions ? (['actions'] as const) : [])]);
+  const label = (t: Tab) => (t === 'actions' ? 'Actions' : t === 'screens' ? 'Screens' : DISPLAY_PAGE_LABELS[t]);
   /** The link as a dot and a word (as the display's bar). */
   const DOT: Record<string, string> = { success: 'bg-success', warning: 'bg-warning', info: 'bg-info', muted: 'bg-muted-foreground', destructive: 'bg-destructive' };
   const DOT_TEXT: Record<string, string> = { success: 'text-success', warning: 'text-warning', info: 'text-info', muted: 'text-muted-foreground', destructive: 'text-destructive' };

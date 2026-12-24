@@ -1368,8 +1368,8 @@ replay the other's.
 checked only while Live telemetry is open and reading.
 
 With **Off** nobody is told: no toast, no sound, nothing in the Alerts panel, on a stream
-overlay, over the bridge or on a device's lights. Only your own screens (Cockpit) still light
-up while a warning holds. A rule you switch off under **Rules**
+overlay, over the bridge or on a device's lights. Only your own screens (Cockpit), also on
+a phone you allowed to show them, still light up while a warning holds. A rule you switch off under **Rules**
 reads *Alert switched off* there, and a warning line then says *Some alerts are off* in place of
 *All clear* when it was one of the most serious.
 
@@ -2207,6 +2207,24 @@ a home network you trust. Windows may ask, the first time LAN view listens, whet
 StarOrg Codex on private networks: allow it for **Private networks** only. On Linux a firewall
 that blocks incoming connections must allow the port ([Linux](linux.md)).
 ([privacy](privacy.md#lan-view-off-by-default))
+
+**Screens on a device.** The pairing question has **Show screens on this device** (ticked);
+the device list has the same switch, **Screens on this device**. It is off for a device you
+paired before this version. While it is on, the device's page has a **Screens** tab:
+
+- It lists the ready-made screens and your own from COCKPIT -> Designer -> Screens, the best for
+  the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
+  goes back. After a reload the same screen opens again.
+- Swipe between pages, or let the page follow what you do if the screen has page rules. Turning
+  the device picks the arrangement for that shape.
+- Keys press only while **Allow actions** is on for that device, as on its Actions tab; else
+  they are dimmed with the reason. Dangerous actions stay on the PC.
+- A pack's screen is not offered: duplicate it in the Designer, and the copy is yours. A pack's
+  single panel placed on your own screen reads as missing on a device: duplicate that panel too.
+- CrimeStat, your place, jurisdiction changes, the log's last event, log watches, the tracked
+  contract's text and everything about who you are show no value on a device's screens.
+  Armistice and monitored-space readings do show.
+- A device cannot change, save or delete a screen.
 
 ### Stream overlay (OBS)
 

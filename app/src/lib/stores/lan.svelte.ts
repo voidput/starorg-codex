@@ -141,8 +141,8 @@ class LanView {
     return this.run(lanApi.pairCancel());
   }
 
-  decide(request: string, accept: boolean) {
-    return this.run(lanApi.decide(request, accept));
+  decide(request: string, accept: boolean, screens = false) {
+    return this.run(lanApi.decide(request, accept, screens));
   }
 
   /** Remove a device. Refused (or removed only in memory): `removeError`, and the list is read again. */
@@ -163,6 +163,10 @@ class LanView {
   /** "Allow actions" for one device (the card asks before turning it on). */
   allowActions(id: string, on: boolean) {
     return this.run(lanApi.allowActions(id, on));
+  }
+
+  screens(id: string, on: boolean) {
+    return this.run(lanApi.screens(id, on));
   }
 
   clear() {

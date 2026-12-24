@@ -84,7 +84,7 @@ app adds no firewall rule itself.
   and one rate-limited Activity line with the address class (`10.x`, `172.16-31.x`,
   `192.168.x`), never a code, secret or address.
 - **On the PC:** `lan-devices.json` in the config folder, owner-only: id, name, when added, last
-  seen (to the minute), `allow_actions`, how it paired; no key, no address. One master secret
+  seen (to the minute), `allow_actions`, `screens`, how it paired; no key, no address. One master secret
   `M` (32 random bytes) in the OS keyring (an owner-only file without one), made at the first
   pairing. At most **8** devices.
 - **On the device:** `codex-lan-device` in the browser's `localStorage` for the PC's address and
@@ -112,6 +112,16 @@ app adds no firewall rule itself.
   `telemetry_mission_cooldowns`, `telemetry_sessions`, `telemetry_usage`, `telemetry_history`,
   `telemetry_control_states`; built by allowlist or scrubbed (every `path` and `giver` emptied,
   error texts replaced). `POST /api/me`: its name and whether its actions are ready.
+- **Screens**, only while the device's own **Screens on this device** switch is on (asked at
+  pairing, ticked; off for a device paired before 2.0; read at every request, `403 screens_off`):
+  `POST /api/c/cockpit_screens` (the user's own screens by name, then the one it opens, rebuilt
+  from a list of field names) at most 2 a second, and `POST /api/c/cockpit_signals` (the values
+  the open screen reads) at most 10 a second, else `429`. Held back there: CrimeStat and its
+  alerts, places, jurisdiction changes and the last log event, log watches and the words around
+  them, everything of identity class. Served: armistice and monitored-space readings. Not
+  offered: a pack's screens. Nothing here writes; keys press through the section below. Details:
+  [the spec](plans/specs/telemetry-lan-view.md#screens-on-devices). The switch takes nothing away
+  from what the other routes serve.
 - While a device's stream is open, LAN view holds the live stream by the bridge's rule, so it
   runs with the Live page closed; it is let go 10 s after the last device's stream closes.
 - **Never served:** the telemetry passphrase; any file path; wallet balance and player name;
@@ -199,8 +209,8 @@ do not count toward the block: any web page on a paired phone can cause them.
   for now; the list could not be saved, so it returns after a restart"), writes a warning line
   to Activity, and is saved by the next write of the list. The page shows "Removed on the PC"
   with a way back to pairing.
-- Activity: `LAN view: paired <name>`, `removed <name>`, `removed all devices (N) and replaced
-  the pairing secret`, renames and each change of the actions switch.
+- Activity: `LAN view: paired <name>` (with `(screens on)`), `removed <name>`, `removed all devices (N) and replaced
+  the pairing secret`, renames and each change of the actions or screens switch.
 
 ## Not verified
 

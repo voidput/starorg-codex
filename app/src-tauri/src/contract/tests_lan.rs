@@ -29,6 +29,7 @@ fn listening() -> LanStatus {
             added_ms: 1_700_000_000_000,
             last_seen_ms: Some(1_700_000_060_000),
             allow_actions: false,
+            screens: true,
             paired_by: "qr".into(),
             connected: true,
         }],

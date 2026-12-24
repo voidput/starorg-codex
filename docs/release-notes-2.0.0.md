@@ -24,6 +24,7 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 - Ready-made screens: Full dashboard (it follows what you do), Pocket for a phone, Flight, Landing, Combat, Gunner, Quantum, Ship systems, Ground vehicle, Mining, Missions, Controls pad, On foot, and Session and server. Open one as it is, or duplicate it and change it.
 - Looks for 17 ship makers: a screen can take the colours of the ship you fly.
 - Designer: make your own panels and screens from live values, with your own colours and rules, for a second monitor, a tablet or a touch strip. Show a screen in the app or on the display window, or use a panel as an OBS overlay.
+- Screens on a phone or tablet: a device you paired over LAN view can show the ready-made screens and your own in its browser. Devices paired before 2.0 need Screens on this device turned on; keys press only while Allow actions is on.
 - To build with: rings and bars, a dial, jump steps, progress, a chart, a banner, a clock and a view of your ship; buttons that show their state, on/off switches, a mode selector, a stepper and page buttons; and templates to start from.
 - Packs: add sounds, looks, panels and whole screens from a file you got from someone, and make a pack of your own. A pack is data only: nothing in it runs.
 - Telemetry relay: share the live data you choose with a relay your team runs. Off until you turn the plugin on, set it up and start sharing.

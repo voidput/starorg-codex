@@ -2,8 +2,8 @@
  * Where a panel can show (docs/plans/specs/v2-panel-designer.md 4 "Surfaces"): a custom panel is
  * offered on a surface only when every signal it binds is served there, and the designer says
  * which surface drops it and why. The lists are the app's own: the display window's commands
- * (src-tauri/display-commands.json, which serves `telemetry_signals`), a paired device's
- * (`REMOTE_SERVED`, which does not), and the stream overlay (panel sources: the panel's own
+ * (src-tauri/display-commands.json, which serves `telemetry_signals`), a paired device (as part of
+ * a screen, src-tauri/src/lan/screens.rs), and the stream overlay (panel sources: the panel's own
  * signals, never identity ones, CrimeStat only with its switch, buttons as state lamps). Identity-class bindings read "Not shown here" on every surface. Pure; node tests
  * (tests/designersurfaces.test.ts).
  */
@@ -22,11 +22,13 @@ function count(p: Panel, kinds: readonly string[]): number {
 }
 import { isIdentitySignal, signalDef } from './signals.ts';
 import { signalWords } from './catalog.ts';
-import { REMOTE_SERVED } from '../remote/transport.ts';
 
 /** What custom panels need of the display window's list (src-tauri/display-commands.json; the test reads that file). */
 export const DISPLAY_SERVES: readonly string[] = ['telemetry_signals', 'telemetry_trigger'];
-export const DEFAULT_SERVES = { display: DISPLAY_SERVES, device: REMOTE_SERVED as readonly string[] };
+export const DEFAULT_SERVES: SurfaceServes = { display: DISPLAY_SERVES };
+
+/** A plain signal a paired device never gets (lan/screens.rs `may_see`; a test compares them): CrimeStat, places, jurisdictions (the last event's text names them), log watches. */
+export const heldFromDevices = (id: string): boolean => CRIME_STAT_SIGNALS.includes(id) || id === 'game.log.place' || id === 'game.log.last_event' || /^game\.log\.(watch[1-8]|jurisdiction_changed)(\.|$)/.test(id);
 
 export type Surface = 'main' | 'display' | 'device' | 'overlay';
 export const SURFACE_LABEL: Readonly<Record<Surface, string>> = { main: 'This window', display: 'Display window', device: 'Phone or tablet (LAN view)', overlay: 'Stream overlay' };
@@ -34,7 +36,6 @@ export const SURFACE_LABEL: Readonly<Record<Surface, string>> = { main: 'This wi
 /** The commands a surface serves that custom panels read (`telemetry_signals`) and press with (`telemetry_trigger`). */
 export interface SurfaceServes {
   display: readonly string[];
-  device: readonly string[];
 }
 
 export interface SurfaceReport {
@@ -74,11 +75,25 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
       ];
       return { surface, shown: true, reasons: [...common, ...extra] };
     }
+    if (surface === 'device') {
+      const held = ids.filter(heldFromDevices);
+      return {
+        surface,
+        shown: true,
+        reasons: [
+          ...common,
+          'As part of a screen, on a device with "Screens on this device" on',
+          ...held.map((id) => `${signalWords(id)} is not sent to devices: it reads "NO DATA"`),
+          ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out`),
+          ...(buttons ? [`${buttons} ${buttons === 1 ? 'control presses' : 'controls press'} only while the PC allows actions from that device; dangerous ones stay on the PC`] : []),
+        ],
+      };
+    }
     const signalsServed = !!list && list.includes('telemetry_signals');
-    if (!signalsServed) return { surface, shown: false, reasons: [surface === 'device' ? 'Live values for custom panels are not sent to paired devices yet' : 'This surface is not sent live values for custom panels'] };
+    if (!signalsServed) return { surface, shown: false, reasons: ['This surface is not sent live values for custom panels'] };
     const presses = list!.includes('telemetry_trigger');
     const extra = buttons && !presses ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: presses are not served here`] : [];
     return { surface, shown: true, reasons: [...common, ...extra] };
   };
-  return [per('main', null), per('display', serves.display), per('device', serves.device), per('overlay', null)];
+  return [per('main', null), per('display', serves.display), per('device', null), per('overlay', null)];
 }

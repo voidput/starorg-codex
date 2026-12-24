@@ -380,9 +380,8 @@ forms: second monitor 1920x1080 and 1080x1920 (a monitor can stand upright too),
 both ways, overlay, and a typed size. Each frame has a touch / pointer / view toggle. A side
 by side mode shows two frames at once, to check a design on the screens actually owned.
 
-**Getting a design onto a device.** In 2.0 a paired device takes a design by pasted code, as
-the cockpit spec decided (its question 6); the PC serving designs to devices is that spec's
-"later". Display windows, pop-outs and overlays on the same PC read the layouts file directly.
+**Getting a design onto a device.** The PC serves the ready-made screens and the user's own to a
+paired device whose "Screens on this device" is on ([LAN view](telemetry-lan-view.md#screens-on-devices)). Display windows, pop-outs and overlays on the same PC read the layouts file directly.
 
 ## 6. Storage and sharing
 
@@ -585,7 +584,7 @@ Readings taken and differences from the spec and the cockpit spec:
   levels N/A. `?context=` drives its step.
 - **Allowlists.** `telemetry_signals` and `cockpit_layouts_get` are on the display window's
   list; `cockpit_layouts_save` is main window only (cockpit 9 lists both for the display; the
-  display edits nothing yet, so the narrower list). Neither is served to a paired device.
+  display edits nothing yet, so the narrower list). Neither command is served to a paired device.
 - **Layouts file cap** 1 MiB (cockpit 5 says 512 KB; the step's brief says 1 MiB, taken). Caps
   kept by Rust: 256 panels, 64 looks, 16 layouts, ids `[A-Za-z0-9_-]{1,64}`, each body an object.
   A stale save is `stale`; a file from a newer version is never written over (`needs-decision`);
@@ -685,7 +684,7 @@ Readings taken where this spec or the brief is open, and differences:
   display window draws a design while `starorg.cockpit.display.design` names one (set from
   Cockpit view, followed through the `storage` event, no Rust command; cockpit 9 is not needed
   for it); "Classic pages" clears it. When the arrangement has no room for some panels on this
-  screen, a line says so. Paired devices, pop-outs and overlays show no designs; Follow does not
+  screen, a line says so. Pop-outs and overlays show no designs (a paired device does, by its own route); Follow does not
   pick a design's page (section 8).
 - **Sharing.** The file envelope is the layout file's with `kind` `panel`, `look` or `mfd`; a bare
   panel or look document is read too. Codes are built as cockpit 8.1 says; readings: the CRC-32 is
@@ -748,7 +747,7 @@ Branch `feat/v2-designer`, `app/src` only, no Rust.
   active / clear for an alert), empty meaning the game's word.
 - **Where it shows** in the panel editor (`lib/designer/surfaces.ts`, `designersurfaces.test.ts`):
   this window, the display window (it serves `telemetry_signals` and `telemetry_trigger`, pinned
-  against `display-commands.json`), a paired device (not shown: `REMOTE_SERVED` has no
+  against `display-commands.json`), a paired device (shown as part of a screen, [LAN view](telemetry-lan-view.md#screens-on-devices): `REMOTE_SERVED` still has no
   `telemetry_signals`), the stream overlay (not shown yet); identity and unknown bindings named per
   surface. Lamp items in a `lamps` element still have no `map` editor.
 

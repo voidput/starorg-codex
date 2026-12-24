@@ -21,6 +21,8 @@
 //!   most 5 frames a second, a comment line every second;
 //! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`];
 //! - `POST /api/me`: the device's name and whether its actions can press now;
+//! - screen designs ([`screens`]): `POST /api/c/cockpit_screens` and
+//!   `/api/c/cockpit_signals`, answered only while the PC's switch for that device is on;
 //! - game actions ([`actions`], stage 5): `POST /api/c/telemetry_actions` and
 //!   `/api/c/telemetry_trigger`, answered only while the device's own "Allow actions" (off
 //!   when paired, turned on only on the PC), the app's "Allow game actions" and a running game
@@ -47,6 +49,7 @@ pub mod devices;
 pub mod pairing;
 pub mod project;
 pub mod qr;
+pub mod screens;
 
 #[cfg(test)]
 mod harness;
@@ -370,6 +373,8 @@ struct Core {
     clients: Mutex<Vec<Client>>,
     /// Each device's press rate and the press in flight ([`actions`]).
     limits: Mutex<actions::Limiter>,
+    /// Each device's rate on the two screens routes.
+    reads: Mutex<screens::Rate>,
     /// The action list a device last got, with when and for how long it is kept.
     actions: Mutex<Option<(Instant, Duration, Value)>>,
     /// Open streams, read without a lock by [`LanHost::tap`], and what runs when LAN view
@@ -417,6 +422,7 @@ impl Core {
     /// Drop every stream of a device (its connections close) and its sessions.
     fn end_device(&self, id: &str) {
         lock(&self.sessions).end_device(id);
+        lock(&self.reads).forget(id);
         let held = lock(&self.limits).forget(id);
         actions::write_summaries(self, held.into_iter().collect());
         let mut c = lock(&self.clients);
@@ -441,6 +447,7 @@ impl Core {
         self.streams_now(0);
         lock(&self.pairing).cancel(self.now());
         lock(&self.fails).clear();
+        lock(&self.reads).clear();
         let held = lock(&self.limits).clear();
         actions::write_summaries(self, held);
         *lock(&self.actions) = None;
@@ -944,6 +951,14 @@ fn routes(core: &Arc<Core>) -> Router {
     r = r.post_json("/api/c/telemetry_trigger", PAIR_BODY_MAX, move |req| {
         actions::press(&c, req)
     });
+    let c = core.clone();
+    r = r.post_json(screens::SCREENS_ROUTE, PAIR_BODY_MAX, move |req| {
+        screens::screens(&c, req)
+    });
+    let c = core.clone();
+    r = r.post_json(screens::SIGNALS_ROUTE, BODY_MAX, move |req| {
+        screens::values(&c, req)
+    });
     for name in project::REMOTE_SERVED {
         let c = core.clone();
         r = r.post_json(&format!("/api/c/{name}"), BODY_MAX, move |req| {
@@ -1172,6 +1187,7 @@ impl LanHost {
                 fails: Mutex::default(),
                 clients: Mutex::default(),
                 limits: Mutex::default(),
+                reads: Mutex::default(),
                 actions: Mutex::default(),
                 hold: crate::stream_hold::StreamHold::new("lan-stream-hold"),
                 stream_note: Mutex::default(),
@@ -1459,6 +1475,7 @@ impl LanHost {
                 added_ms: d.added_ms,
                 last_seen_ms: d.last_seen_ms,
                 allow_actions: d.allow_actions,
+                screens: d.screens,
                 paired_by: d.paired_by,
             })
             .collect();
@@ -1562,17 +1579,34 @@ impl LanHost {
         self.core.emit();
     }
 
-    /// The PC's Accept or Decline. `Ok(Some(name))`: paired.
+    /// The PC's Accept or Decline. `Ok(Some(name))`: paired, with screens off.
     pub fn pair_decide(&self, request: &str, accept: bool) -> Result<Option<String>, AppError> {
+        self.pair_decide_with(request, accept, false)
+            .map(|p| p.map(|(name, _)| name))
+    }
+
+    /// [`Self::pair_decide`], with the pairing question's "Show screens on this device"; the
+    /// device's name and whether its screens are on now.
+    pub fn pair_decide_with(
+        &self,
+        request: &str,
+        accept: bool,
+        screens: bool,
+    ) -> Result<Option<(String, bool)>, AppError> {
         if !self.core.available {
             return Err(not_available());
         }
         let devices = &self.core.devices;
+        let mut shown = false;
         let r = lock(&self.core.pairing).decide(self.core.now(), request, accept, |name, via| {
             let mut d = lock(devices);
             let dev = d.add(name, via.as_str(), now_ms())?;
             match d.key_for_new(&dev.id) {
-                Ok(k) => Ok((dev.id, k)),
+                Ok(k) => {
+                    // Not saved: it stays off, and the device list shows that.
+                    shown = screens && d.set_screens(&dev.id, true).is_ok();
+                    Ok((dev.id, k))
+                }
                 Err(e) => {
                     let _ = d.remove(&dev.id);
                     Err(e)
@@ -1580,7 +1614,30 @@ impl LanHost {
             }
         });
         self.core.emit();
-        r.map_err(|e| AppError::new(ErrorCode::Invalid, e))
+        r.map(|name| name.map(|n| (n, shown)))
+            .map_err(|e| AppError::new(ErrorCode::Invalid, e))
+    }
+
+    /// Flip a device's "Screens on this device" switch (only from the PC). It is read again at
+    /// every request, so turning it off counts at once. The Activity line, when it changed.
+    pub fn device_screens(&self, id: &str, on: bool) -> Result<Option<String>, AppError> {
+        if !self.core.available {
+            return Err(not_available());
+        }
+        let r = {
+            let mut d = lock(&self.core.devices);
+            let before = d.get(id);
+            d.set_screens(id, on).map(|found| (found, before))
+        };
+        self.core.emit();
+        match r {
+            Err(e) => Err(AppError::new(ErrorCode::Internal, e)),
+            Ok((true, Some(b))) => Ok((b.screens != on).then(|| {
+                let word = if on { "on" } else { "off" };
+                format!("LAN view: screens turned {word} for {}", b.name)
+            })),
+            Ok(_) => Err(AppError::new(ErrorCode::NotFound, "No such device.")),
+        }
     }
 
     /// Rename a device or flip its "Allow actions" switch (only from the PC: no route on the
@@ -1674,6 +1731,7 @@ impl LanHost {
         lock(&self.core.sessions).clear();
         lock(&self.core.challenges).clear();
         lock(&self.core.clients).clear();
+        lock(&self.core.reads).clear();
         let held = lock(&self.core.limits).clear();
         actions::write_summaries(&self.core, held);
         self.core.streams_now(0);

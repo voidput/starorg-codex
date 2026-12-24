@@ -24068,7 +24068,8 @@
         "id": "0011223344556677",
         "last_seen_ms": 1700000060000,
         "name": "Test tablet",
-        "paired_by": "qr"
+        "paired_by": "qr",
+        "screens": true
       }
     ],
     "error": null,
@@ -24118,7 +24119,8 @@
         "id": "0011223344556677",
         "last_seen_ms": 1700000060000,
         "name": "Test tablet",
-        "paired_by": "qr"
+        "paired_by": "qr",
+        "screens": true
       }
     ],
     "error": null,
@@ -24158,7 +24160,8 @@
         "id": "0011223344556677",
         "last_seen_ms": 1700000060000,
         "name": "Test tablet",
-        "paired_by": "qr"
+        "paired_by": "qr",
+        "screens": true
       }
     ],
     "error": "This PC's network address is not a private one (VPN?): type the address of your home network.",
@@ -24198,7 +24201,8 @@
         "id": "0011223344556677",
         "last_seen_ms": 1700000060000,
         "name": "Test tablet",
-        "paired_by": "qr"
+        "paired_by": "qr",
+        "screens": true
       }
     ],
     "error": null,
@@ -24238,7 +24242,8 @@
         "id": "0011223344556677",
         "last_seen_ms": 1700000060000,
         "name": "Test tablet",
-        "paired_by": "qr"
+        "paired_by": "qr",
+        "screens": true
       }
     ],
     "error": "Port 8766 is in use by another program.",

@@ -34,6 +34,9 @@ pub struct Device {
     pub added_ms: u64,
     pub last_seen_ms: Option<u64>,
     pub allow_actions: bool,
+    /// "Screens on this device" (`super::screens`); off for a device paired before there was one.
+    #[serde(default)]
+    pub screens: bool,
     pub paired_by: String,
 }
 
@@ -86,8 +89,9 @@ pub struct Devices {
     list: Vec<Device>,
     loaded: bool,
     master: Option<[u8; 32]>,
-    /// A removal is in memory but not in the file (its save failed): the next write of the list
-    /// tries again, and the device comes back after a restart until one succeeds.
+    /// A removal or a switch turned off is in memory but not in the file (its save failed): the
+    /// next request of any device or write of the list tries again; until one succeeds, a restart
+    /// brings back what the file says.
     unsaved: bool,
 }
 
@@ -136,7 +140,7 @@ impl Devices {
         }
     }
 
-    /// Write the whole list (a removal whose save failed goes in with it).
+    /// Write the whole list (a removal or a switch-off whose save failed goes in with it).
     fn save(&mut self) -> Result<(), String> {
         let r = self.write();
         if r.is_ok() {
@@ -189,6 +193,7 @@ impl Devices {
             added_ms: now_ms,
             last_seen_ms: None,
             allow_actions: false,
+            screens: false,
             paired_by: paired_by.to_owned(),
         };
         self.list.push(d.clone());
@@ -202,7 +207,8 @@ impl Devices {
     /// Change a device's name or switch; `Ok(false)` when there is no such device. A failed
     /// save puts the device back as it was (a rename or turning actions on that the PC shows
     /// as failed is not in effect), except a revoke: turning "Allow actions" off stays off in
-    /// memory even when the file cannot be written, so a revoke fails closed like `remove`
+    /// memory even when the file cannot be written, and is tried again ([`Self::unsaved`]), so
+    /// a revoke fails closed like `remove`
     /// (the caller still ends the device's sessions and reports the error).
     pub fn update(
         &mut self,
@@ -227,7 +233,28 @@ impl Devices {
             self.list[i] = before;
             if revoke {
                 self.list[i].allow_actions = false;
+                self.unsaved = true;
             }
+            return Err(e);
+        }
+        Ok(true)
+    }
+
+    /// Flip a device's screens switch; `Ok(false)` when there is no such device. A failed save
+    /// leaves it off: turning it on is not in effect, turning it off is, and is tried again
+    /// ([`Self::unsaved`]).
+    pub fn set_screens(&mut self, id: &str, on: bool) -> Result<bool, String> {
+        self.load();
+        let Some(i) = self.list.iter().position(|d| d.id == id) else {
+            return Ok(false);
+        };
+        if self.list[i].screens == on && !self.unsaved {
+            return Ok(true);
+        }
+        self.list[i].screens = on;
+        if let Err(e) = self.save() {
+            self.list[i].screens = false;
+            self.unsaved |= !on;
             return Err(e);
         }
         Ok(true)
@@ -251,7 +278,7 @@ impl Devices {
         Ok(Some(d.name))
     }
 
-    /// A removal is not in the file yet.
+    /// A removal or a switch turned off is not in the file yet.
     pub fn unsaved(&self) -> bool {
         self.unsaved
     }
@@ -265,7 +292,7 @@ impl Devices {
         if d.last_seen_ms
             .is_some_and(|t| now_ms.saturating_sub(t) < SEEN_EVERY_MS)
         {
-            // Not due, unless a removal still waits to be written.
+            // Not due, unless a removal or a switch-off still waits to be written.
             if self.unsaved {
                 let _ = self.save();
             }

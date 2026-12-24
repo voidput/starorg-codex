@@ -2,20 +2,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_SERVES, surfaceReport } from '../src/lib/designer/surfaces.ts';
+import { DISPLAY_SERVES, heldFromDevices, surfaceReport } from '../src/lib/designer/surfaces.ts';
 import { REMOTE_SERVED } from '../src/lib/remote/transport.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { mapKeysFor } from '../src/lib/designer/catalog.ts';
-import { signalDef } from '../src/lib/designer/signals.ts';
+import { SIGNALS, signalDef } from '../src/lib/designer/signals.ts';
 import type { Panel } from '../src/lib/designer/panel.ts';
 
 const display = (JSON.parse(readFileSync(new URL('../src-tauri/display-commands.json', import.meta.url), 'utf8')) as { commands: string[] }).commands;
-const serves = { display, device: REMOTE_SERVED };
+const serves = { display };
 
-test('a plain panel shows here and on the display; not on a device or the overlay, with the reason', () => {
+test('a plain panel shows everywhere; on a device as part of a screen, and it says so', () => {
   const r = surfaceReport(BUILTIN_PANELS['builtin-speed']!, serves);
-  assert.deepEqual(r.map((x) => [x.surface, x.shown]), [['main', true], ['display', true], ['device', false], ['overlay', true]]);
-  assert.match(r[2]!.reasons[0]!, /not sent to paired devices/);
+  assert.deepEqual(r.map((x) => [x.surface, x.shown]), [['main', true], ['display', true], ['device', true], ['overlay', true]]);
+  assert.match(r[2]!.reasons[0]!, /"Screens on this device" on/);
   assert.deepEqual(r[1]!.reasons, []);
 });
 
@@ -27,7 +27,7 @@ test('identity and unknown bindings are named on every surface that shows it', (
 });
 
 test('a surface that serves values but not presses says its buttons show state only', () => {
-  const r = surfaceReport(BUILTIN_PANELS['builtin-gear-lights']!, { display: ['telemetry_signals'], device: [] });
+  const r = surfaceReport(BUILTIN_PANELS['builtin-gear-lights']!, { display: ['telemetry_signals'] });
   assert.ok(r[1]!.shown && r[1]!.reasons.some((x) => /state only/.test(x)));
 });
 
@@ -39,7 +39,7 @@ test('map keys per signal kind', () => {
 
 test('the display list the designer assumes is the one Rust serves', () => {
   for (const c of DISPLAY_SERVES) assert.ok(display.includes(c), c);
-  assert.ok(!(REMOTE_SERVED as readonly string[]).includes('telemetry_signals'), 'when devices get custom panels, update surfaces.ts');
+  assert.ok(!(REMOTE_SERVED as readonly string[]).includes('telemetry_signals'), 'a device reads signals only through its screens route');
   assert.deepEqual(surfaceReport(BUILTIN_PANELS['builtin-speed']!), surfaceReport(BUILTIN_PANELS['builtin-speed']!, serves));
 });
 
@@ -63,4 +63,18 @@ test('the overlay says what it will and will not show, per binding', () => {
   const o = surfaceReport(p).find((x) => x.surface === 'overlay')!;
   assert.ok(o.shown);
   for (const re of [/Crime stat only with the source's CrimeStat switch/, /Balance is about who you are/, /control shows its state only/, /history line reads N\/A/]) assert.ok(o.reasons.some((x) => re.test(x)), `${re}: ${o.reasons.join(' | ')}`);
+});
+
+test('a device is told what it does not get: CrimeStat, places, log watches', () => {
+  const p: Panel = { format: 'starorg-codex-panel', version: 1, name: 'D', size: { default: [8, 6], min: [8, 6], max: [8, 6] }, elements: [
+    { kind: 'readout', at: [0, 0, 8, 8], signal: 'game.crime_stat' },
+    { kind: 'readout', at: [8, 0, 8, 8], signal: 'ship.speed' },
+    { kind: 'button', at: [16, 0, 8, 8], action: 'v_lights', state: 'control.lights' },
+  ] };
+  const d = surfaceReport(p).find((x) => x.surface === 'device')!;
+  assert.ok(d.shown);
+  for (const re of [/Crime stat is not sent to devices/, /presses only while the PC allows actions/]) assert.ok(d.reasons.some((x) => re.test(x)), d.reasons.join(' | '));
+  // The same rule as the PC's (lan/tests.rs counts it there): 40 of the plain signals are held back.
+  const held = SIGNALS.filter((s) => !s.identity && heldFromDevices(s.id)).map((s) => s.id);
+  assert.equal(held.length, 4 + 1 + 1 + 2 + 8 * 4);
 });

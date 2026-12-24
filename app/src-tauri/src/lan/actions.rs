@@ -323,7 +323,12 @@ pub(super) fn me(core: &Core, req: &Request) -> Reply {
         return super::unauthorized();
     };
     let (ready, _) = ready_now(core, d.allow_actions);
-    Reply::json(200, &json!({"name": d.name, "actions": ready.as_str()}))
+    let mut v = json!({"name": d.name, "actions": ready.as_str()});
+    // Only when on: the page shows its Screens tab for it.
+    if d.screens {
+        v["screens"] = true.into();
+    }
+    Reply::json(200, &v)
 }
 
 fn actions_off(ready: Ready) -> Reply {

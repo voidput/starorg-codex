@@ -593,6 +593,18 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   the stream's state, alerts, and with Game.log events on the missions view, session history
   and stats), at most 5 frames a second, like the bridge serves it, plus one word for the ship
   maker theme. Contract titles are the game's text and can name another player.
+- **Screens on a device** only with that device's own **Screens on this device** switch on (you
+  answer it when you accept a pairing; off for a device paired before this version). It then also
+  gets the names of your own screens, and the one it opens with your panels and looks on it; and
+  while a screen is open and the page is visible, at most 5 times a second, the latest values of
+  the signals that screen reads. Not among those values: your balance and everything else about
+  who you are, the tracked contract's text, CrimeStat and whether a CrimeStat alert is on, the
+  place, jurisdiction changes and the log's "last event" text, and your log watches (nor their
+  names, unless you wrote one into a text of the screen that has nothing to do with a watch).
+  **Served:** whether you are in an armistice zone or monitored space, and when you entered or
+  left one, if the screen shows it. The rest of the layouts file, overlay sources and pack files stay on the PC. The
+  switch adds to what the device's other pages get, listed above; it takes nothing away from
+  them. A device cannot change a screen.
 - **Never sent to a device:** the telemetry passphrase, any file path, your wallet balance and
   player name, People and the handles Game.log names, a contract's giver, recordings,
   settings, Activity and `USER.cfg`; no Start, Stop, Record or replay control; none of LAN
@@ -604,13 +616,13 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   device.
 - **Stored on this PC:** `lan-devices.json` in the app's config folder (owner-only): per device
   an id, the name, when it was paired and how, when it was last seen (to the minute) and its
-  actions switch; no key and no address. One master secret, made at the first pairing, in the
+  actions and screens switches; no key and no address. One master secret, made at the first pairing, in the
   OS keyring (Windows Credential Manager, or the Secret Service on Linux; an owner-only file
   where there is none). **Remove all** deletes every device and replaces it. **On the device:**
   its key, in that browser's storage for the PC's address and port; **Forget this device**
   there deletes it.
 - Activity notes that LAN view started listening (with its port), stopped or could not start,
-  each device paired, renamed or removed and each change of its actions switch (by the name
+  each device paired, renamed or removed and each change of its actions or screens switch (by the name
   you gave it), refused pairing attempts (see Live telemetry above) and each game action a
   device pressed; never a device's address, a code or a key. (If an address you typed in
   `config.toml` is not a private IPv4 address, the "could not start" line names it; a private

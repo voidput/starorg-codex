@@ -10,6 +10,8 @@
    *   press game actions while "Allow game actions" is on and the game runs); turning it off acts
    *   at once and ends the device's open sessions, so its next press is refused. Only this PC
    *   can change it: no device can.
+   * - "Screens on this device": it may show screen designs (lan/screens.rs); off for a device
+   *   paired before there was one, and as answered in the pairing question.
    * - "Remove all" asks first: every device must pair again, and the secret their keys come from
    *   is replaced.
    * Every change goes through the shared LAN state (`lan`), whose answer is the new status.
@@ -58,6 +60,30 @@
   let clearOpen = $state(false);
 </script>
 
+{#snippet flip(id: string, on: boolean, label: string, aria: string, hint: string, onflip: () => void)}
+  <div class="flex items-start gap-2.5">
+    <button
+      type="button"
+      role="switch"
+      {id}
+      aria-checked={on}
+      aria-label={aria}
+      aria-describedby="{id}-hint"
+      class={cn(
+        'focus-visible:ring-ring/60 relative mt-px inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent outline-none transition-colors focus-visible:ring-2',
+        on ? 'bg-primary' : 'bg-input',
+      )}
+      onclick={onflip}
+    >
+      <span class={cn('bg-background block size-4 rounded-full shadow transition-transform', on ? 'translate-x-[14px]' : 'translate-x-0')}></span>
+    </button>
+    <label for={id} class="grid cursor-pointer gap-0.5 leading-snug">
+      <span>{label}</span>
+      <span id="{id}-hint" class="text-muted-foreground text-[12px]">{hint}</span>
+    </label>
+  </div>
+{/snippet}
+
 <div class="grid gap-2" data-lan-devices>
   <h4 class="text-[13px] font-semibold" id="{uid}-title">Paired devices</h4>
   <ul class="grid gap-2" aria-labelledby="{uid}-title">
@@ -87,29 +113,8 @@
           {/if}
         </div>
         <p class="text-muted-foreground text-[12px]">{deviceLine(d, now)}</p>
-        <div class="flex items-start gap-2.5">
-          <button
-            type="button"
-            role="switch"
-            id="{uid}-allow-{d.id}"
-            aria-checked={d.allow_actions}
-            aria-label="Allow actions from {d.name}"
-            aria-describedby="{uid}-allow-{d.id}-hint"
-            class={cn(
-              'focus-visible:ring-ring/60 relative mt-px inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent outline-none transition-colors focus-visible:ring-2',
-              d.allow_actions ? 'bg-primary' : 'bg-input',
-            )}
-            onclick={() => toggle(d)}
-          >
-            <span class={cn('bg-background block size-4 rounded-full shadow transition-transform', d.allow_actions ? 'translate-x-[14px]' : 'translate-x-0')}></span>
-          </button>
-          <label for="{uid}-allow-{d.id}" class="grid cursor-pointer gap-0.5 leading-snug">
-            <span>Allow actions</span>
-            <span id="{uid}-allow-{d.id}-hint" class="text-muted-foreground text-[12px]">
-              {d.allow_actions ? 'This device can press game actions while "Allow game actions" is on and the game runs. Each press is in Activity.' : 'View only. Only this PC can turn it on.'}
-            </span>
-          </label>
-        </div>
+        {@render flip(`${uid}-allow-${d.id}`, d.allow_actions, 'Allow actions', `Allow actions from ${d.name}`, d.allow_actions ? 'This device can press game actions while "Allow game actions" is on and the game runs. Each press is in Activity.' : 'View only. Only this PC can turn it on.', () => toggle(d))}
+        {@render flip(`${uid}-screens-${d.id}`, d.screens, 'Screens on this device', `Screens on ${d.name}`, d.screens ? 'It has a Screens tab with the ready-made screens and yours. A screen from a pack: duplicate it in the Designer first. Your balance, CrimeStat and log watches read as no data there.' : 'It shows the telemetry pages only.', () => void lan.screens(d.id, !d.screens))}
       </li>
     {/each}
   </ul>

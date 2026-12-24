@@ -223,7 +223,8 @@ turns on Allow game actions or any other switch.
 ## Limits
 
 - The designer is for the main window. The display window shows a design; it edits nothing.
-  Paired devices (LAN view) and pop-outs do not show designs yet; the stream overlay shows single
+  A paired phone or tablet (LAN view) shows the ready-made screens and yours while "Screens on
+  this device" is on for it, but none from a pack. Pop-outs show no designs; the stream overlay shows single
   panels (**Use as overlay**, see the stream overlay guide), not whole designs.
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
 - Panels draw only the signals the game sends: no radar, no contacts, no targets.

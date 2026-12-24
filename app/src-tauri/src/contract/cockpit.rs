@@ -126,8 +126,12 @@ pub trait CockpitBackend {
     fn cockpit_store(&self) -> CockpitStore<'_>;
 
     fn cockpit_layouts_get(&self) -> CmdResult<CockpitLayoutsView> {
-        let _g = SAVES.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(read_view(&self.cockpit_store())?.0)
+        // The lock is for the bytes only: a save does not wait while they are parsed.
+        let found = {
+            let _g = SAVES.lock().unwrap_or_else(PoisonError::into_inner);
+            read_bytes(&self.cockpit_store())?
+        };
+        Ok(view_of(found).0)
     }
 
     fn cockpit_layouts_save(&self, req: CockpitLayoutsSave) -> CmdResult<CockpitLayoutsView> {
@@ -224,50 +228,50 @@ fn parse(bytes: &[u8]) -> (CockpitDoc, CockpitFileState) {
     }
 }
 
-/// The view, and the damaged bytes when the file is damaged (kept by the next save).
-fn read_view(store: &CockpitStore<'_>) -> CmdResult<(CockpitLayoutsView, bool)> {
+/// What the store holds.
+enum Found {
+    Nothing,
+    Bytes(Vec<u8>),
+    /// A file over the cap, not read.
+    TooLarge,
+}
+
+fn read_bytes(store: &CockpitStore<'_>) -> CmdResult<Found> {
     let bytes = match store {
         CockpitStore::File(path) => {
             match starorg_core::fsutil::read_limited(path, COCKPIT_LAYOUTS_MAX_BYTES as u64) {
                 Ok(b) => b,
                 // Over the cap: as damaged.
                 Err(e) if e.kind() == std::io::ErrorKind::Other && path.exists() => {
-                    return Ok((
-                        CockpitLayoutsView {
-                            doc: CockpitDoc::empty(),
-                            state: CockpitFileState::Damaged,
-                        },
-                        true,
-                    ));
+                    return Ok(Found::TooLarge);
                 }
                 Err(e) => return Err(io(e)),
             }
         }
         CockpitStore::Memory(m) => m.lock().unwrap_or_else(PoisonError::into_inner).clone(),
     };
-    let Some(bytes) = bytes else {
-        return Ok((
-            CockpitLayoutsView {
-                doc: CockpitDoc::empty(),
-                state: CockpitFileState::None,
-            },
-            false,
-        ));
+    Ok(match bytes {
+        None => Found::Nothing,
+        Some(b) if b.len() > COCKPIT_LAYOUTS_MAX_BYTES => Found::TooLarge,
+        Some(b) => Found::Bytes(b),
+    })
+}
+
+/// The view, and whether the file is damaged (kept by the next save).
+fn view_of(found: Found) -> (CockpitLayoutsView, bool) {
+    let (doc, state) = match found {
+        Found::Nothing => (CockpitDoc::empty(), CockpitFileState::None),
+        Found::TooLarge => (CockpitDoc::empty(), CockpitFileState::Damaged),
+        Found::Bytes(b) => parse(&b),
     };
-    if bytes.len() > COCKPIT_LAYOUTS_MAX_BYTES {
-        return Ok((
-            CockpitLayoutsView {
-                doc: CockpitDoc::empty(),
-                state: CockpitFileState::Damaged,
-            },
-            true,
-        ));
-    }
-    let (doc, state) = parse(&bytes);
-    Ok((
+    (
         CockpitLayoutsView { doc, state },
         state == CockpitFileState::Damaged,
-    ))
+    )
+}
+
+fn read_view(store: &CockpitStore<'_>) -> CmdResult<(CockpitLayoutsView, bool)> {
+    Ok(view_of(read_bytes(store)?))
 }
 
 fn save(store: &CockpitStore<'_>, req: CockpitLayoutsSave) -> CmdResult<CockpitLayoutsView> {

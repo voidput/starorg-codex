@@ -5,7 +5,8 @@
 //! (`remote-manifest.json` in the build output: the entry's script, its CSS, the chunks it
 //! imports statically, and their assets such as fonts). No prefix route, no path joining,
 //! nothing from the request ever reaches a file lookup: the main app's own chunks are not
-//! served. Lazy imports are not followed: the paired page loads none of them (they are the
+//! served. Lazy imports are not followed but for one, the Screens tab ([`LAZY_SCREENS`]): the
+//! paired page loads none of the others (they are the
 //! window's IPC bridge, the in-browser mock of `?backend=mock` and window-only notices).
 
 use serde_json::Value;
@@ -14,6 +15,9 @@ use std::sync::Arc;
 
 /// The build output's manifest file (vite.config.ts `build.manifest`).
 pub const MANIFEST: &str = "remote-manifest.json";
+/// The one lazy chunk the paired page loads: its Screens tab (the designer's drawing part),
+/// fetched when the tab is opened. Its closure is served too.
+pub const LAZY_SCREENS: &str = "src/components/remote/RemoteScreens.svelte";
 /// The remote entry's key in it (and its HTML file).
 pub const ENTRY: &str = "remote.html";
 
@@ -51,7 +55,7 @@ impl RemoteAssets for MemoryAssets {
 
 /// The files of the remote entry's closure, from the manifest: the entry's `file`, `css`
 /// and `assets`, and the same of every chunk it imports statically (`imports`), transitively;
-/// never a lazy import (`dynamicImports`). Only plain relative paths are kept (no `..`, no
+/// never a lazy import (`dynamicImports`) but [`LAZY_SCREENS`]. Only plain relative paths are kept (no `..`, no
 /// leading `/`, no `\`).
 pub fn closure(manifest: &Value) -> Vec<String> {
     let mut out = BTreeSet::new();
@@ -77,6 +81,11 @@ pub fn closure(manifest: &Value) -> Vec<String> {
         for k in chunk["imports"].as_array().into_iter().flatten() {
             if let Some(k) = k.as_str() {
                 todo.push(k.to_owned());
+            }
+        }
+        for k in chunk["dynamicImports"].as_array().into_iter().flatten() {
+            if k.as_str() == Some(LAZY_SCREENS) {
+                todo.push(LAZY_SCREENS.to_owned());
             }
         }
     }

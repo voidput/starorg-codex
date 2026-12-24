@@ -102,7 +102,9 @@ request included, answers `404`.
 | `POST /api/session` | a paired device | opens a session; `401` only for a wrong key or unknown device, `409 {"error":"challenge_stale"}` for a used, expired or foreign challenge |
 | `GET /api/events` | signed | the window's telemetry events through `remote_event`, at most 5 frames a second, a comment line every second |
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
-| `POST /api/me` | signed | `{name, actions}`: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
+| `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks}` of that one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 2 a second |
+| `POST /api/c/cockpit_signals` | signed, screens on | `{"ids": [...]}` (320 at most): `{version, at_ms, values}` of those a device may see, plus `game.link`; `403 screens_off`, `400 bad_body`, `429 rate_limited` over 10 a second |
+| `POST /api/me` | signed | `{name, actions}`, and `screens: true` only while they are on: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
 | `POST /api/c/telemetry_actions` | signed, actions ready | `{actions: [{action_name, category}], pc_only}` (the dangerous ones are not in `actions`, only named in `pc_only`; kept 30 s, an empty one 5 s, dropped when actions stop being ready); `503 list_failed` when the game's list could not be read; else `403 {"error":"actions_off","reason"}` |
 | `POST /api/c/telemetry_trigger` | signed, actions ready | one press, `{"action"}` only (`400` for anything else, a confirmation included); `429 rate_limited` / `in_flight`; `403 actions_off` with the reason; `403 pc_only` for a dangerous action; `200` with the game's answer, the gate's refusal or a fixed failure text |
 
@@ -330,6 +332,50 @@ contract another player made can carry that player's handle, as it does in the g
 canary test puts a made-up handle in the giver and the tracked contract and checks every served
 byte; it does not and cannot check titles.
 
+### Screens on devices
+
+A paired device can show screen designs (`lan/screens.rs`, `lib/remote/screens.ts`,
+`components/remote/RemoteScreens.svelte`). Facts and decisions:
+
+- **A switch per device** (`Device::screens`, `#[serde(default)]`: off for a device paired before
+  it). The pairing question carries it, on; a window that does not send it means off. It is read
+  at every request, so turning it off counts at the next one; a failed save leaves it off and
+  is tried again with the next request (as a revoked "Allow actions" is). The tick is fresh for
+  each request, and Activity says "paired X (screens on)".
+- **A rate per device and route**: 10 value requests and 2 screen requests a second, else `429`;
+  the page then shows what it has and asks again a second later.
+- **Two routes of their own**, not commands: `telemetry_signals` and `cockpit_layouts_get` stay
+  `404`, and `REMOTE_SERVED` is unchanged.
+- **Signals by allowlist** (`may_see`): plain class only, whole families for the ship, its
+  controls, alerts, missions and the body, `game.*` by name. Held back of the plain ones: the
+  four CrimeStat ones (`alert.fired` counts them), `game.log.place`,
+  `game.log.jurisdiction_changed`, `game.log.last_event` (one of its texts is "Jurisdiction
+  changed (2)"), every `game.log.watch*`. Armistice and monitored-space readings are served:
+  `game.armistice`, `game.log.armistice_*`, `game.log.monitored_*`. The alert summaries are counted
+  without CrimeStat alerts. A test counts both sides, so a new signal needs a decision; another plays one made-up game with
+  and without CrimeStat, a jurisdiction change, watch hits and another place, and the answers must
+  be equal, so a summary or count made of held-back values cannot slip in. The bus's sequence
+  number is not sent: it moves with those values too; the page numbers its answers itself. This is
+  stricter than the classic pages, whose event stream carries the raw frame and Game.log's places
+  (above); the switch does not change what those get.
+- **A design is rebuilt** from a list of field names (a test compares it with `panel.ts`), only
+  with the user's panels and looks it names; `pack_items`, unknown fields, overlay sources and
+  other designs stay out. Every word of an element that reads a log
+  watch (bound to it, shown, enabled or picked by a rule on it, or inside a stack with such a case;
+  however the id is written) is dropped; icon, style, tone and the like pass only as plain words; a text the
+  user wrote is the user's. The page then runs the parsers it uses for the app's own file.
+- **Not offered:** screens from packs, and pack panels inside an own screen (they read as
+  missing). Duplicating one makes it the user's.
+- **Presses** use `actions.press` and nothing new. The PC never looks at a design to decide: it
+  checks the name the device sends, against the game's list, the device's switch, "Allow game
+  actions" and the dangerous list. Body: `{"action"}` only. There is one switch per device, not
+  one approval per action.
+- **Load:** one lazy chunk (`assets.rs` `LAZY_SCREENS`), about 100 to 120 kB gzip, fetched when
+  the tab is first opened; the first load grew by about 1 kB. Values are read 5 times a second at
+  most, none while the page is hidden or no screen is open.
+- **Checked** in a headless browser against the harness on 127.0.0.1 (pair, open, press, reload,
+  hide). Not verified: a real phone or tablet; the page does not keep the device awake.
+
 ## Threat table (home LAN)
 
 | Attacker | Wants | Answer |
@@ -347,6 +393,8 @@ byte; it does not and cannot check titles.
 | Web page on the paired phone (CSRF) | press through the phone's browser | No cookie or ambient credential; the key is in the page origin's storage, a foreign page cannot sign; Origin and JSON required |
 | A device pressing fast (bug or abuse) | flood the game with inputs, or Activity with refusals | 4 presses a second and one in flight per device (`429`; in-flight refusals count toward the rate), plus the gate's per-action in-flight and 1 s debounce; no hold, repeat or macro in the body; refused presses write one line per 10 s per device plus a count (tested) |
 | A device trying to allow itself | turn its own "Allow actions" on | No route: `lan_device_update` and every `lan_*` command are `REMOTE_NEVER` and answer `404` to a signed request; the switch is set only on the PC after a confirmation (tested) |
+| A device without the screens switch, or a changed page on one with it | read screens, or signals it may not have | `403 screens_off` at every request; ids outside `may_see` are left out of the answer; ids of a screen match exactly or get `404`; no route writes (tested) |
+| A shared design with a key labelled as something else | make the player press another action | A press sends the action's own name through the same gate; the import review names every key's action on the PC, and dangerous ones never go from a device |
 | A device the player stopped trusting | keep pressing | Switch off or Remove: its sessions and streams end at once, the next press is refused, a press already on its way is checked again just before it reaches the game (tested) |
 
 ## Residual risk, in plain words
