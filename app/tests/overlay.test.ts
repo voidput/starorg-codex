@@ -718,6 +718,10 @@ test('the card: the sound switch, its notes, and Add to OBS with the by-hand ste
   assert.match(obs, /\{view\.cosmetics\.w\}[\s\S]*\{view\.cosmetics\.h\}/);
   assert.match(obs, /Tick <b>Control audio via OBS<\/b>/);
   assert.match(obs, /type="password"/);
+  // The typed password leaves the field after every call and when another overlay is picked.
+  assert.match(obs, /password = '';\n\s*await overlay\.addToObs/);
+  assert.match(obs, /shownId = id;\n\s*password = '';/);
+  assert.match(sec, /both play every alert/);
   assert.match(obs, /autocomplete="off"/);
   for (const t of [sec, obs]) assert.ok(!t.includes('\u2014'), 'no em dash');
   assert.equal(OBS_SOURCE_PREFIX, 'StarOrg Codex');

@@ -43,10 +43,23 @@
 
   async function add() {
     if (portNumber === null) return;
-    const ok = await overlay.addToObs({ id: view.id, port: portNumber, password: password || null, remember });
-    // The typed value is not kept in the window once OBS took it (remembered or not).
-    if (ok) password = '';
+    const typed = password;
+    // The typed value is not kept in the window after the call, taken or refused.
+    password = '';
+    await overlay.addToObs({ id: view.id, port: portNumber, password: typed || null, remember });
   }
+  // Another overlay picked: the typed password and the last result go.
+  let shownId: string | null = null;
+  $effect(() => {
+    const id = view.id;
+    if (shownId === null || id === shownId) {
+      shownId = id;
+      return;
+    }
+    shownId = id;
+    password = '';
+    overlay.obsResult = null;
+  });
   async function copy(what: string, text: string) {
     if (!(await overlay.copy(text))) return;
     copied = what;

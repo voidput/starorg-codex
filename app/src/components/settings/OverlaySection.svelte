@@ -270,6 +270,7 @@
                 <ul class="text-muted-foreground grid list-disc gap-1 pl-5" data-overlay-sound-notes>
                   <li>In OBS, tick <b>Control audio via OBS</b> on this Browser Source, so OBS mixes the sounds into your stream (Add to OBS below ticks it for you). Set the level in OBS's Audio Mixer.</li>
                   <li class="text-warning">The app window on this PC plays the same sounds. If OBS also captures your desktop audio, viewers hear every alert twice. Mute one of them: <b>Mute sounds</b> on the Live telemetry page silences the app and the overlay keeps playing, or turn this switch off.</li>
+                  <li>Two overlays with sounds on, both in your scene, both play every alert: turn this on for one of them only.</li>
                   <li>A spoken alert plays its recorded voice line. Without one, the overlay plays a tone instead: it never uses the computer's own voice. Your own sound files stay on this PC, so the overlay plays the alert's tone for them.</li>
                   <li>Sounds need Notifications set to In app + sound (Settings, Live telemetry, Alerts and sounds). Test alert plays the Hull critical sound.</li>
                 </ul>
