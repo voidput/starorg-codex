@@ -14,6 +14,7 @@
     "telemetry_trigger",
     "telemetry_control_states",
     "telemetry_signals",
+    "telemetry_history",
     "telemetry_alerts",
     "telemetry_alerts_mute",
     "telemetry_sound_data",

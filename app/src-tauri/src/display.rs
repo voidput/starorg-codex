@@ -1261,6 +1261,8 @@ mod tests {
             "telemetry_actions",
             "telemetry_trigger",
             "telemetry_control_states",
+            // The charts and trend lines of a screen design.
+            "telemetry_history",
             "telemetry_start",
             "telemetry_stop",
             "telemetry_release",

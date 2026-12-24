@@ -250,6 +250,9 @@ export async function watchGeometry(onChange: () => void): Promise<() => void> {
     document.addEventListener('fullscreenchange', later);
     stops.push(() => window.removeEventListener('resize', later), () => document.removeEventListener('fullscreenchange', later));
   }
+  // A window that goes fullscreen before it was ever moved has no size to come back to yet, and
+  // the screen's would be kept as its own.
+  if (!readSaved()) void saveGeometry();
   return () => {
     if (timer) clearTimeout(timer);
     for (const s of stops) s();

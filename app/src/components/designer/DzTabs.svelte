@@ -43,7 +43,7 @@
 </script>
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div bind:this={list} role="tablist" aria-label={label} tabindex="-1" class="flex min-w-0 gap-0.5 overflow-x-auto border-b" onkeydown={keydown}>
+<div bind:this={list} role="tablist" aria-label={label} tabindex="-1" class="flex min-w-0 gap-0.5 overflow-x-auto overflow-y-hidden border-b" onkeydown={keydown}>
   {#each tabs as t (t.id)}
     <button
       type="button"
