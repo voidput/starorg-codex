@@ -11,16 +11,17 @@
  *   tone on surface below 4.5:1 (3:1 for tones when values are large, 24 px and up); tone colours
  *   closer than a set distance; a see-through surface under the 60 % floor (unless `floor: off`,
  *   the user's knowing choice).
- * - Three built-in looks carry the stream overlay's themes (hud, dark, light) with its colour
- *   values (app/src/overlay.css, graphic style, the default), so a saved overlay looks the same.
+ * - The built-in looks are one file each under ./builtins/looks; hud, dark and light carry the
+ *   stream overlay's themes with its colour values, so a saved overlay looks the same.
  *
  * Pure; node tests only (tests/designerlook.test.ts).
  */
 
+import { LOOK_FORMAT, LOOK_VERSION } from './builtins/_looks.ts';
+import { LOOK_FILES } from './builtins/looks.gen.ts';
 import { cleanText } from './text.ts';
 
-export const LOOK_FORMAT = 'starorg-codex-look';
-export const LOOK_VERSION = 1;
+export { LOOK_FORMAT, LOOK_VERSION };
 export const MAX_LOOK_NAME = 40;
 
 export const COLOUR_TOKENS = ['bg', 'surface', 'edge', 'heading', 'muted', 'text', 'accent', 'on_accent', 'track', 'ok', 'warn', 'danger'] as const;
@@ -213,145 +214,26 @@ export function checkLook(look: Look, opts: { backdrop?: string } = {}): LookFai
 
 // ---- Built-in looks -----------------------------------------------------------------------------
 
+const LOOKS = [...LOOK_FILES].sort((a, b) => a.order - b.order);
+
+/** The looks every build has had, by name; the makers' are `maker-<id>` (lib/makerTheme.ts). */
+export type CoreLookId = 'hud' | 'dark' | 'light' | 'phosphor' | 'ops' | 'bulkhead' | 'conduit';
+
 /** The built-in looks' ids, in the order the designer lists them. Read-only; Duplicate to edit. */
-export const BUILTIN_LOOK_IDS = ['hud', 'dark', 'light', 'phosphor', 'ops', 'bulkhead', 'conduit'] as const;
-export type BuiltinLookId = (typeof BUILTIN_LOOK_IDS)[number];
+export const BUILTIN_LOOK_IDS: readonly string[] = LOOKS.map((l) => l.id);
 
-export function isBuiltinLookId(v: unknown): v is BuiltinLookId {
-  return typeof v === 'string' && (BUILTIN_LOOK_IDS as readonly string[]).includes(v);
-}
+/** A few words about each, for the list of looks. */
+export const LOOK_NOTES: Readonly<Record<string, string>> = Object.fromEntries(LOOKS.map((l) => [l.id, l.note]));
 
-function base(name: string, colour: Record<ColourToken, string>): Look {
-  return {
-    format: LOOK_FORMAT,
-    version: LOOK_VERSION,
-    name,
-    colour,
-    shape: { corner: 'round', radius: 3, edge_width: 1, pad: 8, gap: 8 },
-    type: { face: 'inter', label_size: 14, value_size: 18, caps: true },
-    effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },
-    frame: { frame: 'bracket', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-    variants: { bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'dot', button: 'flat', tape: 'ticks' },
-    floor: 'on',
-  };
+export function isBuiltinLookId(v: unknown): v is string {
+  return typeof v === 'string' && BUILTIN_LOOK_IDS.includes(v);
 }
 
 /**
- * The stream overlay's three themes as looks (app/src/overlay.css, graphic style): text, dim
- * (muted), accent, track, edge, the tones, the plate (surface, 65 % dark, 78 % light, over a
- * see-through bg) and the ink on filled parts (on_accent). Alphas are rounded to 8 bits.
+ * The built-in looks (one file each under ./builtins/looks, found through ./builtins/looks.gen.ts):
+ * the stream overlay's three themes, four of our own, and the ship makers'.
  */
-export const BUILTIN_LOOKS: Readonly<Record<BuiltinLookId, Look>> = {
-  hud: base('HUD', {
-    bg: '#060e1800',
-    surface: '#060e18a6',
-    edge: '#52d6ff47',
-    heading: '#eef8ff',
-    muted: '#c4d8e6',
-    text: '#eef8ff',
-    accent: '#52d6ff',
-    on_accent: '#06101a',
-    track: '#eaf6ff29',
-    ok: '#5ee0a0',
-    warn: '#ffc83d',
-    danger: '#ff5a5f',
-  }),
-  dark: base('Dark', {
-    bg: '#0e101400',
-    surface: '#0e1014a6',
-    edge: '#ffffff29',
-    heading: '#eef8ff',
-    muted: '#c9ced6',
-    text: '#eef8ff',
-    accent: '#dfe6ee',
-    on_accent: '#06101a',
-    track: '#f2f4f729',
-    ok: '#5ee0a0',
-    warn: '#ffc83d',
-    danger: '#ff5a5f',
-  }),
-  light: base('Light', {
-    bg: '#f8fafc00',
-    surface: '#f8fafcc7',
-    edge: '#10161d33',
-    heading: '#10161d',
-    muted: '#3a4550',
-    text: '#10161d',
-    accent: '#0a6c9c',
-    on_accent: '#ffffff',
-    track: '#10161d24',
-    ok: '#0d7a46',
-    warn: '#8a5a00',
-    danger: '#b4121b',
-  }),
-  ...ownLooks(),
-};
-
-/**
- * Four looks of our own (5.2, decision 3), drawn here and named plainly; each covers a range of
- * the token table the overlay themes leave unused. tests/designerlook.test.ts checks every one
- * with `checkLook` and pins the ranges each covers.
- *
- * - `phosphor`: one green hue at several strengths on near-black; tones differ by strength and by
- *   their word, never by hue; mono face, grid backdrop, corner marks, a faint scan.
- * - `ops`: an operations board: near-black blue, thin cyan, orange kept for the one value that
- *   matters (`warn`); square boxes, boxed readouts, segmented bars, tile lamps.
- * - `bulkhead`: heavy industrial: cut corners, a double orange edge with glow on the edges only,
- *   ring gauges, legend buttons, wide face.
- * - `conduit`: slate and teal: a narrow band whose small rounded corner turns into a side rail of
- *   graduated teal and slate blocks in a long-short rhythm with one rust marker, the title in the
- *   band, pill buttons, segmented gauges and row readouts. It shows the elbow, rail and pill
- *   tokens in a palette and proportion of its own (not a copy of any screen style).
- */
-function ownLooks(): Record<'phosphor' | 'ops' | 'bulkhead' | 'conduit', Look> {
-  const look = (name: string, colour: Record<ColourToken, string>, parts: Omit<Look, 'format' | 'version' | 'name' | 'colour' | 'floor'>): Look => ({ format: LOOK_FORMAT, version: LOOK_VERSION, name, colour, ...parts, floor: 'on' });
-  return {
-    phosphor: look(
-      'Phosphor',
-      { bg: '#020904', surface: '#03110a', edge: '#4be08a73', heading: '#b4ffd0', muted: '#4fc983', text: '#7cf5ac', accent: '#7cf5ac', on_accent: '#021007', track: '#7cf5ac26', ok: '#3fb873', warn: '#a6ffc9', danger: '#f4fff8' },
-      {
-        shape: { corner: 'square', radius: 0, edge_width: 1, pad: 6, gap: 6 },
-        type: { face: 'jetbrains_mono', label_size: 11, value_size: 22, caps: true },
-        effects: { glow: 0.35, glow_on: 'all', scan: 0.25, backdrop: 'grid', motion: 'none' },
-        frame: { frame: 'box', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'corners', edge_double: 'off' },
-        variants: { bar: 'segments', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'flat', tape: 'ladder' },
-      },
-    ),
-    ops: look(
-      'Operations',
-      { bg: '#04070c', surface: '#0a111b', edge: '#3cc8e04d', heading: '#e8f7ff', muted: '#8db2c6', text: '#e8f7ff', accent: '#3cc8e0', on_accent: '#02121a', track: '#3cc8e024', ok: '#56d6a8', warn: '#ff9b3d', danger: '#ff5470' },
-      {
-        shape: { corner: 'square', radius: 0, edge_width: 1, pad: 10, gap: 10 },
-        type: { face: 'inter', label_size: 11, value_size: 20, caps: true },
-        effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'dots', motion: 'fade' },
-        frame: { frame: 'box', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-        variants: { bar: 'segments', gauge: 'arc', readout: 'boxed', lamp: 'tile', button: 'flat', tape: 'ticks' },
-      },
-    ),
-    bulkhead: look(
-      'Bulkhead',
-      { bg: '#090c11', surface: '#121922', edge: '#ff9f40', heading: '#ffdcb4', muted: '#a7b6c6', text: '#f3f7fb', accent: '#55b4ff', on_accent: '#04111d', track: '#55b4ff2e', ok: '#5ad593', warn: '#ff9f40', danger: '#ff5656' },
-      {
-        shape: { corner: 'cut', radius: 10, edge_width: 2, pad: 10, gap: 8 },
-        type: { face: 'orbitron', label_size: 12, value_size: 24, caps: true },
-        effects: { glow: 0.6, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'slide' },
-        frame: { frame: 'cut', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'on' },
-        variants: { bar: 'segments', gauge: 'ring', readout: 'boxed', lamp: 'tile', button: 'legend', tape: 'ticks' },
-      },
-    ),
-    conduit: look(
-      'Conduit',
-      { bg: '#06090c', surface: '#0b1116', edge: '#2f9e8f', heading: '#7fd8c8', muted: '#93a7b3', text: '#e6eef2', accent: '#2f9e8f', on_accent: '#03110e', track: '#2f9e8f33', ok: '#5fd39a', warn: '#f0c75e', danger: '#ff6b6b' },
-      {
-        shape: { corner: 'round', radius: 8, edge_width: 3, pad: 8, gap: 6 },
-        type: { face: 'inter', label_size: 11, value_size: 22, caps: true },
-        effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
-        frame: { frame: 'elbow', title_at: 'bar', rail: 'left', rail_colors: ['#2f9e8f', '#24706a', '#3b5566', '#2f9e8f', '#c4553f'], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
-        variants: { bar: 'segments', gauge: 'segments', readout: 'row', lamp: 'dot', button: 'pill', tape: 'ladder' },
-      },
-    ),
-  };
-}
+export const BUILTIN_LOOKS = Object.fromEntries(LOOKS.map((l) => [l.id, l.look])) as Readonly<Record<CoreLookId, Look>> & Readonly<Record<string, Look>>;
 
 // ---- Parsing ------------------------------------------------------------------------------------
 

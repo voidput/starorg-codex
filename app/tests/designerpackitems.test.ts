@@ -61,7 +61,7 @@ test('grouped by pack; the user’s own wins an id; look pickers list them under
   const own = { [LOOK]: { ...BUILTIN_LOOKS.dark, name: 'Mine' } };
   assert.equal(withPackLooks(own, items)[LOOK]!.name, 'Mine');
   const o = lookOptions({}, [...items, ...more]);
-  assert.deepEqual(o.map((x) => x.label), ['Built-in', 'Pack: A pack (local)', 'Pack: Night flight']);
+  assert.deepEqual(o.map((x) => x.label), ['Built-in', 'Ship makers', 'Pack: A pack (local)', 'Pack: Night flight']);
 });
 
 function placed() {

@@ -21,7 +21,7 @@
   import PanelOverlayDialog from './PanelOverlayDialog.svelte';
   import OverlaySourcesList from './OverlaySourcesList.svelte';
   import Cast from '@lucide/svelte/icons/cast';
-  import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
+  import { BUILTIN_PANELS, PANEL_GROUPS } from '@/lib/designer/builtins/index';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
   import { blankPanel, copyName } from '@/lib/designer/editor';
@@ -42,9 +42,14 @@
   let overlayFor = $state.raw<{ id: string | null; panel: Panel; from: string | null } | null>(null);
   let keySeq = 0;
   const sample = sampleValues('ship', 30);
+  const onFoot = sampleValues('foot', 30);
+  /** A built-in at its usual place on a 1920x1080 page, and how far it shrinks into a 236 by 140 card. */
+  function drawn(p: Panel): { w: number; h: number; fit: number } {
+    const [w, h] = [p.size.default[0] * 80, p.size.default[1] * 90];
+    return { w, h, fit: Math.min(1, 236 / w, 140 / h) };
+  }
 
   const mine = $derived(Object.entries(designer.data.panels).map(([id, p]) => ({ id, panel: p.panel })));
-  const builtins = Object.entries(BUILTIN_PANELS).map(([id, panel]) => ({ id, panel }));
   const names = $derived(mine.map((m) => m.panel.name));
 
   function open(id: string | null, start: Panel, readonly = false, from = 'built-in') {
@@ -136,20 +141,31 @@
       onoverlay={(it) => it.panel && (overlayFor = { id: null, panel: it.panel.panel, from: `from the pack ${it.packName}` })}
     />
 
-    <section aria-labelledby="dz-built-h" class="grid gap-2">
+    <section aria-labelledby="dz-built-h" class="grid gap-3">
       <h2 id="dz-built-h" class="text-[15px] font-semibold">Built-in panels <span class="text-muted-foreground text-[12.5px] font-normal">read-only: Duplicate to change one</span></h2>
-      <ul class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-        {#each builtins as b (b.id)}
-          <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
-            <div class="h-[130px]" inert><CustomPanel panel={b.panel} look={BUILTIN_LOOKS.hud} {sample} input="pointer" preview /></div>
-            <div class="flex items-center gap-1">
-              <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{b.panel.name}</span>
-              <Button size="icon-sm" variant="ghost" aria-label="Open {b.panel.name} (read-only)" onclick={() => open(null, b.panel, true)}><Eye aria-hidden="true" /></Button>
-              <Button size="sm" variant="outline" aria-label="Duplicate {b.panel.name}" onclick={() => duplicate(b.panel)}><Copy aria-hidden="true" /> Duplicate</Button>
-            </div>
-          </li>
-        {/each}
-      </ul>
+      {#each PANEL_GROUPS as g (g.id)}
+        <div class="grid gap-2" role="group" aria-labelledby="dz-built-{g.id}">
+          <h3 id="dz-built-{g.id}" class="text-[13.5px] font-semibold">{g.label}</h3>
+          <ul class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
+            {#each Object.entries(g.panels) as [id, panel] (id)}
+              {@const t = drawn(panel)}
+              <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
+                <!-- Drawn as on a second monitor, shrunk into the card. -->
+                <div class="grid h-[140px] place-items-center overflow-hidden" inert>
+                  <div style:width="{t.w * t.fit}px" style:height="{t.h * t.fit}px">
+                    <div class="origin-top-left" style:width="{t.w}px" style:height="{t.h}px" style:transform="scale({t.fit})"><CustomPanel {panel} look={BUILTIN_LOOKS.hud} sample={g.id === 'foot' ? onFoot : sample} input="pointer" preview scale={1.5} /></div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{panel.name}</span>
+                  <Button size="icon-sm" variant="ghost" aria-label="Open {panel.name} (read-only)" onclick={() => open(null, panel, true)}><Eye aria-hidden="true" /></Button>
+                  <Button size="sm" variant="outline" aria-label="Duplicate {panel.name}" onclick={() => duplicate(panel)}><Copy aria-hidden="true" /> Duplicate</Button>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/each}
     </section>
   </div>
 {/if}
