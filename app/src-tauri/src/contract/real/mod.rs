@@ -518,8 +518,8 @@ pub struct RealBackend {
     reads: Mutex<()>,
     /// Held while an install is saved to config.toml (`register`).
     registering: Mutex<()>,
-    /// [`Self::config_lock`].
-    config_writes: Mutex<()>,
+    /// [`Self::config_lock`]; shared with the plugin options store (`[plugins]`).
+    config_writes: Arc<Mutex<()>>,
     /// Held across a blueprint log scan in this process (and `list_characters` noting the
     /// channel it scanned): a second caller waits for the running scan instead of losing the
     /// store lock and reading the store mid-scan.
@@ -732,13 +732,14 @@ impl RealBackend {
             )),
         );
         let devices = devices::runtime(&telemetry);
-        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs);
+        let config_writes = Arc::new(Mutex::new(()));
+        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs, &config_writes);
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
             registering: Mutex::new(()),
-            config_writes: Mutex::new(()),
+            config_writes,
             scans: Mutex::new(()),
             update,
             dev: dev::DevState::default(),

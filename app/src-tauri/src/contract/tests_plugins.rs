@@ -34,8 +34,16 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
             id: "com.example.overlay".into(),
         })
         .unwrap();
+    let option = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "com.example.panel".into(),
+            key: "compact".into(),
+            on: true,
+        })
+        .unwrap();
     let audit = b.plugins_audit().unwrap();
     vec![
+        ("plugin_set_option", json!(option)),
         ("plugins_list", json!(list)),
         ("plugins_event", json!(list)),
         ("plugin_set_enabled", json!(mcp_on)),
@@ -155,6 +163,41 @@ fn the_audit_names_ids_and_counts_only() {
         assert_eq!(e.at, "2026-12-23T04:26:40Z");
         assert!(e.count >= 1);
     }
+}
+
+/// Options: the `bool` fields of `[settings]`, with their defaults until set; an unknown key is
+/// refused and nothing changes.
+#[test]
+fn options_show_on_the_row_and_change_without_starting_anything() {
+    let b = MockBackend::default();
+    let l = b.plugins_list().unwrap();
+    let p = row(&l, "com.example.panel");
+    let keys: Vec<(&str, bool)> = p.options.iter().map(|o| (o.key.as_str(), o.on)).collect();
+    assert_eq!(keys, [("compact", false), ("seconds", true)]);
+    let state = p.state.clone();
+    let l = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "com.example.panel".into(),
+            key: "seconds".into(),
+            on: false,
+        })
+        .unwrap();
+    let p = row(&l, "com.example.panel");
+    assert!(p.options.iter().any(|o| o.key == "seconds" && !o.on));
+    assert_eq!(p.state, state);
+    let e = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "com.example.panel".into(),
+            key: "nope".into(),
+            on: true,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, super::types::ErrorCode::Invalid);
+    assert!(
+        row(&b.plugins_list().unwrap(), "tools.starorg.mcp")
+            .options
+            .is_empty()
+    );
 }
 
 #[test]

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { optionsSummary, auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
 import { pluginOfSection } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
@@ -108,4 +108,17 @@ test('the MCP server has one place: its settings are on its own page', () => {
   const mcp = list.plugins.find((p) => p.id === MCP_PLUGIN)!;
   assert.equal(mcp.setup, MCP_ROW);
   assert.equal(pluginOfSection(MCP_ROW), MCP_PLUGIN);
+});
+
+test('options: the closed section says how many are on, and the mock keeps a change', () => {
+  assert.equal(optionsSummary([{ on: false }, { on: false }]), 'All off');
+  assert.equal(optionsSummary([{ on: true }, { on: false }]), '1 of 2 on');
+  assert.equal(optionsSummary([{ on: true }, { on: true }]), 'All on');
+  assert.equal(optionsSummary([{ on: true }]), 'On');
+  const m = createPluginsMock(structuredClone(list), undefined);
+  const panel = (l: PluginList) => l.plugins.find((p) => p.id === 'com.example.panel')!;
+  assert.deepEqual(panel(m.handlers.plugins_list()).options.map((o) => [o.key, o.on]), [['compact', false], ['seconds', true]]);
+  const after = m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'compact', on: true } });
+  assert.ok(panel(after).options.find((o) => o.key === 'compact')!.on);
+  assert.throws(() => m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'nope', on: true } }));
 });

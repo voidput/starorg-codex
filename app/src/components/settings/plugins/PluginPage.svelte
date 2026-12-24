@@ -8,12 +8,13 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import PluginHead from './PluginHead.svelte';
   import PluginSection from './PluginSection.svelte';
+  import PluginOptions from './PluginOptions.svelte';
   import TelemetryPluginPage from './TelemetryPluginPage.svelte';
   import BridgePluginPage from './BridgePluginPage.svelte';
   import McpPluginPage from './McpPluginPage.svelte';
   import RelayPluginPage from './RelayPluginPage.svelte';
   import VirpilPluginPage from './VirpilPluginPage.svelte';
-  import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, refsText } from '@/lib/plugins';
+  import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -43,6 +44,11 @@
       {:else if id === MCP_PLUGIN}<McpPluginPage {p} />
       {:else if id === RELAY_PLUGIN}<RelayPluginPage />
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />{/if}
+      {#if on && Array.isArray(p.options) && p.options.length}
+        <PluginSection title="Options" summary={optionsSummary(p.options)} open>
+          <PluginOptions {p} />
+        </PluginSection>
+      {/if}
       {#if on}
         <PluginSection title="What it may do" summary="{p.tier} · version {p.version}">
           <div class="text-muted-foreground grid gap-1.5 text-[12px]">

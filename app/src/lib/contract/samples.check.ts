@@ -328,6 +328,7 @@ interface Samples {
   plugin_set_enabled_needs_setup: T.PluginSetResult;
   plugin_set_enabled_refused: T.PluginSetResult;
   plugin_retry: T.PluginList;
+  plugin_set_option: T.PluginList;
   plugins_audit: T.PluginAudit;
   devices_list: T.DevicesStatus;
   devices_list_off: T.DevicesStatus;

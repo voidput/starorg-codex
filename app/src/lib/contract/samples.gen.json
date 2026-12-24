@@ -29469,6 +29469,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -29536,6 +29537,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -29595,6 +29597,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -29619,6 +29622,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -29667,6 +29671,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -29692,6 +29697,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -29720,6 +29726,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -29749,6 +29756,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -29864,6 +29885,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -29931,6 +29953,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -29990,6 +30013,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -30014,6 +30038,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -30062,6 +30087,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30087,6 +30113,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30115,6 +30142,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30144,6 +30172,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -30264,6 +30306,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -30331,6 +30374,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -30371,6 +30415,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -30395,6 +30440,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -30443,6 +30489,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30468,6 +30515,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30496,6 +30544,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30525,6 +30574,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -30650,6 +30713,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -30717,6 +30781,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -30757,6 +30822,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -30781,6 +30847,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -30829,6 +30896,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30854,6 +30922,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30882,6 +30951,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -30911,6 +30981,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -31031,6 +31115,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -31098,6 +31183,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -31138,6 +31224,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -31162,6 +31249,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -31210,6 +31298,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -31235,6 +31324,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -31263,6 +31353,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -31292,6 +31383,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -31313,6 +31418,421 @@
     "outcome": "refused",
     "pauses": [],
     "setup": null
+  },
+  "plugin_set_option": {
+    "api": "1",
+    "error": null,
+    "plugins": [
+      {
+        "activity": null,
+        "description": "Reads live data from the game on this PC and fills the app's signals.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "ship.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "mission.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "identity.*"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "install"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "user-cfg"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-log"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-exe"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-port"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "app-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-data"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.telemetry",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Live telemetry",
+        "note": "The telemetry line is removed from USER.cfg.",
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": "telemetry",
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "tools.starorg.bridge",
+            "name": "Telemetry bridge"
+          },
+          {
+            "id": "tools.starorg.relay",
+            "name": "Telemetry relay"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Serves Live telemetry to programs on this PC over a local port.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "frames",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "bridge-v1"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "press"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "services"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.bridge",
+        "kinds": [
+          "sink",
+          "server"
+        ],
+        "name": "Telemetry bridge",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "telemetry-bridge",
+        "state": {
+          "cause": {
+            "id": "tools.starorg.telemetry",
+            "kind": "provider",
+            "name": "Live telemetry",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            },
+            "state": "waiting"
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "game-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "app-data"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.mcp",
+        "kinds": [
+          "server"
+        ],
+        "name": "Local MCP server",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": true,
+        "setup": "mcp-server",
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Sends the live data you choose off this PC, to the relay address you enter. Nothing is sent until you start it.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.relay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Telemetry relay",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "tele-relay",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows a synthetic panel in a page of its own.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "signal_sources",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game"
+          }
+        ],
+        "held_by": [],
+        "id": "com.example.overlay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example overlay",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "failed",
+          "text": "the example page could not open its window"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.3.0"
+      },
+      {
+        "activity": null,
+        "description": "Lights the keys of a synthetic panel.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.lights",
+        "kinds": [
+          "device"
+        ],
+        "name": "Example lights",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "provider": null,
+          "state": "unavailable",
+          "why": "not_in_this_build"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.1.0"
+      },
+      {
+        "activity": "Ticking",
+        "description": "Ticks once a second for the example panel.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [
+          "com.example.panel"
+        ],
+        "id": "com.example.clock",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Example clock",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.example.panel",
+            "name": "Example panel"
+          }
+        ],
+        "version": "1.0.0"
+      },
+      {
+        "activity": "Showing 2 ticks",
+        "description": "Shows the example clock's ticks.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.panel",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example panel",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": true
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
+        "requires": [
+          {
+            "id": "com.example.clock",
+            "name": "Example clock"
+          }
+        ],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      }
+    ]
   },
   "plugins_audit": {
     "entries": [
@@ -31611,6 +32131,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -31678,6 +32199,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -31718,6 +32240,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -31742,6 +32265,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -31790,6 +32314,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -31815,6 +32340,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -31843,6 +32369,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -31872,6 +32399,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -31986,6 +32527,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -32053,6 +32595,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -32093,6 +32636,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -32117,6 +32661,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -32165,6 +32710,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -32190,6 +32736,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -32218,6 +32765,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -32247,6 +32795,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",

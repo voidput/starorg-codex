@@ -42,8 +42,9 @@ Non-goals for P2
   does not change or remove one (see "Room for P5").
 - Grant prompts. Built-in grants are implied by the switch.
 - Restart with backoff. A failed plugin stays failed until the user acts.
-- A plugin-drawn settings form. `[settings]` is parsed and checked in P2; the form renderer
-  comes with the first plugin that declares fields (P3).
+- A plugin-drawn settings form. `[settings]` is parsed and checked in P2. Since 2.1 its `bool`
+  fields are rendered as **options** (section 9a); the other field types wait for a plugin that
+  needs them.
 - Moving any `config.toml` key, or writing any new file. The host keeps no state on disk in P2.
 - Re-homing the LAN view, alert sounds or the OBS overlay. (The relay was here too; it became a
   built-in on 2026-12-23, owner decision.)
@@ -551,6 +552,27 @@ pub struct PluginSetResult {
   telemetry) and replaces the three hand-written lines. Today the MCP switch-off comes
   before the relay's shutdown; the two do not depend on each other.
 
+### 9a. Options (2.1)
+
+A plugin's own extra switches under its main switch. An option is a `bool` field of the
+manifest's `[settings]` table: `label`, optional `help`, `default`. Nothing new in the manifest.
+
+- **Kept by the app**, not by the host or the plugin: `[plugins."<id>"]` in `config.toml`, one
+  boolean per key (`starorg_core::config::{plugin_options, set_plugin_options}`), written under
+  the backend's config lock. The host takes a store (`starorg_plugin_host::OptionStore`,
+  `HostOptions::options`); without one every option reads as its default and none can change.
+  A key with no saved value reads as the manifest's `default`. A 1.x build keeps the table.
+- **Read** by the plugin through `PluginCtx::option(key)` (false for a key it does not
+  declare), by the app through `Host::option(id, key)`, by the UI through `PluginInfo.options`
+  (`key`, `label`, `help`, `on`, in key order).
+- **Changed** by `plugin_set_option { id, key, on } -> PluginList` (`Host::set_option`): an
+  unknown plugin, a key that is not a `bool` field, or a host with no store is refused
+  (`invalid`). A change never starts or stops the plugin; the pass after it sends the list.
+- **Shown** on the plugin's own Settings page while it is on: a section "Options", open, one
+  switch row each (`PluginOptions.svelte`, anchor `<plugin anchor>-<key>`). An option may ask a
+  question before it turns on (`optionQuestion` in `lib/plugins.ts`, a memory warning); its row
+  reads on while the question is open.
+
 ### 10. Plugins section in Settings
 
 A new card, `PluginsSection.svelte`, in Settings -> Advanced, above the Experimental card
@@ -1020,7 +1042,8 @@ New questions from this spec:
     in the Experimental card for 2.0 and put the Plugins card above it with links. Moving the
     forms into the rows is a larger UI change with no gain for three plugins.
 11. **Values of `[settings]` for plugins with no 1.x key** (first needed in P3).
-    Recommendation: a new `[plugins."<id>"]` table in `config.toml`. It adds keys and moves
+    Decided in 2.1 for `bool` fields (options, section 9a): a new `[plugins."<id>"]` table in
+    `config.toml`. It adds keys and moves
     none; a 1.x build keeps unknown tables on write
     (`crates/starorg-core/src/config.rs:37-39`). The **switch** of the first plugin with no
     1.x key is a separate question. Assumed in v2-devices-and-bindings.md (Open 3) and

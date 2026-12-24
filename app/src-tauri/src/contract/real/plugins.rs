@@ -12,11 +12,15 @@ pub(super) fn runtime(
     telemetry: &crate::telemetry::TelemetryHost,
     devices: &crate::devices::DevicesRuntime,
     dirs: &starorg_core::appdirs::AppDirs,
+    config_writes: &std::sync::Arc<std::sync::Mutex<()>>,
 ) -> PluginRuntime {
     PluginRuntime::builtins(
         telemetry.signal_bus().clone(),
         devices,
         Some(dirs.data.join("plugins")),
+        Some(std::sync::Arc::new(
+            crate::plugins::options::ConfigOptions::new(dirs.clone(), config_writes.clone()),
+        )),
     )
 }
 

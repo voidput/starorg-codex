@@ -69,6 +69,11 @@ pub trait CtxBackend: Send + Sync {
     fn dependency(&self, id: &str) -> Result<PluginState, Denied>;
     fn report(&self, r: Report);
     fn log(&self, level: LogLevel, line: &str);
+    /// One of the plugin's options (a `bool` field of its `[settings]`): the saved value, or
+    /// the manifest's default. `None` for a key that is not one of its options.
+    fn option(&self, _key: &str) -> Option<bool> {
+        None
+    }
     /// The plugin's own key-value space. A host without plugin storage refuses.
     fn storage(&self) -> Result<Storage, Denied> {
         Err(Denied::new("storage", "this host keeps no plugin storage"))
@@ -104,6 +109,12 @@ impl PluginCtx {
 
     pub fn id(&self) -> &PluginId {
         &self.id
+    }
+
+    /// One of its options (its own extra switches, the `bool` fields of `[settings]`): the
+    /// value the user chose, or the manifest's default. False for a key it does not declare.
+    pub fn option(&self, key: &str) -> bool {
+        self.backend.option(key).unwrap_or(false)
     }
 
     /// Read signals: the broker checks the pattern and the sources against the manifest.

@@ -47,6 +47,7 @@ function virpilRow(gone: boolean): T.PluginInfo {
     grants: [],
     setup: 'devices',
     note: null,
+    options: [],
   };
 }
 
@@ -96,6 +97,8 @@ export interface PluginsMockCtx {
   telemetryRuns: boolean;
   /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
   switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
+  /** An option changed (Developer tools' exports: the other mocks follow it). */
+  options?(id: string, key: string, on: boolean): void;
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
@@ -209,6 +212,13 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
     plugins_audit: (): T.PluginAudit => structuredClone(audit ?? { entries: [] }),
+    plugin_set_option: ({ req }: { req: { id: string; key: string; on: boolean } }): T.PluginList => {
+      const o = byId(req.id)?.options?.find((x) => x.key === req.key);
+      if (!o) throw { code: 'invalid', message: `${req.key} is not an option of ${req.id}` };
+      o.on = req.on;
+      ctx?.options?.(req.id, req.key, req.on);
+      return now();
+    },
   };
   return {
     handlers,

@@ -403,6 +403,7 @@ export const COMMANDS = [
   'plugin_set_enabled',
   'plugin_retry',
   'plugins_audit',
+  'plugin_set_option',
   'devices_list',
   'device_outputs',
   'device_bindings',

@@ -37,7 +37,12 @@ impl RealBackend {
     /// Device lights over another registry (tests: the mock transport, or none at all).
     pub fn with_device_registry(mut self, registry: starorg_devices::Registry) -> Self {
         self.devices = runtime_over(registry, &self.telemetry);
-        self.plugins = super::plugins::runtime(&self.telemetry, &self.devices, self.dirs());
+        self.plugins = super::plugins::runtime(
+            &self.telemetry,
+            &self.devices,
+            self.dirs(),
+            &self.config_writes,
+        );
         self
     }
 }

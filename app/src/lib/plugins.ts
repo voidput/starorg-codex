@@ -16,6 +16,22 @@ export const MCP_PLUGIN = 'tools.starorg.mcp';
 /** The MCP server's own settings: their anchor (`MCP_SETUP` in plugins/mod.rs). */
 export const MCP_ROW = 'mcp-server';
 
+/** The Options section's line while it is closed: how many of a plugin's options are on. */
+export function optionsSummary(options: readonly { on: boolean }[]): string {
+  const n = options.filter((o) => o.on).length;
+  return n === 0 ? 'All off' : n === options.length ? (n === 1 ? 'On' : 'All on') : `${n} of ${options.length} on`;
+}
+
+/**
+ * The options that ask a question before they turn on (MemoryWarningDialog's `what`), by plugin
+ * and key; null for one that switches at once.
+ */
+export function optionQuestion(id: string, key: string): 'dev' | 'mcp' | 'model' | null {
+  void id;
+  void key;
+  return null;
+}
+
 /** Live telemetry's plugin id: switching it on is never one click. */
 export const TELEMETRY_PLUGIN = 'tools.starorg.telemetry';
 

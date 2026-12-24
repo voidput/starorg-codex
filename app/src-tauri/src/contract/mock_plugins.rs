@@ -152,6 +152,17 @@ kind = ["sink"]
 [depends]
 requires = ["com.example.clock"]
 holds = true
+
+[settings.seconds]
+type = "bool"
+label = "Show seconds"
+help = "Ticks every second instead of every minute."
+default = true
+
+[settings.compact]
+type = "bool"
+label = "Compact"
+default = false
 "#;
 
 /// The mock host's clock: 2026-12-23T04:26:40Z, so audit times are stable in the samples.
@@ -217,6 +228,7 @@ pub fn scripted_runtime() -> PluginRuntime {
         p::BackendLink::default(),
         starorg_plugin_host::HostOptions {
             clock: Some(Arc::new(|| MOCK_CLOCK)),
+            options: Some(Arc::new(crate::plugins::options::MemOptions::default())),
             ..Default::default()
         },
     )
@@ -230,7 +242,12 @@ impl MockBackend {
         self.devices.set_switch(false);
         let bus = self.telemetry.signal_bus().clone();
         let devices = crate::contract::devices::DeviceBackend::devices_runtime(&self);
-        self.plugins = PluginRuntime::builtins(bus, devices, None);
+        self.plugins = PluginRuntime::builtins(
+            bus,
+            devices,
+            None,
+            Some(Arc::new(crate::plugins::options::MemOptions::default())),
+        );
         self
     }
 }

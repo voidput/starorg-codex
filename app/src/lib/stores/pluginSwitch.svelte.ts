@@ -11,7 +11,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo } from '@/lib/contract/plugins';
-import { MCP_PLUGIN, RELAY_PLUGIN, offProvider, pauseConfirm, providerConfirm, type ConfirmText } from '@/lib/plugins';
+import { MCP_PLUGIN, RELAY_PLUGIN, offProvider, optionQuestion, pauseConfirm, providerConfirm, type ConfirmText } from '@/lib/plugins';
 import { offConfirm } from '@/lib/relayplugin';
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { plugins } from './plugins.svelte';
@@ -31,6 +31,30 @@ class PluginSwitch {
   mcpAsk = $state(false);
   /** A plugin that is off and is being set up: its own page shows the settings it needs first. */
   settingUp = $state<string | null>(null);
+  /** An option whose question is open (`optionQuestion`): it shows on until answered. */
+  optionAsk = $state.raw<{ id: string; key: string } | null>(null);
+
+  /**
+   * One of a plugin's options. Turning on an option that has a question (`optionQuestion`)
+   * opens it first; `ok` is its answer. Busy per option: `<id>#<key>`.
+   */
+  async setOption(p: PluginInfo, key: string, on: boolean, ok = false): Promise<void> {
+    if (on && !ok && optionQuestion(p.id, key)) {
+      this.optionAsk = { id: p.id, key };
+      return;
+    }
+    const k = `${p.id}#${key}`;
+    this.busy.add(k);
+    this.error = null;
+    try {
+      plugins.take(await pluginsApi.setOption(p.id, key, on));
+    } catch (e) {
+      this.error = toContractError(e).message;
+      await plugins.load();
+    } finally {
+      this.busy.delete(k);
+    }
+  }
 
   async set(p: PluginInfo, on: boolean, ok = false): Promise<void> {
     if (on && !ok && p.id === MCP_PLUGIN) {

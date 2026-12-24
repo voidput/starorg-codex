@@ -14,6 +14,7 @@ pub mod bindings;
 mod grants;
 mod host;
 mod link;
+mod options;
 mod reconcile;
 mod registry;
 mod status;
@@ -31,6 +32,7 @@ pub use host::{
     LogLine, REPORTS_QUEUED, Sink,
 };
 pub use link::FrameReader;
+pub use options::{OptionStatus, OptionStore};
 pub use registry::{BUILT_IN_PREFIX, Node, PluginOrigin, Registry, SealError, SealErrors, Sealed};
 pub use status::{Capability, Grant, GrantOrigin, PluginList, PluginStatus, SetOutcome, SetResult};
 
@@ -40,6 +42,8 @@ mod actions_tests;
 mod broker_tests;
 #[cfg(test)]
 mod host_tests;
+#[cfg(test)]
+mod options_tests;
 #[cfg(test)]
 mod ownership_tests;
 #[cfg(test)]

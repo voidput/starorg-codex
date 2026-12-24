@@ -16,6 +16,7 @@ use crate::contract::Backend;
 
 pub mod bridge;
 pub mod mcp;
+pub mod options;
 pub mod relay;
 pub mod telemetry;
 pub mod virpil;
@@ -115,6 +116,7 @@ impl PluginRuntime {
         bus: Bus,
         devices: &crate::devices::DevicesRuntime,
         storage_dir: Option<std::path::PathBuf>,
+        options: Option<Arc<dyn starorg_plugin_host::OptionStore>>,
     ) -> Self {
         let link = BackendLink::default();
         let rt = Self::with_options(
@@ -123,6 +125,7 @@ impl PluginRuntime {
             link,
             HostOptions {
                 storage_dir,
+                options,
                 ..HostOptions::default()
             },
         );

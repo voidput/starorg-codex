@@ -274,7 +274,8 @@ storage = "64KiB"
 # signals = ["control.*", "alert.*", "game.*"]  # identity.* must be listed by name
 
 [settings]                          # declarative; the app renders the form
-# typed fields, no plugin-drawn UI in 2.0
+# typed fields, no plugin-drawn UI. Since 2.1 the bool fields are options: extra switches on
+# the plugin's Settings page, kept in config.toml [plugins."<id>"] (v2-plugin-host.md, 9a)
 ```
 
 ### 4.2 Capability broker
