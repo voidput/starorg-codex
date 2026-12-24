@@ -28439,6 +28439,7 @@
     {
       "id": "000000000000d0c1",
       "kind": "look",
+      "license": "CC-BY-4.0",
       "local": false,
       "name": "Dim red",
       "pack": "example.night-flight",
@@ -28448,6 +28449,7 @@
     {
       "id": "000000000000d0c2",
       "kind": "look",
+      "license": "CC-BY-4.0",
       "local": true,
       "name": "Dim red",
       "pack": "example.dev-look",
@@ -28459,6 +28461,7 @@
     {
       "id": "000000000000d0c1",
       "kind": "panel",
+      "license": "CC-BY-4.0",
       "local": false,
       "name": "Speed and lights",
       "pack": "example.night-flight",
@@ -28468,6 +28471,7 @@
     {
       "id": "000000000000d0c2",
       "kind": "panel",
+      "license": "CC-BY-4.0",
       "local": true,
       "name": "Speed and lights",
       "pack": "example.dev-look",
@@ -28589,6 +28593,11 @@
   "packs_install": {
     "dev": [],
     "dev_errors": [],
+    "index": {
+      "copies": [],
+      "state": "ok",
+      "unread": 0
+    },
     "packs": [
       {
         "docs": [
@@ -28723,6 +28732,11 @@
         "reason": "pack.json line 3: key must be a string (column 3)"
       }
     ],
+    "index": {
+      "copies": [],
+      "state": "ok",
+      "unread": 0
+    },
     "packs": [
       {
         "docs": [
@@ -28790,6 +28804,11 @@
   "packs_list_empty": {
     "dev": [],
     "dev_errors": [],
+    "index": {
+      "copies": [],
+      "state": "ok",
+      "unread": 0
+    },
     "packs": []
   },
   "packs_preview_file": {
@@ -29002,6 +29021,11 @@
         "reason": "pack.json line 3: key must be a string (column 3)"
       }
     ],
+    "index": {
+      "copies": [],
+      "state": "ok",
+      "unread": 0
+    },
     "packs": []
   },
   "packs_remove_plan": {
@@ -29083,6 +29107,11 @@
         "reason": "pack.json line 3: key must be a string (column 3)"
       }
     ],
+    "index": {
+      "copies": [],
+      "state": "ok",
+      "unread": 0
+    },
     "packs": [
       {
         "docs": [
@@ -29151,6 +29180,83 @@
     "data": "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",
     "mime": "audio/wav",
     "pack": "example.night-flight"
+  },
+  "packs_start_clean": {
+    "dev": [
+      {
+        "docs": [
+          {
+            "bytes": 1059,
+            "file": "dim-red",
+            "id": "000000000000d0c1",
+            "kind": "look",
+            "name": "Dim red",
+            "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
+          },
+          {
+            "bytes": 1363,
+            "file": "speed",
+            "id": "000000000000d0c2",
+            "kind": "panel",
+            "name": "Speed and lights",
+            "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
+          }
+        ],
+        "has_icon": false,
+        "has_license": true,
+        "info": {
+          "about": "A dim red look, a speed panel and two short tones.",
+          "author": "Example",
+          "id": "example.dev-look",
+          "legacy": false,
+          "license": "CC-BY-4.0",
+          "name": "Dev look",
+          "pack_version": "1.0.0",
+          "sounds_kind": "tones"
+        },
+        "kinds": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "kinds_on": [
+          "sounds",
+          "look",
+          "panel"
+        ],
+        "local": true,
+        "origin": null,
+        "skipped": [],
+        "sounds": [
+          {
+            "alert": "hull_critical",
+            "bytes": 4844,
+            "duration_ms": 300,
+            "format": "wav",
+            "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+          },
+          {
+            "alert": "missile_locked",
+            "bytes": 2444,
+            "duration_ms": 150,
+            "format": "wav",
+            "sha256": "a48486101849410b049ac464d76a8d9bc466afe6c9e58e49112e23314161dd26"
+          }
+        ]
+      }
+    ],
+    "dev_errors": [
+      {
+        "file": "broken",
+        "reason": "pack.json line 3: key must be a string (column 3)"
+      }
+    ],
+    "index": {
+      "copies": [],
+      "state": "ok",
+      "unread": 0
+    },
+    "packs": []
   },
   "patch_detail": {
     "examples": [

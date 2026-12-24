@@ -22,12 +22,11 @@
   import ShareDialog from './ShareDialog.svelte';
   import { MAX_DESIGNS, SHAPE_LABEL, SHAPE_SIZE, duplicateDesign, newDesign, type Design } from '@/lib/designer/designs';
   import { INPUT_KINDS, SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
-  import { lookThere, missingLabel, withPackNames } from '@/lib/designer/packItems';
+  import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
   import LookOptions from './LookOptions.svelte';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, dropDesign, putDesign } from '@/lib/designer/layouts';
-  import { exportDesign, type ShareFile } from '@/lib/designer/share';
   import { lookFor, panelFor, sampleValues, VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -40,7 +39,7 @@
   type Editing = { id: string | null; start: Design; key: number };
   let editing = $state.raw<Editing | null>(null);
   let importing = $state(false);
-  let share = $state<ShareFile | null>(null);
+  let share = $state.raw<DesignShare | null>(null);
   let creating = $state(false);
   let nName = $state('');
   let nShape = $state<Shape>('wide');
@@ -128,7 +127,7 @@
               <Button size="sm" variant="outline" onclick={() => view(d)}><Play aria-hidden="true" /> View live</Button>
               <span class="flex-1"></span>
               <Button size="icon-sm" variant="ghost" aria-label="Duplicate {d.name}" disabled={full} onclick={() => duplicate(d)}><Copy aria-hidden="true" /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label="Share {d.name}" onclick={() => (share = exportDesign(d, app.overview?.app_version ?? '', (r) => designer.panels[r]?.panel ?? null, (r) => designer.looks[r] ?? null))}><Share2 aria-hidden="true" /></Button>
+              <Button size="icon-sm" variant="ghost" aria-label="Share {d.name}" onclick={() => (share = shareDesign(d, app.overview?.app_version ?? '', designer.data.panels, designer.data.looks, designer.packItems))}><Share2 aria-hidden="true" /></Button>
               <Button size="icon-sm" variant="ghost" aria-label="Delete {d.name}" onclick={() => void remove(d)}><Trash2 aria-hidden="true" /></Button>
             </div>
           </li>

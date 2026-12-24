@@ -9,12 +9,12 @@ import { demoCockpitDoc } from '../src/lib/contract/mock-cockpit.ts';
 import { addPanel, newDesign, parseDesign, removePanel } from '../src/lib/designer/designs.ts';
 import { designsOf, docForSave, loadLayouts, putDesign } from '../src/lib/designer/layouts.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
-import { lookOptions, lookThere, missingLabel, packGroups, readPackDocs, withPackLooks, withPackNames, withPackPanels } from '../src/lib/designer/packItems.ts';
+import { lookOptions, lookThere, missingLabel, packGroups, readPackDocs, withPackLooks, withPackNames, withPackPanels, shareDesign } from '../src/lib/designer/packItems.ts';
 import { applyImport, buildPreview, cleanPanel, exportDesign, packDocText } from '../src/lib/designer/share.ts';
 import { lookFor, panelFor } from '../src/lib/designer/viewer.ts';
 
 const fixture = (p: string) => readFileSync(new URL(`../../fixtures/${p}`, import.meta.url), 'utf8');
-const doc = (kind: 'look' | 'panel', id: string, text: string, over: Partial<PackDocument> = {}): PackDocument => ({ pack: 'example.night-flight', pack_name: 'Night flight', id, kind, name: 'Listed', text, local: false, ...over });
+const doc = (kind: 'look' | 'panel', id: string, text: string, over: Partial<PackDocument> = {}): PackDocument => ({ pack: 'example.night-flight', pack_name: 'Night flight', id, kind, name: 'Listed', text, local: false, license: 'CC-BY-4.0', ...over });
 const PANEL = '00000000000000a1';
 const LOOK = '00000000000000b1';
 const items = readPackDocs([doc('panel', PANEL, fixture('pack-sample/panels/speed.json')), doc('look', LOOK, fixture('pack-sample/looks/dim-red.json'))]);
@@ -130,4 +130,47 @@ test('Rust’s list of document fields is what the clean-up writes', () => {
   const full = cleanPanel({ ...items[0]!.panel!.panel, title: 'T', needs: { context: ['ship'], empty: 'e' }, shapes: { tall: { elements: [] } } });
   assert.deepEqual(Object.keys(full).sort(), list('PANEL_FIELDS').sort());
   assert.deepEqual(Object.keys(JSON.parse(packDocText('look', BUILTIN_LOOKS.ops))).sort(), list('LOOK_FIELDS').sort());
+});
+
+test('sharing a design names the packs it copies from, with their licence, and can leave them out', () => {
+  const own = { 'panel-own': { panel: { ...items[0]!.panel!.panel, name: 'My own' } } };
+  let d = addPanel(placed(), 0, 'wide', 'panel-own', [4, 4], {}, 'p2')!;
+  d = addPanel(d, 0, 'wide', 'builtin-speed', [4, 4], {}, 'p3')!;
+  d = { ...d, pages: d.pages.map((p) => ({ ...p, look: LOOK })) };
+  const s = shareDesign(d, '2.0.0', own, {}, items);
+  assert.deepEqual(s.packs, [{ pack: 'example.night-flight', name: 'Night flight', license: 'CC-BY-4.0', local: false, items: ['panel "Speed and lights"', 'look "Dim red"'] }]);
+  const read = (text: string) => {
+    const p = buildPreview(JSON.parse(text));
+    assert.ok(p.ok);
+    return p.preview;
+  };
+  assert.deepEqual(read(s.text).panels.map((p) => p.name).sort(), ['My own', 'Speed and lights']);
+  const w = read(s.without!.text);
+  assert.deepEqual(w.panels.map((p) => p.name), ['My own'], 'only what is yours');
+  assert.equal(w.looks.length, 0);
+  assert.equal(w.design!.missing.length, 0, 'no place points at nothing');
+  assert.equal(w.design!.design.hints.look, 'hud');
+  assert.equal(w.design!.design.pages[0]!.look, undefined);
+  assert.equal(w.design!.design.pages[0]!.panels.length, 2);
+  assert.equal(w.design!.design.pages[0]!.forms.wide!.length, 2);
+  for (const no of [PANEL, LOOK, 'Speed and lights', 'Dim red']) assert.ok(!s.without!.text.includes(no), no);
+  // A pack without a licence says so by null; a design with nothing of a pack has no such part.
+  const none = readPackDocs([doc('panel', PANEL, fixture('pack-sample/panels/speed.json'), { license: null })]);
+  assert.equal(shareDesign(d, '2', own, {}, none).packs[0]!.license, null);
+  const plain = shareDesign(newDesign('design-2', 'Plain', 'wide', 'hud'), '2', own, {}, items);
+  assert.deepEqual([plain.packs, plain.without], [[], null]);
+});
+
+test('a pack item that is missing now leaves no id of this PC in a shared design', () => {
+  const s = shareDesign(placed(), '2', {}, {}, []);
+  for (const no of [PANEL, LOOK]) assert.ok(!s.text.includes(no), no);
+  assert.deepEqual(s.packs, []);
+});
+
+test('lists of pack items take two of one id without breaking', () => {
+  const two = readPackDocs([doc('panel', 'dev-1', fixture('pack-sample/panels/speed.json'), { local: true }), doc('panel', 'dev-1', fixture('pack-sample/panels/speed.json'), { local: true })]);
+  assert.equal(two.length, 2);
+  const src = (p: string) => readFileSync(new URL(`../src/components/${p}`, import.meta.url), 'utf8');
+  assert.doesNotMatch(src('designer/PackItems.svelte'), /as it \(it\.ref\)/);
+  assert.doesNotMatch(src('settings/packs/PacksSection.svelte'), /s\.dev as p \(p\.info\.id\)/);
 });

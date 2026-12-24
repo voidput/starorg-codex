@@ -428,6 +428,7 @@ export const COMMANDS = [
   'packs_remove_plan',
   'packs_remove',
   'packs_set_kind',
+  'packs_start_clean',
   'packs_sound_data',
   'packs_documents',
   'packs_export_options',

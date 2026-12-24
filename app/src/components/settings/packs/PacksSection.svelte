@@ -15,9 +15,10 @@
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import { Switch } from '@/components/ui/switch';
+  import ActionDialog from '@/components/common/ActionDialog.svelte';
   import PackPreviewDialog from '@/components/settings/packs/PackPreviewDialog.svelte';
   import PackRemoveDialog from '@/components/settings/packs/PackRemoveDialog.svelte';
-  import { KIND_ORDER, alertWords, kindHint, kindLabel, packByline, packSummary } from '@/lib/packs';
+  import { KIND_ORDER, alertWords, kindHint, kindLabel, indexNote, packByline, packSummary } from '@/lib/packs';
   import { playPack } from '@/lib/packPlay';
   import { packs } from '@/lib/stores/packs.svelte';
   import type { PackRemovePlan, PackView } from '@/lib/contract/packs';
@@ -44,6 +45,8 @@
   }
 
   const s = $derived(packs.status);
+  const note = $derived(s ? indexNote(s.index) : null);
+  let cleaning = $state(false);
 </script>
 
 {#snippet packCard(p: PackView)}
@@ -109,18 +112,25 @@
     {#if !s}
       <p class="text-muted-foreground text-[12.5px]">Reading the packs…</p>
     {:else}
+      {#if note}
+        <div class="border-warning/50 grid gap-2 rounded-lg border p-3 text-[12.5px]" role="status">
+          <p>{note.text}</p>
+          <div><Button variant="outline" size="sm" class={BTN} disabled={packs.busy} onclick={() => (cleaning = true)}>Start a clean list…</Button></div>
+        </div>
+      {/if}
       {#if s.packs.length}
         <ul class="grid gap-2" aria-label="Installed packs">
           {#each s.packs as p (p.info.id)}{@render packCard(p)}{/each}
         </ul>
-      {:else}
+      {:else if s.index.state === 'ok'}
         <p class="text-muted-foreground text-[12.5px]">No packs yet. Add a <span class="font-mono">.codexpack</span> file or a pack folder.</p>
       {/if}
+      {#if s.index.copies.length}<p class="text-muted-foreground text-[12px]">Kept from a list that could not be read, in packs/: <span class="font-mono">{s.index.copies.join(', ')}</span>. Delete it when you no longer need it.</p>{/if}
       {#if s.dev.length || s.dev_errors.length}
         <section class="grid gap-2" aria-label="Local packs">
           <h3 class="eyebrow text-muted-foreground">Local (packs/dev)</h3>
           {#if s.dev.length}
-            <ul class="grid gap-2">{#each s.dev as p (p.info.id)}{@render packCard(p)}{/each}</ul>
+            <ul class="grid gap-2">{#each s.dev as p, i (`${p.info.id} ${i}`)}{@render packCard(p)}{/each}</ul>
           {/if}
           {#if s.dev_errors.length}
             <ul class="text-destructive grid gap-0.5 text-[12px]" aria-label="Local packs that do not read">
@@ -135,3 +145,15 @@
 
 <PackPreviewDialog />
 <PackRemoveDialog bind:plan={removing} />
+{#if note}
+  <ActionDialog
+    bind:open={cleaning}
+    title="Start a clean list of packs?"
+    description="The file is kept as packs/installed.damaged-<time>.json and a new list starts. No pack folder is deleted."
+    confirmLabel="Start a clean list"
+    busyLabel="Starting…"
+    onconfirm={() => packs.startClean()}
+  >
+    <p class="text-[12.5px]">{note.kept}</p>
+  </ActionDialog>
+{/if}

@@ -9,6 +9,7 @@ use starorg_core::telemetry::sound_library::synth_wav;
 use std::io::Write;
 
 mod review;
+mod review2;
 
 // ---- helpers ---------------------------------------------------------------------------------
 

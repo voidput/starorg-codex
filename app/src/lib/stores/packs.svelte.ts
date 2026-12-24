@@ -106,6 +106,12 @@ class Packs {
     if (s) this.status = s;
   }
 
+  /** A new list; the one that does not read is kept beside it. Throws (for the dialog) when refused. */
+  async startClean(): Promise<void> {
+    this.status = await packsApi.startClean();
+    this.error = null;
+  }
+
   async removePlan(id: string): Promise<PackRemovePlan | null> {
     return this.run(() => packsApi.removePlan(id));
   }
