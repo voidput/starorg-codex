@@ -2226,6 +2226,18 @@ paired before this version. While it is on, the device's page has a **Screens** 
   Armistice and monitored-space readings do show.
 - A device cannot change, save or delete a screen.
 
+**Pick the screen from the PC.** Each device has a cockpit screen of its own, never this PC's or
+another device's. In the device list, under **Screens on this device**, **Cockpit screen** says
+which one:
+
+- **The device chooses** (the default): whatever you open on its **Screens** tab.
+- One of your own or the ready-made screens: it opens on the device over whatever is there, at once
+  when its page is open, else when the page is next opened. **Open it now** does it again.
+- It opens once each time you set it. After that the device decides: go back or open another one
+  there and that stands, also after a refresh, until you set one here again.
+- The list on the device marks the one **Set on the PC** and the one that was **Last open**. If a
+  screen was deleted meanwhile, the device shows its list and says so.
+
 ### Stream overlay (OBS)
 
 The stream overlay is **off until you turn it on**.

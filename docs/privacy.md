@@ -616,13 +616,14 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   device.
 - **Stored on this PC:** `lan-devices.json` in the app's config folder (owner-only): per device
   an id, the name, when it was paired and how, when it was last seen (to the minute) and its
-  actions and screens switches; no key and no address. One master secret, made at the first pairing, in the
+  actions and screens switches and the cockpit screen you set for it; no key and no address. One master secret, made at the first pairing, in the
   OS keyring (Windows Credential Manager, or the Secret Service on Linux; an owner-only file
   where there is none). **Remove all** deletes every device and replaces it. **On the device:**
   its key, in that browser's storage for the PC's address and port; **Forget this device**
-  there deletes it.
+  there deletes it. It also keeps which screen is open there, the last one, and which of your
+  settings it followed; these are ids and a number, and stay until that browser's data is cleared.
 - Activity notes that LAN view started listening (with its port), stopped or could not start,
-  each device paired, renamed or removed and each change of its actions or screens switch (by the name
+  each device paired, renamed or removed and each change of its actions or screens switch or cockpit screen (by the name
   you gave it), refused pairing attempts (see Live telemetry above) and each game action a
   device pressed; never a device's address, a code or a key. (If an address you typed in
   `config.toml` is not a private IPv4 address, the "could not start" line names it; a private

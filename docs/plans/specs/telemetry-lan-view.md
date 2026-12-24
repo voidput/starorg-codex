@@ -2,7 +2,7 @@
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
@@ -104,7 +104,7 @@ request included, answers `404`.
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
 | `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks}` of that one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 2 a second |
 | `POST /api/c/cockpit_signals` | signed, screens on | `{"ids": [...]}` (320 at most): `{version, at_ms, values}` of those a device may see, plus `game.link`; `403 screens_off`, `400 bad_body`, `429 rate_limited` over 10 a second |
-| `POST /api/me` | signed | `{name, actions}`, and `screens: true` only while they are on: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
+| `POST /api/me` | signed | `{name, actions}`, and `screens: true` only while they are on, then with `screen: {id, rev}` when the PC set one: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
 | `POST /api/c/telemetry_actions` | signed, actions ready | `{actions: [{action_name, category}], pc_only}` (the dangerous ones are not in `actions`, only named in `pc_only`; kept 30 s, an empty one 5 s, dropped when actions stop being ready); `503 list_failed` when the game's list could not be read; else `403 {"error":"actions_off","reason"}` |
 | `POST /api/c/telemetry_trigger` | signed, actions ready | one press, `{"action"}` only (`400` for anything else, a confirmation included); `429 rate_limited` / `in_flight`; `403 actions_off` with the reason; `403 pc_only` for a dangerous action; `200` with the game's answer, the gate's refusal or a fixed failure text |
 
@@ -318,7 +318,7 @@ player's name (`bridge::MASKED`); People and the handles Game.log names; a contr
 recording names; the launcher's
 variables; the loopback endpoint; settings, Activity, alerts settings; start, stop, record,
 replay control; holds, repeats and macros; dangerous game actions; the PC's own LAN view
-commands (pairing, rename, the "Allow actions" switch, remove: `lan_*`, all in `REMOTE_NEVER`,
+commands (pairing, rename, the "Allow actions" switch, a device's cockpit screen, remove: `lan_*`, all in `REMOTE_NEVER`,
 tested as `404` with a signed request); every command not in the served list (`REMOTE_NEVER`
 names the dangerous ones). Game actions only as above (`actions::REMOTE_ACTIONS`:
 `telemetry_actions`, `telemetry_trigger`; in neither list). The page refuses unserved
@@ -364,6 +364,16 @@ A paired device can show screen designs (`lan/screens.rs`, `lib/remote/screens.t
   watch (bound to it, shown, enabled or picked by a rule on it, or inside a stack with such a case;
   however the id is written) is dropped; icon, style, tone and the like pass only as plain words; a text the
   user wrote is the user's. The page then runs the parsers it uses for the app's own file.
+- **Set from the PC, per device** (owner, 2026-12-24: a paired device has a cockpit selection of its
+  own, independent of the PC and of other devices). `lan_device_screen { id, screen: string | null }`
+  from the device's row ("Cockpit screen"); a display set can use the same command. A new choice wins once:
+  the device compares its number (`screen_rev`) with the last one it followed, for unequal, not for
+  greater, so a restored device file or a number that starts again is followed too; a new pairing
+  has a new device id and counts from the start. "Open it now" sets the same screen again. The
+  stream only says "ask now" (`event: me`, no content, that device's streams only); the choice is
+  in the signed `/api/me`, so no new route. The screen a device shows is not reported back: the PC
+  lists what it set. No live close when an open screen is deleted on the PC: the device finds out
+  when it next reads it.
 - **Not offered:** screens from packs, and pack panels inside an own screen (they read as
   missing). Duplicating one makes it the user's.
 - **Presses** use `actions.press` and nothing new. The PC never looks at a design to decide: it
