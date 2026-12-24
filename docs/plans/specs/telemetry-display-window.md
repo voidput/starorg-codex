@@ -46,9 +46,21 @@ Up to three display windows ("slots"); everything below holds for each of them.
   (`playsHere`); another display asks which lower ones are open and stays silent until it knows.
 - **Display sets.** `lib/displaySets.ts` (rules, read as untrusted), `stores/displays.svelte.ts`
   (carries them out). Kept in `starorg.telemetry.displaySets` (localStorage), not in the layouts
-  file: `{ v: 1, sets: [{ id, name, entries: [{ kind: 'window', screen, screen_name, monitor, mode }] }] }`,
-  at most 12 sets, 3 windows each, names of 40 characters. A line of a `kind` this version does not
-  know is left out; a newer `v` is shown as such and never written over. Line n is display n.
+  file: `{ v: 1, sets: [{ id, name, entries }] }`, a line being `{ kind: 'window', screen, screen_name, monitor, mode }`
+  or `{ kind: 'device', device, device_name, screen, screen_name }`,
+  at most 12 sets, 3 windows and 8 devices each, names of 40 characters. A line of a `kind` this version does not
+  know is left out; a newer `v` is shown as such and never written over. Windows come first:
+  window line n is display n.
+- **Phones and tablets in a set** ([LAN view](telemetry-lan-view.md#screens-on-devices)). One line per device, by its id; the names are
+  only for what is said once it or the screen is gone. A device paired again has a new id, so its line reads
+  "no longer paired". Opening calls `lan_device_screen` per line, after the windows and one after the other
+  (`sendDevices`); a line that stops (`deviceStop`: no LAN view in the build, not paired, LAN view off or not able to
+  listen, screens off, a pack's screen, a missing one) never stops another, and the result has one
+  line per device. Nothing is turned on by opening a set. "Opens now" follows from the device being
+  connected when it was sent; the device does not report what it shows.
+- **A set of devices only** leaves open displays as they are, and the button sends it again instead of closing
+  (there is nothing of it to close). Opened at game start it opens no display, so the background
+  hold on the stream is let go at once. Close all is about windows only.
 - **The button** (`DisplayButton.svelte`) is one component everywhere. What was opened last is
   `starorg.telemetry.display.last` (`slot:n` or `set:<id>`); "Open the display when the game
   starts" opens that.
@@ -436,10 +448,6 @@ Owner ask 2026-12-21: "telemetry display also needs buttons for actions and such
   checks, the bar's Stop, and the dialog on a tap of a red action at 2560x720.
 - **Not verified here:** presses against the real game from the display window, the dialog by
   touch on the real panel.
-
-## Follow-ups (not in this change)
-
-- Paired phones and tablets as lines of a display set (`kind` leaves room for them).
 
 ## Since: the Cockpit group
 

@@ -1868,13 +1868,23 @@ itself opens what you opened last, or closes it.
 
 A **display set** is a named list of displays: which screen, on which monitor, windowed,
 borderless or fullscreen. One click opens the whole set, moves displays that are open already, and
-closes those that are not in it. Make one on Cockpit > Display window with **New set**, or set up
+closes those that are not in it. It can also set the screen of paired phones and tablets. Make one on Cockpit > Display window with **New set**, or set up
 your displays by hand and press **Save what is open now as a set**.
 
 - You can keep up to 12 sets. They stay on this PC and are not in the file you export from the
   Designer, because the monitors are this PC's.
 - A monitor that is not connected: that display opens windowed and the app says so. A screen that
   is gone: the display says **missing** and its name.
+- **Phones and tablets.** With a device paired (**Sharing > Phone or tablet**), **Add a phone or
+  tablet** in the set gives it one of your screens or a ready-made one. A set has up to eight, one line per
+  device, and can have nothing but devices; then displays that are open stay open. A device that is
+  online opens the screen at once, one that is away when it comes back. Devices that are not in
+  the set are left alone, and **Close all** and the button close windows only. **Save what is open
+  now as a set** takes the devices whose screen you set on this PC too.
+- If a device in the set cannot get its screen, the rest still opens and the app says why: it is no longer paired
+  (pair it again and pick it in the set), **Screens on this device** is off (**Turn on** in the
+  set, or its row under Phone or tablet), LAN view is off, the screen is from a pack (duplicate it
+  in the Designer first), or the screen is gone.
 - On Wayland the desktop places windows, not the app. Only a **Fullscreen** display goes to the
   monitor you picked; drag the others there. Checked with KWin (KDE Plasma). If the desktop puts it
   on another monitor, the display leaves fullscreen.
