@@ -2720,7 +2720,11 @@ fn harvestables_are_found_where_they_grow() {
     // the harvestable is answered too.
     let f = ok(&s, "where_found", json!({"item": "Zz Mirecap"}));
     let r = f["results"].as_array().unwrap();
-    assert_eq!(r.len(), 4, "three boxes, then the plant: {f}");
+    assert_eq!(r.len(), 4, "the plant and three boxes: {f}");
+    assert_eq!(
+        r[0]["item"]["key"], "Harvestable_ZzMirecap",
+        "the plant comes first"
+    );
     let plant = r
         .iter()
         .find(|x| x["item"]["key"] == "Harvestable_ZzMirecap")

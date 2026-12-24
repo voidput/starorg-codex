@@ -2036,6 +2036,9 @@ fn first_report(
     {
         shown.push(h);
     }
+    // The plant itself first: it is the one with places to find it, and a short answer
+    // (voice) reads the first result.
+    shown.sort_by_key(|i| !is_harvestable(i));
     let reports = shown
         .into_iter()
         .map(|i| {
