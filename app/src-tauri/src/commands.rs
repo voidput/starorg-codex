@@ -205,14 +205,15 @@ mod tests {
         )
         .build(mock_context(noop_assets()))
         .unwrap();
-        let display = crate::display::DISPLAY_LABEL;
-        // Not on its list: refused before it runs, whatever the command.
-        for cmd in ["app_info", "list_channels", "telemetry_alert_test"] {
-            let e = invoke_from(&app, display, cmd).expect_err(cmd);
-            assert_eq!(e["code"], "invalid", "{cmd}: {e}");
+        for display in crate::display::DISPLAY_LABELS {
+            // Not on its list: refused before it runs, whatever the command.
+            for cmd in ["app_info", "list_channels", "telemetry_alert_test"] {
+                let e = invoke_from(&app, display, cmd).expect_err(cmd);
+                assert_eq!(e["code"], "invalid", "{display} {cmd}: {e}");
+            }
+            // On its list: it runs.
+            assert!(invoke_from(&app, display, "telemetry_status").is_ok());
         }
-        // On its list: it runs.
-        assert!(invoke_from(&app, display, "telemetry_status").is_ok());
         // The main window keeps every command.
         assert!(invoke_from(&app, "main", "app_info").is_ok());
     }
@@ -264,34 +265,35 @@ mod tests {
         )
         .build(mock_context(noop_assets()))
         .unwrap();
-        let display = crate::display::DISPLAY_LABEL;
         let ask = |label: &str, cmd: &str, req: serde_json::Value| {
             invoke_with(&app, label, cmd, serde_json::json!({ "req": req }).into())
         };
         let docs = |p: Option<&str>| serde_json::json!({ "kind": "look", "preview": p });
         let sound =
             |p: Option<&str>| serde_json::json!({ "pack": "a.b", "alert": "x", "preview": p });
-        assert!(ask(display, "packs_documents", docs(None)).is_ok());
-        for (cmd, req) in [
-            ("packs_documents", docs(Some("t"))),
-            ("packs_sound_data", sound(Some("t"))),
-        ] {
-            let e = ask(display, cmd, req.clone()).expect_err(cmd);
-            assert!(
-                e["message"]
-                    .as_str()
-                    .unwrap_or("")
-                    .contains("display window"),
-                "{cmd}: {e}"
-            );
-            // The main window gets as far as the token.
-            let e = ask("main", cmd, req).expect_err(cmd);
-            assert!(
-                !e["message"]
-                    .as_str()
-                    .unwrap_or("")
-                    .contains("display window")
-            );
+        for display in crate::display::DISPLAY_LABELS {
+            assert!(ask(display, "packs_documents", docs(None)).is_ok());
+            for (cmd, req) in [
+                ("packs_documents", docs(Some("t"))),
+                ("packs_sound_data", sound(Some("t"))),
+            ] {
+                let e = ask(display, cmd, req.clone()).expect_err(cmd);
+                assert!(
+                    e["message"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("display window"),
+                    "{cmd}: {e}"
+                );
+                // The main window gets as far as the token.
+                let e = ask("main", cmd, req).expect_err(cmd);
+                assert!(
+                    !e["message"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("display window")
+                );
+            }
         }
     }
 

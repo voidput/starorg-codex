@@ -285,7 +285,7 @@ test('the designs repository’s screens read whole', { skip: !process.env.CODEX
 test('the Screens page and the Designer list the packs’ screens with the same component', () => {
   const src = (f: string) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8');
   const page = src('screens/ScreensOverviewScreen.svelte');
-  assert.match(page, /<PackScreens [^\n]*ondisplay=/);
+  assert.match(page, /<PackScreens [^\n]*onDisplay\b/);
   assert.match(src('designer/ScreensTab.svelte'), /<PackScreens /);
   // Yours first, then the packs'; "none yet" belongs to yours only, so the packs show without any.
   assert.ok(page.indexOf('<ReadyMade ') > page.indexOf('id="screens-yours"') && page.indexOf('<ReadyMade ') < page.indexOf('<PackScreens '));

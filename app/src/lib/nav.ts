@@ -108,7 +108,7 @@ export const COCKPIT_GROUP: NavGroup = {
       children: [
         { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },
         { id: 'tele-view', label: 'Cockpit view', description: 'One of your screen designs, live, full window', key: '' },
-        { id: 'tele-display', label: 'Display window', description: 'The telemetry display window: open it, its monitor, frame and first page', key: '' },
+        { id: 'tele-display', label: 'Display window', description: 'The telemetry displays: open them, sets, their monitors, frames and first page', key: '' },
       ],
     },
   ],

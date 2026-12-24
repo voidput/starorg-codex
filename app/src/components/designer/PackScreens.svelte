@@ -6,15 +6,15 @@
    * with its panels and looks. Used by Designer > Screens and by the Screens page. One that does not read is listed with the reason.
    */
   import Copy from '@lucide/svelte/icons/copy';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Play from '@lucide/svelte/icons/play';
   import { Button } from '@/components/ui/button';
   import DesignSummary from './DesignSummary.svelte';
+  import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
   import { packGroups, screenNotes, type PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
-  let { sample, full, onopen, onduplicate, ondisplay = undefined, displayBusy = false }: { sample: TelemetrySignals; full: boolean; onopen: (it: PackItem) => void; onduplicate: (it: PackItem) => void; /** Show it on the display window (the Screens page). */ ondisplay?: (it: PackItem) => void; displayBusy?: boolean } = $props();
+  let { sample, full, onopen, onduplicate, onDisplay = false }: { sample: TelemetrySignals; full: boolean; onopen: (it: PackItem) => void; onduplicate: (it: PackItem) => void; /** With "Show on display" (the Screens page). */ onDisplay?: boolean } = $props();
   const groups = $derived(packGroups(designer.packItems, 'screen'));
 </script>
 
@@ -31,7 +31,7 @@
             {#if notes.length}<p class="text-warning text-[11.5px]">{notes.join('; ')}</p>{/if}
             <div class="flex flex-wrap items-center gap-1">
               <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-label="Open {it.name} from {g.name}" onclick={() => onopen(it)}><Play aria-hidden="true" /> Open</Button>
-              {#if ondisplay}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={displayBusy} aria-label="Show {it.name} from {g.name} on the display window" onclick={() => ondisplay(it)}><MonitorUp aria-hidden="true" /> Show on display</Button>{/if}
+              {#if onDisplay}<ShowOnDisplay design={{ id: it.ref, name: it.name }} from={g.name} class="pointer-coarse:min-h-11" />{/if}
               <span class="flex-1"></span>
               <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={full} aria-label="Duplicate {it.name} from {g.name}" onclick={() => onduplicate(it)}><Copy aria-hidden="true" /> Duplicate</Button>
             </div>

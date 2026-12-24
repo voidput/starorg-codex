@@ -32,7 +32,6 @@
   import { packs } from '@/lib/stores/packs.svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
@@ -54,6 +53,7 @@
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import DisplayButton from '@/components/telemetry/displays/DisplayButton.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { overlay } from '@/lib/stores/overlay.svelte';
   import { telePanels } from '@/lib/stores/telePanels.svelte';
@@ -286,14 +286,11 @@
   <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-display">
     <div class="grid gap-0.5">
       <h3 id="{uid}-display" class="text-[13px] font-semibold">Telemetry display</h3>
-      <p class="text-muted-foreground">The second window for a touch panel or another screen.</p>
+      <p class="text-muted-foreground">Windows for a touch panel or other screens.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" class={BTN} disabled={displayWin.busy} onclick={() => void displayWin.toggle()}>
-        <MonitorUp aria-hidden="true" />
-        {displayWin.open ? 'Close telemetry display' : 'Open telemetry display'}
-      </Button>
-      <span class="text-muted-foreground" role="status">{displayWin.open ? 'Open' : 'Closed'}</span>
+      <DisplayButton class="pointer-coarse:min-h-11" />
+      <span class="text-muted-foreground" role="status">{displayWin.openSlots.length > 1 ? `${displayWin.openSlots.length} open` : displayWin.open ? 'Open' : 'Closed'}</span>
     </div>
     <SwitchRow
       id="{uid}-display-auto"
@@ -306,7 +303,7 @@
     />
     {#if autoError}<p class="text-destructive" role="alert">{autoError}</p>{/if}
     <DisplayModeSetting label="Window mode" stack />
-    <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: monitor, first page and more <ArrowRight class="size-3" aria-hidden="true" /></button>
+    <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: sets, monitors and more <ArrowRight class="size-3" aria-hidden="true" /></button>
   </section>
 
   {#if plugins.phase(BRIDGE_PLUGIN) === 'off'}

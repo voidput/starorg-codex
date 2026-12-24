@@ -381,7 +381,19 @@ interface Hints { aspect?: string; size?: [number, number]; mode?: 'windowed' | 
 
 ## 7. Multiple display windows and pop-outs
 
-Today: one window, label `telemetry-display`, one capability file, one reopen slot, keys without
+**As built for 2.0** (details in [telemetry-display-window](telemetry-display-window.md#several-displays-and-display-sets-20)):
+three display windows, per-slot state, display sets, the split button, sounds in the lowest open
+slot. It differs from the plan below in this:
+
+- The slot's screen is its own localStorage key, not an `assign` in the layouts document, and
+  so are the sets: neither is in the exported file.
+- The commands take `slot`, no `kind`: there are no pop-outs. `telemetry_display_open` has
+  `place`, which moves an open display by reopening it.
+- A monitor that is not there: the display opens windowed where the desktop puts it (not always the
+  main one) and a message says so.
+- Not built: pop-outs, keep on top, paired devices in a set (the entry's `kind` has room for them).
+
+The plan, as written before (one window then): one window, label `telemetry-display`, one capability file, one reopen slot, keys without
 a slot. For N:
 
 - **Labels.** `telemetry-display` stays slot 1 (old keys and saved state keep working);

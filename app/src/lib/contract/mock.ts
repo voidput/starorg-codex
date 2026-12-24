@@ -1067,12 +1067,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
       // The display page with the same mock parameters, in a popup of its last size.
-      openDisplay: (req) => {
+      wayland: params.get('session') === 'wayland',
+      openDisplay: (req, slot) => {
         if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
         const q = new URLSearchParams(window.location.search);
         q.set('window', 'display');
+        if (slot > 1) q.set('slot', String(slot));
         q.delete('screen');
-        return window.open(`?${q}`, 'starorg-telemetry-display', `popup,width=${req.width ?? 1280},height=${req.height ?? 360}`);
+        return window.open(`?${q}`, `starorg-telemetry-display-${slot}`, `popup,width=${req.width ?? 1280},height=${req.height ?? 360}`);
       },
     },
   );

@@ -1065,7 +1065,7 @@ packs_commands! {
 /// A pack being previewed is shown in the main window only: the display window, which may ask for
 /// the sounds and documents of installed packs, never gets one of a preview.
 fn preview_from(window: &str, preview: Option<&String>) -> CmdResult<()> {
-    if preview.is_some() && window == crate::display::DISPLAY_LABEL {
+    if preview.is_some() && crate::display::slot_of(window).is_some() {
         return Err(invalid("The display window cannot read a pack's preview."));
     }
     Ok(())

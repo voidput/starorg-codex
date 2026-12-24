@@ -10,7 +10,6 @@
    *    Duplicate (your own copy, opened in the Designer).
    * Making, importing, sharing and deleting stay in the Designer.
    */
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Pencil from '@lucide/svelte/icons/pencil';
   import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
   import Play from '@lucide/svelte/icons/play';
@@ -18,8 +17,9 @@
   import DesignSummary from '@/components/designer/DesignSummary.svelte';
   import ReadyMade from '@/components/designer/ReadyMade.svelte';
   import PackScreens from '@/components/designer/PackScreens.svelte';
+  import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
-  import { showInView, showOnDisplay } from '@/lib/designer/show';
+  import { showInView } from '@/lib/designer/show';
   import { duplicatePackScreen } from '@/lib/designer/addImport';
   import { MAX_DESIGNS, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { copyName, freshId } from '@/lib/designer/editor';
@@ -29,12 +29,10 @@
   import type { PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import { sampleValues } from '@/lib/designer/viewer';
-  import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import '@/components/designer/designer.css';
 
   designer.ensure();
-  $effect(() => displayWin.watch());
   const sample = sampleValues('ship', 40);
 
   function open(id: string) {
@@ -85,14 +83,14 @@
               <div class="flex flex-wrap items-center gap-1">
                 <Button size="sm" class="pointer-coarse:min-h-11" aria-label="Open {d.name}" onclick={() => open(d.id)}><Play aria-hidden="true" /> Open</Button>
                 <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-label="Edit {d.name}" onclick={() => edit(d.id)}><Pencil aria-hidden="true" /> Edit</Button>
-                <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-label="Show {d.name} on the display window" disabled={displayWin.busy} onclick={() => void showOnDisplay(d)}><MonitorUp aria-hidden="true" /> Show on display</Button>
+                <ShowOnDisplay design={d} class="pointer-coarse:min-h-11" />
               </div>
             </li>
           {/each}
         </ul>
       {/if}
     </section>
-    <ReadyMade full={full || designer.data.state === 'newer'} onopen={(d) => open(d.id)} ondisplay={(d) => void showOnDisplay(d)} displayBusy={displayWin.busy} onduplicate={(d) => void duplicateReady(d)} />
-    <PackScreens {sample} {full} displayBusy={displayWin.busy} onopen={(it) => open(it.ref)} ondisplay={(it) => it.screen && void showOnDisplay(it.screen.design)} onduplicate={(it) => void duplicate(it)} />
+    <ReadyMade full={full || designer.data.state === 'newer'} onopen={(d) => open(d.id)} onDisplay onduplicate={(d) => void duplicateReady(d)} />
+    <PackScreens {sample} {full} onDisplay onopen={(it) => open(it.ref)} onduplicate={(it) => void duplicate(it)} />
   {/if}
 </div>

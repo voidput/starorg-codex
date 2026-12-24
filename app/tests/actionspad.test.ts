@@ -343,7 +343,7 @@ test('capabilities: the display window may call only the commands it needs', () 
   // The window permissions stay the window basics; the app's commands are refused by Rust for
   // the display's label unless listed (display.rs `display_may_call`, display-commands.json).
   const cap = JSON.parse(src('../src-tauri/capabilities/telemetry-display.json')) as { windows: string[]; permissions: string[] };
-  assert.deepEqual(cap.windows, ['telemetry-display']);
+  assert.deepEqual(cap.windows, ['telemetry-display', 'telemetry-display-2', 'telemetry-display-3']);
   assert.deepEqual(cap.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
   const allowed = JSON.parse(src('../src-tauri/display-commands.json')) as { commands: string[] };
   for (const c of ['telemetry_actions', 'telemetry_trigger', 'telemetry_control_states', 'telemetry_start', 'telemetry_stop', 'telemetry_alerts_mute']) assert.ok(allowed.commands.includes(c), c);
