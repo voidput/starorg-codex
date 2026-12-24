@@ -79,6 +79,13 @@ From the colour settings on, unknown `[enhance]` keys are **ignored with a warni
 (`profile-unknown-key` in apply and `build` reports); known keys are still validated and a
 bad value is still an error. So later additions read in this and newer builds.
 
+Profile schema 4 (2.x device lights) adds a `[devices]` table with its own `format`. A 1.x
+build reads a schema-4 file without complaint (it reads only `schema`, `preset` and
+`[enhance]`), shows no lights, and on save writes `schema = 3` and keeps `[devices]` as an
+unknown table. Back on 2.x the step from 3 to 4 only raises the number, so the lights come back.
+Release notes for the first 2.x build with device lights must say that going back to 1.x keeps
+the lights in the file but shows none.
+
 ## Secrets and variables
 
 The signing secrets (the updater key and password, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,

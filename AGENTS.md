@@ -81,7 +81,8 @@ build needs it.
   the generated text changes for the same inputs. That covers a new or changed enhancement, a
   changed setting default, a new built-in patch, or a fix in the text or merge. Do not bump it
   for releases that leave the output as it was. Users see `Stale (enhancer update)` after a bump.
-- **Profile schema** (`PROFILE_SCHEMA` in `crates/starorg-core/src/state.rs`, now 3):
+- **Profile schema** (`PROFILE_SCHEMA` in `crates/starorg-core/src/state.rs`, now 4; schema 4 adds the 2.x
+  `[devices]` table, parsed by the plugin host, never by the core):
   `[enhance]` is sparse. A save holds only the settings that differ from the preset
   (`Profile::sparse_over` in `enhance/profile.rs`), so new defaults reach users who never
   changed them. Never write a full `[enhance]` table. A schema change needs a migration in
