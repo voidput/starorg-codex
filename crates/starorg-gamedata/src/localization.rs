@@ -266,6 +266,11 @@ pub enum NameStatus {
     Unresolved,
     /// Unset, `@LOC_EMPTY`, `@LOC_UNINITIALIZED`, or a blank value.
     Empty,
+    /// Read only, never written: a value a published dump has and this version does not know.
+    /// Nothing is concluded from it (`isTemplate` still says whether the name is usable), so
+    /// a new value never makes the whole dataset unreadable.
+    #[serde(other)]
+    Unknown,
 }
 
 /// `EMPTY_KEYS`, compared lower-cased.

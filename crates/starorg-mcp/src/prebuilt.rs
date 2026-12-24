@@ -1068,6 +1068,29 @@ mod tests {
         );
         // Read with the app's own type: a row of the wrong shape is refused.
         assert!(e(tags(json!({"items": [{"className": 5}]})), TAG).contains("does not read"));
+        // A `nameStatus` value newer than this app: the file is taken, the item reads as it
+        // would without one.
+        let newer = tags(json!({"items": [
+            {"name": "FS-9", "className": "gun", "id": "1", "nameStatus": "invented"},
+            {"name": "stub", "className": "stub", "id": "2", "isTemplate": true, "nameStatus": "invented"},
+            {"name": "gone", "className": "gone", "id": "3", "isTemplate": true, "nameStatus": "unresolved"},
+        ]}));
+        assert!(ok(newer.clone()).is_ok(), "{:?}", ok(newer.clone()));
+        let items: Vec<starorg_gamedata::query::types::ItemTags> =
+            serde_json::from_value(newer["items"].clone()).unwrap();
+        use starorg_gamedata::localization::NameStatus;
+        assert_eq!(
+            items.iter().map(|i| i.name_status).collect::<Vec<_>>(),
+            [
+                Some(NameStatus::Unknown),
+                Some(NameStatus::Unknown),
+                Some(NameStatus::Unresolved)
+            ]
+        );
+        assert_eq!(
+            items.iter().map(|i| i.template()).collect::<Vec<_>>(),
+            [false, true, true]
+        );
         assert!(e(json!([1]), TAG).contains("object"));
         // No `_schema`: only for a tag whose shape was checked, else the build.json schema.
         let mut bare = tags(json!({}));
