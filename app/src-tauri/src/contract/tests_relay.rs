@@ -46,7 +46,7 @@ fn save(b: &MockBackend, s: RelaySettings, password: Option<&str>) -> RelayStatu
 
 /// The plugin switched off: no relay part shows.
 fn plugin_off() -> RelayStatus {
-    let b = MockBackend::default();
+    let b = MockBackend::default().with_relay_available(true);
     b.relay_host().set_plugin(false).unwrap();
     b.relay_status().unwrap()
 }
