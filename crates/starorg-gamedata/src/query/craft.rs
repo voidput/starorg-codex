@@ -71,6 +71,8 @@ pub struct CostNode {
     pub slot: Option<String>,
     pub resource: Option<String>,
     pub item: Option<String>,
+    /// The lowest material quality the recipe takes on this leaf.
+    pub min_quality: Option<f64>,
     pub modifiers: Vec<QualityModifier>,
     pub options: Vec<CostNode>,
 }
@@ -95,7 +97,8 @@ pub struct QualityRange {
 }
 
 /// What a crafted answer states it assumed; repeated in every answer.
-pub const RULES: [&str; 4] = [
+pub const RULES: [&str; 5] = [
+    "atMaterialLow / atMaterialHigh: every slot at the lowest / highest quality its material is recorded to come in (game-commodities quality range with place overrides, not below the recipe's minimum quality; a refined material without one takes its raw ore's; `materials` lists them). Absent when a slot's material has no recorded quality. Inferred: that a slot's quality is its material's and that refining keeps the ore's quality",
     "ranges: the blueprint's recorded per-slot modifier ranges over material quality 0 to 1000 (game-blueprints)",
     "inferred: inside a range the value is linear between its two recorded ends (the range type is named Linear; the curve is not stated)",
     "inferred: slots that name the same property multiply (factors) or add (additive steps); the records do not state how slots combine",
@@ -222,6 +225,81 @@ pub fn slot_modifiers(bp: &CraftBlueprint) -> Vec<(String, &QualityModifier)> {
     out
 }
 
+/// A slot that carries modifiers and what fills it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotMaterial {
+    /// The slot, named as in [`slot_modifiers`].
+    pub slot: String,
+    /// The resources or items the slot takes (one, unless the recipe offers a choice).
+    pub materials: Vec<String>,
+    /// Lowest and highest quality the materials are recorded to come in, the low end not
+    /// below the recipe's minimum quality. `None` when one has no recorded quality.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<[f64; 2]>,
+}
+
+/// The material of every slot that carries modifiers, with the quality range `quality_of`
+/// gives for each material name (`None`: no quality recorded for it).
+pub fn slot_materials(
+    bp: &CraftBlueprint,
+    quality_of: &dyn Fn(&str) -> Option<(f64, f64)>,
+) -> Vec<SlotMaterial> {
+    fn leaves<'a>(n: &'a CostNode, out: &mut Vec<&'a CostNode>) {
+        if n.kind == "choice" {
+            n.options.iter().for_each(|o| leaves(o, out));
+        } else {
+            out.push(n);
+        }
+    }
+    fn nodes<'a>(list: &'a [CostNode], out: &mut Vec<&'a CostNode>) {
+        for n in list {
+            if !n.modifiers.is_empty() {
+                out.push(n);
+            }
+            nodes(&n.options, out);
+        }
+    }
+    let mut carriers = Vec::new();
+    if let Some(t) = bp.tiers.first() {
+        nodes(&t.costs, &mut carriers);
+    }
+    // Same order as slot_modifiers: one entry per carrying node, its slot from there.
+    let mut names = slot_modifiers(bp).into_iter().map(|(s, _)| s);
+    let mut out: Vec<SlotMaterial> = Vec::new();
+    for n in carriers {
+        let Some(slot) = names.nth(n.modifiers.len() - 1) else {
+            break;
+        };
+        let mut ls = Vec::new();
+        leaves(n, &mut ls);
+        let mut materials = Vec::new();
+        let mut range: Option<(f64, f64)> = None;
+        let mut known = !ls.is_empty();
+        for l in ls {
+            let Some(name) = l.resource.as_deref().or(l.item.as_deref()) else {
+                continue;
+            };
+            if !materials.iter().any(|m| m == name) {
+                materials.push(name.to_string());
+            }
+            match quality_of(name) {
+                Some((lo, hi)) => {
+                    let lo = lo.max(l.min_quality.unwrap_or(0.0)).min(hi);
+                    range = Some(range.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
+                }
+                None => known = false,
+            }
+        }
+        out.push(SlotMaterial {
+            slot,
+            materials,
+            quality: range.filter(|_| known).map(|(a, b)| [a, b]),
+        });
+    }
+    out
+}
+
 /// One property's combined effect.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -242,6 +320,11 @@ pub struct PropertyEffect {
     pub min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
+    /// Every slot at the lowest / highest quality its material comes in ([`slot_materials`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_material_low: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_material_high: Option<f64>,
     /// Slots whose modifier for this property has no recorded range: not applied.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub no_range: Vec<String>,
@@ -276,6 +359,16 @@ type Group<'a> = ((String, Option<String>), Vec<(String, &'a QualityModifier)>);
 
 /// The blueprint's modifiers combined per property and kind, in first-seen order.
 pub fn effects(bp: &CraftBlueprint, properties: &[CraftProperty]) -> Vec<PropertyEffect> {
+    effects_with(bp, properties, &[])
+}
+
+/// [`effects`], with `atMaterialLow` / `atMaterialHigh` from the slots' material quality
+/// (`materials` from [`slot_materials`]).
+pub fn effects_with(
+    bp: &CraftBlueprint,
+    properties: &[CraftProperty],
+    materials: &[SlotMaterial],
+) -> Vec<PropertyEffect> {
     let mods = slot_modifiers(bp);
     let mut groups: Vec<Group<'_>> = Vec::new();
     for (slot, m) in mods {
@@ -312,6 +405,14 @@ pub fn effects(bp: &CraftBlueprint, properties: &[CraftProperty]) -> Vec<Propert
                 }
                 Some(round(v, 4))
             };
+            let at_material = |end: usize| -> Option<f64> {
+                let mut v = start;
+                for (slot, m) in &ranged {
+                    let q = materials.iter().find(|x| &x.slot == slot)?.quality?[end];
+                    v = op(v, value_at(m, q)?);
+                }
+                Some(round(v, 4))
+            };
             let pairs: Option<Vec<(f64, f64)>> = ranged.iter().map(|(_, m)| extremes(m)).collect();
             let (min, max) = match pairs.filter(|p| !p.is_empty()) {
                 Some(p) => {
@@ -328,6 +429,8 @@ pub fn effects(bp: &CraftBlueprint, properties: &[CraftProperty]) -> Vec<Propert
                     .any(|(lo, hi)| suspect(lo, hi));
             PropertyEffect {
                 suspect: odd,
+                at_material_low: if has { at_material(0) } else { None },
+                at_material_high: if has { at_material(1) } else { None },
                 name: properties
                     .iter()
                     .find(|p| p.property.eq_ignore_ascii_case(&property))
@@ -365,6 +468,11 @@ pub struct StatRange {
     pub q1000: Option<f64>,
     pub min: f64,
     pub max: f64,
+    /// Every slot at the lowest / highest quality its material comes in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_material_low: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_material_high: Option<f64>,
     /// The properties applied.
     pub from: Vec<String>,
     /// True when a property applied sits on two or more slots: the value then rests on
@@ -562,6 +670,8 @@ pub fn stat_ranges(effects: &[PropertyEffect], record: &Value) -> Vec<StatRange>
             base: t.base,
             q0: at(|e| e.q0),
             q1000: at(|e| e.q1000),
+            at_material_low: at(|e| e.at_material_low),
+            at_material_high: at(|e| e.at_material_high),
             min: round_stat(corners.iter().copied().fold(f64::INFINITY, f64::min)),
             max: round_stat(corners.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
             from: used.iter().map(|e| e.property.clone()).collect(),
@@ -816,6 +926,45 @@ mod tests {
         assert_eq!(s.iter().filter(|x| x.mode.is_some()).count(), 4);
         let one = json!({"alpha": 10.0, "modes": [{"name": "Single", "alpha": 10.0}]});
         assert!(stat_ranges(&e, &one).iter().all(|x| x.mode.is_none()));
+    }
+
+    #[test]
+    fn material_quality_sets_the_reachable_values() {
+        let d = data();
+        let bp = &d.blueprints[0];
+        // Zzium comes in 500 to 1000; the leaf item has no recorded quality.
+        let q = |n: &str| (n == "Zzium").then_some((500.0, 1000.0));
+        let mats = slot_materials(bp, &q);
+        let by = |s: &str| mats.iter().find(|m| m.slot == s).unwrap();
+        assert_eq!(by("Frame").quality, Some([500.0, 1000.0]));
+        assert_eq!(by("Frame").materials, ["Zzium"]);
+        assert_eq!(by("Barrel").quality, None, "an item without quality");
+        assert_eq!(by("Barrel / zz_part").materials, ["zz_part"]);
+        let e = effects_with(bp, &d.properties, &mats);
+        let kick = effect(&e, "gpp_zz_kick");
+        // Both slots at 500: 1.0 x 1.0; at 1000: 0.8 x 0.9.
+        assert_eq!(
+            (kick.at_material_low, kick.at_material_high),
+            (Some(1.0), Some(0.72))
+        );
+        assert_eq!(effect(&e, "gpp_weapon_damage").at_material_high, None);
+        // A recipe's minimum quality lifts the low end; without materials nothing is given.
+        let bp: CraftBlueprint = serde_json::from_value(json!({"name": "Zz", "recordName": "R", "tiers": [{"costs": [
+            {"kind": "choice", "label": "A", "modifiers": [linear("gpp_weapon_damage", &[(0.0, 1000.0, 0.9, 1.1)])],
+             "options": [{"kind": "resource", "resource": "Zzium", "minQuality": 750}]}]}]})).unwrap();
+        let mats = slot_materials(&bp, &q);
+        assert_eq!(mats[0].quality, Some([750.0, 1000.0]));
+        let e = effects_with(&bp, &[], &mats);
+        assert_eq!(
+            (e[0].at_material_low, e[0].at_material_high),
+            (Some(1.05), Some(1.1))
+        );
+        let s = stat_ranges(&e, &json!({"alpha": 100.0}));
+        assert_eq!(
+            (s[0].at_material_low, s[0].at_material_high),
+            (Some(105.0), Some(110.0))
+        );
+        assert_eq!(effects(&bp, &[])[0].at_material_low, None);
     }
 
     #[test]

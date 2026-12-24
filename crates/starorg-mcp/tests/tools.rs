@@ -148,7 +148,7 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         "game-mining-spawns",
         json!({"rocks": [
             {"rock": "MineableRock_FPS_Sadaryx", "kind": "hand", "ores": [{"element": "minableelement_fps_sadaryx"}]},
-            {"rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "ores": [{"element": "quantainium_raw"}]}
+            {"rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "tier": "Rare", "deposit": "Zz Quantainium", "signature": 3500, "ores": [{"element": "quantainium_raw"}]}
         ], "oreSpawns": [
             {"ore": "quantainium_raw", "location": "Stanton1", "system": "Stanton", "body": "Hurston",
              "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.12}
@@ -443,6 +443,7 @@ fn lifecycle_and_schemas() {
             "shop_inventory",
             "where_found",
             "where_mined",
+            "scan_signature",
             "how_to_obtain",
             "mission",
             "compare",
@@ -911,6 +912,24 @@ fn where_to_buy_found_and_how_to_obtain() {
         0
     );
     assert!(q.get("inexact").is_none(), "an exact name: {q}");
+    // The scanner: one rock, a cluster of two, a number nothing adds up to, and the table.
+    let one = ok(&s, "scan_signature", json!({"signature": 3500}));
+    assert_eq!(one["matches"][0]["rocks"], 1);
+    assert_eq!(one["matches"][0]["names"], json!(["Zz Quantainium"]));
+    assert_eq!(one["matches"][0]["site"], "asteroid");
+    let two = ok(&s, "scan_signature", json!({"signature": "7,000"}));
+    assert_eq!(two["matches"][0]["rocks"], 2);
+    assert!(two.get("inexact").is_none());
+    let off = ok(&s, "scan_signature", json!({"signature": 3490}));
+    assert_eq!(off["matches"][0]["off"], -10.0);
+    assert!(off["inexact"].is_string());
+    let table = ok(&s, "scan_signature", json!({}));
+    assert_eq!(
+        table["total"], 1,
+        "the rock without a signature is not listed"
+    );
+    assert_eq!(ok(&s, "scan_signature", json!({"ore": "gold"}))["total"], 0);
+    assert!(call(&s, "scan_signature", json!({"signature": -1})).0);
     // A misspelt ore is answered with the closest one, and says so; an item's name is not.
     let typo = ok(&s, "where_mined", json!({"ore": "quantanium"}));
     assert_eq!(typo["matches"], 1, "{typo}");

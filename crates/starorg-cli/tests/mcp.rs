@@ -87,7 +87,7 @@ fn stdio_server_lists_tools_and_answers_from_the_cache() {
     );
     assert_eq!(answers[0]["result"]["serverInfo"]["name"], "starorg-codex");
     let tools = answers[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 16);
+    assert_eq!(tools.len(), 17);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for t in ["builds", "datasets", "dataset_search", "dataset_read"] {
         assert!(names.contains(&t), "{t} listed");

@@ -37,7 +37,7 @@ use starorg_core::ini::StockIni;
 use starorg_gamedata::query::bodies::GameBodies;
 use starorg_gamedata::query::fuzzy::{self, Entry, EntryKind};
 use starorg_gamedata::query::mined::{
-    MinedReport, MiningSpawns, closest_ores, where_mined as mined_query,
+    MinedReport, MiningSpawns, closest_ores, scan_lookup, scan_table, where_mined as mined_query,
 };
 use starorg_gamedata::query::obtain::{
     BlueprintLike, Datasets, LootData, LootIndex, ObtainOptions, ObtainReport, WikeloTradeLike,
@@ -146,7 +146,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "item",
             "Item or ship details",
-            "One item or ship: identity, tags, loot eligibility, and its stats from the matching dataset (weapons, armor, ship components, consumables, ships; an FPS weapon has the full game-weapons stats: dps, alpha, fire rate, range, ammo, fire modes). An item a blueprint makes also has `crafted`: per property the blueprint's slot modifiers over material quality 0 to 1000 combined (q0 and q1000 with every slot at that quality, min and max over any mix), and the base stats they change at those qualities (a weapon's alpha, fireRate, dps, also per fire mode; a ship component's shield health, power or coolant output, quantum speed and fuel, health; armour's damage taken per damage type, temperature range and radiation dissipation), each marked `estimated` when it combines two or more slots. How slots combine, the curve inside a range and which stat a property changes are not in the game data: `rules` and `statsNote` say what was inferred; repeat that when quoting the numbers.",
+            "One item or ship: identity, tags, loot eligibility, and its stats from the matching dataset (weapons, armor, ship components, consumables, ships; an FPS weapon has the full game-weapons stats: dps, alpha, fire rate, range, ammo, fire modes). An item a blueprint makes also has `crafted`: per property the blueprint's slot modifiers over material quality 0 to 1000 combined (q0 and q1000 with every slot at that quality, min and max over any mix), and the base stats they change at those qualities (a weapon's alpha, fireRate, dps, also per fire mode; a ship component's shield health, power or coolant output, quantum speed and fuel, health; armour's damage taken per damage type, temperature range and radiation dissipation), each marked `estimated` when it combines two or more slots. `atMaterialLow` / `atMaterialHigh` are the values at the lowest and highest quality the slot materials are recorded to come in (`materials`): the range a player can reach. How slots combine, the curve inside a range and which stat a property changes are not in the game data: `rules` and `statsNote` say what was inferred; repeat that when quoting the numbers.",
             schema(
                 channels,
                 json!({"key": {"type": "string", "description": "Class name, ship key or name (from search). A name not found is matched to the closest one and the answer carries `inexact`."}}),
@@ -206,6 +206,19 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
                     paging(),
                 ),
                 &["ore"],
+            ),
+        ),
+        d(
+            "scan_signature",
+            "Scanner signature of rocks",
+            "What a mining scan shows. With `signature` (the RS number the scanner reads): the rocks it can be, as a count of one rock's signature (a cluster shows the sum: 7170 is two rocks of 3585), with mining kind (ship, vehicle, hand), rarity tier, site (asteroid or surface) and the names the scanner gives; when nothing adds up exactly, the three closest with how far `off`, marked `inexact`. Without it: the table of every rock signature, lowest first, optionally only the rows whose names hold `ore`. Then where_mined says where that ore is.",
+            schema(
+                channels,
+                json!({
+                    "signature": {"type": "number", "description": "The RS signature read on the scanner, e.g. 3585 or 7170."},
+                    "ore": {"type": "string", "description": "Only the table rows whose names hold this, e.g. \"gold\"."}
+                }),
+                &[],
             ),
         ),
         d(
@@ -1604,7 +1617,41 @@ fn crafted(ctx: &Ctx<'_>, class: &str, record: Option<&Value>) -> Option<Value> 
     if bps.len() > 1 {
         v["otherBlueprints"] = json!(bps[1..].iter().map(|b| &b.record_name).collect::<Vec<_>>());
     }
-    let effects = craft::effects(bp, &data.properties);
+    // What each slot's material comes in: the commodity's quality range and its place
+    // overrides. Without the commodities the answer has no atMaterial values.
+    let commodities = ctx.commodities().ok();
+    let quality_of = |name: &str| -> Option<(f64, f64)> {
+        // The material itself (a resource, or a hand-mined item named after one); a refined
+        // material without a recorded quality takes its raw ore's (`RawOuratite`).
+        let squash = |s: &str| -> String {
+            s.to_lowercase()
+                .chars()
+                .filter(char::is_ascii_alphanumeric)
+                .collect()
+        };
+        let core = starorg_gamedata::query::mined::ore_core(name);
+        let find = |want: &str| {
+            commodities
+                .as_deref()?
+                .resources
+                .iter()
+                .find(|r| squash(&r.name) == want && r.quality.is_some())
+        };
+        let r = find(&squash(name))
+            .or_else(|| find(&core))
+            .or_else(|| find(&format!("raw{core}")))?;
+        let q = r.quality.as_ref()?;
+        let ranges = || {
+            q.distribution
+                .iter()
+                .chain(q.location_overrides.iter().map(|o| &o.range))
+        };
+        let lo = ranges().filter_map(|r| r.min).reduce(f64::min)?;
+        let hi = ranges().filter_map(|r| r.max).reduce(f64::max)?;
+        Some((lo, hi))
+    };
+    let materials = craft::slot_materials(bp, &quality_of);
+    let effects = craft::effects_with(bp, &data.properties, &materials);
     if effects.is_empty() {
         v["note"] = json!(if data.summary.with_modifiers.is_none() {
             "this build's game-blueprints has no modifier data (extracted before modifiers were read): read the game data again"
@@ -1617,6 +1664,9 @@ fn crafted(ctx: &Ctx<'_>, class: &str, record: Option<&Value>) -> Option<Value> 
         .map(|r| craft::stat_ranges(&effects, r))
         .unwrap_or_default();
     v["properties"] = json!(effects);
+    if materials.iter().any(|m| m.quality.is_some()) {
+        v["materials"] = json!(materials);
+    }
     if !stats.is_empty() {
         v["stats"] = json!(stats);
         v["statsNote"] = json!(
@@ -1924,6 +1974,51 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         );
     }
     Ok(v)
+}
+
+fn scan_signature(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let spawns = ctx.mining_spawns()?;
+    let asked = match a.0.get("signature") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_f64()
+                .or_else(|| {
+                    v.as_str()
+                        .and_then(|s| s.trim().replace(',', "").parse().ok())
+                })
+                .filter(|n: &f64| n.is_finite() && *n > 0.0)
+                .ok_or_else(|| ToolError("signature must be a number above 0".into()))?,
+        ),
+    };
+    let body = match asked {
+        Some(sig) => {
+            let (matches, guess) = scan_lookup(&spawns, sig);
+            let mut v = json!({
+                "signature": sig,
+                "matches": matches,
+                "note": "rocks x one rock's signature = the number scanned (a cluster shows the sum; that is how the scanner behaves, not a record). Several rows can fit one number",
+            });
+            if guess {
+                v["inexact"] = json!(
+                    "no rock count adds up to this signature exactly: these are the closest, each `off` by that much"
+                );
+            }
+            v
+        }
+        None => {
+            let mut rows = scan_table(&spawns);
+            if let Some(ore) = a.str("ore") {
+                let w = words(ore);
+                rows.retain(|r| r.names.iter().any(|n| all_words(n, &w)));
+            }
+            json!({
+                "total": rows.len(),
+                "signatures": rows,
+                "note": "one rock's RS signature; a cluster shows a multiple of it. Plain deposits share 4000 and the asteroid types 4700 to 4900: those rows do not tell the ore",
+            })
+        }
+    };
+    Ok(with_header(ctx, body))
 }
 
 /// Object keys from `snake_case` (the app contract's types) to `camelCase` (every tool's
@@ -3378,6 +3473,7 @@ impl Tools {
             "shop_inventory" => self.shop_tool(&ctx, &a),
             "where_found" => where_found(&ctx, &a),
             "where_mined" => where_mined(&ctx, &a),
+            "scan_signature" => scan_signature(&ctx, &a),
             "how_to_obtain" => how_to_obtain(&ctx, &a),
             "mission" => mission(&ctx, &a),
             "compare" => compare(&ctx, &a),

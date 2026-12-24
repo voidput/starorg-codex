@@ -214,6 +214,7 @@ previous page as `cursor`. Answers are compact JSON.
 | `shop_inventory` | everything one shop sells (`terminal`: a UEX terminal name or id), by category, with buy and sell prices, the day UEX last confirmed each row and the class name when linked; `category` keeps one category. A name several shops fit (a place) answers their list with ids | UEX files; item-tags (+ ship-components) to name and link rows |
 | `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below); `harvested`: where a plant or other harvestable grows (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
 | `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares). A harvestable asked here (not an ore) gets `harvested`; a misspelt ore name (`quantanium`) is answered with the closest ore and `inexact` (a typo only: one edit for 4 to 6 letters and never a replaced letter, two from 7 letters) | mining-spawns, item-sources, commodities; bodies |
+| `scan_signature` | what a mining scan shows: with `signature`, the rocks it can be as a count of one rock's signature (a cluster shows the sum), with mining kind, tier, site and scanner names, or the three closest marked `inexact`; without it, the table of every rock signature, optionally filtered by `ore` | mining-spawns |
 | `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
 | `mission` | missions and contracts by name, giver, type, with the blueprints and items contracts award | missions, blueprints, item-sources |
 | `compare` | 2 to 4 items or ships side by side, every numeric stat they share (FPS weapons with the joined stats) | as `item` |
@@ -299,7 +300,12 @@ it has several; `shieldHealth`, `powerOutput` (additive steps), `coolantOutput`,
 `quantumFuelRequirement` and `health` of a ship component; and for armour `damageTaken` (the
 share of damage let through, one row per value with the damage types in `of`),
 `temperatureMin`, `temperatureMax` and `radiationDissipationRate`. `estimated` is true when a property applied sits on two or more slots, so the value
-rests on the combine rule below; false means one slot each. The game data states only the per-slot ranges (quality 0 to 1000, start
+rests on the combine rule below; false means one slot each. `materials` lists each slot's
+material with the quality it is recorded to come in (`game-commodities`, place overrides
+included, not below the recipe's minimum quality; a refined material without a recorded quality
+takes its raw ore's), and properties and stats give `atMaterialLow` and `atMaterialHigh`: every
+slot at the low or high end of that. They are absent when a slot's material has no recorded
+quality. The game data states only the per-slot ranges (quality 0 to 1000, start
 and end values, a `Linear` or `LinearIntegerAdditive` range type). What the answer adds is
 inferred and says so in `rules` and `statsNote`: linear inside a range, slots multiplying
 (factors) or adding (steps), and the property-to-stat link read from the names
