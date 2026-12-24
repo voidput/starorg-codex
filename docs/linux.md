@@ -315,11 +315,6 @@ it starts. It extracts what is missing, applies, and logs to
 The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
 only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
 
-**Not in this version:** release builds of this version leave sharing with a relay out. An
-AppImage or a build you run unpacked does not register the link when it starts, and the app
-ignores every such link (Activity says so); deb and rpm still register it with their menu entry,
-and the link is ignored there too. The rest of this section is for when it returns.
-
 - **deb and rpm** register the link with their menu entry.
 - **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
   `~/.local/share/applications/starorg-codex-app-handler.desktop` and makes it the handler with

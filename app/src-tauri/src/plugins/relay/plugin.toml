@@ -1,0 +1,23 @@
+# The telemetry relay as a built-in plugin (docs/plans/specs/telemetry-relay.md, "As a
+# plugin"). The switch is `[relay] enabled` in config.toml, where it was in 1.x.
+[plugin]
+id = "com.voidput.relay"
+name = "Telemetry relay"
+description = "Sends the live data you choose off this PC, to the relay address you enter. Nothing is sent until you start it."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+experimental = true
+
+[depends]
+requires = ["com.voidput.telemetry"]
+# No `holds`: as in 1.x, sharing follows a stream a screen or another plugin runs.
+
+[capabilities]
+signal_sources = ["game"]     # never a replay, never the mock
+frames = ["raw"]              # read here; only the listed fields of the chosen groups leave
+trusted = [
+  # No `net` entry: the app suggests no host and has none of its own. The one host is the
+  # address the user enters; sign-in, renewal and sharing all go there and nowhere else.
+  "net-user-address",
+]

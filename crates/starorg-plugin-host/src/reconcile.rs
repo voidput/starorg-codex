@@ -136,6 +136,7 @@ impl Core {
                             list: self.shared.list(),
                         });
                     }
+                    Msg::Nudge => dirty = true,
                     Msg::Refresh { reply } => {
                         self.pass();
                         dirty = false;

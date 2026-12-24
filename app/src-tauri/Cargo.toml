@@ -135,10 +135,10 @@ windows = { version = "0.62", optional = true, features = [
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for
 # UI work without a game install. Tests always compile the mock (contract drift checks).
-# LAN view and the stream overlay are in every shipped build (the installers and the Store's
-# .msix); each stays off until the user turns it on. `--no-default-features` is the build
-# without them (CI keeps it compiling and its tests green).
-default = ["lan", "overlay"]
+# LAN view, the stream overlay and the telemetry relay are in every shipped build (the
+# installers and the Store's .msix); each stays off until the user turns it on.
+# `--no-default-features` is the build without them (CI keeps it compiling and its tests green).
+default = ["lan", "overlay", "relay"]
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
 # this flavour never checks GitHub for releases and never installs an update itself. With
@@ -146,13 +146,14 @@ mock-backend = []
 # waiting (src/update/store_probe.rs) and offers "Open Microsoft Store". release.yml builds it
 # for the .msix.
 store = ["dep:windows"]
-# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). Off in default and
-# release builds (crate::relay::RELAY_AVAILABLE is false): the host spawns no publisher, makes
-# no relay or sign-in request, never reads the relay keyring entries and refuses the
-# starorg-codex://relay/join link; the window hides every relay control. The code and its
-# tests still build and run either way (tests build hosts with availability set explicitly).
-# Bring it back in a release by adding `relay` to `default` above and dropping the "Not in this
-# version" sentences from docs/user-guide.md, docs/privacy.md, docs/linux.md and docs/windows.md.
+# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). In `default` above,
+# so in every shipped build since 2.0 (crate::relay::RELAY_AVAILABLE; owner decision
+# 2026-12-23): nothing is sent until the user entered a relay address, a room and its password,
+# signed in, chose data and started sharing. Without the feature the host spawns no publisher,
+# makes no relay or sign-in request, reads neither `[relay]` nor the relay keyring entries and
+# refuses the starorg-codex://relay/join link; the Plugins list says "Not in this version" and
+# the window hides every other relay control. The code and its tests build and run either way
+# (tests build hosts with availability set explicitly).
 relay = []
 # LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). In `default` above, so in
 # every shipped build (crate::lan::LAN_AVAILABLE): the server listens on a private address

@@ -207,10 +207,13 @@ pub enum Trusted {
     Press,
     /// Calls typed first-party service traits.
     Services,
+    /// Connects to the one host the user typed in the plugin's own settings. `net` lists exact
+    /// hosts and cannot say this; a plugin that is not built in stays with `net`.
+    NetUserAddress,
 }
 
 impl Trusted {
-    pub const ALL: [Trusted; 10] = [
+    pub const ALL: [Trusted; 11] = [
         Trusted::Install,
         Trusted::UserCfg,
         Trusted::GameLog,
@@ -221,6 +224,7 @@ impl Trusted {
         Trusted::ListenLoopback,
         Trusted::Press,
         Trusted::Services,
+        Trusted::NetUserAddress,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -235,6 +239,7 @@ impl Trusted {
             Trusted::ListenLoopback => "listen-loopback",
             Trusted::Press => "press",
             Trusted::Services => "services",
+            Trusted::NetUserAddress => "net-user-address",
         }
     }
 

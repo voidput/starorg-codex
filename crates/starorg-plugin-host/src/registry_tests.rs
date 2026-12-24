@@ -134,8 +134,8 @@ fn two_owners_of_one_family_are_refused() {
 #[test]
 fn built_in_only_keys_and_ids_are_refused_for_a_loaded_plugin() {
     let log = Log::default();
-    let extra =
-        "[capabilities]\npublish = [\"game.*\"]\nframes = [\"raw\"]\ntrusted = [\"install\"]\n";
+    let extra = "[capabilities]\npublish = [\"game.*\"]\nframes = [\"raw\"]\n\
+         trusted = [\"install\", \"net-user-address\"]\n";
     let loaded = Scripted::new(
         manifest("com.example.loaded", "provider", &[], false, extra),
         &log,

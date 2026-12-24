@@ -38,9 +38,9 @@ no crash upload and no account of its own.**
   balance, handle, ship name, shard or location. They are never sent anywhere.
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
-- The relay's join link (`starorg-codex://`): the installers register it, and this version
-  ignores such a link. When the relay returns, an AppImage, portable or
-  self-built copy registers it when it starts (this version does not), unless an installed copy handles it already: on
+- The app's links (`starorg-codex://`, among them the relay's join link): the installers
+  register them. An AppImage, portable or
+  self-built copy registers them when it starts, unless an installed copy handles them already: on
   Linux the file `~/.local/share/applications/starorg-codex-app-handler.desktop` and one line in
   `~/.config/mimeapps.list`, on Windows the key `HKEY_CURRENT_USER\Software\Classes\starorg-codex`.
   Removing the app's folders does not remove these; delete them by hand
@@ -79,7 +79,7 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Check for updates (Microsoft Store version) | Never contacts GitHub. The app asks Windows whether the Microsoft Store has an update waiting for it (Windows' Store API for packaged apps), at most once a day, once more right after the app was updated, and when you press Check now. What Windows and the Store send for that question is up to them, under Microsoft's privacy statement; the app adds nothing of its own (no account, token, install id or game data). The answer is only "an update is waiting", "none" or "could not tell"; the app downloads and installs nothing, and **Open Microsoft Store** opens the Store app's Downloads and updates page. Off: nothing is asked. |
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> Online and privacy -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings -> Online and privacy, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
-| Share live telemetry with a relay (Live telemetry -> Relay settings, off by default) | Not in this version: release builds contact no relay at all. When it returns: nothing until you turn it on, type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
+| Share live telemetry with a relay (Live telemetry -> Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
 | Telemetry bridge (Settings -> Live telemetry -> Bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | LAN view (Settings -> Live telemetry -> LAN view, or COCKPIT -> Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
 | Stream overlay (OBS) (COCKPIT -> Sharing, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
@@ -648,8 +648,6 @@ off until you turn it on; the switch, the port and each overlay's settings are s
 
 ## Telemetry relay (off by default)
 
-**Not in this version:** release builds of this version leave sharing with a relay out (no relay control, nothing sent to a relay, `starorg-codex://relay/join` links ignored; settings or a sign-in kept by a test build stay unused); the rest of this section describes it for when it returns.
-
 A team can host its own relay (a small server, for example sc-tel-relay) so its members see
 each other's ship and vitals. Sharing with one is the only way live telemetry leaves the PC,
 and it needs every one of these, each set by you:
@@ -657,7 +655,8 @@ and it needs every one of these, each set by you:
 1. Live telemetry is on and is streaming the game itself. The practice stream of the mock and a
    replay of a recording are never sent. With the Telemetry bridge on, the stream (and so
    sharing) runs from app start even with the Live telemetry screen closed.
-2. The relay switch is on (stored as `[relay] enabled` in `config.toml`; off by default).
+2. Sharing is started (**Start sharing**, or the **Telemetry relay** switch in the Plugins list,
+   which asks first; stored as `[relay] enabled` in `config.toml`; off by default).
 3. A relay address you typed (empty by default; the app suggests no host). `wss://` or
    `https://` only; `ws://` and `http://` only for an address on this computer.
 4. A room, with its password or the invite from a join link.
@@ -679,6 +678,12 @@ app sends one HTTPS request to that relay to exchange the code the browser hands
 token. While sharing, about 5 minutes before the token expires, the app sends one more request
 to that relay to renew it; that request carries the token. Nothing else goes to the relay
 outside the data connection. Pasting a token instead sends nothing until sharing starts.
+
+**Who can read it**: whoever runs the relay, and everyone in the room. They see the fields of
+your groups, the name you show in the room, your Discord user id and the name the relay took
+from Discord (your nickname in the relay's Discord server when it uses one, else your Discord
+name). The relay is not ours: what it keeps is up to whoever runs it, and stopping does not take
+back what others already saw. Share only with a relay and a room you trust.
 
 **What is sent**: only the fields of the groups you switched on, copied from each live frame
 one by one (Settings lists them next to each switch and shows the next message as it would
@@ -708,6 +713,20 @@ window. **Sign out** deletes the token; a renewal or a browser sign-in still und
 confirm; it never turns on Live telemetry, the relay or a group and never carries a token.
 When sharing is on and the link names another relay or room, accepting it turns sharing off:
 nothing goes to the new room until you turn sharing on again.
+
+**To stop**: click **Stop sharing** (Live telemetry -> Relay settings, Cockpit -> Sharing, or
+the Telemetry relay row in Settings -> Add-ons -> Plugins). The connection closes at once and
+stays closed until you start it again. **To remove the sign-in** from this PC, click **Sign out**.
+Entering another relay address stops sharing too; the old relay's token, password and invite are
+never given to the new address.
+
+**After an update from 1.x**: sharing you had started in a build with the relay goes on as
+before. A `[relay]` section with the switch on but no password, invite or sign-in kept on this
+PC is switched off at start, and Activity says so.
+
+The **Plugins list**, its activity list and the plugins part of a diagnostics report name the
+relay's host, the groups and the state, never the token, password, invite, room, your name or
+the relay's own message.
 
 **Activity** notes when sharing starts and stops (with the relay's host and the groups, never
 the room, password or token), the sign-in and sign-out, connects, refusals and renewals. Each of

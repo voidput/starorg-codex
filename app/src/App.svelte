@@ -236,7 +236,7 @@
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />
   <ReplaceDialog />
-  <!-- Only in a build with the relay (relay.available; off in release builds for now). -->
+  <!-- Only in a build with the relay (relay.available). -->
   {#if relay.available}
     <RelayJoinDialog />
     <RelayWizard />

@@ -463,18 +463,15 @@ fn without_the_relay_a_link_is_ignored_with_one_line() {
 // The docs follow the release switch
 // ---------------------------------------------------------------------------------------
 
-/// Every page that describes the relay or its join link says "Not in this version" exactly
-/// when the relay is out of this build, so the pages never promise a link or a control the
-/// build does not have (and the note goes when `relay` returns to `default`).
+/// Every shipped build has the relay, so no page may still say it is missing.
 #[test]
-fn docs_say_not_in_this_version_exactly_when_the_switch_is_off() {
-    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+fn no_page_says_the_relay_is_not_in_this_version() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
+    let default = app.lines().find(|l| l.starts_with("default =")).unwrap();
+    assert!(default.contains("\"relay\""), "{default}");
     for page in ["user-guide.md", "privacy.md", "linux.md", "windows.md"] {
-        let text = std::fs::read_to_string(docs.join(page)).expect(page);
-        assert_eq!(
-            text.contains("**Not in this version:**"),
-            !crate::relay::RELAY_AVAILABLE,
-            "docs/{page} and the relay switch disagree"
-        );
+        let text = std::fs::read_to_string(root.join("docs").join(page)).expect(page);
+        assert!(!text.contains("**Not in this version:**"), "docs/{page}");
     }
 }

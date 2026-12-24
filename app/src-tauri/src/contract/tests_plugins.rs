@@ -246,7 +246,8 @@ fn old_and_new_paths_agree() {
             "com.voidput.telemetry",
             "com.voidput.bridge",
             "com.voidput.mcp",
-            "com.voidput.virpil"
+            "com.voidput.virpil",
+            "com.voidput.relay"
         ]
     );
     assert!(l.plugins.iter().all(|p| !p.enabled), "all off by default");

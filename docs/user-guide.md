@@ -1963,14 +1963,12 @@ Credit: the colours, border shapes and weights of each maker's HUD were pulled f
 
 ### Share with a relay
 
-**Not in this version:** release builds of this version leave sharing with a relay out (no relay control, nothing sent to a relay, `starorg-codex://relay/join` links ignored; settings or a sign-in kept by a test build stay unused); the rest of this section is for when it returns.
-
 **Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
 of your live data you choose, so the team sees each other on the relay's page. It sends
 nothing until all of these are true:
 
 - Live telemetry is on and streaming the game (never the practice stream or a replay);
-- the relay switch is on;
+- you started sharing (**Start sharing**, or the switch in the [Plugins](#plugins) list);
 - a relay address is entered (`wss://relay.example.org`; the field is empty and suggests
   nothing);
 - a room is set, with its password, or an invite from a join link;
@@ -1987,6 +1985,30 @@ still missing, then three numbered steps, **Join** (link or address, room, passw
 **Sign in** and **What is sent**, each ticked when done, and ends with **Start sharing** (grey
 until nothing is missing) or **Stop sharing**. Stopping keeps your sign-in and choices; **Sign
 out** removes the sign-in. Settings → Live telemetry → Relay only has a button that takes you there.
+
+#### Set up the relay
+
+You need a relay your team runs, a room on it and its password (or a join link), and a Discord
+account that relay lets in. Then:
+
+1. **Settings -> Add-ons -> Plugins -> Telemetry relay -> Set up** (or **Set up relay sharing** in
+   the relay drawer). It opens at the first thing still missing.
+2. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
+   before that.
+3. To stop, click **Stop** in the same row or **Stop sharing** on the Sharing page. Both are the
+   same switch.
+
+If something stops it, the row, the Sharing page and the setup say the same thing and what to do:
+
+| It says | Do this |
+|---|---|
+| Sign in again / your sign-in ended | **Sign in**: your browser opens the relay's Discord sign-in |
+| The sign-in was not allowed | Try again and allow it in the browser; if the relay itself says no, ask who runs it |
+| The relay refused the connection | Check the room name and password in the setup, then **Try again** |
+| The relay cannot be reached | Check the address; the app keeps trying by itself |
+| Another copy took over | You share from another PC or app with the same name; **Try again** takes it back |
+| Waiting for the room's host | The host has to let you in; nothing to do here |
+| Waiting for the game | Start the game with Live telemetry on |
 
 **Set up relay sharing** at the top of that panel walks you through it in five steps. Once an
 address and room are saved it reads **Change relay setup**.
@@ -2546,9 +2568,9 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 ### Plugins
 
 **Settings -> Add-ons -> Plugins** lists what runs inside the app as plugins: **Live
-telemetry**, the **Telemetry bridge**, the **Local MCP server** and **Virpil LEDs** (device
+telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
-support). All of them are part of the app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
+support) and the **Telemetry relay** ([set it up](#set-up-the-relay)). All of them are part of the app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
 section, in the same place in `config.toml` as before (`[experimental] telemetry`, `[bridge]
 enabled`; the MCP server's switch is never saved). Turn one on or off in either place and the
 other follows. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,
@@ -2567,6 +2589,13 @@ A row is in one of five states:
 - **Stopped**: it stopped after an error, with the error and **Try again**. It never restarts
   by itself.
 - **Not in this version**: the plugin is not part of this build; its switch cannot be used.
+
+**Telemetry relay.** Its switch is **Start sharing** and **Stop sharing**: the row and the
+Sharing page always agree. The row says what is sent and to which relay, whether you are signed
+in, and has **Set up**, **Change address**, **Sign in** / **Sign out**, **Choose what is sent** and
+**Start** / **Stop**. Turning it on asks first, naming the relay and the data; if something is
+missing, the setup opens there instead and nothing is sent. Turning it off keeps your sign-in.
+Another address stops sharing until you start it again.
 
 **Pausing.** Turning off a plugin others need asks first ("Turn off Live telemetry? This also
 pauses: Telemetry bridge."). Paused plugins keep their switches and start again by themselves

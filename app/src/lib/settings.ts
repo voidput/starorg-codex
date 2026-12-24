@@ -132,7 +132,7 @@ export interface SettingEntry {
   words?: string;
   /** Shown only with Developer mode on. */
   dev?: boolean;
-  /** Shown only in a build with the relay (`RelayStatus.available`; off in release builds for now). */
+  /** Shown only in a build with the relay (`RelayStatus.available`; every shipped build). */
   relay?: boolean;
   /** Shown only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;

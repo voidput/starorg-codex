@@ -3,6 +3,7 @@ api 1
 com.voidput.telemetry: waiting (pick_channel), switch on; audit: granted 13
 com.voidput.bridge: waiting for com.voidput.telemetry, switch on; audit: granted 4
 com.voidput.mcp: off, switch off
+com.voidput.relay: off, switch off
 com.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1
 com.example.lights: unavailable, switch off
 com.example.clock: running, switch on; audit: started 1

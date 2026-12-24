@@ -702,14 +702,13 @@ fn nothing_overlay_related_in_the_cli_or_mcp_server() {
         }
     }
     // The app's own feature is in `default`: every shipped build has the overlay (off until
-    // the user turns it on). The relay stays out of it.
+    // the user turns it on).
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app
         .lines()
         .find(|l| l.trim_start().starts_with("default ="))
         .expect("a default feature list");
     assert!(default.contains("\"overlay\""), "{default}");
-    assert!(!default.contains("relay"), "{default}");
 }
 
 #[test]
