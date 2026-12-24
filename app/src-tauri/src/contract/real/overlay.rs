@@ -24,6 +24,7 @@ impl OverlayBackend for RealBackend {
     }
 
     fn overlay_save(&self, prefs: &starorg_core::config::OverlayPrefs) -> CmdResult<()> {
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(super::io)?;
         starorg_core::config::set_overlay_prefs(&mut cfg, prefs);
         cfg.save(self.dirs()).map_err(super::io)

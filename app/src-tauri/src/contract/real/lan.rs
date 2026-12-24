@@ -18,6 +18,7 @@ impl LanBackend for RealBackend {
     }
 
     fn lan_save(&self, prefs: &starorg_core::config::LanPrefs) -> CmdResult<()> {
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(super::io)?;
         starorg_core::config::set_lan_prefs(&mut cfg, prefs);
         cfg.save(self.dirs()).map_err(super::io)

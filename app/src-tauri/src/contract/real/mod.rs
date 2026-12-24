@@ -518,6 +518,8 @@ pub struct RealBackend {
     reads: Mutex<()>,
     /// Held while an install is saved to config.toml (`register`).
     registering: Mutex<()>,
+    /// [`Self::config_lock`].
+    config_writes: Mutex<()>,
     /// Held across a blueprint log scan in this process (and `list_characters` noting the
     /// channel it scanned): a second caller waits for the running scan instead of losing the
     /// store lock and reading the store mid-scan.
@@ -736,6 +738,7 @@ impl RealBackend {
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
             registering: Mutex::new(()),
+            config_writes: Mutex::new(()),
             scans: Mutex::new(()),
             update,
             dev: dev::DevState::default(),
@@ -1078,6 +1081,13 @@ impl RealBackend {
             })
     }
 
+    /// One load, change and save of `config.toml` at a time: the switches of the Plugins list
+    /// (on the plugin host's thread) and every settings save. Not reentrant; held for the save
+    /// only.
+    pub(super) fn config_lock(&self) -> MutexGuard<'_, ()> {
+        self.config_writes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Give the install an id in config.toml (commands that write; CLI `register`).
     fn register(&self, f: &mut Found) -> CmdResult<String> {
         if let Some(id) = &f.id {
@@ -1086,6 +1096,7 @@ impl RealBackend {
         // Two wizard calls can register at once (Enhancements' read, Review): one at a time,
         // and the second finds the id the first saved.
         let _one = self.registering.lock().unwrap_or_else(|e| e.into_inner());
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let outputs = Outputs::load(self.dirs()).unwrap_or_default();
         let (id, _) =
@@ -2612,6 +2623,7 @@ impl Backend for RealBackend {
             prof.save(&data).map_err(io)?;
             set_up.push(ch.name.clone());
         }
+        let writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).unwrap_or_default();
         if cfg.default_channel.is_none()
             && let Some(first) = set_up.first()
@@ -2619,6 +2631,7 @@ impl Backend for RealBackend {
             cfg.default_channel = Some(first.clone());
             cfg.save(self.dirs()).map_err(io)?;
         }
+        drop(writes);
         self.forget_installs();
         // Published game data is not built yet (plan_setup warns); nothing is stored for it.
         self.log(
@@ -3689,6 +3702,7 @@ impl Backend for RealBackend {
             self.dev.stop();
             self.assets.stop();
         }
+        let writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if config::prebuilt_dumps(&cfg) != req.data.prebuilt_dumps {
             config::set_prebuilt_dumps(&mut cfg, req.data.prebuilt_dumps);
@@ -3696,6 +3710,8 @@ impl Backend for RealBackend {
         }
         let prefs = starorg::prefs_of(&req.starorg);
         let old_env = starorg::contract_env(cfg.sync.environment);
+        // Not while signing out: that may ask the network.
+        drop(writes);
         // Tokens are per environment: switching signs the old one out (the UI asks first),
         // before the new environment is saved, so a failure leaves the old one chosen. A token
         // the keyring keeps (a failing or locked keyring) is never used again and is logged as
@@ -3703,6 +3719,9 @@ impl Backend for RealBackend {
         if old_env != req.starorg.environment {
             let _keyring_left = self.sign_out(old_env)?;
         }
+        // To the end: `[patch_repos]` too is a load, change and save of the whole file.
+        let writes = self.config_lock();
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if cfg.default_channel != req.default_channel || cfg.sync != prefs {
             cfg.default_channel = req.default_channel.clone();
             cfg.sync = prefs;
@@ -3716,6 +3735,7 @@ impl Backend for RealBackend {
             })
             .map_err(io)?;
         }
+        drop(writes);
         Ok(self.settings())
     }
 
@@ -4532,6 +4552,7 @@ impl Backend for RealBackend {
 
     fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
         let prefs = req.prefs();
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if config::window_prefs(&cfg) != prefs {
             config::set_window_prefs(&mut cfg, prefs);
