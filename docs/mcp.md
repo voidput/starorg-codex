@@ -104,6 +104,18 @@ claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
 
 When UEX refuses the token (expired or mistyped), each request is asked once more without it, so the public endpoints keep working; only the endpoints that need a token then fail, with the token error.
 
+Shop answers (`where_to_buy`, `shop_inventory`, the shop lines of `how_to_obtain`) read the
+same UEX files the app downloads. Under `--online` a server fetches them in the background
+into `<cache>/mcp/online/uex-market/` when they are missing or older than 6 hours, one server
+at a time (a lock file with its process id); until they are there, shop answers say there is
+no shop data.
+
+The list of published builds is saved in `<cache>/mcp/online/dump-channels.json`. A server
+started within 10 minutes of the last listing uses it without asking GitHub (a gateway starts
+one server per session, and GitHub allows an address about 60 unsigned API calls an hour).
+When GitHub refuses or is unreachable, a saved listing of any age is used, with a line on
+stderr; only with none saved does the server stop.
+
 What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
 are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`
 tool says so per channel. The string table and the `string` tool need a game install.
