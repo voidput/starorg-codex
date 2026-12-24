@@ -59,6 +59,12 @@ impl Slot {
         }
     }
 
+    /// A value read back exactly as stored, never trimmed (a password may start or end with a
+    /// space). The other slots hold tokens and keys, trimmed on read as before.
+    fn exact(self) -> bool {
+        matches!(self, Self::ObsWebSocket)
+    }
+
     fn keyring_user(self) -> String {
         match self {
             Self::StarOrg(_) => format!("starorg-tools-{}", self.name()),
@@ -194,7 +200,12 @@ pub(crate) fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::R
 impl TokenStore for FileStore {
     fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
         match std::fs::read_to_string(self.path(slot)) {
-            Ok(t) if !t.trim().is_empty() => Ok(Some((t.trim().to_string(), TokenStoreKind::File))),
+            // A password is kept exactly as typed (spaces are part of it); the tokens and keys
+            // of the other slots are trimmed, as always.
+            Ok(t) if slot.exact() && !t.is_empty() => Ok(Some((t, TokenStoreKind::File))),
+            Ok(t) if !slot.exact() && !t.trim().is_empty() => {
+                Ok(Some((t.trim().to_string(), TokenStoreKind::File)))
+            }
             Ok(_) => Ok(None),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(format!("token file: {e}")),
@@ -854,5 +865,26 @@ mod tests {
         s.delete(Slot::RelayToken).unwrap();
         assert_eq!(s.get(Slot::RelayToken).unwrap(), None);
         assert_eq!(s.get(Slot::RelayDoor).unwrap().unwrap().0, "d");
+    }
+
+    #[test]
+    fn the_obs_password_file_keeps_its_spaces_and_the_other_slots_are_trimmed_as_before() {
+        let t = tempfile::tempdir().unwrap();
+        let s = FileStore::new(t.path().join("starorg-tokens"));
+        s.set(Slot::ObsWebSocket, " pass word ").unwrap();
+        assert_eq!(
+            s.get(Slot::ObsWebSocket)
+                .unwrap()
+                .map(|(v, _)| v)
+                .as_deref(),
+            Some(" pass word ")
+        );
+        std::fs::write(s.path(Slot::Uex), " tok\n").unwrap();
+        assert_eq!(
+            s.get(Slot::Uex).unwrap().map(|(v, _)| v).as_deref(),
+            Some("tok")
+        );
+        std::fs::write(s.path(Slot::Uex), "  \n").unwrap();
+        assert_eq!(s.get(Slot::Uex).unwrap(), None);
     }
 }
