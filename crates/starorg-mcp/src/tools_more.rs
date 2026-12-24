@@ -779,6 +779,45 @@ fn place_map(ctx: &Ctx<'_>, p: &Value) -> Option<String> {
     )
 }
 
+// --- app links --------------------------------------------------------------------------
+
+/// Screens a `starorg-codex://open/<screen>?q=` link opens in the StarOrg Codex app.
+pub(super) const APP_SCREENS: &[&str] = &[
+    "blueprints",
+    "mining",
+    "commodities",
+    "loot",
+    "wikelo",
+    "shops",
+    "missions",
+];
+
+/// Most characters of a search the app takes from a link.
+const APP_QUERY_MAX: usize = 200;
+
+/// `starorg-codex://open/<screen>?q=<text>`: opens the app on that screen with its search
+/// filled. Only navigates. None for an unknown screen or an empty search.
+pub(super) fn app_link(screen: &str, q: &str) -> Option<String> {
+    let q: String = q
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(APP_QUERY_MAX)
+        .collect();
+    if q.is_empty() || !APP_SCREENS.contains(&screen) {
+        return None;
+    }
+    let mut enc = String::with_capacity(q.len() * 3);
+    for b in q.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            enc.push(b as char);
+        } else {
+            enc.push_str(&format!("%{b:02X}"));
+        }
+    }
+    Some(format!("starorg-codex://open/{screen}?q={enc}"))
+}
+
 // --- planets ----------------------------------------------------------------------------
 
 /// `plant_sunset_berry` / `scrap_compboard` / `heart_of_woods` -> `Sunset Berry` /
@@ -1004,6 +1043,11 @@ pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         .and_then(|b| s(b, "type"))
         .unwrap_or_default()
         .to_ascii_lowercase();
+    if let Some(name) = body.and_then(|b| s(b, "name")).or_else(|| loc.map(lname))
+        && let Some(l) = app_link("mining", &name)
+    {
+        out.insert("app".into(), json!(l));
+    }
     if let Some(m) = labs_map(
         &ctx.ch.name,
         &MapView {
@@ -1041,6 +1085,20 @@ mod tests {
             family("ReputationStanding_Bounty_Agent_BountyHuntersGuild")
         );
         assert_eq!(family("Short_One"), None);
+    }
+
+    #[test]
+    fn app_links_encode_the_search() {
+        assert_eq!(
+            app_link("blueprints", " P8-AR Rifle ").as_deref(),
+            Some("starorg-codex://open/blueprints?q=P8-AR%20Rifle")
+        );
+        assert_eq!(
+            app_link("loot", "Né & co").as_deref(),
+            Some("starorg-codex://open/loot?q=N%C3%A9%20%26%20co")
+        );
+        assert_eq!(app_link("settings", "x"), None);
+        assert_eq!(app_link("loot", "  "), None);
     }
 
     #[test]

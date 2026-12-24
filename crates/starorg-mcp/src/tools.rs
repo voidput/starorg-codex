@@ -1908,6 +1908,12 @@ fn item(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     if let Some(c) = made {
         out["crafted"] = c;
+        if let Some(l) = out["item"]["name"]
+            .as_str()
+            .and_then(|n| more::app_link("blueprints", n))
+        {
+            out["app"] = json!(l);
+        }
     }
     Ok(out)
 }
@@ -1995,6 +2001,9 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         if let Some(c) = &r.cheapest_elsewhere {
             v["cheapestElsewhere"] = json!({"terminal": c.terminal, "location": c.location, "priceBuy": c.row.price_buy, "updated": c.updated});
         }
+        if let Some(l) = more::app_link("shops", &i.name) {
+            v["app"] = json!(l);
+        }
         out.push(v);
     }
     let mut v = with_header(
@@ -2057,6 +2066,7 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "areas": camel(page(&l.containers, a)?),
             "otherTables": camel(serde_json::to_value(&l.tables).unwrap_or_default()),
             "otherTableCount": l.table_total,
+            "app": more::app_link("loot", &r.item.name),
         }));
         add_harvested(ctx, &r.item, out.last_mut());
         add_carried(ctx, &r.item.class_name, out.last_mut());
@@ -2165,6 +2175,7 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "belts": camel(page(&r.belts, a)?),
             "spots": camel(page(&r.spots, a)?),
             "quality": camel(json!(quality.first())),
+            "app": more::app_link("mining", &r.name),
         }));
     }
     let mut v = with_header(
@@ -2294,6 +2305,14 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 .collect();
             v["blueprints"] = json!(bps);
         }
+        let screen = if r.blueprints.is_empty() {
+            "loot"
+        } else {
+            "blueprints"
+        };
+        if let Some(l) = more::app_link(screen, &r.item.name) {
+            v["app"] = json!(l);
+        }
         out.push(v);
         add_harvested(ctx, &r.item, out.last_mut());
         add_carried(ctx, &r.item.class_name, out.last_mut());
@@ -2406,7 +2425,7 @@ fn mission(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                     let w = each.iter().find(|(n, _)| n.eq_ignore_ascii_case(tail))?.1;
                     Some((w, *total))
                 });
-                let mut row = json!({"name": name, "pool": r.pool, "chance": r.chance});
+                let mut row = json!({"name": name, "pool": r.pool, "chance": r.chance, "app": more::app_link("blueprints", name)});
                 if let Some((w, total)) = weights {
                     row["weight"] = json!(w);
                     row["poolWeight"] = json!(total);

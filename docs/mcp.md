@@ -212,7 +212,15 @@ else LIVE). An argument a tool does not take is an error that names it and what 
 link to the StarOrg Labs map (`https://lab.starorg.tools/map.html`) opened on the place (a
 planet or moon on its surface, mining tab) or the ore's mining layer. The map is baked from its
 own build of the game, which can be older than the one the answer read; a place it does not
-know opens the system instead. Only LIVE and PTU get links (the map has no other channels). Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
+know opens the system instead. Only LIVE and PTU get links (the map has no other channels).
+
+**App links.** Answers about an item, an ore or a body add `app`, a
+`starorg-codex://open/<screen>?q=<text>` link that opens the StarOrg Codex app on that screen
+with its search filled: `blueprints` (an item a blueprint makes, a mission's blueprints),
+`loot` (`where_found`, `how_to_obtain` without a blueprint), `shops` (`where_to_buy`),
+`mining` (`where_mined`, `planet`). Screens the link accepts: blueprints, mining, commodities,
+loot, wikelo, shops, missions. The link only navigates: it never applies, launches or turns
+anything on. Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
 previous page as `cursor`. Answers are compact JSON.
 
 | Tool | Asks | Reads |

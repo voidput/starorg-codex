@@ -728,6 +728,10 @@ fn ship_weapons_and_components_item_tags_lacks() {
     assert_eq!(buy["matches"], 1);
     assert!(buy.get("inexact").is_none());
     assert_eq!(buy["results"][0]["item"]["key"], "BEHR_LaserCannon_S3");
+    assert_eq!(
+        buy["results"][0]["app"],
+        "starorg-codex://open/shops?q=M5A%20Cannon"
+    );
     assert_eq!(buy["results"][0]["shops"]["rows"][0]["priceBuy"], 78262);
     assert_eq!(
         buy["results"][0]["shops"]["rows"][0]["terminal"],
