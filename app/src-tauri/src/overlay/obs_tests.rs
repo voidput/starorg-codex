@@ -472,6 +472,10 @@ fn source_names_are_clean_and_short() {
     let long = source_name("my-3", &"x".repeat(300));
     assert_eq!(long.chars().count(), "StarOrg Codex: ".len() + 64);
     assert!(shows_overlay("http://127.0.0.1:8768/o/alerts", "alerts"));
+    // A panel overlay source has its own path; neither stands in for the other.
+    assert!(shows_overlay("http://127.0.0.1:8768/p/panel-2", "panel-2"));
+    assert!(!shows_overlay("http://127.0.0.1:8768/o/panel-2", "panel-2"));
+    assert!(!shows_overlay("http://127.0.0.1:8768/p/alerts", "alerts"));
     assert!(shows_overlay("http://localhost:1/o/alerts?w=1#x", "alerts"));
     for (u, id) in [
         ("http://127.0.0.1:8768/o/alerts2", "alerts"),

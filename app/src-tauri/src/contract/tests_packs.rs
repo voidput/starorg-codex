@@ -124,6 +124,13 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
     let docs = b
         .packs_documents(PackDocumentsRequest {
             kind: PackKind::Look,
+            preview: None,
+        })
+        .unwrap();
+    let panels = b
+        .packs_documents(PackDocumentsRequest {
+            kind: PackKind::Panel,
+            preview: None,
         })
         .unwrap();
     // Export: one own sound chosen for an alert, and the callout voice a bundled pack.
@@ -154,6 +161,7 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
                 pack: None,
                 data: None,
             }],
+            docs: vec![],
         })
         .unwrap();
     let removed = b
@@ -171,6 +179,7 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
         ("packs_set_kind", fixed_ids(json!(kind_off))),
         ("packs_remove_plan", json!(plan)),
         ("packs_documents", fixed_ids(json!(docs))),
+        ("packs_documents_panel", fixed_ids(json!(panels))),
         ("packs_export_options", json!(options)),
         ("packs_export", json!(exported)),
         ("packs_remove", fixed_ids(json!(removed))),
@@ -291,6 +300,7 @@ fn sounds_and_documents_are_reached_by_id_only() {
     let docs = b
         .packs_documents(PackDocumentsRequest {
             kind: PackKind::Panel,
+            preview: None,
         })
         .unwrap();
     assert_eq!(docs.iter().map(|d| d.id.clone()).collect::<Vec<_>>(), ids);
@@ -308,7 +318,8 @@ fn sounds_and_documents_are_reached_by_id_only() {
     .unwrap();
     assert!(
         b.packs_documents(PackDocumentsRequest {
-            kind: PackKind::Panel
+            kind: PackKind::Panel,
+            preview: None
         })
         .unwrap()
         .is_empty()
@@ -337,11 +348,21 @@ fn dev_folders_list_as_local_with_their_errors_and_hand_over_documents() {
     let docs = b
         .packs_documents(PackDocumentsRequest {
             kind: PackKind::Look,
+            preview: None,
         })
         .unwrap();
     assert_eq!(docs.len(), 1);
     assert!(docs[0].local);
-    assert_eq!(docs[0].id, "dev:example.dev-look:look:dim-red");
+    let id = docs[0].id.clone();
+    assert!(
+        id.len() == 20 && id.starts_with("dev-") && crate::contract::cockpit::valid_id(&id),
+        "{id}"
+    );
+    assert_eq!(
+        s.dev[0].docs[0].id.as_ref(),
+        Some(&id),
+        "the list names it too"
+    );
     let d = b
         .packs_sound_data(PackSoundRef {
             pack: "example.dev-look".into(),
@@ -364,10 +385,12 @@ fn remove_marks_what_dangles_and_leaves_user_made_things() {
         .unwrap();
     // A saved layout that uses the look (and a copy the user made), and settings that name
     // the pack.
-    let layouts = format!(
-        r#"{{"layouts":[{{"hints":{{"look":"{}"}}}}],"looks":{{"user-copy":{{"name":"Dim red (copy)"}}}}}}"#,
-        look.id.as_ref().unwrap()
-    );
+    let layouts: crate::contract::cockpit::CockpitDoc = serde_json::from_value(json!({
+        "v": 1, "rev": 1,
+        "looks": { "user-copy": { "name": "Dim red (copy)" } },
+        "layouts": [{ "kind": "design", "name": "Flight", "hints": { "look": look.id }, "pages": [] }],
+    }))
+    .unwrap();
     let mut sounds = b.tele().alerts.sounds.clone();
     sounds.voice = Some(SAMPLE_ID.into());
     sounds.rules.insert(
@@ -474,6 +497,7 @@ fn export_of_a_state_seeded_with_secrets_finds_none_of_them() {
                 pack: None,
                 data: None,
             }],
+            docs: vec![],
         })
         .unwrap()
         .unwrap();
@@ -517,6 +541,7 @@ fn export_of_a_state_seeded_with_secrets_finds_none_of_them() {
                 pack: Some("no-such-pack".into()),
                 data: Some(String::new()),
             }],
+            docs: vec![],
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Invalid);
@@ -787,4 +812,115 @@ fn an_installed_voice_pack_is_a_callout_voice_and_saves_like_a_bundled_one() {
     assert_eq!(b.tele().alerts.sounds.voice.as_deref(), Some("my_butler"));
     let plan = alert_plan(&b, "hull_half");
     assert!(plan.voice.is_none() && plan.speech.is_some());
+}
+
+#[test]
+fn a_previewed_packs_documents_come_by_its_token_only() {
+    let b = MockBackend::default();
+    let p = previewed(&b);
+    let ask = |preview: Option<String>| {
+        b.packs_documents(PackDocumentsRequest {
+            kind: PackKind::Panel,
+            preview,
+        })
+    };
+    let docs = ask(Some(p.token.clone())).unwrap();
+    assert_eq!(docs.len(), 1);
+    assert_eq!((docs[0].id.as_str(), docs[0].local), ("speed", false));
+    assert!(docs[0].text.contains("starorg-codex-panel"));
+    assert!(ask(None).unwrap().is_empty(), "nothing is installed");
+    b.packs_cancel_preview(PackPreviewRef {
+        token: p.token.clone(),
+    })
+    .unwrap();
+    assert_eq!(ask(Some(p.token)).unwrap_err().code, ErrorCode::Stale);
+}
+
+/// The user's own look and panel, as the designer writes them (tests/designerpackitems.test.ts
+/// writes these very files from its sharing clean-up), exported and installed back: equal text.
+#[test]
+fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
+    let look = include_str!("../../../../fixtures/pack-export/look.json");
+    let panel = include_str!("../../../../fixtures/pack-export/panel.json");
+    let b = MockBackend::default();
+    let doc = |kind, text: &str| PackExportDoc {
+        kind,
+        text: text.into(),
+    };
+    let r = b
+        .packs_export(PackExportRequest {
+            id: "my.own".into(),
+            name: "My own".into(),
+            author: String::new(),
+            license: String::new(),
+            about: String::new(),
+            sounds: vec![],
+            docs: vec![
+                doc(PackKind::Look, look),
+                doc(PackKind::Panel, panel),
+                doc(PackKind::Panel, panel),
+            ],
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!((r.sounds, r.looks, r.panels), (0, 1, 2));
+    let bytes = std::fs::read(b.packs.base().join("exports/my.own.codexpack")).unwrap();
+    let c = crate::packs::read_bytes(bytes, None).unwrap();
+    assert!(c.skipped.is_empty());
+    assert_eq!(c.kinds, [PackKind::Look, PackKind::Panel]);
+    let held = b.packs_hold(c, PackOrigin::File);
+    b.packs_install(PackInstallRequest {
+        token: held.token,
+        replace: false,
+    })
+    .unwrap();
+    let back = |kind| {
+        b.packs_documents(PackDocumentsRequest {
+            kind,
+            preview: None,
+        })
+        .unwrap()
+    };
+    assert_eq!(back(PackKind::Look)[0].text, look);
+    let panels = back(PackKind::Panel);
+    assert_eq!(panels.len(), 2, "two of one name get two files");
+    assert!(panels.iter().all(|p| p.text == panel));
+}
+
+#[test]
+fn an_export_refuses_what_is_not_a_look_or_panel_document() {
+    use crate::packs::export::{ExportDoc, ExportMeta, build};
+    let meta = ExportMeta {
+        id: "my.own".into(),
+        name: "x".into(),
+        ..Default::default()
+    };
+    let try_doc = |kind, text: &str| {
+        build(
+            &meta,
+            &[],
+            &[ExportDoc {
+                kind,
+                text: text.into(),
+            }],
+        )
+    };
+    assert!(build(&meta, &[], &[]).is_err());
+    assert!(try_doc(PackKind::Look, "nope").is_err());
+    assert!(try_doc(PackKind::Look, r#"{"format":"starorg-codex-panel"}"#).is_err());
+    assert!(try_doc(PackKind::Sounds, r#"{"format":"starorg-codex-look"}"#).is_err());
+    let e = try_doc(
+        PackKind::Panel,
+        r#"{"format":"starorg-codex-panel","author":"SECRET"}"#,
+    )
+    .unwrap_err();
+    assert!(e.contains("author") && !e.contains("SECRET"), "{e}");
+    // The file is named from the document's own name only.
+    let ok = try_doc(
+        PackKind::Panel,
+        r#"{"format":"starorg-codex-panel","name":"../..\\ A b"}"#,
+    )
+    .unwrap();
+    let c = crate::packs::read_bytes(ok, None).unwrap();
+    assert_eq!(c.docs[0].0.file, "a-b");
 }

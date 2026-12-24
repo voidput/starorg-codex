@@ -461,6 +461,8 @@ export interface Transport {
   onPlugins(cb: (e: PluginList) => void): Promise<() => void>;
   /** Subscribe to a window's save of the cockpit layouts file (the designer's panels, looks and designs). */
   onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
+  /** Subscribe to "a content pack was added, removed or switched" (no payload). */
+  onPacks(cb: () => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -526,6 +528,10 @@ async function tauriTransport(): Promise<Transport> {
     async onCockpitLayouts(cb) {
       // cockpit.ts `COCKPIT_LAYOUTS_EVENT` (not imported: cockpit.ts imports this module).
       return listen<CockpitLayoutsEvent>('cockpit-layouts', (ev) => cb(ev.payload));
+    },
+    async onPacks(cb) {
+      // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
+      return listen<null>('packs', () => cb());
     },
   };
 }
@@ -734,4 +740,6 @@ export const api = {
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
   onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
+  /** A content pack was added, removed or switched (the designer reads the pack items again). */
+  onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
 };

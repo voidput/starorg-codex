@@ -18,7 +18,20 @@ export interface PacksSamples {
   exportOptions: T.PackExportOptions;
 }
 
-export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean) {
+export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, message: string) => never, demo: boolean, layouts: () => { layouts: unknown[] } | null = () => null) {
+  const listeners = new Set<() => void>();
+  /** Every window is told after an install, a remove or a switch, as the app does. */
+  const changed = () => setTimeout(() => listeners.forEach((f) => f()), 0);
+  /** The sample's document text of a kind (one pack, one of each). */
+  const text = (kind: T.PackKind) => s.documents.find((d) => d.kind === kind)?.text ?? '{}';
+  /** Where the saved designs use an item (the Rust side reads overlays and pages apart too). */
+  const uses = (d: T.PackDoc): string[] =>
+    (layouts()?.layouts ?? []).flatMap((l) => {
+      const o = l as { name?: string; hints?: { look?: string }; pages?: { name?: string; look?: string; panels?: { panel?: string }[] }[] };
+      const then = d.kind === 'look' ? 'it is drawn in the default look instead' : 'its place shows "missing"';
+      const own = d.kind === 'look' && o.hints?.look === d.id ? [`The design "${o.name}" uses the look "${d.name}": ${then}.`] : [];
+      return [...own, ...(o.pages ?? []).filter((p) => (d.kind === 'look' ? p.look === d.id : (p.panels ?? []).some((x) => x.panel === d.id))).map((p) => `The page "${p.name}" of the design "${o.name}" uses the ${d.kind} "${d.name}": ${then}.`)];
+    });
   let st: T.PacksStatus = structuredClone(demo ? s.demo : s.empty);
   const tokens = new Map<string, T.PackPreview>();
   let n = 0;
@@ -36,6 +49,10 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
     return p;
   };
   return {
+    onChange: (f: () => void) => {
+      listeners.add(f);
+      return () => void listeners.delete(f);
+    },
     handlers: {
       packs_list: now,
       packs_preview_file: () => preview('file'),
@@ -51,8 +68,9 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
         if (p.installed !== null && !r.replace) fail('needs-decision', `${p.pack.info.name} ${p.installed} is installed; adding ${p.pack.info.pack_version} replaces it.`);
         tokens.delete(r.token);
         const v: T.PackView = { ...structuredClone(p.pack), origin: p.origin, local: false };
-        v.docs = v.docs.map((d) => ({ ...d, id: `mock${String(++n).padStart(12, '0')}` }));
+        v.docs = v.docs.map((d) => ({ ...d, id: `00000000${String(++n).padStart(8, '0')}` }));
         st = { ...st, packs: [...st.packs.filter((x) => x.info.id !== v.info.id), v] };
+        changed();
         return now();
       },
       packs_remove_plan: (a?: { req?: T.PackRef }) => {
@@ -64,12 +82,13 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
           sounds: p.sounds.length,
           looks: p.docs.filter((d) => d.kind === 'look').length,
           panels: p.docs.filter((d) => d.kind === 'panel').length,
-          dangling: [],
+          dangling: p.docs.flatMap(uses),
         } satisfies T.PackRemovePlan;
       },
       packs_remove: (a?: { req?: T.PackRef }) => {
         const p = pack(a?.req?.id ?? '');
         st = { ...st, packs: st.packs.filter((x) => x !== p) };
+        changed();
         return now();
       },
       packs_set_kind: (a?: { req?: T.PackKindRequest }) => {
@@ -77,6 +96,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
         const p = pack(r.id);
         if (!p.kinds.includes(r.kind)) fail('not-found', `No pack ${r.id} with ${r.kind}`);
         p.kinds_on = p.kinds.filter((k) => (k === r.kind ? r.on : p.kinds_on.includes(k)));
+        changed();
         return now();
       },
       packs_sound_data: (a?: { req?: T.PackSoundRef }) => {
@@ -85,18 +105,20 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
       },
       packs_documents: (a?: { req?: T.PackDocumentsRequest }) => {
         const kind = a?.req?.kind ?? 'look';
-        const text = s.documents[0]?.text ?? '{}';
-        return st.packs
-          .filter((p) => p.kinds_on.includes(kind))
-          .flatMap((p) => p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: d.id ?? '', kind, name: d.name, text, local: false })));
+        const of = (p: T.PackView, local: boolean, id: (d: T.PackDoc) => string) =>
+          p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: id(d), kind, name: d.name, text: text(kind), local }));
+        const token = a?.req?.preview;
+        if (token) return of((tokens.get(token) ?? fail('stale', 'That preview is gone; add the pack again.')).pack, false, (d) => d.file);
+        return [...st.packs.filter((p) => p.kinds_on.includes(kind)).flatMap((p) => of(p, false, (d) => d.id ?? '')), ...st.dev.flatMap((p) => of(p, true, (d) => d.id ?? ''))];
       },
       packs_export_options: () => structuredClone(s.exportOptions),
       packs_export: (a?: { req?: T.PackExportRequest }) => {
         const r = a?.req ?? fail('invalid', 'No request');
         if (!/^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/.test(r.id) || r.id.includes('..')) fail('invalid', 'The pack id must be 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit.');
         if (!r.name.trim()) fail('invalid', 'A name is needed.');
-        if (!r.sounds.length) fail('invalid', 'Pick at least one sound.');
-        return { file_name: `${r.id}.codexpack`, bytes: 1200 + 2400 * r.sounds.length, sounds: r.sounds.length } satisfies T.PackExported;
+        if (!r.sounds.length && !r.docs.length) fail('invalid', 'Pick at least one sound, look or panel.');
+        const of = (k: 'look' | 'panel') => r.docs.filter((d) => d.kind === k).length;
+        return { file_name: `${r.id}.codexpack`, bytes: 1200 + 2400 * r.sounds.length + 900 * r.docs.length, sounds: r.sounds.length, looks: of('look'), panels: of('panel') } satisfies T.PackExported;
       },
     },
   };

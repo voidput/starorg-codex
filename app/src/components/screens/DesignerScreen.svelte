@@ -26,6 +26,7 @@
   const edit = params.get('dedit');
 
   designer.ensure();
+  $effect(() => designer.watchLocalPacks());
 
   /** Another tab: an editor with unsaved edits asks first (the app's unsaved-changes dialog). */
   function switchTab(t: Tab) {

@@ -3,7 +3,7 @@
 //! checks. "Add from a file" and "Add from a folder" need no dialog: they write the synthetic
 //! sample pack ([`sample_files`]: generated tones, a made-up look and panel) beside the store
 //! and pick it; Export writes into the same folder. Settings and own sounds are the mock's
-//! telemetry state; there is no saved layouts file.
+//! telemetry state, the saved layouts the mock's own document.
 
 use super::mock::MockBackend;
 use crate::contract::packs::PacksBackend;
@@ -67,18 +67,24 @@ pub fn sample_files() -> Vec<(String, Vec<u8>)> {
         "sounds": { "kind": "tones" }
     });
     vec![
-        ("pack.json".into(), serde_json::to_vec_pretty(&manifest).unwrap_or_default()),
+        (
+            "pack.json".into(),
+            serde_json::to_vec_pretty(&manifest).unwrap_or_default(),
+        ),
         ("sounds/missile_locked.wav".into(), synth_wav(150, 8000)),
         ("sounds/hull_critical.wav".into(), synth_wav(300, 8000)),
         (
             "looks/dim-red.json".into(),
-            br##"{"format":"starorg-codex-look","version":1,"name":"Dim red","colors":{"bg":"#100000","text":"#ff6a5c"}}"##.to_vec(),
+            include_bytes!("../../../../fixtures/pack-sample/looks/dim-red.json").to_vec(),
         ),
         (
             "panels/speed.json".into(),
-            br#"{"format":"starorg-codex-panel","version":1,"name":"Speed","size":{"default":[8,6]},"elements":[]}"#.to_vec(),
+            include_bytes!("../../../../fixtures/pack-sample/panels/speed.json").to_vec(),
         ),
-        ("LICENSE".into(), b"CC-BY-4.0. A synthetic sample pack.\n".to_vec()),
+        (
+            "LICENSE".into(),
+            b"CC-BY-4.0. A synthetic sample pack.\n".to_vec(),
+        ),
     ]
 }
 
@@ -140,8 +146,8 @@ impl PacksBackend for MockBackend {
             .map(|(_, b)| b.clone())
     }
 
-    fn packs_layouts(&self) -> Option<String> {
-        None
+    fn packs_layouts(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        crate::contract::telemetry::TelemetryBackend::telemetry_cockpit_doc(self)
     }
 
     fn packs_changed(&self) {

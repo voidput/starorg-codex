@@ -222,6 +222,15 @@ mod tests {
         .unwrap();
         let display = crate::display::DISPLAY_LABEL;
         assert!(invoke_from(&app, display, "cockpit_layouts_get").is_ok());
+        assert!(crate::display::display_may_call(display, "packs_documents"));
+        for c in [
+            "packs_list",
+            "packs_install",
+            "packs_remove",
+            "packs_export",
+        ] {
+            assert!(!crate::display::display_may_call(display, c), "{c}");
+        }
         let e =
             invoke_from(&app, display, "cockpit_layouts_save").expect_err("save from the display");
         assert_eq!(e["code"], "invalid", "{e}");

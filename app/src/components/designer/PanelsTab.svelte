@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Designer > Panels (docs/plans/specs/v2-panel-designer.md 4, 5.1): your panels (edit,
-   * duplicate, share, delete with Undo) and the built-in ones (read-only: open to look, Duplicate
+   * duplicate, share, delete with Undo), those of your content packs and the built-in ones (read-only: open to look, Duplicate
    * to edit), each drawn small with sample data; New panel and Import. Opening one shows the
    * panel editor in place of the list.
    */
@@ -16,6 +16,7 @@
   import CustomPanel from './CustomPanel.svelte';
   import PanelEditor from './PanelEditor.svelte';
   import ImportDialog from './ImportDialog.svelte';
+  import PackItems from './PackItems.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import PanelOverlayDialog from './PanelOverlayDialog.svelte';
   import OverlaySourcesList from './OverlaySourcesList.svelte';
@@ -34,11 +35,11 @@
 
   let { initial = null }: { initial?: string | null } = $props();
 
-  type Editing = { id: string | null; start: Panel; readonly: boolean; key: number };
+  type Editing = { id: string | null; start: Panel; readonly: boolean; from: string; key: number };
   let editing = $state.raw<Editing | null>(null);
   let importing = $state(false);
   let share = $state<ShareFile | null>(null);
-  let overlayFor = $state.raw<{ id: string | null; panel: Panel } | null>(null);
+  let overlayFor = $state.raw<{ id: string | null; panel: Panel; from: string | null } | null>(null);
   let keySeq = 0;
   const sample = sampleValues('ship', 30);
 
@@ -46,8 +47,8 @@
   const builtins = Object.entries(BUILTIN_PANELS).map(([id, panel]) => ({ id, panel }));
   const names = $derived(mine.map((m) => m.panel.name));
 
-  function open(id: string | null, start: Panel, readonly = false) {
-    editing = { id, start, readonly, key: ++keySeq };
+  function open(id: string | null, start: Panel, readonly = false, from = 'built-in') {
+    editing = { id, start, readonly, from, key: ++keySeq };
   }
   // A deep link (`?dedit=<id>`) opens a panel once loaded.
   let opened = false;
@@ -88,6 +89,7 @@
       id={editing.id}
       start={editing.start}
       readonly={editing.readonly}
+      from={editing.from}
       onclose={() => (editing = null)}
       onsaved={() => {}}
       onduplicate={(p) => duplicate(p)}
@@ -114,7 +116,7 @@
                 <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{m.panel.name}</span>
                 <Button size="icon-sm" variant="ghost" aria-label="Edit {m.panel.name}" onclick={() => open(m.id, m.panel)}><Pencil aria-hidden="true" /></Button>
                 <Button size="icon-sm" variant="ghost" aria-label="Duplicate {m.panel.name}" onclick={() => duplicate(m.panel)}><Copy aria-hidden="true" /></Button>
-                <Button size="icon-sm" variant="ghost" aria-label="Use {m.panel.name} as an overlay" onclick={() => (overlayFor = { id: m.id, panel: m.panel })}><Cast aria-hidden="true" /></Button>
+                <Button size="icon-sm" variant="ghost" aria-label="Use {m.panel.name} as an overlay" onclick={() => (overlayFor = { id: m.id, panel: m.panel, from: null })}><Cast aria-hidden="true" /></Button>
                 <Button size="icon-sm" variant="ghost" aria-label="Share {m.panel.name}" onclick={() => (share = exportPanel(m.panel, app.overview?.app_version ?? ''))}><Share2 aria-hidden="true" /></Button>
                 <Button size="icon-sm" variant="ghost" aria-label="Delete {m.panel.name}" onclick={() => void remove(m.id, m.panel)}><Trash2 aria-hidden="true" /></Button>
               </div>
@@ -125,6 +127,14 @@
     </section>
 
     <OverlaySourcesList />
+
+    <PackItems
+      kind="panel"
+      {sample}
+      onopen={(it) => it.panel && open(null, it.panel.panel, true, `from the pack ${it.packName}`)}
+      onduplicate={(it) => it.panel && duplicate(it.panel.panel)}
+      onoverlay={(it) => it.panel && (overlayFor = { id: null, panel: it.panel.panel, from: `from the pack ${it.packName}` })}
+    />
 
     <section aria-labelledby="dz-built-h" class="grid gap-2">
       <h2 id="dz-built-h" class="text-[15px] font-semibold">Built-in panels <span class="text-muted-foreground text-[12.5px] font-normal">read-only: Duplicate to change one</span></h2>
@@ -146,4 +156,4 @@
 
 <ImportDialog bind:open={importing} onimported={(r) => r.kind === 'panel' && r.ids[0] && designer.data.panels[r.ids[0]] && open(r.ids[0], designer.data.panels[r.ids[0]]!.panel)} />
 <ShareDialog bind:file={share} what="this panel" />
-{#if overlayFor}<PanelOverlayDialog bind:open={() => overlayFor !== null, (v) => !v && (overlayFor = null)} panelId={overlayFor.id} panel={overlayFor.panel} />{/if}
+{#if overlayFor}<PanelOverlayDialog bind:open={() => overlayFor !== null, (v) => !v && (overlayFor = null)} panelId={overlayFor.id} panel={overlayFor.panel} from={overlayFor.from} />{/if}

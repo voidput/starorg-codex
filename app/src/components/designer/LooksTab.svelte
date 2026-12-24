@@ -2,7 +2,7 @@
   /**
    * Designer > Looks (docs/plans/specs/v2-panel-designer.md 5.2): the built-in looks (the
    * overlay's hud, dark and light, and four of our own; read-only, Duplicate to edit) and yours
-   * (edit, duplicate, share, delete with Undo), each over a sample panel. A look styles display
+   * (edit, duplicate, share, delete with Undo), and those of your content packs (read-only), each over a sample panel. A look styles display
    * surfaces only, never the app's own screens.
    */
   import Plus from '@lucide/svelte/icons/plus';
@@ -17,6 +17,7 @@
   import LookEditor from './LookEditor.svelte';
   import LookPreview from './LookPreview.svelte';
   import ImportDialog from './ImportDialog.svelte';
+  import PackItems from './PackItems.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, checkLook, type Look } from '@/lib/designer/look';
   import { copyName } from '@/lib/designer/editor';
@@ -30,7 +31,7 @@
 
   let { initial = null }: { initial?: string | null } = $props();
 
-  type Editing = { id: string | null; start: Look; readonly: boolean; key: number };
+  type Editing = { id: string | null; start: Look; readonly: boolean; from: string; key: number };
   let editing = $state.raw<Editing | null>(null);
   let importing = $state(false);
   let share = $state<ShareFile | null>(null);
@@ -48,8 +49,8 @@
     conduit: 'Slate and teal: a band into a rail, pills',
   };
 
-  function open(id: string | null, start: Look, readonly = false) {
-    editing = { id, start, readonly, key: ++keySeq };
+  function open(id: string | null, start: Look, readonly = false, from = 'built-in') {
+    editing = { id, start, readonly, from, key: ++keySeq };
   }
   let opened = false;
   $effect(() => {
@@ -80,7 +81,7 @@
 
 {#if editing}
   {#key editing.key}
-    <LookEditor id={editing.id} start={editing.start} readonly={editing.readonly} onclose={() => (editing = null)} onduplicate={duplicate} />
+    <LookEditor id={editing.id} start={editing.start} readonly={editing.readonly} from={editing.from} onclose={() => (editing = null)} onduplicate={duplicate} />
   {/key}
 {:else}
   <div class="grid gap-5">
@@ -112,6 +113,8 @@
         </ul>
       {/if}
     </section>
+
+    <PackItems kind="look" {sample} onopen={(it) => it.look && open(null, it.look.look, true, `from the pack ${it.packName}`)} onduplicate={(it) => it.look && duplicate(it.look.look)} />
 
     <section aria-labelledby="dz-lbuilt-h" class="grid gap-2">
       <h2 id="dz-lbuilt-h" class="text-[15px] font-semibold">Built-in looks <span class="text-muted-foreground text-[12.5px] font-normal">read-only: Duplicate to change one</span></h2>
