@@ -19,8 +19,11 @@
 
 use crate::collate::compare_names;
 use crate::domain::{Domain, DomainError, ParseContext, field};
-use crate::helpers_world::{js_trim, last_segment, literal_newlines, strip_tags};
-use crate::localization::{Localization, is_placeholder_name, is_unresolved, localize};
+use crate::helpers_world::{group_label, js_trim, last_segment, literal_newlines, phi, strip_tags};
+use crate::localization::{
+    LocRefs, Localization, NameStatus, is_placeholder_name, loc_key, loc_refs, localize,
+    name_status_field,
+};
 use crate::records::{GameRecord, RecordSet, array, at, num, ref_path, ref_short_name, str_};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -30,28 +33,10 @@ pub static DOMAIN: Commodities = Commodities;
 
 pub struct Commodities;
 
-/// `localizeKey`: localize, retrying with the `,P` suffix some keys carry only in that form.
-fn localize_key(localization: &Localization, value: Option<&Value>) -> Option<String> {
-    let text = localize(localization, value).map(str::to_string);
-    let Some(raw) = value.and_then(Value::as_str) else {
-        return text;
-    };
-    if !is_unresolved(text.as_deref()) {
-        return text;
-    }
-    let suffixed_key = Value::String(format!("{raw},P"));
-    let suffixed = localize(localization, Some(&suffixed_key)).map(str::to_string);
-    if is_unresolved(suffixed.as_deref()) {
-        text
-    } else {
-        suffixed
-    }
-}
-
 /// `displayNameOf`: a localized name, `None` for placeholders and unresolved keys, UI
 /// markup stripped (carbon dioxide is `CO<font size="%d">2</font>` in the table).
 pub fn display_name_of(localization: &Localization, value: Option<&Value>) -> Option<String> {
-    let name = localize_key(localization, value).map(|t| js_trim(&strip_tags(&t)).to_string());
+    let name = localize(localization, value).map(|t| js_trim(&strip_tags(t)).to_string());
     if is_placeholder_name(name.as_deref()) {
         None
     } else {
@@ -79,8 +64,8 @@ fn is_description_stub(text: &str) -> bool {
 /// `descriptionOf`: markup stripped, the table's literal `\n` turned into line breaks,
 /// placeholders and "<Name> description." stubs dropped.
 pub fn description_of(localization: &Localization, value: Option<&Value>) -> Option<String> {
-    let text = localize_key(localization, value)
-        .map(|t| js_trim(&literal_newlines(&strip_tags(&t))).to_string());
+    let text = localize(localization, value)
+        .map(|t| js_trim(&literal_newlines(&strip_tags(t))).to_string());
     if is_placeholder_name(text.as_deref()) || is_description_stub(text.as_deref().unwrap_or("")) {
         None
     } else {
@@ -107,6 +92,9 @@ pub struct ResourceType {
     pub display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     /// Top-level group, e.g. "Metal".
     pub group: String,
     /// Nested group path below the top level, e.g. ["UnrefinedOres"].
@@ -120,6 +108,196 @@ pub struct ResourceType {
     pub volatility: Option<Volatility>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quality: Option<ResourceQuality>,
+    // Derived across the dataset ([`resource_links`]), so consumers need not recompute them.
+    /// The top group, readable: "UnrefinedOres" -> "Unrefined Ores".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_label: Option<String>,
+    /// The subgroups, readable and joined: "Unrefined Ores > Gems".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subgroup_label: Option<String>,
+    /// False for the placeholder groups (HeatPlaceholder, PowerPlaceholder).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tradable: Option<bool>,
+    /// A raw form: it refines into something (`refinesTo`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw: Option<bool>,
+    /// Resources that refine into this one, by exact name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_sources: Option<Vec<String>>,
+    /// Volatile cargo: volatility above zero (only ever `true`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volatile: Option<bool>,
+    /// Density is 1.0, the engine default, not a measurement (only ever `true`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub density_is_default: Option<bool>,
+    /// Cargo items holding it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cargo: Option<Vec<ResourceCargo>>,
+}
+
+/// `{ className, kind, capacityScu }`: a cargo item holding a resource.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceCargo {
+    pub class_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capacity_scu: Option<f64>,
+}
+
+/// A shown value: every roll in start..end (clipped to the curve's min-max) shows as `shown`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QualityStep {
+    pub start: f64,
+    pub end: f64,
+    pub shown: f64,
+    /// Estimated share of rolls, 0-1; absent without a spread. See `_assumptions`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub share_estimate: Option<f64>,
+}
+
+/// What `shareEstimate` rests on; the records give the curve's numbers, not how the game
+/// samples it.
+pub const QUALITY_ASSUMPTIONS: &str = "quality steps[].shareEstimate assumes rolls are integers drawn from a normal curve (mean, stddev) truncated to min-max; a band covers start-0.5 to end+0.5.";
+
+/// `qualitySteps`: the steps a roll on `curve` reaches, bands clipped to min-max (0-1000
+/// when unset), lowest first. Shares are rounded to 1e-8 so float noise cannot differ
+/// between implementations.
+pub fn quality_steps(
+    bands: Option<&[QualityBand]>,
+    curve: Option<&QualityDistribution>,
+) -> Option<Vec<QualityStep>> {
+    let bands = bands.filter(|b| !b.is_empty())?;
+    let lo = curve.and_then(|c| c.min).unwrap_or(0.0);
+    let hi = curve.and_then(|c| c.max).unwrap_or(1000.0);
+    let (mean, stddev) = (curve.and_then(|c| c.mean), curve.and_then(|c| c.stddev));
+    let mass = |a: f64, b: f64| match (mean, stddev) {
+        (Some(m), Some(sd)) if sd > 0.0 => Some(phi(b + 0.5, m, sd) - phi(a - 0.5, m, sd)),
+        _ => None,
+    };
+    let total = mass(lo, hi);
+    let mut steps: Vec<QualityStep> = Vec::new();
+    for band in bands {
+        let (Some(band_start), Some(band_end), Some(value)) = (band.start, band.end, band.value)
+        else {
+            continue;
+        };
+        let start = band_start.max(lo);
+        let end = band_end.min(hi);
+        if start > end {
+            continue;
+        }
+        let m = mass(start, end);
+        steps.push(QualityStep {
+            start,
+            end,
+            shown: value,
+            share_estimate: match (total, m) {
+                (Some(t), Some(m)) if t > 0.0 => Some(crate::js::round_to(m / t, 1e8)),
+                _ => None,
+            },
+        });
+    }
+    // `sort((a, b) => a.start - b.start)`, stable.
+    steps.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+    (!steps.is_empty()).then_some(steps)
+}
+
+/// `withSteps`: a quality block with steps for its own curve and each location's.
+pub fn with_steps(quality: Option<ResourceQuality>) -> Option<ResourceQuality> {
+    let mut q = quality?;
+    let bands = q.bands.clone();
+    if let Some(overrides) = q.location_overrides.as_mut() {
+        for o in overrides {
+            o.steps = quality_steps(bands.as_deref(), o.distribution.as_ref());
+        }
+    }
+    q.steps = quality_steps(bands.as_deref(), q.distribution.as_ref());
+    Some(q)
+}
+
+/// `resourceLinks`: the cross-record fields of each resource (labels, raw links, cargo).
+pub fn resource_links(resources: Vec<ResourceType>, items: &[CommodityItem]) -> Vec<ResourceType> {
+    let lower = |s: &str| s.to_lowercase();
+    let linked: Vec<ResourceType> = resources
+        .iter()
+        .map(|r| {
+            let name = lower(&r.name);
+            let mut raw_sources: Vec<String> = resources
+                .iter()
+                .filter(|x| x.refines_to.as_deref().is_some_and(|t| lower(t) == name))
+                .map(|x| x.name.clone())
+                .collect();
+            raw_sources.sort_by(|a, b| compare_names(a, b));
+            let mut cargo: Vec<ResourceCargo> = items
+                .iter()
+                .filter(|i| i.resource.as_deref().is_some_and(|res| lower(res) == name))
+                .map(|i| ResourceCargo {
+                    class_name: i.name.clone(),
+                    kind: i.ty.clone(),
+                    capacity_scu: i.capacity_scu,
+                })
+                .collect();
+            cargo.sort_by(|a, b| compare_names(&a.class_name, &b.class_name));
+            let subgroup_label = r
+                .subgroups
+                .iter()
+                .map(|g| group_label(g))
+                .collect::<Vec<_>>()
+                .join(" > ");
+            let group = group_label(&r.group);
+            ResourceType {
+                group_label: (!group.is_empty()).then_some(group),
+                subgroup_label: (!subgroup_label.is_empty()).then_some(subgroup_label),
+                tradable: Some(!lower(&r.group).ends_with("placeholder")),
+                raw: Some(r.refines_to.is_some()),
+                raw_sources: (!raw_sources.is_empty()).then_some(raw_sources),
+                volatile: (r
+                    .volatility
+                    .as_ref()
+                    .and_then(|v| v.volatility)
+                    .unwrap_or(0.0)
+                    > 0.0)
+                    .then_some(true),
+                density_is_default: (r.density_grams_per_cc == Some(1.0)).then_some(true),
+                cargo: (!cargo.is_empty()).then_some(cargo),
+                quality: with_steps(r.quality.clone()),
+                ..r.clone()
+            }
+        })
+        .collect();
+    linked
+}
+
+/// `damageGroups`: damage configurations with identical settings, as one row listing
+/// every config (`{ configs, ...settings }`), in first-seen order.
+pub fn damage_groups(damage: &[CommodityDamage]) -> Vec<Map<String, Value>> {
+    let mut groups: Vec<(String, Map<String, Value>)> = Vec::new();
+    for d in damage {
+        let Ok(Value::Object(all)) = serde_json::to_value(d) else {
+            continue;
+        };
+        // `delete settings.name`; `Map::remove` would swap the last key into its place.
+        let settings: Map<String, Value> = all
+            .into_iter()
+            .filter(|(k, _)| k != "name" && k != "recordName")
+            .collect();
+        // `JSON.stringify(settings)`: absent fields are already left out.
+        let key = Value::Object(settings.clone()).to_string();
+        if let Some((_, group)) = groups.iter_mut().find(|(k, _)| *k == key) {
+            if let Some(Value::Array(configs)) = group.get_mut("configs") {
+                configs.push(Value::String(d.name.clone()));
+            }
+            continue;
+        }
+        let mut group = Map::new();
+        group.insert("configs".into(), Value::Array(vec![Value::String(d.name.clone())]));
+        group.extend(settings);
+        groups.push((key, group));
+    }
+    groups.into_iter().map(|(_, g)| g).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -140,6 +318,9 @@ pub struct LocationOverride {
     pub location: String,
     #[serde(flatten)]
     pub distribution: Option<QualityDistribution>,
+    /// Set by [`with_steps`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<QualityStep>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -165,6 +346,9 @@ pub struct ResourceQuality {
     pub location_overrides: Option<Vec<LocationOverride>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bands: Option<Vec<QualityBand>>,
+    /// The bands a roll on `distribution` can reach, clipped to its min-max ([`with_steps`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<QualityStep>>,
 }
 
 fn distribution_of(value: Option<&Value>) -> Option<QualityDistribution> {
@@ -228,6 +412,7 @@ pub fn parse_quality(
         let entry = LocationOverride {
             location,
             distribution: distribution_of(e.get("qualityDistribution")),
+            steps: None,
         };
         let key = serde_json::to_string(&entry).unwrap_or_default();
         if seen.insert(key) {
@@ -252,6 +437,7 @@ pub fn parse_quality(
         distribution: distribution_of(distribution.and_then(|d| at(&d.value, "qualityDistribution"))),
         location_overrides: (!location_overrides.is_empty()).then_some(location_overrides),
         bands: (!bands.is_empty()).then_some(bands),
+        steps: None,
     };
     (quality.profile.as_deref().is_some_and(|p| !p.is_empty()) || quality.bands.is_some())
         .then_some(quality)
@@ -276,6 +462,7 @@ fn parse_resource(
         record_name,
         display_name: display_name_of(localization, raw.get("displayName")),
         description: description_of(localization, raw.get("description")),
+        loc: loc_refs(localization, raw.get("displayName"), raw.get("description")),
         group: groups.first().cloned().unwrap_or_default(),
         subgroups: groups.iter().skip(1).cloned().collect(),
         density_grams_per_cc: num(at(raw, "densityType.densityUnit.gramsPerCubicCentimeter")),
@@ -285,6 +472,14 @@ fn parse_resource(
             health_decay_per_second: num(v.get("healthDecayPerSecond")),
         }),
         quality: parse_quality(props, records, localization),
+        group_label: None,
+        subgroup_label: None,
+        tradable: None,
+        raw: None,
+        raw_sources: None,
+        volatile: None,
+        density_is_default: None,
+        cargo: None,
     })
 }
 
@@ -334,6 +529,11 @@ pub struct CommodityItem {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_key: Option<String>,
+    /// Absent when the name is real.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_status: Option<NameStatus>,
     /// The game's type label, e.g. "Gas", "Metal".
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub ty: Option<String>,
@@ -344,10 +544,12 @@ pub struct CommodityItem {
     /// Capacity of one item in SCU.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capacity_scu: Option<f64>,
-    /// The resource's description, added after the fact (`{ ...item, description }`), so
-    /// it comes last.
+    /// The resource's description and its key, added after the fact
+    /// (`{ ...item, description, descriptionKey }`), so they come last.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description_key: Option<String>,
 }
 
 /// `scuOf`: SCU from the game's unit wrappers, centi (1/100) and micro (1/1,000,000).
@@ -375,11 +577,14 @@ pub fn parse_commodity_item(record: &GameRecord, localization: &Localization) ->
     let composition = array(container.and_then(|c| c.get("defaultComposition")));
     let segments: Vec<&str> = record.record_path.split('/').collect();
     let folder = segments.iter().position(|s| *s == "commodities");
+    let display_name = purchasable.and_then(|p| p.get("displayName"));
     CommodityItem {
         name: record.short_name.clone(),
         record_name: record.name.clone(),
         id: record.id.clone(),
-        display_name: display_name_of(localization, purchasable.and_then(|p| p.get("displayName"))),
+        display_name: display_name_of(localization, display_name),
+        name_key: loc_key(localization, display_name).map(str::to_string),
+        name_status: name_status_field(localization, display_name),
         ty: display_name_of(localization, purchasable.and_then(|p| p.get("displayType"))),
         category: match folder {
             Some(f) if segments.len() > f + 2 => segments[f + 1].to_string(),
@@ -389,6 +594,7 @@ pub fn parse_commodity_item(record: &GameRecord, localization: &Localization) ->
             .map(str::to_string),
         capacity_scu: scu_of(container.and_then(|c| c.get("capacity"))),
         description: None,
+        description_key: None,
     }
 }
 
@@ -491,12 +697,17 @@ impl Domain for Commodities {
             .filter(|r| r.record_path.contains("/entities/commodities/"))
             .map(|r| {
                 let mut item = parse_commodity_item(r, ctx.localization);
-                let description = resources
+                // A resource owns its description key; the cargo items share it.
+                let resource = resources
                     .iter()
-                    .find(|res| Some(&res.name) == item.resource.as_ref())
-                    .and_then(|res| res.description.clone())
-                    .filter(|d| !d.is_empty());
-                item.description = description;
+                    .find(|res| Some(&res.name) == item.resource.as_ref());
+                let description = resource.and_then(|res| res.description.clone());
+                let description_key = resource.and_then(|res| res.loc.description_key.clone());
+                // `description || descriptionKey`: an empty description alone adds nothing.
+                if description.as_deref().is_some_and(|d| !d.is_empty()) || description_key.is_some() {
+                    item.description = description;
+                    item.description_key = description_key;
+                }
                 item
             })
             .collect();
@@ -523,15 +734,30 @@ impl Domain for Commodities {
             }
         }
 
+        let resource_count = resources.len();
+        let linked = resource_links(resources, &items);
+        let estimated = linked.iter().any(|r| {
+            r.quality
+                .as_ref()
+                .and_then(|q| q.steps.as_ref())
+                .is_some_and(|s| s.iter().any(|s| s.share_estimate.is_some()))
+        });
         let mut body = Map::new();
-        field(&mut body, "resources", &resources)?;
+        if estimated {
+            body.insert("_assumptions".into(), serde_json::json!([QUALITY_ASSUMPTIONS]));
+        }
+        field(&mut body, "resources", &linked)?;
         field(&mut body, "items", &items)?;
         field(&mut body, "damage", &damage)?;
+        body.insert(
+            "damageGroups".into(),
+            Value::Array(damage_groups(&damage).into_iter().map(Value::Object).collect()),
+        );
         body.insert("byGroup".into(), Value::Object(by_group));
         body.insert(
             "summary".into(),
             serde_json::json!({
-                "resources": resources.len(),
+                "resources": resource_count,
                 "items": items.len(),
                 "damage": damage.len(),
             }),
@@ -716,7 +942,7 @@ pub(crate) mod tests {
             json!({"Metal": ["Gold", "Ore_Gold"], "Mineral": ["Raw_Quantainium"]})
         );
         let keys: Vec<_> = out.keys().cloned().collect();
-        assert_eq!(keys, vec!["resources", "items", "damage", "byGroup", "summary"]);
+        assert_eq!(keys, vec!["resources", "items", "damage", "damageGroups", "byGroup", "summary"]);
     }
 
     fn file_ref(path: &str) -> Value {
@@ -769,5 +995,224 @@ pub(crate) mod tests {
         );
         assert_eq!(quality_tier("FPSMineable_QualityDistribution_X"), "FPSMineable");
         assert_eq!(quality_tier("NoMatch"), "NoMatch");
+    }
+
+    // Cases from sc-gamedata src/domains/economy.test.ts, "commodity derived fields".
+    fn bare_resource(name: &str, group: &str) -> ResourceType {
+        ResourceType {
+            name: name.into(),
+            record_name: format!("ResourceType.{name}"),
+            id: String::new(),
+            display_name: None,
+            description: None,
+            loc: LocRefs::default(),
+            group: group.into(),
+            subgroups: Vec::new(),
+            density_grams_per_cc: None,
+            refines_to: None,
+            volatility: None,
+            quality: None,
+            group_label: None,
+            subgroup_label: None,
+            tradable: None,
+            raw: None,
+            raw_sources: None,
+            volatile: None,
+            density_is_default: None,
+            cargo: None,
+        }
+    }
+
+    fn linked() -> Vec<ResourceType> {
+        let raw = ResourceType {
+            subgroups: vec!["UnrefinedOres".into()],
+            refines_to: Some("Quantainium".into()),
+            density_grams_per_cc: Some(2.4),
+            volatility: Some(Volatility {
+                volatility: Some(0.6),
+                health_decay_per_second: None,
+            }),
+            ..bare_resource("Raw_Quantainium", "Metal")
+        };
+        let refined = ResourceType {
+            density_grams_per_cc: Some(1.0),
+            ..bare_resource("Quantainium", "Metal")
+        };
+        let item = CommodityItem {
+            name: "quantainium_raw".into(),
+            record_name: "EntityClassDefinition.quantainium_raw".into(),
+            id: String::new(),
+            display_name: None,
+            name_key: None,
+            name_status: None,
+            ty: Some("Metal".into()),
+            category: "metals".into(),
+            resource: Some("Raw_Quantainium".into()),
+            capacity_scu: Some(1.0),
+            description: None,
+            description_key: None,
+        };
+        resource_links(
+            vec![raw, refined, bare_resource("Heat", "HeatPlaceholder")],
+            &[item],
+        )
+    }
+
+    #[test]
+    fn labels_groups_and_flags_placeholders_as_not_tradable() {
+        let [raw, _, heat] = <[ResourceType; 3]>::try_from(linked()).unwrap();
+        assert_eq!(raw.group_label.as_deref(), Some("Metal"));
+        assert_eq!(raw.subgroup_label.as_deref(), Some("Unrefined Ores"));
+        assert_eq!(heat.tradable, Some(false));
+        assert_eq!(raw.tradable, Some(true));
+    }
+
+    #[test]
+    fn links_a_raw_ore_and_its_refined_form_both_ways() {
+        let [raw, refined, _] = <[ResourceType; 3]>::try_from(linked()).unwrap();
+        assert_eq!(raw.raw, Some(true));
+        assert_eq!(raw.volatile, Some(true));
+        assert_eq!(
+            serde_json::to_value(&raw.cargo).unwrap(),
+            json!([{"className": "quantainium_raw", "kind": "Metal", "capacityScu": 1.0}])
+        );
+        assert_eq!(refined.raw, Some(false));
+        assert_eq!(refined.raw_sources, Some(vec!["Raw_Quantainium".to_string()]));
+        assert_eq!(refined.volatile, None);
+        // The derived fields follow `quality`, in the TypeScript's order.
+        let row = serde_json::to_value(&raw).unwrap();
+        let keys: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(
+            keys[keys.len() - 7..],
+            ["volatility", "groupLabel", "subgroupLabel", "tradable", "raw", "volatile", "cargo"]
+        );
+    }
+
+    #[test]
+    fn marks_the_engine_default_density() {
+        let [raw, refined, _] = <[ResourceType; 3]>::try_from(linked()).unwrap();
+        assert_eq!(refined.density_is_default, Some(true));
+        assert_eq!(raw.density_is_default, None);
+    }
+
+    #[test]
+    fn groups_damage_configurations_with_identical_settings() {
+        let d = |name: &str, speed: f64, grace: Option<f64>| CommodityDamage {
+            name: name.into(),
+            record_name: format!("C.{name}"),
+            minimum_speed: Some(speed),
+            speed_squared_to_damage: None,
+            grace_period: grace,
+            explosion_damage: None,
+            explosion_min_radius: None,
+            explosion_max_radius: None,
+            explosion_pressure: None,
+            volatility_radius_factor: None,
+            volatility_damage_factor: None,
+            volatility_force_factor: None,
+            volatility_commodity_damage_factor: None,
+        };
+        let groups = damage_groups(&[
+            d("Base", 15.0, Some(10.0)),
+            d("Mole", 15.0, Some(10.0)),
+            d("Odd", 5.0, None),
+        ]);
+        assert_eq!(
+            Value::Array(groups.into_iter().map(Value::Object).collect()),
+            json!([
+                {"configs": ["Base", "Mole"], "minimumSpeed": 15.0, "gracePeriod": 10.0},
+                {"configs": ["Odd"], "minimumSpeed": 5.0},
+            ])
+        );
+    }
+
+    // "quality steps".
+    fn band(start: f64, end: f64, value: f64) -> QualityBand {
+        QualityBand {
+            start: Some(start),
+            end: Some(end),
+            value: Some(value),
+        }
+    }
+
+    fn curve(min: f64, max: f64, mean: Option<f64>, stddev: Option<f64>) -> QualityDistribution {
+        QualityDistribution {
+            min: Some(min),
+            max: Some(max),
+            mean,
+            stddev,
+        }
+    }
+
+    fn aphorite() -> ResourceQuality {
+        ResourceQuality {
+            profile: None,
+            tier: None,
+            distribution: Some(curve(201.0, 1000.0, Some(201.0), Some(298.0))),
+            location_overrides: Some(vec![LocationOverride {
+                location: "Pyro System".into(),
+                distribution: Some(curve(201.0, 1000.0, Some(209.0), Some(308.0))),
+                steps: None,
+            }]),
+            bands: Some(vec![
+                band(0.0, 399.0, 348.0),
+                band(400.0, 599.0, 523.0),
+                band(600.0, 1000.0, 800.0),
+            ]),
+            steps: None,
+        }
+    }
+
+    #[test]
+    fn clips_bands_to_the_curve() {
+        let q = aphorite();
+        let steps = quality_steps(q.bands.as_deref(), q.distribution.as_ref()).unwrap();
+        let spans: Vec<_> = steps.iter().map(|s| (s.start, s.end, s.shown)).collect();
+        assert_eq!(
+            spans,
+            [(201.0, 399.0, 348.0), (400.0, 599.0, 523.0), (600.0, 1000.0, 800.0)]
+        );
+    }
+
+    #[test]
+    fn shares_sum_to_one_and_match_the_apps_estimate() {
+        let q = aphorite();
+        let steps = quality_steps(q.bands.as_deref(), q.distribution.as_ref()).unwrap();
+        let share = |i: usize| steps[i].share_estimate.unwrap();
+        assert!((share(0) + share(1) + share(2) - 1.0).abs() < 1e-6);
+        assert!((share(0) - 0.497).abs() < 0.005);
+        assert!(share(0) > share(1) && share(1) > share(2));
+        // Rounded to 1e-8.
+        assert_eq!(share(0), crate::js::round_to(share(0), 1e8));
+    }
+
+    #[test]
+    fn omits_the_share_without_a_spread_and_drops_unreachable_bands() {
+        let steps = quality_steps(
+            Some(&[band(0.0, 499.0, 250.0), band(500.0, 999.0, 750.0)]),
+            Some(&curve(0.0, 400.0, None, None)),
+        );
+        assert_eq!(
+            steps,
+            Some(vec![QualityStep {
+                start: 0.0,
+                end: 400.0,
+                shown: 250.0,
+                share_estimate: None
+            }])
+        );
+        assert_eq!(quality_steps(Some(&[]), None), None);
+    }
+
+    #[test]
+    fn gives_each_location_override_its_own_steps() {
+        let q = with_steps(Some(aphorite())).unwrap();
+        let own = q.steps.as_ref().unwrap();
+        let pyro = q.location_overrides.as_ref().unwrap()[0].steps.as_ref().unwrap();
+        assert_eq!((own.len(), pyro.len()), (3, 3));
+        assert_ne!(pyro[0].share_estimate, own[0].share_estimate);
+        let row = serde_json::to_value(&q).unwrap();
+        let keys: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(keys, ["distribution", "locationOverrides", "bands", "steps"]);
     }
 }

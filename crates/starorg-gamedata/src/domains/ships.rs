@@ -42,7 +42,7 @@ use crate::helpers_ships::weapons::{
     total_damage,
 };
 use crate::helpers_ships::{at_map, number, round_to};
-use crate::localization::{Localization, is_placeholder_name, localize};
+use crate::localization::{LocRefs, Localization, is_placeholder_name, loc_refs, localize};
 use crate::output::js_key_order;
 use crate::records::{GameRecord, RecordSet, array, at, num, str_};
 use serde::Serialize;
@@ -63,6 +63,9 @@ pub struct Vehicle {
     pub display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manufacturer: Option<String>,
     /// `Spaceship`, `Gravlev`, `Ground` and similar.
@@ -710,6 +713,11 @@ pub fn parse_vehicle(
         display_name: (!placeholder).then(|| display_name.unwrap_or_default().to_string()),
         description: (!is_placeholder_name(description))
             .then(|| description.unwrap_or_default().to_string()),
+        loc: loc_refs(
+            localization,
+            params.get("vehicleName"),
+            params.get("vehicleDescription"),
+        ),
         manufacturer: referenced_name(params.get("manufacturer")).map(str::to_string),
         movement_class: str_(params.get("movementClass")).map(str::to_string),
         career: classify(career, "vehicleCareer"),

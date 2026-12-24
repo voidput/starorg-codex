@@ -13,6 +13,7 @@
 use clap::{Parser, Subcommand};
 use starorg_gamedata::compare::{Outcome, compare_text};
 use starorg_gamedata::domain::{Domain, FileSource, NoFiles, declared_files};
+use starorg_gamedata::localization::redaction;
 use starorg_gamedata::pipeline::{self, Game};
 use starorg_gamedata::source::{self, ArchiveFiles, DataCoreSource};
 use starorg_gamedata::{domains, output, search_index, strings};
@@ -52,6 +53,10 @@ enum Command {
         /// Redact the string table as published dumps do (off by default, like data/).
         #[arg(long)]
         redact_strings: bool,
+        /// Drop prose fields as published dumps do (`scripts/redact.mjs` `redactProse`):
+        /// descriptions, long mission titles; `_redacted` lists what went.
+        #[arg(long)]
+        redact_prose: bool,
     },
     /// Byte compare of our datasets with golden ones (paths on a difference). Exits 1 on any
     /// difference or missing dataset.
@@ -111,7 +116,15 @@ fn main() -> ExitCode {
             out,
             domain,
             redact_strings,
-        } => match extract(&channel, p4k.as_deref(), &out, &domain, redact_strings) {
+            redact_prose,
+        } => match extract(
+            &channel,
+            p4k.as_deref(),
+            &out,
+            &domain,
+            redact_strings,
+            redact_prose,
+        ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("error: {e}");
@@ -150,6 +163,7 @@ fn extract(
     out: &Path,
     names: &[String],
     redact_strings: bool,
+    redact_prose: bool,
 ) -> Result<(), String> {
     let want_strings = names.is_empty()
         || names
@@ -222,7 +236,14 @@ fn extract(
         for w in &dataset.warnings {
             eprintln!("  WARNING  {w}");
         }
-        write(dataset.name, &dataset.to_json())?;
+        let file = format!("{}.json", dataset.name);
+        match redact_prose
+            .then(|| redaction::redact_prose(&file, &dataset.value))
+            .flatten()
+        {
+            Some(published) => write(dataset.name, &output::to_js_json(&published))?,
+            None => write(dataset.name, &dataset.to_json())?,
+        }
     }
     if want_strings {
         let v = strings::dataset(

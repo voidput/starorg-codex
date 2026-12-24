@@ -19,7 +19,7 @@ use crate::helpers_items::item_common::{
     manufacturer_of, resource_profile, sub_type_of, volume_of,
 };
 use crate::helpers_items::{js_round, locale_compare, truthy};
-use crate::localization::Localization;
+use crate::localization::{LocRefs, Localization, loc_refs};
 use crate::records::{GameRecord, at, num, str_};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -146,6 +146,9 @@ pub struct Weapon {
     pub class: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_template: Option<bool>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     #[serde(skip_serializing_if = "Option::is_none", rename = "type")]
     pub ty: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,6 +221,9 @@ pub struct Missile {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_template: Option<bool>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -675,6 +681,11 @@ pub fn parse_weapon(record: &GameRecord, class: &'static str, ctx: &WeaponContex
         id: record.id.clone(),
         class,
         is_template: placeholder.then_some(true),
+        loc: loc_refs(
+            ctx.localization,
+            at(def, "Localization.Name"),
+            at(def, "Localization.Description"),
+        ),
         ty: str_(def.get("Type")).map(str::to_string),
         sub_type: sub_type_of(def),
         size: num(def.get("Size")),
@@ -749,6 +760,11 @@ pub fn parse_missile(record: &GameRecord, localization: &Localization) -> Option
         record_name: record.name.clone(),
         id: record.id.clone(),
         is_template: placeholder.then_some(true),
+        loc: loc_refs(
+            localization,
+            at(def, "Localization.Name"),
+            at(def, "Localization.Description"),
+        ),
         size: num(def.get("Size")),
         manufacturer: manufacturer_of(def),
         damage_total: total_damage(damage.as_ref()),

@@ -124,7 +124,10 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "v3slotpreset_rockcracker", "configs": [{"name": "Sadaryx minable", "spawnTags": [], "slots": [
                 {"entity": "mineablerock_fps_sadaryx", "weight": 1}]}]}
         ], "contractAwards": [
-            {"generator": "TheCollector", "contract": "TheCollector_FS9", "item": "behr_lmg_ballistic_01", "amount": 1}
+            {"generator": "TheCollector", "contract": "TheCollector_FS9", "item": "behr_lmg_ballistic_01", "amount": 1,
+             "title": "Big Gun For Favours", "titleKey": "TheCollector_FS9_Title"},
+            {"generator": "TheCollector", "contract": "TheCollector_Dev", "item": "behr_lmg_ballistic_01", "amount": 9,
+             "notForRelease": true}
         ]}),
     );
     d.insert(
@@ -1203,6 +1206,17 @@ fn mission_compare_string_diff_status() {
     assert_eq!(
         collector["contracts"]["rows"][0]["items"][0]["item"],
         "behr_lmg_ballistic_01"
+    );
+    // Found by its title too, which the row carries; unfinished content says so.
+    let titled = ok(&s, "mission", json!({"query": "big gun favours"}));
+    assert_eq!(titled["contracts"]["total"], 1);
+    let row = &titled["contracts"]["rows"][0];
+    assert_eq!(row["contract"], "TheCollector_FS9");
+    assert_eq!(row["title"], "Big Gun For Favours");
+    assert!(row.get("notForRelease").is_none());
+    assert_eq!(
+        ok(&s, "mission", json!({"query": "collector_dev"}))["contracts"]["rows"][0]["notForRelease"],
+        true
     );
     assert_eq!(
         ok(&s, "mission", json!({"query": "cargo", "type": "delivery"}))["missions"]["total"],

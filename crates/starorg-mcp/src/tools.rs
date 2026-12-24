@@ -1383,6 +1383,9 @@ pub fn extra_from_components(base: &[ItemTags], doc: &Value) -> Vec<ItemTags> {
                 sub_type: s("subType").map(str::to_string),
                 manufacturer: s("manufacturer").map(str::to_string),
                 is_template: None,
+                name_key: None,
+                description_key: None,
+                name_status: None,
                 tags: Vec::new(),
                 ammo_items: None,
             });
@@ -2463,10 +2466,17 @@ fn mission(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         }
     }
     for aw in &awards {
-        if !all_words(&format!("{} {}", aw.contract, aw.generator), &w) {
+        let title = aw.title.as_deref().unwrap_or_default();
+        if !all_words(&format!("{} {} {title}", aw.contract, aw.generator), &w) {
             continue;
         }
         let i = slot(&mut contracts, &aw.contract, None);
+        if let Some(t) = &aw.title {
+            contracts[i].1["title"] = json!(t);
+        }
+        if aw.not_for_release {
+            contracts[i].1["notForRelease"] = json!(true);
+        }
         if let Some(list) = contracts[i].1["items"].as_array_mut() {
             list.push(json!({"item": aw.item, "amount": aw.amount}));
         }
