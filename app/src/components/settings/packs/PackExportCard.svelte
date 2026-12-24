@@ -5,7 +5,8 @@
    * licence you type. Your own sounds start ticked; callouts recorded for the bundled voice packs
    * (made with the paid voice plan) start unticked, because whether they may be re-shared is
    * still the owner's call. Sounds you did not make are your responsibility, and the card says
-   * so. Nothing else goes in: no handle, path, device name, token or session data.
+   * so. Your own looks and panels from the Designer can go in too: always unticked at first, each
+   * rebuilt by the same clean-up as sharing one. Nothing else goes in: no handle, path, device name, token or session data.
    */
   import { onMount } from 'svelte';
   import PackageIcon from '@lucide/svelte/icons/package';
@@ -17,7 +18,10 @@
   import { toContractError } from '@/lib/contract/client';
   import { packsApi, type PackExportOptions } from '@/lib/contract/packs';
   import { voiceUrlFor } from '@/lib/alertSound';
-  import { bytesText, exportDefaults, exportKey, exportPicks, exportProblem, toBase64 } from '@/lib/packs';
+  import { packDocText } from '@/lib/designer/share';
+  import { buttonsOf } from '@/lib/designer/panel';
+  import { designer } from '@/lib/designer/store.svelte';
+  import { bytesText, exportedText, exportDefaults, exportKey, exportPicks, exportProblem, toBase64 } from '@/lib/packs';
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
   const uid = $props.id();
@@ -33,7 +37,15 @@
   let error = $state<string | null>(null);
   let done = $state<string | null>(null);
 
+  let docsTicked = $state<Set<string>>(new Set());
+  const docs = $derived([
+    ...Object.entries(designer.data.looks).map(([k, l]) => ({ key: `look|${k}`, kind: 'look' as const, name: l.name, danger: false, text: () => packDocText('look', l) })),
+    ...Object.entries(designer.data.panels).map(([k, p]) => ({ key: `panel|${k}`, kind: 'panel' as const, name: p.panel.name, danger: buttonsOf(p.panel).some((b) => b.dangerous), text: () => packDocText('panel', p.panel) })),
+  ]);
+  const docPicks = $derived(docs.filter((d) => docsTicked.has(d.key)));
+
   onMount(() => {
+    designer.ensure();
     void packsApi
       .exportOptions()
       .then((o) => {
@@ -43,13 +55,20 @@
       .catch((e) => (error = toContractError(e).message));
   });
 
-  const problem = $derived(options ? exportProblem(options, ticked, id, name) : null);
+  const problem = $derived(options ? exportProblem(options, ticked, id, name, docPicks.length) : null);
 
   function toggle(key: string, on: boolean) {
     const next = new Set(ticked);
     if (on) next.add(key);
     else next.delete(key);
     ticked = next;
+  }
+
+  function toggleDoc(key: string, on: boolean) {
+    const next = new Set(docsTicked);
+    if (on) next.add(key);
+    else next.delete(key);
+    docsTicked = next;
   }
 
   /** A bundled voice line's bytes, from this window's own asset. */
@@ -67,8 +86,8 @@
     done = null;
     try {
       const sounds = await exportPicks(options, ticked, voiceData);
-      const r = await packsApi.export({ id, name, author, license, about, sounds });
-      if (r) done = `Saved ${r.file_name} (${bytesText(r.bytes)}, ${r.sounds} ${r.sounds === 1 ? 'sound' : 'sounds'}).`;
+      const r = await packsApi.export({ id, name, author, license, about, sounds, docs: docPicks.map((d) => ({ kind: d.kind, text: d.text() })) });
+      if (r) done = `Saved ${r.file_name} (${bytesText(r.bytes)}: ${exportedText(r)}).`;
     } catch (e) {
       error = toContractError(e).message;
     } finally {
@@ -80,13 +99,13 @@
 <Card.Root id="pack-export">
   <Card.Header>
     <Card.Title tabindex={-1} class={titleCls}>Export a pack</Card.Title>
-    <Card.Description>Save the sounds your alerts use as a .codexpack to share. Only what you tick and type here goes in.</Card.Description>
+    <Card.Description>Save the sounds your alerts use, and your own looks and panels, as a .codexpack to share. Only what you tick and type here goes in.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3 text-[13px]">
     {#if !options}
       <p class="text-muted-foreground text-[12.5px]">{error ?? 'Reading your sounds…'}</p>
-    {:else if !options.sounds.length}
-      <p class="text-muted-foreground text-[12.5px]">No alert uses one of your own sounds or a recorded voice yet. Pick sounds under Live telemetry -> Alerts and sounds first.</p>
+    {:else if !options.sounds.length && !docs.length}
+      <p class="text-muted-foreground text-[12.5px]">No alert uses one of your own sounds or a recorded voice yet. Pick sounds under Live telemetry -> Alerts and sounds, or make a look or panel in the Designer first.</p>
     {:else}
       <div class="grid gap-2 sm:grid-cols-2">
         <div class="grid gap-1"><Label for="{uid}-id">Pack id</Label><Input id="{uid}-id" bind:value={id} spellcheck={false} autocomplete="off" /></div>
@@ -95,7 +114,7 @@
         <div class="grid gap-1"><Label for="{uid}-license">Licence</Label><Input id="{uid}-license" bind:value={license} maxlength={64} placeholder="CC-BY-4.0" /></div>
         <div class="grid gap-1 sm:col-span-2"><Label for="{uid}-about">About</Label><Input id="{uid}-about" bind:value={about} maxlength={400} /></div>
       </div>
-      <fieldset class="grid gap-1">
+      {#if options.sounds.length}<fieldset class="grid gap-1">
         <legend class="mb-1 font-medium">Sounds</legend>
         {#each options.sounds as s (exportKey(s))}
           <div class="flex items-center gap-2 pointer-coarse:min-h-11">
@@ -108,7 +127,18 @@
         {#if options.unused_own > 0}
           <p class="text-muted-foreground text-[12px]">{options.unused_own} of your own sounds no alert uses; a pack sound is for an alert, so they are not offered.</p>
         {/if}
-      </fieldset>
+      </fieldset>{/if}
+      {#if docs.length}
+        <fieldset class="grid gap-1">
+          <legend class="mb-1 font-medium">Your looks and panels</legend>
+          {#each docs as d (d.key)}
+            <div class="flex items-center gap-2 pointer-coarse:min-h-11">
+              <Checkbox id="{uid}-{d.key}" checked={docsTicked.has(d.key)} onCheckedChange={(v) => toggleDoc(d.key, v === true)} />
+              <Label for="{uid}-{d.key}" class="font-normal">{d.kind === 'look' ? 'Look' : 'Panel'}: {d.name}{#if d.danger}<span class="text-warning text-[12px]"> (its dangerous buttons are removed for whoever adds it)</span>{/if}</Label>
+            </div>
+          {/each}
+        </fieldset>
+      {/if}
       <p class="text-muted-foreground text-[12px]">Recorded voice callouts start unticked: whether they may be shared is not settled yet. Sounds you did not make are your responsibility; the app re-licenses nothing.</p>
       {#if problem}<p class="text-muted-foreground text-[12px]" role="status">{problem}</p>{/if}
       {#if error}<p role="alert" class="text-destructive text-[12.5px]">{error}</p>{/if}

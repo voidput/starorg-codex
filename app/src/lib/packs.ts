@@ -13,9 +13,9 @@ export function kindLabel(k: PackKind): string {
   return k === 'sounds' ? 'Sounds' : k === 'look' ? 'Looks' : 'Panels';
 }
 
-/** What a kind's switch means while it is on (sounds reach the alert pickers in a later version). */
+/** What a kind's switch means while it is on. */
 export function kindHint(k: PackKind): string {
-  return k === 'sounds' ? 'On; the alert sound pickers list pack sounds in a later version' : k === 'look' ? 'On; offered to the designer as a look' : 'On; offered to the designer as a panel';
+  return k === 'sounds' ? 'On; offered in the alert sound menus' : k === 'look' ? 'On; offered in the Designer as a look' : 'On; offered in the Designer as a panel';
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -127,18 +127,23 @@ export function exportDefaults(o: PackExportOptions): Set<string> {
   return new Set(o.sounds.filter((s) => s.ticked).map(exportKey));
 }
 
-/** Why the picks cannot be exported now, or null. One sound per alert. */
-export function exportProblem(o: PackExportOptions, ticked: ReadonlySet<string>, id: string, name: string): string | null {
+/** Why the picks cannot be exported now, or null. One sound per alert; `docs`: looks and panels ticked. */
+export function exportProblem(o: PackExportOptions, ticked: ReadonlySet<string>, id: string, name: string, docs = 0): string | null {
   if (!validPackId(id)) return 'The id needs 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit.';
   if (!name.trim()) return 'A name is needed.';
   const picked = o.sounds.filter((s) => ticked.has(exportKey(s)));
-  if (!picked.length) return 'Tick at least one sound.';
+  if (!picked.length && !docs) return 'Tick at least one sound, look or panel.';
   const seen = new Set<string>();
   for (const s of picked) {
     if (seen.has(s.alert)) return `Two sounds are ticked for ${alertWords(s.alert)}; keep one.`;
     seen.add(s.alert);
   }
   return null;
+}
+
+/** "1 sound, 2 looks" of an exported pack. */
+export function exportedText(r: { sounds: number; looks: number; panels: number }): string {
+  return ([[r.sounds, 'sound'], [r.looks, 'look'], [r.panels, 'panel']] as const).filter(([n]) => n > 0).map(([n, w]) => plural(n, w)).join(', ');
 }
 
 /** The picks for `packs_export`; a voice line's bytes (base64) come from `voiceData` (the bundled file). */
