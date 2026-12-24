@@ -1,12 +1,14 @@
 //! Export pack (v2-content-packs.md section 5): a `.codexpack` built by allowlist. `pack.json`
 //! is written from the fields below only, and the files are the sounds handed in, each
-//! checked again by the sound library and named by its alert id. Nothing else (no handle,
-//! path, device name, token, setting or session data) has a way in.
+//! rebuilt without its tags (`starorg_core::telemetry::sound_strip`: an artist, a recorder's
+//! notes, cover art), checked again by the sound library and named by its alert id. A sound
+//! whose tags cannot be removed with certainty is refused. Nothing else (no handle, path,
+//! device name, token, setting or session data) has a way in.
 
 use super::archive::ZipReader;
 use super::manifest::{self, FORMAT, VERSION};
 use super::text::{clean, clean_opt};
-use starorg_core::telemetry::sound_library;
+use starorg_core::telemetry::{sound_library, sound_strip};
 use std::io::Write;
 
 /// What the user typed in the Export dialog.
@@ -31,7 +33,7 @@ pub struct ExportSound {
 /// The `.codexpack` bytes, checked by reading them back the way an install would.
 pub fn build(meta: &ExportMeta, sounds: &[ExportSound]) -> Result<Vec<u8>, String> {
     if !manifest::valid_id(&meta.id) {
-        return Err("The pack id must be 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit.".into());
+        return Err("The pack id must be 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit, and not a name the app keeps for itself.".into());
     }
     let name = clean(&meta.name, manifest::NAME_MAX);
     if name.is_empty() {
@@ -48,8 +50,9 @@ pub fn build(meta: &ExportMeta, sounds: &[ExportSound]) -> Result<Vec<u8>, Strin
                 clean(&s.alert, 48)
             ));
         }
-        let f =
-            sound_library::check(&s.bytes, &s.alert).map_err(|e| format!("{}: {e}", s.alert))?;
+        let bytes =
+            sound_strip::without_tags(&s.bytes).map_err(|e| format!("{}: {e}.", s.alert))?;
+        let f = sound_library::check(&bytes, &s.alert).map_err(|e| format!("{}: {e}", s.alert))?;
         let file = format!("sounds/{}.{}", s.alert, f.format.ext());
         if files
             .iter()
@@ -57,7 +60,7 @@ pub fn build(meta: &ExportMeta, sounds: &[ExportSound]) -> Result<Vec<u8>, Strin
         {
             return Err(format!("Two sounds for {}.", s.alert));
         }
-        files.push((file, s.bytes.clone()));
+        files.push((file, bytes));
     }
     let kind = if sounds.iter().all(|s| s.voice) {
         "voice"

@@ -976,6 +976,7 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
 }
 
 pub mod sound_library;
+pub mod sound_strip;
 pub mod sounds;
 pub mod voice;
 
