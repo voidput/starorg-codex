@@ -122,6 +122,16 @@ test('game running: the box offers "Apply when game closes", and says when it is
   assert.deepEqual(homeBoxes(ch({ game_running: true, foreign_file: true, foreign_tool: 'Other' }))[0]!.buttons, [], "another tool's file: not queued");
 });
 
+test('game running and nothing to apply: nothing is asked', () => {
+  const b = homeBoxes(ch({ game_running: true }));
+  assert.deepEqual(b.map((x) => x.kind), ['ok']);
+  assert.deepEqual(b[0]!.buttons, []);
+  assert.match(b[0]!.body, /once LIVE has closed/);
+  // A run that did not finish, or stock text, still waits for the game.
+  assert.equal(homeBoxes(ch({ game_running: true, interrupted_apply: true }))[0]!.kind, 'running');
+  assert.equal(homeBoxes(ch({ game_running: true, status: { state: 'not-applied' } }))[0]!.kind, 'running');
+});
+
 test('other channel rows', () => {
   assert.equal(otherAction(ch({ status: { state: 'stale', reasons: ['build'] } }))?.label, 'Re-apply');
   assert.equal(otherAction(ch({ set_up: false }))?.action, 'setup');
