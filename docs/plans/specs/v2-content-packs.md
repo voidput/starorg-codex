@@ -232,7 +232,7 @@ note: [content-packs](../../content-packs.md).
   never a Windows device name); the app's manifest uses the same `valid_pack_id`.
 - **Resolution.** The core does not read `packs/`: the app builds `InstalledPacks` (packs with
   their sounds switched on: name, voice or not, sounds with the words of an older pack's
-  `LINES.md`) and hands it to `plan_rule_in` / `plan_event_in` (`TelemetryHost::set_installed_packs`
+  `LINES.md`, until step 3) and hands it to `plan_rule_in` / `plan_event_in` (`TelemetryHost::set_installed_packs`
   at stream start and after every install, remove or kind switch; Test uses
   `alert_test_with`). A pack sound becomes `file: "pack:<pack>:<sound>"`; a voice line of an
   installed pack `voice: { pack, rule }`. Gone or switched off: a rule's own choice is passed
@@ -262,7 +262,7 @@ note: [content-packs](../../content-packs.md).
   one entry, one version folder and no staging folder (one lock around the index and the
   rename); remove while a sound plays: the window has its decoded copy, a later load is
   not found and the fallback tone plays; a dev folder file swapped for a link after listing is
-  refused (device and inode on Unix; kind and size on Windows); a tampered `installed.json`
+  refused (how it is compared: step 3); a tampered `installed.json`
   entry cannot name a file outside its pack (alert ids, formats and file names are checked
   again on read, and one broken entry leaves the others); looks and sounds changed on disk
   are not handed over; a voice line for export is capped at 3 MB of base64 before decoding;
@@ -271,7 +271,47 @@ note: [content-packs](../../content-packs.md).
 - **Diagnostics.** A "Content packs" section: `<id> <version> (<kinds on>)` per pack and the
   number of dev folders; never a name, author, text, file name or path (tested).
 
-**Step 3 (2026-12-23): packs and the designer (K2's other half, and K3's Export for looks and
+**Step 3 (2026-12-23): security review fixes** (`packs/tests/review.rs`, `sound_strip.rs`).
+
+- **The store's own names.** `store::reserved` is the one list: `installed.json`, `dev` and
+  names beginning `.staging-` or `.trash-`. No new or older pack id may be one (a pack named
+  `installed.json` used to block every install, and one named `dev` could take the user's dev
+  packs with it on remove).
+- **Install order.** Staging folder, rename to a folder name nothing has, `installed.json`
+  (the switch), then the old copy goes. The new copy never takes the old one's place: when
+  `<version>` exists in any case, the folder is `<version>~<8 hex>` and the entry's `folder`
+  says so. So a same-version replace and versions that differ only by case are safe on every
+  disk, and no step leaves new bytes under old checksums. A failure before the switch takes the
+  new folder away again. Files and folders are flushed before the index names them.
+- **What may be deleted.** Each folder the store writes has a `.codex-pack` marker naming its
+  own place, written first and deleted last. Remove and the sweep delete a folder only with
+  the right marker; anything beside it stays, `packs/<id>/` goes only when empty, and a link
+  is never followed. The sweep runs the first time the store is opened in a process: staging
+  folders, and version folders the index does not name (not when the index cannot be read
+  whole). A copy written before the marker existed is dropped from the list on remove, its
+  folder stays.
+- **The index as input.** Every text of `installed.json` is cleaned and capped as it is read
+  (names, author, licence, about, looks, panels, skipped files and reasons); item ids and
+  checksums must have their shape.
+- **Names.** Windows device names are refused as look, panel and MFD file names too.
+- **Dev folder reads.** The opened file must be the one that was listed, so a link put at its
+  name or at its folder's is refused. On Unix by device and inode; on Windows by creation time,
+  write time and size, because std's file identity there is not stable yet. A junction is a
+  link to std and is refused at listing.
+- **Export removes tags.** `sound_strip::without_tags` rebuilds each sound: a WAV of `fmt `,
+  `fact` where needed and `data`; an MP3 of its audio frames (no ID3v1, ID3v2, APE, nor the
+  encoder's Xing/Info frame, so up to about 40 ms of the encoder's padding becomes audible as
+  silence); an Ogg with an empty comment header and new checksums. A file it cannot take apart
+  with certainty is refused with the reason. The user's own copy is not changed.
+- **A choice kept from a removed pack** plays under any later pack of the same id. The preview's
+  `named_by` lists the settings that name the id and what they do once the pack is added,
+  instead of "changes nothing".
+- **An older pack's words** (`LINES.md`) could become an alert's spoken text when the alert had
+  no callout and no toast text, and that text is also served by the telemetry bridge and to
+  paired devices (which speak it); the overlay serves no words. They are no longer kept or
+  used: the alert's id in words stands in ("hull half").
+
+**Step 4 (2026-12-23): packs and the designer (K2's other half, and K3's Export for looks and
 panels).**
 
 - **Reading.** `lib/designer/packItems.ts` reads each `packs_documents` text through the import

@@ -93,7 +93,9 @@ export function installAction(p: PackPreview): InstallAction {
 export function previewNotes(p: PackPreview): string[] {
   const out = p.pack.skipped.map((s) => `Skipped ${s.file}: ${s.reason}`);
   if (p.unknown_kinds.length) out.push(`Not in this version: ${p.unknown_kinds.join(', ')}.`);
-  out.push('Adding it changes nothing you use now: nothing is picked for you.');
+  // A choice kept from a removed pack comes back to life under any pack with that id: say so.
+  out.push(...p.named_by);
+  out.push(p.named_by.length ? 'Nothing else you use now changes: nothing is picked for you.' : 'Adding it changes nothing you use now: nothing is picked for you.');
   return out;
 }
 
@@ -114,8 +116,13 @@ export function validPackId(id: string): boolean {
   if (!/^[a-z0-9.-]{3,64}$/.test(id) || id.includes('..')) return false;
   if (!/^[a-z0-9]/.test(id) || !/[a-z0-9]$/.test(id)) return false;
   const stem = id.split('.')[0]!;
-  return !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(stem);
+  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(stem)) return false;
+  // The store's own names in packs/ (`store::reserved`).
+  return !RESERVED_IDS.includes(id);
 }
+
+/** Names in `packs/` that are the store's own, so never a pack id (a test compares them with Rust's). */
+export const RESERVED_IDS: readonly string[] = ['installed.json', 'dev'];
 
 /** A key for one offered sound. */
 export function exportKey(s: Pick<PackExportSound, 'alert' | 'source' | 'pack' | 'file'>): string {
@@ -129,7 +136,7 @@ export function exportDefaults(o: PackExportOptions): Set<string> {
 
 /** Why the picks cannot be exported now, or null. One sound per alert; `docs`: looks and panels ticked. */
 export function exportProblem(o: PackExportOptions, ticked: ReadonlySet<string>, id: string, name: string, docs = 0): string | null {
-  if (!validPackId(id)) return 'The id needs 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit.';
+  if (!validPackId(id)) return 'The id needs 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit, and not a name the app keeps for itself.';
   if (!name.trim()) return 'A name is needed.';
   const picked = o.sounds.filter((s) => ticked.has(exportKey(s)));
   if (!picked.length && !docs) return 'Tick at least one sound, look or panel.';

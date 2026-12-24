@@ -923,4 +923,71 @@ fn an_export_refuses_what_is_not_a_look_or_panel_document() {
     .unwrap();
     let c = crate::packs::read_bytes(ok, None).unwrap();
     assert_eq!(c.docs[0].0.file, "a-b");
+    // A Windows device name is no file name: the pack must still install.
+    let ok = try_doc(
+        PackKind::Panel,
+        r#"{"format":"starorg-codex-panel","name":"Con"}"#,
+    )
+    .unwrap();
+    let c = crate::packs::read_bytes(ok, None).unwrap();
+    assert!(c.skipped.is_empty());
+    assert_eq!(c.docs[0].0.file, "panel-con");
+}
+
+/// Whoever makes a pack picks its id: a choice kept from a removed pack would play the new
+/// one's sounds, so the preview says which settings name the id before anything is added.
+#[test]
+fn a_preview_lists_the_settings_that_name_its_id_already() {
+    let b = MockBackend::default();
+    assert!(previewed(&b).named_by.is_empty());
+    let sound = |s: &str| SoundChoice::PackSound {
+        pack: SAMPLE_ID.into(),
+        sound: s.into(),
+    };
+    {
+        let mut t = b.tele();
+        let s = &mut t.alerts.sounds;
+        s.voice = Some(SAMPLE_ID.into());
+        s.critical = sound("hull_critical");
+        s.rules.insert("hull_half".into(), sound("missile_locked"));
+        s.rules.insert("oxygen_low".into(), sound("oxygen_low"));
+        s.rules.insert(
+            "health_low".into(),
+            SoundChoice::Voice {
+                pack: SAMPLE_ID.into(),
+            },
+        );
+        s.events.insert("qt_route".into(), sound("missile_locked"));
+        s.rules.insert(
+            "boost_low".into(),
+            SoundChoice::PackSound {
+                pack: "other.pack".into(),
+                sound: "missile_locked".into(),
+            },
+        );
+    }
+    let n = previewed(&b).named_by;
+    assert_eq!(n.len(), 3, "{n:?}");
+    assert!(n[0].contains("callout voice") && n[0].contains("not a voice"));
+    assert!(
+        n[1].ends_with("play for the default critical sound, Hull half, Qt route."),
+        "{}",
+        n[1]
+    );
+    assert!(
+        n[2].ends_with("stays for Health low, Oxygen low."),
+        "{}",
+        n[2]
+    );
+    // A voice pack: its recordings speak at once. A long list is cut.
+    let mut c = crate::packs::read_bytes(super::mock_packs::sample_archive(), None).unwrap();
+    c.info.sounds_kind = "voice".into();
+    let mut s = b.tele().alerts.sounds.clone();
+    s.rules.clear();
+    for i in 0..9 {
+        s.rules.insert(format!("rule_{i}"), sound("missile_locked"));
+    }
+    let n = named_by(&c, &s);
+    assert!(n[0].contains("its recordings speak"), "{n:?}");
+    assert!(n[1].ends_with("and 5 more."), "{n:?}");
 }

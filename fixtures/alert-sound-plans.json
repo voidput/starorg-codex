@@ -667,6 +667,42 @@
         "fallback_tone": "warn",
         "voice": null
       }
+    },
+    {
+      "name": "an added voice pack's own text is never spoken: the alert's id in words",
+      "sounds": {
+        "rules": {
+          "hull_half": "voice:my.voice"
+        }
+      },
+      "packs": {
+        "packs": {
+          "my.voice": {
+            "name": "My voice",
+            "voice": true,
+            "sounds": {
+              "hull_half": "CANARY pack text"
+            }
+          }
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        " ",
+        " "
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "hull half",
+        "file": null,
+        "fallback_tone": "warn",
+        "voice": {
+          "pack": "my.voice",
+          "rule": "hull_half"
+        }
+      }
     }
   ]
 }

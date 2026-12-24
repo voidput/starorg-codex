@@ -117,11 +117,13 @@ pub fn alert_name(s: &str) -> bool {
     starorg_core::telemetry::valid_rule_id(s)
 }
 
-/// A look, panel or MFD file name: `A-Z a-z 0-9 _ -`, 1 to 64.
+/// A look, panel or MFD file name: `A-Z a-z 0-9 _ -`, 1 to 64, no name Windows keeps for a
+/// device (`con.json` opens the console there).
 pub fn doc_name(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        && !starorg_core::telemetry::sounds::device_name(s)
 }
 
 fn sound_file(file: &str) -> Option<(String, String)> {
@@ -399,7 +401,8 @@ pub fn open_file(path: &Path) -> Result<(ZipReader, String), String> {
 
 /// A pack folder on disk: listed once (two levels, never following a link), then read by index.
 pub struct FolderReader {
-    entries: Vec<(RawEntry, PathBuf)>,
+    /// With what the file was when it was listed: only that file is read later.
+    entries: Vec<(RawEntry, PathBuf, std::fs::Metadata)>,
 }
 
 impl FolderReader {
@@ -421,7 +424,7 @@ fn list(
     dir: &Path,
     prefix: &str,
     depth: usize,
-    out: &mut Vec<(RawEntry, PathBuf)>,
+    out: &mut Vec<(RawEntry, PathBuf, std::fs::Metadata)>,
 ) -> Result<(), String> {
     let rd = std::fs::read_dir(dir).map_err(|e| format!("The folder could not be read ({e})."))?;
     let mut items: Vec<_> = rd.filter_map(Result::ok).collect();
@@ -433,6 +436,10 @@ fn list(
         let Some(file) = e.file_name().to_str().map(str::to_owned) else {
             return Err("A file name in the pack folder is not plain text.".into());
         };
+        // The store's own note in a folder it wrote (a copy of one is still a pack).
+        if depth == 0 && file == super::store::MARKER {
+            continue;
+        }
         let path = e.path();
         let meta = std::fs::symlink_metadata(&path)
             .map_err(|err| format!("\"{}\" could not be read ({err}).", shown(&file)))?;
@@ -462,6 +469,7 @@ fn list(
                 compressed: size,
             },
             path.clone(),
+            meta,
         ));
         if descend {
             list(&path, &name, depth + 1, out)?;
@@ -480,7 +488,7 @@ impl ArchiveReader for FolderReader {
     }
 
     fn read(&mut self, i: usize, limit: u64) -> Result<Vec<u8>, String> {
-        let (e, path) = &self.entries[i];
+        let (e, path, listed) = &self.entries[i];
         // Again at read time: the folder may have changed since it was listed.
         match std::fs::symlink_metadata(path) {
             Ok(m) if m.is_file() => {}
@@ -488,11 +496,11 @@ impl ArchiveReader for FolderReader {
                 return Err(format!("\"{}\" changed while it was read.", shown(&e.name)));
             }
         }
-        let before = std::fs::symlink_metadata(path).ok();
         let f = std::fs::File::open(path)
             .map_err(|err| format!("\"{}\" could not be read ({err}).", shown(&e.name)))?;
-        // The file opened is the one just checked (not a link swapped in between).
-        if !same_file(before.as_ref(), f.metadata().ok().as_ref()) {
+        // The file opened is the one that was listed, not another reached through a link put at
+        // its name, or at its folder's, since.
+        if !f.metadata().is_ok_and(|now| same_file(listed, &now)) {
             return Err(format!("\"{}\" changed while it was read.", shown(&e.name)));
         }
         let mut buf = Vec::new();
@@ -503,12 +511,12 @@ impl ArchiveReader for FolderReader {
     }
 }
 
-/// Whether two metadata are of the same regular file (device and inode on Unix; on Windows,
-/// where only an administrator or developer mode makes links, the kind and size).
-fn same_file(a: Option<&std::fs::Metadata>, b: Option<&std::fs::Metadata>) -> bool {
-    let (Some(a), Some(b)) = (a, b) else {
-        return false;
-    };
+/// Whether two metadata are of the same regular file. On Unix by device and inode. On Windows
+/// std has no stable way to the file's identity, so by creation time, last write time and size:
+/// a file made to match all three passes. That takes another program already running as the
+/// user, which could read the file itself; a pack alone cannot do it. A junction, which anyone
+/// may make there, is a link to std like any other and is refused when the folder is listed.
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
     if !a.file_type().is_file() || !b.is_file() {
         return false;
     }
@@ -517,9 +525,12 @@ fn same_file(a: Option<&std::fs::Metadata>, b: Option<&std::fs::Metadata>) -> bo
         use std::os::unix::fs::MetadataExt;
         a.dev() == b.dev() && a.ino() == b.ino()
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        a.len() == b.len()
+        use std::os::windows::fs::MetadataExt;
+        a.creation_time() == b.creation_time()
+            && a.last_write_time() == b.last_write_time()
+            && a.file_size() == b.file_size()
     }
 }
 

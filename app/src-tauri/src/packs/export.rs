@@ -1,14 +1,16 @@
 //! Export pack (v2-content-packs.md section 5): a `.codexpack` built by allowlist. `pack.json`
 //! is written from the fields below only, and the files are the sounds handed in, each
-//! checked again by the sound library and named by its alert id, and the user's own looks and
-//! panels as the designer's sharing writes them, named from their own `name` (never by an id).
+//! rebuilt without its tags (`starorg_core::telemetry::sound_strip`: an artist, a recorder's
+//! notes, cover art), checked again by the sound library and named by its alert id. A sound
+//! whose tags cannot be removed with certainty is refused. The user's own looks and panels go in
+//! as the designer's sharing writes them, named from their own `name` (never by an id).
 //! Nothing else (no handle, path, device name, token, setting or session data) has a way in.
 
 use super::PackKind;
 use super::archive::ZipReader;
 use super::manifest::{self, FORMAT, VERSION};
 use super::text::{clean, clean_opt};
-use starorg_core::telemetry::sound_library;
+use starorg_core::telemetry::{sound_library, sound_strip};
 use std::io::Write;
 
 /// What the user typed in the Export dialog.
@@ -76,7 +78,12 @@ fn doc_file(d: &ExportDoc, files: &[(String, Vec<u8>)]) -> Result<String, String
         .take(40)
         .collect();
     let stem = stem.trim_end_matches('-');
-    let stem = if stem.is_empty() { what } else { stem };
+    // A name the reader refuses ("Con" is a Windows device) goes behind the kind's own word.
+    let stem = match stem {
+        "" => what.to_string(),
+        s if super::archive::doc_name(s) => s.to_string(),
+        s => format!("{what}-{s}"),
+    };
     let path = |n: usize| match n {
         1 => format!("{}/{stem}.json", d.kind.folder()),
         n => format!("{}/{stem}-{n}.json", d.kind.folder()),
@@ -94,7 +101,7 @@ pub fn build(
     docs: &[ExportDoc],
 ) -> Result<Vec<u8>, String> {
     if !manifest::valid_id(&meta.id) {
-        return Err("The pack id must be 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit.".into());
+        return Err("The pack id must be 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit, and not a name the app keeps for itself.".into());
     }
     let name = clean(&meta.name, manifest::NAME_MAX);
     if name.is_empty() {
@@ -111,8 +118,9 @@ pub fn build(
                 clean(&s.alert, 48)
             ));
         }
-        let f =
-            sound_library::check(&s.bytes, &s.alert).map_err(|e| format!("{}: {e}", s.alert))?;
+        let bytes =
+            sound_strip::without_tags(&s.bytes).map_err(|e| format!("{}: {e}.", s.alert))?;
+        let f = sound_library::check(&bytes, &s.alert).map_err(|e| format!("{}: {e}", s.alert))?;
         let file = format!("sounds/{}.{}", s.alert, f.format.ext());
         if files
             .iter()
@@ -120,7 +128,7 @@ pub fn build(
         {
             return Err(format!("Two sounds for {}.", s.alert));
         }
-        files.push((file, s.bytes.clone()));
+        files.push((file, bytes));
     }
     for d in docs {
         files.push((doc_file(d, &files)?, d.text.clone().into_bytes()));

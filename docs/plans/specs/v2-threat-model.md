@@ -408,19 +408,29 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   bits, one store, spent by install or cancel), changes no setting and no gate; every stored
   file is checked against its SHA-256 on every read; a pack id is never a name, and only ids
   reach the diagnostics report. Pack sounds play on the PC only: LAN view and the stream
-  overlay get no pack bytes and play the severity tone, as for an own file.
+  overlay get no pack bytes and play the severity tone, as for an own file. The store's own
+  names are never a pack id, it deletes only folders holding its own marker for that very
+  place, and it never follows a link; an older pack's `LINES.md` text is never spoken or
+  sent on; the preview names the settings that name the pack's id already; an exported sound
+  is rebuilt without its tags or refused.
 - Check: `app/src-tauri/src/packs/tests.rs` (oversize, zip bomb, traversal, links, devices,
   encryption, duplicates, nested archives, wrong or newer format, a link swapped in under a
   read, a tampered `installed.json`, SHA mismatch for sounds and looks, racing installs,
-  diagnostics without names or paths); `contract/tests_packs.rs` (preview writes nothing,
+  diagnostics without names or paths); `packs/tests/review.rs` (store-owned names, failed and
+  cut-short installs, the sweep, links at pack folders, versions apart by case only, text from
+  a tampered index); `starorg-core` `sound_strip.rs` (tagged WAV, MP3 and Ogg canaries);
+  `contract/tests_packs.rs` (preview writes nothing,
   token reuse, guessing and another store's token, racing previews, settings unchanged by
   install and remove, a pack sound falling back when switched off or removed, an export of a
   seeded state holding no secret); `tests/real_packs.rs` (the same on the real backend).
 - Residual: decoder bugs in the webview (WebView2, WebKitGTK and GStreamer) on a crafted
   sound; a misleading but clean name; licences of shared sounds, which the app does not
-  check (the Export dialog says so). On Windows the store's read-only flag is cleared before a
-  remove, and a link inside a dev folder needs an administrator or developer mode to make; the
-  dev folder check compares kind and size there, device and inode on Unix.
+  check (the Export dialog says so); on export, sound hidden in the samples themselves or in
+  padding inside audio frames (only tags are removed). On Windows the store's read-only flag is
+  cleared before a remove. A dev folder file must be the one that was listed: by device and
+  inode on Unix; on Windows std has no stable file identity, so by creation time, write time
+  and size, which another program already running as the user could forge (a junction, which
+  needs no administrator, is refused when the folder is listed, as any link).
 
 ### What 2.0 must enforce, and what waits
 

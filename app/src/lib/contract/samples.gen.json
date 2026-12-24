@@ -28782,6 +28782,7 @@
   "packs_preview_file": {
     "bytes": 10092,
     "installed": null,
+    "named_by": [],
     "origin": "file",
     "pack": {
       "docs": [
@@ -28851,6 +28852,7 @@
   "packs_preview_installed": {
     "bytes": 10092,
     "installed": "1.0.0",
+    "named_by": [],
     "origin": "file",
     "pack": {
       "docs": [
