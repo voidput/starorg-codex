@@ -29,6 +29,10 @@ Code reads it from `STARORG_MCP_CLIENT_TOKEN` (see [Connect a client](#connect-a
 address and token stay the same from start to start, so a client you connected once keeps
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
+It answers 8 connections at once and refuses more with `503 busy`. Each connection carries one
+request and closes, so that is 8 requests in flight. A server many clients share (one behind an
+MCP gateway) raises it with `--max-connections N` (1 to 1024).
+
 ## Let Claude set it up
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
@@ -675,7 +679,7 @@ in the app shows these numbers first. Details: addendum 7.18.
   `localhost`/`127.0.0.1` (DNS rebinding), caps request bodies at 1 MiB, and answers one
   endpoint, `/mcp`. A request must arrive whole within 10 seconds of its connection, and the
   body is read only after the origin and token checks, so a program without the token cannot
-  hold one of the 8 connections for longer or make the server read more than 16 KiB.
+  hold one of the connections (8 unless `--max-connections`) for longer or make the server read more than 16 KiB.
 - Your owned blueprints, character names and fleet are personal data. They are answered only to
   the local client you connected; StarOrg Codex sends them nowhere. What that client (an AI
   assistant) then does with an answer is up to the client and its provider: an assistant that

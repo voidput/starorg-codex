@@ -26,7 +26,9 @@ use std::time::{Duration, Instant};
 pub const PATH: &str = "/mcp";
 const MAX_BODY: usize = 1 << 20;
 const MAX_HEAD: usize = 16 << 10;
-const MAX_CONNECTIONS: usize = 8;
+/// Connections answered at once by default; more get `503`. Enough for the app's own
+/// clients; a server shared by many (a gateway) raises it with [`HttpServer::start_limited`].
+pub const MAX_CONNECTIONS: usize = 8;
 /// How long one request may take to arrive, head and body, from its connection.
 pub const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
 
@@ -69,6 +71,8 @@ struct Shared {
     sessions: Mutex<Vec<String>>,
     on_request: Option<OnRequest>,
     open: AtomicUsize,
+    /// Connections answered at once; more get `503`.
+    max: usize,
     deadline: Duration,
     refused: Arc<AtomicU64>,
 }
@@ -81,7 +85,33 @@ impl HttpServer {
         token: String,
         on_request: Option<OnRequest>,
     ) -> std::io::Result<Self> {
-        Self::start_with(server, port, token, on_request, REQUEST_DEADLINE)
+        Self::start_with(
+            server,
+            port,
+            token,
+            on_request,
+            REQUEST_DEADLINE,
+            MAX_CONNECTIONS,
+        )
+    }
+
+    /// [`HttpServer::start`] answering up to `max` connections at once (at least 1), for a
+    /// server that many clients share.
+    pub fn start_limited(
+        server: Server,
+        port: u16,
+        token: String,
+        on_request: Option<OnRequest>,
+        max: usize,
+    ) -> std::io::Result<Self> {
+        Self::start_with(
+            server,
+            port,
+            token,
+            on_request,
+            REQUEST_DEADLINE,
+            max.max(1),
+        )
     }
 
     fn start_with(
@@ -90,6 +120,7 @@ impl HttpServer {
         token: String,
         on_request: Option<OnRequest>,
         deadline: Duration,
+        max: usize,
     ) -> std::io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         listener.set_nonblocking(true)?;
@@ -102,6 +133,7 @@ impl HttpServer {
             sessions: Mutex::new(Vec::new()),
             on_request,
             open: AtomicUsize::new(0),
+            max,
             deadline,
             refused: refused.clone(),
         });
@@ -175,7 +207,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
                 if !peer.ip().is_loopback() {
                     continue;
                 }
-                if shared.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                if shared.open.load(Ordering::SeqCst) >= shared.max {
                     let _ = respond(&stream, 503, &[], b"busy");
                     continue;
                 }
@@ -560,6 +592,15 @@ mod tests {
     }
 
     fn start(dir: &std::path::Path, deadline: Duration, log: OnRequest) -> HttpServer {
+        start_max(dir, deadline, log, MAX_CONNECTIONS)
+    }
+
+    fn start_max(
+        dir: &std::path::Path,
+        deadline: Duration,
+        log: OnRequest,
+        max: usize,
+    ) -> HttpServer {
         let cfg = crate::store::StoreConfig {
             channels: vec![],
             default_channel: None,
@@ -580,6 +621,7 @@ mod tests {
             new_token().unwrap(),
             Some(log),
             deadline,
+            max,
         )
         .unwrap()
     }
@@ -602,6 +644,25 @@ mod tests {
 
     /// Eight connections that send nothing hold every slot only until the deadline; then a
     /// caller with the token is answered, and the idle ones are counted, not logged.
+    #[test]
+    fn a_raised_limit_answers_past_the_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let srv = start_max(
+            dir.path(),
+            Duration::from_secs(5),
+            Arc::new(|_| {}),
+            MAX_CONNECTIONS + 4,
+        );
+        let idle: Vec<TcpStream> = (0..MAX_CONNECTIONS + 2)
+            .map(|_| TcpStream::connect(srv.addr()).unwrap())
+            .collect();
+        std::thread::sleep(Duration::from_millis(200));
+        let out = ping(srv.addr(), srv.token());
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        assert_eq!(srv.refused(), 0);
+        drop(idle);
+    }
+
     #[test]
     fn idle_connections_give_their_slot_back_at_the_deadline() {
         let dir = tempfile::tempdir().unwrap();

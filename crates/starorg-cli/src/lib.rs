@@ -357,6 +357,10 @@ pub enum Command {
         /// With --http: the port (default: any free port).
         #[arg(long, value_name = "PORT", requires = "http")]
         port: Option<u16>,
+        /// With --http: connections answered at once, more get 503 "busy" (default 8). Raise
+        /// it for a server many clients share, such as one behind an MCP gateway.
+        #[arg(long, value_name = "N", requires = "http", value_parser = clap::value_parser!(u16).range(1..=1024))]
+        max_connections: Option<u16>,
         /// Print a prompt to paste into Claude Code that sets this server up, then exit.
         /// With --http: start the server and print the prompt for that run.
         #[arg(long)]
@@ -1219,6 +1223,7 @@ where
             http,
             online,
             port,
+            max_connections,
             setup_prompt,
             prompt_for,
             channel,
@@ -1238,6 +1243,8 @@ where
             let http = http.then(|| mcp_cmd::Http {
                 port: port.unwrap_or(0),
                 prompt: setup_prompt,
+                max_connections: max_connections
+                    .map_or(starorg_mcp::http::MAX_CONNECTIONS, usize::from),
             });
             match mem_opts::resolve(&cli.global, memory_limit.as_deref()) {
                 Ok(l) => mcp_cmd::run(&cli.global, channel.as_deref(), l, http, online),
