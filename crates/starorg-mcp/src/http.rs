@@ -13,6 +13,9 @@
 //! body is read only after the origin and token checks, so a caller without the token holds a
 //! connection for seconds and at most 16 KiB of headers. Those refused requests are only
 //! counted ([`HttpServer::refused`]), not passed to the request log one by one.
+//! At most [`MAX_CONNECTIONS`] are answered at once; one more waits for a slot (an assistant
+//! asks many questions in one go), and only some seconds after [`REQUEST_DEADLINE`] is it told
+//! `503`.
 //! [`HttpServer::stop`] (or dropping it) stops accepting and joins the thread.
 
 use crate::protocol::{Handled, PROTOCOL_VERSIONS, Server};
@@ -170,16 +173,27 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, peer)) => {
-                let accepted = Instant::now();
                 // Bound to loopback, so this holds; checked anyway.
                 if !peer.ip().is_loopback() {
                     continue;
                 }
+                // Later callers wait in the listener's queue meanwhile.
+                // Longer than a silent connection may hold a slot (its read timeout can run
+                // half a second over), so eight of those never turn a real caller away.
+                let patience = shared.deadline + shared.deadline.min(Duration::from_secs(2));
+                let waiting = Instant::now();
+                while shared.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS
+                    && waiting.elapsed() < patience
+                    && !stop.load(Ordering::SeqCst)
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
                 if shared.open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
-                    let _ = respond(&stream, 503, &[], b"busy");
+                    turn_away(&stream);
                     continue;
                 }
                 let slot = Slot::take(shared.clone());
+                let accepted = Instant::now();
                 // The slot is freed when the closure is dropped: after `connection` returns,
                 // when it panics, or when the thread cannot be spawned.
                 let _ = std::thread::Builder::new()
@@ -196,6 +210,23 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
             Err(_) => std::thread::sleep(Duration::from_millis(25)),
         }
     }
+}
+
+/// `503` for a caller no slot came free for. What it already sent is read first: closing a
+/// socket with unread data resets it, and the caller would see a broken connection instead
+/// of the answer.
+fn turn_away(stream: &TcpStream) {
+    let _ = stream.set_nonblocking(true);
+    let mut buf = [0u8; 4096];
+    let mut s = stream;
+    for _ in 0..(MAX_HEAD / 4096) {
+        if !matches!(s.read(&mut buf), Ok(n) if n > 0) {
+            break;
+        }
+    }
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+    let _ = respond(stream, 503, &[("Retry-After", "5".to_string())], b"busy");
 }
 
 struct Request {
@@ -421,11 +452,9 @@ fn connection(stream: &TcpStream, s: &Shared, until: Instant) -> Option<RequestL
     }
     let auth = req
         .header("authorization")
-        .and_then(|a| {
-            a.strip_prefix("Bearer ")
-                .or_else(|| a.strip_prefix("bearer "))
-        })
-        .map(str::trim);
+        .and_then(|a| a.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map(|(_, t)| t.trim());
     if !auth.is_some_and(|t| same(t.as_bytes(), s.token.as_bytes())) {
         return refuse(
             &mut r,
@@ -617,19 +646,95 @@ mod tests {
             .collect();
         // Well inside the deadline, so a slow runner still finds every slot taken.
         std::thread::sleep(Duration::from_millis(200));
-        let busy = ping(srv.addr(), srv.token());
-        assert!(!busy.starts_with("HTTP/1.1 200"), "{busy}");
         // A byte now and then does not stretch the deadline either.
         let mut drip = &idle[0];
         let _ = drip.write_all(b"P");
-        std::thread::sleep(Duration::from_millis(1300));
+        // Asked while every slot is taken: waits for one instead of being refused.
+        let started = Instant::now();
         let out = ping(srv.addr(), srv.token());
         assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        assert!(started.elapsed() > Duration::from_millis(100));
         drop(idle);
         assert_eq!(srv.refused(), MAX_CONNECTIONS as u64);
         let log = log.lock().unwrap();
         assert_eq!(log.len(), 1, "{log:?}");
         assert_eq!(log[0].method.as_deref(), Some("ping"));
+    }
+
+    /// More callers at once than slots: every one is answered (an assistant can ask twenty
+    /// questions in one go; the ones past the eighth used to see a reset connection).
+    #[test]
+    fn many_requests_at_once_are_all_answered() {
+        let dir = tempfile::tempdir().unwrap();
+        // Each answer takes a moment, so the slots do fill.
+        let srv = start(
+            dir.path(),
+            Duration::from_secs(10),
+            Arc::new(|_| std::thread::sleep(Duration::from_millis(30))),
+        );
+        let (addr, token) = (srv.addr(), srv.token().to_string());
+        let all: Vec<_> = (0..40)
+            .map(|_| {
+                let token = token.clone();
+                std::thread::spawn(move || ping(addr, &token))
+            })
+            .collect();
+        for t in all {
+            let out = t.join().unwrap();
+            assert!(out.starts_with("HTTP/1.1 200"), "{out:?}");
+        }
+    }
+
+    /// With no slot free for the whole wait the caller reads a `503`, not a reset, and a
+    /// stop meanwhile does not wait for it.
+    #[test]
+    fn a_full_server_says_busy_and_still_stops() {
+        let dir = tempfile::tempdir().unwrap();
+        let gate = Arc::new(AtomicBool::new(false));
+        let g2 = gate.clone();
+        let mut srv = start(
+            dir.path(),
+            Duration::from_millis(300),
+            Arc::new(move |_| {
+                while !g2.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }),
+        );
+        let (addr, token) = (srv.addr(), srv.token().to_string());
+        let held: Vec<_> = (0..MAX_CONNECTIONS)
+            .map(|_| {
+                let token = token.clone();
+                std::thread::spawn(move || ping(addr, &token))
+            })
+            .collect();
+        std::thread::sleep(Duration::from_millis(200));
+        let out = ping(addr, &token);
+        assert!(out.starts_with("HTTP/1.1 503"), "{out:?}");
+        assert!(out.ends_with("busy"), "{out:?}");
+        let started = Instant::now();
+        srv.stop();
+        assert!(started.elapsed() < Duration::from_secs(1));
+        gate.store(true, Ordering::SeqCst);
+        for t in held {
+            assert!(t.join().unwrap().starts_with("HTTP/1.1 200"));
+        }
+    }
+
+    #[test]
+    fn the_bearer_word_is_read_in_any_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let srv = start(dir.path(), Duration::from_secs(5), Arc::new(|_| {}));
+        let mut c = TcpStream::connect(srv.addr()).unwrap();
+        write!(
+            c,
+            "GET /mcp HTTP/1.1\r\nAuthorization: BEARER {}\r\n\r\n",
+            srv.token()
+        )
+        .unwrap();
+        let mut out = String::new();
+        c.read_to_string(&mut out).unwrap();
+        assert!(out.starts_with("HTTP/1.1 405"), "{out}");
     }
 
     /// Without the token the answer is `401` at once: the announced 1 MiB body is never read.

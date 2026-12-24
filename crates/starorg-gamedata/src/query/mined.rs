@@ -609,9 +609,14 @@ pub fn closest_ores(spawns: &MiningSpawns, query: &str) -> Vec<OreGuess> {
             });
         }
     }
+    // As close as each other: the one that starts with the letter asked. A slip is seldom in
+    // the first letter ("larinite" is Laranite, not Carinite).
+    let first = asked.first().and_then(|a| a.chars().next());
+    let other_start = |g: &OreGuess| g.name.chars().next().map(|c| c.to_ascii_lowercase()) != first;
     out.sort_by(|a, b| {
         a.distance
             .cmp(&b.distance)
+            .then_with(|| other_start(a).cmp(&other_start(b)))
             .then_with(|| a.name.cmp(&b.name))
     });
     out
@@ -870,13 +875,19 @@ mod tests {
         let mut s = spawns();
         s.rocks.push(MinedRock {
             rock: "MineableRock_Zz".into(),
-            ores: ["gold_ore", "iron_ore", "ouratite_raw"]
-                .iter()
-                .map(|e| MinedOre {
-                    element: e.to_string(),
-                    ..Default::default()
-                })
-                .collect(),
+            ores: [
+                "gold_ore",
+                "iron_ore",
+                "ouratite_raw",
+                "carinite",
+                "laranite_raw",
+            ]
+            .iter()
+            .map(|e| MinedOre {
+                element: e.to_string(),
+                ..Default::default()
+            })
+            .collect(),
             ..Default::default()
         });
         let names =
@@ -885,6 +896,9 @@ mod tests {
         assert_eq!(names("Quantanium Ore"), ["Quantainium"]);
         assert_eq!(names("oratite"), ["Ouratite"]);
         assert_eq!(names("sadarix"), ["Sadaryx"]);
+        // One letter from both: the one that starts as asked.
+        assert_eq!(names("larinite"), ["Laranite", "Carinite"]);
+        assert_eq!(names("caranite"), ["Carinite", "Laranite"]);
         let g = &closest_ores(&s, "quantanium")[0];
         assert_eq!((g.ore.as_str(), g.distance), ("quantainium_raw", 1));
         // The guess is a key where_mined answers.

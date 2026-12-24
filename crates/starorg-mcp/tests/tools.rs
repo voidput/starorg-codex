@@ -37,7 +37,12 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Zz Glowreed", "className": "Harvestable_ZzGlowreed", "id": "id-glowreed", "type": "Misc", "subType": "Harvestable", "tags": []},
             {"name": "Zz Grit", "className": "Harvestable_Mineral_1H_ZzGrit", "id": "id-grit", "type": "Misc", "subType": "Harvestable", "tags": []},
             {"name": "Zz Test Rifle", "className": "zz_rifle_test_01", "id": "id-zzrifle", "type": "WeaponPersonal", "subType": "Medium", "tags": []},
-            {"name": "Zz Test Knife", "className": "zz_knife_test_01", "id": "id-zzknife", "type": "WeaponPersonal", "subType": "Knife", "tags": []}
+            {"name": "Zz Test Knife", "className": "zz_knife_test_01", "id": "id-zzknife", "type": "WeaponPersonal", "subType": "Knife", "tags": []},
+            // A prop without a name before the item it packs, and a module that shares a word
+            // with a ship.
+            {"name": "Carryable_packaging_zzstim_1", "className": "Carryable_packaging_zzstim_1", "id": "id-zzpack", "type": "Misc", "tags": []},
+            {"name": "ZzStim (Hemozal)", "className": "crlf_zzstim_01", "id": "id-zzstim", "type": "Misc", "tags": []},
+            {"name": "Vaux-Q7 Module", "className": "Mining_Module_Vaux_Zz", "id": "id-vauxq7", "type": "MiningModifier", "tags": []}
         ]}),
     );
     d.insert(
@@ -46,7 +51,9 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Aegis Gladius", "displayName": "Aegis Gladius", "recordName": "EntityClassDefinition.AEGS_Gladius", "id": "id-gladius", "manufacturer": "aegs", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": 220, "boostSpeed": 1200}, "totals": {"cargoScu": 0},
              "loadout": {"quantumDrives": [{"item": "QDRV_ZZ_S01_Quasar", "name": "Quasar", "size": 1}], "coolers": [{"item": "COOL_ZZ", "name": "Chill", "size": 1, "count": 2}], "armor": {"item": "ARMR_ZZ", "name": "Hull Armor", "size": 1}}},
             {"name": "Anvil Arrow", "displayName": "Anvil Arrow", "recordName": "EntityClassDefinition.ANVL_Arrow", "id": "id-arrow", "manufacturer": "anvl", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": if ptu { 240 } else { 230 }, "boostSpeed": 1250}, "totals": {"cargoScu": 6},
-             "loadout": {"cargoGrids": [{"item": "CargoGrid_ZZ", "size": 1}]}}
+             "loadout": {"cargoGrids": [{"item": "CargoGrid_ZZ", "size": 1}]}},
+            {"name": "Zz Q7 Hauler", "displayName": "Zz Q7 Hauler", "recordName": "EntityClassDefinition.ZZ_Hauler_Q7", "id": "id-q7", "manufacturer": "zz", "role": "Freight", "size": 5, "totals": {"cargoScu": 696}},
+            {"name": "Zz Q7 Hauler Military", "displayName": "Zz Q7 Hauler Military", "recordName": "EntityClassDefinition.ZZ_Hauler_Q7_Mil", "id": "id-q7m", "manufacturer": "zz", "role": "Freight", "size": 5, "totals": {"cargoScu": 468}}
         ]}),
     );
     d.insert(
@@ -154,7 +161,11 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "BP_REWARDS_ORPHAN", "blueprints": [{"blueprint": "BP_Verdict", "weight": 1}]}
         ], "summary": {"blueprints": 3, "withModifiers": 1}}),
     );
-    d.insert("game-wikelo-trades", json!({"trades": []}));
+    d.insert(
+        "game-wikelo-trades",
+        json!({"trades": [{"name": "ZzTrade_Gun", "contracts": ["ZzTrade_Gun"],
+            "handIns": [{"item": "harvestable_zzbogleaf", "amount": 20}, {"item": "Zzium", "amount": 24, "kind": "resource"}]}]}),
+    );
     d.insert(
         "game-mining-spawns",
         json!({"rocks": [
@@ -162,7 +173,12 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "tier": "Rare", "deposit": "Zz Quantainium", "signature": 3500, "ores": [{"element": "quantainium_raw"}]}
         ], "oreSpawns": [
             {"ore": "quantainium_raw", "location": "Stanton1", "system": "Stanton", "body": "Hurston",
-             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.12}
+             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.12},
+            // Presets with no body: their `system` is the key's stem, as extracted.
+            {"ore": "quantainium_raw", "location": "Lagrange_B", "system": "Lagrange",
+             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.02},
+            {"ore": "quantainium_raw", "location": "AaronHalo", "system": "Aaronhalo", "body": "Aaron Halo",
+             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.01}
         ], "locations": [
             {"key": "Stanton1", "starmapRecord": "StarMapObject.Stanton1", "bodySize": 999000, "entries": []},
             {"key": "Zeta1", "system": "Zeta", "body": "Zeta Prime", "entries": [
@@ -229,6 +245,8 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             bounty("ZzAlpha", "Veteran", 400.0),
             {"generator": "Zz_BHG", "handler": "Zz_BHG_Intro", "debugName": "ZzIntro", "id": "c-intro", "title": "Zz Intro Course", "contractor": "Zz Hunters Guild",
              "availability": {"onceOnly": true}, "results": {"fixedReward": {"reward": 1000, "currencyType": "UEC"}, "completionTags": [{"tag": "tag-intro", "count": 1}], "badges": ["ZzBadge"]}},
+            {"generator": "TheCollector", "handler": "Zz_Collector", "debugName": "ZzTrade_Gun", "id": "c-trade", "title": "Zz Gun For Weeds", "contractor": "Wikelo",
+             "availability": {}, "results": {"items": [{"item": "behr_lmg_ballistic_01", "amount": 1}]}},
             {"generator": "Zz_BHG", "handler": "Zz_Dev", "debugName": "ZzDev", "id": "c-dev", "title": "Zz Bounty", "notForRelease": true, "availability": {}}
         ], "localities": {}, "summary": {"contracts": 5}}),
     );
@@ -249,7 +267,8 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "ZzMurder", "displayName": "Zz Murder", "category": "felonies", "triggers": [], "parameters": {"isFelony": true, "felonyMerits": 3000, "lifetime": 168}}
         ], "jurisdictions": [
             {"name": "ZzCorp", "displayName": "Zz Corporation", "parent": "uee", "respectsParentLaws": true, "isPrison": false, "baseFine": 125,
-             "maxStolenGoodsPossessionScu": 1, "crimes": [{"crime": "ZzTrespass"}], "prohibitedGoods": ["zzweed"], "controlledSubstanceClasses": []}
+             "maxStolenGoodsPossessionScu": 1, "crimes": [{"crime": "ZzTrespass"}], "prohibitedGoods": ["zzweed"],
+             "controlledSubstanceClasses": [{"commodities": [], "maxPossessionScu": 0.125}, {"commodities": ["zzdust"], "maxPossessionScu": 0.125}, {"commodities": [], "maxPossessionScu": 0.125}]}
         ], "summary": {"crimes": 2}}),
     );
     d.insert(
@@ -2508,7 +2527,7 @@ fn generic_dataset_tools() {
         "dataset_read",
         json!({"dataset": "ships", "collection": "vehicles", "limit": 1}),
     );
-    assert_eq!(page["records"]["total"], 2);
+    assert_eq!(page["records"]["total"], 4);
     assert!(page["records"]["nextCursor"].is_string());
     // Any text field with `everywhere`: the role is not a name.
     let none = ok(
@@ -2971,7 +2990,7 @@ fn reputation_law_refine_travel_cargo_and_rules() {
     let c = ok(&s, "cargo", json!({"ship": "ANVL_Arrow"}));
     assert_eq!(c["cargoScu"].as_f64(), Some(6.0));
     let list = ok(&s, "cargo", json!({"min_scu": 1}));
-    assert_eq!(list["ships"]["total"], 1);
+    assert_eq!(list["ships"]["total"], 3);
 
     // Planet: a planet file's ground layers with rocks and pickups; a spawn table's groups.
     let p = ok(&s, "planet", json!({"body": "zeta iii"}));
@@ -3010,3 +3029,7 @@ fn reputation_law_refine_travel_cargo_and_rules() {
         2000
     );
 }
+
+/// The table over every tool, and the answers that were once wrong.
+#[path = "tools/hardening.rs"]
+mod hardening;

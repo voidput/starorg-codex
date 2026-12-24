@@ -2,6 +2,7 @@
 //! on this computer (Claude Code, Claude Desktop, ...). See `docs/mcp.md`.
 //!
 //! - [`protocol`]: JSON-RPC 2.0 + the MCP lifecycle and tool calls (no SDK);
+//! - [`arguments`]: tool arguments checked against the tool's schema;
 //! - [`tools`]: the tools and their answers, over [`starorg_gamedata::query`];
 //! - [`store`]: datasets per channel and build, extracted once by a worker process and
 //!   cached as JSON under the app cache directory;
@@ -22,6 +23,7 @@
 //! Read-only throughout: no tool writes game files or app settings, and nothing here opens
 //! a network connection (the HTTP transport only listens on 127.0.0.1).
 
+pub mod arguments;
 pub mod carried;
 pub mod commodities;
 pub mod extract;
