@@ -500,6 +500,80 @@ time):
 - **Grid:** `compact` never floats panels up; on fit pages an overlapping panel moves to the
   first free place or is left out. Scroll pages stop at 400 rows; 64 panels at most per call.
 
+### Built so far: step U1 (values, renderer, storage, built-ins)
+
+Branch `feat/v2-designer`. Nothing here is the designer itself (D2); this is what it draws with.
+
+| Part | Where | Tests |
+|---|---|---|
+| `telemetry_signals`: every plain signal's latest value on the bus, `{ version, seq, at_ms, values }` | `app/src-tauri/src/contract/signals.rs`, the default `TelemetryBackend::telemetry_signals`; TS `TelemetrySignals`, `SignalWire` in `lib/contract/telemetry.ts`; browser mock `lib/contract/mock-signals.ts` | Rust: every kind's encoding, identity canary (a bus seeded with the handle, the wallet balance, ship name, shard, location and contract title gives none of them); samples; TS: `designermocks.test.ts` |
+| `cockpit_layouts_get` / `cockpit_layouts_save { doc, base_rev }` over `cockpit-layouts.json` beside `app.json` | `contract/cockpit.rs` (`CockpitBackend` half), `real/cockpit.rs`, mock in memory; TS `lib/contract/cockpit.ts`, `mock-cockpit.ts` | Rust: no file, rev counting, stale rev, 1 MiB cap on save and read, envelope, newer and damaged files, memory store, TS mirror, allowlists |
+| Signal readings, rule adapter, tones, formats, staleness | `lib/designer/values.ts` (`readSignal`, `decodeWire`, `toRuleValues`, `toneFor`, `formatNumber`, `readingText`, `levelOf`, `isStale`) | `designervalues.test.ts` |
+| One refcounted poller, 5 Hz while held, paused while hidden | `lib/designer/poller.ts`; `lib/stores/signals.svelte.ts` (`signals.hold()`, `latest`, `rule`, `stale`, `now`) | `designervalues.test.ts` |
+| Layouts store | `lib/designer/layouts.ts` (`loadLayouts`, `docForSave`), `lib/designer/store.svelte.ts` (`designer.load()`, `designer.save()`) | `designerstore.test.ts` |
+| 16 built-in panels as data | `lib/designer/builtins/` (`BUILTIN_PANELS`): speed, heading, altitude, G, fuel, hull, shields, quantum, countermeasures, power, system lamps, gear and lights, flight assists, vitals, alerts, mission tracker | `designerbuiltins.test.ts`: zero issues as an import, catalogue signals only (no identity, none retired), actions from the game's list, none dangerous, 44 px buttons at default size |
+| Renderer | `components/designer/CustomPanel.svelte`, `elements/*.svelte`, `customPanel.css` | `designerrender.test.ts` (static rules); headless renders on the mock only |
+| Preview | "Custom panels (preview)" card on Live telemetry > Now (`CustomPanelsPreview.svelte`, `lib/designer/preview.ts`) | `designerstore.test.ts` |
+
+**Value encoding** (`SignalWire`): NO DATA `null`; N/A `{ "special": "na" }`; NO SHIP
+`{ "special": "no_ship" }`; bool, number (also counts and Unix ms), text as themselves; a state
+`{ key, on, pending, caution }`; ratios a list (two decimals); an alert level `{ active, value }`;
+a pulse `{ count }`. In `RuleValues`: a state reads as its key, an alert level as `active`, a pulse
+as its count; missing values and ratio lists are absent, so a rule on them never holds.
+
+Readings taken and differences from the spec and the cockpit spec:
+
+- **Sources.** `telemetry_signals` reads the bus for every source (game, replay, mock): the Live
+  screen shows whichever stream runs. Identity-class signals are left out by class, so the
+  tracked contract's title and objective (identity) are never served either.
+- **`seq`** is in the answer beside `version` and `at_ms` (not in the step's brief): an
+  unchanged `seq` keeps the store's object, so nothing redraws.
+- **The Rust mock** has no synthetic set of its own: its bus is filled by its synthetic stream,
+  so the default method serves it. The browser mock makes values on sine waves while its stream
+  runs (NO DATA otherwise); on foot, every ship signal reads NO SHIP; a replay reads alert
+  levels N/A. `?context=` drives its step.
+- **Allowlists.** `telemetry_signals` and `cockpit_layouts_get` are on the display window's
+  list; `cockpit_layouts_save` is main window only (cockpit 9 lists both for the display; the
+  display edits nothing yet, so the narrower list). Neither is served to a paired device.
+- **Layouts file cap** 1 MiB (cockpit 5 says 512 KB; the step's brief says 1 MiB, taken). Caps
+  kept by Rust: 256 panels, 64 looks, 16 layouts, ids `[A-Za-z0-9_-]{1,64}`, each body an object.
+  A stale save is `stale`; a file from a newer version is never written over (`needs-decision`);
+  a damaged or oversized file reads as empty (`state: damaged`) and the next save moves it to
+  `cockpit-layouts.damaged.json`. `cockpit-layouts` is emitted after a save, payload
+  `{ from, rev }`; no TS listener yet (the next step's designer needs one; the transport has no
+  hook for it). The localStorage document of cockpit stages 1-2 is not moved (nothing writes it here).
+- **Stored panels** are parsed with `source: 'stored'` (a dangerous button the user kept stays).
+- **Stale** = no good read for 2 s, or `game.link` reads `stale`: the body dims to 55 % and the
+  title bar says STALE.
+- **`needs`** only hides the elements when the Follow context is known and not listed; with no
+  context (no stream) the elements show and read NO DATA.
+- **Wrong kind** (a bound signal its element cannot draw) is drawn N/A with the reason in the
+  title; an identity binding reads "Not shown here"; an unknown id "Needs a newer version".
+- **Unverified control groups** draw UNKNOWN with a dashed lamp, whatever the value says.
+- **Buttons** are `ActionButton` (`size="bar"`, 44 px) with the panel label as its stateless text;
+  the real action is its tooltip, and a caption "label → real action" shows when the label differs.
+  Long press for the real name is not built (ActionButton blocks the context menu). On a `view`
+  screen a button is its state lamp.
+- **`list`** has no feed of lines on the bus (pulses are counts): it lists each time a pulse
+  counted up (or a text changed) while the element is on screen, starting from the first value seen.
+- **`spark`** reads the graphs' history (`telemetry.watchHistory()`), so it polls at 1 Hz on its own
+  store, not the signal store.
+- **Look tokens.** Drawn: every colour; corner, radius, edge width, pad, gap; face, label and value
+  size, caps; glow (edges, or values too with `glow_on: all`), scan, backdrop grid and dots; frame
+  box, cut, bracket, elbow, none; `title_at` bar; rail left/right with up to 6 colours and
+  `rail_marks`; `frame_marks` corners; `edge_double`; every variant of bar, gauge, readout, lamp,
+  tape, button. Inert or partial: `motion` fade and slide are the same (150 ms on bar and gauge
+  fills); `on_accent` is used only by the title bar and pill buttons; ActionButton keeps its own
+  tone borders and icons inside the look's colours. Enumerated tokens are read from the
+  `lookToCssVars` output into data attributes on the wrapper (CSS cannot branch on a variable).
+- **Shapes.** The inner arrangement follows the panel's own tile size (`shapeOf` of the body).
+- **Preview card**: shown with a user panel saved or `localStorage['starorg.designer.preview'] = '1'`;
+  page grid 24 columns of 40 px rows (two columns of whole panels under 860 px); hud look.
+
+Not verified: the real backend against a running game (only the mock's synthetic stream and the
+Rust tests' seeded bus were exercised); WebKitGTK and WebView2 rendering (headless Chromium renders
+of the mock only); `cqh`/`cqw` container units and `color-mix` on the oldest supported webviews.
+
 ## 10. Tests and gates
 
 - `panel.test.ts`: every element kind with every special value; caps; unknown kinds and
