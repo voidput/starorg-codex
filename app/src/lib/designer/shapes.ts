@@ -20,6 +20,7 @@
  * Input kind: `touch`, `pointer` or `view`, found by itself (a coarse pointer means touch; an
  * overlay is always view) or set by hand per screen. Stored with the screen, never in a design.
  */
+import { gridFor } from './keys.ts';
 import { reflow, type GridItem, type GridOpts } from '../cockpit/grid.ts';
 
 export const SHAPES = ['strip', 'wide', 'desk', 'tall', 'column'] as const;
@@ -126,11 +127,16 @@ export function pressable(kind: InputKind): boolean {
 const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
+/** The kinds with keys to press. */
+const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page'];
+
 export interface TouchElement {
   kind: string;
   at: readonly number[];
   cases?: readonly { elements: readonly TouchElement[] }[];
   else?: readonly TouchElement[];
+  /** A selector's choices. */
+  items?: readonly unknown[];
 }
 export interface TouchPanel {
   elements: readonly TouchElement[];
@@ -162,10 +168,21 @@ export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: nu
   const walk = (list: readonly TouchElement[], path: string) => {
     list.forEach((e, i) => {
       const p = `${path}.${i}`;
-      if (e.kind === 'button' && e.at.length === 4) {
+      if (PRESSED.includes(e.kind) && e.at.length === 4) {
+        let cw = ((e.at[2] ?? 0) * tw) / INNER;
+        let ch = ((e.at[3] ?? 0) * th) / INNER;
+        if (e.kind === 'selector') {
+          const g = gridFor(Math.max(1, e.items?.length ?? 1), cw, ch);
+          cw /= g.cols;
+          ch /= g.rows;
+        } else if (e.kind === 'stepper') {
+          // Its two keys: a side of it each, or its ends when it stands upright (controls.css).
+          if (ch > cw * 1.1) ch = Math.min(ch * 0.32, cw * 0.8);
+          else cw = Math.min(cw * 0.3, ch * 1.2);
+        }
         // Sub-pixel sizes are floored: 43.9 px is under 44.
-        const w = Math.floor(((e.at[2] ?? 0) * tw) / INNER + 1e-9);
-        const h = Math.floor(((e.at[3] ?? 0) * th) / INNER + 1e-9);
+        const w = Math.floor(cw + 1e-9);
+        const h = Math.floor(ch + 1e-9);
         if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: p, kind: 'small_button', w, h, fix: `Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
       }
       e.cases?.forEach((c, j) => walk(c.elements, `${p}.cases.${j}.elements`));

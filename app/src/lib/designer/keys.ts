@@ -1,0 +1,348 @@
+/**
+ * What a control shows and which single action a press would send
+ * (docs/plans/specs/v2-panel-designer.md, step U7). Pure; node tests (tests/designerkeys.test.ts).
+ *
+ * - One press by a person sends one action. Nothing here presses: a rule only changes what is shown
+ *   and which action a press would send.
+ * - A state is what the game reports now, never a guess after a press.
+ * - The action is fixed when the finger goes down (`guardDown`); if it changed under the finger in
+ *   the last 300 ms before that, the press is ignored and said so.
+ */
+import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
+import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
+import type { SignalDef } from './signals.ts';
+import { MISSING_WORD, defaultTone, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
+import type { TelemetrySignals } from '../contract/telemetry.ts';
+
+/** How a key is drawn: lit, quiet, on its way, not known (no data, no ship, not confirmed), or without a state. */
+export type KeyLook = 'on' | 'off' | 'moving' | 'unknown' | 'plain';
+
+export interface KeyFaceView {
+  look: KeyLook;
+  tone: Tone | null;
+  /** The control's name. */
+  label: string;
+  /** Its state in a word, on its own line; empty for none. */
+  word: string;
+  icon?: IconName;
+}
+
+/** What an action sets, for a key bound to that value: the key is lit while the value is that. */
+const TARGETS: Readonly<Record<string, readonly string[]>> = {
+  v_set_flight_mode: ['FLIGHT'],
+  v_set_guns_mode: ['GUNS'],
+  v_set_scan_mode: ['SCAN'],
+  v_set_mining_mode: ['MINING'],
+  v_set_quantum_mode: ['QUANTUM'],
+  v_set_refuel_mode: ['REFUEL'],
+  v_set_salvage_mode: ['SALVAGE'],
+  v_master_mode_set_nav: ['NAV'],
+  v_master_mode_set_scm: ['SCM'],
+  v_deploy_landing_system: ['DOWN'],
+  v_retract_landing_system: ['UP'],
+  v_weapon_gimbals_state_set_locked: ['LOCKED'],
+  v_weapon_gimbals_state_set_unlocked: ['FREE'],
+  v_weapon_pip_set_lead: ['LEAD'],
+  v_weapon_pip_set_lag: ['LAG'],
+  v_open_all_doors: ['OPEN'],
+  v_close_all_doors: ['CLOSED'],
+  v_lock_all_doors: ['LOCKED'],
+  v_unlock_all_doors: ['UNLOCKED'],
+  v_ifcs_vector_decoupling_on: ['DECOUPLED'],
+  v_ifcs_vector_decoupling_off: ['COUPLED'],
+};
+
+/** The state keys an action leads to, when it sets one value rather than flips it; null for a toggle. */
+export function setsTo(action: string): readonly string[] | null {
+  if (Object.hasOwn(TARGETS, action)) return TARGETS[action]!;
+  if (/_on$/.test(action)) return ['ON', 'ARMED'];
+  if (/_off$/.test(action)) return ['OFF'];
+  return null;
+}
+
+/**
+ * What an action is about: the value the game reports for it and an icon of its own (no two actions
+ * of different meaning share one). By the action's stem, so on, off and toggle agree. A key that
+ * names no `state` or `icon` takes these; one that does keeps its own.
+ */
+const ABOUT: readonly (readonly [RegExp, string | null, IconName | null])[] = [
+  [/^v_set_flight_mode$/, 'control.operator_mode', 'rocket'],
+  [/^v_set_guns_mode$/, 'control.operator_mode', 'crosshair'],
+  [/^v_set_scan_mode$/, 'control.operator_mode', 'radar'],
+  [/^v_set_mining_mode$/, 'control.operator_mode', 'pickaxe'],
+  [/^v_set_quantum_mode$/, 'control.operator_mode', 'orbit'],
+  [/^v_set_refuel_mode$/, 'control.operator_mode', 'fuel'],
+  [/^v_set_salvage_mode$/, 'control.operator_mode', 'recycle'],
+  [/^v_master_mode_set_nav$/, 'control.master_mode', 'navigation'],
+  [/^v_master_mode_set_scm$/, 'control.master_mode', 'swords'],
+  [/^v_master_mode_cycle$/, 'control.master_mode', 'refresh-cw'],
+  [/landing_system$/, 'control.gear', 'plane-landing'],
+  [/^v_lights/, 'control.lights', 'lightbulb'],
+  [/^v_vtol/, 'control.vtol', 'arrow-up'],
+  [/^v_transform/, 'control.transform', 'layers'],
+  [/gforce_safety$|gsafe/, 'control.ifcs.g_safe', 'gauge'],
+  [/_esp$/, 'control.ifcs.esp', 'target'],
+  [/proximity_assist/, 'control.ifcs.proximity_assist', 'circle-dot'],
+  [/vector_decoupling/, 'control.ifcs.decoupled', 'move-3d'],
+  [/speed_limiter_(?!up|down)/, 'control.ifcs.speed_limiter', 'timer'],
+  [/power_\w*shields/, 'control.power.shields', 'shield'],
+  [/power_\w*weapons/, 'control.power.weapons', 'zap'],
+  [/power_\w*thrusters/, 'control.power.thrusters', 'wind'],
+  [/^v_power_/, 'control.power.main', 'power'],
+  [/gimbals_state/, 'control.weapons.gimbals', 'locate-fixed'],
+  [/light_amplification/, 'control.light_amp', 'eye'],
+  [/all_doorlocks$|lock_all_doors$/, 'control.door_locks', 'lock'],
+  [/all_doors$/, 'control.doors', 'door-open'],
+  [/^v_invoke_ping$/, null, 'radio'],
+  [/^v_scanning_trigger_scan$/, null, 'scan-search'],
+  [/^v_target_hail$/, null, 'megaphone'],
+  [/^v_atc_request$/, null, 'tower-control'],
+  [/^v_toggle_docking_request$/, null, 'anchor'],
+  [/^v_flightready$/, null, 'circle-check'],
+  [/^mobiglas$/, null, 'smartphone'],
+  [/^v_starmap$/, null, 'map'],
+  [/^pc_pit_inventory$/, null, 'backpack'],
+  [/flashlight/, null, 'flashlight'],
+  [/^visor_wipe$/, null, 'droplets'],
+  [/^toggleEquipHelmet$/, null, 'hard-hat'],
+];
+export function aboutAction(action: string): { state: string | null; icon: IconName | undefined } {
+  const a = ABOUT.find(([re]) => re.test(action));
+  return { state: a?.[1] ?? null, icon: a?.[2] ?? undefined };
+}
+
+/** An action's name for a key that shows its state beside it: "Set flight mode" is "Flight", "ESP on / off" is "ESP". */
+export function keyName(words: string): string {
+  const s = words.replace(/^Set (.+) mode$/i, '$1').replace(/^(NAV|SCM) mode$/, '$1').replace(/ (on \/ off|lock \/ unlock|open \/ close)$/i, '');
+  return s ? s[0]!.toUpperCase() + s.slice(1) : words;
+}
+
+/** The words of a key's label are all in its action's own name ("Gear", "Gear down"): nothing to add. */
+export function saysIt(label: string, name: string): boolean {
+  const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const own = new Set(words(name));
+  const l = words(label);
+  return l.length > 0 && l.every((w) => own.has(w));
+}
+
+const quiet = (r: Reading) => r.t === 'state' && ['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED', 'CLOSED', 'FREE', 'ARMED', 'NONE'].includes(r.key);
+
+/** The face of a key bound to one signal (`state`), or to none. */
+export function keyFace(o: { label: string; icon?: IconName; action: string; r: Reading | null; def: SignalDef | undefined }): KeyFaceView {
+  const base = { label: o.label, icon: o.icon, tone: null as Tone | null };
+  const r = o.r;
+  if (!r) return { ...base, look: 'plain', word: '' };
+  if (isMissing(r)) return { ...base, look: 'unknown', word: MISSING_WORD[r.t] };
+  // A group never seen changing in a real session: its state is not guessed.
+  if (o.def && o.def.family === 'control' && !o.def.verified) return { ...base, look: 'unknown', word: 'UNKNOWN' };
+  const key = r.t === 'state' ? r.key : r.t === 'bool' ? (r.v ? 'ON' : 'OFF') : '';
+  if (r.t === 'state' && r.pending) return { ...base, look: 'moving', word: key };
+  const tone = defaultTone(r, o.def);
+  const to = setsTo(o.action);
+  if (to) {
+    // A key that sets one value: the one in force is lit, the others say nothing of it.
+    const here = to.includes(key);
+    return { ...base, look: here ? 'on' : 'off', tone: here ? tone : null, word: here ? 'ACTIVE' : '' };
+  }
+  const on = r.t === 'bool' ? r.v : r.t === 'state' ? (r.on ?? !quiet(r)) : false;
+  return { ...base, look: on ? 'on' : 'off', tone, word: key };
+}
+
+/** The first state whose rule holds, or -1. */
+export function stateIndex(states: readonly { when: Rule }[], rule: RuleValues): number {
+  return states.findIndex((s) => evalRule(s.when, rule));
+}
+
+/**
+ * Why nothing can be said: every signal the rules read is missing now. Null while at least one is
+ * there (then "no rule holds" is an answer), and for rules over nothing.
+ */
+export function unreadable(rules: readonly Rule[], sig: TelemetrySignals | null): MissingReading | null {
+  const ids = [...new Set(rules.flatMap((r) => ruleSignals(r)))];
+  if (!ids.length) return null;
+  let first: MissingReading | null = null;
+  for (const id of ids) {
+    const r = readSignal(sig, id);
+    if (!isMissing(r)) return null;
+    first ??= r;
+  }
+  return first;
+}
+
+export interface ButtonNow {
+  face: KeyFaceView;
+  /** The one action a press sends now. */
+  action: string;
+  /** The state showing (-1: the default). */
+  index: number;
+}
+
+/** A button with states: what it shows and would send now. */
+export function buttonNow(el: Pick<ButtonEl, 'action' | 'label' | 'icon' | 'states'>, name: string, sig: TelemetrySignals | null, rule: RuleValues): ButtonNow {
+  const states: readonly ButtonState[] = el.states ?? [];
+  const lost = unreadable(states.map((s) => s.when), sig);
+  if (lost) return { face: { look: 'unknown', tone: null, label: name, word: MISSING_WORD[lost.t], icon: el.icon }, action: el.action, index: -1 };
+  const i = stateIndex(states, rule);
+  const s = states[i];
+  if (!s) return { face: { look: 'off', tone: null, label: name, word: '', icon: el.icon }, action: el.action, index: -1 };
+  return { face: { look: s.look ?? 'off', tone: s.tone ?? null, label: name, word: s.label, icon: s.icon ?? el.icon }, action: s.action ?? el.action, index: i };
+}
+
+/** Why a control cannot be pressed now, in its own words; null when it can. */
+export function blockedBy(e: Enabled | undefined, rule: RuleValues): string | null {
+  if (!e || evalRule(e.when, rule)) return null;
+  return e.reason ?? 'Not now';
+}
+
+// ---- The press guard ------------------------------------------------------------------------------
+
+/** An action that changed this shortly before the finger went down is not the one the player aimed at. */
+export const SETTLE_MS = 300;
+export const CHANGED_WORDS = 'It changed: press again';
+
+export interface GuardState {
+  /** What a press would send now, and since when. */
+  action: string;
+  since: number;
+  /** Fixed at the finger's (or the key's) going down; null while nothing is pressed. */
+  held: { action: string; ok: boolean } | null;
+}
+
+export const guardStart = (action: string, now = -Infinity): GuardState => ({ action, since: now, held: null });
+
+/** The values moved: the action a press would send may be another. A finger already down keeps its own. */
+export function guardAction(s: GuardState, action: string, now: number): GuardState {
+  return s.action === action ? s : { ...s, action, since: now };
+}
+
+export function guardDown(s: GuardState, now: number): GuardState {
+  return { ...s, held: { action: s.action, ok: now - s.since >= SETTLE_MS } };
+}
+
+/** Up, away or cancelled. */
+export const guardUp = (s: GuardState): GuardState => (s.held ? { ...s, held: null } : s);
+
+/**
+ * The click: the action fixed when it began, or null when it is ignored. A click with no beginning
+ * (an assistive device) is judged as if it began now.
+ */
+export function guardClick(s: GuardState, now: number): string | null {
+  const h = s.held ?? guardDown(s, now).held!;
+  return h.ok ? h.action : null;
+}
+
+// ---- Page buttons -----------------------------------------------------------------------------------
+
+/** What a page button needs of the design it is on (DesignViewer.svelte gives it by context). */
+export interface PageNav {
+  pages: readonly { id: string; name: string }[];
+  /** The page shown. */
+  current: number;
+  /** Following what the player does is paused by a page picked by hand. */
+  paused: boolean;
+  /** The design has page logic that is on. */
+  follows: boolean;
+  go(index: number): void;
+  follow(): void;
+}
+
+export interface PageTarget {
+  /** The page it goes to; null for "follow again". */
+  index: number | null;
+  label: string;
+  /** Lit: it is the page shown (or following is on). */
+  on: boolean;
+  reason: string | null;
+}
+
+const fold = (s: string) => s.normalize('NFKC').trim().toLowerCase();
+
+export function pageTarget(e: { go: 'next' | 'previous' | 'follow' | 'named'; page?: string; label?: string }, nav: PageNav | null): PageTarget {
+  const own = (d: string) => e.label ?? d;
+  if (e.go === 'follow') {
+    const label = own('Follow me');
+    if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
+    return { index: null, label, on: nav.follows && !nav.paused, reason: nav.follows ? null : 'This design does not follow' };
+  }
+  if (e.go === 'named') {
+    const label = own(e.page ?? 'Page');
+    if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
+    const i = nav.pages.findIndex((p) => fold(p.name) === fold(e.page ?? ''));
+    return { index: i < 0 ? null : i, label, on: i === nav.current && i >= 0, reason: i < 0 ? `No page "${e.page}"` : null };
+  }
+  const label = own(e.go === 'next' ? 'Next' : 'Previous');
+  if (!nav) return { index: null, label, on: false, reason: 'Only on a screen design' };
+  const to = nav.current + (e.go === 'next' ? 1 : -1);
+  return to < 0 || to >= nav.pages.length ? { index: null, label, on: false, reason: e.go === 'next' ? 'The last page' : 'The first page' } : { index: to, label, on: false, reason: null };
+}
+
+// ---- Fitting -----------------------------------------------------------------------------------------
+
+export interface KeyFit {
+  /** Icon over words, or in a line with them. */
+  stack: boolean;
+  /** Sizes in CSS px; 0: left out. */
+  icon: number;
+  label: number;
+  word: number;
+  sub: number;
+  /** The name takes two lines. */
+  two?: boolean;
+}
+
+/** Room a bold word of `n` characters takes at 1 px. */
+const run = (n: number, wide: number, em = 0.68) => n * em * wide;
+/** A state is in capitals: wider. */
+const CAPS = 0.82;
+
+/**
+ * The parts of a key in a tile of `w` by `h` (inside its padding): the state word larger than the
+ * name, the icon as large as the rest leaves. A low tile puts them in one line. The icon goes first,
+ * then the note; the name and the state stay, 11 px at least, 9 where a word would be cut otherwise.
+ */
+export function keyFit(i: { w: number; h: number; label: number; word: number; sub: number; icon: boolean; px: number; wide?: number; /** The name's longest word, when it has several. */ longest?: number }): KeyFit {
+  const wide = i.wide ?? 1;
+  const [w, h] = [Math.max(1, i.w), Math.max(1, i.h)];
+  // 11 px where it fits; a narrow tile goes to 9 before a word is cut.
+  const fit = (n: number, want: number, room: number, em?: number) => (n ? Math.max(9, Math.min(Math.max(want, 11), room / run(n, wide, em))) : 0);
+  const lines = (i.label ? 1 : 0) + (i.word ? 1 : 0);
+  const LH = 1.2;
+  const two = !!i.longest && i.longest < i.label && run(i.label, wide) * 11 > w && h >= (lines + 1) * 11 * LH + 2;
+  const stack = h >= lines * 9.5 * LH + 2;
+  if (!stack) {
+    // One line: name, then state.
+    const n = i.label + i.word + (i.word ? 1 : 0);
+    const px = Math.min(fit(n, i.px, w - (i.icon ? 20 : 0)), h / LH);
+    const noIcon = i.icon && run(n, wide) * px > w - px * 1.4;
+    const size = Math.max(9, noIcon ? Math.min(fit(n, i.px, w), h / LH) : px);
+    return { stack: false, icon: i.icon && !noIcon ? size * 1.2 : 0, label: size, word: i.word ? size : 0, sub: 0 };
+  }
+  const big = Math.max(i.px, Math.min(w, h) * 0.13);
+  let label = fit(two ? i.longest! : i.label, i.word ? big * 0.92 : big * 1.1, w);
+  let word = fit(i.word, big * 1.45, w, CAPS);
+  let sub = i.sub ? Math.max(11, Math.min(i.px * 0.8, 15)) : 0;
+  const words = () => (label * (two ? 2 : 1) + word) * LH + (sub ? sub * 1.25 * Math.ceil((run(i.sub, wide) * sub) / w) + 2 : 0);
+  while (words() > h && (label > 9 || word > 9)) {
+    label = i.label ? Math.max(9, label * 0.94) : 0;
+    word = i.word ? Math.max(9, word * 0.94) : 0;
+  }
+  if (words() > h + 0.5) sub = 0;
+  const left = h - words() - 6;
+  let icon = i.icon ? Math.min(left, w * 0.5, Math.max(big * 2.4, h * 0.34)) : 0;
+  if (icon < 15) icon = 0;
+  const r = (x: number) => Math.round(x * 10) / 10;
+  return { stack: true, icon: r(icon), label: r(label), word: r(word), sub: r(sub), ...(two ? { two } : {}) };
+}
+
+/** Columns and rows for `n` equal tiles in `w` by `h`: the split whose tiles are widest for their height without being slivers. */
+export function gridFor(n: number, w: number, h: number): { cols: number; rows: number } {
+  let best = { cols: n, rows: 1, score: -1 };
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const [cw, ch] = [w / cols, h / rows];
+    // Words are wide: a tile counts for its height and for half its width; a half-filled last row costs a little.
+    const score = Math.min(cw / 1.9, ch) * (1 - 0.04 * (cols * rows - n));
+    if (score > best.score + 1e-6) best = { cols, rows, score };
+  }
+  return { cols: best.cols, rows: best.rows };
+}

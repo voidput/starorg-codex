@@ -35,6 +35,7 @@ import {
   type PanelIssue,
   type Rect,
   type StackEl,
+  type Step,
 } from './panel.ts';
 import { SHAPE_RATIO, touchIssues, type Shape } from './shapes.ts';
 import { signalDef, type SignalDef } from './signals.ts';
@@ -54,8 +55,14 @@ export interface Layer {
 
 export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 
-/** Kinds the palette offers, in its order (every version 1 kind). */
-export const PALETTE: readonly ElementKind[] = ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'text', 'frame', 'stack'];
+/** Kinds the palette offers, by group, in its order (every kind). */
+export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
+  { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list'] },
+  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'page'] },
+  { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
+];
+export const PALETTE: readonly ElementKind[] = PALETTE_GROUPS.flatMap((g) => g.kinds);
 
 export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> = {
   readout: 'Readout',
@@ -71,8 +78,20 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   timer: 'Timer',
   list: 'List',
   button: 'Button',
-  stack: 'Switch (stack)',
+  stack: 'Either / or (stack)',
   frame: 'Frame',
+  levels: 'Rings and bars',
+  dial: 'Dial',
+  steps: 'Steps',
+  progress: 'Progress',
+  chart: 'Chart',
+  banner: 'Banner',
+  clock: 'Clock',
+  ship: 'Ship diagram',
+  toggle: 'Switch',
+  selector: 'Mode selector',
+  stepper: 'Less and more',
+  page: 'Page button',
   placeholder: 'Newer element',
 };
 
@@ -92,6 +111,18 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   button: 'A game action with its state',
   stack: 'Shows the first case whose rule holds',
   frame: 'A border or divider',
+  levels: 'Two to six levels as nested rings, rings in a row or upright bars',
+  dial: 'A needle over a scale, with limits and the peak',
+  steps: 'Phases with the current one lit',
+  progress: 'How much of a goal is done, and the time left',
+  chart: 'One to three lines over time, with limits',
+  banner: 'One large message while its rule holds',
+  clock: 'Local time, UTC or the session',
+  ship: 'Shield faces, hull and warnings round the ship',
+  toggle: 'On and off, drawn as a switch',
+  selector: 'Up to eight choices, the one in force lit',
+  stepper: 'Minus and plus round a value',
+  page: 'Goes to a page of your design; nothing goes to the game',
 };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
@@ -111,10 +142,22 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   button: [8, 6],
   stack: [12, 12],
   frame: [24, 1],
+  levels: [12, 14],
+  dial: [12, 14],
+  steps: [24, 6],
+  progress: [12, 10],
+  chart: [24, 12],
+  banner: [24, 8],
+  clock: [12, 6],
+  ship: [16, 16],
+  toggle: [8, 8],
+  selector: [24, 10],
+  stepper: [16, 7],
+  page: [8, 6],
 };
 
 /** Kinds that need a signal (`signal`) to be kept on save. */
-export const NEEDS_SIGNAL: readonly ElementKind[] = ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'shield', 'spark', 'timer', 'list'];
+export const NEEDS_SIGNAL: readonly ElementKind[] = ['readout', 'bar', 'gauge', 'dial', 'progress', 'tape', 'compass', 'lamp', 'shield', 'ship', 'spark', 'timer', 'list'];
 
 /** The element kind a dragged-in signal becomes (5.1: a level a bar, an enum a lamp, heading a tape). */
 export function defaultKindFor(def: SignalDef): ElementKind {
@@ -133,6 +176,58 @@ export function kindsFor(def: SignalDef): ElementKind[] {
   return NEEDS_SIGNAL.filter((k) => accepts(k === 'lamp' ? 'lamp_item' : k, def));
 }
 
+/** The phases of a jump, as the drive reports them. */
+export const QUANTUM_STEPS: readonly Step[] = [
+  { label: 'Idle', when: { signal: 'ship.quantum.state', is: 'idle' } },
+  { label: 'Spool', when: { all: [{ signal: 'ship.quantum.state', is: 'aligning' }, { signal: 'ship.quantum.spool', below: 1 }] } },
+  { label: 'Align', when: { all: [{ signal: 'ship.quantum.state', is: 'aligning' }, { signal: 'ship.quantum.calibration', below: 1 }] } },
+  { label: 'Ready', when: { signal: 'ship.quantum.state', is: 'aligning' } },
+  { label: 'Jump', when: { signal: 'ship.quantum.state', is: 'traveling' } },
+  { label: 'Cool', when: { signal: 'ship.quantum.state', is: 'cooldown' } },
+];
+
+/**
+ * Where a control starts: working examples to change, so nobody faces an empty button
+ * (docs/telemetry-designer.md, "Buttons").
+ */
+export const TEMPLATES = {
+  on_off: {
+    label: 'On / off switch',
+    hint: 'One tap turns it over; lit while it is on',
+    element: { kind: 'toggle', label: 'Lights', icon: 'lightbulb', when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', enabled: { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' } },
+  },
+  three: {
+    label: 'Button with states',
+    hint: 'Its words, icon and action follow what the game reports',
+    element: {
+      kind: 'button',
+      action: 'v_toggle_landing_system',
+      label: 'Gear',
+      icon: 'plane-landing',
+      states: [
+        { when: { signal: 'control.gear', is: 'DOWN' }, label: 'DOWN', look: 'on', action: 'v_retract_landing_system' },
+        { when: { any: [{ signal: 'control.gear', is: 'DEPLOYING' }, { signal: 'control.gear', is: 'RETRACTING' }] }, label: 'MOVING', look: 'moving' },
+        { when: { signal: 'control.gear', is: 'UP' }, label: 'UP', look: 'off', action: 'v_deploy_landing_system' },
+      ],
+      enabled: { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' },
+    },
+  },
+  modes: {
+    label: 'Mode switch',
+    hint: 'Several choices, the one in force lit',
+    element: {
+      kind: 'selector',
+      label: 'Flight mode',
+      items: [
+        { label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' }, icon: 'swords' },
+        { label: 'NAV', action: 'v_master_mode_set_nav', when: { signal: 'control.master_mode', is: 'NAV' }, icon: 'navigation' },
+      ],
+    },
+  },
+  page: { label: 'Page button', hint: 'Moves to a page of your design', element: { kind: 'page', go: 'next' } },
+} as const satisfies Record<string, { label: string; hint: string; element: object }>;
+export type TemplateId = keyof typeof TEMPLATES;
+
 /** A new element of `kind` at `at`, bound to `signal` when given (an unbound one blocks Save until it gets one). */
 export function newElement(kind: ElementKind, at: Rect, signal?: string): Element {
   switch (kind) {
@@ -146,6 +241,31 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at, items: signal ? [{ signal }] : [] };
     case 'stack':
       return { kind, at, cases: [{ when: { signal: signal ?? 'control.gear', is: 'DOWN' }, elements: [] }], else: [] };
+    // The rest start as something that already works, to be changed rather than built.
+    case 'levels':
+      return { kind, at, items: signal ? [{ signal }] : [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.shield', label: 'Shields' }, { signal: 'ship.fuel.hydrogen', label: 'Hydrogen' }, { signal: 'ship.fuel.quantum', label: 'Quantum' }] };
+    case 'dial':
+      return { kind, at, signal: signal ?? 'ship.speed' };
+    case 'steps':
+      return { kind, at, trail: true, steps: structuredClone(QUANTUM_STEPS) as Step[] };
+    case 'progress':
+      return signal ? { kind, at, signal } : { kind, at, signal: 'ship.quantum.progress', label: 'Jump done', time: 'ship.quantum.eta' };
+    case 'chart':
+      return { kind, at, items: [{ signal: signal ?? 'ship.speed' }], area: true };
+    case 'banner':
+      return { kind, at, items: [{ when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile incoming', tone: 'danger' }, { when: { signal: 'alert.shield_face_down', is: true }, text: 'Shield face down', tone: 'warn' }], calm: 'All clear' };
+    case 'clock':
+      return { kind, at, zone: 'local' };
+    case 'ship':
+      return { kind, at, signal: signal ?? 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.misl', label: 'Missile' }, { signal: 'ship.lamp.hit', label: 'Hit' }] };
+    case 'toggle':
+      return structuredClone({ ...TEMPLATES.on_off.element, at }) as unknown as Element;
+    case 'selector':
+      return structuredClone({ ...TEMPLATES.modes.element, at }) as unknown as Element;
+    case 'stepper':
+      return { kind, at, minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', label: 'Scan focus' };
+    case 'page':
+      return { kind, at, go: 'next' };
     default:
       return { kind, at, signal: signal ?? '' } as Element;
   }
@@ -401,6 +521,11 @@ export function elementName(el: Element): string {
   if (el.kind === 'text') return `${kind}: ${el.text}`;
   if (el.kind === 'button') return `${kind}: ${el.label ?? (el.action ? humanName(el.action) : 'no action')}`;
   if (el.kind === 'lamps') return `${kind}: ${el.items.length} lamps`;
+  if (el.kind === 'steps') return `${kind}: ${el.steps.map((s) => s.label).join(', ')}`;
+  if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
+  if (el.kind === 'selector') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
+  if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
+  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'clock') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;
   if ('signal' in el) return `${kind}: ${('label' in el && el.label) || el.signal || 'no signal'}`;
   return kind;
@@ -468,8 +593,8 @@ export function editorIssues(panel: Panel, opts: { touchTile?: { w: number; h: n
     const el = elementAtPath(panel, target);
     const what = el ? `${elementName(el)}: ` : i.path ? `${i.path}: ` : '';
     // A bad value of a field the element cannot be without (its lamps, cases or words) drops it too.
-    const drops = BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text)$/.test(i.path) || /elements\.\d+$/.test(i.path)));
-    const words = i.code === 'bad_value' && /\.items$/.test(i.path) ? 'Add at least one lamp' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
+    const drops = BLOCKING.has(i.code) || (i.code === 'bad_value' && (/\.(items|cases|text|steps|go|page|when)$/.test(i.path) || /elements\.\d+$/.test(i.path)));
+    const words = i.code === 'bad_value' && /\.items$/.test(i.path) ? 'It needs at least one entry' : i.code === 'bad_value' && /\.text$/.test(i.path) ? 'Type the words it shows' : ISSUE_WORDS[i.code];
     return { path: i.path, text: `${what}${words}${i.detail && i.code !== 'too_many' && i.code !== 'wrong_kind' ? ` (${i.detail})` : ''}`, blocking: drops, target };
   });
   for (const n of r.newer) {

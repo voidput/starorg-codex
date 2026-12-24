@@ -76,6 +76,8 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   const shield = i.shields ? r2(0.6 + 0.35 * sin(9)) : 0;
   const quantum = i.step === 'quantum';
   const ground = i.step === 'ground';
+  // A jump of 64 s over 24 million km: its share, the distance and the time left agree.
+  const jump = ((t + 4) % 64) / 64;
   const ship: Record<string, L.SignalWire> = {
     'ship.speed': quantum ? 0 : r0(ground ? 18 + 12 * sin(4) : 180 + 120 * sin(7)),
     'ship.vertical_speed': r0(ground ? 0 : 10 * sin(5)),
@@ -119,10 +121,10 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'ship.power.sensors': onOff(true),
     'ship.power.shield_emitters': onOff(true),
     'ship.power.gravity_generators': onOff(false),
-    'ship.quantum.distance': quantum ? Math.round(2.4e7 * (1 - (t % 40) / 40)) * 1000 : NA,
-    'ship.quantum.progress': quantum ? r2((t % 40) / 40) : NA,
+    'ship.quantum.distance': quantum ? Math.round(2.4e7 * (1 - jump)) * 1000 : NA,
+    'ship.quantum.progress': quantum ? r2(jump) : NA,
     'ship.quantum.floor': quantum || ground ? NA : state(sin(11) > 0 ? 'clear' : 'low', { caution: sin(11) <= 0 }),
-    'ship.quantum.eta': quantum ? r0(40 - (t % 40)) : NA,
+    'ship.quantum.eta': quantum ? r0(64 * (1 - jump)) : NA,
     'control.lights': onOff(i.lights),
     'control.gear': state(i.gear ? 'DOWN' : 'UP', { on: i.gear, caution: i.gear }),
     'control.vtol': NA,

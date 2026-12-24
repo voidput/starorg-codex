@@ -62,5 +62,5 @@ test('the overlay says what it will and will not show, per binding', () => {
   ] };
   const o = surfaceReport(p).find((x) => x.surface === 'overlay')!;
   assert.ok(o.shown);
-  for (const re of [/Crime stat only with the source's CrimeStat switch/, /Balance is about who you are/, /button shows its state only/, /history line reads N\/A/]) assert.ok(o.reasons.some((x) => re.test(x)), `${re}: ${o.reasons.join(' | ')}`);
+  for (const re of [/Crime stat only with the source's CrimeStat switch/, /Balance is about who you are/, /control shows its state only/, /history line reads N\/A/]) assert.ok(o.reasons.some((x) => re.test(x)), `${re}: ${o.reasons.join(' | ')}`);
 });
