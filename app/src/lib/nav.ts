@@ -1,7 +1,7 @@
 /**
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
  * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit, a small tree
- * (Live telemetry › Missions & stats; Sharing › Programs on this PC, Team relay, Phone or tablet,
+ * (Live telemetry › Missions & stats; Sharing › Programs on this PC, Team relay, Phone or tablet;
  * Stream overlay; Screens › Designer, Cockpit view, Display window; Devices › Joysticks; Live telemetry alone while it is off,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
@@ -14,7 +14,7 @@ export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'bluepr
 export type DevicesScreenId = 'devices' | 'joysticks';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
 export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | ShareScreenId | 'tele-screens' | 'tele-display' | 'tele-designer' | 'tele-view';
-/** The ways of sharing, each a page under Sharing. */
+/** The ways of sharing, each a page: under Sharing, and the stream overlay on its own. */
 export type ShareScreenId = 'share-bridge' | 'share-relay' | 'share-lan' | 'share-overlay';
 export type DevScreenId = 'explorer' | 'datasets' | 'diff' | 'files';
 
@@ -91,15 +91,15 @@ export const COCKPIT_GROUP: NavGroup = {
     {
       id: 'tele-sharing',
       label: 'Sharing',
-      description: 'Send live telemetry to programs on this PC, your team, your phone or your stream',
+      description: 'Send live telemetry to programs on this PC, your team or your phone',
       key: '',
       children: [
         { id: 'share-bridge', label: 'Programs on this PC', description: 'The telemetry bridge: Stream Deck keys and dashboards read the live data', key: '' },
         { id: 'share-relay', label: 'Team relay', description: "Your team's relay: what you choose is sent to the room while sharing runs", key: '' },
         { id: 'share-lan', label: 'Phone or tablet', description: 'LAN view: the live data on a device on your own network', key: '' },
-        { id: 'share-overlay', label: 'Stream overlay', description: 'Ship, alerts and contract as an OBS Browser Source', key: '' },
       ],
     },
+    { id: 'share-overlay', label: 'Stream overlay', description: 'Ship, alerts and contract as an OBS Browser Source', key: '' },
     {
       id: 'tele-screens',
       label: 'Screens',
@@ -127,8 +127,9 @@ export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', de
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view', 'tele-display'];
-export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-relay', 'share-lan', 'share-overlay'];
-export const isShareScreen = (s: ScreenId): s is ShareScreenId => (SHARE_SCREENS as readonly string[]).includes(s);
+/** The rows of the Sharing page: the pages under it. */
+export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-relay', 'share-lan'];
+export const isShareScreen = (s: ScreenId): s is ShareScreenId => s === 'share-overlay' || (SHARE_SCREENS as readonly string[]).includes(s);
 /** A page of the Cockpit group. While Live telemetry is off each says so, but the Designer. */
 export const isCockpitScreen = (s: ScreenId): s is CockpitScreenId => (COCKPIT_SCREENS as readonly string[]).includes(s);
 /** Live telemetry and Missions & stats: one screen (TelemetryScreen.svelte) on two pages. */
@@ -166,7 +167,8 @@ const NO_DEVICES: CockpitParts = { devices: false, without: [] };
 export function navGroups(dev: boolean, telemetry: boolean | null = null, parts: CockpitParts = NO_DEVICES): NavGroup[] {
   const app = NAV[NAV.length - 1]!;
   const { children: _c, ...teleAlone } = TELEMETRY_ITEM;
-  const whole = COCKPIT_GROUP.items.map((i) => (i.children ? { ...i, children: i.children.filter((c) => !(parts.without as readonly string[]).includes(c.id)) } : i));
+  const here = (i: NavItem) => !(parts.without as readonly string[]).includes(i.id);
+  const whole = COCKPIT_GROUP.items.filter(here).map((i) => (i.children ? { ...i, children: i.children.filter(here) } : i));
   const sticks = parts.joysticks ? [JOYSTICKS_ITEM] : [];
   const devices = telemetry && parts.devices ? [sticks.length ? { ...DEVICES_ITEM, children: sticks } : DEVICES_ITEM] : sticks;
   const cockpit: NavGroup = { ...COCKPIT_GROUP, items: [...(telemetry ? whole : [teleAlone]), ...devices] };
@@ -188,7 +190,7 @@ export const isScreen = (s: string | null): s is ScreenId => EVERY.some((n) => n
 /** The page `id` sits under; null at the top. */
 export const parentOf = (id: ScreenId): ScreenId | null => (id === 'joysticks' ? 'devices' : null) ?? COCKPIT_GROUP.items.find((i) => i.children?.some((c) => c.id === id))?.id ?? null;
 
-/** A page's name where its place is not visible (the command palette): "Sharing: Stream overlay". */
+/** A page's name where its place is not visible (the command palette): "Sharing: Team relay". */
 export const fullLabel = (i: NavItem): string => (i.under ? `${i.under}: ${i.label}` : i.label);
 
 /** localStorage: the open branches of the sidebar (a JSON array of page ids). */

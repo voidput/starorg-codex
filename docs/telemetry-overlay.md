@@ -20,7 +20,7 @@ The design is in [the spec](plans/specs/obs-overlay.md).
 
 ## Where it is
 
-The **Stream overlay (OBS)** card, on COCKPIT > Sharing > Stream overlay and on Settings > LAN view and overlay. The
+The **Stream overlay (OBS)** card has its own page in the sidebar: Cockpit > Stream overlay. The
 switch is off by default. With it on, the server listens on `127.0.0.1:8768` (or the port you
 set) while Live telemetry is on. It stops when either goes off, and when the app quits. A port
 in use is an error; the overlay never moves to another port, because the OBS URL must not change.

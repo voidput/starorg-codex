@@ -30,7 +30,7 @@ import {
   pluginOfSection,
   pluginKey,
   PLUGINS_KEY,
-  shareSummary,
+  railChildren,
 } from '../src/lib/settings.ts';
 import { stepTree } from '../src/lib/navTree.ts';
 import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, missingProvider, pluginMark, pluginParents, pluginTree, pluginsSummary } from '../src/lib/plugins.ts';
@@ -116,16 +116,18 @@ test('tree: child ids unique per category, anchors unique overall', () => {
   for (const c of SETTINGS_CATEGORIES) {
     const ids = c.children.map((ch) => ch.id);
     assert.equal(new Set(ids).size, ids.length, c.id);
-    assert.ok(ids.length >= 2, c.id);
+    assert.equal(railChildren(c.id, true).length, ids.length > 1 ? ids.length : 0, `${c.id}: a single section is no branch`);
   }
   assert.deepEqual(
     SETTINGS_CATEGORIES.find((c) => c.id === 'telemetry')!.children.map((ch) => ch.label),
-    ['LAN view', 'Stream overlay'],
+    ['LAN view'],
   );
 });
 
 test('tree: every index entry sits in a section of its category, and every section has an entry', () => {
   for (const e of SETTINGS_INDEX) {
+    // On a page of its own in the sidebar.
+    if (e.page) continue;
     // A plugin's own settings: on its page, the last word of "Add-ons › Telemetry bridge".
     if (e.plugin) {
       assert.equal(e.cat, 'addons', e.id);
@@ -150,8 +152,8 @@ test('search: the relay only in a build with the relay', () => {
 test('tree: the LAN view section and its entries only in a build with LAN view', () => {
   assert.ok(!visibleChildren('telemetry', false).some((ch) => ch.id === 'lan'));
   assert.equal(visibleChildren('telemetry', true).find((ch) => ch.id === 'lan')?.anchor, 'lan-view');
-  assert.ok(!keys(visibleNodes(['telemetry'], false)).includes('telemetry/lan'));
-  assert.ok(keys(visibleNodes(['telemetry'], true)).includes('telemetry/lan'));
+  // One section: the category is the entry, no branch under it.
+  assert.deepEqual(visibleNodes(['telemetry'], true).filter((n) => n.key.startsWith('telemetry')), [{ key: 'telemetry', parent: null, kids: false }]);
   assert.equal(categoryOfSection('lan-view'), 'telemetry');
   for (const q of ['lan view', 'pair a device', 'phone']) {
     assert.ok(!searchSettings(q, true, true, false).hits.some((e) => e.sec === 'LAN view'), q);
@@ -161,16 +163,10 @@ test('tree: the LAN view section and its entries only in a build with LAN view',
   assert.equal(hiddenDevCount('telemetry', false), 0);
 });
 
-test('tree: the stream overlay is a section in every build, reached by search and deep links', () => {
-  // Shown with or without LAN view: its card says "Not part of this build" itself.
-  for (const lan of [false, true]) {
-    assert.equal(visibleChildren('telemetry', lan).find((ch) => ch.id === 'overlay')?.anchor, 'stream-overlay');
-    assert.ok(keys(visibleNodes(['telemetry'], lan)).includes('telemetry/overlay'));
-  }
-  assert.equal(categoryOfSection('stream-overlay'), 'telemetry');
-  assert.equal(categoryOfSection('overlay-on'), 'telemetry');
-  // The switch first; the card when the switch is not shown (a build without the overlay).
-  assert.deepEqual(revealChain('overlay-on'), ['overlay-on', 'stream-overlay']);
+test('the stream overlay is not in Settings: search leads to its own page', () => {
+  assert.ok(!SETTINGS_CATEGORIES.some((c) => c.children.some((ch) => ch.anchor === 'stream-overlay')));
+  assert.equal(categoryOfSection('stream-overlay'), null);
+  assert.ok(SETTINGS_INDEX.filter((e) => e.sec === 'Stream overlay').every((e) => e.page === 'share-overlay'));
   for (const q of ['obs', 'stream overlay', 'browser source', 'crimestat']) {
     const hits = searchSettings(q, false, false, false).hits;
     assert.ok(hits.some((e) => e.sec === 'Stream overlay'), q);
@@ -218,7 +214,8 @@ test('tree keys: Up/Down wrap, Right opens or enters, Left closes or goes up, Ho
   assert.deepEqual(stepTree(t, 'game', 'ArrowUp'), { focus: 'advanced' });
   assert.deepEqual(stepTree(t, 'advanced', 'ArrowDown'), { focus: 'game' });
   assert.deepEqual(stepTree(t, 'game/hooks', 'ArrowDown'), { focus: 'game/game-data' });
-  assert.deepEqual(stepTree(t, 'telemetry', 'ArrowRight'), { expand: 'telemetry' });
+  assert.deepEqual(stepTree(t, 'look', 'ArrowRight'), { expand: 'look' });
+  assert.equal(stepTree(t, 'telemetry', 'ArrowRight'), null, 'one section: no branch');
   assert.deepEqual(stepTree(t, 'game', 'ArrowRight'), { focus: 'game/install' });
   assert.deepEqual(stepTree(t, 'game', 'ArrowLeft'), { collapse: 'game' });
   assert.equal(stepTree(t, 'telemetry', 'ArrowLeft'), null);

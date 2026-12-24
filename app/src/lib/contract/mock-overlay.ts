@@ -124,7 +124,7 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
           added.add(v.id);
           const name = obsSourceName(v.id, v.name);
           const message = created ? `Added "${name}" to the scene "Scene" in OBS.` : `Updated "${name}" in OBS to show ${v.name}.`;
-          return { created, scene: created ? 'Scene' : null, source_name: name, message: st.enabled ? message : `${message} Turn on Stream overlay ${panel ? '(Cockpit > Sharing)' : 'above'} so it shows something.`, info: { ...obs } };
+          return { created, scene: created ? 'Scene' : null, source_name: name, message: st.enabled ? message : `${message} Turn on Stream overlay ${panel ? '(Cockpit > Stream overlay)' : 'above'} so it shows something.`, info: { ...obs } };
         },
         overlay_obs_forget: () => {
           obs = { ...obs, password_saved: false, password_store: null };

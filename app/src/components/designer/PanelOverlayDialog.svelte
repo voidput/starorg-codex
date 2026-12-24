@@ -4,7 +4,7 @@
    * Browser Source on the stream overlay, in a look, at a size. A built-in panel or one of a
    * content pack is copied into your panels first, a pack's look into your looks (only your own
    * are served). Then "Add to OBS" (PanelOverlayObs.svelte), as for the preset overlays. The source is saved in the layouts file;
-   * the overlay serves it while its switch is on (Cockpit > Sharing): the panel's own signals
+   * the overlay serves it while its switch is on (Cockpit > Stream overlay): the panel's own signals
    * only, never who you are, CrimeStat only with its switch, buttons as state lamps.
    */
   import * as Dialog from '@/components/ui/dialog';

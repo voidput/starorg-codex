@@ -41,14 +41,13 @@
     isFindKey,
     lookSummary,
     storageSummary,
-    shareSummary,
+    lanSummary,
     visibleChildren,
     type SettingsCat,
   } from '@/lib/settings';
   import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
   import { pluginsSummary } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
-  import { overlay } from '@/lib/stores/overlay.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -64,7 +63,6 @@
 
   // The Live telemetry summary says so while LAN view listens.
   onMount(() => lan.watch());
-  onMount(() => overlay.watch());
   // The Add-ons line in the rail (packs installed); the Packs section keeps it fresh while open.
   onMount(() => void packs.load());
   onMount(() => {
@@ -102,7 +100,7 @@
       storage: storageSummary(storage?.total_bytes, sizeText),
       addons: addonsSummary(packs.status?.packs.length ?? 0, packs.status?.dev.length ?? 0, plugins.rows.length ? pluginsSummary(plugins.rows) : ''),
       advanced: advancedSummary(s?.advanced.developer_mode ?? false),
-      telemetry: shareSummary(lan.status?.available ? lan.status.settings.enabled : null, overlay.status?.available ? overlay.status.enabled : null),
+      telemetry: lanSummary(lan.status?.available ? lan.status.settings.enabled : null),
     };
   });
 

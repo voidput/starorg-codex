@@ -4,7 +4,7 @@
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COCKPIT_SCREENS, SHARE_SCREENS, findNav, fullLabel, isCockpitScreen, isScreen, isTelemetryScreen, navGroups, navItems, parentOf, parseOpenBranches, shownItems, type CockpitParts } from '../src/lib/nav.ts';
+import { COCKPIT_SCREENS, SHARE_SCREENS, isShareScreen, findNav, fullLabel, isCockpitScreen, isScreen, isTelemetryScreen, navGroups, navItems, parentOf, parseOpenBranches, shownItems, type CockpitParts } from '../src/lib/nav.ts';
 import { stepTree } from '../src/lib/navTree.ts';
 import { OPEN_SCREEN_ID } from '../src/lib/openlink.ts';
 
@@ -38,7 +38,7 @@ test('the Cockpit group sits between Game and Dev, one entry while Live telemetr
     assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'), 'nothing while its state is not read');
     assert.deepEqual(layout(dev, false, DEVICES)[3], ['Cockpit', ['telemetry:']], 'off: the one entry that says how to turn it on');
   }
-  const cockpit = ['Cockpit', ['telemetry:(tele-missions)', 'tele-sharing:(share-bridge share-relay share-lan share-overlay)', 'tele-screens:(tele-designer tele-view tele-display)', 'devices:']];
+  const cockpit = ['Cockpit', ['telemetry:(tele-missions)', 'tele-sharing:(share-bridge share-relay share-lan)', 'share-overlay:', 'tele-screens:(tele-designer tele-view tele-display)', 'devices:']];
   assert.deepEqual(layout(false, true, DEVICES)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
   assert.deepEqual(layout(false, true, DEVICES)[3], cockpit);
   assert.deepEqual(layout(false, true, DEVICES).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
@@ -77,7 +77,8 @@ test('every older page id still names a page, and an open link’s screens too',
 
 test('the palette names the page a page is under', () => {
   const by = (id: string) => fullLabel(navItems(false, true).find((i) => i.id === id)!);
-  assert.equal(by('share-overlay'), 'Sharing: Stream overlay');
+  assert.equal(by('share-overlay'), 'Stream overlay');
+  assert.equal(by('share-relay'), 'Sharing: Team relay');
   assert.equal(by('tele-designer'), 'Screens: Designer');
   assert.equal(by('tele-sharing'), 'Sharing');
   assert.equal(parentOf('tele-view'), 'tele-screens');
@@ -86,7 +87,10 @@ test('the palette names the page a page is under', () => {
 
 test('a way of sharing this build does not have is left out; the others stay', () => {
   const ids = navItems(false, true, { devices: false, without: ['share-lan'] }).map((i) => i.id);
-  assert.deepEqual(SHARE_SCREENS.filter((s) => ids.includes(s)), ['share-bridge', 'share-relay', 'share-overlay']);
+  assert.deepEqual(SHARE_SCREENS.filter((s) => ids.includes(s)), ['share-bridge', 'share-relay']);
+  assert.ok(ids.includes('share-overlay'));
+  assert.ok(!navItems(false, true, { devices: false, without: ['share-overlay'] }).some((i) => i.id === 'share-overlay'), 'a build without the overlay has no entry for it');
+  assert.ok(isShareScreen('share-overlay'), 'its page is still drawn by SharePage');
 });
 
 test('open branches: saved ones are read defensively, the keys walk what is shown', () => {
@@ -97,7 +101,7 @@ test('open branches: saved ones are read defensively, the keys walk what is show
   const closed = shownItems(groups, []);
   assert.ok(!closed.some((x) => x.key === 'share-bridge'));
   assert.deepEqual(stepTree(closed, 'tele-sharing', 'ArrowRight'), { expand: 'tele-sharing' });
-  assert.deepEqual(stepTree(closed, 'tele-sharing', 'ArrowDown'), { focus: 'tele-screens' });
+  assert.deepEqual(stepTree(closed, 'tele-sharing', 'ArrowDown'), { focus: 'share-overlay' });
   const open = shownItems(groups, ['tele-sharing']);
   assert.deepEqual(stepTree(open, 'tele-sharing', 'ArrowRight'), { focus: 'share-bridge' });
   assert.deepEqual(stepTree(open, 'share-lan', 'ArrowLeft'), { focus: 'tele-sharing' });

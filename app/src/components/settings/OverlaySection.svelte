@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), the same component on COCKPIT >
-   * Sharing and Settings > LAN view and overlay (rail child `overlay`, anchor `stream-overlay`). Every shipped
+   * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), on its own page,
+   * Cockpit > Stream overlay (anchor `stream-overlay`). Every shipped
    * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
    * and port, the overlays (presets and custom copies) with what each shows, its privacy
    * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert,
@@ -30,7 +30,7 @@
   import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
-  /** `page`: alone on its own page (Cockpit > Sharing), which has the title. */
+  /** `page`: alone on its own page (Cockpit > Stream overlay), which has the title. */
   let { page = false }: { page?: boolean } = $props();
 
   onMount(() => overlay.watch());

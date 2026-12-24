@@ -52,7 +52,7 @@
   const cmds = $derived<Cmd[]>([
     // Hint: the shortcut, else the badge, else the sidebar group (only Dev screens read "Developer").
     ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, { devices: plugins.phase(VIRPIL_PLUGIN) === 'on', joysticks: plugins.phase(JOYSTICKS_PLUGIN) === 'on', without: share.without }).flatMap((g) =>
-      // A page under another carries that one's name ("Sharing: Stream overlay").
+      // A page under another carries that one's name ("Sharing: Team relay").
       flatItems([g]).map((n) => ({ id: `go-${n.id}`, label: `Go to ${fullLabel(n)}`, hint: n.key ? `Alt+${n.key}` : (n.badge ?? (g.label === 'Dev' ? 'Developer' : (g.label ?? 'Screen'))), run: () => go(n.id) })),
     ),
     ...app.channels.map((c) => ({ id: `ch-${c.channel}`, label: `Switch to ${c.channel}`, hint: 'Channel', run: () => app.selectChannel(c.channel) })),

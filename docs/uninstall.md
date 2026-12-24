@@ -103,7 +103,7 @@ or with your keyring app (for example Seahorse) on Linux.
 
 ### Used LAN view?
 
-Only if you turned on **Settings > LAN view and overlay > LAN view** and paired a device. Press
+Only if you turned on **Settings > LAN view** and paired a device. Press
 **Remove all** under its device list before you uninstall: it forgets every paired device and
 deletes the pairing secret from the system keyring. Uninstalling does not do that; if you
 skipped it, delete the entry for `starorg-codex` (account `lan-master`) in Credential Manager

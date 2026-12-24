@@ -31,8 +31,9 @@ this one is right.
 - **Plugins** is the short nested list (`PluginsSection.svelte`). A plugin's page is
   `plugins/PluginPage.svelte`: its switch and one line while off; while on, its state and its own
   settings as closed `PluginSection`s, open only where something is needed.
-- The category `telemetry` keeps LAN view and the stream overlay, which are not plugins, and is named
-  **LAN view and overlay**. It and Advanced have one line that points to the plugin.
+- The category `telemetry` keeps LAN view, which is not a plugin, and is named **LAN view**. It has one
+  section, so it is no branch in the rail (`railChildren`). The stream overlay left Settings (owner,
+  2026-12-24): it is a page of its own in the sidebar, and its search entries open that (`page`). It and Advanced have one line that points to the plugin.
 - **Anchors**: `plugin-<id>` is a plugin's switch. `pluginOfSection` maps every older anchor
   (`telemetry`, `tele-more`, `telemetry-alerts`, `telemetry-bridge`, `tele-relay`, `experimental`,
   `mcp-server`, ...) to the plugin's page; while the plugin is off it lands on the switch.
