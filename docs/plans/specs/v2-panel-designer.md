@@ -858,6 +858,20 @@ takes lower-case names only and the game calls it `toggleEquipHelmet`, so the ap
 everywhere, not only in a panel. Not verified: a running game, WebKitGTK and WebView2 (headless
 Chromium only), a real 2560x720 touch strip.
 
+### Built so far: the game log (catalogue version 3, log watches)
+
+| Part | Where | Tests |
+|---|---|---|
+| 81 signals `game.log.*` | [v2-signals.md](v2-signals.md) section 4, "Version 3" | `gamelog/tests_marks.rs`, `catalogue.rs`, `designersignals.test.ts` |
+| Log watches: storage, matcher, Test | `starorg_core::telemetry::watches`, `gamelog/watch.rs`; commands `telemetry_log_watch*` (this window only: not the display window, not a paired device) | the same, `tests_telemetry.rs` (100,000 lines with eight slow patterns) |
+| Settings section "Game log watches" | `components/settings/LogWatchesSection.svelte`, `lib/logWatches.ts` | `logwatches.test.ts` |
+| Group "Game log": Session, Recent events, Log watches | `builtins/panels/gamelog.ts` | `designerbuiltins.test.ts`, contact sheets |
+| A watch that is not set up: the reading `no_watch`, "Needs a log watch"; Cockpit view links to Settings | `values.ts`, `MissingFace.svelte`, `components/telemetry/LogWatchNotice.svelte` | `logwatches.test.ts` |
+
+Not done: the link in the Designer itself and on the display window (the words show there); a watch's
+own name in a panel (it stays on the PC, so a panel says "Watch 3" unless you label it); a stream overlay shows "N/A" for a watch
+that is not set up.
+
 ### Adding built-ins
 
 One file each, no shared file to edit, so several people can add at once:
@@ -865,7 +879,7 @@ One file each, no shared file to edit, so several people can add at once:
 | To add | Write | Notes |
 |---|---|---|
 | a panel | an entry in its group's file, `app/src/lib/designer/builtins/panels/<group>.ts` | one author at a time owns a group. Ids `builtin-<name>`, large versions `builtin-<name>-large`; an id is never renamed or removed: saved designs name it |
-| a group | a new file there with `panels({ id, label, order, panels })` | orders used: 10 to 100 in tens |
+| a group | a new file there with `panels({ id, label, order, panels })` | orders used: 10 to 110 in tens |
 | a design | `app/src/lib/designer/builtins/designs/<id>.ts` with `builtinDesign({ ... })` | all five shapes placed by hand; `follow` maps an activity to a page |
 | a look | `app/src/lib/designer/builtins/looks/<id>.ts` with `builtinLook(...)`, or `makerLook(...)` for `maker-<id>.ts` | makers from order 100, colours from `lib/designer/makers.ts` only: ten from the app's theme, seven our own picks |
 
@@ -915,7 +929,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Armistice, CrimeStat | yes | mfd | `builtin-zone` | have |
 | Intoxication | yes |  | `actor.intoxication` | v2, no panel: read as 0 in every recording |
 | Place, the places around it, jurisdiction | yes | mfd, nav | classic cockpit only | Identity |
-| Ships nearby (classes from Game.log) | yes | ground | not in this app's fold | No data |
+| Ships nearby (classes from Game.log) | yes | ground | the count, `game.log.ships_nearby`; the classes stay on the classic page | v3, have |
 | Stamina, suit, armour, weapon, ammunition, injuries | no | no |  | No data |
 | Quick actions: mobiGlas, starmap, inventory, flashlight, visor |  | ground | `builtin-foot-actions` | have |
 | Helmet, with its air check |  | ground | the press gate refuses the name (step U6) | not possible yet |

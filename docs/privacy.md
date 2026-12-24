@@ -380,6 +380,15 @@ PC. Nothing leaves this PC."
   app at all, and a disconnect line (which also names addresses, a session and your handle) is
   only classified, never kept. This is separate from "Import blueprints from Game.log", which
   reads only the blueprint lines.
+- **Game log signals and watches** (with Read Game.log events on): panels, lights, sounds and
+  stream overlays can use what the log says as events, times and counts: "a contract was accepted,
+  12 seconds ago". They never hold a name, a place, a ship, a server or a contract.
+  A **log watch** is a text of your own that each new line is compared with. Read: every line, in
+  memory, as above. Kept: your watches (name, text, seconds) in `config.toml` on this PC, and in
+  memory how often and when each matched. **Never kept or sent:** the line that matched. A design,
+  a panel or a pack you share names a watch by its number only, never its name or text, and
+  neither is in the diagnostics. The matching lines are shown in one place, on this PC, when you
+  press **Test against Game.log**: read once from the current log, gone when you close the form.
 - **Shard history** (its own switch under Read Game.log events, off by default; turning on
   Game.log events never turns it on): one row per shard you joined (channel, build, shard id
   and region, join and leave times, how long, the star systems you went to, why it ended, how

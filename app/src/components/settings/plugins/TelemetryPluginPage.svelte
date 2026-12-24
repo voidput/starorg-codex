@@ -1,5 +1,9 @@
 <script lang="ts">
-  /** Live telemetry's own settings: Connection, Data and recording, Display window (TelemetrySection.svelte), Alerts and sounds. */
+  /** Live telemetry's own settings: Connection, Data and recording, Display window (TelemetrySection.svelte), Alerts and sounds, Game log watches. */
+  import { onMount } from 'svelte';
+  import LogWatchesSection from '@/components/settings/LogWatchesSection.svelte';
+  import { telemetryApi, type TelemetryLogWatches } from '@/lib/contract/telemetry';
+  import { WATCH_ANCHOR, summaryText } from '@/lib/logWatches';
   import PluginSection from './PluginSection.svelte';
   import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
   import TelemetryAlertsSection from '@/components/settings/TelemetryAlertsSection.svelte';
@@ -7,6 +11,16 @@
   import { alertsSummary } from '@/lib/telemetryAlerts';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+
+  let watches = $state.raw<TelemetryLogWatches | null>(null);
+  onMount(() => {
+    let gone = false;
+    telemetryApi.logWatches().then(
+      (v) => !gone && (watches = v),
+      () => {},
+    );
+    return () => (gone = true);
+  });
 
   let { p, settingUp }: { p: PluginInfo; settingUp: boolean } = $props();
 
@@ -22,3 +36,6 @@
     <TelemetryAlertsSection {enabled} />
   </PluginSection>
 {/if}
+<PluginSection id={WATCH_ANCHOR} title="Game log watches" summary={summaryText(watches)}>
+  <LogWatchesSection view={watches} reading={enabled && !!telemetry.status?.settings.gamelog} onchange={(v) => (watches = v)} />
+</PluginSection>

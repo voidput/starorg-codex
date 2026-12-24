@@ -27,8 +27,10 @@
   import { designsOf, putDesign } from '@/lib/designer/layouts';
   import { toContractError } from '@/lib/contract/client';
   import { showOnDisplay } from '@/lib/designer/show';
+  import { signalsOf } from '@/lib/designer/panel';
+  import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
-  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput } from '@/lib/designer/viewer';
+  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
@@ -89,6 +91,13 @@
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.designs, chosen));
+  /** The signals of every panel on it (for the log watches it needs). */
+  const signalIds = $derived(
+    design ? design.pages.flatMap((p) => p.panels.flatMap((x) => {
+      const panel = panelFor(x.panel, designer.panels);
+      return panel ? signalsOf(panel) : [];
+    })) : [],
+  );
   const readyMade = $derived(!!design && !!builtinDesignOf(design.id) && !designer.designs.some((d) => d.id === design.id));
   const noRoom = $derived.by(() => {
     const all = designsOf(designer.data);
@@ -183,6 +192,7 @@
         <Button variant="ghost" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Edit in the Designer</Button>
       {/if}
     </div>
+    <LogWatchNotice ids={signalIds} />
     <p class="text-muted-foreground text-[12px]" aria-live="polite">
       {shape ? `${SHAPE_LABEL[shape]} here` : ''}{shape && !design.pages.some((p) => p.forms[shape]) ? ': automatic, reflowed from the nearest arrangement' : ''}.
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}

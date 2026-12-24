@@ -1417,7 +1417,8 @@ checked only while the Live telemetry screen is open and reading.
   delete them there; alerts that used a deleted sound go back to their default. A sound that
   cannot play plays its severity's tone instead, with a note. On Linux, WAV, Ogg and MP3 need
   GStreamer's plugins ([linux](linux.md)).
-- **Game.log events**: with Read Game.log events on, events no rule watches (game started,
+- **Game.log events**: with Read Game.log events on, events no rule watches and your own [log
+  watches](#game-log-watches) (game started,
   back at the menu, loading screen closed, disconnected, ships nearby, quantum route set,
   vehicle released or destroyed, spawned, respawned) can each have a sound. All are silent
   until you pick one, play at most once a second per kind, and never for lines from before
@@ -1777,6 +1778,34 @@ overlay**), and the same relay settings as the drawer on the Live telemetry page
 Display window; the monitor and the first page are set on Display window only (Settings links
 there). Settings search and links into Settings land where they did; a relay join link still
 opens Relay settings on the Live telemetry page.
+
+### Game log watches
+
+What the game writes to its log can drive your panels, alert sounds, stream overlays and lights. It
+needs **Read Game.log events** (Settings -> Add-ons -> Plugins -> Live telemetry), and **Missions**
+for contracts and blueprints.
+
+- **Ready-made events.** In the Designer, search the signals for "log": contract accepted,
+  completed, failed or shared, blueprint received, spawned, respawned, ship destroyed nearby, own
+  ship lost, quantum route set and arrival, armistice and monitored space entered and left,
+  jurisdiction changed, refinery order done, session joined and left, disconnected, ATC called.
+  Each is a pulse and a "since" in seconds. There are also: in a session, menu / in game / Arena
+  Commander, time on this server, queue position, ships nearby (a count) and disconnects.
+- **Your own.** Settings -> Add-ons -> Plugins -> Live telemetry -> **Game log watches** holds up to
+  eight. Give one a name, the text to look for, and how many seconds it stays active. Use `*` for
+  any text in between: `Door * open`. Upper and lower case count, and at least four characters
+  besides `*` and spaces are needed. **Test against Game.log** says how many lines of the current
+  log match and when the last one came, and shows the newest five, only there.
+- **Using a watch.** Panels and lights offer "Log watch 3" (a pulse), its count since the game
+  started (or since you changed the text), its seconds since, and "active". For a sound, open
+  Alerts and sounds -> Game.log events and choose one for that watch or event.
+- **Panels.** The group **Game log** has Session, Recent events and Log watches.
+- **Sharing.** Watches stay on this PC. On another PC a design that uses watch 3 shows **Needs a log
+  watch**, and Cockpit view links to where to set it up.
+
+The log is the game's own debug text and changes between patches: an event can stop coming until the
+app learns the new wording. A quantum arrival is noticed only when the log names your ship, so
+some are missed.
 
 ### Telemetry settings on the Live telemetry page
 
