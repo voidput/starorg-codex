@@ -932,7 +932,8 @@ const WORD: Readonly<Record<string, string>> = {
  * `toggleEquipHelmet` "Helmet on / off", `emote_atease` "Emote: At ease".
  */
 export function humanName(id: string): string {
-  const known = ACTION_WORDS[id] ?? NAME[id];
+  // Own keys only: `constructor` or `__proto__` (valid action names) are not table entries.
+  const known = (Object.hasOwn(ACTION_WORDS, id) ? ACTION_WORDS[id] : undefined) ?? (Object.hasOwn(NAME, id) ? NAME[id] : undefined);
   if (known) return known;
   if (/^emote_/.test(id)) return `Emote: ${emoteWord(id)}`;
   return words(id.replace(/^v_/, '')) || id;
@@ -948,7 +949,7 @@ function words(raw: string): string {
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .split(/[_\s]+/)
     .filter(Boolean)
-    .map((w) => WORD[w.toLowerCase()] ?? w.toLowerCase());
+    .map((w) => (Object.hasOwn(WORD, w.toLowerCase()) ? WORD[w.toLowerCase()] : undefined) ?? w.toLowerCase());
   const s = parts.join(' ').trim();
   return s ? s[0]!.toUpperCase() + s.slice(1) : '';
 }

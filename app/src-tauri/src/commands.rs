@@ -208,6 +208,32 @@ mod tests {
         assert!(invoke_from(&app, "main", "app_info").is_ok());
     }
 
+    /// The designer's file through the real guard: the display window reads it, never saves it
+    /// (refused before the command runs, whatever it sends); the main window saves.
+    #[test]
+    fn the_display_window_reads_the_layouts_and_cannot_save_them() {
+        let t = tempfile::tempdir().unwrap();
+        let app = crate::builder(
+            mock_builder(),
+            fixture(t.path().to_path_buf()),
+            mock_backend(),
+        )
+        .build(mock_context(noop_assets()))
+        .unwrap();
+        let display = crate::display::DISPLAY_LABEL;
+        assert!(invoke_from(&app, display, "cockpit_layouts_get").is_ok());
+        let e =
+            invoke_from(&app, display, "cockpit_layouts_save").expect_err("save from the display");
+        assert_eq!(e["code"], "invalid", "{e}");
+        assert!(
+            e["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("display window"),
+            "refused by the display guard, not by the arguments: {e}"
+        );
+    }
+
     #[test]
     fn list_channels_over_ipc_returns_the_cli_shape() {
         let t = tempfile::tempdir().unwrap();

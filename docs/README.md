@@ -23,6 +23,7 @@ updated: 2026-12-23
 - [Stream overlay (OBS): Browser Sources on this PC, what each switch serves, limits](telemetry-overlay.md)
 - [Live telemetry missions: contracts, cooldowns, earnings, server health and stats](telemetry-missions.md)
 - [Content packs: sounds, looks and panels you add, the checks, export](content-packs.md)
+- [Designer: your own panels, looks and screen designs, Cockpit view, sharing](telemetry-designer.md)
 - [Uninstall: back to stock, remove, delete data](uninstall.md)
 
 ## Maintainers

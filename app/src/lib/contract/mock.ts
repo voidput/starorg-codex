@@ -75,6 +75,7 @@ import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { createPluginsMock, pluginsMockFor } from './mock-plugins';
 import { createPacksMock } from './mock-packs';
+import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -1151,7 +1152,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     params.get('packs') === 'demo',
   );
 
+  // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
+  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
+  const designerParam = params.get('designer');
+  const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
+
   const h: Handlers = {
+    ...cockpit.handlers,
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
@@ -2290,6 +2297,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // Every Plugins change answers its own command: no event.
     async onPlugins() {
+      return () => {};
+    },
+    // One window: no other window saves the cockpit layouts.
+    async onCockpitLayouts() {
       return () => {};
     },
   };

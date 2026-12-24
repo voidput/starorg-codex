@@ -1,0 +1,473 @@
+<script lang="ts">
+  /**
+   * The screen design editor (docs/plans/specs/v2-panel-designer.md 5.4): a named set of pages
+   * for one screen. Per design its shape (strip, wide, desk, tall, column), the input kind it is
+   * made for (a hint only: the screen keeps its own) and its look; per page its panels, built-in
+   * and yours, placed on the 24-column page grid, one arrangement per screen shape ("automatic"
+   * until customised, Reset to go back), a panel may be left out of a shape. Preview frames show
+   * the page on each named screen. Undo / Redo 50 steps; Save through the designer store.
+   */
+  import { onDestroy, untrack } from 'svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import Redo2 from '@lucide/svelte/icons/redo-2';
+  import Save from '@lucide/svelte/icons/save';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Share2 from '@lucide/svelte/icons/share-2';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import Play from '@lucide/svelte/icons/play';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
+  import Undo from '@lucide/svelte/icons/undo';
+  import { Button } from '@/components/ui/button';
+  import { Input } from '@/components/ui/input';
+  import * as Dialog from '@/components/ui/dialog';
+  import Segmented from '@/components/common/Segmented.svelte';
+  import PageCanvas from './PageCanvas.svelte';
+  import DesignPage from './DesignPage.svelte';
+  import ShareDialog from './ShareDialog.svelte';
+  import PageLogicEditor from './PageLogicEditor.svelte';
+  import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
+  import {
+    MAX_PAGES,
+    MAX_PAGE_PANELS,
+    SCREEN_FRAMES,
+    SHAPE_LABEL,
+    addPage,
+    addPanel,
+    customiseShape,
+    duplicateDesign,
+    leaveOut,
+    movePage,
+    movePanel,
+    nextPanelId,
+    putBack,
+    rangesFor,
+    removePage,
+    removePanel,
+    renamePage,
+    resetShape,
+    resizePanel,
+    shapeArrangement,
+    type Design,
+  } from '@/lib/designer/designs';
+  import { SHAPES, INPUT_KINDS, type InputKind, type Shape } from '@/lib/designer/shapes';
+  import { MAX_NAME, type Panel } from '@/lib/designer/panel';
+  import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, type Look } from '@/lib/designer/look';
+  import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
+  import { copyName, freshId, sameJson } from '@/lib/designer/editor';
+  import { designsOf, putDesign } from '@/lib/designer/layouts';
+  import { exportDesign, type ShareFile } from '@/lib/designer/share';
+  import { lookFor, panelFor, sampleValues, VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
+  import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
+  import { app } from '@/lib/stores/app.svelte';
+  import { toast } from '@/lib/stores/toast.svelte';
+  import { toContractError } from '@/lib/contract/client';
+  import { cn } from '@/lib/utils';
+
+  let { id, start, onclose, onduplicated }: { id: string | null; start: Design; onclose: () => void; onduplicated: (d: Design) => void } = $props();
+
+  const uid = $props.id();
+  let origin = $state.raw<Design>(untrack(() => start));
+  let hist = $state.raw<History<Design>>(startHistory(untrack(() => start)));
+  const d = $derived(hist.now);
+  let savedId = $state<string | null>(untrack(() => id));
+  let pi = $state(0);
+  let shape = $state<Shape>(untrack(() => start.hints.shape));
+  let selected = $state<string | null>(null);
+  let say = $state('');
+  let share = $state<ShareFile | null>(null);
+  let conflict = $state(false);
+  let saving = $state(false);
+  let dupOpen = $state(false);
+  let dupName = $state('');
+  let dupShape = $state<Shape>('tall');
+  let previewInput = $state<InputKind>(untrack(() => start.made_for ?? 'pointer'));
+  let canvas = $state<PageCanvas | null>(null);
+  let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
+
+  const page = $derived(d.pages[Math.min(pi, d.pages.length - 1)]!);
+  const panelOf = (ref: string) => panelFor(ref, designer.data.panels);
+  const ranges = $derived(rangesFor(page, (ref) => panelOf(ref)?.size ?? null));
+  const arrangement = $derived(shapeArrangement(page, shape, ranges));
+  const automatic = $derived(!page.forms[shape]);
+  const left = $derived(page.panels.filter((p) => !arrangement.items.some((it) => it.p === p.id)));
+  const looks = $derived<{ id: string; look: Look; own: boolean }[]>([...BUILTIN_LOOK_IDS.map((k) => ({ id: k, look: BUILTIN_LOOKS[k], own: false })), ...Object.entries(designer.data.looks).map(([k, l]) => ({ id: k, look: l, own: true }))]);
+  const look = $derived(lookFor(page.look ?? d.hints.look, designer.data.looks));
+  const sample = sampleValues('ship', 40);
+  const dirty = $derived(savedId === null ? canUndo(hist) : !sameJson(d, origin));
+  const DRAFT = 'This design';
+  const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
+  const names = (pid: string) => {
+    const ref = page.panels.find((p) => p.id === pid)?.panel ?? '';
+    return panelOf(ref)?.name ?? `Missing: ${ref}`;
+  };
+  const catalogue = $derived([
+    ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, own: true })),
+    ...Object.entries(BUILTIN_PANELS).map(([k, p]) => ({ ref: k, panel: p, own: false })),
+  ]);
+
+  function commit(next: Design | null, words = '', key: string | null = null): boolean {
+    if (!next) {
+      say = words || 'No room there: it would overlap another panel.';
+      return false;
+    }
+    hist = record(hist, next, key);
+    if (words) say = words;
+    return true;
+  }
+
+  function add(ref: string, p: Panel, at?: { x: number; y: number }) {
+    if (page.panels.length >= MAX_PAGE_PANELS) {
+      say = `A page holds ${MAX_PAGE_PANELS} panels at most.`;
+      return;
+    }
+    const pid = nextPanelId(page);
+    let next = addPanel(d, pi, shape, ref, p.size.default, ranges, pid);
+    if (!next) {
+      say = `No room on this page for ${p.name}: make room, or add a page.`;
+      return;
+    }
+    if (at) next = movePanel(next, pi, shape, pid, at.x, at.y, rangesFor(next.pages[pi]!, (r) => panelOf(r)?.size ?? null)) ?? next;
+    commit(next, `Added ${p.name}.`);
+    selected = pid;
+  }
+  const move = (pid: string, x: number, y: number) => commit(movePanel(d, pi, shape, pid, x, y, ranges), '', `mv-${pid}`) && ((say = `${names(pid)} moved.`), true);
+  const size = (pid: string, w: number, h: number) => commit(resizePanel(d, pi, shape, pid, w, h, ranges), 'No room, or outside the panel’s size range.', `sz-${pid}`);
+
+  // Catalogue drag onto the page (pointer events).
+  let carry = $state<{ label: string; x: number; y: number } | null>(null);
+  let pending: { sx: number; sy: number; ref: string; p: Panel; pid: number; touch: boolean } | null = null;
+  let dragged = false;
+  function grab(e: PointerEvent, ref: string, p: Panel) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pending = { sx: e.clientX, sy: e.clientY, ref, p, pid: e.pointerId, touch: e.pointerType === 'touch' };
+    dragged = false;
+    window.addEventListener('pointermove', cMove);
+    window.addEventListener('pointerup', cUp);
+    window.addEventListener('pointercancel', cEnd);
+  }
+  function cMove(e: PointerEvent) {
+    if (!pending || pending.pid !== e.pointerId) return;
+    if (!carry && Math.hypot(e.clientX - pending.sx, e.clientY - pending.sy) < 6) return;
+    // On touch the list scrolls up and down (touch-action: pan-y); a sideways drag carries.
+    if (!carry && pending.touch && Math.abs(e.clientX - pending.sx) < Math.abs(e.clientY - pending.sy)) return cEnd();
+    carry = { label: pending.p.name, x: e.clientX, y: e.clientY };
+  }
+  function cUp(e: PointerEvent) {
+    const p = pending;
+    if (p && carry) {
+      dragged = true;
+      const at = canvas?.cellAt(e.clientX, e.clientY);
+      if (at) add(p.ref, p.p, at);
+      else say = 'Dropped outside the page: nothing added.';
+    }
+    cEnd();
+  }
+  function cEnd() {
+    pending = null;
+    carry = null;
+    window.removeEventListener('pointermove', cMove);
+    window.removeEventListener('pointerup', cUp);
+    window.removeEventListener('pointercancel', cEnd);
+  }
+  onDestroy(cEnd);
+
+  function onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('input, textarea, select')) return;
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      hist = undo(hist);
+    } else if ((k === 'z' && e.shiftKey) || k === 'y') {
+      e.preventDefault();
+      hist = redo(hist);
+    }
+  }
+
+  async function save(force = false) {
+    const before = origin;
+    const all = designsOf(designer.data);
+    if (savedId === null && all.designs.length + all.others.length >= 16) {
+      toast('error', 'Not saved', 'You have 16 designs: delete one first.');
+      return;
+    }
+    const value: Design = { ...d, id: savedId ?? freshId('design', all.designs.map((x) => x.id)) };
+    saving = true;
+    try {
+      await designer.change((l) => putDesign(l, value), (fresh) => {
+        const now = designsOf(fresh).designs.find((x) => x.id === value.id);
+        return savedId === null ? !now : sameJson(now, before);
+      }, force);
+      origin = value;
+      hist = { ...seal(hist), now: value };
+      savedId = value.id;
+      conflict = false;
+      toast('success', `Saved ${value.name}`);
+    } catch (e) {
+      if (e instanceof DesignerConflict) conflict = true;
+      else toast('error', 'Not saved', toContractError(e).message);
+    } finally {
+      saving = false;
+    }
+  }
+
+  $effect(() => {
+    if (!dirty) {
+      if (app.draft?.label === DRAFT) app.draft = null;
+      return;
+    }
+    app.draft = { label: DRAFT, save: async () => (await save(), !dirty), discard: () => (hist = startHistory(origin)) };
+  });
+  onDestroy(() => {
+    if (app.draft?.label === DRAFT) app.draft = null;
+  });
+  function close() {
+    if (dirty) {
+      app.pending = { kind: 'leave', what: 'close the design editor', proceed: onclose };
+      return;
+    }
+    onclose();
+  }
+  function viewLive() {
+    if (!savedId) return;
+    try {
+      localStorage.setItem(VIEW_DESIGN_KEY('main'), savedId);
+    } catch {
+      /* storage blocked: the viewer shows the first design */
+    }
+    app.go('tele-view');
+  }
+  function duplicateFor() {
+    const all = designsOf(designer.data).designs;
+    const copy = duplicateDesign(d, freshId('design', all.map((x) => x.id)), dupName.trim().slice(0, MAX_NAME) || copyName(d.name, all.map((x) => x.name)), dupShape);
+    dupOpen = false;
+    onduplicated(copy);
+  }
+</script>
+
+<svelte:window onkeydown={onKey} bind:innerHeight={winH} />
+
+<div class="dz grid gap-3">
+  <div class="flex flex-wrap items-center gap-2">
+    <Button variant="ghost" size="sm" onclick={close}><ArrowLeft aria-hidden="true" /> Screens</Button>
+    <label for="{uid}-name" class="sr-only">Design name</label>
+    <Input id="{uid}-name" class="h-8 max-w-[14rem] text-[15px] font-semibold" value={d.name} maxlength={MAX_NAME} oninput={(e) => commit({ ...d, name: e.currentTarget.value.slice(0, MAX_NAME) || 'Design' }, '', 'name')} />
+    {#if dirty}<span class="text-warning text-[12px]">unsaved</span>{/if}
+    <span class="flex-1"></span>
+    <Button variant="ghost" size="sm" disabled={!canUndo(hist)} onclick={() => (hist = undo(hist))}><Undo2 aria-hidden="true" /> Undo</Button>
+    <Button variant="ghost" size="sm" disabled={!canRedo(hist)} onclick={() => (hist = redo(hist))}><Redo2 aria-hidden="true" /> Redo</Button>
+    <Button variant="outline" size="sm" onclick={() => ((dupName = `${d.name}, ${shape === 'tall' ? 'wide' : 'tall'}`.slice(0, MAX_NAME)), (dupShape = shape === 'tall' ? 'wide' : 'tall'), (dupOpen = true))}><Copy aria-hidden="true" /> Copy for another screen</Button>
+    <Button variant="outline" size="sm" onclick={() => (share = exportDesign(d, app.overview?.app_version ?? '', (r) => designer.data.panels[r]?.panel ?? null, (r) => designer.data.looks[r] ?? null))}><Share2 aria-hidden="true" /> Share</Button>
+    <Button variant="outline" size="sm" disabled={!savedId || dirty} title={!savedId || dirty ? 'Save first' : undefined} onclick={viewLive}><Play aria-hidden="true" /> View live</Button>
+    <Button size="sm" disabled={saving || (!dirty && savedId !== null)} onclick={() => void save()}><Save aria-hidden="true" /> Save</Button>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Pages">
+    <span class="text-muted-foreground mr-1 text-[12px] font-medium">Pages</span>
+    {#each d.pages as p, i (p.id)}
+      <button type="button" role="radio" aria-checked={pi === i} class={cn('focus-visible:ring-ring/60 rounded-md border px-2.5 py-1 text-[12.5px] outline-none focus-visible:ring-2', pi === i ? 'border-primary bg-primary/10 font-semibold' : 'hover:bg-accent/50')} onclick={() => ((pi = i), (selected = null))}>{p.name} <span class="text-muted-foreground text-[11px]">{p.panels.length}</span></button>
+    {/each}
+    <Button size="sm" variant="ghost" disabled={d.pages.length >= MAX_PAGES} onclick={() => { const n = addPage(d, `Page ${d.pages.length + 1}`); if (commit(n, 'Page added.')) pi = d.pages.length - 1; }}><Plus aria-hidden="true" /> Page</Button>
+  </div>
+
+  <div class="dz-shell">
+    <aside class="dz-cat dz-box" aria-labelledby="{uid}-cat-h">
+      <div class="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2">
+        <h3 id="{uid}-cat-h" class="text-[13px] font-semibold">Panels</h3>
+        <p class="text-muted-foreground text-[11.5px]">Click to add, or drag onto the page.</p>
+        <ul class="grid grid-cols-[minmax(0,1fr)] gap-1">
+          {#each catalogue as c (c.ref)}
+            <li>
+              <button
+                type="button"
+                class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-pan-y rounded-md border px-2 py-1 text-left outline-none select-none focus-visible:ring-2"
+                onpointerdown={(e) => grab(e, c.ref, c.panel)}
+                onclick={() => (dragged ? (dragged = false) : add(c.ref, c.panel))}
+              >
+                <span class="block truncate text-[12.5px] font-medium">{c.panel.name}{c.own ? '' : ''}</span>
+                <span class="text-muted-foreground block text-[10.5px]">{c.own ? 'yours' : 'built-in'} · {c.panel.size.default[0]}x{c.panel.size.default[1]}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </aside>
+
+    <section class="dz-main grid gap-3" aria-label="Page">
+      <div class="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Screen shape">
+        {#each SHAPES as s (s)}
+          <button type="button" role="radio" aria-checked={shape === s} class={cn('focus-visible:ring-ring/60 rounded-md border px-2.5 py-1 text-[12px] outline-none focus-visible:ring-2', shape === s ? 'border-primary bg-primary/10 font-semibold' : 'hover:bg-accent/50')} onclick={() => ((shape = s), (selected = null))}>
+            {SHAPE_LABEL[s]} <span class="text-muted-foreground ml-1 text-[10.5px]">{page.forms[s] ? 'customised' : 'automatic'}</span>
+          </button>
+        {/each}
+      </div>
+      <div class="bg-muted/50 flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-[12.5px]">
+        {#if automatic}
+          <span class="min-w-0 flex-1">Automatic: {arrangement.from ? `reflowed from ${SHAPE_LABEL[arrangement.from]}` : 'nothing placed yet'}. Moving a panel makes it this shape's own.</span>
+          <Button size="sm" variant="outline" onclick={() => commit(customiseShape(d, pi, shape, ranges), `${SHAPE_LABEL[shape]} customised.`)}>Customise</Button>
+        {:else}
+          <span class="min-w-0 flex-1">Customised for {SHAPE_LABEL[shape]}.</span>
+          <Button size="sm" variant="outline" onclick={() => commit(resetShape(d, pi, shape), 'Back to automatic.')}><RotateCcw aria-hidden="true" /> Reset to automatic</Button>
+        {/if}
+      </div>
+      <PageCanvas
+        bind:this={canvas}
+        {page}
+        {shape}
+        items={arrangement.items}
+        {names}
+        {look}
+        {panelOf}
+        input={previewInput}
+        {sample}
+        {selected}
+        maxHeight={Math.max(220, Math.min(480, Math.round(winH * 0.45)))}
+        onselect={(s) => (selected = s)}
+        onmove={move}
+        onresize={size}
+        onremove={(pid) => { commit(removePanel(d, pi, pid), `${names(pid)} taken off the page. Undo brings it back.`); selected = null; }}
+      />
+      <p class="sr-only" aria-live="polite">{say}</p>
+      <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say}</p>
+      {#if arrangement.dropped.length || left.length}
+        <section class="dz-box p-2.5" aria-labelledby="{uid}-left-h">
+          <h3 id="{uid}-left-h" class="mb-1 text-[13px] font-semibold">Not on this shape</h3>
+          <ul class="grid gap-1">
+            {#each left as p (p.id)}
+              <li class="flex items-center gap-2 text-[12.5px]">
+                <span class="min-w-0 flex-1 truncate">{panelOf(p.panel)?.name ?? p.panel}</span>
+                <Button size="sm" variant="outline" onclick={() => commit(putBack(d, pi, shape, p.id, panelOf(p.panel)?.size.default ?? [6, 4], ranges), `${panelOf(p.panel)?.name ?? 'Panel'} put back.`)}><Undo aria-hidden="true" /> Put back</Button>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      <PageLogicEditor design={d} onchange={(l, key) => commit(l ? { ...d, logic: l } : (({ logic: _l, ...rest }) => rest)(d), '', key ?? null)} />
+
+      <section class="dz-box grid gap-2 p-2.5" aria-labelledby="{uid}-frames-h">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 id="{uid}-frames-h" class="flex-1 text-[13px] font-semibold">On each screen</h3>
+          <span class="text-[11.5px] font-medium">Preview as</span>
+          <Segmented ariaLabel="Preview input" size="sm" bind:value={previewInput} options={INPUT_KINDS.map((k) => ({ id: k, label: k === 'view' ? 'View' : k[0]!.toUpperCase() + k.slice(1) }))} />
+        </div>
+        <ul class="flex flex-wrap items-end gap-3">
+          {#each SCREEN_FRAMES as f (f.id)}
+            <li class="grid gap-1">
+              <div class="dz-frame" style:width="{(f.w / Math.max(f.w, f.h)) * 220}px" style:height="{(f.h / Math.max(f.w, f.h)) * 220}px">
+                <div class="origin-top-left" style:width="{f.w}px" style:height="{f.h}px" style:transform="scale({220 / Math.max(f.w, f.h)})" inert>
+                  <DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} preview />
+                </div>
+              </div>
+              <span class="text-muted-foreground text-[11px]">{f.label}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    </section>
+
+    <aside class="dz-insp dz-box" aria-label="Selected panel">
+      <div class="grid gap-2 p-3">
+        {#if selected && page.panels.find((p) => p.id === selected)}
+          {@render chosen(selected)}
+        {:else}
+          {@render settings()}
+        {/if}
+      </div>
+    </aside>
+  </div>
+</div>
+
+{#snippet settings()}
+  <h3 class="text-[14px] font-semibold">Design</h3>
+  <div class="grid gap-1">
+    <label for="{uid}-shape" class="text-[12px] font-medium">Made for a screen shaped</label>
+    <select id="{uid}-shape" class={sel} value={d.hints.shape} onchange={(e) => commit({ ...d, hints: { ...d.hints, shape: e.currentTarget.value as Shape } })}>
+      {#each SHAPES as s (s)}<option value={s}>{SHAPE_LABEL[s]}</option>{/each}
+    </select>
+  </div>
+  <div class="grid gap-1">
+    <span class="text-[12px] font-medium">Made for</span>
+    <Segmented ariaLabel="Made for" size="sm" value={d.made_for ?? 'pointer'} onchange={(v) => commit({ ...d, made_for: v })} options={INPUT_KINDS.map((k) => ({ id: k, label: k === 'view' ? 'View only' : k[0]!.toUpperCase() + k.slice(1) }))} />
+    <p class="text-muted-foreground text-[11.5px]">A note for whoever imports it. Each screen keeps its own input kind.</p>
+  </div>
+  <div class="grid gap-1">
+    <label for="{uid}-look" class="text-[12px] font-medium">Look</label>
+    <select id="{uid}-look" class={sel} value={d.hints.look} onchange={(e) => commit({ ...d, hints: { ...d.hints, look: e.currentTarget.value } })}>
+      {#each looks as l (l.id)}<option value={l.id}>{l.look.name}{l.own ? ' (yours)' : ''}</option>{/each}
+    </select>
+  </div>
+  <h3 class="mt-2 border-t pt-3 text-[14px] font-semibold">This page</h3>
+  <p class="text-muted-foreground text-[12px]">{page.panels.length} of {MAX_PAGE_PANELS} panels. Select one on the page to size it, leave it out of this shape, or take it off the page.</p>
+  <div class="grid gap-1">
+    <label for="{uid}-pname" class="text-[12px] font-medium">Name</label>
+    <Input id="{uid}-pname" value={page.name} maxlength={MAX_NAME} oninput={(e) => commit(renamePage(d, pi, e.currentTarget.value.slice(0, MAX_NAME) || `Page ${pi + 1}`), '', `pn-${pi}`)} />
+  </div>
+  <div class="grid gap-1">
+    <label for="{uid}-plook" class="text-[12px] font-medium">Look</label>
+    <select id="{uid}-plook" class={sel} value={page.look ?? ''} onchange={(e) => commit({ ...d, pages: d.pages.map((p, k) => (k === pi ? (e.currentTarget.value ? { ...p, look: e.currentTarget.value } : (({ look: _l, ...rest }) => rest)(p)) : p)) })}>
+      <option value="">The design's look</option>
+      {#each looks as l (l.id)}<option value={l.id}>{l.look.name}</option>{/each}
+    </select>
+  </div>
+  <div class="flex flex-wrap items-center gap-1">
+    <Button size="sm" variant="outline" aria-label="Move page earlier" disabled={pi === 0} onclick={() => commit(movePage(d, pi, -1)) && pi--}><ChevronLeft aria-hidden="true" /> Earlier</Button>
+    <Button size="sm" variant="outline" aria-label="Move page later" disabled={pi >= d.pages.length - 1} onclick={() => commit(movePage(d, pi, 1)) && pi++}>Later <ChevronRight aria-hidden="true" /></Button>
+    <Button size="sm" variant="ghost" disabled={d.pages.length <= 1} onclick={() => { commit(removePage(d, pi), 'Page removed. Undo brings it back.'); pi = Math.max(0, pi - 1); }}><Trash2 aria-hidden="true" /> Remove page</Button>
+  </div>
+{/snippet}
+
+{#snippet chosen(pid: string)}
+  <h3 class="text-[14px] font-semibold">{names(pid)}</h3>
+  <p class="text-muted-foreground text-[12px]">From {(ranges[pid]?.min ?? [1, 1]).join(" by ")} to {(ranges[pid]?.max ?? [24, 12]).join(" by ")} cells. Arrows move it, Shift and arrows resize it.</p>
+  <div class="grid gap-1.5">
+    <Button size="sm" variant="outline" onclick={() => { commit(leaveOut(d, pi, shape, pid, ranges), `${names(pid)} left out of ${SHAPE_LABEL[shape]}.`); selected = null; }}><EyeOff aria-hidden="true" /> Leave out of {SHAPE_LABEL[shape].split(' ')[0]}</Button>
+    <Button size="sm" variant="outline" onclick={() => { commit(removePanel(d, pi, pid), `${names(pid)} taken off the page. Undo brings it back.`); selected = null; }}><Trash2 aria-hidden="true" /> Take off the page</Button>
+  </div>
+{/snippet}
+
+{#if carry}<div class="dz-carry" style:left="{carry.x}px" style:top="{carry.y}px" aria-hidden="true">{carry.label}</div>{/if}
+
+<ShareDialog bind:file={share} what="this design" />
+
+<Dialog.Root bind:open={dupOpen}>
+  <Dialog.Content class="sm:max-w-md">
+    <Dialog.Header>
+      <Dialog.Title>Duplicate for another screen</Dialog.Title>
+      <Dialog.Description>A copy with the same pages and panels, for a screen of another shape. Its arrangements start from these.</Dialog.Description>
+    </Dialog.Header>
+    <div class="grid gap-1">
+      <label for="{uid}-dn" class="text-[12px] font-medium">Name</label>
+      <Input id="{uid}-dn" bind:value={dupName} maxlength={MAX_NAME} />
+    </div>
+    <div class="grid gap-1">
+      <label for="{uid}-ds" class="text-[12px] font-medium">Screen shape</label>
+      <select id="{uid}-ds" class={sel} bind:value={dupShape}>
+        {#each SHAPES as s (s)}<option value={s}>{SHAPE_LABEL[s]}</option>{/each}
+      </select>
+    </div>
+    <Dialog.Footer>
+      <Button variant="ghost" onclick={() => (dupOpen = false)}>Cancel</Button>
+      <Button onclick={duplicateFor}><Copy aria-hidden="true" /> Duplicate</Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root bind:open={conflict}>
+  <Dialog.Content class="sm:max-w-md">
+    <Dialog.Header>
+      <Dialog.Title>Changed in another window</Dialog.Title>
+      <Dialog.Description>This design was saved in another window since you opened it. Write yours over it, or keep theirs.</Dialog.Description>
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button variant="ghost" onclick={() => { conflict = false; const t = designsOf(designer.data).designs.find((x) => x.id === savedId); if (t) { origin = t; hist = startHistory(t); } }}>Keep theirs</Button>
+      <Button onclick={() => void save(true)}>Write mine over it</Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>

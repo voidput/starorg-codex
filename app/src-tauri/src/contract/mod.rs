@@ -12,6 +12,7 @@
 //! is a straight `invoke(name, { req })`.
 
 pub mod assets;
+pub mod cockpit;
 pub mod dev;
 pub mod finder;
 pub mod fleet;
@@ -50,6 +51,7 @@ pub mod plugins;
 pub mod real;
 pub mod relay;
 pub mod schema;
+pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
 pub mod types;
@@ -75,7 +77,8 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the Plugins list the [`plugins::PluginBackend`] half; content packs the
-/// [`packs::PacksBackend`] half.
+/// [`packs::PacksBackend`] half;
+/// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -85,6 +88,7 @@ pub trait Backend:
     + overlay::OverlayBackend
     + plugins::PluginBackend
     + packs::PacksBackend
+    + cockpit::CockpitBackend
     + Send
     + Sync
     + 'static
@@ -720,6 +724,7 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_mission_history_clear,
             $crate::contract::telemetry::telemetry_mission_cooldowns,
             $crate::contract::telemetry::telemetry_control_states,
+            $crate::contract::telemetry::telemetry_signals,
             $crate::contract::telemetry::telemetry_bridge_status,
             $crate::contract::telemetry::telemetry_bridge_configure,
             $crate::contract::telemetry::telemetry_bridge_triggers,
@@ -778,6 +783,8 @@ macro_rules! contract_handler {
             $crate::contract::packs::packs_documents,
             $crate::contract::packs::packs_export_options,
             $crate::contract::packs::packs_export,
+            $crate::contract::cockpit::cockpit_layouts_get,
+            $crate::contract::cockpit::cockpit_layouts_save,
         ]
     };
 }
@@ -983,6 +990,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_mission_history_clear",
     "telemetry_mission_cooldowns",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",
@@ -1041,6 +1049,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "packs_documents",
     "packs_export_options",
     "packs_export",
+    "cockpit_layouts_get",
+    "cockpit_layouts_save",
 ];
 
 #[cfg(test)]

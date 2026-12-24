@@ -1,0 +1,149 @@
+/**
+ * The cockpit layouts document on the TypeScript side (docs/plans/specs/v2-panel-designer.md 6;
+ * Rust keeps the file, contract/cockpit.rs, and checks only its envelope): every panel and look
+ * is rebuilt by allowlist on each load (`parsePanel` / `parseLook` with `source: 'stored'`, so a
+ * dangerous button the user kept stays), and the document for a save is built from the parsed
+ * items only. Pure; node tests (tests/designerstore.test.ts).
+ */
+import type { CockpitDoc, CockpitFileState, CockpitLayoutsView, CockpitObject } from '../contract/cockpit';
+import { parseLook, type Look } from './look.ts';
+import { parsePanel, toStored, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
+import { layoutsFor, parseDesigns, type Design } from './designs.ts';
+
+export interface StoredPanel {
+  panel: Panel;
+  issues: PanelIssue[];
+  newer: NewerItem[];
+}
+
+export interface LoadedLayouts {
+  rev: number;
+  state: CockpitFileState;
+  panels: Record<string, StoredPanel>;
+  looks: Record<string, Look>;
+  layouts: CockpitObject[];
+  /**
+   * Items this build could not read (made by a newer version, or damaged), by id: not shown, but
+   * kept as they came and written back unchanged by every save (`unread`).
+   */
+  dropped: { kind: 'panel' | 'look'; id: string; error: string; newer: boolean }[];
+  /** The raw objects of `dropped`, by kind and id. */
+  unread: { panels: Record<string, CockpitObject>; looks: Record<string, CockpitObject> };
+}
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function entries(v: unknown): [string, unknown][] {
+  return v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v as Record<string, unknown>).filter(([k]) => ID.test(k)) : [];
+}
+
+export function emptyLayouts(): LoadedLayouts {
+  return { rev: 0, state: 'none', panels: Object.create(null), looks: Object.create(null), layouts: [], dropped: [], unread: { panels: Object.create(null), looks: Object.create(null) } };
+}
+
+/** A layouts answer read into parsed panels and looks. */
+export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
+  const out = emptyLayouts();
+  if (!view || !view.doc) return out;
+  out.rev = typeof view.doc.rev === 'number' ? view.doc.rev : 0;
+  out.state = view.state;
+  for (const [id, raw] of entries(view.doc.panels)) {
+    const r = parsePanel(raw, { source: 'stored' });
+    if (r.ok) out.panels[id] = { panel: r.panel, issues: r.issues, newer: r.newer };
+    else {
+      out.dropped.push({ kind: 'panel', id, error: r.error, newer: r.newer });
+      out.unread.panels[id] = raw as CockpitObject;
+    }
+  }
+  for (const [id, raw] of entries(view.doc.looks)) {
+    const r = parseLook(raw);
+    if (r.ok) out.looks[id] = r.look;
+    else {
+      out.dropped.push({ kind: 'look', id, error: r.error, newer: r.newer });
+      out.unread.looks[id] = raw as CockpitObject;
+    }
+  }
+  out.layouts = Array.isArray(view.doc.layouts) ? view.doc.layouts.filter((l) => !!l && typeof l === 'object' && !Array.isArray(l)).slice(0, 16) : [];
+  return out;
+}
+
+/**
+ * The document a save sends, `rev` as loaded (Rust sets the new one): the parsed items as stored
+ * (an element this build does not know goes back under its own kind with its own fields), and
+ * every item this build could not read written back as it came, so no save loses one.
+ */
+export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread'] }): CockpitDoc {
+  const panels: Record<string, CockpitObject> = {};
+  for (const [id, raw] of Object.entries(l.unread?.panels ?? {})) if (ID.test(id)) panels[id] = raw;
+  for (const [id, p] of Object.entries(l.panels)) if (ID.test(id)) panels[id] = JSON.parse(JSON.stringify(toStored(p.panel))) as CockpitObject;
+  const looks: Record<string, CockpitObject> = {};
+  for (const [id, raw] of Object.entries(l.unread?.looks ?? {})) if (ID.test(id)) looks[id] = raw;
+  for (const [id, k] of Object.entries(l.looks)) if (ID.test(id)) looks[id] = JSON.parse(JSON.stringify(k)) as CockpitObject;
+  return { v: 1, rev: l.rev, panels, looks, layouts: l.layouts.map((x) => JSON.parse(JSON.stringify(x)) as CockpitObject) };
+}
+
+/** How many user-made panels there are (the Live screen's preview card shows with one or more). */
+export function userPanelCount(l: LoadedLayouts): number {
+  return Object.keys(l.panels).length;
+}
+
+// ---- Item edits (the designer's saves) ----------------------------------------------------------
+
+/** The parts of the document a save replaces. */
+export type LayoutsParts = Pick<LoadedLayouts, 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread'] };
+
+const partsOf = (l: LayoutsParts): LayoutsParts => ({ panels: { ...l.panels }, looks: { ...l.looks }, layouts: [...l.layouts], ...(l.unread ? { unread: l.unread } : {}) });
+
+/** The document with a user panel put in (added or replaced) under `id`. */
+export function putPanel(l: LayoutsParts, id: string, panel: Panel): LayoutsParts {
+  const out = partsOf(l);
+  out.panels[id] = { panel, issues: [], newer: [] };
+  return out;
+}
+
+export function dropPanel(l: LayoutsParts, id: string): LayoutsParts {
+  const out = partsOf(l);
+  delete out.panels[id];
+  return out;
+}
+
+export function putLook(l: LayoutsParts, id: string, look: Look): LayoutsParts {
+  const out = partsOf(l);
+  out.looks[id] = look;
+  return out;
+}
+
+export function dropLook(l: LayoutsParts, id: string): LayoutsParts {
+  const out = partsOf(l);
+  delete out.looks[id];
+  return out;
+}
+
+/** The screen designs in the document (lib/designer/designs.ts), and every other layout object as it came. */
+export function designsOf(l: Pick<LoadedLayouts, 'layouts'>): { designs: Design[]; others: CockpitObject[] } {
+  const r = parseDesigns(l.layouts);
+  return { designs: r.designs, others: r.others as CockpitObject[] };
+}
+
+/** The document with a design put in (replacing the one with its id, else added at the end). */
+export function putDesign(l: LayoutsParts, design: Design): LayoutsParts {
+  const { designs, others } = designsOf(l);
+  const i = designs.findIndex((d) => d.id === design.id);
+  const next = i >= 0 ? designs.map((d, k) => (k === i ? design : d)) : [...designs, design];
+  return { ...partsOf(l), layouts: layoutsFor(next, others) as CockpitObject[] };
+}
+
+export function dropDesign(l: LayoutsParts, id: string): LayoutsParts {
+  const { designs, others } = designsOf(l);
+  return { ...partsOf(l), layouts: layoutsFor(designs.filter((d) => d.id !== id), others) as CockpitObject[] };
+}
+
+/** Every panel id in the file, unread ones included (a new id must be none of them). */
+export function panelIdsInUse(l: Pick<LoadedLayouts, 'panels' | 'unread'>): string[] {
+  return [...Object.keys(l.panels), ...Object.keys(l.unread.panels)];
+}
+
+/** Every look id in the file, unread ones included. */
+export function lookIdsInUse(l: Pick<LoadedLayouts, 'looks' | 'unread'>): string[] {
+  return [...Object.keys(l.looks), ...Object.keys(l.unread.looks)];
+}

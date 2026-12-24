@@ -54,6 +54,7 @@
 //!   Nothing about any of them goes to the network (the loopback bridge's `/api/missions`
 //!   serves only the server health).
 
+pub use super::signals::TelemetrySignals;
 use super::types::*;
 use super::{BackendState, run};
 use serde::{Deserialize, Serialize};
@@ -1418,6 +1419,18 @@ pub trait TelemetryBackend {
             .telemetry_host()
             .control_states(|class| self.telemetry_ship_caps(class)))
     }
+    /// Every plain signal's latest value on the bus (`super::signals`; the panel designer's
+    /// renderer polls it while a custom panel is on screen). Identity-class signals are never
+    /// in it. Reading only.
+    fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
+        let at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        Ok(super::signals::view(
+            self.telemetry_host().signal_bus(),
+            at_ms,
+        ))
+    }
     /// What game data says a ship class can do (`None`: unknown, so nothing is gated).
     fn telemetry_ship_caps(&self, _class_name: &str) -> Option<TelemetryShipCaps> {
         None
@@ -1879,6 +1892,7 @@ telemetry_commands! {
     telemetry_mission_history_clear() -> TelemetryMissionHistory;
     telemetry_mission_cooldowns() -> Option<MissionCooldowns>;
     telemetry_control_states() -> TelemetryControlStates;
+    telemetry_signals() -> TelemetrySignals;
     telemetry_bridge_status() -> TelemetryBridgeStatus;
     telemetry_bridge_configure(req: TelemetryBridgeSettings) -> TelemetryBridgeStatus;
     telemetry_bridge_triggers(req: TelemetryBridgeTriggers) -> TelemetryBridgeStatus;
@@ -2354,6 +2368,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_mission_history_clear",
     "telemetry_mission_cooldowns",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",

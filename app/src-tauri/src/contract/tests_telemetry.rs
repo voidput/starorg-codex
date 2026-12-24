@@ -551,6 +551,13 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_bridge_configure", json!(bridge_on)),
         ("telemetry_bridge_triggers", json!(bridge_keys)),
         ("telemetry_control_states", json!(control_states)),
+        (
+            "telemetry_signals",
+            json!(super::signals::view(
+                &super::signals::tests::seeded_bus(),
+                1_795_000_000_200
+            )),
+        ),
         ("telemetry_sessions", json!(sessions)),
         ("telemetry_sessions_clear", json!(sessions_cleared)),
         ("telemetry_usage", json!(usage)),

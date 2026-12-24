@@ -25,6 +25,7 @@ import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
 import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
+import { mockSignals } from './mock-signals.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -325,6 +326,7 @@ export interface TelemetryHandlers {
   telemetry_mission_history_clear: H<Record<string, never>, L.TelemetryMissionHistory>;
   telemetry_mission_cooldowns: H<Record<string, never>, L.MissionCooldowns | null>;
   telemetry_control_states: H<Record<string, never>, L.TelemetryControlStates>;
+  telemetry_signals: H<Record<string, never>, L.TelemetrySignals>;
   telemetry_bridge_status: H<Record<string, never>, L.TelemetryBridgeStatus>;
   telemetry_bridge_configure: H<{ req: L.TelemetryBridgeSettings }, L.TelemetryBridgeStatus>;
   telemetry_bridge_triggers: H<{ req: L.TelemetryBridgeTriggers }, L.TelemetryBridgeStatus>;
@@ -611,6 +613,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let link: L.LinkStatus = { state: 'disabled' };
   let stopTimer: (() => void) | null = null;
   const st: MockState = { lights: true, gear: false, shields: true };
+  /** `telemetry_signals`'s sequence number. */
+  let signalSeq = 0;
   const lastPress = new Map<string, number>();
   let sessions: L.TelemetrySessions = clone(data.sessions ?? { items: [], max_items: 2000, path: null, revision: 0, backfill_pending: 0, error: null });
   /** The mission run history (memory only): the synthetic runs that ended while "Missions" was on, as the Rust host writes them. */
@@ -1336,6 +1340,13 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (!gamelogView()) return null;
       peopleCleared = true;
       return gamelogView();
+    },
+    // The bus's values while the mock streams (mock-signals.ts); NO DATA otherwise.
+    telemetry_signals: () => {
+      const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
+      const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
+      signalSeq += 1;
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

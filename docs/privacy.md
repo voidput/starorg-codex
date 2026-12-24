@@ -32,6 +32,10 @@ no crash upload and no account of its own.**
   blueprint and contract id (the builds of its first run count only as "that build or
   earlier"). It holds game record ids, build numbers and channel names, nothing about you or
   your characters, and is never sent anywhere. Delete it to start over.
+- Cockpit layouts: the panels, looks and layouts you make are kept in `cockpit-layouts.json`
+  beside `app.json` in the app's config folder. They hold panel positions, the live values each
+  panel shows (by name), game action names and colours; nothing about you, and never your wallet
+  balance, handle, ship name, shard or location. They are never sent anywhere.
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
 - The relay's join link (`starorg-codex://`): the installers register it, and this version

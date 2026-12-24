@@ -2398,6 +2398,7 @@ export type * from './assets';
 export type * from './telemetry';
 export type * from './relay';
 export type * from './lan';
+export type * from './cockpit';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './packs';

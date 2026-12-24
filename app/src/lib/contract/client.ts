@@ -15,6 +15,7 @@ import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { PacksCommandMap } from './packs';
+import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -35,7 +36,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -353,6 +354,7 @@ export const COMMANDS = [
   'telemetry_mission_history_clear',
   'telemetry_mission_cooldowns',
   'telemetry_control_states',
+  'telemetry_signals',
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
@@ -411,6 +413,8 @@ export const COMMANDS = [
   'packs_documents',
   'packs_export_options',
   'packs_export',
+  'cockpit_layouts_get',
+  'cockpit_layouts_save',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -440,6 +444,8 @@ export interface Transport {
   onLan(cb: (e: LanEvent) => void): Promise<() => void>;
   /** Subscribe to the Plugins list after a host pass that changed it (the mock: never). */
   onPlugins(cb: (e: PluginList) => void): Promise<() => void>;
+  /** Subscribe to a window's save of the cockpit layouts file (the designer's panels, looks and designs). */
+  onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -501,6 +507,10 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onPlugins(cb) {
       return listen<PluginList>(PLUGINS_EVENT, (ev) => cb(ev.payload));
+    },
+    async onCockpitLayouts(cb) {
+      // cockpit.ts `COCKPIT_LAYOUTS_EVENT` (not imported: cockpit.ts imports this module).
+      return listen<CockpitLayoutsEvent>('cockpit-layouts', (ev) => cb(ev.payload));
     },
   };
 }
@@ -708,4 +718,5 @@ export const api = {
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
+  onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
 };
