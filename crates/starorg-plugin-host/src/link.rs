@@ -159,7 +159,10 @@ impl CtxBackend for CtxLink {
         else {
             return Err(Denied::new(id, "not in requires or optional"));
         };
-        Ok(lock(&self.shared.view).list[dep].state.clone())
+        lock(&self.shared.states)
+            .get(dep)
+            .cloned()
+            .ok_or_else(|| Denied::new(id, "no state yet"))
     }
 
     fn report(&self, report: Report) {

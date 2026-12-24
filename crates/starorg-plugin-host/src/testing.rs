@@ -46,6 +46,9 @@ struct Script {
     ctx: Option<PluginCtx>,
     setup: Option<String>,
     note: Option<String>,
+    /// Asked with `ctx.dependency` inside `start`; the answer is kept in `asked`.
+    ask_in_start: Option<String>,
+    asked: Option<Result<starorg_plugin_api::PluginState, starorg_plugin_api::Denied>>,
 }
 
 pub struct Scripted {
@@ -91,6 +94,8 @@ impl Scripted {
                 ctx: None,
                 setup: None,
                 note: None,
+                ask_in_start: None,
+                asked: None,
             }),
         })
     }
@@ -158,6 +163,17 @@ impl Scripted {
         });
     }
 
+    /// `start` asks `ctx.dependency(id)` and keeps the answer ([`Self::asked`]).
+    pub fn ask_in_start(&self, id: &str) {
+        self.with(|s| s.ask_in_start = Some(id.to_string()));
+    }
+
+    pub fn asked(
+        &self,
+    ) -> Option<Result<starorg_plugin_api::PluginState, starorg_plugin_api::Denied>> {
+        self.with(|s| s.asked.clone())
+    }
+
     /// The context of the current start.
     pub fn ctx(&self) -> Option<PluginCtx> {
         self.with(|s| s.ctx.clone())
@@ -205,6 +221,10 @@ impl Plugin for Scripted {
 
     fn start(&self, ctx: PluginCtx) -> Result<(), PluginError> {
         self.log.push(format!("{}:start", self.name));
+        if let Some(id) = self.with(|s| s.ask_in_start.clone()) {
+            let a = ctx.dependency(&id);
+            self.with(|s| s.asked = Some(a));
+        }
         self.with(|s| s.ctx = Some(ctx));
         match self.with(|s| s.on_start.clone()) {
             OnStart::Ok => Ok(()),

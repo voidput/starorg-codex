@@ -91,6 +91,10 @@ pub(crate) struct Shared {
     /// Per plugin: every subscription and publisher handed out in its current start. Ended
     /// when it stops, so a handle the plugin kept reads and writes nothing afterwards.
     pub(crate) handles: Mutex<Vec<Vec<starorg_signals::Revoker>>>,
+    /// Every plugin's state as the reconciler last computed it, updated inside a pass before
+    /// its starts, so `ctx.dependency` called from a `start` reads the pass it runs in. Seeded
+    /// with `Off`. A leaf lock.
+    pub(crate) states: Mutex<Vec<starorg_plugin_api::PluginState>>,
 }
 
 /// A poisoned leaf lock still holds a consistent value: no plugin code runs under it.
@@ -315,6 +319,7 @@ impl Host {
             storage_dir,
             storage_locks: (0..n).map(|_| Mutex::new(())).collect(),
             handles: Mutex::new((0..n).map(|_| Vec::new()).collect()),
+            states: Mutex::new(vec![starorg_plugin_api::PluginState::Off; n]),
         });
         let (tx, rx) = channel();
         let plugins = nodes.into_iter().map(|n| n.plugin).collect();

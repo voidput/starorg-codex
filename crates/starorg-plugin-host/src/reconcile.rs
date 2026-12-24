@@ -312,6 +312,7 @@ impl Core {
             let s = self.evaluate(i, &states);
             states.push(s);
         }
+        *lock(&self.shared.states) = states.clone();
         states
     }
 

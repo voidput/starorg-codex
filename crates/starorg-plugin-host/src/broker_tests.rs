@@ -419,3 +419,29 @@ fn a_stop_ends_every_subscription_and_publisher_of_that_start() {
     );
     assert!(again.publisher("identity.*").is_ok());
 }
+
+#[test]
+fn dependency_inside_the_first_start_reads_the_pass_it_runs_in() {
+    let log = Log::default();
+    let feed = Scripted::plain("feed", &[], false, &log);
+    let lights = Scripted::plain("lights", &["feed"], false, &log);
+    feed.set_switch(true);
+    lights.set_switch(true);
+    lights.ask_in_start(FEED);
+    let mut r = Registry::new();
+    r.register_builtin(feed.clone());
+    r.register_builtin(lights.clone());
+    let host = Host::new(r.seal().unwrap(), Bus::new());
+    let row = host
+        .list()
+        .plugins
+        .into_iter()
+        .find(|p| p.id == LIGHTS)
+        .unwrap();
+    assert_eq!(
+        row.state,
+        PluginState::Running,
+        "no panic on the host thread"
+    );
+    assert_eq!(lights.asked(), Some(Ok(PluginState::Running)));
+}
