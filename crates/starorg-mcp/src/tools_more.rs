@@ -693,6 +693,228 @@ pub(super) fn rules(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     Ok(with_header(ctx, Value::Object(out)))
 }
 
+// --- planets ----------------------------------------------------------------------------
+
+/// `plant_sunset_berry` / `scrap_compboard` / `heart_of_woods` -> `Sunset Berry` /
+/// `Compboard` / `Heart Of Woods`.
+fn spawn_label(raw: &str) -> String {
+    let mut t = raw;
+    for p in ["harvestable_base_", "harvestable_", "plant_", "scrap_"] {
+        if let Some(rest) = t.strip_prefix(p) {
+            t = rest;
+            break;
+        }
+    }
+    t.split('_')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// One spawn entry as a short row: a rock by its deposit, else the harvestable by name.
+fn spawn_row(e: &Value) -> Value {
+    if e.get("rock").and_then(Value::as_str).is_some() {
+        // A deposit name the string table did not resolve reads from the harvestable id.
+        let rock = s(e, "deposit")
+            .filter(|d| !d.starts_with('@'))
+            .or_else(|| s(e, "harvestable").map(|h| spawn_label(&h)))
+            .or_else(|| s(e, "rock"));
+        compact(
+            &json!({
+                "rock": rock,
+                "tier": e.get("tier"),
+                "kind": e.get("kind"),
+                "signature": e.get("signature"),
+                "density": e.get("density"),
+                "share": e.get("spawnShare"),
+            }),
+            0,
+        )
+    } else {
+        let name = e
+            .get("harvestable")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        compact(
+            &json!({
+                "pickup": spawn_label(name),
+                "scrap": name.to_ascii_lowercase().starts_with("scrap_").then_some(true),
+                "density": e.get("density"),
+                "share": e.get("spawnShare"),
+            }),
+            0,
+        )
+    }
+}
+
+/// A spawn-table group: name, its probability, entries with their share.
+type SpawnGroup = (String, Option<Value>, Vec<(f64, Value)>);
+
+/// Most entries a spawn group lists before the rest are only counted.
+const MAX_GROUP_ENTRIES: usize = 10;
+
+pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let q = a.need("body")?;
+    let w = words(q);
+    let bodies = ctx.json("game-bodies").ok();
+    let spawns = ctx.json("game-mining-spawns")?;
+    let locs = arr(&spawns, "locations");
+    let body_rows = bodies.as_deref().map_or(&[][..], |b| arr(b, "bodies"));
+    let lname = |l: &Value| s(l, "body").unwrap_or_else(|| s(l, "key").unwrap_or_default());
+    let exact = |n: &str| n.eq_ignore_ascii_case(q.trim());
+    let loc = locs
+        .iter()
+        .find(|l| exact(&lname(l)) || s(l, "key").is_some_and(|k| exact(&k)))
+        .or_else(|| {
+            locs.iter()
+                .filter(|l| {
+                    all_words(
+                        &format!("{} {}", lname(l), s(l, "key").unwrap_or_default()),
+                        &w,
+                    )
+                })
+                .min_by_key(|l| lname(l).len())
+        });
+    let body = body_rows
+        .iter()
+        .find(|b| {
+            loc.and_then(|l| s(l, "key"))
+                .is_some_and(|k| s(b, "key").is_some_and(|bk| bk.eq_ignore_ascii_case(&k)))
+                || s(b, "name").is_some_and(|n| exact(&n))
+        })
+        .or_else(|| {
+            body_rows
+                .iter()
+                .find(|b| all_words(&s(b, "name").unwrap_or_default(), &w))
+        });
+    if loc.is_none() && body.is_none() {
+        let mut names: Vec<String> = locs.iter().map(lname).collect();
+        names.sort();
+        names.dedup();
+        return tool_err(format!(
+            "no body or belt matches {q:?}; known: {}",
+            names.join(", ")
+        ));
+    }
+    let mut out = Map::new();
+    if let Some(b) = body {
+        let at = b.get("atmosphere").cloned().unwrap_or_default();
+        let comp: Vec<Value> = arr(&at, "composition")
+            .iter()
+            .take(4)
+            .map(|g| json!({"gas": g.get("gas"), "share": g.get("share")}))
+            .collect();
+        out.insert(
+            "body".into(),
+            compact(
+                &json!({
+                    "name": b.get("name"),
+                    "system": b.get("system"),
+                    "type": b.get("type"),
+                    "radiusKm": b.get("radius").and_then(Value::as_f64).map(|r| (r / 1000.0).round()),
+                    "gravity": b.get("gravity").and_then(Value::as_f64).map(f64::abs),
+                    "dayHours": b.get("rotationHours"),
+                    "atmosphere": (!at.is_null()).then(|| json!({
+                        "pressureAtm": at.get("pressure"),
+                        "temperatureC": at.get("temperature").and_then(Value::as_f64).map(|k| ((k - 273.15) * 10.0).round() / 10.0),
+                        "humidity": at.get("humidity"),
+                        "composition": comp,
+                    })),
+                    "weather": b.get("weather"),
+                }),
+                0,
+            ),
+        );
+    }
+    if let Some(l) = loc {
+        out.insert("spawnLocation".into(), json!(lname(l)));
+        let ground_q = a.str("ground").map(words);
+        let entries = arr(l, "entries");
+        if s(l, "source").as_deref() == Some("planetFile") {
+            // Ground layer -> what spawns on it.
+            let mut grounds: Vec<(String, Vec<Value>, Vec<Value>)> = Vec::new();
+            for e in entries {
+                let g = s(e, "ground").unwrap_or_else(|| "(no ground)".into());
+                if ground_q.as_ref().is_some_and(|gw| !all_words(&g, gw)) {
+                    continue;
+                }
+                let i = grounds
+                    .iter()
+                    .position(|(x, ..)| *x == g)
+                    .unwrap_or_else(|| {
+                        grounds.push((g.clone(), Vec::new(), Vec::new()));
+                        grounds.len() - 1
+                    });
+                let row = spawn_row(e);
+                if row.get("rock").is_some() {
+                    if !grounds[i].1.contains(&row) {
+                        grounds[i].1.push(row);
+                    }
+                } else if !grounds[i].2.contains(&row) {
+                    grounds[i].2.push(row);
+                }
+            }
+            let rows: Vec<Value> = grounds
+                .into_iter()
+                .map(|(g, rocks, picks)| {
+                    let mut r = json!({"ground": g});
+                    if !rocks.is_empty() {
+                        r["rocks"] = json!(rocks);
+                    }
+                    if !picks.is_empty() {
+                        r["pickups"] = json!(picks);
+                    }
+                    r
+                })
+                .collect();
+            out.insert("grounds".into(), json!(rows));
+        } else {
+            // Spawn-table groups, largest share first.
+            let mut groups: Vec<SpawnGroup> = Vec::new();
+            for e in entries {
+                let g = s(e, "group").unwrap_or_else(|| "(no group)".into());
+                if ground_q.as_ref().is_some_and(|gw| !all_words(&g, gw)) {
+                    continue;
+                }
+                let i = groups
+                    .iter()
+                    .position(|(x, ..)| *x == g)
+                    .unwrap_or_else(|| {
+                        groups.push((g.clone(), e.get("groupProbability").cloned(), Vec::new()));
+                        groups.len() - 1
+                    });
+                let share = e.get("spawnShare").and_then(Value::as_f64).unwrap_or(0.0);
+                groups[i].2.push((share, spawn_row(e)));
+            }
+            let rows: Vec<Value> = groups
+                .into_iter()
+                .map(|(g, p, mut list)| {
+                    list.sort_by(|x, y| y.0.total_cmp(&x.0));
+                    let more = list.len().saturating_sub(MAX_GROUP_ENTRIES);
+                    let mut r = json!({"group": g, "probability": p,
+                        "entries": list.into_iter().take(MAX_GROUP_ENTRIES).map(|(_, v)| v).collect::<Vec<_>>()});
+                    if more > 0 {
+                        r["more"] = json!(more);
+                    }
+                    compact(&r, 0)
+                })
+                .collect();
+            out.insert("spawnGroups".into(), json!(rows));
+        }
+    }
+    out.insert(
+        "note".into(),
+        json!("grounds: a planet file's terrain and ecosystem layers (what the game paints the surface with; the nearest thing to biomes in the data) and what spawns on each: rocks for mining (deposit, tier, scan signature) and pickups picked by hand; density as the file states it (no unit). spawnGroups: a body or belt without a planet file rolls these instead; probability is the group's, share each entry's weight within the data. No creature or NPC spawns are extracted. Temperature and pressure are at altitude 0"),
+    );
+    Ok(with_header(ctx, Value::Object(out)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -712,6 +934,13 @@ mod tests {
             family("ReputationStanding_Bounty_Agent_BountyHuntersGuild")
         );
         assert_eq!(family("Short_One"), None);
+    }
+
+    #[test]
+    fn spawn_labels_read_as_names() {
+        assert_eq!(spawn_label("plant_sunset_berry"), "Sunset Berry");
+        assert_eq!(spawn_label("scrap_compboard"), "Compboard");
+        assert_eq!(spawn_label("heart_of_woods"), "Heart Of Woods");
     }
 
     #[test]

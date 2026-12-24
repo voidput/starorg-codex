@@ -166,7 +166,9 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
                 {"group": "Harvestables", "harvestable": "plant_zzbogleaf", "spawnShare": 7.5,
                  "cluster": {"preset": "Cluster_Zz", "probability": 1, "minSize": 2, "maxSize": 4, "meanSize": 3, "sizes": []}}]},
             {"key": "Zeta3", "system": "Zeta", "body": "Zeta III", "source": "planetFile", "entries": [
-                {"group": "PlanetResources", "harvestable": "zz_mirecap", "ground": "Zz Marsh", "density": 50}]}
+                {"group": "PlanetResources", "harvestable": "zz_mirecap", "ground": "Zz Marsh", "density": 50},
+                {"group": "PlanetResources", "harvestable": "zz_stone", "rock": "MineableRock_ZzStone", "kind": "ship", "tier": "Rare",
+                 "deposit": "@items_zz_stone", "signature": 1700, "ground": "zz_granite", "density": 0.03}]}
         ]}),
     );
     d.insert(
@@ -535,6 +537,7 @@ fn lifecycle_and_schemas() {
             "travel",
             "cargo",
             "rules",
+            "planet",
             "reward_pools",
             "how_to_obtain",
             "mission",
@@ -2898,6 +2901,16 @@ fn reputation_law_refine_travel_cargo_and_rules() {
     let list = ok(&s, "cargo", json!({"min_scu": 1}));
     assert_eq!(list["ships"]["total"], 1);
 
+    // Planet: a planet file's ground layers with rocks and pickups; a spawn table's groups.
+    let p = ok(&s, "planet", json!({"body": "zeta iii"}));
+    let grounds = p["grounds"].as_array().unwrap();
+    assert_eq!(grounds[0]["ground"], "Zz Marsh", "{p}");
+    assert_eq!(grounds[0]["pickups"][0]["pickup"], "Zz Mirecap");
+    assert_eq!(grounds[1]["rocks"][0]["rock"], "Zz Stone");
+    assert_eq!(grounds[1]["rocks"][0]["signature"], 1700);
+    let g = ok(&s, "planet", json!({"body": "zeta prime"}));
+    assert_eq!(g["spawnGroups"][0]["entries"][0]["pickup"], "Zzbogleaf");
+    assert!(call(&s, "planet", json!({"body": "nowhere"})).0);
     // Rules by topic; an unknown topic names the topics.
     assert_eq!(
         ok(&s, "rules", json!({"topic": "salvage"}))["repairBeam"]["hitsPerSecond"],

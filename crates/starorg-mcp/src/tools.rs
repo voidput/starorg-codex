@@ -326,6 +326,19 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
             ),
         ),
         d(
+            "planet",
+            "Planet surfaces and spawns",
+            "A planet, moon, belt or Lagrange point by name: its atmosphere, gravity, day length and weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem: granite, arid, deciduous tree, stagnant water...) with the mining rocks and hand-picked pickups on each; others list their spawn-table groups (ship, vehicle and hand mineables, harvestables) with shares. `ground` narrows to a layer or group.",
+            schema(
+                channels,
+                json!({
+                    "body": {"type": "string", "description": "e.g. \"Nyx I\", \"Hurston\", \"Keeger Belt\"."},
+                    "ground": {"type": "string", "description": "Words in a ground layer or spawn group, e.g. \"granite\", \"harvestables\"."}
+                }),
+                &["body"],
+            ),
+        ),
+        d(
             "reward_pools",
             "Blueprint reward pools",
             "The pools missions award crafting blueprints from: for each pool matching `query` (words in the pool's name, a blueprint in it, or a contract, mission or generator that awards from it) its blueprints with weight and share of the pool, and `awardedBy`: the contracts with the chance each awards from the pool. One blueprint is drawn per award (share = weight / pool total; inferred from the weights). A pool nothing awards from says so. Loot of items is where_found; an item's own sources are how_to_obtain.",
@@ -4282,6 +4295,7 @@ impl Tools {
             "travel" => more::travel(&ctx, &a),
             "cargo" => more::cargo(&ctx, &a),
             "rules" => more::rules(&ctx, &a),
+            "planet" => more::planet(&ctx, &a),
             "search" => search(&ctx, &a),
             "item" => item(&ctx, &a),
             "where_to_buy" => where_to_buy(&ctx, &a),
