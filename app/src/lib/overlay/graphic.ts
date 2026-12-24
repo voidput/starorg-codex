@@ -5,7 +5,7 @@
  * only the projected values.
  */
 import { darkAccent, keepMaker, lightAccent, MAKER_STYLES, isMakerId, type MakerBorder, type MakerSeen } from '../makerTheme.ts';
-import { clockText, pct, pctDownValue } from '../telemetry.ts';
+import { clockText, faceLabels, pct, pctDownValue } from '../telemetry.ts';
 import type { BarData, Corner, LampWord, OverlayTheme, SystemKey } from './types';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'off';
@@ -35,17 +35,19 @@ export interface FaceArc {
 
 /**
  * The arcs of `n` shield faces around the ship: one ring for a bubble (1 face), else `n` equal
- * arcs, the first centred on the top, with a small gap between them. Labelled F1..Fn clockwise:
- * the game's face order is not confirmed for every ship, so no arc is called front or rear.
+ * arcs with a small gap between them. Four faces sit on their own side of the ship (`faceLabels`:
+ * front, back, left, right); of any other count the order is not known, so those go F1..Fn
+ * clockwise from the top and none is called front or rear.
  */
 export function faceArcs(n: number): FaceArc[] {
   if (n <= 0) return [];
   if (n === 1) return [{ start: 0, end: 360, mid: 0, label: 'ALL' }];
   const span = 360 / n;
   const gap = Math.min(10, span * 0.12);
+  const labels = faceLabels(n);
   return Array.from({ length: n }, (_, i) => {
-    const mid = i * span;
-    return { start: mid - span / 2 + gap / 2, end: mid + span / 2 - gap / 2, mid, label: `F${i + 1}` };
+    const mid = n === 4 ? [0, 180, 270, 90][i]! : i * span;
+    return { start: mid - span / 2 + gap / 2, end: mid + span / 2 - gap / 2, mid, label: labels[i]! };
   });
 }
 

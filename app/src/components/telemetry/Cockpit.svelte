@@ -593,7 +593,7 @@
                   {@render small(labels[i] ?? `F${i + 1}`, v, 0.1, 'bg-primary', !shields.faceLow[i])}
                 {/each}
               </div>
-              <p class="text-muted-foreground max-w-prose text-[11.5px]">Face order is not confirmed for every ship yet: F1, F2… as the game lists them. At full charge a face shows its share of the tuning.</p>
+              <p class="text-muted-foreground max-w-prose text-[11.5px]">{#if faces.length !== 1 && faces.length !== 4}Which side each face covers is not known for this ship: F1, F2… as the game lists them. {/if}At full charge a face shows its share of the tuning.</p>
             </div>
           {/if}
         </div>

@@ -1200,8 +1200,8 @@ Each tab lists its own **Not active** rows. What the panels show:
     moving to another one); it waits until you drop 250 m or 15 % of the floor below it,
     whichever is deeper, and 5 minutes before it can sound again, and Mute and Critical only silence it as any other;
   - **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own colour, with a
-    **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
-    F2... while the order is not confirmed for every ship; *Off* with the emitters off). A hit
+    **LOW** tag and outline under its threshold; boost and each shield face (Front, Back,
+    Left, Right; F1, F2... on a ship with another number of faces, whose order is not known; *Off* with the emitters off). A hit
     of 3 points or more on Hull or Shields shows the part just lost as a red segment on the bar
     that fades in half a second (a short glow round the bar, so a small hit shows too); the hull
     going under 25 % blinks its bar 3 times and keeps it red until it is back at 30 % (a hull
@@ -2188,9 +2188,9 @@ game.
   - **Style**: **Graphic** (the default) draws a shield diagram with one arc per shield face,
     a segmented hull bar, H2 and quantum fuel tanks, a speed dial with a G meter, a quantum
     ring and icon chips for your ship systems, on framed plates. **Text** is the plain labels
-    and numbers look. Shield faces read F1, F2, ... clockwise from the top; each fills from its
-    middle and turns red along its whole arc when it is nearly down. Which side each face covers
-    is not confirmed for every ship, so F1 is not always the front.
+    and numbers look. Four shield faces read Front, Back, Left and Right, each on its side of the ship; each fills from its
+    middle and turns red along its whole arc when it is nearly down. A ship with
+    another number of faces reads F1, F2, ... clockwise from the top: their order is not known.
   - **Frame colours**: **Overlay colours** or **Ship maker** (overlays with ship widgets only).
     With Ship maker, the frames take the colour and border shape of the maker of the ship you
     fly, so viewers can tell who built it. The gauges keep their own colours (green-blue, yellow,

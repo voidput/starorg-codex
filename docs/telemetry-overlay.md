@@ -266,7 +266,8 @@ and the passphrase. There is no route that changes anything and none that presse
 - No run in a real OBS yet: CEF's behaviour (transparency with OBS's default custom CSS, what
   a failed first load draws, reconnects after an app restart, the connection limit, CPU at
   4 Hz) is untested. The renders use Chromium with a stand-in stream.
-- No end-to-end run with a real game: real shield face order (F1 is not confirmed as the front),
+- No end-to-end run with a real game: real shield faces (of four, the left one was seen in game and
+  the others follow the publisher's own list; other counts are not known),
   real alerts and the real missions view are covered by unit and loopback tests only.
 - CPU and memory over hours, on Windows and Linux.
 
