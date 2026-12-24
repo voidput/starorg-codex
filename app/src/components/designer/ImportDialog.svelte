@@ -14,7 +14,7 @@
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import { FILE_MAX_BYTES, applyImport, buildPreview, readShared, type ImportPreview } from '@/lib/designer/share';
-  import { designsOf, putDesign, putLook, putPanel, type LayoutsParts } from '@/lib/designer/layouts';
+  import { designsOf, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts } from '@/lib/designer/layouts';
   import { designer } from '@/lib/designer/store.svelte';
   import { signalWords } from '@/lib/designer/catalog';
   import { telemetryApi } from '@/lib/contract/telemetry';
@@ -86,8 +86,8 @@
     try {
       const l = designer.data;
       const res = applyImport(p, {
-        panelIds: Object.keys(l.panels),
-        lookIds: Object.keys(l.looks),
+        panelIds: panelIdsInUse(l),
+        lookIds: lookIdsInUse(l),
         designIds: designsOf(l).designs.map((d) => d.id),
         panelNames: Object.values(l.panels).map((x) => x.panel.name),
         lookNames: Object.values(l.looks).map((x) => x.name),

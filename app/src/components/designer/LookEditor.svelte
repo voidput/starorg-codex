@@ -26,7 +26,7 @@
   import { TOKEN_WORDS, alphaOf, contrastFigures, failureWords, failuresByToken, setToken, withAlpha } from '@/lib/designer/lookEdit';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
-  import { putLook } from '@/lib/designer/layouts';
+  import { lookIdsInUse, putLook } from '@/lib/designer/layouts';
   import { exportLook, type ShareFile } from '@/lib/designer/share';
   import { sampleValues } from '@/lib/designer/viewer';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
@@ -82,7 +82,7 @@
   async function save(force = false) {
     if (readonly || failures.length) return;
     const before = origin;
-    const target = savedId ?? freshId('look', Object.keys(designer.data.looks));
+    const target = savedId ?? freshId('look', lookIdsInUse(designer.data));
     const value = look;
     saving = true;
     try {

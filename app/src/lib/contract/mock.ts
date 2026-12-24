@@ -1120,7 +1120,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
   // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
-  const cockpit = createCockpitMock((c, m) => fail(c, m), params.get('designer') === 'demo' ? demoCockpitDoc() : null);
+  const designerParam = params.get('designer');
+  const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
 
   const h: Handlers = {
     ...cockpit.handlers,

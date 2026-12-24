@@ -14,14 +14,9 @@ import { cockpitApi } from '@/lib/contract/cockpit';
 import { api, toContractError } from '@/lib/contract/client';
 import { designsOf, docForSave, emptyLayouts, loadLayouts, userPanelCount, type LayoutsParts, type LoadedLayouts } from '@/lib/designer/layouts';
 import type { Design } from '@/lib/designer/designs';
+import { itemChange } from '@/lib/designer/saveFlow';
 
-/** The item was changed in another window since the editor opened it. */
-export class DesignerConflict extends Error {
-  constructor() {
-    super('Changed in another window since you opened it.');
-    this.name = 'DesignerConflict';
-  }
-}
+export { DesignerConflict } from '@/lib/designer/saveFlow';
 
 class DesignerStore {
   data = $state.raw<LoadedLayouts>(emptyLayouts());
@@ -59,7 +54,7 @@ class DesignerStore {
   async save(next: LayoutsParts): Promise<void> {
     const base = this.data.rev;
     try {
-      const v = await cockpitApi.saveLayouts({ doc: docForSave({ ...next, rev: base }), base_rev: base });
+      const v = await cockpitApi.saveLayouts({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, rev: base }), base_rev: base });
       this.#loads++;
       this.data = loadLayouts(v);
     } catch (e) {
@@ -75,14 +70,9 @@ class DesignerStore {
    * `force` writes over the other window's version.
    */
   async change(edit: (l: LayoutsParts) => LayoutsParts, unchanged: (l: LoadedLayouts) => boolean = () => true, force = false): Promise<void> {
-    try {
-      await this.save(edit(this.data));
-    } catch (e) {
-      if (toContractError(e).code !== 'stale') throw e;
-      if (!force && !unchanged(this.data)) throw new DesignerConflict();
-      await this.save(edit(this.data));
-    }
+    await itemChange({ data: () => this.data, save: (next) => this.save(next) }, edit, unchanged, force);
   }
+
 }
 
 export const designer = new DesignerStore();

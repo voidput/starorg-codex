@@ -66,7 +66,7 @@
     type Arrangement,
     type LayerRef,
   } from '@/lib/designer/editor';
-  import { parsePanel, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { parsePanel, toStored, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { SHAPE_LABEL, SCREEN_FRAMES } from '@/lib/designer/designs';
   import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, type Look } from '@/lib/designer/look';
@@ -74,7 +74,7 @@
   import { signalDef } from '@/lib/designer/signals';
   import { readSignal, readingText } from '@/lib/designer/values';
   import { CONTEXT_LABEL, SAMPLE_CONTEXTS, sampleValues } from '@/lib/designer/viewer';
-  import { putPanel } from '@/lib/designer/layouts';
+  import { panelIdsInUse, putPanel } from '@/lib/designer/layouts';
   import { SURFACE_LABEL, surfaceReport } from '@/lib/designer/surfaces';
   import { exportPanel, type ShareFile } from '@/lib/designer/share';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
@@ -300,12 +300,12 @@
 
   // ---- Catalogue drag (pointer events) --------------------------------------------------------
   let carry = $state<{ label: string; x: number; y: number } | null>(null);
-  let pending: { sx: number; sy: number; go: (at?: { x: number; y: number }) => void; label: string; id: number } | null = null;
+  let pending: { sx: number; sy: number; go: (at?: { x: number; y: number }) => void; label: string; id: number; touch: boolean } | null = null;
   let dragged = false;
 
   function grab(e: PointerEvent, label: string, go: (at?: { x: number; y: number }) => void) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    pending = { sx: e.clientX, sy: e.clientY, go, label, id: e.pointerId };
+    pending = { sx: e.clientX, sy: e.clientY, go, label, id: e.pointerId, touch: e.pointerType === 'touch' };
     dragged = false;
     window.addEventListener('pointermove', carryMove);
     window.addEventListener('pointerup', carryUp);
@@ -314,6 +314,8 @@
   function carryMove(e: PointerEvent) {
     if (!pending || e.pointerId !== pending.id) return;
     if (!carry && Math.hypot(e.clientX - pending.sx, e.clientY - pending.sy) < 6) return;
+    // On touch the list scrolls up and down (touch-action: pan-y); a sideways drag carries.
+    if (!carry && pending.touch && Math.abs(e.clientX - pending.sx) < Math.abs(e.clientY - pending.sy)) return carryEnd();
     carry = { label: pending.label, x: e.clientX, y: e.clientY };
   }
   function carryUp(e: PointerEvent) {
@@ -349,13 +351,13 @@
   // ---- Save -------------------------------------------------------------------------------------
   async function save(force = false) {
     if (readonly || !saveOk) return;
-    const r = parsePanel(panel, { source: 'stored' });
+    const r = parsePanel(JSON.parse(JSON.stringify(toStored(panel))), { source: 'stored' });
     if (!r.ok) {
       toast('error', 'Not saved', r.error);
       return;
     }
     const before = origin;
-    const target = savedId ?? freshId('panel', Object.keys(designer.data.panels));
+    const target = savedId ?? freshId('panel', panelIdsInUse(designer.data));
     saving = true;
     try {
       await designer.change(
@@ -456,7 +458,7 @@
                   <li>
                     <button
                       type="button"
-                      class="hover:bg-accent/50 focus-visible:ring-ring/60 flex w-full touch-none items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none select-none focus-visible:ring-2 disabled:opacity-50"
+                      class="hover:bg-accent/50 focus-visible:ring-ring/60 flex w-full touch-pan-y items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none select-none focus-visible:ring-2 disabled:opacity-50"
                       disabled={readonly || automatic}
                       aria-label="Add {signalWords(d.id)} ({kindWords(d)})"
                       onpointerdown={(e) => grab(e, signalWords(d.id), (at) => add(defaultKindFor(d), d.id, at))}
@@ -481,7 +483,7 @@
                 <li>
                   <button
                     type="button"
-                    class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-none rounded-md border px-2 py-1.5 text-left outline-none select-none focus-visible:ring-2 disabled:opacity-50"
+                    class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-pan-y rounded-md border px-2 py-1.5 text-left outline-none select-none focus-visible:ring-2 disabled:opacity-50"
                     disabled={readonly || automatic}
                     onpointerdown={(e) => grab(e, KIND_LABEL[k], (at) => add(k, undefined, at))}
                     onclick={() => clickAdd(() => add(k))}
@@ -652,7 +654,7 @@
         <div class="flex flex-wrap gap-3" inert>
           {#each everyLook ? looks : [{ id: lookId, look, own: false }] as l (l.id)}
             <figure class="grid gap-1">
-              <div style:width="{Math.min(360, tile.w)}px" style:height="{(Math.min(360, tile.w) / tile.w) * tile.h}px"><CustomPanel {panel} look={l.look} sample={data === 'sample' ? sample : undefined} {input} /></div>
+              <div style:width="{Math.min(360, tile.w)}px" style:height="{(Math.min(360, tile.w) / tile.w) * tile.h}px"><CustomPanel {panel} look={l.look} sample={data === 'sample' ? sample : undefined} {input} preview /></div>
               {#if everyLook}<figcaption class="text-muted-foreground text-[11px]">{l.look.name}</figcaption>{/if}
             </figure>
           {/each}

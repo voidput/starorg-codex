@@ -7,7 +7,7 @@ import type * as C from './cockpit';
 import { addPage, addPanel, newDesign, nextPanelId } from '../designer/designs.ts';
 import { BUILTIN_LOOKS } from '../designer/look.ts';
 
-type Fail = (code: 'invalid' | 'stale', message: string) => never;
+type Fail = (code: 'invalid' | 'stale' | 'needs-decision', message: string) => never;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isObj = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -61,12 +61,19 @@ export function demoCockpitDoc(): C.CockpitDoc {
   return { v: 1, rev: 1, panels: { 'panel-demo0001': landing as never }, looks: { 'look-demo0001': night }, layouts: [JSON.parse(JSON.stringify(d))] };
 }
 
-export function createCockpitMock(fail: Fail, seed: C.CockpitDoc | null = null) {
+/** `fileState`: how the file reads before the first save (`damaged`, `newer`: renders of the notices). */
+export function createCockpitMock(fail: Fail, seed: C.CockpitDoc | null = null, fileState: 'damaged' | 'newer' | null = null) {
   let stored: C.CockpitDoc | null = seed;
+  let state: 'damaged' | 'newer' | null = fileState;
   const empty = (): C.CockpitDoc => ({ v: 1, rev: 0, panels: {}, looks: {}, layouts: [] });
   const handlers = {
-    cockpit_layouts_get: (): C.CockpitLayoutsView => (stored ? { doc: structuredClone(stored), state: 'ok' } : { doc: empty(), state: 'none' }),
+    cockpit_layouts_get: (): C.CockpitLayoutsView => (state ? { doc: empty(), state } : stored ? { doc: structuredClone(stored), state: 'ok' } : { doc: empty(), state: 'none' }),
     cockpit_layouts_save: ({ req }: { req: C.CockpitLayoutsSave }): C.CockpitLayoutsView => {
+      if (state === 'newer') fail('needs-decision', 'The cockpit layouts file was made by a newer version of the app; this version does not write over it.');
+      if (state === 'damaged') {
+        state = null;
+        stored = null;
+      }
       const rev = stored?.rev ?? 0;
       if (req.base_rev !== rev) fail('stale', `The cockpit layouts changed in another window (now revision ${rev}, this edit started from ${req.base_rev}).`);
       const p = envelopeProblem(req.doc);

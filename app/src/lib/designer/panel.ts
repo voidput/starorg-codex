@@ -227,6 +227,12 @@ export interface PlaceholderEl {
   kind: 'placeholder';
   at: Rect;
   wanted: string;
+  /**
+   * The element as the user's own file has it (stored documents only, never an import): written
+   * back unchanged by `toStored`, so a newer build's element survives an older build saving the
+   * panel. Never drawn and never read by this build.
+   */
+  raw?: Record<string, unknown>;
 }
 
 export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | ButtonEl | StackEl | FrameEl | PlaceholderEl;
@@ -385,6 +391,8 @@ interface ElOpts {
   strip: boolean;
   removed: ButtonEntry[];
   dangerous: readonly string[];
+  /** A stored document: keep an unknown element's own fields (`PlaceholderEl.raw`). */
+  keepRaw: boolean;
 }
 
 function obj(v: unknown): Raw | null {
@@ -588,6 +596,11 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
   if (!kind) {
     const wanted = typeof kindRaw === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(kindRaw) ? kindRaw : '?';
     note(ctx, 'newer', `kind:${wanted}@${path}`, () => ctx.newer.push({ path, what: 'kind', name: wanted }));
+    if (opts.keepRaw && wanted !== '?' && wanted !== 'placeholder') {
+      // JSON-safe by origin (the file was JSON); copied so the stored document shares nothing.
+      const raw = JSON.parse(JSON.stringify(o)) as Record<string, unknown>;
+      return { kind: 'placeholder', at, wanted, raw };
+    }
     return { kind: 'placeholder', at, wanted };
   }
   let show: Rule | undefined;
@@ -839,7 +852,7 @@ export function parsePanel(v: unknown, opts: ParseOpts = {}): PanelParse {
   const ctx: Ctx = { issues: [], newer: [], identity: [], listed: new Set(), over: { issues: 0, newer: 0, identity: 0 }, count: 0, full: false };
   const removed: ButtonEntry[] = [];
   const dangerous = opts.dangerous ?? DANGEROUS_ACTIONS;
-  const eopts = { strip: (opts.source ?? 'import') === 'import' && !opts.keepDangerous, removed, dangerous };
+  const eopts = { strip: (opts.source ?? 'import') === 'import' && !opts.keepDangerous, removed, dangerous, keepRaw: opts.source === 'stored' };
   const rawName = own(o, 'name');
   const name = cleanText(rawName, MAX_NAME);
   if (name?.cut) issue(ctx, { path: 'name', code: 'text_cut' });
@@ -988,5 +1001,22 @@ export function elementsFor(panel: Panel, values: RuleValues, shape?: Shape): Dr
     }
   };
   visit((shape && panel.shapes?.[shape]?.elements) || panel.elements);
+  return out;
+}
+
+/**
+ * A panel as written to a file: each element this build does not know goes back under its own
+ * kind name. `keepRaw` (the user's own layouts file) writes its original fields back too, with
+ * the place it has now; without it (a shared file) only its kind and place.
+ */
+export function toStored(panel: Panel, keepRaw = true): Panel {
+  const fix = (els: readonly Element[]): Element[] =>
+    els.map((e) => {
+      if (e.kind === 'placeholder') return (keepRaw && e.raw ? { ...e.raw, kind: e.wanted, at: e.at } : { kind: e.wanted, at: e.at }) as unknown as Element;
+      if (e.kind === 'stack') return { ...e, cases: e.cases.map((c) => ({ ...c, elements: fix(c.elements) })), ...(e.else ? { else: fix(e.else) } : {}) };
+      return e;
+    });
+  const out: Panel = { ...panel, elements: fix(panel.elements) };
+  if (panel.shapes) out.shapes = Object.fromEntries(Object.entries(panel.shapes).map(([k, v]) => [k, { elements: fix(v!.elements) }]));
   return out;
 }

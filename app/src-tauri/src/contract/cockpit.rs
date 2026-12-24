@@ -6,7 +6,8 @@
 //! - `cockpit_layouts_get` reads it: no file is an empty document at `rev` 0 (`state: none`); a
 //!   file made by a newer version is not read (`newer`) and never written over; a file that is
 //!   not a document of this shape, or over the size cap, reads as empty (`damaged`) and is kept
-//!   beside it as `cockpit-layouts.damaged.json` by the next save.
+//!   beside it as `cockpit-layouts.damaged-<unix ms>.json` by the next save (every earlier copy
+//!   kept too).
 //! - `cockpit_layouts_save { doc, base_rev }` writes it atomically (the same write as `app.json`,
 //!   `fsutil::write_json`) with `rev = base_rev + 1`, and refuses (`stale`) when the file's
 //!   `rev` is not `base_rev`: another window saved in between. It tells every window
@@ -31,8 +32,9 @@ use super::{BackendState, run};
 
 /// The file's name, in the app's config folder beside `app.json`.
 pub const COCKPIT_LAYOUTS_FILE: &str = "cockpit-layouts.json";
-/// Where a damaged file is kept when a save replaces it.
-pub const COCKPIT_LAYOUTS_DAMAGED: &str = "cockpit-layouts.damaged.json";
+/// Where a damaged file is kept when a save replaces it: this prefix, the time in Unix ms, a
+/// counter when that name is taken, then `.json`. Earlier copies are never replaced.
+pub const COCKPIT_LAYOUTS_DAMAGED: &str = "cockpit-layouts.damaged";
 /// Largest document, as written (and largest file read).
 pub const COCKPIT_LAYOUTS_MAX_BYTES: usize = 1024 * 1024;
 /// The document version this build reads and writes.
@@ -296,9 +298,23 @@ fn save(store: &CockpitStore<'_>, req: CockpitLayoutsSave) -> CmdResult<CockpitL
     })
 }
 
-/// The damaged file moved aside (one copy; an older copy is replaced).
+/// The damaged file moved aside under a name of its own (an earlier copy is never replaced).
 fn keep_damaged(path: &Path) -> CmdResult<()> {
-    let aside = path.with_file_name(COCKPIT_LAYOUTS_DAMAGED);
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let aside = (0..1000u32)
+        .map(|n| {
+            let name = if n == 0 {
+                format!("{COCKPIT_LAYOUTS_DAMAGED}-{ms}.json")
+            } else {
+                format!("{COCKPIT_LAYOUTS_DAMAGED}-{ms}-{n}.json")
+            };
+            path.with_file_name(name)
+        })
+        .find(|p| !p.exists())
+        .ok_or_else(|| io("too many damaged copies with the same time"))?;
     match std::fs::rename(path, &aside) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -418,7 +434,15 @@ pub(crate) mod tests {
         assert_eq!(v.state, CockpitFileState::Damaged);
         assert_eq!(v.doc.rev, 0);
         save(&s, save_req(doc_with(1), 0)).unwrap();
-        assert!(path.with_file_name(COCKPIT_LAYOUTS_DAMAGED).exists());
+        let kept = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(COCKPIT_LAYOUTS_DAMAGED)
+            });
+        assert!(kept, "the oversized file is kept aside");
         assert_eq!(read_view(&s).unwrap().0.state, CockpitFileState::Ok);
     }
 
@@ -484,10 +508,29 @@ pub(crate) mod tests {
         }
         // A save from rev 0 replaces it and keeps the old bytes aside.
         save(&s, save_req(doc_with(1), 0)).unwrap();
+        let copies = || {
+            let mut v: Vec<Vec<u8>> = std::fs::read_dir(path.parent().unwrap())
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    n.starts_with(COCKPIT_LAYOUTS_DAMAGED) && n.ends_with(".json")
+                })
+                .map(|e| std::fs::read(e.path()).unwrap())
+                .collect();
+            v.sort();
+            v
+        };
         assert_eq!(
-            std::fs::read(path.with_file_name(COCKPIT_LAYOUTS_DAMAGED)).unwrap(),
-            br#"{"v": 1, "rev": 1, "panels": {"p": 7}}"#
+            copies(),
+            vec![br#"{"v": 1, "rev": 1, "panels": {"p": 7}}"#.to_vec()]
         );
+        // Damaged again: the next save keeps this copy too, and the earlier one stays.
+        std::fs::write(&path, b"broken again").unwrap();
+        save(&s, save_req(doc_with(1), 0)).unwrap();
+        let both = copies();
+        assert_eq!(both.len(), 2, "an earlier copy is never replaced");
+        assert!(both.contains(&b"broken again".to_vec()));
     }
 
     #[test]

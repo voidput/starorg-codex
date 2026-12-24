@@ -11,6 +11,7 @@
   import Palette from '@lucide/svelte/icons/palette';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import DzTabs from '@/components/designer/DzTabs.svelte';
+  import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import PanelsTab from '@/components/designer/PanelsTab.svelte';
   import LooksTab from '@/components/designer/LooksTab.svelte';
   import ScreensTab from '@/components/designer/ScreensTab.svelte';
@@ -46,11 +47,7 @@
       { id: 'screens', label: 'Screens', icon: MonitorSmartphone },
     ]}
   />
-  {#if designer.error}
-    <p class="text-destructive text-[13px]" role="alert">Your designs could not be read: {designer.error}</p>
-  {:else if designer.data.state === 'newer'}
-    <p class="text-warning text-[13px]" role="status">Your designs were saved by a newer version of the app. They are not shown and will not be written over.</p>
-  {/if}
+  <DesignerFileNotice />
   <div id="dz-main-panel" role="tabpanel" aria-labelledby="dz-main-tab-{tab}">
     {#if tab === 'panels'}
       <PanelsTab initial={want === 'panels' || !want ? edit : null} />

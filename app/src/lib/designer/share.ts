@@ -31,7 +31,7 @@ import { BUILTIN_PANELS } from './builtins/index.ts';
 import { DESIGN_KIND, designLookRefs, designPanelRefs, parseDesign, type Design } from './designs.ts';
 import { copyName, freshId } from './editor.ts';
 import { BUILTIN_LOOKS, LOOK_FORMAT, checkLook, isBuiltinLookId, parseLook, type Look, type LookFailure, type LookIssue } from './look.ts';
-import { DANGEROUS_ACTIONS, PANEL_FORMAT, buttonsOf, parsePanel, type ButtonEntry, type Element, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
+import { DANGEROUS_ACTIONS, PANEL_FORMAT, buttonsOf, parsePanel, toStored, type ButtonEntry, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
 import type { InputKind } from './shapes.ts';
 
 export const SHARE_FORMAT = 'starorg-codex-layout';
@@ -68,16 +68,8 @@ export function fileNameFor(name: string): string {
  * with its place, so a newer build reading the file still knows what it was.
  */
 export function cleanPanel(p: Panel): Panel {
-  const r = parsePanel(JSON.parse(JSON.stringify(p)), { source: 'stored' });
-  const out = r.ok ? r.panel : p;
-  const fix = (els: readonly Element[]): Element[] =>
-    els.map((e) => {
-      if (e.kind === 'placeholder') return { kind: e.wanted, at: e.at } as unknown as Element;
-      if (e.kind === 'stack') return { ...e, cases: e.cases.map((c) => ({ ...c, elements: fix(c.elements) })), ...(e.else ? { else: fix(e.else) } : {}) };
-      return e;
-    });
-  const shapes = out.shapes ? Object.fromEntries(Object.entries(out.shapes).map(([k, v]) => [k, { elements: fix(v!.elements) }])) : undefined;
-  return { ...out, elements: fix(out.elements), ...(shapes ? { shapes } : {}) };
+  const r = parsePanel(JSON.parse(JSON.stringify(toStored(p, false))), { source: 'stored' });
+  return toStored(r.ok ? r.panel : p, false);
 }
 
 function cleanLook(l: Look): Look {
@@ -267,10 +259,11 @@ export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; prev
     return { ok: false, error: typeof kind === 'string' && /^[a-z]{1,16}$/.test(kind) ? `A ${kind} file: this version imports panels, looks and designs.` : 'Not a shared panel, look or design.' };
   }
   const app = typeof own(doc, 'app') === 'string' ? cleanApp(own(doc, 'app') as string) : null;
-  const panels = list(own(doc, 'panels'), kind === 'panel' ? 1 : 64)
+  // Each kind carries only its own items: a look file's panels (or a panel file's looks) are not read.
+  const panels = list(kind === 'look' ? undefined : own(doc, 'panels'), kind === 'panel' ? 1 : 64)
     .map((p, i) => previewPanel(p, i, opts, unreadable))
     .filter((p): p is PanelPreview => !!p);
-  const looks = list(own(doc, 'looks'), kind === 'look' ? 1 : 8)
+  const looks = list(kind === 'panel' ? undefined : own(doc, 'looks'), kind === 'look' ? 1 : 8)
     .map((l, i) => previewLook(l, i, unreadable))
     .filter((l): l is LookPreview => !!l);
   let design: DesignPreview | null = null;
@@ -403,7 +396,9 @@ const hex8 = (n: number) => n.toString(16).padStart(8, '0');
 
 async function pipeAll(input: Uint8Array, stream: { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }, cap: number): Promise<Uint8Array | null> {
   const writer = stream.writable.getWriter();
-  void writer.write(input as Uint8Array<ArrayBuffer>).catch(() => {});
+  // Fed in small chunks (queued, not awaited: the reader below pulls them through), so a reader
+  // that stops at the cap leaves the rest unfed.
+  for (let i = 0; i < input.length; i += 4096) void writer.write(input.subarray(i, i + 4096) as Uint8Array<ArrayBuffer>).catch(() => {});
   void writer.close().catch(() => {});
   const reader = stream.readable.getReader();
   const parts: Uint8Array[] = [];
@@ -432,8 +427,17 @@ async function pipeAll(input: Uint8Array, stream: { readable: ReadableStream<Uin
   return out;
 }
 
-/** A share code for minified JSON text: `SCL1.` (deflate-raw) where the webview can compress, else `SCL0.`. */
-export async function encodeShareCode(json: string): Promise<string> {
+/**
+ * A share code for minified JSON text: `SCL1.` (deflate-raw) where the webview can compress, else
+ * `SCL0.`; null when the code would be longer than an import takes (CODE_MAX_CHARS): share the
+ * file instead.
+ */
+export async function encodeShareCode(json: string): Promise<string | null> {
+  const code = await encodeRaw(json);
+  return code.length <= CODE_MAX_CHARS ? code : null;
+}
+
+async function encodeRaw(json: string): Promise<string> {
   const bytes = new TextEncoder().encode(json);
   const sum = hex8(crc32(bytes));
   if (typeof CompressionStream === 'function') {

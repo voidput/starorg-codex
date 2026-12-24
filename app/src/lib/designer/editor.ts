@@ -26,6 +26,7 @@ import {
   PANEL_VERSION,
   accepts,
   parsePanel,
+  toStored,
   walk,
   type Element,
   type ElementKind,
@@ -460,7 +461,7 @@ function elementAtPath(panel: Panel, t: IssueRow['target']): Element | null {
  * `touchTile` CSS px.
  */
 export function editorIssues(panel: Panel, opts: { touchTile?: { w: number; h: number } | null } = {}): IssueRow[] {
-  const r = parsePanel(panel, { source: 'stored' });
+  const r = parsePanel(JSON.parse(JSON.stringify(toStored(panel))), { source: 'stored' });
   if (!r.ok) return [{ path: '', text: `The panel cannot be read: ${r.error}`, blocking: true, target: null }];
   const rows: IssueRow[] = r.issues.map((i: PanelIssue) => {
     const target = issueTarget(i.path);
