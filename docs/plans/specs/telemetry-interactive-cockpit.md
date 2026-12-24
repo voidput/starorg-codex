@@ -596,8 +596,8 @@ from there; this app's tokens, maker accent and wording). Amends rule 0, 2.6 and
   Sliding off, a scroll, Escape (wherever focus is), blur, the control turning inert or what it
   presses changing mid-press cancel and send nothing. The action is pinned at the press
   (`cockpitPlan`): the release sends that action or nothing. The browser's click belongs to its
-  press, never to a clock: every press, an ignored one on an inert control included, owes one
-  click, and only a click with no press before it and no pointer behind it (`detail` 0) is
+  press: every pointer press, an ignored one on an inert control included, owes one click until
+  700 ms after its release (a long touch may get none, and a key's never comes), and only a click with no press before it and no pointer behind it (`detail` 0) is
   assistive. A key released early on a dangerous control opens the dialog (a non-timed path).
 - **One setting**, "Cockpit buttons" on Cockpit > Display window (`DISPLAY_COCKPIT_BUTTONS_KEY`,
   on by default), for both PC windows. A device follows its own "Allow actions": holds are taps

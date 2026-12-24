@@ -103,6 +103,7 @@
   /** A held Enter repeats clicks on a focused button: one tap is one press, the repeats go. */
   function noRepeat(e: KeyboardEvent) {
     if (isKeyRepeat(e)) e.preventDefault();
+    else hp.free();
   }
 
   /** A long touch opens no menu (and selects nothing) on a button. */
@@ -150,6 +151,8 @@
       } else if (guard!()) press(one!, hp.el);
     },
   });
+  /** The hold machine has this button: it is held, or the click of its last hold is still due. */
+  const ours = $derived(held || hp.hs.owed);
   /** The words of a hold, over the key's face (a small key has no line to spare). */
   const plate = $derived(!held || inert ? null : hp.armed ? `Release to ${does}` : hp.hs.ring || tapped ? `Hold to ${does}` : null);
 
@@ -214,16 +217,16 @@
       aria-busy={v.pending || undefined}
       aria-describedby={[v.note ? `${uid}-note` : null, held ? `${uid}-hold` : null].filter(Boolean).join(' ') || undefined}
       data-action={cell.action}
-      onpointerdown={held ? hp.down : undefined}
-      onpointermove={held ? hp.move : undefined}
-      onpointerup={held ? hp.up : undefined}
-      onpointercancel={held ? hp.pcancel : undefined}
-      onlostpointercapture={held ? hp.lost : undefined}
+      onpointerdown={ours ? hp.down : undefined}
+      onpointermove={ours ? hp.move : undefined}
+      onpointerup={ours ? hp.up : undefined}
+      onpointercancel={ours ? hp.pcancel : undefined}
+      onlostpointercapture={ours ? hp.lost : undefined}
       onblur={hp.blur}
       onkeydown={held ? hp.key : noRepeat}
-      onkeyup={held ? hp.key : undefined}
+      onkeyup={hp.key}
       oncontextmenu={noMenu}
-      onclick={(e) => (held || hp.hs.owed ? hp.click(e) : press(cell.action, e.currentTarget))}
+      onclick={(e) => (ours ? hp.click(e) : press(cell.action, e.currentTarget))}
     >
       {#if ownFace}{@render ownFace(v)}{:else}{@render face(v, n ?? (own && !v.state ? own : v.label), n ? v.state : null, icon)}{/if}
       {#if plate}<span class={cn('ab-plate', hp.armed && 'ab-plate-armed')} aria-hidden="true" data-hold-plate>{plate}</span>{/if}

@@ -40,7 +40,7 @@
 // and the "Cockpit buttons" setting off; each keeps the target sizes, fits the window and reads
 // its badges and reasons at 4.5:1.
 // `panel-hold` touches a design's keys: a risky switch is held, an ordinary key tapped, and the alert
-// line over them. `touch-swipe` sends touch events alone (as WebKitGTK may: no pointercancel) to a tap control
+// line over them, then on again by touch and by keyboard. `touch-swipe` sends touch events alone (as WebKitGTK may: no pointercancel) to a tap control
 // on the Cockpit page: a swipe travelling inside it, and a still finger with a scroll under it,
 // send nothing; a still tap sends once. `alone` also checks the display opened alone asks to
 // start the stream once (its own start is its join). The Actions page checks one grid (one
@@ -1330,8 +1330,16 @@ const subContrast = (arg) => {
     await alert.waitFor();
     if (!/^Warning:/.test((await alert.innerText()).trim())) fail(tag, `the alert line reads ${await alert.innerText()}`);
     await page.waitForTimeout(600);
-    await alert.tap();
-    if (await alert.count()) fail(tag, 'a tap does not close the alert line');
+    // Its words let taps through to what is under them; the X closes it.
+    const under = await alert.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = el.querySelector('[data-alert-close]').getBoundingClientRect();
+      const at = (px, py) => !!document.elementFromPoint(px, py)?.closest('[data-alert-now]');
+      return { words: at(r.left + r.width / 3, r.top + r.height / 2), x: at(x.left + x.width / 2, x.top + x.height / 2), w: x.width, h: x.height };
+    });
+    if (under.words || !under.x || under.w < 44 || under.h < 44) fail(tag, `the alert line takes ${JSON.stringify(under)}`);
+    await alert.locator('[data-alert-close]').tap();
+    if (await alert.count()) fail(tag, 'the X does not close the alert line');
     const cdp = await ctx.newCDPSession(page);
     const sent = () => page.evaluate(() => (window.__mockTriggers ?? []).length);
     const finger = async (key, ms) => {
@@ -1354,6 +1362,38 @@ const subContrast = (arg) => {
     if (hint !== 'Hold to switch off') fail(tag, `the hint reads "${hint}"`);
     const held = await finger(shields, 800);
     if (held !== 1) fail(tag, `a 0.8 s hold on Shields sent ${held} press(es), not 1`);
+    // On again right after: a plain tap, not swallowed as the hold's late click.
+    await page.waitForTimeout(3500);
+    const on = await finger(shields, 60);
+    if (on !== 1) fail(tag, `a tap to switch Shields on again sent ${on} press(es), not 1`);
+    // The same by keyboard, where no click follows: a hold for off, then one press for on.
+    await page.waitForTimeout(3500);
+    const n0 = await sent();
+    await shields.focus();
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(800);
+    await page.keyboard.up(' ');
+    await page.waitForTimeout(3500);
+    if ((await sent()) - n0 !== 1) fail(tag, `Space held on Shields sent ${(await sent()) - n0} press(es), not 1`);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(250);
+    if ((await sent()) - n0 !== 2) fail(tag, `Enter after a held Space sent ${(await sent()) - n0 - 1} press(es), not 1`);
+    // A long touch that gets no click (Android): the next tap is a tap.
+    await page.waitForTimeout(3500);
+    const n1 = await sent();
+    await shields.evaluate(async (el) => {
+      const fire = (type, end) => {
+        const r = el.getBoundingClientRect();
+        const t = new Touch({ identifier: 9, target: el, clientX: r.left + 20, clientY: r.top + 20 });
+        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: end ? [] : [t], targetTouches: end ? [] : [t], changedTouches: [t] }));
+      };
+      fire('touchstart');
+      await new Promise((s) => setTimeout(s, 800));
+      fire('touchend', true);
+    });
+    await page.waitForTimeout(3500);
+    await finger(shields, 60);
+    if ((await sent()) - n1 !== 2) fail(tag, `a hold without a click, then a tap, sent ${(await sent()) - n1} press(es), not 2`);
     const plain = await finger(lights, 60);
     if (plain !== 1) fail(tag, `a tap on Lights sent ${plain} press(es), not 1`);
     const last = await page.evaluate(() => (window.__mockTriggers ?? []).slice(-2));

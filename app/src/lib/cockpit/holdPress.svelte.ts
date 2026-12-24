@@ -48,15 +48,16 @@ export class HoldPress {
     this.#onBegin = on.begin ?? (() => {});
     this.#driver = new HoldDriver(
       untrack(() => get().mode),
-      (r) => {
-        this.#sync(r.state);
-        on.result(r);
-      },
+      on.result,
+      undefined,
+      (s) => this.#sync(s),
     );
     const mode = $derived(get().mode);
     const inert = $derived(get().inert);
     const target = $derived(get().target);
-    const off = $derived(get().off === true);
+    // Turned off by the press itself (it switched off, so a tap switches on): its release and click
+    // are still this machine's.
+    const off = $derived(get().off === true && !this.hs.owed);
     $effect(() => this.#driver.setMode(mode));
     $effect(() => {
       if (inert) untrack(() => this.cancel('disabled'));
@@ -114,8 +115,11 @@ export class HoldPress {
   }
   #step(ev: Parameters<HoldDriver['dispatch']>[0]) {
     this.#driver.dispatch(ev);
-    this.#sync(this.#driver.state);
   }
+  /** A new press on a button that is not held (any more): the last hold's click is not coming. */
+  readonly free = () => {
+    if (this.hs.owed) this.#step({ kind: 'free' });
+  };
   #gated(input: GateInput): GatePass {
     const r = gateStep(this.#gate, input);
     this.#gate = r.state;
@@ -138,7 +142,10 @@ export class HoldPress {
 
   readonly down = (e: PointerEvent) => {
     if (!isPrimaryPress(e)) return;
-    if (this.#gated({ kind: 'pointerdown', pointerType: e.pointerType ?? '', now: Date.now() }) !== 'down') return;
+    const input: GateInput = { kind: 'pointerdown', pointerType: e.pointerType ?? '', now: Date.now() };
+    // Not held (any more): a new press ends the debt, a touch's own late pointer events do not.
+    if (this.#get().off) return gateStep(this.#gate, input).pass === 'down' ? this.free() : undefined;
+    if (this.#gated(input) !== 'down') return;
     // Inert: nothing starts, but the press owes its click (released once free, it sends nothing).
     if (this.#get().inert) return this.#step({ kind: 'touch', by: 'pointer' });
     const t = e.currentTarget as HTMLElement;
@@ -157,7 +164,7 @@ export class HoldPress {
   readonly up = (e: PointerEvent) => {
     if (!isPrimaryPress(e)) return;
     if (this.#gated({ kind: 'pointerup', pointerType: e.pointerType ?? '', now: Date.now() }) !== 'up') return;
-    if (this.hs.phase !== 'idle') this.#step({ kind: 'up', by: 'pointer' });
+    this.#step({ kind: 'up', by: 'pointer' });
   };
   readonly pcancel = (e: PointerEvent) => {
     if (this.#gated({ kind: 'pointercancel', pointerType: e.pointerType ?? '', now: Date.now() }) === 'cancel') this.cancel('pointercancel');
@@ -177,6 +184,7 @@ export class HoldPress {
   #tstart = (e: TouchEvent) => {
     const t = e.changedTouches?.[0];
     if (!t) return;
+    if (this.#get().off) return this.free();
     if (this.#gated({ kind: 'touchstart', id: t.identifier, only: (e.touches?.length ?? 1) <= 1, now: Date.now() }) !== 'down') return;
     if (this.#get().inert) return this.#step({ kind: 'touch', by: 'pointer' });
     this.#startAt(e.currentTarget as HTMLElement, { x: t.clientX, y: t.clientY });
@@ -207,14 +215,18 @@ export class HoldPress {
   #tend = (e: TouchEvent) => {
     this.#watchScroll(false);
     const pass = this.#gated({ kind: e.type === 'touchcancel' ? 'touchcancel' : 'touchend', ids: this.#ids(e), now: Date.now() });
-    if (pass === 'up' && this.hs.phase !== 'idle') this.#step({ kind: 'up', by: 'pointer' });
+    if (pass === 'up') this.#step({ kind: 'up', by: 'pointer' });
     else if (pass === 'cancel') this.cancel('pointercancel');
   };
 
+  /** A key went down here as a hold: its release is ours too, whatever the button became. */
+  #keyed = false;
   readonly key = (e: KeyboardEvent) => {
+    if (this.#get().off && !(e.type === 'keyup' && this.#keyed)) return this.free();
     const k = keyEvent({ type: e.type === 'keyup' ? 'keyup' : 'keydown', key: e.key, repeat: e.repeat }, 0);
     if (k.prevent) e.preventDefault();
     if (!k.event || k.event.kind === 'cancel') return; // Escape: the window's listener
+    this.#keyed = k.event.kind === 'down';
     if (k.event.kind === 'down') {
       if (this.#get().inert) this.#step({ kind: 'touch', by: 'key' });
       else this.#begin('key');
