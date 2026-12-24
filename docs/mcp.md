@@ -148,13 +148,14 @@ always listed):
 | `diff` (`from_build`, `to_build`) | a dataset between any two published builds (a usable local copy of a build is preferred) | the dumps |
 | `datasets`, `dataset_search`, `dataset_read` | any dataset's collections, a search over record names (or every text field), one record or a page | the build's datasets |
 | `uex_commodities`, `uex_commodity_prices`, `uex_commodity_averages`, `uex_terminals`, `uex_trade_routes`, `uex_commodity_ranking` | commodities, prices per terminal (best sell first), 15-day averages (needs `UEX_TOKEN`), terminals, trade routes (best profit first), UEX's ranking (an endpoint UEX marks deprecated) | UEX Corp API, player-reported |
+| `uex_marketplace` (`item`, `operation`) | what players ask for an item (or offer to pay): lowest, median and highest of the open offers and of those sold out in the last 90 days, and the open offers. Pure and plain Carinite are two items. Asking prices, not confirmed sales; what players wrote (titles, descriptions, names) is neither answered nor kept | UEX Corp's marketplace |
 | `wiki_search`, `wiki_page` | search and article text (lead section, or `full`) | starcitizen.tools (`sct`, default; CC BY-SA 4.0) or star-citizen.wiki (`scw`; CC BY-NC-SA 4.0, non-commercial) |
 | `wiki_vehicle`, `wiki_item` | the Star Citizen Wiki's record of a vehicle or an item | api.star-citizen.wiki v2 |
 
 Every network answer names its source; wiki answers carry the page link and the licence, and
 the text keeps it: attribute the wiki when you use it. Answers are cached on disk in
-`<cache>/mcp/online/` (UEX: 10 minutes for prices and routes, 12 hours for the commodity and
-terminal lists; wikis: 1 hour; dumps: by commit, as for the app). A dump the app's rules refuse
+`<cache>/mcp/online/` (UEX: 10 minutes for prices, offers and routes, 12 hours for the commodity, item
+and terminal lists; wikis: 1 hour; dumps: by commit, as for the app). A dump the app's rules refuse
 (an older extraction, a known bad file) is refused here too, with the reason.
 
 This covers what SCMCP (`voidput/SCMCP`) offered: patch history (`builds`, `diff`), generic

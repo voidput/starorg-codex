@@ -5,6 +5,7 @@
 //! Network only through [`DumpTransport`] (and the other transports of this module), built by
 //! the caller only when `--online` is given: without it nothing here is ever asked.
 
+pub mod marketplace;
 pub mod uex;
 pub mod wiki;
 

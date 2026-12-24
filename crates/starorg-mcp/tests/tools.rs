@@ -2639,6 +2639,10 @@ impl starorg_mcp::online::uex::UexApi for FakeUexApi {
     fn rows(&self, endpoint: &str) -> Result<Vec<Value>, String> {
         Ok(match endpoint {
             "commodities" => vec![json!({"id": 1, "name": "Laranite", "code": "LARA"})],
+            "items?id_category=87" => vec![json!({"id": 7, "name": "Test Ore"})],
+            "marketplace_listings?id_item=7" => vec![
+                json!({"id_item": 7, "operation": "sell", "price": "500", "unit": "unit", "is_sold_out": 0, "date_added": 1_790_000_000}),
+            ],
             _ => vec![],
         })
     }
@@ -2700,7 +2704,7 @@ fn online_tools_are_listed_only_online() {
     cfg.wiki_api = Some(std::sync::Arc::new(FakeWiki));
     let s = starorg_mcp::server(cfg, None);
     let names = list(&s);
-    assert_eq!(names.iter().filter(|n| n.starts_with("uex_")).count(), 6);
+    assert_eq!(names.iter().filter(|n| n.starts_with("uex_")).count(), 7);
     assert_eq!(names.iter().filter(|n| n.starts_with("wiki_")).count(), 4);
     let c = ok(&s, "uex_commodities", json!({}));
     assert_eq!(c["commodities"]["rows"][0]["name"], "Laranite");

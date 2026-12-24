@@ -26,7 +26,7 @@ pub const SOURCE: &str = "UEX Corp (uexcorp.space), player-reported";
 pub fn ttl(endpoint: &str) -> Duration {
     let path = endpoint.split('?').next().unwrap_or(endpoint);
     match path {
-        "commodities" | "terminals" | "star_systems" => Duration::from_secs(12 * 3600),
+        "commodities" | "terminals" | "star_systems" | "items" => Duration::from_secs(12 * 3600),
         _ => Duration::from_secs(600),
     }
 }
@@ -69,7 +69,10 @@ impl<A: UexApi> UexApi for CachedUex<A> {
         {
             return Ok(rows);
         }
-        let rows = self.api.rows(endpoint)?;
+        let mut rows = self.api.rows(endpoint)?;
+        if endpoint.starts_with("marketplace_listings") {
+            rows = super::marketplace::trimmed(&rows);
+        }
         let _ = std::fs::create_dir_all(&self.dir);
         let _ = starorg_core::fsutil::write_json(&file, &rows);
         Ok(rows)
