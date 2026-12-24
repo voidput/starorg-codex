@@ -27673,7 +27673,177 @@
     "spots_read": false,
     "state": "not-read"
   },
-
+  "mining_scans": [
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Fixtanium"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Fixtanium (Raw)"
+          ],
+          "off": null,
+          "rock_signature": 3900.0,
+          "rocks": 1,
+          "site": "asteroid",
+          "tier": "Legendary"
+        }
+      ],
+      "signature": 3900.0,
+      "state": "ready"
+    },
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Mockite"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Synthium (Ore)"
+          ],
+          "off": null,
+          "rock_signature": 4200.0,
+          "rocks": 2,
+          "site": null,
+          "tier": "Common"
+        }
+      ],
+      "signature": 8400.0,
+      "state": "ready"
+    },
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Mockite"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Synthium (Ore)"
+          ],
+          "off": null,
+          "rock_signature": 4200.0,
+          "rocks": 13,
+          "site": null,
+          "tier": "Common"
+        },
+        {
+          "holds": [
+            "Synthium",
+            "Fixtanium"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Fixtanium (Raw)"
+          ],
+          "off": null,
+          "rock_signature": 3900.0,
+          "rocks": 14,
+          "site": "asteroid",
+          "tier": "Legendary"
+        }
+      ],
+      "signature": 54600.0,
+      "state": "ready"
+    },
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Mockite"
+          ],
+          "kind": "vehicle",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Mockite Deposit"
+          ],
+          "off": null,
+          "rock_signature": 1700.0,
+          "rocks": 3,
+          "site": null,
+          "tier": null
+        }
+      ],
+      "signature": 5100.0,
+      "state": "ready"
+    },
+    {
+      "exact": false,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Fixtanium"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Fixtanium (Raw)"
+          ],
+          "off": 100.0,
+          "rock_signature": 3900.0,
+          "rocks": 1,
+          "site": "asteroid",
+          "tier": "Legendary"
+        },
+        {
+          "holds": [
+            "Synthium",
+            "Mockite"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Synthium (Ore)"
+          ],
+          "off": -200.0,
+          "rock_signature": 4200.0,
+          "rocks": 1,
+          "site": null,
+          "tier": "Common"
+        },
+        {
+          "holds": [
+            "Mockite"
+          ],
+          "kind": "vehicle",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Mockite Deposit"
+          ],
+          "off": 600.0,
+          "rock_signature": 1700.0,
+          "rocks": 2,
+          "site": null,
+          "tier": null
+        }
+      ],
+      "signature": 4000.0,
+      "state": "ready"
+    }
+  ],
   "obtain_status": {
     "files": [
       {

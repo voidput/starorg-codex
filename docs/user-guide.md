@@ -729,6 +729,13 @@ hand-mined and ROC-mined ones, and the harvestables with a quality curve. Chips 
 it is mined (**Hand**, **ROC**, **Ship**); **Best quality** sorts by the best place's chance of
 a high roll.
 
+**Scan signature**, on top, answers the number your scanner shows over a rock: type it and press
+Enter or **Look up**. You get the rocks it can be, how many of them (a cluster shows the sum of its
+rocks, so 7,170 can be two rocks of 3,585), how each is mined, and what it can hold, the largest
+expected share first. One number can fit several rocks. When nothing adds up, the closest rocks
+come first with how far off they are. The last few lookups stay as buttons until you close the app.
+It needs the mining data of this build (**Read game data**).
+
 **By place** turns it around: every planet, moon and belt by system, with how many resources
 spawn there. Pick one to see them all, ship-mined, ROC-mined and hand-mined apart, most common
 first: share of patches, patch size, the most of the rock that is the resource, and the share of

@@ -3200,6 +3200,10 @@ impl Backend for RealBackend {
         Ok(self.mining_detail_of(req))
     }
 
+    fn mining_scan(&self, req: MiningScanRequest) -> CmdResult<MiningScan> {
+        Ok(self.mining_scan_of(req))
+    }
+
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile> {
         let f = self.resolve(&req)?;
         let ch = f.channel(&req.channel)?;

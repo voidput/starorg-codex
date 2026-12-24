@@ -76,6 +76,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   commodity_detail: [{ req: T.CommodityDetailRequest }, T.CommodityInfo];
   mining_list: [{ req: T.MiningListRequest }, T.MiningDirectory];
   mining_detail: [{ req: T.MiningDetailRequest }, T.MiningInfo];
+  mining_scan: [{ req: T.MiningScanRequest }, T.MiningScan];
   get_profile: [{ req: T.ChannelRef }, T.Profile];
   preset_profile: [{ preset: T.Preset }, T.Profile];
   save_profile: [{ req: T.SaveProfileRequest }, T.Profile];
@@ -195,6 +196,7 @@ export const COMMANDS = [
   'commodity_detail',
   'mining_list',
   'mining_detail',
+  'mining_scan',
   'get_profile',
   'preset_profile',
   'save_profile',
@@ -651,6 +653,8 @@ export const api = {
   miningList: (target: T.ChannelRef | null) => call('mining_list', { req: { target } }),
   /** One mineral in full: places with quality, rock profile, difficulty and the laser estimate. */
   miningDetail: (target: T.ChannelRef | null, id: string) => call('mining_detail', { req: { target, id } }),
+  /** What a scanned signature can be: the rocks, how many, and what they can hold; the closest when nothing adds up. */
+  miningScan: (target: T.ChannelRef | null, signature: number) => call('mining_scan', { req: { target, signature } }),
   getProfile: (req: T.ChannelRef) => call('get_profile', { req }),
   presetProfile: (preset: T.Preset) => call('preset_profile', { preset }),
   saveProfile: (req: T.SaveProfileRequest) => call('save_profile', { req }),

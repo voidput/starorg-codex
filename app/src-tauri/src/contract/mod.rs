@@ -183,6 +183,9 @@ pub trait Backend:
     /// One mineral in full: places with their quality, rock profile, difficulty and the
     /// laser estimate.
     fn mining_detail(&self, req: MiningDetailRequest) -> CmdResult<MiningInfo>;
+    /// What a scanned RS signature can be: the rocks and how many of them, with the ores they
+    /// can hold; the closest when nothing adds up. The MCP tool `scan_signature` answers the same.
+    fn mining_scan(&self, req: MiningScanRequest) -> CmdResult<MiningScan>;
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile>;
     fn preset_profile(&self, preset: Preset) -> CmdResult<Profile>;
     fn save_profile(&self, req: SaveProfileRequest) -> CmdResult<Profile>;
@@ -423,6 +426,7 @@ commands! {
     commodity_detail(req: CommodityDetailRequest) -> CommodityInfo;
     mining_list(req: MiningListRequest) -> MiningDirectory;
     mining_detail(req: MiningDetailRequest) -> MiningInfo;
+    mining_scan(req: MiningScanRequest) -> MiningScan;
     get_profile(req: ChannelRef) -> Profile;
     preset_profile(preset: Preset) -> Profile;
     save_profile(req: SaveProfileRequest) -> Profile;
@@ -570,6 +574,7 @@ macro_rules! contract_handler {
             $crate::contract::commodity_detail,
             $crate::contract::mining_list,
             $crate::contract::mining_detail,
+            $crate::contract::mining_scan,
             $crate::contract::get_profile,
             $crate::contract::preset_profile,
             $crate::contract::save_profile,
@@ -860,6 +865,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "commodity_detail",
     "mining_list",
     "mining_detail",
+    "mining_scan",
     "get_profile",
     "preset_profile",
     "save_profile",

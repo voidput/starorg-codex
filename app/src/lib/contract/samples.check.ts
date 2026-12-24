@@ -53,6 +53,7 @@ interface Samples {
   mining_list: T.MiningDirectory;
   mining_detail: T.MiningInfo;
   mining_details_all: T.MineralDetail[];
+  mining_scans: T.MiningScan[];
   commodity_list_not_read: T.CommodityDirectory;
   commodity_list: T.CommodityDirectory;
   commodity_list_priced: T.CommodityDirectory;

@@ -9,6 +9,7 @@ use serde_json::Value;
 pub use starorg_gamedata::query::bodies::{GameBodies, PlaceBody};
 pub use starorg_gamedata::query::commodities::{CommodityDataState, CommodityRef};
 pub use starorg_gamedata::query::mined::MinedSpot;
+use starorg_gamedata::query::mined::{MiningSpawns, ScanMatch, scan_lookup};
 pub use starorg_gamedata::query::mining::*;
 pub use starorg_gamedata::query::quality::{QualityRange, QualityStep};
 
@@ -44,6 +45,91 @@ pub struct MiningDirectory {
 pub struct MiningInfo {
     pub state: CommodityDataState,
     pub mineral: Option<MineralDetail>,
+}
+
+/// `mining_scan`: what a scanned RS signature can be ([`starorg_gamedata::query::mined::scan_lookup`], the same answer the
+/// MCP tool `scan_signature` gives).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MiningScan {
+    /// `NotRead` while the mining spawns are not read.
+    pub state: CommodityDataState,
+    pub signature: f64,
+    /// False: nothing adds up to the number, `matches` are the closest, nearest first.
+    pub exact: bool,
+    pub matches: Vec<MiningScanMatch>,
+}
+
+/// One reading of the number: `rocks` rocks of `rock_signature` each.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MiningScanMatch {
+    pub rocks: u32,
+    pub rock_signature: f64,
+    /// The number asked minus `rocks` times `rock_signature`; `None` on an exact match.
+    pub off: Option<f64>,
+    /// `ship`, `vehicle` or `hand`.
+    pub kind: Option<String>,
+    pub tier: Option<String>,
+    /// `asteroid` or `surface`, when every rock of this signature is of that one site.
+    pub site: Option<String>,
+    /// What the scanner calls the rocks that share the signature, and how many more names.
+    pub names: Vec<String>,
+    pub more_names: u32,
+    /// The ores they can hold, the largest expected share first, and how many more.
+    pub holds: Vec<String>,
+    pub more_holds: u32,
+}
+
+impl From<ScanMatch> for MiningScanMatch {
+    fn from(m: ScanMatch) -> Self {
+        let more = |n: Option<usize>| n.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX));
+        MiningScanMatch {
+            rocks: m.rocks,
+            rock_signature: m.row.signature,
+            off: m.off,
+            kind: m.row.kind,
+            tier: m.row.tier,
+            site: m.row.site.map(str::to_owned),
+            names: m.row.names,
+            more_names: more(m.row.more_names),
+            holds: m.row.holds,
+            more_holds: more(m.row.more_holds),
+        }
+    }
+}
+
+/// Highest signature looked up: far over the largest cluster, so a slip of the finger is no
+/// lookup.
+pub const SCAN_MAX: f64 = 1_000_000.0;
+
+/// `mining_scan` over a build's spawn data; a number that is not above 0 or over [`SCAN_MAX`]
+/// matches nothing.
+pub fn scan(spawns: &MiningSpawns, signature: f64) -> MiningScan {
+    let ok = signature.is_finite() && signature > 0.0 && signature <= SCAN_MAX;
+    let (matches, guess) = if ok {
+        scan_lookup(spawns, signature)
+    } else {
+        (Vec::new(), false)
+    };
+    MiningScan {
+        state: CommodityDataState::Ready,
+        signature: if ok { signature } else { 0.0 },
+        exact: !guess && !matches.is_empty(),
+        matches: matches.into_iter().map(Into::into).collect(),
+    }
+}
+
+/// `mining_scan` without the data.
+pub fn empty_scan(state: CommodityDataState, signature: f64) -> MiningScan {
+    MiningScan {
+        state,
+        signature: if signature.is_finite() {
+            signature
+        } else {
+            0.0
+        },
+        exact: false,
+        matches: Vec::new(),
+    }
 }
 
 /// The list without a channel or before the game data is read.

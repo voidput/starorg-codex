@@ -2339,6 +2339,15 @@ impl Backend for MockBackend {
         Ok(super::mock_commodities::mock_mining_detail(read, &req.id))
     }
 
+    fn mining_scan(&self, req: MiningScanRequest) -> CmdResult<MiningScan> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        let read = req.target.as_ref().map(|_| read);
+        Ok(super::mock_commodities::mock_mining_scan(
+            read,
+            req.signature,
+        ))
+    }
+
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile> {
         self.with_channel(&req, |c, _| Ok(c.profile.clone()))
     }

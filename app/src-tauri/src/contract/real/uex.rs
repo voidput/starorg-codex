@@ -266,6 +266,11 @@ impl RealBackend {
         tools.mining_detail(ch.as_deref(), &req.id)
     }
 
+    pub(super) fn mining_scan_of(&self, req: MiningScanRequest) -> MiningScan {
+        let (tools, ch) = self.shop_tools(req.target.as_ref());
+        tools.mining_scan(ch.as_deref(), req.signature)
+    }
+
     /// "Read game data": the Mining tab's rock physics and laser datasets, under the same
     /// worker and memory limit as the Where to get datasets.
     /// Says why when this game data source extracts no datasets (a test source has no

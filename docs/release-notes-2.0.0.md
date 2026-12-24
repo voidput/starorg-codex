@@ -32,6 +32,9 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 - Stream overlay: Add to OBS makes the Browser Source for you, and the overlay can play your alert sounds.
 - Game.log events: panels, alert sounds and overlays can react to what the game writes to its log, such as a contract done or a blueprint received. You can watch for up to eight texts of your own.
 - Joystick slots (experimental, off): shows which stick the game has in which slot, and what to do when they moved. It only reads; it never changes your binds.
+- Mining: type the number your scanner shows over a rock and see which rocks it can be, how many, and what they can hold.
+- Guns by name: the cockpit and the Combat and Gunner screens list your guns, each ready, not ready or off.
+- Helmet key: where the last reading says the air is not breathable, it warns you and asks before it presses.
 - Local MCP server: many wrong answers are fixed. You can ask for a ship by its name and where to buy one, and ask about contracts and what they need, reputation, crafted stats, plants and travel.
 
 - WHERE TO GET lines on about 125 more armour and clothing items. Home asks to re-apply once for this.

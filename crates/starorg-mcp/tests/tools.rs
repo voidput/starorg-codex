@@ -1095,6 +1095,7 @@ fn where_to_buy_found_and_how_to_obtain() {
     assert_eq!(one["matches"][0]["rocks"], 1);
     assert_eq!(one["matches"][0]["names"], json!(["Zz Quantainium"]));
     assert_eq!(one["matches"][0]["site"], "asteroid");
+    assert_eq!(one["matches"][0]["holds"][0], "Quantainium", "{one}");
     let two = ok(&s, "scan_signature", json!({"signature": "7,000"}));
     assert_eq!(two["matches"][0]["rocks"], 2);
     assert!(two.get("inexact").is_none());

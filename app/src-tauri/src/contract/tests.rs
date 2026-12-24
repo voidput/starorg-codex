@@ -2490,12 +2490,23 @@ fn commodity_samples() -> Vec<(&'static str, Value)> {
             id: "ResourceType.Raw_Fixtanium".into(),
         })
         .unwrap();
-    use super::mock_commodities::{mock_all_details, mock_all_minerals};
+    use super::mock_commodities::{MOCK_SCANS, mock_all_details, mock_all_minerals};
+    let scans: Vec<MiningScan> = MOCK_SCANS
+        .iter()
+        .map(|n| {
+            b.mining_scan(MiningScanRequest {
+                target: Some(live()),
+                signature: *n,
+            })
+            .unwrap()
+        })
+        .collect();
     vec![
         ("mining_list_not_read", json!(mining_not_read)),
         ("mining_list", json!(mining)),
         ("mining_detail", json!(mineral)),
         ("mining_details_all", json!(mock_all_minerals())),
+        ("mining_scans", json!(scans)),
         ("commodity_list_not_read", json!(not_read)),
         ("commodity_list", json!(ready)),
         ("commodity_list_priced", json!(priced)),
