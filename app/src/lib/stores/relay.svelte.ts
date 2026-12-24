@@ -19,6 +19,7 @@
 import { api, toContractError } from '@/lib/contract/client';
 import { relayApi, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
 import { StatusGate, cleanLink, relayAvailable, signOutFailure, watchJoinLinks } from '@/lib/relay';
+import type { WizardStep } from '@/lib/relaywizard';
 import { toast } from './toast.svelte';
 
 /** How often the open Settings card reads the status (and so the preview) again. */
@@ -231,9 +232,13 @@ class RelayState {
   /** The Relay settings drawer on the Live telemetry page (RelayDrawer.svelte; the relay's settings live there). */
   panelOpen = $state(false);
 
-  openWizard(): void {
+  /** Where the wizard opens: a step, or the first one still missing. */
+  wizardAt = $state<WizardStep | 'missing'>('relay');
+
+  openWizard(at: WizardStep | 'missing' = 'relay'): void {
     if (this.status && !this.available) return;
     if (!this.status) void this.load(true);
+    this.wizardAt = at;
     this.wizardOpen = true;
   }
 

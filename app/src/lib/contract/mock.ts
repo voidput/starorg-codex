@@ -76,6 +76,7 @@ import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { createPluginsMock, pluginsMockFor } from './mock-plugins';
+import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
@@ -1137,6 +1138,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       fail: (c, m) => fail(c, m),
       log: (m) => addLog('info', null, null, m),
       telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
+      changed: () => pluginsMock.changed(),
     },
   );
 
@@ -1157,7 +1159,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
   // Plugins list (mock-plugins.ts): the Rust sample's rows; `&plugins=none` (no plugin: the
   // card is hidden), `&plugins=error` (the host refused the compiled-in set).
-  const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit);
+  const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
+    relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
+    setRelay: (on) => {
+      const s = relay.handlers.relay_status({}) as R.RelayStatus;
+      void relay.handlers.set_relay_settings({ req: { settings: { ...s.settings, enabled: on }, password: null } });
+    },
+    telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
+  });
   // Device lights (mock-devices.ts): the Rust samples (mock device, made-up Virpil-like
   // devices); `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error`.
   const devicesMock = createDevicesMock(
@@ -2339,9 +2348,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onLan() {
       return () => {};
     },
-    // Every Plugins change answers its own command: no event.
-    async onPlugins() {
-      return () => {};
+    // Plugins changes answer their own command; the relay's row follows the relay.
+    async onPlugins(cb) {
+      return pluginsMock.onChange(cb);
     },
     // One window: no other window saves the cockpit layouts.
     async onCockpitLayouts() {

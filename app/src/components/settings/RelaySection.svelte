@@ -35,6 +35,7 @@
   import type { RelayGroup } from '@/lib/contract/relay';
   import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, keyringChecking, needsText, previewBlocks, relaySteps, setupBlock, statusSentence } from '@/lib/relay';
   import { entryLabel } from '@/lib/relaywizard';
+  import { sentence } from '@/lib/plugins';
   import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { cn } from '@/lib/utils';
@@ -80,7 +81,12 @@
 
   function saveAddress() {
     if (!st || address.trim() === st.settings.address) return;
-    void save({ address: address.trim() }, 'address');
+    void saveNewAddress();
+  }
+  async function saveNewAddress() {
+    const on = !!st?.settings.enabled;
+    if ((await save({ address: address.trim() }, 'address')) && on && !relay.status?.settings.enabled)
+      toast('info', 'Relay sharing off', 'The relay address changed. Nothing is sent to the new one until you start sharing again.');
   }
   function saveRoom() {
     if (!st || room.trim() === st.settings.room) return;
@@ -313,7 +319,7 @@
               <span class="text-muted-foreground">Your browser opens the relay's sign-in page for {st.host}.</span>
             </div>
           {/if}
-          {#if st.sign_in.error}<p class="text-destructive" role="alert">{st.sign_in.error}</p>{/if}
+          {#if st.sign_in.error}<p class="text-destructive" role="alert">{sentence(st.sign_in.error)}</p>{/if}
           <details class="grid gap-1.5">
             <summary class="text-primary w-fit cursor-pointer">Paste a token instead</summary>
             <p class="text-muted-foreground pt-1">Copy a client token from the relay's own page and paste it here. It is kept in your system keyring and the field is cleared.</p>

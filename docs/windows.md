@@ -208,9 +208,6 @@ the Store app, use the in-app steps above.
   registry itself. The installer (NSIS) registers it for your user. A portable or dev copy
   registers it when it starts, but never over a copy that is installed. To test it, run
   `start starorg-codex://open/loot?q=Compboard` in a command prompt.
-  **Not in this version:** release builds of this version leave sharing with a relay out: the
-  app ignores every `starorg-codex://relay/join` link (Activity says so). Open links work in
-  every build.
 
 ## Live telemetry on Windows
 

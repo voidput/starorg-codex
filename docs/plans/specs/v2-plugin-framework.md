@@ -159,8 +159,8 @@ holds = true                              # keeps the provider's stream running,
 - Enabling a dependent whose provider is off opens the provider's setup; it is never one
   click, because Live telemetry needs a channel and writes `USER.cfg`.
 - `holds`: who keeps the stream alive with the Live telemetry screen closed. The host UI, the
-  binding engine (any active LED binding) and the bridge hold; the relay and the LAN view do
-  not (as today). **Open:** the OBS overlay.
+  binding engine (any active LED binding) and the bridge hold; the relay (a built-in plugin
+  since 2026-12-23) and the LAN view do not. **Open:** the OBS overlay.
 - A dependent sees no more than the provider is allowed to publish to it. Dependencies do not
   widen grants.
 - Each subscriber says which sources it accepts: `game`, `replay`, `mock`. Default game only,
@@ -430,8 +430,8 @@ first-party or individually reviewed until there is a better answer (**Open**).
 | `crates/starorg-plugin-virpil` | the Virpil driver | host (feature-gated) |
 
 - `telemetry_hub.rs` (1042 lines) becomes a publisher onto the signal bus, inside the
-  telemetry plugin. The bridge becomes a subscriber. The relay and the LAN view stay internal
-  consumers of the built-in raw frame in 2.0.
+  telemetry plugin. The bridge becomes a subscriber. The relay (a built-in plugin since
+  2026-12-23) and the LAN view (internal) keep reading the built-in raw frame in 2.0.
 - In 2.0 telemetry, the bridge and the MCP adapter are plugin-trait implementations in the app
   crate. `starorg-plugin-host` and `starorg-devices` are new crates from the start; a crate per
   plugin comes later.
@@ -472,7 +472,8 @@ Decided 2026-12-22:
 
 - Third-party runtime: WebAssembly sandbox (section 4).
 - Scope of 2.0: the signal bus; Live telemetry, the bridge and the MCP adapter as built-ins;
-  then devices. The relay, alert sounds and the OBS overlay stay as they are until later.
+  then devices. Alert sounds and the OBS overlay stay as they are until later. The relay
+  joined the built-ins on 2026-12-23 and ships in 2.0 (owner).
 - Virpil first cut: LEDs only; buttons later.
 
 - Live telemetry is a plugin; the kernel does no game I/O (section 3.6).

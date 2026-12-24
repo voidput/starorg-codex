@@ -27,7 +27,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { inTauri, toContractError } from '@/lib/contract/client';
   import type { RelayGroup, RelayLinkCheck } from '@/lib/contract/relay';
-  import { BLOCK_TEXT, RELAY_WARNING, expiryText, fieldParts, groupRows, joinModel, statusSentence } from '@/lib/relay';
+  import { BLOCK_TEXT, RELAY_WARNING, expiryText, fieldParts, groupRows, joinModel, signInNeeded, statusSentence } from '@/lib/relay';
   import {
     WIZARD_STEPS,
     STEP_TITLE,
@@ -36,18 +36,21 @@
     doorKept,
     entryLabel,
     finishLabel,
+    firstMissingStep,
     initialDraft,
     looksLikeJoinLink,
     missingFor,
     nextStep,
     prevStep,
     reviewRows,
+    sendsText,
     stepDone,
     stepLabel,
     wizardFromUrl,
     type WizardDraft,
     type WizardStep,
   } from '@/lib/relaywizard';
+  import { sentence } from '@/lib/plugins';
   import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -64,6 +67,9 @@
   let finished = false;
   /** The draft was filled from the saved settings once since opening. */
   let seeded = false;
+  /** Sharing was on when it opened. */
+  let wasOn = false;
+  const firstStep = (): WizardStep => (relay.wizardAt === 'missing' ? firstMissingStep(relay.status) : relay.wizardAt);
   let saving = $state(false);
   let errors = $state<{ address?: string; room?: string; token?: string; link?: string; other?: string }>({});
   let linkText = $state('');
@@ -77,11 +83,12 @@
     if (!inTauri() && wizardFromUrl(window.location.search)) untrack(() => relay.openWizard());
   });
 
-  // Opening starts afresh at the first step and reads the status once a second while open.
+  // Opening starts afresh at the asked step (the first missing one from "Set up") and reads the status once a second while open.
   $effect(() => {
     if (!open) return;
     return untrack(() => {
-      step = 'relay';
+      step = firstStep();
+      wasOn = !!relay.status?.settings.enabled;
       phase = 'steps';
       finished = false;
       seeded = false;
@@ -104,6 +111,8 @@
       untrack(() => {
         draft = initialDraft(relay.status);
         title = entryLabel(relay.status);
+        step = firstStep();
+        wasOn = !!relay.status?.settings.enabled;
         seeded = true;
       });
   });
@@ -130,7 +139,7 @@
   function setOpen(v: boolean) {
     if (v || saving) return;
     if (relay.signingIn) void relay.cancelSignIn();
-    if (!finished) toast('info', 'Relay setup closed', closeText(!!relay.status?.settings.enabled));
+    if (!finished) toast('info', 'Relay setup closed', closeText(!!relay.status?.settings.enabled, wasOn));
     relay.closeWizard();
   }
 
@@ -278,7 +287,7 @@
   >
     <Dialog.Header>
       <Dialog.Title>{title}</Dialog.Title>
-      <Dialog.Description>Share the live data you choose with your team's relay. Each step is saved when you click Next. Nothing is sent until you click Turn on sharing at the end.</Dialog.Description>
+      <Dialog.Description>Share the live data you choose with your team's relay. Each step is saved when you click Next. {sendsText(!!st?.settings.enabled)}</Dialog.Description>
     </Dialog.Header>
 
     {#if !st}
@@ -356,7 +365,7 @@
                 </dl>
                 {#if link.replaceText}<p class="text-warning">{link.replaceText}</p>{/if}
                 {#if link.pauseText}<p class="text-warning">{link.pauseText}</p>{/if}
-                <p class="text-muted-foreground">Only use links from people you trust: the relay's operator can read what you send once you share.</p>
+                <p class="text-muted-foreground">Only use links from people you trust: the relay's operator and everyone in the room can read what you send once you share.</p>
                 <div class="flex flex-wrap gap-2">
                   <Button size="sm" disabled={saving} onclick={() => void useLink()}>Use this relay</Button>
                   <Button size="sm" variant="ghost" disabled={saving} onclick={() => (linkCheck = null)}>Not this one</Button>
@@ -390,13 +399,14 @@
           {#if errors.room}<p class="text-destructive" role="alert">{errors.room}</p>{/if}
         {:else if step === 'sign_in'}
           <p class="text-muted-foreground">The relay uses Discord to know who you are. Everyone in the room sees your Discord user id and server nickname.</p>
-          {#if st.sign_in.signed_in}
+          {#if st.sign_in.signed_in && !signInNeeded(st)}
             <div class="flex flex-wrap items-center gap-2">
               <ToneBadge tone="success" label="Signed in" />
               <span>As <span class="font-medium">{st.sign_in.name ?? 'unknown'}</span>{#if expiryText(st.sign_in.expires)}, {expiryText(st.sign_in.expires)}{/if}.</span>
               <Button size="xs" variant="ghost" disabled={relay.busy} onclick={() => void relay.signOut()}>Sign out</Button>
             </div>
           {:else}
+            {#if st.sign_in.signed_in}<p class="text-warning">Your sign-in to {st.host}{st.sign_in.name ? ` as ${st.sign_in.name}` : ''} has ended. Sign in again to go on sharing.</p>{/if}
             {#if otherRelay}<p class="text-warning">Your sign-in is for another relay ({st.sign_in.token_relay}). Sign in again for this one.</p>{/if}
             {#if waiting}
               <div class="flex flex-wrap items-center gap-2" aria-live="polite">
@@ -410,7 +420,7 @@
                 <span class="text-muted-foreground">Your browser opens the relay's sign-in page for {st.host}.</span>
               </div>
             {/if}
-            {#if st.sign_in.error}<p class="text-destructive" role="alert">{st.sign_in.error}</p>{/if}
+            {#if st.sign_in.error}<p class="text-destructive" role="alert">{sentence(st.sign_in.error)}</p>{/if}
             <details class="grid gap-1.5">
               <summary class="text-primary w-fit cursor-pointer">Paste a token instead</summary>
               <p class="text-muted-foreground pt-1">Copy a client token from the relay's own page and paste it here. It is kept in your system keyring and the field is cleared.</p>
@@ -496,7 +506,7 @@
     {:else}
       <section class="grid gap-3 text-[12.5px] [overflow-wrap:anywhere]" aria-labelledby="{uid}-h">
         <h3 id="{uid}-h" bind:this={headingRef} tabindex="-1" class="focus-visible:ring-ring/60 rounded-sm text-[14px] font-semibold outline-none focus-visible:ring-2">
-          {st.settings.enabled ? 'Sharing is on' : 'Saved. Sharing is off'}
+          {!st.settings.enabled ? 'Saved. Sharing is off' : st.publisher.state === 'connected' ? 'Sharing is on' : 'Sharing is turned on. Nothing is sent yet'}
         </h3>
         {#if status}
           <div class="grid gap-1" aria-live="polite">
@@ -504,6 +514,8 @@
               <ToneBadge tone={status.view.tone} label={status.view.label} />
               <span>{status.view.sentence}</span>
               {#if status.view.retry}<Button size="xs" variant="outline" onclick={() => void relay.retry()}><RotateCw aria-hidden="true" /> Retry</Button>{/if}
+              {#if status.view.signIn}<Button size="xs" variant="outline" onclick={() => ((phase = 'steps'), (step = 'sign_in'))}><LogIn aria-hidden="true" /> Sign in again</Button>{/if}
+              {#if st.publisher.state === 'refused'}<Button size="xs" variant="outline" onclick={() => ((phase = 'steps'), (step = 'room'))}>Check room and password</Button>{/if}
             </div>
             {#if st.settings.enabled && status.blocked.length > 1}
               <ul class="text-muted-foreground list-disc pl-5" aria-label="Still needed before anything is sent">
@@ -513,7 +525,7 @@
           </div>
         {/if}
         <p class="text-muted-foreground">
-          {#if st.settings.enabled}You can change or stop it any time under Settings, Experimental, Relay, or with Change relay setup.{:else}Nothing is sent. Turn sharing on under Settings, Experimental, Relay when you are ready.{/if}
+          {#if st.settings.enabled}You can change or stop it any time under Cockpit, Sharing, or Settings, Add-ons, Plugins.{:else}Nothing is sent. Start sharing under Cockpit, Sharing, or Settings, Add-ons, Plugins when you are ready.{/if}
         </p>
       </section>
       <Dialog.Footer>

@@ -48,7 +48,7 @@ test('sentences and lists', () => {
   assert.equal(sentence('pick a channel'), 'Pick a channel.');
   assert.equal(sentence('Port 8765 is in use.'), 'Port 8765 is in use.');
   assert.equal(refsText('Needs', row(list, 'com.voidput.bridge').requires), 'Needs: Live telemetry');
-  assert.equal(refsText('Used by', row(list, 'com.voidput.telemetry').used_by), 'Used by: Telemetry bridge');
+  assert.equal(refsText('Used by', row(list, 'com.voidput.telemetry').used_by), 'Used by: Telemetry bridge, Telemetry relay');
   assert.equal(refsText('Needs', []), null);
 });
 

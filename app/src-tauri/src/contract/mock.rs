@@ -572,6 +572,13 @@ impl MockBackend {
         self
     }
 
+    /// This relay host in place of the mock's (tests: their own stand-ins).
+    #[cfg(test)]
+    pub(crate) fn with_relay_host(mut self, host: crate::relay::RelayHost) -> Self {
+        self.relay = host;
+        self
+    }
+
     /// A new LAN view host (memory store, never listening until synced) with LAN view
     /// available or not, whatever the build (`crate::lan::LAN_AVAILABLE` is the default).
     /// Tests: both kinds in any build.

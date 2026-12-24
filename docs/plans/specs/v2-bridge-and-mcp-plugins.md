@@ -42,7 +42,8 @@ Non-goals
   in the app crate (umbrella, section 8). `crates/starorg-bridge` and `crates/starorg-mcp` are
   not edited.
 - No config key moves. `[bridge]` stays as it is; the MCP switch stays unsaved.
-- The LAN view and the relay are not re-homed here.
+- The LAN view and the relay are not re-homed here (the relay later was, on 2026-12-23:
+  [telemetry-relay.md](telemetry-relay.md)).
 
 ## Design
 

@@ -16,6 +16,7 @@ use crate::contract::Backend;
 
 pub mod bridge;
 pub mod mcp;
+pub mod relay;
 pub mod telemetry;
 pub mod virpil;
 
@@ -25,17 +26,22 @@ pub const TELEMETRY_ID: &str = "com.voidput.telemetry";
 pub const BRIDGE_ID: &str = "com.voidput.bridge";
 /// The local MCP server's plugin id.
 pub const MCP_ID: &str = "com.voidput.mcp";
+/// The telemetry relay's plugin id.
+pub const RELAY_ID: &str = "com.voidput.relay";
 
 /// The built-ins' manifests, embedded; the graph test reads the same texts.
 pub const TELEMETRY_MANIFEST: &str = include_str!("telemetry/plugin.toml");
 pub const BRIDGE_MANIFEST: &str = include_str!("bridge/plugin.toml");
 pub const MCP_MANIFEST: &str = include_str!("mcp/plugin.toml");
+pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
 
 /// Settings anchors of the built-ins' own sections (`app/src/lib/settings.ts`): Live
 /// telemetry's Connection card, the bridge's section, the MCP server's card.
 pub const TELEMETRY_SETUP: &str = "telemetry";
 pub const BRIDGE_SETUP: &str = "telemetry-bridge";
 pub const MCP_SETUP: &str = "experimental";
+/// The relay's entry (the Plugins list opens its setup, or Cockpit > Sharing).
+pub const RELAY_SETUP: &str = "tele-relay";
 
 /// The last sentence of Live telemetry's pause confirm.
 pub const TELEMETRY_PAUSE_NOTE: &str = "The telemetry line is removed from USER.cfg.";
@@ -58,14 +64,18 @@ pub fn app_registry() -> Registry {
 }
 
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
-/// the MCP server and Virpil LEDs (a stand-in without the `virpil` feature), each over
-/// `link`; Virpil's driver goes into `devices`' registry.
+/// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature) and the telemetry
+/// relay (unavailable without the `relay` feature), each over `link`; Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
     r.register_builtin(Arc::new(telemetry::TelemetryPlugin::new(link.clone())));
     r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
     r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
     virpil::register(&mut r, link, devices);
+    r.register_builtin(Arc::new(relay::RelayPlugin::new(
+        link.clone(),
+        crate::relay::RELAY_AVAILABLE,
+    )));
     r
 }
 
@@ -136,6 +146,10 @@ impl PluginRuntime {
     /// The backend is shared now: the built-ins can reach it. Runs a pass, so the list shows
     /// the switches as saved. A second call changes nothing.
     pub fn attach(&self, b: Weak<dyn Backend>) {
+        // The relay changes by itself (its connection): a change asks for a pass.
+        if let Some(b) = b.upgrade() {
+            b.relay_host().set_on_change(self.host.nudger());
+        }
         let _ = self.link.set(b);
         self.host.refresh();
     }
@@ -216,12 +230,18 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 4);
+        assert_eq!(r.len(), 5);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
         assert_eq!(
             order,
-            [TELEMETRY_ID, BRIDGE_ID, MCP_ID, crate::devices::VIRPIL_ID]
+            [
+                TELEMETRY_ID,
+                BRIDGE_ID,
+                MCP_ID,
+                crate::devices::VIRPIL_ID,
+                RELAY_ID
+            ]
         );
     }
 

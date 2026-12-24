@@ -320,10 +320,6 @@ Two kinds of `starorg-codex://` link open the app:
 - The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
   only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
 
-**Not in this version:** release builds of this version leave sharing with a relay out: the app
-ignores every `starorg-codex://relay/join` link (Activity says so). Open links work, and the
-registration below is the same in every build.
-
 - **deb and rpm** register the link with their menu entry.
 - **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
   `~/.local/share/applications/starorg-codex-app-handler.desktop` and makes it the handler with

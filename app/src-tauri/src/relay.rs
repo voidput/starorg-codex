@@ -28,7 +28,7 @@
 //! to the window as a [`RELAY_EVENT`], writes Activity lines for connects and refusals, and
 //! renews the token: ahead of its expiry, and once after the relay asks for a new sign-in.
 //!
-//! **Availability** ([`RELAY_AVAILABLE`], the `relay` cargo feature, off in release builds):
+//! **Availability** ([`RELAY_AVAILABLE`], the `relay` cargo feature, on in every shipped build):
 //! a host built without it is closed for good. It never spawns a publisher or its watcher,
 //! never calls the sign-in or renewal (no network request), never reads, writes or deletes
 //! the relay keyring entries, never reads or writes `[relay]` in `config.toml` (saved settings
@@ -632,6 +632,10 @@ struct Inner {
     available: bool,
     deps: RelayDeps,
     state: Mutex<State>,
+    /// Told that something [`RelayFacts`] shows may have changed ([`RelayHost::set_on_change`]).
+    on_change: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// The connection last given to `on_change` (a frame count alone is no change).
+    told: Mutex<Status>,
     emit: Mutex<Option<RelayEmit>>,
     /// One reconcile at a time.
     reconciling: Mutex<()>,
@@ -657,6 +661,40 @@ struct Inner {
     /// Tests: the watcher thread cannot be started ([`RelayHost::watch`]).
     #[cfg(test)]
     no_watcher: AtomicBool,
+}
+
+/// How long [`RelayHost::facts`] waits for another reader of the kept secrets.
+const FACTS_WAIT: Duration = Duration::from_millis(100);
+
+/// What [`RelayHost::facts`] says.
+#[derive(Debug, Clone)]
+pub struct RelayFacts {
+    /// As saved (`[relay]`), the switch included.
+    pub settings: RelaySettings,
+    /// The address's host, when the address is valid.
+    pub host: Option<String>,
+    /// The kinds of data that would be sent, by name.
+    pub sends: String,
+    /// Why nothing is sent; the password, invite and sign-in only with `secrets_known`.
+    pub blocked_by: Vec<RelayBlock>,
+    pub secrets_known: bool,
+    /// The game streams.
+    pub live: bool,
+    pub publisher: Status,
+}
+
+impl Default for RelayFacts {
+    fn default() -> Self {
+        Self {
+            settings: RelaySettings::default(),
+            host: None,
+            sends: String::new(),
+            blocked_by: Vec::new(),
+            secrets_known: false,
+            live: false,
+            publisher: Status::Off,
+        }
+    }
 }
 
 /// The telemetry relay of one backend. Cheap to clone (shared state).
@@ -792,6 +830,8 @@ impl RelayHost {
                     holds: 0,
                 }),
                 emit: Mutex::new(None),
+                on_change: Mutex::new(None),
+                told: Mutex::new(Status::Off),
                 reconciling: Mutex::new(()),
                 telemetry_switch: Mutex::new(()),
                 links: crate::deeplink::PendingLinks::default(),
@@ -834,7 +874,77 @@ impl RelayHost {
         *lock(&self.inner.emit) = Some(emit);
     }
 
+    /// Who is told when something [`Self::facts`] shows may have changed (the Plugins list).
+    /// Called under the relay's own locks: it must only queue, never wait or call back in.
+    pub fn set_on_change(&self, f: Arc<dyn Fn() + Send + Sync>) {
+        if self.available() {
+            *lock(&self.inner.on_change) = Some(f);
+        }
+    }
+
+    fn changed(&self) {
+        let f = lock(&self.inner.on_change).clone();
+        if let Some(f) = f {
+            f();
+        }
+    }
+
+    /// The relay's state for its row in the Plugins list: settings, connection and what is
+    /// missing, never a secret, a name or the relay's own words. Cheap: it never waits for a
+    /// keyring prompt ([`FACTS_WAIT`] at most) and the keyring is not opened for it, so what only the keyring knows is `secrets_known: false`
+    /// until a screen or a share has read it. Without the relay nothing is read at all.
+    pub fn facts(&self) -> RelayFacts {
+        if !self.available() {
+            return RelayFacts::default();
+        }
+        let prefs = self.load_prefs();
+        let (telemetry_on, live, publisher) = {
+            let s = self.state();
+            (s.telemetry_on, s.live_ok(), s.status.clone())
+        };
+        // A screen may read the status at this very moment. Giving up at once would leave the row
+        // on a guess, and nothing asks again; a keyring read that takes longer tells the row when
+        // it is done.
+        let end = std::time::Instant::now() + FACTS_WAIT;
+        let held = loop {
+            match self.inner.secrets.try_lock() {
+                Ok(c) => break Some(c),
+                Err(std::sync::TryLockError::Poisoned(p)) => break Some(p.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < end => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(std::sync::TryLockError::WouldBlock) => break None,
+            }
+        }
+        .filter(|c| c.token.is_some() && c.door.is_some());
+        let secrets_known = held.is_some();
+        let eval = match held {
+            Some(mut c) => Self::evaluate(
+                telemetry_on,
+                live,
+                &prefs,
+                true,
+                Some(&mut |slot| self.read_slot_locked(&mut c, slot)),
+            ),
+            None => Self::evaluate(telemetry_on, live, &prefs, false, None),
+        };
+        RelayFacts {
+            host: RelayAddress::parse_setting(&prefs.address)
+                .ok()
+                .map(|r| r.host().to_string()),
+            sends: names(&selection_of(&prefs).sending()),
+            settings: RelaySettings::of(&prefs),
+            blocked_by: eval.blocks,
+            secrets_known,
+            live,
+            publisher,
+        }
+    }
+
     fn emit(&self, publisher: Status, frames_sent: u64) {
+        if std::mem::replace(&mut *lock(&self.inner.told), publisher.clone()) != publisher {
+            self.changed();
+        }
         let e = lock(&self.inner.emit).clone();
         if let Some(e) = e {
             e(RelayEvent {
@@ -896,6 +1006,55 @@ impl RelayHost {
             self.emit(Status::Off, 0);
         }
         self.reconcile();
+    }
+
+    /// At start: a switch left on in `config.toml` with nothing behind it goes off. Sharing is
+    /// set up here only with a password or invite for the saved relay and room, or a sign-in to
+    /// that relay, on this PC: with neither (a copied or hand-written file, a secret store that
+    /// is gone) nobody can tell that the user started sharing, and filling them in later must
+    /// not start it. Opens the keyring only when the switch is on; an unreadable keyring says
+    /// nothing, so the switch stays. Not on the start-up path (it may wait in an unlock prompt).
+    pub fn settle_left_on(&self) {
+        if !self.available() || !self.load_prefs().enabled {
+            return;
+        }
+        {
+            // Before the locks of a change: a prompt must not hold up a Stop.
+            let _ = (
+                self.read_slot(Slot::RelayDoor),
+                self.read_slot(Slot::RelayToken),
+            );
+        }
+        self.change(|| {
+            let prefs = self.load_prefs();
+            if !prefs.enabled {
+                return;
+            }
+            let backed = {
+                let mut c = lock(&self.inner.secrets);
+                if c.door.is_none() || c.token.is_none() {
+                    return;
+                }
+                let mut read = |slot| self.read_slot_locked(&mut c, slot);
+                RelayAddress::parse_setting(&prefs.address).is_ok_and(|r| {
+                    Self::token_in(&mut read, &r).is_some()
+                        || starorg_relay::normalize_label(&prefs.room)
+                            .is_some_and(|room| Self::door_in(&mut read, &r, &room).is_some())
+                })
+            };
+            let off = RelayPrefs {
+                enabled: false,
+                ..prefs
+            };
+            if !backed && self.deps().config.save(&off).is_ok() {
+                self.state().note(
+                    LogLevel::Info,
+                    "Telemetry relay: sharing was switched on in the settings with no password, \
+                     invite or sign-in kept on this PC; switched off until you start it"
+                        .into(),
+                );
+            }
+        });
     }
 
     /// Whether a publisher runs now (tests and the status).
@@ -1011,6 +1170,7 @@ impl RelayHost {
                 if stopped {
                     self.emit(Status::Off, 0);
                 }
+                self.changed();
             }
         }
     }
@@ -1100,6 +1260,8 @@ impl RelayHost {
             return None;
         }
         *c.slot(slot) = Some(v.clone());
+        // Known now: the row could not say it before.
+        self.changed();
         v
     }
 
@@ -1562,6 +1724,8 @@ impl RelayHost {
         if let Some((st, n)) = event {
             self.emit(st, n);
         }
+        // After every change of the settings, the sign-in or the stream.
+        self.changed();
     }
 
     fn apply_locked(&self, s: &mut State, p: Plan) -> Option<(Status, u64)> {
@@ -2064,8 +2228,16 @@ impl RelayHost {
                 "Enter the relay address and the room before the room password.",
             ));
         }
+        // Another relay is another consent: a switch left on would share there as soon as its
+        // password and sign-in are filled in. Start sharing turns it on again.
+        let before = self.load_prefs();
+        let moved = before.enabled
+            && RelayAddress::parse_setting(&before.address)
+                .ok()
+                .map(|r| r.origin().to_string())
+                != relay.as_ref().map(|r| r.origin().to_string());
         let prefs = RelayPrefs {
-            enabled: s.enabled,
+            enabled: s.enabled && !moved,
             address: relay
                 .as_ref()
                 .map(|r| r.origin().to_string())
@@ -2091,7 +2263,7 @@ impl RelayHost {
             Some(RelayBlock::NoGroups.describe())
         } else if password.as_deref() == Some("") {
             Some(RelayBlock::NoDoor.describe())
-        } else if moves_or_narrows(&self.load_prefs(), &prefs, password.as_deref()) {
+        } else if moves_or_narrows(&before, &prefs, password.as_deref()) {
             Some(SETTINGS_CHANGED)
         } else {
             None
@@ -2269,6 +2441,7 @@ impl RelayHost {
             }
         };
         out?;
+        self.try_after_sign_in();
         Ok(self.command_status())
     }
 
@@ -2316,7 +2489,20 @@ impl RelayHost {
             );
             Ok::<_, AppError>(())
         })?;
+        self.try_after_sign_in();
         Ok(self.command_status())
+    }
+
+    /// The user signed in: a publisher that waits for a sign-in tries again. A new token wakes
+    /// it already; the same one kept again (pasted twice, or a relay that hands out the token
+    /// it still honours) would leave it waiting with nothing more the user could do.
+    fn try_after_sign_in(&self) {
+        let s = self.state();
+        if let Some(r) = &s.run
+            && r.port.status() == Status::NeedsSignIn
+        {
+            r.port.retry();
+        }
     }
 
     /// Forget the token (sharing stops). Signed out for good, also when the keyring does not

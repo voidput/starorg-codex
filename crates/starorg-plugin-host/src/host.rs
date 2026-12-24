@@ -236,6 +236,8 @@ pub(crate) enum Msg {
     Refresh {
         reply: Sender<()>,
     },
+    /// [`Host::nudger`]: a pass, with nobody waiting for it.
+    Nudge,
     Shutdown {
         reply: Sender<()>,
     },
@@ -447,6 +449,18 @@ impl Host {
     /// no context to report through.
     pub fn refresh(&self) {
         self.ask(|reply| Msg::Refresh { reply });
+    }
+
+    /// Asks for a pass without waiting for it, from anywhere: under a lock a plugin's own calls
+    /// take, on any thread, after [`Self::shutdown`] (then nothing happens). For a service of
+    /// the app that changes by itself while its plugin is not running and has no context.
+    pub fn nudger(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let tx = lock(&self.tx).clone();
+        Arc::new(move || {
+            if let Some(tx) = &tx {
+                let _ = tx.send(Msg::Nudge);
+            }
+        })
     }
 
     /// Waits until every message sent before this call is handled.

@@ -60,19 +60,12 @@ jobs:
         run: |
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
-      # The telemetry relay (app/src-tauri/src/relay.rs): left out of release builds for now
-      # (the `relay` feature is not in `default`). The tests above build relay hosts with it on
-      # and off explicitly; this keeps the build that turns it back on clean and its tests green.
-      - name: Relay feature
-        if: hashFiles('app/src-tauri/Cargo.toml') != ''
-        working-directory: app/src-tauri
-        run: |
-          cargo clippy --all-targets --locked --features relay -- -D warnings
-          cargo test --locked --features relay --lib relay
-      # LAN view and the stream overlay (src/lan.rs, src/overlay.rs) are in `default`, so in every
-      # shipped build and in the checks above. This keeps the build without them
-      # (`--no-default-features`: no LAN or overlay control, no socket) clean and its tests green.
-      - name: Without LAN view and the overlay
+      # LAN view, the stream overlay and the telemetry relay (src/lan.rs, src/overlay.rs,
+      # src/relay.rs) are in `default`, so in every shipped build and in the checks above. This
+      # keeps the build without them (`--no-default-features`: no control for them, no socket, no
+      # relay request or keyring read, "Not in this version" in the Plugins list) clean and its
+      # tests green.
+      - name: Without LAN view, the overlay and the relay
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri
         run: |

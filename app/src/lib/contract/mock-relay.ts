@@ -42,7 +42,7 @@ export const RELAY_NOT_AVAILABLE = 'Sharing with a relay is not available in thi
 export const DEMO_JOIN_LINK = 'starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef';
 
 /** The `?relay=` values the browser mock shows (with `?telemetry=on` for the Settings card). */
-export const RELAY_DEMO_STATES = ['sharing', 'connecting', 'waiting', 'needs_sign_in', 'replaced', 'refused', 'unreachable', 'signing_in', 'blocked', 'other_relay'] as const;
+export const RELAY_DEMO_STATES = ['sharing', 'connecting', 'waiting', 'needs_sign_in', 'replaced', 'refused', 'unreachable', 'signing_in', 'blocked', 'other_relay', 'ready', 'signed_out', 'sign_in_refused', 'waiting_game'] as const;
 
 /** The sharing sample turned into one demo state; null for an unknown name. */
 export function demoStatus(sharing: R.RelayStatus, state: string): R.RelayStatus | null {
@@ -66,6 +66,15 @@ export function demoStatus(sharing: R.RelayStatus, state: string): R.RelayStatus
       return { ...off(['not_live', 'no_door']), door: null };
     case 'other_relay':
       return { ...off(['signed_out']), sign_in: { ...s.sign_in, signed_in: false, name: null, expires: null, token_relay: 'https://relay.example.net' } };
+    // Set up, not started.
+    case 'ready':
+      return { ...off(['relay_off']), settings: { ...s.settings, enabled: false } };
+    case 'signed_out':
+      return { ...off(['signed_out']), sign_in: { ...s.sign_in, signed_in: false, name: null, expires: null, token_relay: null } };
+    case 'sign_in_refused':
+      return { ...off(['signed_out']), sign_in: { ...s.sign_in, signed_in: false, name: null, expires: null, token_relay: null, error: 'the sign-in was not allowed in the browser: try again, or ask who runs the relay' } };
+    case 'waiting_game':
+      return off(['not_live']);
     default:
       return null;
   }
@@ -76,6 +85,8 @@ export interface RelayMockCtx {
   log(message: string): void;
   /** Live telemetry's switch. */
   telemetryOn(): boolean;
+  /** Something changed: the Plugins row follows. */
+  changed?(): void;
 }
 
 type H<A, Rs> = (args: A) => Rs | Promise<Rs>;
@@ -244,6 +255,16 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
 
   function emit(): void {
     for (const cb of listeners) cb({ publisher: { state: 'off' }, frames_sent: 0 });
+    ctx.changed?.();
+  }
+
+  /** A change ends the demo; its password and sign-in stay, as they would in the app. */
+  function leaveDemo(): void {
+    if (!demo) return;
+    settings = structuredClone(demo.settings);
+    if (demo.origin && demo.door) door = { origin: demo.origin, room: demo.settings.room, kind: demo.door };
+    if (demo.origin && demo.sign_in.signed_in) token = { origin: demo.origin, name: demo.sign_in.name ?? 'Test Pilot', expires: demo.sign_in.expires ?? 0 };
+    demo = null;
   }
 
   function requireAddr(what: string): Addr {
@@ -255,7 +276,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   const handlers: RelayHandlers = {
     relay_status: () => (demo ? structuredClone(demo) : status()),
     set_relay_settings: ({ req }) => {
-      demo = null;
+      leaveDemo();
       const s = req.settings;
       let origin = '';
       if (s.address.trim()) {
@@ -282,7 +303,9 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
         door = { origin, room, kind: 'password' };
         ctx.log('Telemetry relay: room password saved');
       }
-      settings = { enabled: s.enabled, address: origin, room, member_name: member, groups };
+      // As the app: another relay never starts by itself.
+      const moved = before.enabled && !!before.address && before.address !== origin;
+      settings = { enabled: s.enabled && !moved, address: origin, room, member_name: member, groups };
       if (before.enabled && !settings.enabled) {
         ctx.log('Telemetry relay: sharing off; the relay sign-in is kept');
       } else if (!before.enabled && settings.enabled) {
@@ -292,14 +315,17 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       return status();
     },
     relay_sign_in: () => {
+      leaveDemo();
       const a = requireAddr('signing in');
       token = { origin: a.origin, name: 'Test Pilot', expires: 4102444800 };
       signInError = null;
       ctx.log(`Telemetry relay: signed in to ${a.host} as Test Pilot`);
+      emit();
       return status();
     },
     relay_cancel_sign_in: () => {
-      demo = null;
+      leaveDemo();
+      emit();
       return status();
     },
     relay_paste_token: ({ req }) => {
@@ -322,7 +348,9 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       return status();
     },
     relay_sign_out: () => {
+      leaveDemo();
       token = null;
+      emit();
       ctx.log('Telemetry relay: signed out');
       return status();
     },

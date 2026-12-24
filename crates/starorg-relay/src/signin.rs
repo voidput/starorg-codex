@@ -45,6 +45,10 @@ pub enum AuthError {
     Timeout,
     #[error("sign-in cancelled")]
     Cancelled,
+    /// The browser came back with an error: Discord was not allowed, or the relay does not
+    /// let this account in.
+    #[error("the sign-in was not allowed in the browser: try again, or ask who runs the relay")]
+    Denied,
     #[error("the browser came back from a sign-in this app did not start")]
     StateMismatch,
     #[error("the browser came back without a sign-in code")]
@@ -327,7 +331,7 @@ impl CallbackListener {
             }
             if error {
                 respond(&mut stream, "200 OK", PAGE_BAD);
-                return Err(AuthError::Cancelled);
+                return Err(AuthError::Denied);
             }
             return match code.filter(|c| (1..=256).contains(&c.len())) {
                 Some(c) => {
@@ -688,7 +692,7 @@ mod tests {
         let (r, _) = callback(vec![format!("/cb?state={STATE}")]);
         assert_eq!(r.unwrap_err(), AuthError::BadCallback);
         let (r, _) = callback(vec![format!("/cb?error=access_denied&state={STATE}")]);
-        assert_eq!(r.unwrap_err(), AuthError::Cancelled);
+        assert_eq!(r.unwrap_err(), AuthError::Denied);
     }
 
     #[test]

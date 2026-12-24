@@ -107,8 +107,8 @@ export type RelayPublisher =
 
 export interface RelayStatus {
   /**
-   * Sharing with a relay is part of this build (the app's `relay` cargo feature; off in release
-   * builds for now). False: every other field is empty, commands that change something fail with
+   * Sharing with a relay is part of this build (the app's `relay` cargo feature; on in every
+   * shipped build). False: every other field is empty, commands that change something fail with
    * `not-implemented`, and the window shows no relay control at all.
    */
   available: boolean;

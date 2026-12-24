@@ -7,6 +7,9 @@
 import type { PluginGrant, PluginInfo, PluginList, PluginRef } from './contract/plugins';
 import type { StatusTone } from './format';
 
+/** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
+export const RELAY_PLUGIN = 'com.voidput.relay';
+
 /** Live telemetry's plugin id: switching it on is never one click. */
 export const TELEMETRY_PLUGIN = 'com.voidput.telemetry';
 
@@ -23,6 +26,8 @@ export function chipOf(p: PluginInfo): Chip {
     case 'running':
       return { label: 'On', tone: 'success' };
     case 'waiting':
+      // A plugin that keeps trying after an error says so in its reason's code (the relay).
+      if (p.state.cause.kind === 'own' && p.state.cause.reason.code.startsWith('error_')) return { label: 'Error', tone: 'destructive' };
       return { label: 'Waiting', tone: 'warning' };
     case 'failed':
       return { label: 'Stopped', tone: 'destructive' };
@@ -136,6 +141,7 @@ const TRUSTED: Record<string, string> = {
   'app-data': "reads and writes the app's own data folders",
   'game-data': "asks the app's game data",
   'listen-loopback': 'opens a server on this PC only (127.0.0.1)',
+  'net-user-address': 'connects to the one relay address you enter, and nowhere else',
   press: 'asks for key presses through the app (only with "Allow game actions" on)',
   services: "reads Live telemetry's sessions, missions and settings",
 };

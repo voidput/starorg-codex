@@ -104,6 +104,17 @@ come with it. Release notes for the first 2.x alpha with the list say so in one 
 list in Settings -> Advanced; Live telemetry, the telemetry bridge and the local MCP server are
 built-in plugins with the same switches as before; no setting moved."
 
+The telemetry relay is in the default build from 2.0 (the installers and the Store package; the
+1.x releases left it out). Release notes for 2.0 must say, in these words or shorter:
+
+- New: share chosen live telemetry with a relay your team runs (Settings -> Add-ons -> Plugins ->
+  Telemetry relay). Off until you set it up and start it.
+- Whoever runs the relay and everyone in the room can read what you share, your Discord user id
+  and the name the relay shows. Other players' names, your wallet and ids are never sent.
+- `starorg-codex://relay/join` links work again: they fill in the setup and start nothing.
+- Sharing set up in a test build goes on after the update; a relay switch left on without a
+  password, invite or sign-in on this PC is switched off.
+
 ## Secrets and variables
 
 The signing secrets (the updater key and password, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
