@@ -277,7 +277,7 @@
             <option value="foot">On foot (no ship)</option>
           </select>
         </div>
-        <LookPreview {look} {sample} height={440} />
+        <LookPreview {look} {sample} height={820} />
       </section>
       <section class="dz-box grid gap-1.5 p-3" aria-labelledby="{uid}-fig">
         <h3 id="{uid}-fig" class="text-[13px] font-semibold">Contrast <span class="text-muted-foreground text-[11.5px] font-normal">4.5:1 for text; tones 3:1 when values are 24 px and up</span></h3>

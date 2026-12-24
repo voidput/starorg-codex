@@ -17,6 +17,7 @@
   import SignalPicker from './SignalPicker.svelte';
   import ActionPicker from './ActionPicker.svelte';
   import RuleBuilder from './RuleBuilder.svelte';
+  import InstrumentFields from './InstrumentFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
   import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
@@ -264,7 +265,8 @@
         {@render textInput('label', 'Label', el.label, MAX_LABEL, 'your own words')}
         {#if el.action && isRelabelled(el.label, el.action)}<p class="text-warning text-[12px]">Shows "{el.label}" but presses {humanName(el.action)}. Others see both when you share it.</p>{/if}
         {@render pickSelect('icon', 'Icon', el.icon, ICONS, null, 'None')}
-        {@render signalButton(el.state, 'State shown on it', 'state', true)}
+        {#if !el.states?.length}{@render signalButton(el.state, 'State shown on it', 'state', true)}{/if}
+        <InstrumentFields {el} {values} {onpatch} {readonly} />
         <p class="text-muted-foreground text-[11.5px]">Buttons press nothing while you design. On a screen they go through Allow game actions, as every button does.</p>
       {:else if el.kind === 'stack'}
         <fieldset class="grid gap-2">
@@ -286,6 +288,8 @@
             <Button size="sm" variant="outline" onclick={() => onenter('else')}><Layers aria-hidden="true" /> Edit "otherwise" ({el.else?.length ?? 0})</Button>
           </div>
         </fieldset>
+      {:else if el.kind !== 'frame' && el.kind !== 'compass'}
+        <InstrumentFields {el} {values} {onpatch} {readonly} />
       {:else if el.kind === 'frame'}
         {@render pickSelect('edge', 'Edge', el.edge, FRAME_EDGES)}
       {/if}

@@ -151,4 +151,31 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
       { kind: 'stack', at: [0, 11, 24, 13], cases: [{ when: { signal: 'game.running', is: true }, elements: [{ kind: 'bar', at: [0, 11, 24, 6], signal: 'ship.fuel.hydrogen', label: 'Fuel', dir: 'right' }, { kind: 'bar', at: [0, 17, 24, 7], signal: 'ship.shield', label: 'Shield' }] }], else: [{ kind: 'text', at: [0, 11, 24, 13], text: 'Game not running', role: 'note', align: 'center' }] },
     ]),
   },
+  {
+    at: [0, 6, 12, 4],
+    panel: panel('Instruments', [12, 4], [
+      { kind: 'dial', at: [0, 0, 8, 24], signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200, tones: [{ above: 1000, tone: 'warn' }] },
+      { kind: 'levels', at: [8, 0, 8, 24], style: 'nested', items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.boost', label: 'Boost' }] },
+      { kind: 'ship', at: [16, 0, 8, 24], signal: 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.prox', label: 'Proximity', icon: 'circle-dot' }] },
+    ]),
+  },
+  {
+    at: [12, 6, 12, 4],
+    panel: panel('Over time', [12, 4], [
+      { kind: 'chart', at: [0, 0, 16, 14], items: [{ signal: 'ship.shield', label: 'Shields' }], area: true },
+      { kind: 'progress', at: [16, 0, 8, 14], signal: 'ship.quantum.progress', label: 'Jump done' },
+      { kind: 'steps', at: [0, 14, 24, 5], steps: [{ label: 'Idle', when: { signal: 'ship.quantum.state', is: 'idle' } }, { label: 'Align', when: { signal: 'ship.quantum.state', is: 'aligning' } }, { label: 'Jump', when: { signal: 'ship.quantum.state', is: 'traveling' } }] },
+      { kind: 'banner', at: [0, 19, 16, 5], items: [{ when: { signal: 'game.running', is: true }, text: 'Missile lock', tone: 'warn' }], calm: 'All clear' },
+      { kind: 'clock', at: [16, 19, 8, 5], zone: 'utc' },
+    ]),
+  },
+  {
+    at: [0, 10, 24, 2],
+    panel: panel('Controls', [24, 2], [
+      { kind: 'toggle', at: [0, 0, 5, 24], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights' },
+      { kind: 'selector', at: [5, 0, 8, 24], items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' } }, { label: 'NAV', action: 'v_master_mode_set_nav', when: { signal: 'control.master_mode', is: 'NAV' } }] },
+      { kind: 'stepper', at: [13, 0, 7, 24], minus: 'v_dec_scan_focus_level', plus: 'v_inc_scan_focus_level', label: 'Focus' },
+      { kind: 'page', at: [20, 0, 4, 24], go: 'next' },
+    ]),
+  },
 ];
