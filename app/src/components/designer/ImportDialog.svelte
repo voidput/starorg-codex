@@ -9,14 +9,13 @@
    * fresh ids and names no existing item has; it never writes over one and never turns on a gate.
    */
   import FileUp from '@lucide/svelte/icons/file-up';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
+  import ImportItems from './ImportItems.svelte';
   import { FILE_MAX_BYTES, applyImport, buildPreview, readShared, type ImportPreview } from '@/lib/designer/share';
   import { designsOf, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts } from '@/lib/designer/layouts';
   import { designer } from '@/lib/designer/store.svelte';
-  import { signalWords } from '@/lib/designer/catalog';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { toContractError } from '@/lib/contract/client';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -151,52 +150,7 @@
             {#if preview.design.missing.length}<p class="text-warning text-[12px]">Needs a newer version: {preview.design.missing.join(', ')} (drawn as missing).</p>{/if}
           </div>
         {/if}
-        {#each preview.panels as p (p.index)}
-          <div class="grid gap-1 border-t pt-2">
-            <h4 class="text-[12.5px] font-semibold">Panel: {p.name}</h4>
-            {#if p.buttons.length}
-              <p class="text-muted-foreground text-[11.5px]">Buttons: what each shows, and the action it really presses.</p>
-              <ul class="grid gap-0.5 text-[12.5px]">
-                {#each p.buttons as b (b.path)}
-                  <li class="flex flex-wrap items-center gap-1.5">
-                    <span>"{b.label}":</span>
-                    <span class="font-semibold">{b.actionName}</span>
-                    <span class="mono text-muted-foreground text-[11px]">{b.action}</span>
-                    {#if b.relabelled}<span class="text-warning rounded border border-current px-1 text-[10.5px] font-semibold">RELABELLED</span>{/if}
-                    {#if b.dangerous}<span class="text-destructive rounded border border-current px-1 text-[10.5px] font-semibold">DANGEROUS: ASKS EVERY TIME</span>{/if}
-                    {#if p.unlisted.includes(b.action)}<span class="text-muted-foreground text-[11px]">(the game does not list it now: shown disabled)</span>{/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-            {#if p.removed.length}
-              <p class="text-destructive flex items-start gap-1.5 text-[12.5px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> Removed dangerous buttons: {p.removed.map((b) => `"${b.label}" → ${b.actionName}`).join('; ')}</p>
-            {/if}
-            {#if p.identity.length}
-              <p class="text-[12.5px]">Binds who you are: {p.identity.filter((x) => x.signal).map((x) => signalWords(x.signal)).join(', ')}. These read "Not shown here" on every screen.</p>
-            {/if}
-            {#if p.newer.length}
-              <p class="text-warning text-[12.5px]">Needs a newer version: {p.newer.map((n) => (n.what === 'more' ? `${n.count} more` : n.name)).join(', ')}.</p>
-            {/if}
-            {#if p.issues.length}<p class="text-muted-foreground text-[12px]">{p.issues.length} parts were not valid and were left out or adjusted.</p>{/if}
-            {#if !p.buttons.length && !p.removed.length && !p.identity.length && !p.newer.length && !p.issues.length}<p class="text-success text-[12.5px]">{p.panel.elements.length} elements. No buttons, nothing about who you are, nothing that needs a newer version.</p>{/if}
-          </div>
-        {/each}
-        {#each preview.looks as l (l.index)}
-          <div class="grid gap-1 border-t pt-2">
-            <h4 class="text-[12.5px] font-semibold">Look: {l.name}</h4>
-            {#if l.failures.length}
-              <ul class="text-warning text-[12.5px]">
-                {#each l.failures as f, i (i)}
-                  <li>{f.kind === 'contrast' ? `${f.fg} on ${f.bg}: ${f.ratio}:1, needs ${f.need}:1` : f.kind === 'tones' ? `${f.a} and ${f.b} too alike (${f.distance}, needs ${f.need})` : `surface ${Math.round(f.alpha * 100)} % opaque, needs ${Math.round(f.need * 100)} %`}</li>
-                {/each}
-              </ul>
-              <p class="text-muted-foreground text-[11.5px]">It imports as it is; it cannot be saved from the look editor until these are fixed.</p>
-            {:else}
-              <p class="text-success text-[12.5px]">Contrast and tones pass.</p>
-            {/if}
-          </div>
-        {/each}
+        <ImportItems panels={preview.panels} looks={preview.looks} />
         {#if preview.unreadable.length}<p class="text-muted-foreground text-[12px]">Left out: {preview.unreadable.join('; ')}</p>{/if}
       </section>
       {#if removedCount || dangerKept}

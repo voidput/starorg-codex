@@ -1,28 +1,28 @@
 <script lang="ts">
   /**
    * "Use as overlay" (docs/plans/specs/v2-panel-designer.md 7): one of your panels as an OBS
-   * Browser Source on the stream overlay, in a look, at a size. A built-in panel is copied into
-   * your panels first (only your own panels are served). The source is saved in the layouts file;
+   * Browser Source on the stream overlay, in a look, at a size. A built-in panel or one of a
+   * content pack is copied into your panels first, a pack's look into your looks (only your own
+   * are served). Then "Add to OBS" (PanelOverlayObs.svelte), as for the preset overlays. The source is saved in the layouts file;
    * the overlay serves it while its switch is on (Cockpit > Sharing): the panel's own signals
    * only, never who you are, CrimeStat only with its switch, buttons as state lamps.
    */
-  import Copy from '@lucide/svelte/icons/copy';
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
-  import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS } from '@/lib/designer/look';
+  import LookOptions from './LookOptions.svelte';
+  import PanelOverlayObs from './PanelOverlayObs.svelte';
   import type { Panel } from '@/lib/designer/panel';
   import { MAX_NAME } from '@/lib/designer/panel';
-  import { OVERLAY_H, OVERLAY_W, defaultOverlaySize, freeSlot, panelOverlayUrl, type PanelSlot } from '@/lib/designer/overlaySources';
-  import { panelIdsInUse, putOverlay, putPanel } from '@/lib/designer/layouts';
+  import { OVERLAY_H, OVERLAY_W, defaultOverlaySize, freeSlot, type PanelSlot } from '@/lib/designer/overlaySources';
+  import { lookIdsInUse, panelIdsInUse, putLook, putOverlay, putPanel } from '@/lib/designer/layouts';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designer } from '@/lib/designer/store.svelte';
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
   import { toast } from '@/lib/stores/toast.svelte';
   import { toContractError } from '@/lib/contract/client';
-  import { app } from '@/lib/stores/app.svelte';
 
-  let { open = $bindable(false), panelId, panel }: { open: boolean; panelId: string | null; panel: Panel } = $props();
+  let { open = $bindable(false), panelId, panel, from = null }: { open: boolean; panelId: string | null; panel: Panel; /** Whose panel it is when not yours ("built-in", "from the pack ..."). */ from?: string | null } = $props();
 
   const uid = $props.id();
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
@@ -37,7 +37,8 @@
 
   const own = $derived(!!panelId && Object.hasOwn(designer.data.panels, panelId));
   const slot = $derived(freeSlot(designer.data.overlays));
-  const looks = $derived([...BUILTIN_LOOK_IDS.map((k) => ({ id: k as string, name: BUILTIN_LOOKS[k].name })), ...Object.entries(designer.data.looks).map(([k, l]) => ({ id: k, name: `${l.name} (yours)` }))]);
+  const packLook = $derived(Object.hasOwn(designer.data.looks, look) ? null : (designer.packItems.find((it) => it.ref === look)?.look?.look ?? null));
+  const source = $derived(made ? designer.data.overlays[made] : undefined);
 
   $effect(() => {
     if (!open) return;
@@ -55,7 +56,6 @@
     };
   });
 
-  const url = $derived(made ? panelOverlayUrl(status?.port ?? 8768, made) : '');
   const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.max(lo, Math.min(hi, Math.round(v) || lo));
 
   async function create() {
@@ -67,35 +67,32 @@
       await designer.change((l) => {
         let next = l;
         if (!own) {
-          // Only your own panels are served: a built-in is copied first.
+          // Only your own panels are served: another is copied first.
           pid = freshId('panel', panelIdsInUse(designer.data));
           next = putPanel(next, pid, { ...structuredClone(panel), name: copyName(panel.name, Object.values(l.panels).map((p) => p.panel.name)) });
         }
-        return putOverlay(next, target, { name: name.trim().slice(0, MAX_NAME) || panel.name, panel: pid, look, w: clamp(w, OVERLAY_W), h: clamp(h, OVERLAY_H), crime_stat: crime });
+        let lid = look;
+        if (packLook) {
+          lid = freshId('look', lookIdsInUse(designer.data));
+          next = putLook(next, lid, { ...structuredClone(packLook), name: copyName(packLook.name, Object.values(l.looks).map((x) => x.name)) });
+        }
+        return putOverlay(next, target, { name: name.trim().slice(0, MAX_NAME) || panel.name, panel: pid, look: lid, w: clamp(w, OVERLAY_W), h: clamp(h, OVERLAY_H), crime_stat: crime });
       });
       made = target;
-      toast('success', `${name || panel.name} is an overlay source`, own ? null : 'A copy of the built-in panel was added to your panels.');
+      toast('success', `${name || panel.name} is an overlay source`, own && !packLook ? null : `A copy of ${own ? 'the look' : packLook ? 'the panel and of the look' : 'the panel'} was added to yours.`);
     } catch (e) {
       toast('error', 'Not made', toContractError(e).message);
     } finally {
       busy = false;
     }
   }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('success', 'URL copied');
-    } catch {
-      toast('error', 'Could not copy', 'Select the URL and copy it by hand.');
-    }
-  }
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="sm:max-w-lg">
+  <Dialog.Content class={made ? 'sm:max-w-2xl' : 'sm:max-w-lg'}>
     <Dialog.Header>
-      <Dialog.Title>Use as overlay</Dialog.Title>
-      <Dialog.Description>This panel as an OBS Browser Source on this PC, see-through around it. It shows the panel's own values only: never who you are, CrimeStat only if you allow it below, and buttons only as their state.</Dialog.Description>
+      <Dialog.Title>{made ? `${source?.name ?? name} in OBS` : 'Use as overlay'}</Dialog.Title>
+      <Dialog.Description>This panel as an OBS Browser Source on this PC, see-through around it. It shows the panel's own values only: never who you are, CrimeStat only if you allow it, and buttons only as their state.</Dialog.Description>
     </Dialog.Header>
     {#if !made}
       {#if !slot}
@@ -108,7 +105,7 @@
         <div class="grid gap-1">
           <label for="{uid}-l" class="text-[12px] font-medium">Look</label>
           <select id="{uid}-l" class={sel} bind:value={look}>
-            {#each looks as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+            <LookOptions current={look} />
           </select>
         </div>
         <div class="grid grid-cols-2 gap-2">
@@ -121,29 +118,12 @@
             <Input id="{uid}-h" type="number" min={OVERLAY_H[0]} max={OVERLAY_H[1]} bind:value={h} />
           </div>
         </div>
-        <p class="text-muted-foreground text-[11.5px]">Give the OBS source the same width and height.</p>
+        <p class="text-muted-foreground text-[11.5px]">The size of the source in OBS.</p>
         <label class="flex items-start gap-2 text-[12.5px]"><input type="checkbox" class="mt-0.5 size-4" bind:checked={crime} /> <span>Show CrimeStat on stream (off by default, as on the other overlays).</span></label>
-        {#if !own}<p class="text-muted-foreground text-[12px]">A built-in panel: a copy goes into your panels, and the overlay shows the copy.</p>{/if}
+        {#if !own || packLook}<p class="text-muted-foreground text-[12px]">{own ? 'The look is a pack’s: a copy goes' : packLook ? `The panel is ${from ?? 'built-in'} and the look is a pack’s: a copy of each goes` : `The panel is ${from ?? 'built-in'}: a copy goes`} into yours, and the overlay shows that.</p>{/if}
       {/if}
-    {:else}
-      <div class="grid gap-1">
-        <label for="{uid}-url" class="text-[12px] font-medium">URL for OBS</label>
-        <div class="flex gap-1.5">
-          <Input id="{uid}-url" class="mono" readonly value={url} />
-          <Button variant="outline" onclick={() => void copy()}><Copy aria-hidden="true" /> Copy</Button>
-        </div>
-      </div>
-      <ol class="text-muted-foreground list-decimal pl-5 text-[12.5px]">
-        <li>In OBS, add a Browser Source and paste the URL.</li>
-        <li>Set its width to {clamp(w, OVERLAY_W)} and its height to {clamp(h, OVERLAY_H)}.</li>
-        <li>Leave "Shutdown source when not visible" off, so the panel stays up to date.</li>
-      </ol>
-      {#if status && !status.available}
-        <p class="text-warning text-[12.5px]" role="status">The stream overlay is not part of this build.</p>
-      {:else if status && !status.enabled}
-        <p class="text-warning text-[12.5px]" role="status">The stream overlay is off: nothing is served until you turn it on.
-          <Button size="xs" variant="link" class="h-auto p-0" onclick={() => ((open = false), app.go('tele-sharing'))}>Open Cockpit > Sharing</Button></p>
-      {/if}
+    {:else if source}
+      <PanelOverlayObs id={made} src={source} {status} onleave={() => (open = false)} />
     {/if}
     <Dialog.Footer>
       <Button variant="ghost" onclick={() => (open = false)}>{made ? 'Done' : 'Cancel'}</Button>

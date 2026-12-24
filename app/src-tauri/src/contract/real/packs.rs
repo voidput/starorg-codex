@@ -17,9 +17,6 @@ const PACK_FILTER: FileFilter = FileFilter {
     extensions: &["codexpack"],
 };
 
-/// Largest saved layouts file read (the cockpit spec's cap).
-const LAYOUTS_MAX: u64 = 512 * 1024;
-
 impl RealBackend {
     fn own_library(&self) -> Library {
         Library::new(starorg_core::storage::telemetry_sounds_dir(self.dirs()))
@@ -65,13 +62,7 @@ impl PacksBackend for RealBackend {
             .set_installed_packs(self.packs_store().sound_index());
     }
 
-    fn packs_layouts(&self) -> Option<String> {
-        starorg_core::fsutil::read_limited(
-            &self.dirs().config.join("cockpit-layouts.json"),
-            LAYOUTS_MAX,
-        )
-        .ok()
-        .flatten()
-        .and_then(|b| String::from_utf8(b).ok())
+    fn packs_layouts(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        crate::contract::telemetry::TelemetryBackend::telemetry_cockpit_doc(self)
     }
 }

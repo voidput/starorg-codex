@@ -149,7 +149,8 @@ fn fallback_name(spec: &SourceSpec) -> String {
 }
 
 /// Whether a browser source's URL is overlay `id`'s page on this PC: `http://127.0.0.1:<port>`
-/// or `http://localhost:<port>`, path exactly `/o/<id>`, any query (the URL with options).
+/// or `http://localhost:<port>`, path exactly `/o/<id>` (a panel overlay
+/// slot: `/p/<slot>`), any query (the URL with options).
 pub fn shows_overlay(url: &str, id: &str) -> bool {
     let url = url.split(['?', '#']).next().unwrap_or_default();
     let Some(rest) = url
@@ -164,7 +165,11 @@ pub fn shows_overlay(url: &str, id: &str) -> bool {
     !port.is_empty()
         && port.len() <= 5
         && port.bytes().all(|b| b.is_ascii_digit())
-        && path.strip_prefix("o/") == Some(id)
+        && path.strip_prefix(if crate::designer::panel_overlay::is_panel_slot(id) {
+            "p/"
+        } else {
+            "o/"
+        }) == Some(id)
 }
 
 /// Why OBS could not take the source. `Display` is the sentence the card shows.

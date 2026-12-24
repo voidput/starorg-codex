@@ -4,7 +4,8 @@
  * design a window shows and the input kind of its screen. Pure; node tests
  * (tests/designerviewer.test.ts).
  *
- * - A panel ref is a built-in id (`builtin-...`) or a user panel id; a look ref a user look id or
+ * - A panel ref is a built-in id (`builtin-...`), a user panel id or a content pack item's id (the
+ *   caller passes the user's with the packs', packItems.ts); a look ref a user look id or
  *   a built-in look id (a user id is never a built-in's: ids are made with a prefix).
  * - Sample data is the browser mock's synthetic values (lib/contract/mock-signals.ts): no game
  *   data and no player data, identity signals never in it. A context picks what the player does.

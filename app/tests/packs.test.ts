@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   alertWords,
-  exportDefaults,
+  exportDefaults, exportedText,
   exportKey,
   exportPicks,
   exportProblem,
@@ -49,7 +49,7 @@ test('the preview lists every item, sounds first with a Play target, and says no
       ['sounds', 'Hull critical', 'hull_critical'],
       ['sounds', 'Missile locked', 'missile_locked'],
       ['look', 'Dim red', null],
-      ['panel', 'Speed', null],
+      ['panel', 'Speed and lights', null],
     ],
   );
   assert.match(rows[0]!.detail, /^WAV, 0\.3 s$/);
@@ -209,4 +209,25 @@ test('an added voice pack: a callout voice, a rule recorded voice, and missing w
   assert.deepEqual(groups.at(-1)?.packs.map((p) => p.id), ['my.voice']);
   assert.equal(choiceLabel({ kind: 'voice', pack: 'my.voice' }, {}, voice), 'My voice');
   assert.equal(choiceLabel({ kind: 'voice', pack: 'my.voice' }, {}, { packs: {} }, () => 'My voice'), 'missing: My voice');
+});
+
+test('an export may be looks and panels alone; its line says what went in', () => {
+  assert.equal(exportProblem(options, new Set(), 'my.own', 'Mine', 1), null);
+  assert.equal(exportedText({ sounds: 0, looks: 1, panels: 2 }), '1 look, 2 panels');
+  const card = readFileSync(new URL('../src/components/settings/packs/PackExportCard.svelte', import.meta.url), 'utf8');
+  assert.match(card, /docsTicked = \$state<Set<string>>\(new Set\(\)\)/, 'nothing of yours is ticked at first');
+});
+
+test('every window is told when the packs change, under one event name', () => {
+  const rs = readFileSync(new URL('../src-tauri/src/contract/packs.rs', import.meta.url), 'utf8');
+  const client = readFileSync(new URL('../src/lib/contract/client.ts', import.meta.url), 'utf8');
+  const name = /PACKS_EVENT: &str = "([a-z-]+)"/.exec(rs)![1]!;
+  const ts = readFileSync(new URL('../src/lib/contract/packs.ts', import.meta.url), 'utf8');
+  assert.ok(ts.includes(`PACKS_EVENT = '${name}'`) && client.includes(`listen<null>('${name}'`));
+});
+
+test('the section marker is measured again when the page changes size', () => {
+  const s = readFileSync(new URL('../src/components/screens/SettingsScreen.svelte', import.meta.url), 'utf8');
+  assert.match(s, /new ResizeObserver\(onScroll\)/);
+  assert.match(s, /grown\?\.disconnect\(\)/);
 });

@@ -304,6 +304,9 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onCockpitLayouts() {
       return () => {};
     },
+    async onPacks() {
+      return () => {};
+    },
   };
 }
 
@@ -326,5 +329,6 @@ export function unpairedTransport(): Transport {
     onLan: none,
     onPlugins: none,
     onCockpitLayouts: none,
+    onPacks: none,
   };
 }

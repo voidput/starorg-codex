@@ -275,8 +275,10 @@ and the passphrase. There is no route that changes anything and none that presse
 Designer > Panels > **Use as overlay** makes one of your panels an overlay source: a name, a look,
 a width and height (give the OBS source the same), and a CrimeStat switch (off by default). Up to
 eight, each at `http://127.0.0.1:<port>/p/panel-<n>` on the same server, guard and switch as the
-overlays above; nothing is served while the overlay is off. A built-in panel is copied into your
-panels first. Sources are listed (with Copy URL and Remove) under Designer > Panels.
+overlays above; nothing is served while the overlay is off. A built-in panel or one from a
+content pack is copied into your panels first. Then **Add to OBS** makes the Browser Source, as
+for the overlays above (or by hand, under it). Sources are listed (with Add to OBS, Copy URL and
+Remove) under Designer > Panels.
 
 What a panel source serves (`app/src-tauri/src/overlay/panels.rs`,
 `app/src-tauri/src/designer/panel_overlay.rs`):

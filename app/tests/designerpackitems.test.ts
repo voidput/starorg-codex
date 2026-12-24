@@ -1,0 +1,133 @@
+// Content pack looks and panels in the designer (lib/designer/packItems.ts), and the user's own
+// ones as pack files (lib/designer/share.ts packDocText). The Rust half of the export round trip
+// (contract/tests_packs.rs) exports, installs and hands back the same fixtures/pack-export files.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { PackDocument } from '../src/lib/contract/packs.ts';
+import { demoCockpitDoc } from '../src/lib/contract/mock-cockpit.ts';
+import { addPanel, newDesign, parseDesign, removePanel } from '../src/lib/designer/designs.ts';
+import { designsOf, docForSave, loadLayouts, putDesign } from '../src/lib/designer/layouts.ts';
+import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
+import { lookOptions, lookThere, missingLabel, packGroups, readPackDocs, withPackLooks, withPackNames, withPackPanels } from '../src/lib/designer/packItems.ts';
+import { applyImport, buildPreview, cleanPanel, exportDesign, packDocText } from '../src/lib/designer/share.ts';
+import { lookFor, panelFor } from '../src/lib/designer/viewer.ts';
+
+const fixture = (p: string) => readFileSync(new URL(`../../fixtures/${p}`, import.meta.url), 'utf8');
+const doc = (kind: 'look' | 'panel', id: string, text: string, over: Partial<PackDocument> = {}): PackDocument => ({ pack: 'example.night-flight', pack_name: 'Night flight', id, kind, name: 'Listed', text, local: false, ...over });
+const PANEL = '00000000000000a1';
+const LOOK = '00000000000000b1';
+const items = readPackDocs([doc('panel', PANEL, fixture('pack-sample/panels/speed.json')), doc('look', LOOK, fixture('pack-sample/looks/dim-red.json'))]);
+
+test('a pack panel is read as an import: dangerous buttons go, newer parts are placeholders', () => {
+  const p = items[0]!.panel!;
+  assert.equal(items[0]!.name, 'Speed and lights');
+  assert.deepEqual(p.removed.map((b) => b.action), ['v_self_destruct']);
+  assert.ok(!JSON.stringify(p.panel).includes('v_self_destruct'));
+  assert.deepEqual(p.buttons.map((b) => [b.label, b.action, b.relabelled]), [['Gear', 'v_lights', true]]);
+  assert.ok(p.newer.length > 0);
+  assert.deepEqual(items[1]!.look!.failures.map((f) => f.kind), ['contrast']);
+});
+
+test('what does not read, or has an id that is not its own, is listed with the reason', () => {
+  const good = fixture('pack-sample/panels/speed.json');
+  const r = readPackDocs([
+    doc('panel', 'a1', '{ nope'),
+    doc('panel', 'a2', fixture('pack-sample/looks/dim-red.json')),
+    doc('panel', 'a3', JSON.stringify({ ...JSON.parse(good), version: 99 })),
+    // A share file is no pack document.
+    doc('panel', 'a4', JSON.stringify({ format: 'starorg-codex-layout', version: 1, kind: 'panel', panels: [JSON.parse(good)] })),
+    doc('panel', 'a5', ' '.repeat(300 * 1024)),
+    doc('panel', 'builtin-speed', good),
+    doc('look', 'hud', fixture('pack-sample/looks/dim-red.json')),
+    doc('panel', 'a.b:c', good),
+    doc('panel', 'a6', good),
+    doc('panel', 'a6', good),
+  ]);
+  assert.equal(r.length, 10);
+  assert.deepEqual(r.map((x) => x.error === null), [false, false, false, false, false, false, false, false, true, false]);
+  assert.ok(r.filter((x) => x.error).every((x) => !x.panel && !x.look && x.error!.length > 5));
+  assert.match(r[2]!.error!, /newer version/);
+  assert.equal(r[0]!.name, 'Listed', 'named as the pack list names it');
+  // None of the refused ones stands in for a built-in.
+  assert.notEqual(panelFor('builtin-speed', withPackPanels({}, r))!.name, 'Speed and lights');
+  assert.equal(lookFor('hud', withPackLooks({}, r)), BUILTIN_LOOKS.hud);
+});
+
+test('grouped by pack; the user’s own wins an id; look pickers list them under the pack', () => {
+  const more = readPackDocs([doc('look', 'c1', fixture('pack-sample/looks/dim-red.json'), { pack: 'a.pack', pack_name: 'A pack', local: true })]);
+  const g = packGroups([...items, ...more], 'look');
+  assert.deepEqual(g.map((x) => [x.name, x.local, x.items.length]), [['A pack', true, 1], ['Night flight', false, 1]]);
+  const own = { [LOOK]: { ...BUILTIN_LOOKS.dark, name: 'Mine' } };
+  assert.equal(withPackLooks(own, items)[LOOK]!.name, 'Mine');
+  const o = lookOptions({}, [...items, ...more]);
+  assert.deepEqual(o.map((x) => x.label), ['Built-in', 'Pack: A pack (local)', 'Pack: Night flight']);
+});
+
+function placed() {
+  const d0 = newDesign('design-1', 'Flight', 'wide', LOOK);
+  return withPackNames(addPanel(d0, 0, 'wide', PANEL, [8, 6], {}, 'p1')!, items);
+}
+
+test('a design keeps the names of its pack items, through a save and a removed pack', () => {
+  const d = placed();
+  assert.deepEqual(d.pack_items, { [PANEL]: { pack: 'Night flight', name: 'Speed and lights' }, [LOOK]: { pack: 'Night flight', name: 'Dim red' } });
+  assert.equal(withPackNames(d, items), d, 'nothing to change');
+  const l0 = loadLayouts({ state: 'ok', doc: { v: 1, rev: 1, panels: {}, looks: {}, layouts: [] } });
+  const back = loadLayouts({ state: 'ok', doc: docForSave({ ...l0, ...putDesign(l0, d) }) });
+  const saved = designsOf(back).designs[0]!;
+  assert.deepEqual(saved, d);
+  // The pack is gone: the panel is still on the page and in its place, with its name.
+  assert.equal(panelFor(PANEL, withPackPanels(back.panels, [])), null);
+  assert.equal(saved.pages[0]!.panels.length, 1);
+  assert.equal(saved.pages[0]!.forms.wide!.length, 1);
+  assert.equal(missingLabel(saved, PANEL), 'missing: Night flight: Speed and lights');
+  assert.ok(!lookThere(LOOK, withPackLooks({}, [])));
+  assert.equal(missingLabel(saved, LOOK), 'missing: Night flight: Dim red');
+  assert.equal(missingLabel(null, PANEL), `missing: ${PANEL}`);
+  assert.deepEqual(withPackNames(saved, []).pack_items, d.pack_items, 'kept while the pack is off');
+  // Off the page: its name goes too.
+  assert.deepEqual(Object.keys(withPackNames(removePanel(saved, 0, 'p1'), []).pack_items!), [LOOK]);
+});
+
+test('names in a stored design are cleaned, and only of what it uses', () => {
+  const r = parseDesign({ ...placed(), pack_items: { [PANEL]: { pack: 'A‮B\u0007', name: 'x'.repeat(90), more: 1 }, [LOOK]: 'no', other: { pack: 'a', name: 'b' }, __proto__: { pack: 'a', name: 'b' } } })!;
+  assert.deepEqual(Object.keys(r.design.pack_items!), [PANEL]);
+  assert.ok(!/[‮\u0007]/.test(r.design.pack_items![PANEL]!.pack));
+  assert.equal(r.design.pack_items![PANEL]!.name.length, 40);
+});
+
+test('a shared design carries its pack items as panels and looks, with no name or id of this PC', () => {
+  const panels = withPackPanels({}, items);
+  const looks = withPackLooks({}, items);
+  const f = exportDesign(placed(), '2.0.0', (r) => panels[r]?.panel ?? null, (r) => looks[r] ?? null);
+  for (const no of ['pack_items', 'Night flight', PANEL, LOOK]) assert.ok(!f.text.includes(no), no);
+  const p = buildPreview(JSON.parse(f.text));
+  assert.ok(p.ok);
+  const none = { panelIds: [], lookIds: [], designIds: [], panelNames: [], lookNames: [], designNames: [] };
+  const res = applyImport(p.preview, none);
+  assert.equal(res.panels.length, 1);
+  assert.equal(res.looks.length, 1);
+  assert.equal(res.design!.pack_items, undefined);
+});
+
+test('the user’s own look and panel as pack files: the fixture files, read back equal', () => {
+  const l = loadLayouts({ state: 'ok', doc: demoCockpitDoc() });
+  const panel = l.panels['panel-demo0001']!.panel;
+  const look = l.looks['look-demo0001']!;
+  assert.equal(packDocText('panel', panel), fixture('pack-export/panel.json'));
+  assert.equal(packDocText('look', look), fixture('pack-export/look.json'));
+  for (const no of ['demo0001', '"id"', '"app"']) assert.ok(!(packDocText('panel', panel) + packDocText('look', look)).includes(no), no);
+  const back = readPackDocs([doc('panel', PANEL, packDocText('panel', panel)), doc('look', LOOK, packDocText('look', look))]);
+  assert.deepEqual(back[0]!.panel!.panel, cleanPanel(panel));
+  assert.deepEqual(back[0]!.panel!.issues, []);
+  assert.deepEqual(back[1]!.look!.look, look);
+});
+
+test('Rust’s list of document fields is what the clean-up writes', () => {
+  const rs = readFileSync(new URL('../src-tauri/src/packs/export.rs', import.meta.url), 'utf8');
+  const list = (n: string) => new RegExp(`${n}: &\\[&str\\] = &\\[([^\\]]+)\\]`).exec(rs)![1]!.match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1));
+  const full = cleanPanel({ ...items[0]!.panel!.panel, title: 'T', needs: { context: ['ship'], empty: 'e' }, shapes: { tall: { elements: [] } } });
+  assert.deepEqual(Object.keys(full).sort(), list('PANEL_FIELDS').sort());
+  assert.deepEqual(Object.keys(JSON.parse(packDocText('look', BUILTIN_LOOKS.ops))).sort(), list('LOOK_FIELDS').sort());
+});

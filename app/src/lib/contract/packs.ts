@@ -131,6 +131,8 @@ export interface PackSoundData {
 
 export interface PackDocumentsRequest {
   kind: PackKind;
+  /** The preview's token: the previewed pack's looks or panels only (their `id` is the file's name). */
+  preview: string | null;
 }
 
 /** For the designer: `text` is the pack's file as it came; parse it with the designer's parser. */
@@ -175,13 +177,25 @@ export interface PackExportRequest {
   license: string;
   about: string;
   sounds: PackExportPick[];
+  /** The user's own looks and panels ticked, as the designer's sharing writes them (no id). */
+  docs: PackExportDoc[];
+}
+
+export interface PackExportDoc {
+  kind: 'look' | 'panel';
+  text: string;
 }
 
 export interface PackExported {
   file_name: string;
   bytes: number;
   sounds: number;
+  looks: number;
+  panels: number;
 }
+
+/** Event: a window added, removed or switched a pack (no payload; read `packs_documents` again). */
+export const PACKS_EVENT = 'packs';
 
 export interface PacksCommandMap {
   packs_list: [Record<string, never>, PacksStatus];
@@ -228,8 +242,8 @@ export const packsApi = {
   remove: (id: string) => call('packs_remove', { req: { id } }),
   setKind: (id: string, kind: PackKind, on: boolean) => call('packs_set_kind', { req: { id, kind, on } }),
   soundData: (pack: string, alert: string, preview: string | null) => call('packs_sound_data', { req: { pack, alert, preview } }),
-  /** The designer's hand-off: looks or panels of every pack with that kind on, as JSON text. */
-  documents: (kind: PackKind) => call('packs_documents', { req: { kind } }),
+  /** The designer's hand-off: looks or panels of every pack with that kind on, as JSON text; with a preview's token, of the pack being previewed. */
+  documents: (kind: PackKind, preview: string | null = null) => call('packs_documents', { req: { kind, preview } }),
   exportOptions: () => call('packs_export_options', none),
   /** Builds the pack, then a native save dialog; null when cancelled. */
   export: (req: PackExportRequest) => call('packs_export', { req }),

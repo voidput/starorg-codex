@@ -59,6 +59,11 @@ export interface Design {
   pages: DesignPage[];
   /** Page logic (section 8): which page shows from what the player is doing. Absent: the page stays where it is picked. */
   logic?: PageLogic;
+  /**
+   * Names of the content pack items it uses, by id (lib/designer/packItems.ts): what a missing
+   * one is called once its pack is gone. For display only; never in a shared file.
+   */
+  pack_items?: Record<string, { pack: string; name: string }>;
 }
 
 export interface DesignIssue {
@@ -218,6 +223,18 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
       d.logic = l.logic;
       if (l.dropped) issues.push({ path: 'logic.rules', what: `${l.dropped} rules left out (not valid, a page that is not there, or over ${16})` });
     }
+  }
+  const names = obj(own(o, 'pack_items'));
+  if (names) {
+    const used = new Set([...designPanelRefs(d), ...designLookRefs(d)]);
+    const kept: NonNullable<Design['pack_items']> = {};
+    for (const ref of used) {
+      const n = obj(own(names, ref));
+      const pack = n ? cleanText(own(n, 'pack'), 60)?.text : null;
+      const item = n ? cleanText(own(n, 'name'), MAX_NAME)?.text : null;
+      if (pack && item) kept[ref] = { pack, name: item };
+    }
+    if (Object.keys(kept).length) d.pack_items = kept;
   }
   return { design: d, issues };
 }

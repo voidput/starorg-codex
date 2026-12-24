@@ -52,7 +52,7 @@ export function overlayMockFor(param: string | null, samples: { overlay_status?:
   return { sample: demo ?? samples.overlay_status_unavailable, demo };
 }
 
-export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (code: T.ErrorCode, message: string) => never, demo?: T.OverlayStatus | null) {
+export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (code: T.ErrorCode, message: string) => never, demo?: T.OverlayStatus | null, panelSource: (slot: string) => { name: string } | null = () => null) {
   if (demo) {
     let st: T.OverlayStatus = structuredClone(demo);
     const first = structuredClone(demo);
@@ -114,7 +114,9 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
         overlay_obs_info: () => ({ ...obs }),
         overlay_obs_add: (a?: { req?: T.OverlayObsAddRequest }) => {
           const r = a?.req;
-          const v = view(r?.id ?? '');
+          const panel = /^panel-[1-8]$/.test(r?.id ?? '');
+          const src = panel ? panelSource(r!.id) : null;
+          const v = panel ? (src ? { id: r!.id, name: src.name } : fail('not-found', 'No such overlay.')) : view(r?.id ?? '');
           // No OBS in the browser: the demo answers as OBS would on its first add, then updates.
           if (!r || r.port < 1 || r.port > 65535) fail('invalid', "OBS's WebSocket port is a number from 1 to 65535.");
           obs = { ...obs, port: r.port, password_saved: r.remember && (obs.password_saved || !!r.password), password_store: r.remember && (obs.password_saved || !!r.password) ? 'keyring' : null };
@@ -122,7 +124,7 @@ export function createOverlayMock(sample: T.OverlayStatus | undefined, fail: (co
           added.add(v.id);
           const name = obsSourceName(v.id, v.name);
           const message = created ? `Added "${name}" to the scene "Scene" in OBS.` : `Updated "${name}" in OBS to show ${v.name}.`;
-          return { created, scene: created ? 'Scene' : null, source_name: name, message: st.enabled ? message : `${message} Turn on Stream overlay above so it shows something.`, info: { ...obs } };
+          return { created, scene: created ? 'Scene' : null, source_name: name, message: st.enabled ? message : `${message} Turn on Stream overlay ${panel ? '(Cockpit > Sharing)' : 'above'} so it shows something.`, info: { ...obs } };
         },
         overlay_obs_forget: () => {
           obs = { ...obs, password_saved: false, password_store: null };

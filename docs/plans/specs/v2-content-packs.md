@@ -209,14 +209,13 @@ note: [content-packs](../../content-packs.md).
   `packs_cancel_preview`, `packs_install { token, replace }`, `packs_remove_plan`,
   `packs_remove`, `packs_set_kind`, `packs_sound_data { pack, alert, preview }`,
   `packs_documents { kind }` (the designer's hand-off: every look or panel of the packs with that
-  kind on, and of the dev folders, as JSON text with its id), `packs_export_options`,
+  kind on, and of the dev folders, as JSON text with its id; with a preview's token, the previewed pack's), `packs_export_options`,
   `packs_export`. The preview is held in memory by a token; install uses that checked copy, not
   the file again. An installed id without `replace` is `needs-decision`; the same bytes again
   are refused. None are on the display window's list.
 - **What dangles** on remove: the callout voice or a rule's recorded-voice choice naming the
-  pack id (not when a bundled voice pack has that id), and each look or panel id found in
-  `cockpit-layouts.json` in the config folder (a text match on the quoted id until the
-  designer's store can answer). Remove changes no setting.
+  pack id (not when a bundled voice pack has that id), and each look or panel the
+  cockpit layouts document uses (read by field since step 3). Remove changes no setting.
 - **Export** (section 5, pulled into K1 for sounds only): the own sounds an alert rule or a
   Game.log event uses (ticked) and the bundled voice lines the user's choices use (unticked,
   decision 10). A voice line's bytes come from the window's bundled file and are checked like
@@ -272,9 +271,37 @@ note: [content-packs](../../content-packs.md).
 - **Diagnostics.** A "Content packs" section: `<id> <version> (<kinds on>)` per pack and the
   number of dev folders; never a name, author, text, file name or path (tested).
 
-Not built yet: the designer reading `packs_documents` (its parsers, contrast check and
-preview renders, K2's other half); icons shown; a share code for one item; `mfd` and `bars`
-(K3); repositories (K4).
+**Step 3 (2026-12-23): packs and the designer (K2's other half, and K3's Export for looks and
+panels).**
+
+- **Reading.** `lib/designer/packItems.ts` reads each `packs_documents` text through the import
+  preview (`buildPreview`: `parsePanel` / `parseLook` as an import, dangerous buttons never
+  kept), only the bare document of the folder's own kind; one that does not read, or whose id is a
+  built-in's or not of the layouts grammar, is listed with the reason. The store
+  (`designer.packItems`, `panels`, `looks`) reads them again on the `packs` event, which Rust
+  sends every window after an install, a remove or a kind switch, and every 2 s while the Designer
+  is open and a dev pack is there. The display window may call `packs_documents` (nothing else
+  of packs but `packs_sound_data`).
+- **Ids.** A design names a pack item by its install id. Dev items are now `dev-` and 16 hex digits
+  (they had colons, which the layouts grammar refuses).
+- **Missing.** A design keeps `pack_items: { <id>: { pack, name } }` for the pack items it uses
+  (cleaned, capped, only ids it uses, never in a shared file), so a missing one is named. Its
+  place on the page and the look choice stay.
+- **Preview.** `packs_documents { kind, preview: <token> }` gives the previewed pack's documents.
+  `ImportItems.svelte` holds the preview parts for both the designer's Import and the pack preview,
+  which also draws each item (inert, sample data).
+- **Dangling.** `designer/refs.rs` reads the layouts document by field (designs' looks, pages' looks
+  and panels, overlay sources) in place of the text match, and names the design, page or overlay.
+- **Export.** `packs_export` takes `docs: [{ kind, text }]`, written by `packDocText` (the sharing
+  clean-up); Rust refuses a document of another format or with a top-level field a look or panel
+  does not have, names the file from the document's name, and reads the pack back. The round
+  trip is tested on both sides over `fixtures/pack-export/`.
+- **Overlay and OBS.** `overlay_obs_add` takes a panel overlay slot (`panel-1`..`panel-8`) as its
+  `id`: the address, name and size come from the saved source, never from the window. The dialog
+  and the source list use the same setup as the preset overlays (`OverlayObsSetup.svelte`).
+
+Not built yet: icons shown; a share code for one item; `mfd` and `bars` (K3); repositories
+(K4).
 
 ## 9. Tests and gates
 

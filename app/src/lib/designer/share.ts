@@ -91,6 +91,17 @@ export function exportLook(l: Look, app: string): ShareFile {
 }
 
 /**
+ * One of the user's own panels or looks as a file of a content pack (`panels/<name>.json`,
+ * `looks/<name>.json`): the bare document, rebuilt by the same clean-up as sharing, so it
+ * carries no id of this PC. `packs_export` names the file from the document's name.
+ */
+export function packDocText(kind: 'panel', p: Panel): string;
+export function packDocText(kind: 'look', l: Look): string;
+export function packDocText(kind: 'panel' | 'look', x: Panel | Look): string {
+  return `${JSON.stringify(kind === 'panel' ? cleanPanel(x as Panel) : cleanLook(x as Look), null, 2)}\n`;
+}
+
+/**
  * One design with the user panels and the user look it uses (`mfd`). `userPanel` / `userLook`
  * give the user's own by id (null: a built-in or a missing one, kept by id).
  */
@@ -339,6 +350,8 @@ export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => nu
   if (p.design) {
     const d = structuredClone(p.design.design) as Design;
     d.id = freshId('design', taken.designIds, rand);
+    // Names of this PC's packs are no part of a shared file.
+    delete d.pack_items;
     const names = [...taken.designNames];
     if (names.includes(d.name)) d.name = copyName(d.name, names, 'imported');
     const look = (ref: string) => lmap.get(ref) ?? (isBuiltinLookId(ref) ? ref : 'hud');

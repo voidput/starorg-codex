@@ -16,6 +16,7 @@
   import type { Design } from '@/lib/designer/designs';
   import type { InputKind } from '@/lib/designer/shapes';
   import { pageLook, panelFor, stepPage, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
+  import { missingLabel } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import type { FollowPage } from '@/lib/followPage';
   import { cn } from '@/lib/utils';
@@ -50,8 +51,9 @@
   const following = $derived(!!design.logic?.on);
   const pi = $derived(Math.max(0, ids.indexOf(follow.shown)));
   const page = $derived(design.pages[pi]!);
-  const look = $derived(pageLook(design, pi, designer.data.looks));
-  const panelOf = (ref: string) => panelFor(ref, designer.data.panels);
+  const look = $derived(pageLook(design, pi, designer.looks));
+  const panelOf = (ref: string) => panelFor(ref, designer.panels);
+  const missing = (ref: string) => missingLabel(design, ref);
   const controls = $derived(input !== 'view' && design.pages.length > 1);
   let tabs = $state<HTMLDivElement | null>(null);
   let dropped = $state(0);
@@ -139,7 +141,7 @@
     </div>
   {/if}
   <div id="{uid}-page" role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="min-h-0 flex-1 p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
-    <DesignPage {page} {look} {panelOf} {input} {context} gap={input === 'touch' ? 8 : 6} bind:dropped />
+    <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} bind:dropped />
   </div>
   {#if dropped}
     <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Cockpit > Designer > Screens.</p>

@@ -15,6 +15,12 @@ impl OverlayBackend for MockBackend {
         self.tele().overlay.clone()
     }
 
+    fn overlay_panel_sources(&self) -> Vec<crate::designer::panel_overlay::PanelSource> {
+        crate::contract::telemetry::TelemetryBackend::telemetry_cockpit_doc(self)
+            .map(|d| crate::designer::panel_overlay::sources(&d.overlays))
+            .unwrap_or_default()
+    }
+
     fn overlay_save(&self, prefs: &starorg_core::config::OverlayPrefs) -> CmdResult<()> {
         self.tele().overlay = prefs.clone();
         Ok(())

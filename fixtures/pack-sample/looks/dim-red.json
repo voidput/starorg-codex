@@ -1,0 +1,57 @@
+{
+  "format": "starorg-codex-look",
+  "version": 1,
+  "name": "Dim red",
+  "colour": {
+    "bg": "#100000",
+    "surface": "#1a0504",
+    "edge": "#7a2a22",
+    "heading": "#ff8a7c",
+    "muted": "#8a3a32",
+    "text": "#ffb0a6",
+    "accent": "#ff6a5c",
+    "on_accent": "#1a0302",
+    "track": "#ff6a5c29",
+    "ok": "#56d6a8",
+    "warn": "#ff9b3d",
+    "danger": "#ff5470"
+  },
+  "shape": {
+    "corner": "square",
+    "radius": 0,
+    "edge_width": 1,
+    "pad": 10,
+    "gap": 10
+  },
+  "type": {
+    "face": "inter",
+    "label_size": 11,
+    "value_size": 20,
+    "caps": true
+  },
+  "effects": {
+    "glow": 0,
+    "glow_on": "edges",
+    "scan": 0,
+    "backdrop": "dots",
+    "motion": "fade"
+  },
+  "frame": {
+    "frame": "box",
+    "title_at": "inside",
+    "rail": "off",
+    "rail_colors": [],
+    "rail_marks": "off",
+    "frame_marks": "off",
+    "edge_double": "off"
+  },
+  "variants": {
+    "bar": "segments",
+    "gauge": "arc",
+    "readout": "boxed",
+    "lamp": "tile",
+    "button": "flat",
+    "tape": "ticks"
+  },
+  "floor": "on"
+}
