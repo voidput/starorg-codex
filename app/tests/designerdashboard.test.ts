@@ -2,6 +2,7 @@
 // over the synthetic signals, and that both hold the same pages under the same rules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { BUILTIN_DESIGNS, builtinDesignOf } from '../src/lib/designer/builtins/designs.ts';
 import { wantedPage } from '../src/lib/designer/pageLogic.ts';
 import { toRuleValues } from '../src/lib/designer/values.ts';
@@ -49,5 +50,17 @@ test('a smaller screen drops from the end of a page, never from its front', () =
     const shown = new Set(items!.map((i) => i.p));
     const gap = order.findIndex((id) => !shown.has(id));
     if (gap >= 0) assert.deepEqual(order.slice(gap).filter((id) => shown.has(id)), [], `${b.design.id} ${p.id} ${shape}`);
+  }
+});
+
+test('the ship page shows peak G and the coupled, G-safe and ESP state in every shape but the narrow column', () => {
+  const ids = both.map((d) => /builtin-flight-(live|large)/.exec(JSON.stringify(d.pages.find((p) => p.id === 'ship')))![0]);
+  for (const id of ids) {
+    const p = BUILTIN_PANELS[id]!;
+    for (const [shape, elements] of [['main', p.elements] as const, ...Object.entries(p.shapes ?? {}).map(([k, v]) => [k, v!.elements] as const)]) {
+      const text = JSON.stringify(elements);
+      const want = ['ship.g', 'ship.g_peak', ...(shape === 'column' ? [] : ['control.ifcs.decoupled', 'control.ifcs.g_safe', 'control.ifcs.esp'])];
+      for (const signal of want) assert.ok(text.includes(`"signal":"${signal}"`), `${id}, ${shape}: ${signal}`);
+    }
   }
 });
