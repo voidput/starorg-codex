@@ -27673,6 +27673,177 @@
     "spots_read": false,
     "state": "not-read"
   },
+  "mining_scans": [
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Fixtanium"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Fixtanium (Raw)"
+          ],
+          "off": null,
+          "rock_signature": 3900.0,
+          "rocks": 1,
+          "site": "asteroid",
+          "tier": "Legendary"
+        }
+      ],
+      "signature": 3900.0,
+      "state": "ready"
+    },
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Mockite"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Synthium (Ore)"
+          ],
+          "off": null,
+          "rock_signature": 4200.0,
+          "rocks": 2,
+          "site": null,
+          "tier": "Common"
+        }
+      ],
+      "signature": 8400.0,
+      "state": "ready"
+    },
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Mockite"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Synthium (Ore)"
+          ],
+          "off": null,
+          "rock_signature": 4200.0,
+          "rocks": 13,
+          "site": null,
+          "tier": "Common"
+        },
+        {
+          "holds": [
+            "Synthium",
+            "Fixtanium"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Fixtanium (Raw)"
+          ],
+          "off": null,
+          "rock_signature": 3900.0,
+          "rocks": 14,
+          "site": "asteroid",
+          "tier": "Legendary"
+        }
+      ],
+      "signature": 54600.0,
+      "state": "ready"
+    },
+    {
+      "exact": true,
+      "matches": [
+        {
+          "holds": [
+            "Mockite"
+          ],
+          "kind": "vehicle",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Mockite Deposit"
+          ],
+          "off": null,
+          "rock_signature": 1700.0,
+          "rocks": 3,
+          "site": null,
+          "tier": null
+        }
+      ],
+      "signature": 5100.0,
+      "state": "ready"
+    },
+    {
+      "exact": false,
+      "matches": [
+        {
+          "holds": [
+            "Synthium",
+            "Fixtanium"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Fixtanium (Raw)"
+          ],
+          "off": 100.0,
+          "rock_signature": 3900.0,
+          "rocks": 1,
+          "site": "asteroid",
+          "tier": "Legendary"
+        },
+        {
+          "holds": [
+            "Synthium",
+            "Mockite"
+          ],
+          "kind": "ship",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Synthium (Ore)"
+          ],
+          "off": -200.0,
+          "rock_signature": 4200.0,
+          "rocks": 1,
+          "site": null,
+          "tier": "Common"
+        },
+        {
+          "holds": [
+            "Mockite"
+          ],
+          "kind": "vehicle",
+          "more_holds": 0,
+          "more_names": 0,
+          "names": [
+            "Mockite Deposit"
+          ],
+          "off": 600.0,
+          "rock_signature": 1700.0,
+          "rocks": 2,
+          "site": null,
+          "tier": null
+        }
+      ],
+      "signature": 4000.0,
+      "state": "ready"
+    }
+  ],
   "obtain_status": {
     "files": [
       {
@@ -48252,6 +48423,238 @@
         "states": [],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun1.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun1.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun2.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun2.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun3.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun3.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun4.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun4.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun5.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun5.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun6.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun6.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun7.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun7.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun8.name",
+        "kind": "text",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.gun8.state",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ready",
+          "not_ready",
+          "off",
+          "unknown"
+        ],
+        "unit": null,
+        "verified": true
       }
     ],
     "version": 4
@@ -54962,6 +55365,7 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "guns": [],
       "qt_floor": null,
       "qt_no_data": false,
       "raw": {
@@ -55185,9 +55589,13 @@
           },
           "weapons": [
             {
+              "is_powered": true,
+              "name": "MOCK_LaserRepeater_S2_1",
               "ready_to_fire": false
             },
             {
+              "is_powered": true,
+              "name": "MOCK_BallisticGatling_S3_2",
               "ready_to_fire": false
             }
           ]
@@ -55340,6 +55748,7 @@
       "vehicle_type": "ship"
     },
     "frame": {
+      "guns": [],
       "qt_floor": null,
       "qt_no_data": false,
       "raw": {
@@ -55563,9 +55972,13 @@
           },
           "weapons": [
             {
+              "is_powered": true,
+              "name": "MOCK_LaserRepeater_S2_1",
               "ready_to_fire": false
             },
             {
+              "is_powered": true,
+              "name": "MOCK_BallisticGatling_S3_2",
               "ready_to_fire": false
             }
           ]
@@ -59373,6 +59786,22 @@
       "ship.fuel.quantum": null,
       "ship.g": null,
       "ship.g_peak": null,
+      "ship.gun1.name": null,
+      "ship.gun1.state": null,
+      "ship.gun2.name": null,
+      "ship.gun2.state": null,
+      "ship.gun3.name": null,
+      "ship.gun3.state": null,
+      "ship.gun4.name": null,
+      "ship.gun4.state": null,
+      "ship.gun5.name": null,
+      "ship.gun5.state": null,
+      "ship.gun6.name": null,
+      "ship.gun6.state": null,
+      "ship.gun7.name": null,
+      "ship.gun7.state": null,
+      "ship.gun8.name": null,
+      "ship.gun8.state": null,
       "ship.guns.ready": null,
       "ship.guns.total": null,
       "ship.heading": null,

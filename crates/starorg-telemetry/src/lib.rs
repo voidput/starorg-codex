@@ -35,6 +35,7 @@ pub mod context;
 pub mod controls;
 pub mod frames;
 pub mod gamelog;
+pub mod guns;
 pub mod history;
 pub mod json;
 pub mod live;

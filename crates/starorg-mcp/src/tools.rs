@@ -214,7 +214,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "scan_signature",
             "Scanner signature of rocks",
-            "What a mining scan shows. With `signature` (the RS number the scanner reads): the rocks it can be, as a count of one rock's signature (a cluster shows the sum: 7170 is two rocks of 3585), with mining kind (ship, vehicle, hand), rarity tier, site (asteroid or surface) and the names the scanner gives; when nothing adds up exactly, the three closest with how far `off`, marked `inexact`. Without it: the table of every rock signature, lowest first, optionally only the rows whose names hold `ore`. Then where_mined says where that ore is.",
+            "What a mining scan shows. With `signature` (the RS number the scanner reads): the rocks it can be, as a count of one rock's signature (a cluster shows the sum: 7170 is two rocks of 3585), with mining kind (ship, vehicle, hand), rarity tier, site (asteroid or surface), the names the scanner gives and the ores such a rock can hold (`holds`, the largest expected share first); when nothing adds up exactly, the three closest with how far `off`, marked `inexact`. Without it: the table of every rock signature, lowest first, optionally only the rows whose names hold `ore`. Then where_mined says where that ore is.",
             schema(
                 channels,
                 json!({
@@ -4294,6 +4294,12 @@ impl Tools {
         self.cached_ctx(Some(channel))?.json("game-bodies").ok()
     }
 
+    /// `game-weapons` of the channel's current build, cached data only (never an extraction;
+    /// `None` while it is not read): the Live cockpit's names for the fitted guns.
+    pub fn cached_weapons(&self, channel: &str) -> Option<Arc<Value>> {
+        self.cached_ctx(Some(channel))?.json("game-weapons").ok()
+    }
+
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
     /// `game-mining` (rock physics), `game-weapons` (mining laser power) and `game-bodies`
     /// (each place's radius, gravity and air). Each runs in the extraction worker under the
@@ -4384,6 +4390,22 @@ impl Tools {
         .collect();
         d.partial_outdated = !missing.is_empty() && self.outdated(channel, &missing);
         d
+    }
+
+    /// The app's signature lookup on the Mining tab: the same answer as the `scan_signature`
+    /// tool. Cached data only.
+    pub fn mining_scan(&self, channel: Option<&str>, signature: f64) -> crate::mining::MiningScan {
+        use crate::mining::{CommodityDataState, empty_scan, scan};
+        let Some(ctx) = channel.and_then(|c| self.cached_ctx(Some(c))) else {
+            return empty_scan(CommodityDataState::NoChannel, signature);
+        };
+        match ctx.mining_spawns() {
+            Ok(spawns) => scan(&spawns, signature),
+            Err(_) if self.outdated(channel, &["game-mining-spawns"]) => {
+                empty_scan(CommodityDataState::Outdated, signature)
+            }
+            Err(_) => empty_scan(CommodityDataState::NotRead, signature),
+        }
     }
 
     /// One mineral in full for the Mining tab: places with their quality, rock profile,

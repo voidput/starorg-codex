@@ -182,6 +182,13 @@ export default panels({
         column: { elements: [gunsReady([0, 0, 24, 12], [0, 0, 24, 7], [0, 7, 24, 5]), ...gunState([0, 12, 24, 12], 1)] },
       },
     },
+    'builtin-gun-list': {
+      name: 'Guns by name',
+      title: 'Guns by name',
+      size: { default: [10, 4], min: [7, 2], max: [24, 8] },
+      needs: inShip,
+      elements: [{ kind: 'guns', at: [0, 0, 24, 24] }],
+    },
     'builtin-countermeasures': {
       name: 'Countermeasures',
       title: 'Countermeasures',

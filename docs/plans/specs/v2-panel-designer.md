@@ -119,6 +119,7 @@ by id) and exportable alone. Field names are this app's own.
 | `spark` | a short history line | a series the history has | `window_s` |
 | `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
 | `list` | newest lines of a feed | alerts, events, objectives | `rows` |
+| `guns` | the seat's guns by name with their state, as many as fit and "+3 more" | fixed: `ship.gun1` to `ship.gun8`, `ship.guns.total` | `rows` (1-8); no signal, no text |
 | `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |
@@ -982,7 +983,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Ships nearby (classes from Game.log) | yes | ground | the count, `game.log.ships_nearby`, in `builtin-foot-more`; the classes stay on the classic page | v3, have: dashboard, foot page |
 | Stamina, suit, armour, weapon, ammunition, injuries | no | no |  | No data |
 | Quick actions: mobiGlas, starmap, inventory, flashlight, visor, helmet |  | ground | `builtin-foot-actions` | have |
-| Helmet, with its air check |  | ground | the Helmet key is there; the air reading stands beside it, no check holds the press back | have, without the check |
+| Helmet, with its air check |  | ground | the Helmet key warns where the last reading says no air (or in open space without a reading) and asks before it presses, on a panel and a device too | have |
 | Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own; paging through all of them on the classic page | have; paging: classic page |
 | **Flight** | | | | |
 | Speed, heading, heading tape | yes | flight | `builtin-flight-large` (dial and tape), `builtin-speed`, `-heading` | have, large too |
@@ -1006,7 +1007,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Shield faces with letters, off when the emitters are off | yes | yes, mfd | `builtin-shields`, `ship.power.shield_emitters` | v2, have, large too (P3) |
 | Decoys, noise | yes | yes | `builtin-countermeasures`, `builtin-ship-notes`, `builtin-defence` | have: dashboard, ship, combat and gunner pages |
 | Guns ready of fitted | yes | gunner | `ship.guns.*` | v2, have (P3) |
-| Each gun by name with its state | yes | gunner | no list signal; a gun's name is a model, not identity | Element, left out |
+| Each gun by name with its state | yes | gunner | `ship.gun1` to `ship.gun8` (`.name`, `.state`): the `guns` element on the Combat and Gunner screens, and the classic cockpit; the game sends no heat or ammunition per gun | v4, have |
 | Gimbals, staggered fire, light amplification, pips | yes | yes | `builtin-guns` (weapons, gimbals, pip, stagger; its strip shape weapons and gimbals only), a Stagger key; light amplification as a signal for a panel of your own | have; the stagger state is not confirmed by the game yet and reads UNKNOWN or a dash |
 | Alerts: missile incoming, lock, collision, hit, shield down, hull, health, oxygen, fuel, pull up, heart rate, jump ready and arrived | yes |  | `alert.*`, a rule each (pull up unverified, heart rate off by default); a fired one is named on the display, a phone's screen and the full-window Cockpit view, as on the PC's toast; `builtin-alert-line` over every dashboard page, `builtin-threats`, `builtin-alerts-large`; Jump ready and Arrived in `builtin-jump-large`; the pulse turns red out of range | have |
 | Radar or target scope | no | no |  | No data |
@@ -1022,7 +1023,7 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | **Mining** | | | | |
 | In a mining vehicle (sc-mining) |  |  | `control.operator_mode` | have (P5) |
 | Mining and salvage buttons | no | no | laser type, modules, salvage heads | have (P5), more than parity |
-| Signature lookup keypad (sc-mining) |  |  | the Mining screen shows the signature of each rock, but does not look one up by number yet. A panel takes no input | not matched: needs an input screen |
+| Signature lookup keypad (sc-mining) |  |  | the Mining screen looks up the number the scanner shows; a panel takes no input | have, on the Mining screen, not on a panel |
 | Refinery orders typed in, READY (sc-mining) |  |  | the Refinery orders card on Commodities has the same timers; `alert.refinery_done` counts the game's notices for a panel | another screen; have (P5), part |
 | Laser power, charge, rock mass and resistance | no | no |  | No data |
 | **Ground vehicle** | | | | |

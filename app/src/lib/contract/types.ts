@@ -1279,6 +1279,37 @@ export interface MiningInfo {
   mineral: MineralDetail | null;
 }
 
+export interface MiningScanRequest {
+  target: ChannelRef | null;
+  /** The RS number a mining scan shows (one rock's, or a cluster's sum). */
+  signature: number;
+}
+
+/** One reading of a scanned number: `rocks` rocks of `rock_signature` each. */
+export interface MiningScanMatch {
+  rocks: number;
+  rock_signature: number;
+  /** The number asked minus `rocks` times `rock_signature`; null on an exact match. */
+  off: number | null;
+  kind: string | null;
+  tier: string | null;
+  /** `asteroid` or `surface`, when every rock of this signature is of that one site. */
+  site: string | null;
+  names: string[];
+  more_names: number;
+  /** The ores they can hold, the largest expected share first. */
+  holds: string[];
+  more_holds: number;
+}
+
+/** `mining_scan`; `exact` false: nothing adds up, `matches` are the closest, nearest first. */
+export interface MiningScan {
+  state: CommodityDataState;
+  signature: number;
+  exact: boolean;
+  matches: MiningScanMatch[];
+}
+
 export interface LineSchema {
   key: string;
   label: string;

@@ -77,11 +77,12 @@
     if (reason !== null) return { text: why ? reason : '', tone: null };
     if (v.disabled) return { text: v.disabled, tone: null };
     if (v.dangerous && controls.kind === 'local') return { text: 'Asks first', tone: 'danger' };
+    if (v.warns) return { text: v.warns, tone: 'warn' };
     return { text: hint, tone: null };
   }
   const now = $derived(controls.view(sends));
   // (`face` is ActionButton's snippet below.)
-  const drawn = $derived(face);
+  const drawn = $derived(now.warns && face.tone !== 'danger' ? { ...face, tone: 'warn' as const } : face);
   const dim = $derived(reason !== null || !!now.disabled);
 </script>
 
@@ -91,7 +92,7 @@
 <span
   class="cp-key"
   data-look={now.pending ? 'moving' : face.look}
-  data-tone={face.tone === 'warn' || face.tone === 'danger' ? face.tone : undefined}
+  data-tone={drawn.tone === 'warn' || drawn.tone === 'danger' ? drawn.tone : undefined}
   data-dim={dim || undefined}
   data-ask={now.dangerous || undefined}
   onpointerdowncapture={down}

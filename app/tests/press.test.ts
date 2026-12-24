@@ -255,7 +255,7 @@ test('the store decides by pure rules: unlisted ignored, dangerous asks on the P
   const store = src('../src/lib/stores/controls.svelte.ts');
   assert.match(store, /const d = tapDecision\(\{[^}]*listed: this\.listed\.has\(action\)[^}]*needsConfirm: padNeedsConfirm\(kind, action, this\.list\)/);
   assert.match(store, /if \(d === 'ignore'\) return;/);
-  assert.match(store, /if \(d === 'confirm'\) \{\s*this\.confirm = /);
+  assert.match(store, /if \(d === 'confirm' \|\| air\) \{\s*this\.confirm = /);
   assert.match(store, /lateConfirm\(\{ action, open: this\.confirmOpen, openFor: this\.confirm\?\.action \?\? null, remote \}\) === 'dialog'/);
   assert.match(store, /const reads = readsAfter\(w\.ok\);[\s\S]{0,120}this\.#fast = reads\.map\(\(ms\) => setTimeout\(\(\) => void this\.#read\(false\), ms\)\)/);
   assert.match(store, /if \(this\.ready !== 'ready'\) \{[\s\S]{0,300}return;\s*\}\s*await this\.#send\(p\.action, true, p\.hold\)/, 'the dialog sends nothing once actions went off');

@@ -149,6 +149,7 @@ const SAMPLES = samples as unknown as {
   mining_list_not_read: T.MiningDirectory;
   mining_list: T.MiningDirectory;
   mining_details_all: T.MineralDetail[];
+  mining_scans: T.MiningScan[];
   commodity_list_not_read: T.CommodityDirectory;
   commodity_list: T.CommodityDirectory;
   commodity_list_priced: T.CommodityDirectory;
@@ -1572,6 +1573,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const all = SAMPLES.mining_details_all;
       const hit = all.find((m) => m.id.toLowerCase() === q) ?? all.find((m) => m.commodity?.id.toLowerCase() === q || m.ores.some((o) => o.toLowerCase() === q)) ?? all.find((m) => m.commodity && short(m.id) === q);
       return { state: 'ready' as const, mineral: hit ? clone(hit) : null };
+    },
+    mining_scan: ({ req }) => {
+      const none = { signature: req.signature, exact: false, matches: [] };
+      if (!req.target) return { state: 'no-channel' as const, ...none };
+      if (!dataRead.has(id(req.target))) return { state: unread, ...none };
+      // The mock knows a few numbers; any other gets the last one's "closest" answer.
+      const all = SAMPLES.mining_scans;
+      return { ...clone(all.find((x) => x.signature === req.signature) ?? all[all.length - 1]!), signature: req.signature };
     },
     get_profile: ({ req }) => clone(chan(req).profile),
     preset_profile: ({ preset }) => presetProfile(preset),

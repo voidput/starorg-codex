@@ -104,6 +104,13 @@ One component for the Actions tab, the Actions page, the controls panel and the 
   states, not disablers: the button stays pressable while the gate is ready, as the Actions tab does.
 - **Dangerous.** PC: `ActionDialog` every time, also from the quick bar and inside a chip's
   detail. Device: shown disabled with the reason, never sent. Never in a default set.
+- **Helmet and air.** `toggleEquipHelmet` is one press for on and off, and the game does not say
+  whether the helmet is on. Where the last air reading says not breathable (and in EVA without a
+  good reading) the button reads "No air here" (or "Open space") and the press asks in the same
+  dialog, "Press anyway". Good air or no reading: as any other action, and nothing calls the air
+  safe. `lib/cockpit/helmetAir.ts` decides, `controls.tap` is its one call site, so it holds for
+  every button and panel key. A paired device asks too, in its own page: it is served the air
+  reading, and what it sends stays one plain press without a confirmation.
 
 ### 2.2 Quick-actions bar (`QuickBar`)
 

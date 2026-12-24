@@ -89,32 +89,46 @@ impl RealBackend {
         starorg_telemetry::qtfloor::QtFloors::from_game_bodies(&doc).map(Arc::new)
     }
 
-    /// The floors for a replay of `name`: the channel the screen streamed last (the selected
-    /// one), else the recording's own channel at the first install that has it. `None` when
-    /// neither is known or its data is not read.
-    fn replay_qt_floors(
+    /// The names of `target`'s build for ship guns: its cached `game-weapons`, on the same terms.
+    fn gun_names_of(&self, target: &ChannelRef) -> Option<Arc<starorg_telemetry::guns::GunNames>> {
+        let (tools, ch) = self.shop_tools(Some(target));
+        let doc = tools.cached_weapons(ch.as_deref()?)?;
+        starorg_telemetry::guns::GunNames::from_game_weapons(&doc).map(Arc::new)
+    }
+
+    /// Hand the stream what `target`'s cached game data adds to its frames.
+    fn set_frame_data(&self, target: &ChannelRef) {
+        self.telemetry.set_qt_floors(self.qt_floors_of(target));
+        self.telemetry.set_gun_names(self.gun_names_of(target));
+    }
+
+    /// Game data (`read`) for a replay of `name`: of the channel the screen streamed last (the
+    /// selected one), else of the recording's own channel at the first install that has it.
+    /// `None` when neither is known or its data is not read.
+    fn for_replay<T>(
         &self,
         target: Option<&ChannelRef>,
         name: &str,
-    ) -> Option<Arc<starorg_telemetry::qtfloor::QtFloors>> {
+        read: impl Fn(&ChannelRef) -> Option<T>,
+    ) -> Option<T> {
         if let Some(t) = target {
-            return self.qt_floors_of(t);
+            return read(t);
         }
         let dir = self.telemetry.recordings_dir()?;
         let channel = starorg_telemetry::record::info(&dir, name).ok()?.channel?;
         self.installs().iter().find_map(|f| {
             f.install.channels.iter().find(|c| c.name == channel)?;
-            self.qt_floors_of(&ChannelRef {
+            read(&ChannelRef {
                 install: f.ui_id(),
                 channel: channel.clone(),
             })
         })
     }
 
-    /// The streamed channel's quantum floors again (after "Read game data").
-    pub(super) fn telemetry_qt_floors_refresh(&self) {
+    /// The streamed channel's quantum floors and gun names again (after "Read game data").
+    pub(super) fn telemetry_game_data_refresh(&self) {
         if let Some(t) = self.telemetry.target() {
-            self.telemetry.set_qt_floors(self.qt_floors_of(&t));
+            self.set_frame_data(&t);
         }
     }
 
@@ -670,7 +684,7 @@ impl TelemetryBackend for RealBackend {
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
-        self.telemetry.set_qt_floors(self.qt_floors_of(&req));
+        self.set_frame_data(&req);
         // Loopback only, always (the dialer refuses any other host too).
         LoopbackAddr::from_socket_addr(gate::endpoint(s.port))
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
@@ -1008,7 +1022,9 @@ impl TelemetryBackend for RealBackend {
         // channel's floors.
         let target = self.telemetry.target();
         self.telemetry
-            .set_qt_floors(self.replay_qt_floors(target.as_ref(), &req.name));
+            .set_qt_floors(self.for_replay(target.as_ref(), &req.name, |t| self.qt_floors_of(t)));
+        self.telemetry
+            .set_gun_names(self.for_replay(target.as_ref(), &req.name, |t| self.gun_names_of(t)));
         self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| err(ErrorCode::Invalid, m))?;

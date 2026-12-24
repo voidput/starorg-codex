@@ -1057,8 +1057,8 @@ pub struct CommodityDetailRequest {
 // `starorg_mcp::mining`. Same cached data and states as the commodity list.
 pub use starorg_mcp::mining::{
     CurveSource as MiningCurveSource, Difficulty, ElementPhysics, Grade as MiningGrade, LaserClass,
-    MineralDetail, MineralSummary, MiningDirectory, MiningInfo, MiningPlace, OverrideUse,
-    PlaceQuality, Recommendation, ShipOption, Tool as MiningTool,
+    MineralDetail, MineralSummary, MiningDirectory, MiningInfo, MiningPlace, MiningScan,
+    MiningScanMatch, OverrideUse, PlaceQuality, Recommendation, ShipOption, Tool as MiningTool,
 };
 
 /// Every mineral of `target`'s build, from its cached game data. `None`: `no-channel`.
@@ -1072,6 +1072,13 @@ pub struct MiningListRequest {
 pub struct MiningDetailRequest {
     pub target: Option<ChannelRef>,
     pub id: String,
+}
+
+/// `signature`: the RS number a mining scan shows (one rock's, or a cluster's sum).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MiningScanRequest {
+    pub target: Option<ChannelRef>,
+    pub signature: f64,
 }
 
 /// Never prints the token.

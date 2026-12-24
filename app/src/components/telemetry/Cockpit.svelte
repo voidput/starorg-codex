@@ -67,6 +67,7 @@
   import Play from '@lucide/svelte/icons/play';
   import Settings from '@lucide/svelte/icons/settings';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import { gunWord } from '@/lib/designer/guns';
   import { Button } from '@/components/ui/button';
   import DialNotes from '@/components/telemetry/DialNotes.svelte';
   import AwayCard from '@/components/telemetry/AwayCard.svelte';
@@ -247,6 +248,9 @@
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
+  /** The guns this seat reports, by name (guns.ts): the first few, the rest counted. */
+  const GUNS_SHOWN = 6;
+  const guns = $derived(ship && Array.isArray(frame?.guns) ? frame.guns : []);
   const chip = $derived(arenaChip(arena));
   /** The record of the current ship's 3D model (the frame's class, else the context's); null: unknown. */
   const modelWhat = $derived(shipModelWhat(ship?.class_name, context?.ship));
@@ -610,7 +614,7 @@
           {@render vitalsRow()}
         </div>
       </div>
-      {#if sys.length || powerOff !== null}
+      {#if sys.length || powerOff !== null || guns.length}
         <div class="ck-sys grid gap-3">
           {#if sys.length}
             <ul aria-label="Systems" class={cn('flex flex-wrap items-center', cp.on ? 'gap-2' : 'gap-1.5')}>
@@ -638,6 +642,19 @@
               {#if cm?.noise !== null && cm?.noise !== undefined}
                 <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Noise</span><span class="mono text-[11.5px]">{cm.noise}</span></li>
               {/if}
+            </ul>
+          {/if}
+          {#if guns.length}
+            <!-- In one line with the chips' type: name and state, never "overheated" or "empty", which the game does not send. -->
+            <ul aria-label="Guns" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+              {#each guns.slice(0, GUNS_SHOWN) as g, i (i)}
+                {@const st = gunWord(g.state)}
+                <li class="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
+                  <span class="truncate">{g.name || `Gun ${i + 1}`}</span>
+                  <span class={cn('mono shrink-0 text-[11.5px]', st.tone === 'warn' ? 'text-warning' : st.tone ? 'text-muted-foreground' : 'text-success')}>{st.word}</span>
+                </li>
+              {/each}
+              {#if guns.length > GUNS_SHOWN}<li class="text-muted-foreground">+{guns.length - GUNS_SHOWN} more</li>{/if}
             </ul>
           {/if}
           {#if powerOff !== null}

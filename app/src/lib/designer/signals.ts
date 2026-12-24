@@ -310,6 +310,22 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "game.log.watch8.active", family: 'game', kind: { t: 'bool' }, identity: false, since: 3, retired: null, verified: true, needsShip: false },
   { id: "alert.pull_up", family: 'alert', kind: { t: 'alert_level', severity: "critical" }, identity: false, since: 4, retired: null, verified: true, needsShip: false },
   { id: "alert.heart_rate_high", family: 'alert', kind: { t: 'alert_level', severity: "warn" }, identity: false, since: 4, retired: null, verified: true, needsShip: false },
+  { id: "ship.gun1.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun1.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun2.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun2.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun3.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun3.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun4.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun4.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun5.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun5.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun6.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun6.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun7.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun7.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun8.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "ship.gun8.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
 ];
 
 const BY_ID: ReadonlyMap<string, SignalDef> = new Map(SIGNALS.map((s) => [s.id, s]));

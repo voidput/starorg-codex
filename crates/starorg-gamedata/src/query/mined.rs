@@ -405,10 +405,24 @@ pub struct ScanRow {
     /// Names beyond those listed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub more_names: Option<usize>,
+    /// The ores these rocks can hold, the largest expected share first, up to [`SCAN_NAMES`].
+    /// Of a row with several rocks: what any of them can hold.
+    pub holds: Vec<String>,
+    /// Ores beyond those listed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more_holds: Option<usize>,
 }
 
-/// Names one [`ScanRow`] lists.
+/// Names (and ores) one [`ScanRow`] lists.
 pub const SCAN_NAMES: usize = 6;
+
+/// How much of a rock an ore is expected to be: the middle of its range times its chance to be
+/// there at all (a missing number counts as all of it), for ordering only.
+fn ore_share(o: &MinedOre) -> f64 {
+    let min = o.min_percent.unwrap_or(0.0);
+    let max = o.max_percent.unwrap_or(100.0);
+    (min + max) / 2.0 * o.probability.unwrap_or(1.0)
+}
 
 /// A rock's scanner name: its deposit, or for an unresolved string key the ore it names
 /// (`@items_commodities_raw_ice` -> `Ice`).
@@ -430,6 +444,7 @@ fn scan_name(r: &MinedRock) -> Option<String> {
 pub fn scan_table(spawns: &MiningSpawns) -> Vec<ScanRow> {
     let mut rows: Vec<(ScanRow, Vec<String>)> = Vec::new();
     let mut mixed: Vec<bool> = Vec::new();
+    let mut held: Vec<BTreeMap<String, f64>> = Vec::new();
     for r in &spawns.rocks {
         let Some(signature) = r.signature.filter(|s| *s > 0.0) else {
             continue;
@@ -453,6 +468,7 @@ pub fn scan_table(spawns: &MiningSpawns) -> Vec<ScanRow> {
         }
         let i = at.unwrap_or_else(|| {
             mixed.push(false);
+            held.push(BTreeMap::new());
             rows.push((
                 ScanRow {
                     signature,
@@ -461,6 +477,8 @@ pub fn scan_table(spawns: &MiningSpawns) -> Vec<ScanRow> {
                     site,
                     names: Vec::new(),
                     more_names: None,
+                    holds: Vec::new(),
+                    more_holds: None,
                 },
                 Vec::new(),
             ));
@@ -471,11 +489,20 @@ pub fn scan_table(spawns: &MiningSpawns) -> Vec<ScanRow> {
         {
             rows[i].1.push(n);
         }
+        for o in &r.ores {
+            let core = ore_core(&o.element);
+            if core.is_empty() || core.contains("test") {
+                continue;
+            }
+            let best = held[i].entry(title(&core)).or_insert(0.0);
+            *best = best.max(ore_share(o));
+        }
     }
     let mut out: Vec<ScanRow> = rows
         .into_iter()
         .zip(mixed)
-        .map(|((mut row, mut names), mixed)| {
+        .zip(held)
+        .map(|(((mut row, mut names), mixed), held)| {
             if mixed {
                 row.site = None;
             }
@@ -483,6 +510,11 @@ pub fn scan_table(spawns: &MiningSpawns) -> Vec<ScanRow> {
             row.more_names = names.len().checked_sub(SCAN_NAMES).filter(|n| *n > 0);
             names.truncate(SCAN_NAMES);
             row.names = names;
+            let mut held: Vec<(String, f64)> = held.into_iter().collect();
+            // Stable: equal shares stay in name order.
+            held.sort_by(|a, b| b.1.total_cmp(&a.1));
+            row.more_holds = held.len().checked_sub(SCAN_NAMES).filter(|n| *n > 0);
+            row.holds = held.into_iter().take(SCAN_NAMES).map(|(n, _)| n).collect();
             row
         })
         .collect();
@@ -834,8 +866,12 @@ mod tests {
     #[test]
     fn scan_signatures_name_rocks_and_clusters() {
         let s: MiningSpawns = serde_json::from_value(serde_json::json!({"rocks": [
-            {"rock": "MineableRock_AsteroidRare_Zz", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 3500},
-            {"rock": "MineableRock_AsteroidRare_Zz_b", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 3500},
+            {"rock": "MineableRock_AsteroidRare_Zz", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 3500, "ores": [
+                {"element": "yy_ore", "minPercent": 40, "maxPercent": 60, "probability": 0.2},
+                {"element": "zzium_ore", "minPercent": 20, "maxPercent": 40, "probability": 1},
+                {"element": "test_ore", "minPercent": 90, "maxPercent": 90}]},
+            {"rock": "MineableRock_AsteroidRare_Zz_b", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 3500, "ores": [
+                {"element": "xx_raw", "minPercent": 1, "maxPercent": 3, "probability": 1}]},
             {"rock": "MineableRock_AsteroidCommon_Yy", "kind": "ship", "tier": "Common", "deposit": "Yy (Ore)", "signature": 4200},
             {"rock": "MineableRock_SurfaceCommon_Yy", "kind": "ship", "tier": "Common", "deposit": "Yy (Ore)", "signature": 4200},
             {"rock": "MineableRock_SurfaceRare_Zz", "kind": "ship", "tier": "Rare", "deposit": "Zzium (Ore)", "signature": 1750},
@@ -854,6 +890,9 @@ mod tests {
         );
         assert_eq!(t[2].names, ["Zzium (Ore)"], "two rocks, one name");
         assert_eq!(t[4].names, ["Yyice"], "an unresolved key names its ore");
+        // What the row's rocks can hold: the largest expected share first, no test ore.
+        assert_eq!(t[2].holds, ["Zzium", "Yy", "Xx"]);
+        assert_eq!((t[2].more_holds, t[0].holds.len()), (None, 0));
         // One rock, and a cluster: 7000 is two asteroid rocks or four surface ones.
         let (m, guess) = scan_lookup(&s, 4300.0);
         assert_eq!((m.len(), m[0].rocks, guess), (1, 1, false));

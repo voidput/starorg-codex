@@ -894,6 +894,54 @@
 .cp-list-empty {
   color: var(--look-muted);
 }
+.cp-guns {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--look-label-size);
+}
+.cp-guns ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  column-gap: 1.4em;
+}
+.cp-guns ul[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cp-guns li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6em;
+  min-width: 0;
+  height: 1.55em;
+  line-height: 1.55em;
+  white-space: nowrap;
+  color: var(--look-text);
+}
+.cp-guns li.cp-list-empty {
+  color: var(--look-muted);
+}
+.cp-gun-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-guns b {
+  flex: none;
+  font-weight: 600;
+}
+.cp-guns li[data-tone='warn'] b {
+  color: var(--look-warn);
+}
+.cp-guns li[data-tone='dim'] b {
+  color: var(--look-muted);
+}
 .cp-frame-el[data-edge='box'] {
   border: var(--look-edge-width) solid var(--look-edge);
   border-radius: var(--look-radius);

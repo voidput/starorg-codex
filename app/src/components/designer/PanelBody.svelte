@@ -40,6 +40,7 @@
   import LampsElement from './elements/LampsElement.svelte';
   import ShieldElement from './elements/ShieldElement.svelte';
   import TimerElement from './elements/TimerElement.svelte';
+  import GunsElement from './elements/GunsElement.svelte';
   import ListElement from './elements/ListElement.svelte';
   import FrameElement from './elements/FrameElement.svelte';
   import PlaceholderElement from './elements/PlaceholderElement.svelte';
@@ -230,6 +231,8 @@
             <TimerElement el={e} r={b.r} def={b.def} wrong={b.wrong} {now} />
           {:else if e.kind === 'list'}
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
+          {:else if e.kind === 'guns'}
+            <GunsElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page'}

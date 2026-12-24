@@ -164,6 +164,7 @@
     if (v.dangerous && controls.kind === 'local' && size !== 'pad') return { text: 'Asks first', cls: 'text-destructive' };
     if (v.phase === 'sending') return { text: 'Sending…', cls: 'text-foreground/85' };
     if (v.phase === 'waiting') return { text: 'Waiting…', cls: 'text-foreground/85' };
+    if (v.warns) return { text: v.warns, cls: 'text-warning' };
     return null;
   }
   /** The second line's size: never under 12 px (13 px on the big pad buttons). */
@@ -203,6 +204,7 @@
         sizeClass[size],
         toneClass[v.tone],
         v.dangerous && 'border-destructive/70 text-destructive border-2',
+        v.warns && 'border-warning border-2',
         v.pending && 'border-primary ring-primary/50 border-2 ring-2 ring-inset',
         v.disabled && 'border-dashed',
       )}

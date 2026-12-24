@@ -15,6 +15,7 @@ use starorg_mcp::commodities::{
 };
 use starorg_mcp::mining::{
     ElementIn, GameBodies, MiningIndex, WeaponIn, build_index, directory, empty_directory,
+    empty_scan, scan,
 };
 use std::sync::OnceLock;
 
@@ -158,14 +159,14 @@ fn data_json() -> Value {
 fn spawns_json() -> Value {
     json!({
         "rocks": [
-            {"rock": "MineableRock_Synthium", "kind": "ship", "tier": "Common", "signature": 4200, "ores": [
+            {"rock": "MineableRock_Synthium", "kind": "ship", "tier": "Common", "deposit": "Synthium (Ore)", "signature": 4200, "ores": [
                 {"element": "synthium_ore", "minPercent": 20, "maxPercent": 45, "probability": 1, "qualityScale": 1},
                 {"element": "mockite_ore", "minPercent": 2, "maxPercent": 5, "probability": 0.4, "qualityScale": 0.8}]},
-            {"rock": "MineableRock_Asteroid_Fixtanium", "kind": "ship", "tier": "Legendary", "signature": 3900, "ores": [
+            {"rock": "MineableRock_Asteroid_Fixtanium", "kind": "ship", "tier": "Legendary", "deposit": "Fixtanium (Raw)", "signature": 3900, "ores": [
                 {"element": "fixtanium_raw", "minPercent": 10, "maxPercent": 30, "probability": 1, "qualityScale": 1},
                 {"element": "synthium_ore", "minPercent": 30, "maxPercent": 60, "probability": 1, "qualityScale": 0.49}]},
-            {"rock": "MineableRock_GroundVehicle_Mockite", "kind": "vehicle", "signature": 1700, "ores": [{"element": "mockite_ore", "minPercent": 50, "maxPercent": 100}]},
-            {"rock": "MineableRock_FPS_Stubbite", "kind": "hand", "signature": 3000, "ores": [{"element": "minableelement_fps_stubbite", "minPercent": 50, "maxPercent": 100}]}
+            {"rock": "MineableRock_GroundVehicle_Mockite", "kind": "vehicle", "deposit": "Mockite Deposit", "signature": 1700, "ores": [{"element": "mockite_ore", "minPercent": 50, "maxPercent": 100}]},
+            {"rock": "MineableRock_FPS_Stubbite", "kind": "hand", "deposit": "Stubbite", "signature": 3000, "ores": [{"element": "minableelement_fps_stubbite", "minPercent": 50, "maxPercent": 100}]}
         ],
         "oreSpawns": [
             {"ore": "synthium_ore", "location": "Stanton1", "system": "Stanton", "body": "Hurston", "rock": "MineableRock_Synthium", "kind": "ship", "tier": "Common", "signature": 4200, "spawnShare": 0.4, "minPercent": 20, "maxPercent": 45, "qualityScale": 1},
@@ -440,6 +441,19 @@ pub fn mock_mining_detail(read: Option<bool>, id: &str) -> MiningInfo {
         },
     }
 }
+
+/// A signature looked up in the mock's rocks, as [`mock_mining_list`].
+pub fn mock_mining_scan(read: Option<bool>, signature: f64) -> MiningScan {
+    match read {
+        None => empty_scan(CommodityDataState::NoChannel, signature),
+        Some(false) => empty_scan(CommodityDataState::NotRead, signature),
+        Some(true) => scan(&mock().spawns, signature),
+    }
+}
+
+/// The numbers the TS mock can look up: one rock, a cluster, two readings, and one off (its
+/// answer to every other number).
+pub const MOCK_SCANS: &[f64] = &[3900.0, 8400.0, 54600.0, 5100.0, 4000.0];
 
 /// Every mineral's detail (the TS mock serves `mining_detail` from this list).
 pub fn mock_all_minerals() -> Vec<MineralDetail> {

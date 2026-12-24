@@ -32,6 +32,7 @@ import { humanName } from '../telemetry.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
 import { SHAPES, isShape, type Shape } from './shapes.ts';
 import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
+import { GUN_SIGNALS } from './guns.ts';
 import { cleanText } from './text.ts';
 
 export const PANEL_FORMAT = 'starorg-codex-panel';
@@ -59,7 +60,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -73,7 +74,7 @@ export type TextRole = (typeof TEXT_ROLES)[number];
 export const BAR_DIRS = ['right', 'up'] as const;
 export const GAUGE_SWEEPS = [180, 240, 270] as const;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -234,6 +235,11 @@ export interface TimerEl extends Base {
 export interface ListEl extends Base {
   kind: 'list';
   signal: string;
+  rows?: number;
+}
+/** The seat's guns by name with their state (guns.ts): a fixed source, only the row cap is the file's. */
+export interface GunsEl extends Base {
+  kind: 'guns';
   rows?: number;
 }
 export interface ButtonEl extends Base {
@@ -429,7 +435,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PlaceholderEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PlaceholderEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -991,6 +997,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       if (!s) return null;
       return set({ kind, ...base, signal: s } as ListEl, { rows: bounded(o, 'rows', 1, 12, true, path, ctx) });
     }
+    case 'guns':
+      return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx) });
     case 'button': {
       const action = own(o, 'action');
       if (!validActionName(action)) {
@@ -1447,6 +1455,9 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'steps':
         e.steps.forEach((x) => ruleSignals(x.when).forEach(add));
+        break;
+      case 'guns':
+        GUN_SIGNALS.forEach(add);
         break;
       case 'banner':
         e.items.forEach((x) => ruleSignals(x.when).forEach(add));

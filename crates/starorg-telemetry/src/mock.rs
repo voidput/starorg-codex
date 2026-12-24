@@ -434,7 +434,14 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("use_single_pips", 7, Bool, ""),
             ],
         ),
-        msg("Weapon", &[F("ready_to_fire", 1, Bool, "")]),
+        msg(
+            "Weapon",
+            &[
+                F("name", 1, Str, ""),
+                F("is_powered", 2, Bool, ""),
+                F("ready_to_fire", 3, Bool, ""),
+            ],
+        ),
         msg(
             "Countermeasures",
             &[
@@ -983,9 +990,13 @@ fn controls(m: &mut DynamicMessage, t: f64, st: &MockState) {
         .parent_pool()
         .get_message_by_name(&format!("{PKG}.Weapon"))
     {
+        // The class with the item's number behind it, as the game names them.
         let list = (0..2)
-            .map(|_| {
+            .map(|i| {
                 let mut w = DynamicMessage::new(weapon.clone());
+                let name = ["MOCK_LaserRepeater_S2_1", "MOCK_BallisticGatling_S3_2"][i];
+                set(&mut w, "name", Value::String(name.into()));
+                set(&mut w, "is_powered", b(st.weapons_power));
                 set(&mut w, "ready_to_fire", b(guns));
                 Value::Message(w)
             })

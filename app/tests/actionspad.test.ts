@@ -145,10 +145,12 @@ test('dangerous actions: on the PC the Actions tab\'s dialog, every time', () =>
   assert.equal(padFeedback('v_lights', ok, 'local').text, 'Lights: sent.');
   // One dialog per window on the PC (the display window and the main window), none on a device.
   const confirm = src('../src/components/telemetry/controls/PressConfirm.svelte');
-  assert.match(confirm, /destructive=\{!!p\?\.dangerous\}/);
+  assert.match(confirm, /destructive=\{!!p\?\.dangerous \|\| !!p\?\.air\}/);
   assert.match(src('../src/DisplayApp.svelte'), /<PressConfirm \/>/);
   assert.match(src('../src/components/screens/TelemetryScreen.svelte'), /<PressConfirm \/>/);
-  assert.doesNotMatch(src('../src/RemoteApp.svelte'), /PressConfirm/);
+  // A device mounts it for the helmet's air question only: a dangerous action never gets as far as a
+  // dialog there (`tapDecision` ignores it), and no confirmation is ever sent (`sendArgs`).
+  assert.match(src('../src/RemoteApp.svelte'), /<PressConfirm \/>/);
 });
 
 test('the paired page never reaches the app\'s own commands', () => {

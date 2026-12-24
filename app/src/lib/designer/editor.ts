@@ -57,7 +57,7 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 
 /** Kinds the palette offers, by group, in its order (every kind). */
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
-  { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list'] },
+  { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'page'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
@@ -77,6 +77,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   spark: 'History line',
   timer: 'Timer',
   list: 'List',
+  guns: 'Guns by name',
   button: 'Button',
   stack: 'Either / or (stack)',
   frame: 'Frame',
@@ -108,6 +109,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   spark: 'A short history line',
   timer: 'A countdown or count-up',
   list: 'Newest lines of a feed',
+  guns: 'The fitted guns by name, each with its state',
   button: 'A game action with its state',
   stack: 'Shows the first case whose rule holds',
   frame: 'A border or divider',
@@ -139,6 +141,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   spark: [24, 6],
   timer: [12, 6],
   list: [24, 10],
+  guns: [24, 12],
   button: [8, 6],
   stack: [12, 12],
   frame: [24, 1],
@@ -235,6 +238,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at, text: 'Label', role: 'label' };
     case 'frame':
       return { kind, at, edge: 'bottom' };
+    case 'guns':
+      return { kind, at };
     case 'button':
       return { kind, at, action: '' };
     case 'lamps':

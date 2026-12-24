@@ -13,7 +13,8 @@
  *   refcount), the window is visible and a frame exists; again at 150, 400 and 900 ms after a
  *   press is answered OK.
  * - Presses: optimistic with rollback (lib/cockpit/press.ts). Dangerous actions ask every time on
- *   the PC (`confirm`, shown by PressConfirm.svelte); a device never sends one. The decisions are
+ *   the PC (`confirm`, shown by PressConfirm.svelte); a device never sends one. The helmet where
+ *   there is no air asks in the same dialog, on a device too (helmetAir.ts, a check of the page). The decisions are
  *   pure (press.ts `tapDecision`, `lateConfirm`, `readsAfter`) so node tests run them. One tap is
  *   one press (a held key's repeats are dropped, `isKeyRepeat`); a hold only on the PC, from the
  *   Actions tab's Hold button or a cockpit control held (`holdFor`: holdable actions only). A
@@ -27,6 +28,7 @@ import { telemetryApi, type TelemetryControlStates } from '@/lib/contract/teleme
 import { controlIndex, humanName } from '@/lib/telemetry';
 import { padFeedback, padNeedsConfirm, padWord, type ActionsTransport, type PadList, type PadPress } from '@/lib/actionsPad';
 import type { ActionsReady } from '@/lib/remote/actions';
+import { airWarning, type AirWarning } from '@/lib/cockpit/helmetAir';
 import { EMPTY_BOOK, STATUS_MS, armDecision, bookBusy, buttonView, holdFor, lateConfirm, pressStep, readsAfter, rememberLabels, sendArgs, tapDecision, type ButtonView, type LabelMemory, type PressBook, type PressEvent } from '@/lib/cockpit/press';
 import { telemetry } from '@/lib/stores/telemetry.svelte';
 
@@ -56,8 +58,9 @@ class Controls {
   /** How many status lines (the Actions page's, the Actions tab's) are on screen: the quick bar
    *  draws its own (screen readers only) while none is, so each answer is spoken once. */
   statusLines = $state(0);
-  /** The press waiting for the PC's dialog (dangerous: every time). */
-  confirm = $state<{ action: string; hold: number | null; dangerous: boolean } | null>(null);
+  /** The press waiting for the dialog (dangerous: every time, the PC only; `air`: the helmet where
+   *  there is no air, helmetAir.ts, a device too). */
+  confirm = $state<{ action: string; hold: number | null; dangerous: boolean; air?: AirWarning | null } | null>(null);
   confirmOpen = $state(false);
   /** The button last pressed: focus goes back to it after the dialog. */
   opener: HTMLElement | null = null;
@@ -237,6 +240,7 @@ class Controls {
       listed: this.listed.has(action),
       dangerous: this.dangerous.includes(action),
       pcOnly: this.pcOnly.includes(action),
+      warns: airWarning(action, telemetry.frame)?.word,
     });
   }
 
@@ -249,8 +253,9 @@ class Controls {
     if (d === 'ignore') return;
     this.#say(null);
     const held = holdFor({ kind, action, holdable: this.list?.holdable, hold });
-    if (d === 'confirm') {
-      this.confirm = { action, hold: held, dangerous: true };
+    const air = airWarning(action, telemetry.frame);
+    if (d === 'confirm' || air) {
+      this.confirm = { action, hold: held, dangerous: d === 'confirm', air };
       this.confirmOpen = true;
       return;
     }

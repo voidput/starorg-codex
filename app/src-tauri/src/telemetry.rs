@@ -91,6 +91,7 @@ use starorg_telemetry::gamelog::missions::{MissionRun, MissionsView, SharedMissi
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
 use starorg_telemetry::gamelog::usage::{self, Store as UsageStore};
 use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
+use starorg_telemetry::guns::{self, GunNames};
 use starorg_telemetry::history::{History, HistoryView};
 use starorg_telemetry::live::{self, LinkStatus, LiveEvent, LiveOptions};
 use starorg_telemetry::mock::{self, MockGame};
@@ -845,6 +846,8 @@ pub struct TelemetryHost {
     farm_inputs: Arc<Mutex<FarmInputs>>,
     /// The quantum floors of the streamed build's planets and moons ([`Self::set_qt_floors`]).
     qt_floors: Arc<Mutex<Option<Arc<QtFloors>>>>,
+    /// The streamed build's names for ship guns ([`Self::set_gun_names`]).
+    gun_names: Arc<Mutex<Option<Arc<GunNames>>>>,
     /// The last body's floor, held over frames that name none, for one session.
     qt_hold: Arc<Mutex<(u64, QtHold)>>,
     /// The typed passphrase and what worked per channel (memory only).
@@ -913,6 +916,7 @@ pub fn mock_frame(schema: &Schema, seq: u64, t: f64, state: &mock::MockState) ->
         raw,
         qt_floor: None,
         qt_no_data: false,
+        guns: Vec::new(),
     }
 }
 
@@ -1202,6 +1206,7 @@ impl TelemetryHost {
             lan,
             farm_inputs: Arc::default(),
             qt_floors: Arc::default(),
+            gun_names: Arc::default(),
             qt_hold: Arc::default(),
             dial: DialState::default(),
             sync_gate: Arc::default(),
@@ -1224,6 +1229,22 @@ impl TelemetryHost {
     /// The floors [`Self::set_qt_floors`] last handed over.
     pub fn qt_floors(&self) -> Option<Arc<QtFloors>> {
         lock(&self.qt_floors).clone()
+    }
+
+    /// The build's own names for ship guns (cached game data only; `None`: not read yet, the
+    /// frames then carry the tidied class name). See [`starorg_telemetry::guns`].
+    pub fn set_gun_names(&self, names: Option<Arc<GunNames>>) {
+        *lock(&self.gun_names) = names;
+    }
+
+    /// What this build's game data adds to a frame of `session`: the body's quantum floor and
+    /// the guns' names.
+    fn put_game_data(&self, session: u64, f: &mut Frame) {
+        self.put_qt_floor(session, f);
+        let names = lock(&self.gun_names).clone();
+        if names.is_some() {
+            f.guns = guns::of(&f.raw, names.as_deref());
+        }
     }
 
     /// Fill `f.qt_floor` (the body's floor, held over frames that name no body for
@@ -1586,7 +1607,7 @@ impl TelemetryHost {
     /// recording, and through the alert rules.
     fn forward(&self, session: u64, mut ev: LiveEvent) -> bool {
         if let LiveEvent::Frame(f) = &mut ev {
-            self.put_qt_floor(session, f);
+            self.put_game_data(session, f);
         }
         let meta = {
             let mut r = lock(&self.state);
@@ -2688,7 +2709,7 @@ impl TelemetryHost {
         }
         // A recording keeps no floor: the current build's game data gives it.
         if let Some(f) = &mut frame {
-            self.put_qt_floor(session, f);
+            self.put_game_data(session, f);
         }
         // The bridge serves a replay as the source does (`replay <name>`, streaming).
         if let Some(f) = &frame {
@@ -4084,6 +4105,7 @@ mod tests {
                 raw,
                 qt_floor: None,
                 qt_no_data: false,
+                guns: Vec::new(),
             }))
         };
         let host = TelemetryHost::default();
@@ -4143,6 +4165,7 @@ mod tests {
             raw,
             qt_floor: None,
             qt_no_data: false,
+            guns: Vec::new(),
         }))
     }
 
@@ -4391,6 +4414,7 @@ mod tests {
             raw,
             qt_floor: None,
             qt_no_data: false,
+            guns: Vec::new(),
         }
     }
 
@@ -4694,12 +4718,16 @@ mod tests {
                 raw,
                 qt_floor: None,
                 qt_no_data: false,
+                guns: Vec::new(),
             }))
         };
         // No game data read: no floor.
         assert!(host.forward(session, at(1, "MockPlanet")));
         host.set_qt_floors(Some(Arc::new(
             crate::contract::mock_telemetry::mock_qt_floors(),
+        )));
+        host.set_gun_names(Some(Arc::new(
+            crate::contract::mock_telemetry::mock_gun_names(),
         )));
         assert!(host.forward(session, at(2, "MockPlanet")));
         let got = got.lock().unwrap();
@@ -4743,6 +4771,7 @@ mod tests {
                 raw,
                 qt_floor: None,
                 qt_no_data: false,
+                guns: Vec::new(),
             }
         };
         // 3 s low, then a climb through the 3,200 m mock floor.

@@ -729,6 +729,13 @@ hand-mined and ROC-mined ones, and the harvestables with a quality curve. Chips 
 it is mined (**Hand**, **ROC**, **Ship**); **Best quality** sorts by the best place's chance of
 a high roll.
 
+**Scan signature**, on top, answers the number your scanner shows over a rock: type it and press
+Enter or **Look up**. You get the rocks it can be, how many of them (a cluster shows the sum of its
+rocks, so 7,170 can be two rocks of 3,585), how each is mined, and what it can hold, the largest
+expected share first. One number can fit several rocks. When nothing adds up, the closest rocks
+come first with how far off they are. The last few lookups stay as buttons until you close the app.
+It needs the mining data of this build (**Read game data**).
+
 **By place** turns it around: every planet, moon and belt by system, with how many resources
 spawn there. Pick one to see them all, ship-mined, ROC-mined and hand-mined apart, most common
 first: share of patches, patch size, the most of the rock that is the resource, and the share of
@@ -1215,6 +1222,11 @@ Each tab lists its own **Not active** rows. What the panels show:
     pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**
     counts, and an **Off:** line with the power switches the game reports off as chips (a ship
     without the part reads off too);
+  - your guns by name, each **Ready**, **Not ready** or **Off** (the first six, then how many
+    more). The game does not say why a gun is not ready: overheated, out of ammunition or another
+    mode all read the same. The names come from this build's game data (**Read game data**), else
+    from the game's own class name. A seat that reports no guns shows no list. The Combat and
+    Gunner screens have the same list, and the Designer has it as **Guns by name**;
   - **Ship model**, closed by default (the app remembers whether you left it open): the ship
     you are in, in 3D, as the Explorer's Model tab draws it (geometry only), at its lightest
     detail. It needs Developer mode and reads the model from the game files of the channel
@@ -1926,6 +1938,12 @@ your displays by hand and press **Save what is open now as a set**.
   fits 2560x720 without scrolling; upright it is one column with large numbers. Missions and
   Session show the same panels as the Live page (the balance is never shown, only gains and
   spends). Alerts, History, Events, People, Stats and Recordings stay in the main window.
+- **Helmet where there is no air.** When the last reading says the air is not breathable, the
+  **Helmet on / off** button reads **No air here** (**Open space** while you float outside without
+  a reading) and a tap asks first; **Press anyway** sends it. The game does not say whether your
+  helmet is on, so it asks either way. It is a warning, not a promise: with good air, or no
+  reading at all, the button works as always and nothing says the air is safe. The same goes for
+  the quick bar, your own panels and a paired phone.
 - **Actions.** Buttons that press game actions (lights, landing gear, shields...), all one
   size and on one grid, in groups that sit side by side across the whole width (up to ten
   buttons across on the Edge) so most of them fit without scrolling. On foot the

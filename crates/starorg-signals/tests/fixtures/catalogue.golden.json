@@ -2429,6 +2429,150 @@
       "retired": null,
       "since": 4,
       "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun1.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun1.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun2.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun2.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun3.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun3.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun4.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun4.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun5.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun5.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun6.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun6.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun7.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun7.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun8.name",
+      "kind": "text:48",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.gun8.state",
+      "kind": "state:ready|not_ready|off|unknown",
+      "needs_ship": true,
+      "retired": null,
+      "since": 4,
+      "verified": true
     }
   ],
   "version": 4
