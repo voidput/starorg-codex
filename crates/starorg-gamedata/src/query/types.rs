@@ -137,8 +137,30 @@ pub struct ContractAward {
 }
 
 impl ContractAward {
-    /// What to call the contract: its title, else its debug name.
+    /// What to call the contract: its title, else its debug name. A title that is only a
+    /// `~mission(...)` slot (the game fills it in at run time) names nothing.
     pub fn label(&self) -> &str {
-        self.title.as_deref().unwrap_or(&self.contract)
+        self.title
+            .as_deref()
+            .filter(|t| !t.starts_with("~mission("))
+            .unwrap_or(&self.contract)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_contract_is_called_by_its_title_unless_that_is_a_run_time_slot() {
+        let mut a = ContractAward {
+            contract: "Bounty_Easy".into(),
+            ..Default::default()
+        };
+        assert_eq!(a.label(), "Bounty_Easy");
+        a.title = Some("Orange Contract: Protect ~mission(Objects)".into());
+        assert_eq!(a.label(), "Orange Contract: Protect ~mission(Objects)");
+        a.title = Some("~mission(Contractor|BountyTitle)".into());
+        assert_eq!(a.label(), "Bounty_Easy");
     }
 }

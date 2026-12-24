@@ -2471,6 +2471,12 @@ fn mission(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             continue;
         }
         let i = slot(&mut contracts, &aw.contract, None);
+        if let Some(t) = &aw.title {
+            contracts[i].1["title"] = json!(t);
+        }
+        if aw.not_for_release {
+            contracts[i].1["notForRelease"] = json!(true);
+        }
         if let Some(list) = contracts[i].1["items"].as_array_mut() {
             list.push(json!({"item": aw.item, "amount": aw.amount}));
         }

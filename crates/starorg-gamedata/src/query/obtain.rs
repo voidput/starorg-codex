@@ -2566,8 +2566,16 @@ mod tests {
             generator: "TheCollector".into(),
             contract: "TheCollector_FS9".into(),
             item: "behr_lmg_ballistic_01".into(),
+            title: Some("FS-9 For Favours".into()),
             ..Default::default()
         }]);
+        // Unfinished content is never a way to get an item.
+        d.contract_awards.as_mut().unwrap().push(ContractAward {
+            contract: "Dev_Test".into(),
+            item: "behr_lmg_ballistic_01".into(),
+            not_for_release: true,
+            ..Default::default()
+        });
         let row = |uuid: Option<&str>, name: Option<&str>, terminal: &str, buy: f64| ShopPrice {
             item_uuid: uuid.map(str::to_string),
             item_name: name.map(str::to_string),
@@ -2583,6 +2591,7 @@ mod tests {
         let index = build_loot_index(d.loot.as_ref().unwrap());
         let report = obtain(&d, &fs9(), Some(&index), &ObtainOptions::default());
         assert_eq!(report.blueprints.len(), 1);
+        assert_eq!(report.contract_awards.len(), 1);
         assert_eq!(report.contract_awards[0].contract, "TheCollector_FS9");
         let names: Vec<&str> = report
             .shops
@@ -2592,7 +2601,10 @@ mod tests {
         assert_eq!(names, ["Guns Ruin", "No uuid row"]);
         let text = render_obtain(&report, 15, Some(true));
         assert!(text.contains("Guns Ruin"));
-        assert!(text.contains("TheCollector_FS9"));
+        assert!(
+            text.contains("FS-9 For Favours"),
+            "the title names the contract"
+        );
     }
 
     #[test]
