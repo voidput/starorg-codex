@@ -31,7 +31,7 @@ my-pack/
   pack.json            format, version, id, name, pack_version, author, licence, about, kinds
   icon.png             optional, 256 x 256 at most
   LICENSE              optional, plain text
-  sounds/<alert id>.<wav|ogg|mp3|flac>
+  sounds/<alert id>.<wav|ogg|mp3>
   looks/<name>.json
   panels/<name>.json
 ```
@@ -45,7 +45,8 @@ my-pack/
   refuses the whole pack with the reason.
 - **Sounds** are checked by the same code as your own alert sounds (WAV, Ogg or MP3, read from
   the content, at most 2 MB and 10 s each). A sound that does not pass, an alert id this version
-  does not have, or a FLAC file is skipped and named; the rest of the pack still adds.
+  does not have, or a FLAC file (not read in this version) is skipped and named; the rest of
+  the pack still adds.
 - **Looks and panels** are kept as their JSON text. The designer checks each one when you open
   it; the pack itself gives them nothing to run.
 - Names, author, licence and about text are shown as plain text with control and
@@ -69,9 +70,30 @@ packs/
 Every read of an installed file is checked against the checksum taken when it was added; a
 file changed on disk is not used.
 
+The diagnostics report (Settings > Storage and help) lists each pack by id, version and the
+kinds switched on, and how many local folders there are; never a pack's name, text or files.
+
 **Making a pack:** put its folder in `packs/dev/`. It is listed as **local** and read again
 every two seconds while the Packs section is open, so an edited look or panel shows up within a
 couple of seconds, with any error named by file and line.
+
+## Using pack sounds
+
+- Every Sound menu (Settings > Live telemetry > Alerts and sounds: by severity, per rule, per
+  Game.log event) lists each installed pack with sounds switched on as **Pack: <name>**, each
+  of its sounds by name. Any alert can play any sound of a pack. **Test** plays the real alert;
+  **Play** in the Packs list plays one sound.
+- A voice pack (recorded callouts) is listed under **Added packs** in the **Callout voice**
+  pickers and among a rule's recorded voices, like the bundled voices.
+- If the pack is switched off or removed, the choice stays and shows as **missing: <name>**:
+  the alert plays its default sound (the severity's tone) and callouts are spoken by this
+  computer's voice. Turn the pack on again or add it back and the choice plays again.
+- **Where they play:** on this computer only (the main window and the display window). LAN
+  view devices and the stream overlay never receive a pack's sound: they play the severity's
+  tone instead, as they do for your own sound files.
+- **Older versions of the app** read a pack sound choice as the default and a voice pack that
+  is not bundled as the default voice; if an older version saves the alert settings, those
+  choices are gone.
 
 ## Removing a pack
 
@@ -93,7 +115,7 @@ type an id, name, author, licence and about, tick the sounds, then pick where to
 
 ## Not in this version
 
-- Pack sounds are not yet offered in the alert sound pickers, and pack looks and panels are
-  not yet in the designer's pickers; the designer reads them through `packs_documents`.
+- Pack looks and panels are not yet in the designer's pickers; the designer reads them through
+  `packs_documents`.
 - Pack icons are kept but not shown.
 - Pack repositories (finding packs online) come later; 2.0 is files and folders only.

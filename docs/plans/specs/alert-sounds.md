@@ -89,9 +89,13 @@ rule). The next save writes the new keys only where they differ from the default
 | `telemetry_sound_info` / `_warn` / `_critical` | `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>` | `tone:<severity>` |
 | `telemetry_sound_volume` / `_tone_volume` / `_speech_volume` | 0-100 | 100 |
 | `telemetry_sound_muted`, `telemetry_sound_critical_only`, `telemetry_sound_display` | bool | false |
-| `telemetry_sound_voice` | `system` or a voice pack id | none: `DEFAULT_VOICE` |
+| `telemetry_sound_voice` | `system`, a voice pack id, or an installed content pack's id (v2-content-packs.md) | none: `DEFAULT_VOICE` |
 | `[experimental.telemetry_rule_sounds]` | rule id = choice, also `voice:<pack>` and `tone_voice:<tone>:<pack>` | none |
 | `[experimental.telemetry_event_sounds]` | event kind = choice (silent is no entry) | none |
+
+Any choice may also be `pack:<pack>:<sound>`, a content pack's sound
+([v2-content-packs.md](v2-content-packs.md), "Built so far", step 2): it plays while the pack is
+installed with sounds on and plays the default otherwise.
 
 Unknown rule ids, event kinds, tones, file ids not in the library, and volumes above 100 are
 refused whole on save. A rule removed from the rules file keeps its key harmlessly.
