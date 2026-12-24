@@ -4480,6 +4480,12 @@ impl Backend for RealBackend {
     }
 
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
+        if link.url().is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "This link has no address in this version.",
+            ));
+        }
         open::that_detached(link.url()).map_err(|e| {
             let what = match link {
                 ExternalLink::StoreUpdates => "the Microsoft Store",

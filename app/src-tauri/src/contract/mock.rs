@@ -3628,6 +3628,12 @@ impl Backend for MockBackend {
 
     // No browser here: the activity log records the click instead.
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
+        if link.url().is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "This link has no address in this version.",
+            ));
+        }
         self.log(
             LogLevel::Info,
             None,

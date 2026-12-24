@@ -22,7 +22,7 @@ import type { Design } from '@/lib/designer/designs';
 import { itemChange } from '@/lib/designer/saveFlow';
 import type { Look } from '@/lib/designer/look';
 import type { Panel } from '@/lib/designer/panel';
-import { readPackDocs, withPackLooks, withPackPanels, type PackItem } from '@/lib/designer/packItems';
+import { packDesigns, readPackDocs, withPackLooks, withPackPanels, type PackItem } from '@/lib/designer/packItems';
 import { packsApi, type PackDocument } from '@/lib/contract/packs';
 
 export { DesignerConflict } from '@/lib/designer/saveFlow';
@@ -36,6 +36,8 @@ class DesignerStore {
   readonly userPanels = $derived(userPanelCount(this.data));
   readonly designs = $derived<Design[]>(designsOf(this.data).designs);
   packItems = $state.raw<PackItem[]>([]);
+  /** What a window can show: your designs, then the packs' screens (read-only). */
+  readonly shown = $derived<Design[]>([...this.designs, ...packDesigns(this.packItems)]);
   /** Why the packs' looks and panels could not be read (yours are not touched by it). */
   packError = $state<string | null>(null);
   /** The panels a design may name besides the built-in ones: yours and the packs'. */
@@ -66,7 +68,7 @@ class DesignerStore {
   async loadPacks(): Promise<void> {
     const n = ++this.#packLoads;
     try {
-      const docs: PackDocument[] = (await Promise.all([packsApi.documents('panel'), packsApi.documents('look')])).flat();
+      const docs: PackDocument[] = (await Promise.all([packsApi.documents('panel'), packsApi.documents('look'), packsApi.documents('mfd')])).flat();
       if (n !== this.#packLoads) return;
       this.packError = null;
       const seen = JSON.stringify(docs);

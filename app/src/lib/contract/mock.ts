@@ -203,6 +203,7 @@ const SAMPLES = samples as unknown as {
   packs_sound_data?: T.PackSoundData;
   packs_documents?: T.PackDocument[];
   packs_documents_panel?: T.PackDocument[];
+  packs_documents_screen?: T.PackDocument[];
   packs_export_options?: T.PackExportOptions;
 };
 
@@ -1221,7 +1222,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       demo: SAMPLES.packs_list ?? noPacks,
       preview: SAMPLES.packs_preview_file ?? null,
       soundData: SAMPLES.packs_sound_data ?? { pack: '', alert: '', mime: 'audio/wav', data: '' },
-      documents: [...(SAMPLES.packs_documents ?? []), ...(SAMPLES.packs_documents_panel ?? [])],
+      documents: [...(SAMPLES.packs_documents ?? []), ...(SAMPLES.packs_documents_panel ?? []), ...(SAMPLES.packs_documents_screen ?? [])],
       exportOptions: SAMPLES.packs_export_options ?? { sounds: [], unused_own: 0 },
     },
     (c, m) => fail(c, m),
@@ -2164,7 +2165,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No system browser in the mock: the activity log records the click.
     open_link: ({ link }) => {
-      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store' };
+      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },

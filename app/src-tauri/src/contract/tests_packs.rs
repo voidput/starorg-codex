@@ -133,6 +133,12 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
             preview: None,
         })
         .unwrap();
+    let screens = b
+        .packs_documents(PackDocumentsRequest {
+            kind: PackKind::Mfd,
+            preview: None,
+        })
+        .unwrap();
     // Export: one own sound chosen for an alert, and the callout voice a bundled pack.
     b.telemetry_sound_import().unwrap();
     let own = b.tele().sounds[0].0.clone();
@@ -151,6 +157,7 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
         .packs_export(PackExportRequest {
             id: "my.sounds".into(),
             name: "My sounds".into(),
+            version: "1.0.0".into(),
             author: "Me".into(),
             license: "CC0-1.0".into(),
             about: String::new(),
@@ -181,6 +188,7 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
         ("packs_remove_plan", json!(plan)),
         ("packs_documents", fixed_ids(json!(docs))),
         ("packs_documents_panel", fixed_ids(json!(panels))),
+        ("packs_documents_screen", fixed_ids(json!(screens))),
         ("packs_export_options", json!(options)),
         ("packs_export", json!(exported)),
         ("packs_remove", fixed_ids(json!(removed))),
@@ -196,7 +204,12 @@ fn preview_writes_nothing_and_install_writes_only_the_store() {
     assert_eq!(p.pack.info.id, SAMPLE_ID);
     assert_eq!(
         p.pack.kinds,
-        vec![PackKind::Sounds, PackKind::Look, PackKind::Panel]
+        vec![
+            PackKind::Sounds,
+            PackKind::Look,
+            PackKind::Panel,
+            PackKind::Mfd
+        ]
     );
     assert_eq!(p.pack.sounds.len(), 2);
     assert!(p.pack.docs.iter().all(|d| d.id.is_none()));
@@ -489,6 +502,7 @@ fn export_of_a_state_seeded_with_secrets_finds_none_of_them() {
         .packs_export(PackExportRequest {
             id: "my.sounds".into(),
             name: "My sounds".into(),
+            version: "1.0.0".into(),
             author: "Me".into(),
             license: "CC0-1.0".into(),
             about: String::new(),
@@ -533,6 +547,7 @@ fn export_of_a_state_seeded_with_secrets_finds_none_of_them() {
         .packs_export(PackExportRequest {
             id: "my.voice".into(),
             name: "Voice".into(),
+            version: "1.0.0".into(),
             author: String::new(),
             license: String::new(),
             about: String::new(),
@@ -571,7 +586,12 @@ fn ts_mirror_lists_every_variant_and_command() {
     let ts = std::fs::read_to_string(app_src().join("packs.ts")).unwrap();
     assert_eq!(
         ts_union(&ts, "PackKind"),
-        names(&[PackKind::Sounds, PackKind::Look, PackKind::Panel])
+        names(&[
+            PackKind::Sounds,
+            PackKind::Look,
+            PackKind::Panel,
+            PackKind::Mfd
+        ])
     );
     assert_eq!(
         ts_union(&ts, "PackOrigin"),
@@ -844,6 +864,7 @@ fn a_previewed_packs_documents_come_by_its_token_only() {
 fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
     let look = include_str!("../../../../fixtures/pack-export/look.json");
     let panel = include_str!("../../../../fixtures/pack-export/panel.json");
+    let screen = include_str!("../../../../fixtures/pack-export/screen.json");
     let b = MockBackend::default();
     let doc = |kind, text: &str| PackExportDoc {
         kind,
@@ -853,11 +874,13 @@ fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
         .packs_export(PackExportRequest {
             id: "my.own".into(),
             name: "My own".into(),
-            author: String::new(),
-            license: String::new(),
+            version: "2.1.0".into(),
+            author: "Zed".into(),
+            license: "CC-BY-SA-4.0".into(),
             about: String::new(),
             sounds: vec![],
             docs: vec![
+                doc(PackKind::Mfd, screen),
                 doc(PackKind::Look, look),
                 doc(PackKind::Panel, panel),
                 doc(PackKind::Panel, panel),
@@ -865,11 +888,14 @@ fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
         })
         .unwrap()
         .unwrap();
-    assert_eq!((r.sounds, r.looks, r.panels), (0, 1, 2));
+    assert_eq!((r.sounds, r.looks, r.panels, r.screens), (0, 1, 2, 1));
     let bytes = std::fs::read(b.packs.base().join("exports/my.own.codexpack")).unwrap();
     let c = crate::packs::read_bytes(bytes, None).unwrap();
     assert!(c.skipped.is_empty());
-    assert_eq!(c.kinds, [PackKind::Look, PackKind::Panel]);
+    assert_eq!(c.kinds, [PackKind::Look, PackKind::Panel, PackKind::Mfd]);
+    assert_eq!(c.info.pack_version, "2.1.0");
+    assert_eq!(c.info.author.as_deref(), Some("Zed"));
+    assert_eq!(c.info.license.as_deref(), Some("CC-BY-SA-4.0"));
     let held = b.packs_hold(c, PackOrigin::File);
     b.packs_install(PackInstallRequest {
         token: held.token,
@@ -884,6 +910,7 @@ fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
         .unwrap()
     };
     assert_eq!(back(PackKind::Look)[0].text, look);
+    assert_eq!(back(PackKind::Mfd)[0].text, screen);
     let panels = back(PackKind::Panel);
     assert_eq!(panels.len(), 2, "two of one name get two files");
     assert!(panels.iter().all(|p| p.text == panel));
@@ -917,6 +944,28 @@ fn an_export_refuses_what_is_not_a_look_or_panel_document() {
     )
     .unwrap_err();
     assert!(e.contains("author") && !e.contains("SECRET"), "{e}");
+    // A screen: only what sharing writes, in it and in the panels and looks it carries.
+    let good: Value =
+        serde_json::from_str(include_str!("../../../../fixtures/pack-export/screen.json")).unwrap();
+    assert!(try_doc(PackKind::Mfd, &good.to_string()).is_ok());
+    for (at, key) in [
+        ("", "author"),
+        ("/panels/0", "author"),
+        ("/layouts/0", "pack_items"),
+    ] {
+        let mut bad = good.clone();
+        bad.pointer_mut(at).unwrap()[key] = "SECRET".into();
+        let e = try_doc(PackKind::Mfd, &bad.to_string()).unwrap_err();
+        assert!(e.contains(key) && !e.contains("SECRET"), "{e}");
+    }
+    let mut look = good.clone();
+    look["kind"] = "look".into();
+    assert!(try_doc(PackKind::Mfd, &look.to_string()).is_err());
+    let bad = ExportMeta {
+        version: "../1".into(),
+        ..meta.clone()
+    };
+    assert!(build(&bad, &[], &[]).is_err());
     // The file is named from the document's own name only.
     let ok = try_doc(
         PackKind::Panel,

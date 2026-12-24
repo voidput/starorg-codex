@@ -13,9 +13,8 @@
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import ImportItems from './ImportItems.svelte';
-  import { FILE_MAX_BYTES, applyImport, buildPreview, readShared, type ImportPreview } from '@/lib/designer/share';
-  import { designsOf, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts } from '@/lib/designer/layouts';
-  import { designer } from '@/lib/designer/store.svelte';
+  import { FILE_MAX_BYTES, buildPreview, readShared, type ImportPreview } from '@/lib/designer/share';
+  import { addImport } from '@/lib/designer/addImport';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { toContractError } from '@/lib/contract/client';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -83,23 +82,7 @@
     if (!p) return;
     busy = true;
     try {
-      const l = designer.data;
-      const res = applyImport(p, {
-        panelIds: panelIdsInUse(l),
-        lookIds: lookIdsInUse(l),
-        designIds: designsOf(l).designs.map((d) => d.id),
-        panelNames: Object.values(l.panels).map((x) => x.panel.name),
-        lookNames: Object.values(l.looks).map((x) => x.name),
-        designNames: designsOf(l).designs.map((d) => d.name),
-      });
-      if (res.design && designsOf(l).designs.length + designsOf(l).others.length >= 16) throw new Error('You have 16 designs: delete one to import another.');
-      await designer.change((cur) => {
-        let next: LayoutsParts = cur;
-        for (const x of res.panels) next = putPanel(next, x.id, x.panel);
-        for (const x of res.looks) next = putLook(next, x.id, x.look);
-        if (res.design) next = putDesign(next, res.design);
-        return next;
-      });
+      const res = await addImport(p);
       const what = res.design ? `design ${res.design.name}` : res.panels[0] ? `panel ${res.panels[0].panel.name}` : `look ${res.looks[0]?.look.name}`;
       toast('success', `Imported ${what}`, 'Added as new: nothing was written over.');
       onimported?.({ kind: p.kind, ids: res.design ? [res.design.id] : [...res.panels.map((x) => x.id), ...res.looks.map((x) => x.id)] });

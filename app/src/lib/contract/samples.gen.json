@@ -28479,11 +28479,34 @@
       "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
     }
   ],
+  "packs_documents_screen": [
+    {
+      "id": "000000000000d0c1",
+      "kind": "mfd",
+      "license": "CC-BY-4.0",
+      "local": false,
+      "name": "Night desk",
+      "pack": "example.night-flight",
+      "pack_name": "Night flight",
+      "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
+    },
+    {
+      "id": "000000000000d0c2",
+      "kind": "mfd",
+      "license": "CC-BY-4.0",
+      "local": true,
+      "name": "Night desk",
+      "pack": "example.dev-look",
+      "pack_name": "Dev look",
+      "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
+    }
+  ],
   "packs_export": {
     "bytes": 902,
     "file_name": "my.sounds.codexpack",
     "looks": 0,
     "panels": 0,
+    "screens": 0,
     "sounds": 1
   },
   "packs_export_options": {
@@ -28610,9 +28633,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28621,7 +28652,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.night-flight",
           "legacy": false,
@@ -28633,12 +28664,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": false,
         "origin": "file",
@@ -28669,15 +28702,23 @@
           {
             "bytes": 1059,
             "file": "dim-red",
-            "id": "000000000000d0c3",
+            "id": "000000000000d0c4",
             "kind": "look",
             "name": "Dim red",
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c5",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c4",
+            "id": "000000000000d0c6",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28686,7 +28727,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -28698,12 +28739,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,
@@ -28749,9 +28792,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28760,7 +28811,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.night-flight",
           "legacy": false,
@@ -28772,12 +28823,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": false,
         "origin": "file",
@@ -28812,7 +28865,7 @@
     "packs": []
   },
   "packs_preview_file": {
-    "bytes": 10092,
+    "bytes": 14910,
     "installed": null,
     "named_by": [],
     "origin": "file",
@@ -28827,6 +28880,14 @@
           "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
         },
         {
+          "bytes": 4788,
+          "file": "night-desk",
+          "id": null,
+          "kind": "mfd",
+          "name": "Night desk",
+          "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+        },
+        {
           "bytes": 1363,
           "file": "speed",
           "id": null,
@@ -28838,7 +28899,7 @@
       "has_icon": false,
       "has_license": true,
       "info": {
-        "about": "A dim red look, a speed panel and two short tones.",
+        "about": "A dim red look, a speed panel, a two page screen and two short tones.",
         "author": "Example",
         "id": "example.night-flight",
         "legacy": false,
@@ -28850,12 +28911,14 @@
       "kinds": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "kinds_on": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "local": false,
       "origin": null,
@@ -28882,7 +28945,7 @@
     "unknown_kinds": []
   },
   "packs_preview_installed": {
-    "bytes": 10092,
+    "bytes": 14910,
     "installed": "1.0.0",
     "named_by": [],
     "origin": "file",
@@ -28897,6 +28960,14 @@
           "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
         },
         {
+          "bytes": 4788,
+          "file": "night-desk",
+          "id": null,
+          "kind": "mfd",
+          "name": "Night desk",
+          "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+        },
+        {
           "bytes": 1363,
           "file": "speed",
           "id": null,
@@ -28908,7 +28979,7 @@
       "has_icon": false,
       "has_license": true,
       "info": {
-        "about": "A dim red look, a speed panel and two short tones.",
+        "about": "A dim red look, a speed panel, a two page screen and two short tones.",
         "author": "Example",
         "id": "example.night-flight",
         "legacy": false,
@@ -28920,12 +28991,14 @@
       "kinds": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "kinds_on": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "local": false,
       "origin": null,
@@ -28964,9 +29037,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28975,7 +29056,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -28987,12 +29068,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,
@@ -29034,6 +29117,7 @@
     "looks": 1,
     "name": "Night flight",
     "panels": 1,
+    "screens": 1,
     "sounds": 2,
     "version": "1.0.0"
   },
@@ -29044,15 +29128,23 @@
           {
             "bytes": 1059,
             "file": "dim-red",
-            "id": "000000000000d0c3",
+            "id": "000000000000d0c4",
             "kind": "look",
             "name": "Dim red",
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c5",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c4",
+            "id": "000000000000d0c6",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -29061,7 +29153,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -29073,12 +29165,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,
@@ -29124,9 +29218,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -29135,7 +29237,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.night-flight",
           "legacy": false,
@@ -29147,11 +29249,13 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": false,
         "origin": "file",
@@ -29194,9 +29298,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -29205,7 +29317,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -29217,12 +29329,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,

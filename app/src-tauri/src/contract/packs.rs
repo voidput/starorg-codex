@@ -138,6 +138,7 @@ pub struct PackRemovePlan {
     pub sounds: u32,
     pub looks: u32,
     pub panels: u32,
+    pub screens: u32,
     /// Plain sentences: a setting or a saved layout that names the pack or one of its items,
     /// and how it falls back. Empty: nothing dangles.
     pub dangling: Vec<String>,
@@ -235,16 +236,19 @@ pub struct PackExportPick {
 pub struct PackExportRequest {
     pub id: String,
     pub name: String,
+    /// The pack's version (`1.0.0`); empty: `1.0.0`.
+    #[serde(default)]
+    pub version: String,
     pub author: String,
     pub license: String,
     pub about: String,
     pub sounds: Vec<PackExportPick>,
-    /// The user's own looks and panels that were ticked.
+    /// The user's own looks, panels and screens that were ticked.
     #[serde(default)]
     pub docs: Vec<PackExportDoc>,
 }
 
-/// One ticked look or panel: its text as the designer's sharing writes it (rebuilt by
+/// One ticked look, panel or screen: its text as the designer's sharing writes it (rebuilt by
 /// allowlist in the window). It carries no id; Rust names the file from its `name`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackExportDoc {
@@ -260,6 +264,7 @@ pub struct PackExported {
     pub sounds: u32,
     pub looks: u32,
     pub panels: u32,
+    pub screens: u32,
 }
 
 /// Event name: a window installed, removed or switched a pack (no payload; read
@@ -562,7 +567,8 @@ pub fn dangling(
                     "it is drawn in the default look instead",
                 ),
                 PackKind::Panel => (Item::Panel, "panel", "its place shows \"missing\""),
-                PackKind::Sounds => continue,
+                // A design holds no screen; where one is shown is the window's to say.
+                PackKind::Sounds | PackKind::Mfd => continue,
             };
             for place in refs::uses(doc, item, id) {
                 out.push(match place {
@@ -801,6 +807,7 @@ pub trait PacksBackend {
             sounds: p.sounds.len() as u32,
             looks: count(PackKind::Look),
             panels: count(PackKind::Panel),
+            screens: count(PackKind::Mfd),
             dangling: dangling(&p, &sounds, self.packs_layouts().as_ref()),
         })
     }
@@ -998,6 +1005,7 @@ pub trait PacksBackend {
         let meta = export::ExportMeta {
             id: req.id.clone(),
             name: req.name.clone(),
+            version: req.version.clone(),
             author: req.author.clone(),
             license: req.license.clone(),
             about: req.about.clone(),
@@ -1025,6 +1033,7 @@ pub trait PacksBackend {
             sounds: sounds.len() as u32,
             looks: docs.iter().filter(|d| d.kind == PackKind::Look).count() as u32,
             panels: docs.iter().filter(|d| d.kind == PackKind::Panel).count() as u32,
+            screens: docs.iter().filter(|d| d.kind == PackKind::Mfd).count() as u32,
         }))
     }
 }
