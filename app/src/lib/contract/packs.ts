@@ -82,6 +82,8 @@ export interface PackPreview {
   installed: string | null;
   /** The very same pack is installed. */
   same: boolean;
+  /** Plain sentences: sound settings that name this id already, and what they do once it is added. */
+  named_by: string[];
 }
 
 export interface PackPreviewRef {

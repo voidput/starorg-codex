@@ -18,6 +18,7 @@ import {
   previewNotes,
   previewRows,
   removeText,
+  RESERVED_IDS,
   toBase64,
   validPackId,
 } from '../src/lib/packs.ts';
@@ -57,6 +58,11 @@ test('the preview lists every item, sounds first with a Play target, and says no
   assert.equal(notes[0], 'Skipped sounds/x.flac: Not a WAV, Ogg or MP3 sound.');
   assert.equal(notes[1], 'Not in this version: shaders.');
   assert.match(notes.at(-1)!, /changes nothing you use now/);
+  // A saved choice names this id already: said, and never "changes nothing".
+  const line = "Your sound settings name this pack's id already: once added, its sounds play for Hull half.";
+  const named = previewNotes({ ...preview, named_by: [line] });
+  assert.ok(named.includes(line));
+  assert.ok(!named.some((n) => /changes nothing/.test(n)));
 });
 
 test('install, replace (only after a tick) and the same pack again', () => {
@@ -105,6 +111,11 @@ test('the pack id rule is the Rust one', () => {
   for (const bad of ['ab', '..', '...', '.abc', 'abc.', 'Abc', 'a b', 'con', 'nul.x', 'com1', 'a..b', 'x'.repeat(65), 'a_b']) assert.ok(!validPackId(bad), bad);
   const rs = readFileSync(new URL('../../crates/starorg-core/src/telemetry/sounds.rs', import.meta.url), 'utf8');
   assert.ok(rs.includes('"con" | "prn" | "aux" | "nul"'));
+  const store = readFileSync(new URL('../src-tauri/src/packs/store.rs', import.meta.url), 'utf8');
+  const owned = ['INSTALLED', 'DEV'].map((n) => new RegExp(`pub const ${n}: &str = "([^"]+)"`).exec(store)![1]!);
+  assert.ok(store.includes('const RESERVED: [&str; 2] = [INSTALLED, DEV];'));
+  assert.deepEqual([...RESERVED_IDS], owned);
+  for (const id of owned) assert.ok(!validPackId(id), id);
 });
 
 test('base64 both ways', () => {

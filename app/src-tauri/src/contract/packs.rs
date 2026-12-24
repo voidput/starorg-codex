@@ -71,6 +71,10 @@ pub struct PackPreview {
     pub installed: Option<String>,
     /// The very same pack is installed (nothing to do).
     pub same: bool,
+    /// Plain sentences: sound settings that name this id already (kept from a pack that was
+    /// removed or switched off, or typed in by hand), and what they do once this pack is
+    /// added. The author of a pack picks its id, so this is said before the install.
+    pub named_by: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -342,6 +346,70 @@ fn alert_label(id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The sound settings that name the id of `c`, a pack about to be added, and what they do then
+/// ([`PackPreview::named_by`]). Looks and panels get fresh ids, so no layout can name them.
+pub fn named_by(c: &PackContents, sounds: &SoundSettings) -> Vec<String> {
+    let id = c.info.id.as_str();
+    let has = |alert: &str| c.sounds.iter().any(|(s, _)| s.alert == alert);
+    let voice = c.info.sounds_kind == "voice" && !c.sounds.is_empty();
+    // A bundled voice pack of the same id is the one a voice choice means, before and after.
+    let bundled = starorg_core::telemetry::voice::pack(id).is_some();
+    let mut out = Vec::new();
+    if !bundled && sounds.voice.as_deref() == Some(id) {
+        out.push(if voice {
+            "The callout voice is set to this pack's id already: once added, its recordings speak your callouts.".to_string()
+        } else {
+            "The callout voice is set to this pack's id already, but this pack is not a voice: callouts stay as they are.".to_string()
+        });
+    }
+    let (mut plays, mut lacks) = (Vec::new(), Vec::new());
+    let mut note = |label: String, alert: Option<&str>, choice: &SoundChoice| {
+        let there = match choice {
+            SoundChoice::PackSound { pack, sound } if pack == id => has(sound),
+            SoundChoice::Voice { pack } | SoundChoice::ToneVoice { pack, .. }
+                if pack == id && !bundled =>
+            {
+                voice && alert.is_some_and(has)
+            }
+            _ => return,
+        };
+        if there { &mut plays } else { &mut lacks }.push(label);
+    };
+    for (sev, choice) in [
+        ("info", &sounds.info),
+        ("warn", &sounds.warn),
+        ("critical", &sounds.critical),
+    ] {
+        note(format!("the default {sev} sound"), None, choice);
+    }
+    for (alert, choice) in sounds.rules.iter().chain(&sounds.events) {
+        note(alert_label(alert), Some(alert), choice);
+    }
+    let list = |v: &[String]| {
+        const SHOWN: usize = 6;
+        let more = v.len().saturating_sub(SHOWN);
+        let names = v[..v.len() - more].join(", ");
+        if more > 0 {
+            format!("{names} and {more} more")
+        } else {
+            names
+        }
+    };
+    if !plays.is_empty() {
+        out.push(format!(
+            "Your sound settings name this pack's id already: once added, its sounds play for {}.",
+            list(&plays)
+        ));
+    }
+    if !lacks.is_empty() {
+        out.push(format!(
+            "Your sound settings name this pack's id for a sound it does not have: the default stays for {}.",
+            list(&lacks)
+        ));
+    }
+    out
+}
+
 /// What names pack `p` today: sound settings and saved layouts (by the items' ids).
 pub fn dangling(p: &Installed, sounds: &SoundSettings, layouts: Option<&str>) -> Vec<String> {
     let mut out = Vec::new();
@@ -555,6 +623,12 @@ pub trait PacksBackend {
             same: now.as_ref().is_some_and(|p| {
                 p.sha256 == contents.sha256 && p.version == contents.info.pack_version
             }),
+            named_by: self.packs_sound_settings().map_or_else(
+                |_| {
+                    vec!["Your sound settings could not be read: whether one names this pack's id already is not known.".into()]
+                },
+                |s| named_by(&contents, &s),
+            ),
         };
         let mut p = pending();
         let root = store.root().to_path_buf();
