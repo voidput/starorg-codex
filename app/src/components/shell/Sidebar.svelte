@@ -200,7 +200,7 @@
     type="button"
     data-nav-item={item.id}
     tabindex={tabStop === item.id ? 0 : -1}
-    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : off.includes(item.id) ? 'text-sidebar-foreground/60' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
+    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : off.includes(item.id) ? 'text-sidebar-foreground/60' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', !rail && item.children?.length && 'gap-2 pr-1', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
     aria-current={active ? 'page' : undefined}
     aria-label={rail ? (item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label) : undefined}
     title={rail ? (item.key ? `${item.label} (Alt+${item.key})` : item.label) : undefined}
@@ -284,13 +284,13 @@
               {#if rail && item.children?.length}
                 {@render menu(item)}
               {:else}
-                <div class="flex items-center gap-0.5">
+                <div class="flex items-center">
                   {@render link(item, 0)}
                   {#if !rail && item.children?.length}
                     <button
                       type="button"
                       tabindex="-1"
-                      class="text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/60 grid size-7 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-11"
+                      class="text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/60 grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-11"
                       aria-expanded={open.includes(item.id)}
                       aria-controls="nav-{item.id}"
                       aria-label="{open.includes(item.id) ? 'Hide' : 'Show'} the pages under {item.label}"
