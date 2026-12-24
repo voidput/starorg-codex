@@ -992,3 +992,56 @@ fn add_to_obs_refuses_plainly_and_never_echoes_the_password() {
         ErrorCode::NotImplemented
     );
 }
+
+#[test]
+fn add_to_obs_takes_a_panel_overlay_source_at_its_own_address_and_size() {
+    use crate::contract::cockpit::{CockpitBackend, CockpitDoc, CockpitLayoutsSave};
+    use crate::overlay::obs::tests::{answer, fake, hello, identified, no_sources, scene};
+    let b = MockBackend::default().with_overlay_available(true);
+    let mut doc = CockpitDoc::empty();
+    doc.overlays.insert(
+        "panel-2".into(),
+        json!({"name": "Speed", "panel": "p-1", "look": "hud", "w": 640, "h": 200}),
+    );
+    b.cockpit_layouts_save(CockpitLayoutsSave { doc, base_rev: 0 })
+        .unwrap();
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        no_sources(&mut ws);
+        answer(&mut ws, "CreateInput", true, 100, "", json!({}))
+    });
+    let add = |id: &str| {
+        b.overlay_obs_add(OverlayObsAddRequest {
+            id: id.into(),
+            port: addr.port(),
+            password: None,
+            remember: false,
+        })
+    };
+    let r = add("panel-2").unwrap();
+    assert_eq!(r.source_name, "StarOrg Codex: Speed");
+    let create = h.join().unwrap();
+    let s = &create["inputSettings"];
+    assert_eq!(s["url"], "http://127.0.0.1:8768/p/panel-2");
+    assert_eq!((&s["width"], &s["height"]), (&json!(640), &json!(200)));
+    assert_eq!(s["reroute_audio"], false);
+    // A slot with no source is refused before OBS is reached.
+    assert_eq!(
+        add("panel-3").unwrap_err().code,
+        unknown_view_code(&b),
+        "as an unknown overlay"
+    );
+}
+
+fn unknown_view_code(b: &MockBackend) -> ErrorCode {
+    b.overlay_obs_add(OverlayObsAddRequest {
+        id: "no-such".into(),
+        port: 1,
+        password: None,
+        remember: false,
+    })
+    .unwrap_err()
+    .code
+}

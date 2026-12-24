@@ -204,7 +204,8 @@ pub struct OverlayObsInfo {
     pub source_prefix: String,
 }
 
-/// `overlay_obs_add`: create (or update) the Browser Source of overlay `id` in OBS. `password`:
+/// `overlay_obs_add`: create (or update) the Browser Source of overlay `id` (or of the panel
+/// overlay source in slot `id`, `panel-1`..`panel-8`) in OBS. `password`:
 /// as typed for this one call (`None` or empty: the remembered one, if any, else none).
 /// `remember`: keep the typed password in the app's secret store after OBS took it (`false`:
 /// forget any kept one). Never logged or echoed (`Debug` is redacted).
@@ -275,6 +276,10 @@ pub trait OverlayBackend {
     fn overlay_host(&self) -> &crate::overlay::OverlayHost;
     /// `[overlay]` as saved.
     fn overlay_prefs(&self) -> starorg_core::config::OverlayPrefs;
+    /// The panel overlay sources saved in the cockpit layouts document (none by default).
+    fn overlay_panel_sources(&self) -> Vec<crate::designer::panel_overlay::PanelSource> {
+        Vec::new()
+    }
     /// Save `[overlay]`.
     fn overlay_save(&self, prefs: &starorg_core::config::OverlayPrefs) -> CmdResult<()>;
     /// Live telemetry's switch and port, the bridge's port and LAN view's port.
@@ -516,16 +521,35 @@ pub trait OverlayBackend {
         }
         let (spec, view_name) = {
             let prefs = self.overlay_prefs();
-            let v = views::find(&prefs.views, &req.id).ok_or_else(unknown_view)?;
-            let spec = obs::SourceSpec {
-                id: v.id.clone(),
-                name: obs::source_name(&v.id, &v.name),
-                url: views::url(prefs.port, &v.id, &v.config, false),
-                width: u32::from(v.config.cosmetics.w),
-                height: u32::from(v.config.cosmetics.h),
-                audio: v.config.plays_sound(),
-            };
-            (spec, v.name.clone())
+            if crate::designer::panel_overlay::is_panel_slot(&req.id) {
+                // A panel overlay source (the designer's "Use as overlay"): its own address and
+                // the size saved with it; it plays no sound.
+                let s = self
+                    .overlay_panel_sources()
+                    .into_iter()
+                    .find(|s| s.id == req.id)
+                    .ok_or_else(unknown_view)?;
+                let spec = obs::SourceSpec {
+                    id: s.id.clone(),
+                    name: obs::source_name(&s.id, &s.name),
+                    url: format!("http://127.0.0.1:{}/p/{}", prefs.port, s.id),
+                    width: s.w,
+                    height: s.h,
+                    audio: false,
+                };
+                (spec, s.name)
+            } else {
+                let v = views::find(&prefs.views, &req.id).ok_or_else(unknown_view)?;
+                let spec = obs::SourceSpec {
+                    id: v.id.clone(),
+                    name: obs::source_name(&v.id, &v.name),
+                    url: views::url(prefs.port, &v.id, &v.config, false),
+                    width: u32::from(v.config.cosmetics.w),
+                    height: u32::from(v.config.cosmetics.h),
+                    audio: v.config.plays_sound(),
+                };
+                (spec, v.name.clone())
+            }
         };
         let tokens = self.overlay_tokens();
         let typed = req.password.as_deref().and_then(ObsPassword::new);
@@ -590,7 +614,11 @@ pub trait OverlayBackend {
             }
         };
         if !prefs.enabled {
-            message.push_str(" Turn on Stream overlay above so it shows something.");
+            message.push_str(if crate::designer::panel_overlay::is_panel_slot(&req.id) {
+                " Turn on Stream overlay (Cockpit > Sharing) so it shows something."
+            } else {
+                " Turn on Stream overlay above so it shows something."
+            });
         }
         message.push_str(&note);
         Ok(OverlayObsAdded {
