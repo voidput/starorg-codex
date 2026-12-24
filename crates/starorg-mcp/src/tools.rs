@@ -36,7 +36,9 @@ use serde_json::{Map, Value, json};
 use starorg_core::ini::StockIni;
 use starorg_gamedata::query::bodies::GameBodies;
 use starorg_gamedata::query::fuzzy::{self, Entry, EntryKind};
-use starorg_gamedata::query::mined::{MinedReport, MiningSpawns, where_mined as mined_query};
+use starorg_gamedata::query::mined::{
+    MinedReport, MiningSpawns, closest_ores, where_mined as mined_query,
+};
 use starorg_gamedata::query::obtain::{
     BlueprintLike, Datasets, LootData, LootIndex, ObtainOptions, ObtainReport, WikeloTradeLike,
     build_loot_index, find_items, obtain,
@@ -200,7 +202,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
             schema(
                 channels,
                 merge(
-                    json!({"ore": {"type": "string", "description": "Ore, commodity, rock or element name or key, e.g. \"Sadaryx\", \"quantainium\", \"MineableRock_FPS_Aphorite\"."}}),
+                    json!({"ore": {"type": "string", "description": "Ore, commodity, rock or element name or key, e.g. \"Sadaryx\", \"quantainium\", \"MineableRock_FPS_Aphorite\". A misspelt ore name (\"quantanium\") is matched to the closest one and the answer then carries `inexact` (asked, used, others): say so rather than answering as if it were the ore asked."}}),
                     paging(),
                 ),
                 &["ore"],
@@ -1619,6 +1621,7 @@ fn crafted(ctx: &Ctx<'_>, class: &str, record: Option<&Value>) -> Option<Value> 
         v["stats"] = json!(stats);
         v["statsNote"] = json!(
             "inferred: alpha from gpp_weapon_damage, fireRate from gpp_weapon_firerate, dps from both (by name; no record links a property to a stat). Other properties (recoil and the like) have no stat field in this data: only their factor is given"
+        ); no record links them. `estimated: true`: a property sits on two or more slots, so the value rests on the unverified combine rule; false: one slot each. Properties without a stat row (recoil and the like) have only their factor"
         );
     }
     v["rules"] = json!(craft::RULES);
@@ -1854,7 +1857,44 @@ fn add_carried(ctx: &Ctx<'_>, class: &str, v: Option<&mut Value>) {
 
 fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let q = a.need("ore")?;
-    let reports = ctx.mined(q)?;
+    let mut reports = ctx.mined(q)?;
+    // Not an ore: a plant or other harvestable asked here is answered as where_found does.
+    let mut harvested = Vec::new();
+    let mut marker = None;
+    if reports.is_empty() {
+        // The item list only refines a miss: without it the name asked is used as it is.
+        let items = ctx.items().ok();
+        let list = items.as_deref().map_or(&[][..], |i| i.list.as_slice());
+        let is_named = |i: &&ItemTags| {
+            i.name.eq_ignore_ascii_case(q.trim()) || i.class_name.eq_ignore_ascii_case(q.trim())
+        };
+        let mut names: Vec<&str> = vec![q];
+        names.extend(
+            list.iter()
+                .filter(|i| is_harvestable(i) && is_named(i))
+                .map(|i| i.class_name.as_str()),
+        );
+        harvested = ctx.harvested(&names);
+        // Neither, and not an item's own name: a typo of an ore name ("quantanium") is
+        // answered with that ore, marked `inexact`.
+        if harvested.is_empty() && !list.iter().any(|i| is_named(&i)) {
+            let guesses = closest_ores(&*ctx.mining_spawns()?, q);
+            if let Some(g) = guesses.first() {
+                reports = ctx.mined(&g.ore)?;
+                let others: Vec<Value> = guesses[1..]
+                    .iter()
+                    .take(4)
+                    .map(|o| json!({"key": o.ore, "name": o.name}))
+                    .collect();
+                marker = Some(json!({
+                    "asked": q,
+                    "used": {"key": g.ore, "name": g.name},
+                    "others": others,
+                    "note": format!("no ore named {q:?}; this answer is about the closest ore name, {}. If that is not the one meant, say so rather than answering as if it were.", g.name),
+                }));
+            }
+        }
+    }
     let mut out = Vec::new();
     for r in &reports {
         let quality = ctx.quality(&r.ore, std::slice::from_ref(r))?;
@@ -1875,24 +1915,14 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "note": "belt spawnShare is a weight comparable only between rows of one kind; spots are loot areas whose slots can place the rock; quality steps are the values the game shows, with shares estimated from a normal curve cut to min-max",
         }),
     );
-    // Not an ore: a plant or other harvestable asked here is answered as where_found does.
-    if reports.is_empty() {
-        let items = ctx.items()?;
-        let mut names: Vec<&str> = vec![q];
-        for i in items.list.iter().filter(|i| {
-            is_harvestable(i)
-                && (i.name.eq_ignore_ascii_case(q.trim())
-                    || i.class_name.eq_ignore_ascii_case(q.trim()))
-        }) {
-            names.push(&i.class_name);
-        }
-        let rows = ctx.harvested(&names);
-        if !rows.is_empty() {
-            v["harvested"] = json!(rows);
-            v["note"] = json!(
-                "not an ore: a harvestable picked by hand, with the bodies where it grows (where_found answers it too). spawnShare is a weight comparable only between spawn-table rows; a planet file gives the ground and a density (unit not stated) instead"
-            );
-        }
+    if let Some(m) = marker {
+        v["inexact"] = m;
+    }
+    if !harvested.is_empty() {
+        v["harvested"] = json!(harvested);
+        v["note"] = json!(
+            "not an ore: a harvestable picked by hand, with the bodies where it grows (where_found answers it too). spawnShare is a weight comparable only between spawn-table rows; a planet file gives the ground and a density (unit not stated) instead"
+        );
     }
     Ok(v)
 }

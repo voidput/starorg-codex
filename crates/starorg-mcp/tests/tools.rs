@@ -910,6 +910,16 @@ fn where_to_buy_found_and_how_to_obtain() {
         ok(&s, "where_mined", json!({"ore": "FS-9 LMG"}))["matches"],
         0
     );
+    assert!(q.get("inexact").is_none(), "an exact name: {q}");
+    // A misspelt ore is answered with the closest one, and says so; an item's name is not.
+    let typo = ok(&s, "where_mined", json!({"ore": "quantanium"}));
+    assert_eq!(typo["matches"], 1, "{typo}");
+    assert_eq!(typo["results"][0]["name"], "Quantainium");
+    assert_eq!(typo["inexact"]["asked"], "quantanium");
+    assert_eq!(typo["inexact"]["used"]["name"], "Quantainium");
+    assert!(typo["inexact"]["others"].is_array());
+    let none = ok(&s, "where_mined", json!({"ore": "FS-9 LMG"}));
+    assert!(none.get("inexact").is_none(), "{none}");
     assert!(call(&s, "where_mined", json!({})).0);
 
     let how = ok(

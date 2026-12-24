@@ -6,6 +6,7 @@
 //! names are internal slot presets; [`area_place`] adds the place for the few whose
 //! location the asset paths show and the records do not name.
 
+use super::fuzzy;
 use super::obtain::area_label;
 use super::types::LootArea;
 use serde::{Deserialize, Serialize};
@@ -291,17 +292,7 @@ pub fn ore_parts(spawns: &MiningSpawns, rock: &str, ore: &str) -> f64 {
 /// The ore element keys a query names: by element key, rock name or plain name
 /// ("Sadaryx", "Carryable_..._Mineral_Sadaryx", "ResourceType.Sadaryx" all name Sadaryx).
 fn ores_for(spawns: &MiningSpawns, query: &str) -> Vec<String> {
-    let mut known: BTreeMap<String, String> = BTreeMap::new();
-    for r in &spawns.rocks {
-        for o in &r.ores {
-            known.insert(ore_core(&o.element), o.element.clone());
-        }
-    }
-    for s in &spawns.ore_spawns {
-        known
-            .entry(ore_core(&s.ore))
-            .or_insert_with(|| s.ore.clone());
-    }
+    let known = known_ores(spawns);
     let q = query.trim();
     if q.is_empty() {
         return Vec::new();
@@ -343,12 +334,98 @@ fn ores_for(spawns: &MiningSpawns, query: &str) -> Vec<String> {
     if !(marked || words <= 2) {
         return Vec::new();
     }
-    let last = q
-        .rsplit(['_', '.', ' '])
+    known.get(&last_word(q)).into_iter().cloned().collect()
+}
+
+/// The last word of a name that is not `ore` or `raw`, as an ore core.
+fn last_word(q: &str) -> String {
+    q.rsplit(['_', '.', ' '])
         .find(|w| !w.eq_ignore_ascii_case("ore") && !w.eq_ignore_ascii_case("raw"))
         .map(ore_core)
-        .unwrap_or_default();
-    known.get(&last).into_iter().cloned().collect()
+        .unwrap_or_default()
+}
+
+/// Every ore the spawns know, by [`ore_core`]: core -> element key.
+fn known_ores(spawns: &MiningSpawns) -> BTreeMap<String, String> {
+    let mut known: BTreeMap<String, String> = BTreeMap::new();
+    for r in &spawns.rocks {
+        for o in &r.ores {
+            known.insert(ore_core(&o.element), o.element.clone());
+        }
+    }
+    for s in &spawns.ore_spawns {
+        known
+            .entry(ore_core(&s.ore))
+            .or_insert_with(|| s.ore.clone());
+    }
+    known
+}
+
+/// Whether a short name (one edit allowed) may be a typo of `core`: the same first letter,
+/// and a letter dropped, added or swapped with its neighbour, never replaced. One replaced
+/// letter in a short word is as a rule another word ("icon" is not Iron, "cold" not Gold).
+fn short_typo(asked: &str, core: &str) -> bool {
+    let sorted = |s: &str| {
+        let mut v: Vec<char> = s.chars().collect();
+        v.sort_unstable();
+        v
+    };
+    asked.chars().next() == core.chars().next()
+        && (asked.chars().count() != core.chars().count() || sorted(asked) == sorted(core))
+}
+
+/// An ore a misspelt name may mean.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OreGuess {
+    /// Element key (`quantainium_raw`): what [`where_mined`] takes.
+    pub ore: String,
+    /// Readable ore name (`Quantainium`).
+    pub name: String,
+    /// Edits between the name asked and this one.
+    pub distance: usize,
+}
+
+/// The ores whose name is a typo away from `query` ("quantanium", "oratite"), closest first:
+/// for a name [`where_mined`] finds nothing for. The whole name, or its last word when it
+/// has at most two, is compared with every ore name under [`fuzzy::typo_budget`] (no edit
+/// under 4 letters, 1 for 4 to 6, 2 from 7), and a name of 4 to 6 letters must also pass
+/// [`short_typo`], so that another short word ("cold", "icon") names no ore.
+/// Empty when none is that close: a guess is never further than a typo.
+pub fn closest_ores(spawns: &MiningSpawns, query: &str) -> Vec<OreGuess> {
+    let q = query.trim();
+    let mut asked = vec![ore_core(q)];
+    if q.split(['_', '.', ' ']).filter(|w| !w.is_empty()).count() <= 2 {
+        asked.push(last_word(q));
+    }
+    asked.retain(|a| !a.is_empty());
+    asked.dedup();
+    let mut out: Vec<OreGuess> = Vec::new();
+    for (core, element) in known_ores(spawns) {
+        let best = asked
+            .iter()
+            .filter_map(|a| {
+                let budget = fuzzy::typo_budget(a.chars().count());
+                if budget == 0 || (budget == 1 && !short_typo(a, &core)) {
+                    return None;
+                }
+                let d = fuzzy::edit_distance(a, &core, Some(budget));
+                (d <= budget).then_some(d)
+            })
+            .min();
+        if let Some(distance) = best {
+            out.push(OreGuess {
+                ore: element,
+                name: title(&core),
+                distance,
+            });
+        }
+    }
+    out.sort_by(|a, b| {
+        a.distance
+            .cmp(&b.distance)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    out
 }
 
 /// Where the ores a query names are mined. Empty when it names none.
@@ -558,6 +635,53 @@ mod tests {
             ["quantainium_raw", "iron_ore"]
         );
         assert!(ores_for(&s, "  ").is_empty());
+    }
+
+    #[test]
+    fn a_typo_names_the_closest_ore_and_another_word_names_none() {
+        let mut s = spawns();
+        s.rocks.push(MinedRock {
+            rock: "MineableRock_Zz".into(),
+            ores: ["gold_ore", "iron_ore", "ouratite_raw"]
+                .iter()
+                .map(|e| MinedOre {
+                    element: e.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let names =
+            |q: &str| -> Vec<String> { closest_ores(&s, q).into_iter().map(|g| g.name).collect() };
+        assert_eq!(names("quantanium"), ["Quantainium"]);
+        assert_eq!(names("Quantanium Ore"), ["Quantainium"]);
+        assert_eq!(names("oratite"), ["Ouratite"]);
+        assert_eq!(names("sadarix"), ["Sadaryx"]);
+        let g = &closest_ores(&s, "quantanium")[0];
+        assert_eq!((g.ore.as_str(), g.distance), ("quantainium_raw", 1));
+        // The guess is a key where_mined answers.
+        assert_eq!(where_mined(&s, &[], &g.ore)[0].name, "Quantainium");
+        // Short names: a typo keeps the first letter, another word is no ore.
+        assert_eq!(names("glod"), ["Gold"]);
+        assert_eq!(names("golds"), ["Gold"]);
+        assert!(names("irn ore").is_empty(), "under 4 letters");
+        for q in [
+            "cold",
+            "bold",
+            "golf",
+            "golt",
+            "icon",
+            "ion",
+            "FS-9 LMG",
+            "Arrowhead",
+            "quantum",
+            "  ",
+        ] {
+            assert!(names(q).is_empty(), "{q}: {:?}", names(q));
+        }
+        // More than a typo away from every ore.
+        assert!(names("pouchweed").is_empty());
+        assert!(names("rrs_armor_sadarix_01").is_empty());
     }
 
     #[test]
