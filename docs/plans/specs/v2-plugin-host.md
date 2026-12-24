@@ -937,6 +937,25 @@ Security fixes found in review
   wiring; nothing in the app calls either yet. A Windows device name (`con`, `prn`, `aux`,
   `nul`, `com0`-`com9`, `lpt0`-`lpt9`) is refused as an id label.
 
+Joystick slots (2026-12-24), the first built-in with no 1.x history
+
+- `tools.starorg.joysticks` (`app/src-tauri/src/plugins/joysticks/`), kind `sink`, needs no other
+  plugin. It runs nothing: its page asks, the backend reads two game files and answers. Trusted:
+  `install`, `game-log`, `app-data`. Its switch is a new key, `[experimental] joystick_slots`.
+- The pure part is `app/src-tauri/src/joysticks/`: `actionmaps.rs` (roxmltree, DOCTYPE refused, size
+  and node caps), `gamelog.rs`, `order.rs` (states, the reasons for no swap, the swaps). Contract:
+  `contract/joysticks.rs`, two commands, `joystick_slots` and `joystick_slots_save`.
+- `pp_resortdevices joystick A B` moves binds, not sticks: saved controls files from before and
+  after show the binds of two slots traded and the sticks in the slots `Game.log` gave them. So the
+  swaps take the binds from the saved slots to the current ones. For a ring of three or more sticks
+  the order of the lines matters.
+- The saved order keeps a mark per bind, not only stick names. The names look the same before and
+  after a swap, so without the marks the page would offer the same swap again and undo it.
+- The saved order is in the app's channel folder and not in plugin storage: that is only open while
+  a plugin runs, and it has no channels.
+- Not proven without real sticks: when the game writes `actionmaps.xml` after the command, and that
+  three or more lines in a row do what the simulation in `joysticks/tests.rs` says.
+
 ## Tests and gates
 
 All AGENTS.md gates apply; the ones this work is most likely to trip:
