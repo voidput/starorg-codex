@@ -25,6 +25,7 @@ import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
 import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
+import { validActionName } from '../designer/panel.ts';
 import { mockSignals } from './mock-signals.ts';
 
 export interface TelemetryMockData {
@@ -1115,7 +1116,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });
       if (!triggersOn()) return refuse('disabled', 'game action triggers are off');
       if (!streaming) return { action: req.action, outcome: null, refused: null, error: 'live telemetry is not running; open the Live telemetry screen' };
-      if (!/^[a-z0-9_]{1,64}$/.test(req.action)) return refuse('invalid_name', 'action names are 1-64 characters of a-z, 0-9 and _');
+      if (!validActionName(req.action)) return refuse('invalid_name', 'action names are 1-64 characters of a-z, 0-9 and _');
       if (req.hold_ms !== null && (req.hold_ms < 1 || req.hold_ms > 10_000)) return refuse('invalid_hold', 'a hold is 1-10000 ms');
       const a = data.actions.actions.find((x) => x.action_name === req.action);
       if (!a) return refuse('not_listed', 'the game does not list this action as triggerable');

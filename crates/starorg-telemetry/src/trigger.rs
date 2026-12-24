@@ -161,12 +161,17 @@ pub enum Refusal {
     Debounced,
 }
 
-/// `^[a-z0-9_]{1,64}$` (server.py `ACTION_RE`).
+/// The game's action names that hold a capital, exactly as it spells them. Named one by one, so
+/// that no other spelling of a [`DANGEROUS`] action is ever a valid name.
+pub const MIXED_CASE: &[&str] = &["toggleEquipHelmet"];
+
+/// `^[a-z0-9_]{1,64}$`, or one of [`MIXED_CASE`].
 pub fn valid_action_name(name: &str) -> bool {
-    (1..=64).contains(&name.len())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    MIXED_CASE.contains(&name)
+        || ((1..=64).contains(&name.len())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
 }
 
 /// Name and hold checks that need no allowlist.
@@ -283,6 +288,25 @@ impl TriggerGate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The game spells the helmet action with capitals; nothing else with one is a name, least of
+    /// all another spelling of a dangerous action.
+    #[test]
+    fn only_the_games_own_mixed_case_names_are_valid() {
+        assert!(valid_action_name("toggleEquipHelmet"));
+        for n in [
+            "toggleequiphelmet_",
+            "ToggleEquipHelmet2",
+            "toggleEquipHelmet ",
+            "V_eject",
+            "v_Eject",
+        ] {
+            assert_eq!(valid_action_name(n), n == "toggleequiphelmet_", "{n}");
+        }
+        for m in MIXED_CASE {
+            assert!(!DANGEROUS.iter().any(|d| d.eq_ignore_ascii_case(m)), "{m}");
+        }
+    }
     use serde_json::json;
 
     #[test]

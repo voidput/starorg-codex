@@ -325,9 +325,12 @@ export interface ParseOpts {
 
 export { cleanText };
 
-/** The rule `trigger::valid_action_name` applies in Rust: `^[a-z0-9_]{1,64}$`. */
+/** The game's action names with a capital, one by one (`trigger::MIXED_CASE`). */
+export const MIXED_CASE_ACTIONS: readonly string[] = ['toggleEquipHelmet'];
+
+/** The rule `trigger::valid_action_name` applies in Rust: `^[a-z0-9_]{1,64}$`, or one of `MIXED_CASE_ACTIONS`. */
 export function validActionName(s: unknown): s is string {
-  return typeof s === 'string' && /^[a-z0-9_]{1,64}$/.test(s);
+  return typeof s === 'string' && (/^[a-z0-9_]{1,64}$/.test(s) || MIXED_CASE_ACTIONS.includes(s));
 }
 
 export function isIcon(v: unknown): v is IconName {
