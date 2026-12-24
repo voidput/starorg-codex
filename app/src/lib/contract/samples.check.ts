@@ -361,6 +361,7 @@ interface Samples {
   packs_sound_data: T.PackSoundData;
   packs_install: T.PacksStatus;
   packs_set_kind: T.PacksStatus;
+  packs_start_clean: T.PacksStatus;
   packs_remove_plan: T.PackRemovePlan;
   packs_documents: T.PackDocument[];
   packs_documents_panel: T.PackDocument[];

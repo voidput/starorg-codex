@@ -34,7 +34,7 @@
   <section aria-label="{kind === 'panel' ? 'Panels' : 'Looks'} from the pack {g.name}" class="grid gap-2">
     <h2 class="text-[15px] font-semibold">Pack: {g.name} <span class="text-muted-foreground text-[12.5px] font-normal">{g.local ? 'local, ' : ''}read-only: Duplicate to change one</span></h2>
     <ul class="grid gap-3 {kind === 'panel' ? 'grid-cols-[repeat(auto-fill,minmax(250px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(280px,1fr))]'}">
-      {#each g.items as it (it.ref)}
+      {#each g.items as it, i (`${it.ref} ${i}`)}
         <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 p-2.5">
           {#if it.error}
             <span class="truncate text-[13px] font-semibold">{it.name}</span>

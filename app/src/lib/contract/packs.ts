@@ -65,7 +65,17 @@ export interface PackView {
   has_license: boolean;
 }
 
+/** The state of the list itself (`packs/installed.json`). */
+export interface PacksIndex {
+  /** `partial`: some entries do not read (kept as they are, not listed). `damaged`: the file does not read; nothing is written over it. */
+  state: 'ok' | 'partial' | 'damaged';
+  unread: number;
+  /** Lists put aside in `packs/` (file names), oldest first. */
+  copies: string[];
+}
+
 export interface PacksStatus {
+  index: PacksIndex;
   packs: PackView[];
   dev: PackView[];
   /** Dev folders that could not be read: `file` is the folder's name. */
@@ -146,6 +156,8 @@ export interface PackDocument {
   name: string;
   text: string;
   local: boolean;
+  /** The pack's licence as it says; null: none given. */
+  license: string | null;
 }
 
 export interface PackExportSound {
@@ -208,6 +220,7 @@ export interface PacksCommandMap {
   packs_remove_plan: [{ req: PackRef }, PackRemovePlan];
   packs_remove: [{ req: PackRef }, PacksStatus];
   packs_set_kind: [{ req: PackKindRequest }, PacksStatus];
+  packs_start_clean: [Record<string, never>, PacksStatus];
   packs_sound_data: [{ req: PackSoundRef }, PackSoundData];
   packs_documents: [{ req: PackDocumentsRequest }, PackDocument[]];
   packs_export_options: [Record<string, never>, PackExportOptions];
@@ -224,6 +237,7 @@ export const PACKS_COMMANDS = [
   'packs_remove_plan',
   'packs_remove',
   'packs_set_kind',
+  'packs_start_clean',
   'packs_sound_data',
   'packs_documents',
   'packs_export_options',
@@ -244,6 +258,8 @@ export const packsApi = {
   remove: (id: string) => call('packs_remove', { req: { id } }),
   setKind: (id: string, kind: PackKind, on: boolean) => call('packs_set_kind', { req: { id, kind, on } }),
   soundData: (pack: string, alert: string, preview: string | null) => call('packs_sound_data', { req: { pack, alert, preview } }),
+  /** A new list where the one on disk does not read: that file is kept under another name, no pack folder is deleted. */
+  startClean: () => call('packs_start_clean', none),
   /** The designer's hand-off: looks or panels of every pack with that kind on, as JSON text; with a preview's token, of the pack being previewed. */
   documents: (kind: PackKind, preview: string | null = null) => call('packs_documents', { req: { kind, preview } }),
   exportOptions: () => call('packs_export_options', none),

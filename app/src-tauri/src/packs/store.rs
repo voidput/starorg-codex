@@ -13,10 +13,16 @@
 //!   (never over an older copy, whatever its version or its case), then `installed.json`
 //!   atomically, which is the switch from the old copy to the new, and only then is the old
 //!   copy deleted. A failure before the switch takes the new folder away again.
-//! - Every folder the store writes holds a marker ([`MARKER`]) naming its own place. Only a
-//!   folder with the right marker is ever deleted, by remove or by [`Store::sweep`], which
-//!   clears what a crash left when the store is opened. A folder the user put there stays, and
-//!   a link is never followed.
+//! - Every folder the store writes holds a marker ([`MARKER`]) naming its own place and each file
+//!   written, with its SHA-256. Only a folder with the right marker is ever cleared, by remove or
+//!   by [`Store::sweep`], which clears what a crash left when the store is opened, and only of
+//!   the files the marker names, as they were written. Anything else in it stays, and the folder
+//!   with it. A folder the user put there stays, and a link is never followed.
+//! - `installed.json` is changed, not rewritten from what this version understands: an entry it
+//!   cannot read, a kind it does not know and any other field go back as they came. When the
+//!   file does not read at all nothing writes over it ([`InstallError::Unreadable`]) until the
+//!   user asks for a clean list ([`Store::start_clean`]), which keeps the file under another name
+//!   and deletes no pack folder.
 //! - The names the store uses for itself ([`reserved`]) are never a pack id.
 //! - A pack id that is installed is never replaced silently: the caller has to say `replace`.
 //!   On a replace, a look or panel of the same file keeps its id (layouts keep pointing at
@@ -29,7 +35,9 @@ use super::manifest;
 use super::read::LegacyVoice;
 use super::{PackContents, PackDoc, PackInfo, PackKind, PackOrigin, PackSkip, PackSound};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use starorg_core::fsutil;
+use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -46,7 +54,15 @@ const TRASH: &str = ".trash-";
 pub const MARKER: &str = ".codex-pack";
 /// Names in `packs/` that are the store's own, and beginnings of such names.
 const RESERVED: [&str; 2] = [INSTALLED, DEV];
-const RESERVED_PREFIXES: [&str; 2] = [STAGING, TRASH];
+const RESERVED_PREFIXES: [&str; 3] = [STAGING, TRASH, DAMAGED];
+/// A list that was put aside by [`Store::start_clean`]: this, the time in Unix ms, a counter when
+/// that name is taken, then `.json`. Never replaced or deleted.
+pub const DAMAGED: &str = "installed.damaged-";
+/// In the index: version folders (`<id>/<folder>`) a list put aside may have named, which the
+/// sweep leaves alone for good.
+const KEPT_FOLDERS: &str = "kept_folders";
+/// Largest marker read (a pack's 256 files, a line each).
+const MARKER_MAX: u64 = 128 * 1024;
 /// Most skipped files kept of a pack.
 const SKIPPED_MAX: usize = super::archive::FILES_MAX + manifest::KINDS_MAX;
 /// Longest reason shown for a skipped file.
@@ -99,19 +115,151 @@ pub struct Installed {
     pub has_license: bool,
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct RawIndex {
-    #[serde(default)]
-    packs: Vec<serde_json::Value>,
+/// What `installed.json` turned out to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndexState {
+    /// No file: nothing was installed, or it was deleted.
+    Missing,
+    /// Every entry reads.
+    Whole,
+    /// Some entries do not read; they are kept as they are.
+    Partial,
+    /// The file could not be read or is not an index.
+    Damaged,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+/// The index: `file` is what is on disk and what is written back; `packs` is what this version
+/// reads of its entries, by place (`None`: one it cannot read).
+#[derive(Debug)]
 struct Index {
-    #[serde(default)]
-    packs: Vec<Installed>,
+    state: IndexState,
+    file: serde_json::Map<String, Value>,
+    packs: Vec<Option<Installed>>,
 }
 
-/// Why an install did not happen.
+impl Index {
+    fn new(state: IndexState) -> Self {
+        let mut file = serde_json::Map::new();
+        file.insert("packs".into(), Value::Array(Vec::new()));
+        Self {
+            state,
+            file,
+            packs: Vec::new(),
+        }
+    }
+
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let Ok(Value::Object(file)) = serde_json::from_slice(bytes) else {
+            return None;
+        };
+        let packs: Vec<Option<Installed>> = file
+            .get("packs")?
+            .as_array()?
+            .iter()
+            .map(|v| read_entry(v).and_then(checked))
+            .collect();
+        let state = if packs.iter().all(Option::is_some) {
+            IndexState::Whole
+        } else {
+            IndexState::Partial
+        };
+        Some(Self { state, file, packs })
+    }
+
+    fn place(&self, id: &str) -> Option<usize> {
+        self.packs
+            .iter()
+            .position(|p| p.as_ref().is_some_and(|p| p.id == id))
+    }
+
+    fn entries(&mut self) -> &mut Vec<Value> {
+        let v = self
+            .file
+            .entry("packs")
+            .or_insert_with(|| Value::Array(Vec::new()));
+        if !v.is_array() {
+            *v = Value::Array(Vec::new());
+        }
+        match v {
+            Value::Array(a) => a,
+            _ => unreachable!("made an array above"),
+        }
+    }
+
+    /// Puts `p` at place `at`, or at the end.
+    fn put(&mut self, at: Option<usize>, p: &Installed) -> std::io::Result<()> {
+        let v = serde_json::to_value(p).map_err(std::io::Error::other)?;
+        match at {
+            Some(i) => {
+                self.entries()[i] = v;
+                self.packs[i] = Some(p.clone());
+            }
+            None => {
+                self.entries().push(v);
+                self.packs.push(Some(p.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    fn drop(&mut self, at: usize) {
+        self.entries().remove(at);
+        self.packs.remove(at);
+    }
+
+    /// Whether the sweep must leave `<id>/<folder>` alone: named, or kept from a list put aside.
+    fn names(&self, id: &str, folder: &str) -> bool {
+        let place = format!("{id}/{folder}");
+        self.packs
+            .iter()
+            .flatten()
+            .any(|p| p.id == id && p.folder == folder)
+            || self
+                .file
+                .get(KEPT_FOLDERS)
+                .and_then(Value::as_array)
+                .is_some_and(|k| k.iter().any(|v| v.as_str() == Some(&place)))
+    }
+
+    /// Adds `places` to the folders the sweep leaves alone.
+    fn keep(&mut self, places: Vec<String>) {
+        let mut all: Vec<Value> = self
+            .file
+            .get(KEPT_FOLDERS)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        for p in places {
+            if !all.iter().any(|v| v.as_str() == Some(&p)) {
+                all.push(p.into());
+            }
+        }
+        if !all.is_empty() {
+            self.file.insert(KEPT_FOLDERS.into(), Value::Array(all));
+        }
+    }
+}
+
+/// An entry as this version reads it: kinds (and items of kinds) it does not know are left out,
+/// so a pack a newer version installed keeps working here with the kinds this one has.
+fn read_entry(v: &Value) -> Option<Installed> {
+    let known = |k: Option<&Value>| {
+        k.is_some_and(|k| serde_json::from_value::<PackKind>(k.clone()).is_ok())
+    };
+    let mut v = v.clone();
+    let o = v.as_object_mut()?;
+    for k in ["kinds", "kinds_on"] {
+        o.get_mut(k)?.as_array_mut()?.retain(|k| known(Some(k)));
+    }
+    o.get_mut("docs")?
+        .as_array_mut()?
+        .retain(|d| known(d.get("kind")));
+    let mut p: Installed = serde_json::from_value(v).ok()?;
+    p.kinds_on.sort();
+    Some(p)
+}
+
+/// Why an install, a remove or a switch did not happen.
 #[derive(Debug, thiserror::Error)]
 pub enum InstallError {
     /// The same pack, byte for byte, is installed.
@@ -124,6 +272,16 @@ pub enum InstallError {
         installed: String,
         new: String,
     },
+    /// `installed.json` does not read: nothing is written over it.
+    #[error(
+        "The list of installed packs (packs/{INSTALLED}) could not be read, so nothing was changed. Start a clean list to go on: the damaged file is kept beside it and no pack folder is deleted."
+    )]
+    Unreadable,
+    /// The list has an entry for this id that this version cannot read.
+    #[error(
+        "The list of installed packs has an entry for {0} that this version cannot read (a newer version may have written it), so it was not replaced. Update the app, or start a clean list."
+    )]
+    UnreadableEntry(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -173,41 +331,121 @@ impl Store {
     }
 
     fn index(&self) -> Index {
-        self.read_index().0
+        match fsutil::read_limited(&self.root.join(INSTALLED), INSTALLED_MAX) {
+            Ok(None) => Index::new(IndexState::Missing),
+            Ok(Some(b)) => Index::parse(&b).unwrap_or_else(|| Index::new(IndexState::Damaged)),
+            Err(_) => Index::new(IndexState::Damaged),
+        }
     }
 
-    /// The index, and whether it is all there: false when the file could not be read or an
-    /// entry was left out, so nothing may be concluded from what it does not name.
-    fn read_index(&self) -> (Index, bool) {
-        let raw = match fsutil::read_limited(&self.root.join(INSTALLED), INSTALLED_MAX) {
-            Ok(None) => return (Index::default(), true),
-            Ok(Some(b)) => serde_json::from_slice::<RawIndex>(&b).ok(),
-            Err(_) => None,
-        };
-        let Some(raw) = raw else {
-            return (Index::default(), false);
-        };
-        let n = raw.packs.len();
-        // One broken entry leaves the others readable.
-        let packs: Vec<Installed> = raw
-            .packs
+    /// The index to change and write back: refused when the file does not read.
+    fn index_to_write(&self) -> Result<Index, InstallError> {
+        let i = self.index();
+        if i.state == IndexState::Damaged {
+            return Err(InstallError::Unreadable);
+        }
+        Ok(i)
+    }
+
+    /// What the index is, and how many of its entries this version cannot read.
+    pub fn index_state(&self) -> (IndexState, usize) {
+        let i = self.index();
+        (i.state, i.packs.iter().filter(|p| p.is_none()).count())
+    }
+
+    /// The lists put aside by [`Self::start_clean`], oldest first.
+    pub fn damaged_copies(&self) -> Vec<String> {
+        let mut v: Vec<String> = dir_names(&self.root)
             .into_iter()
-            .filter_map(|v| serde_json::from_value(v).ok())
-            .filter_map(checked)
+            .filter(|n| {
+                n.strip_prefix(DAMAGED)
+                    .and_then(|r| r.strip_suffix(".json"))
+                    .is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
+            })
             .collect();
-        let whole = packs.len() == n;
-        (Index { packs }, whole)
+        v.sort();
+        v
+    }
+
+    /// The way on from an index that does not read, or has entries that do not: the file is moved
+    /// to a name of its own ([`DAMAGED`]) and a new list starts with the entries that read. No
+    /// pack folder is deleted, now or by a later sweep: the ones the new list does not name are
+    /// noted in it. `None`: every entry reads, and nothing was done.
+    pub fn start_clean(&self) -> std::io::Result<Option<String>> {
+        let _w = write_lock();
+        let old = self.index();
+        if matches!(old.state, IndexState::Whole | IndexState::Missing) {
+            return Ok(None);
+        }
+        let mut new = Index::new(IndexState::Whole);
+        if let Some(k) = old.file.get(KEPT_FOLDERS) {
+            new.file.insert(KEPT_FOLDERS.into(), k.clone());
+        }
+        for (v, p) in old
+            .file
+            .get("packs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .zip(&old.packs)
+        {
+            if p.is_some() {
+                new.entries().push(v.clone());
+                new.packs.push(p.clone());
+            }
+        }
+        new.keep(self.unnamed_folders(&new));
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        let name = (0..1000u32)
+            .map(|n| match n {
+                0 => format!("{DAMAGED}{ms}.json"),
+                n => format!("{DAMAGED}{ms}-{n}.json"),
+            })
+            .find(|n| std::fs::symlink_metadata(self.root.join(n)).is_err())
+            .ok_or_else(|| std::io::Error::other("too many damaged lists with the same time"))?;
+        let (from, to) = (self.root.join(INSTALLED), self.root.join(&name));
+        fsutil::rename_retry(&from, &to)?;
+        if let Err(e) = self.save(&new) {
+            // As it was: without a list the next install would start one of its own.
+            let _ = fsutil::rename_retry(&to, &from);
+            return Err(e);
+        }
+        Ok(Some(name))
+    }
+
+    /// The version folders with the store's marker that `idx` does not name, as `<id>/<folder>`.
+    fn unnamed_folders(&self, idx: &Index) -> Vec<String> {
+        let mut out = Vec::new();
+        for id in dir_names(&self.root) {
+            let dir = self.root.join(&id);
+            if !pack_folder_name(&id) || real_dir(&dir).is_err() {
+                continue;
+            }
+            for folder in dir_names(&dir) {
+                if !idx.names(&id, &folder)
+                    && marked(&dir.join(&folder)).is_some_and(|m| m.is_at(&id, &folder))
+                {
+                    out.push(format!("{id}/{folder}"));
+                }
+            }
+        }
+        out
     }
 
     fn save(&self, i: &Index) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.root)?;
-        let text = serde_json::to_vec_pretty(i).map_err(std::io::Error::other)?;
+        let text = serde_json::to_vec_pretty(&i.file).map_err(std::io::Error::other)?;
+        if text.len() as u64 > INSTALLED_MAX {
+            return Err(std::io::Error::other("the list of installed packs is full"));
+        }
         fsutil::write_atomic(&self.root.join(INSTALLED), &text)
     }
 
     /// The installed packs, in install order.
     pub fn list(&self) -> Vec<Installed> {
-        self.index().packs
+        self.index().packs.into_iter().flatten().collect()
     }
 
     pub fn get(&self, id: &str) -> Option<Installed> {
@@ -228,10 +466,18 @@ impl Store {
         replace: bool,
     ) -> Result<Installed, InstallError> {
         let _w = write_lock();
-        let mut idx = self.index();
-        let old = idx.packs.iter().position(|p| p.id == c.info.id);
-        if let Some(i) = old {
-            let o = &idx.packs[i];
+        let mut idx = self.index_to_write()?;
+        let at = idx.place(&c.info.id);
+        let old = at.and_then(|i| idx.packs[i].clone());
+        if at.is_none()
+            && idx
+                .entries()
+                .iter()
+                .any(|v| v.get("id").and_then(Value::as_str) == Some(&c.info.id))
+        {
+            return Err(InstallError::UnreadableEntry(c.info.id.clone()));
+        }
+        if let Some(o) = &old {
             if o.sha256 == c.sha256 && o.version == c.info.pack_version {
                 return Err(InstallError::Same(format!("{} {}", o.info.name, o.version)));
             }
@@ -243,7 +489,7 @@ impl Store {
                 });
             }
         }
-        let keep: Vec<PackDoc> = old.map(|i| idx.packs[i].docs.clone()).unwrap_or_default();
+        let keep: Vec<PackDoc> = old.as_ref().map(|o| o.docs.clone()).unwrap_or_default();
         let docs: Vec<PackDoc> = c
             .docs
             .iter()
@@ -269,8 +515,8 @@ impl Store {
             info: c.info.clone(),
             kinds: c.kinds.clone(),
             kinds_on: old
-                .map(|i| {
-                    let was = &idx.packs[i];
+                .as_ref()
+                .map(|was| {
                     c.kinds
                         .iter()
                         .copied()
@@ -286,10 +532,16 @@ impl Store {
         };
 
         std::fs::create_dir_all(&self.root)?;
+        if idx.state == IndexState::Missing {
+            // A list first, so a folder that is not in it is a leftover and nothing else. Folders
+            // that are here without a list are whatever a lost one named: they stay.
+            idx.keep(self.unnamed_folders(&idx));
+            self.save(&idx)?;
+        }
         let staging = self.root.join(format!("{STAGING}{}", fsutil::random_id(6)));
         let target = self.dir_of(&entry);
         let placed = (|| {
-            write_files(&staging, c, &marker(&entry.id, &entry.folder))?;
+            write_files(&staging, c, &entry.id, &entry.folder)?;
             fault::hit("staged")?;
             std::fs::create_dir_all(&pack_dir)?;
             real_dir(&pack_dir)?;
@@ -302,17 +554,17 @@ impl Store {
             self.drop_folder(&entry);
             return Err(e.into());
         }
-        let old = old.map(|i| std::mem::replace(&mut idx.packs[i], entry.clone()));
-        if old.is_none() {
-            idx.packs.push(entry.clone());
-        }
-        if let Err(e) = fault::hit("placed").and_then(|()| self.save(&idx)) {
+        if let Err(e) = fault::hit("placed")
+            .and_then(|()| idx.put(at, &entry))
+            .and_then(|()| self.save(&idx))
+        {
             // Unless the new index is in place after all (only its flush failed), the old one
             // still holds: the new folder goes again.
             let switched = self
                 .index()
                 .packs
                 .iter()
+                .flatten()
                 .any(|p| p.id == entry.id && p.folder == entry.folder);
             if !switched {
                 self.drop_folder(&entry);
@@ -326,52 +578,60 @@ impl Store {
         Ok(entry)
     }
 
-    /// Delete the folder the store wrote for `p`, and `<id>/` when nothing else is in it. What
-    /// the store did not write stays: a folder without the right marker, anything beside it,
-    /// whatever a link leads to. A folder that cannot go now (a file in use) is swept later.
+    /// Delete what the store wrote for `p`, then its folder and `<id>/` when nothing else is in
+    /// them. What the store did not write stays: a folder without the right marker, a file put in
+    /// or changed there, anything beside it, whatever a link leads to. What cannot go now (a file
+    /// in use) is swept later.
     fn drop_folder(&self, p: &Installed) {
         let pack_dir = self.root.join(&p.id);
-        let dir = pack_dir.join(&p.folder);
-        if real_dir(&pack_dir).is_ok() && marked(&dir).as_deref() == Some(&marker(&p.id, &p.folder))
-        {
-            let _ = remove_tree(&dir);
-        }
-        // Only ever an empty folder (a link or a folder with something in it stays).
         if real_dir(&pack_dir).is_ok() {
+            self.clear(&pack_dir, &p.id, &p.folder);
+            // Only ever an empty folder (a link or a folder with something in it stays).
             let _ = std::fs::remove_dir(&pack_dir);
         }
     }
 
+    /// [`remove_written`] for `<id>/<folder>` when its marker names that very place.
+    fn clear(&self, pack_dir: &Path, id: &str, folder: &str) -> bool {
+        let dir = pack_dir.join(folder);
+        match marked(&dir).filter(|m| m.is_at(id, folder)) {
+            Some(m) => {
+                remove_written(&dir, &m, true);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Clear what an install that was cut short left: staging folders, and version folders the
-    /// index does not name. Only folders with the store's own marker for that very place are
-    /// deleted (and a staging folder that is still empty). With an index that cannot be read
-    /// whole, version folders stay: one may belong to the entry that does not read.
+    /// index does not name. Only the files the store's own marker for that very place names are
+    /// deleted (and a staging folder that is still empty). Without an index, or with one that
+    /// cannot be read whole, version folders stay: nothing says they are leftovers.
     pub fn sweep(&self) {
         let _w = write_lock();
-        let (idx, whole) = self.read_index();
+        let idx = self.index();
         for name in dir_names(&self.root) {
             let dir = self.root.join(&name);
             if real_dir(&dir).is_err() {
                 continue;
             }
             if name.strip_prefix(STAGING).is_some_and(|h| hex(h, 12)) {
-                if marked(&dir).is_some() {
-                    let _ = remove_tree(&dir);
-                } else {
-                    let _ = std::fs::remove_dir(&dir);
+                match marked(&dir) {
+                    // A file cut short while it was written is still the store's.
+                    Some(m) => remove_written(&dir, &m, false),
+                    None => {
+                        let _ = std::fs::remove_dir(&dir);
+                    }
                 }
                 continue;
             }
-            if !whole || !(manifest::valid_id(&name) || manifest::valid_legacy_id(&name)) {
+            if idx.state != IndexState::Whole || !pack_folder_name(&name) {
                 continue;
             }
             let mut swept = false;
             for folder in dir_names(&dir) {
-                let used = idx.packs.iter().any(|p| p.id == name && p.folder == folder);
-                let v = dir.join(&folder);
-                if !used && marked(&v).as_deref() == Some(&marker(&name, &folder)) {
-                    let _ = remove_tree(&v);
-                    swept = true;
+                if !idx.names(&name, &folder) {
+                    swept |= self.clear(&dir, &name, &folder);
                 }
             }
             if swept {
@@ -380,31 +640,37 @@ impl Store {
         }
     }
 
-    /// Remove pack `id`: its entry, then the folder the store wrote for it (nothing beside it).
+    /// Remove pack `id`: its entry, then the files the store wrote for it (nothing beside them).
     /// `false` when it was not installed.
-    pub fn remove(&self, id: &str) -> std::io::Result<bool> {
+    pub fn remove(&self, id: &str) -> Result<bool, InstallError> {
         let _w = write_lock();
-        let mut idx = self.index();
-        let Some(pos) = idx.packs.iter().position(|p| p.id == id) else {
+        let mut idx = self.index_to_write()?;
+        let Some((at, p)) = idx
+            .place(id)
+            .and_then(|i| idx.packs[i].clone().map(|p| (i, p)))
+        else {
             return Ok(false);
         };
-        let p = idx.packs.remove(pos);
+        idx.drop(at);
         self.save(&idx)?;
         self.drop_folder(&p);
         Ok(true)
     }
 
     /// Switch kind `kind` of pack `id` on or off; `None` when the pack is not installed or has
-    /// no such kind.
+    /// no such kind. Only the switches of that entry change.
     pub fn set_kind(
         &self,
         id: &str,
         kind: PackKind,
         on: bool,
-    ) -> std::io::Result<Option<Installed>> {
+    ) -> Result<Option<Installed>, InstallError> {
         let _w = write_lock();
-        let mut idx = self.index();
-        let Some(p) = idx.packs.iter_mut().find(|p| p.id == id) else {
+        let mut idx = self.index_to_write()?;
+        let Some((at, mut p)) = idx
+            .place(id)
+            .and_then(|i| idx.packs[i].clone().map(|p| (i, p)))
+        else {
             return Ok(None);
         };
         if !p.kinds.contains(&kind) {
@@ -415,9 +681,14 @@ impl Store {
             p.kinds_on.push(kind);
             p.kinds_on.sort();
         }
-        let out = p.clone();
+        if let Some(Value::Array(k)) = idx.entries()[at].get_mut("kinds_on") {
+            k.retain(|k| k.as_str() != Some(kind.word()));
+            if on {
+                k.push(kind.word().into());
+            }
+        }
         self.save(&idx)?;
-        Ok(Some(out))
+        Ok(Some(p))
     }
 
     /// The diagnostics report's lines: id, version and the kinds switched on of each installed
@@ -512,6 +783,11 @@ impl Store {
 
     /// The pack folders in `dev/`, each read and checked as it is now (by folder name order).
     pub fn dev(&self) -> Vec<Result<PackContents, DevError>> {
+        self.dev_folders().into_iter().map(|(_, r)| r).collect()
+    }
+
+    /// [`Self::dev`] with each folder's name: two folders may hold the same pack id.
+    pub fn dev_folders(&self) -> Vec<(OsString, Result<PackContents, DevError>)> {
         let dir = self.root.join(DEV);
         let Ok(rd) = std::fs::read_dir(&dir) else {
             return Vec::new();
@@ -527,12 +803,13 @@ impl Store {
             .take(DEV_MAX)
             .map(|n| {
                 let folder = n.to_string_lossy().into_owned();
-                super::read_path(&dir.join(&n))
+                let r = super::read_path(&dir.join(&n))
                     .map(|(c, _)| c)
                     .map_err(|reason| DevError {
                         folder: super::text::clean(&folder, 64),
                         reason,
-                    })
+                    });
+                (n, r)
             })
             .collect()
     }
@@ -609,6 +886,11 @@ fn checked(mut p: Installed) -> Option<Installed> {
     Some(p)
 }
 
+/// Whether a folder in `packs/` may be a pack's by its name.
+fn pack_folder_name(name: &str) -> bool {
+    manifest::valid_id(name) || manifest::valid_legacy_id(name)
+}
+
 /// Whether `s` is `n` lower-case hex digits.
 fn hex(s: &str, n: usize) -> bool {
     s.len() == n && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -649,58 +931,158 @@ fn real_dir(dir: &Path) -> std::io::Result<()> {
     }
 }
 
-/// What [`MARKER`] says in the folder `<id>/<folder>`.
-fn marker(id: &str, folder: &str) -> String {
-    format!("StarOrg Codex pack folder, written by the app\n{id}/{folder}\n")
+/// The first line of [`MARKER`].
+const MARKER_HEAD: &str = "StarOrg Codex pack folder, written by the app";
+
+/// What [`MARKER`] says: a first line, the folder's own place `<id>/<folder>`, then each file the
+/// store wrote there, `<sha256> <name>`.
+struct Marker {
+    place: String,
+    files: Vec<(String, String)>,
+}
+
+impl Marker {
+    fn is_at(&self, id: &str, folder: &str) -> bool {
+        self.place == format!("{id}/{folder}")
+    }
+
+    fn text(&self) -> String {
+        let mut t = format!("{MARKER_HEAD}\n{}\n", self.place);
+        for (sha, name) in &self.files {
+            t.push_str(&format!("{sha} {name}\n"));
+        }
+        t
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        let mut lines = text.strip_suffix('\n')?.split('\n');
+        if lines.next()? != MARKER_HEAD {
+            return None;
+        }
+        let place = lines.next()?;
+        let (id, folder) = place.split_once('/')?;
+        if id.is_empty() || folder.is_empty() {
+            return None;
+        }
+        let files = lines
+            .map(|l| {
+                let (sha, name) = l.split_once(' ')?;
+                // Only names a pack may hold: never a way out of the folder.
+                (hex(sha, 64) && super::archive::classify(name).is_ok())
+                    .then(|| (sha.to_string(), name.to_string()))
+            })
+            .collect::<Option<_>>()?;
+        Some(Self {
+            place: place.to_string(),
+            files,
+        })
+    }
 }
 
 /// The marker of the real folder `dir`, when it is one the store writes.
-fn marked(dir: &Path) -> Option<String> {
+fn marked(dir: &Path) -> Option<Marker> {
     real_dir(dir).ok()?;
     let path = dir.join(MARKER);
     if !std::fs::symlink_metadata(&path).ok()?.is_file() {
         return None;
     }
-    let text = String::from_utf8(fsutil::read_limited(&path, 512).ok()??).ok()?;
-    let place = text.lines().nth(1)?;
-    let (id, folder) = place.split_once('/')?;
-    (text == marker(id, folder)).then_some(text)
+    let text = String::from_utf8(fsutil::read_limited(&path, MARKER_MAX).ok()??).ok()?;
+    Marker::parse(&text)
 }
 
-/// Writes `c`'s files under `dir` (created), `marker` first, each flushed and read-only once
-/// written. Only names this code makes: [`MARKER`], `pack.json`, `icon.png`, `LICENSE`,
-/// `sounds/<alert>.<format>`, `looks|panels/<file>.json`, from checked ids.
-fn write_files(dir: &Path, c: &PackContents, marker: &str) -> std::io::Result<()> {
+/// Delete the files `m` names in the real folder `dir`, then the folders and the marker that are
+/// left with nothing else in them. `same`: only files that still are what was written. Whatever
+/// else is there stays, with the marker, so the rest goes once it is gone.
+fn remove_written(dir: &Path, m: &Marker, same: bool) {
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for (sha, name) in &m.files {
+        let path = name.split('/').fold(dir.to_path_buf(), |p, n| p.join(n));
+        let Some(parent) = path.parent().filter(|p| real_dir(p).is_ok()) else {
+            continue;
+        };
+        if parent != dir && !folders.iter().any(|f| f == parent) {
+            folders.push(parent.to_path_buf());
+        }
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_file() && (!same || read_checked(&path, super::archive::SOUND_MAX, sha).is_ok())
+        {
+            writable(&path, &meta);
+            if std::fs::remove_file(&path).is_err() {
+                let _ = read_only(&path);
+            }
+        }
+    }
+    for f in folders {
+        let _ = std::fs::remove_dir(f);
+    }
+    if dir_entries(dir) == Some(1) {
+        let path = dir.join(MARKER);
+        if let Ok(meta) = std::fs::symlink_metadata(&path) {
+            writable(&path, &meta);
+            let _ = std::fs::remove_file(&path);
+        }
+        let _ = std::fs::remove_dir(dir);
+    }
+}
+
+/// How many things are in `dir`, whatever their names; `None` when it cannot be read whole.
+fn dir_entries(dir: &Path) -> Option<usize> {
+    let mut n = 0;
+    for e in std::fs::read_dir(dir).ok()? {
+        e.ok()?;
+        n += 1;
+    }
+    Some(n)
+}
+
+/// Takes read-only off a path that is itself a plain file (Windows refuses to delete those).
+fn writable(p: &Path, m: &std::fs::Metadata) {
+    let mut perm = m.permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    let _ = std::fs::set_permissions(p, perm);
+}
+
+/// Writes `c`'s files under `dir` (created), the marker for `<id>/<folder>` first, each flushed and
+/// read-only once written. Only names this code makes: [`MARKER`], `pack.json`, `icon.png`,
+/// `LICENSE`, `sounds/<alert>.<format>`, `looks|panels/<file>.json`, from checked ids.
+fn write_files(dir: &Path, c: &PackContents, id: &str, folder: &str) -> std::io::Result<()> {
+    let mut files: Vec<(String, &[u8])> = vec![("pack.json".into(), &c.manifest)];
+    if let Some(i) = &c.icon {
+        files.push(("icon.png".into(), i));
+    }
+    if let Some(l) = &c.license_text {
+        files.push(("LICENSE".into(), l.as_bytes()));
+    }
+    for (s, bytes) in &c.sounds {
+        files.push((format!("sounds/{}.{}", s.alert, s.format), bytes));
+    }
+    for (d, text) in &c.docs {
+        files.push((
+            format!("{}/{}.json", d.kind.folder(), d.file),
+            text.as_bytes(),
+        ));
+    }
+    let marker = Marker {
+        place: format!("{id}/{folder}"),
+        files: files
+            .iter()
+            .map(|(n, b)| (fsutil::sha256_hex(b), n.clone()))
+            .collect(),
+    }
+    .text();
     std::fs::create_dir_all(dir)?;
-    let put = |rel: PathBuf, bytes: &[u8]| -> std::io::Result<()> {
-        let p = dir.join(rel);
+    for (name, bytes) in std::iter::once((MARKER.to_string(), marker.as_bytes())).chain(files) {
+        let p = name.split('/').fold(dir.to_path_buf(), |p, n| p.join(n));
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let mut f = std::fs::File::create(&p)?;
         f.write_all(bytes)?;
         f.sync_all()?;
-        read_only(&p)
-    };
-    put(PathBuf::from(MARKER), marker.as_bytes())?;
-    put(PathBuf::from("pack.json"), &c.manifest)?;
-    if let Some(i) = &c.icon {
-        put(PathBuf::from("icon.png"), i)?;
-    }
-    if let Some(l) = &c.license_text {
-        put(PathBuf::from("LICENSE"), l.as_bytes())?;
-    }
-    for (s, bytes) in &c.sounds {
-        put(
-            Path::new("sounds").join(format!("{}.{}", s.alert, s.format)),
-            bytes,
-        )?;
-    }
-    for (d, text) in &c.docs {
-        put(
-            Path::new(d.kind.folder()).join(format!("{}.json", d.file)),
-            text.as_bytes(),
-        )?;
+        read_only(&p)?;
     }
     Ok(())
 }
@@ -711,17 +1093,10 @@ fn read_only(p: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(p, perm)
 }
 
-/// Remove a folder of the store, read-only files included (Windows refuses to delete those),
-/// its marker last. Refused for anything but a real folder; a link inside goes itself, never
-/// what it leads to.
+/// Remove a whole folder: only the staging folder this very install made, and the mock's store.
+/// Read-only files included, its marker last. Refused for anything but a real folder; a link
+/// inside goes itself, never what it leads to.
 fn remove_tree(dir: &Path) -> std::io::Result<()> {
-    /// Only for a path that is itself a plain file.
-    fn writable(p: &Path, m: &std::fs::Metadata) {
-        let mut perm = m.permissions();
-        #[allow(clippy::permissions_set_readonly_false)]
-        perm.set_readonly(false);
-        let _ = std::fs::set_permissions(p, perm);
-    }
     real_dir(dir)?;
     let marker = dir.join(MARKER);
     let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)?

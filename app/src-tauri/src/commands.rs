@@ -158,6 +158,15 @@ mod tests {
         label: &str,
         cmd: &str,
     ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
+        invoke_with(app, label, cmd, tauri::ipc::InvokeBody::default())
+    }
+
+    fn invoke_with(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        label: &str,
+        cmd: &str,
+        body: tauri::ipc::InvokeBody,
+    ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
         let webview = match app.get_webview_window(label) {
             Some(w) => w,
             None => tauri::WebviewWindowBuilder::new(app, label, Default::default())
@@ -179,7 +188,7 @@ mod tests {
                 }
                 .parse()
                 .unwrap(),
-                body: tauri::ipc::InvokeBody::default(),
+                body,
                 headers: Default::default(),
                 invoke_key: INVOKE_KEY.to_string(),
             },
@@ -241,6 +250,49 @@ mod tests {
                 .contains("display window"),
             "refused by the display guard, not by the arguments: {e}"
         );
+    }
+
+    /// A pack being previewed is the main window's: the display draws installed ones only, so a
+    /// preview's token is refused there before anything is looked up.
+    #[test]
+    fn packs_previews_are_refused_from_the_display_window() {
+        let t = tempfile::tempdir().unwrap();
+        let app = crate::builder(
+            mock_builder(),
+            fixture(t.path().to_path_buf()),
+            mock_backend(),
+        )
+        .build(mock_context(noop_assets()))
+        .unwrap();
+        let display = crate::display::DISPLAY_LABEL;
+        let ask = |label: &str, cmd: &str, req: serde_json::Value| {
+            invoke_with(&app, label, cmd, serde_json::json!({ "req": req }).into())
+        };
+        let docs = |p: Option<&str>| serde_json::json!({ "kind": "look", "preview": p });
+        let sound =
+            |p: Option<&str>| serde_json::json!({ "pack": "a.b", "alert": "x", "preview": p });
+        assert!(ask(display, "packs_documents", docs(None)).is_ok());
+        for (cmd, req) in [
+            ("packs_documents", docs(Some("t"))),
+            ("packs_sound_data", sound(Some("t"))),
+        ] {
+            let e = ask(display, cmd, req.clone()).expect_err(cmd);
+            assert!(
+                e["message"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("display window"),
+                "{cmd}: {e}"
+            );
+            // The main window gets as far as the token.
+            let e = ask("main", cmd, req).expect_err(cmd);
+            assert!(
+                !e["message"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("display window")
+            );
+        }
     }
 
     #[test]

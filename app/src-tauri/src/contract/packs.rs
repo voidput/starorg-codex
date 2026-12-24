@@ -26,12 +26,13 @@ use super::cockpit::CockpitDoc;
 use super::types::*;
 use super::{BackendState, run};
 use crate::designer::refs::{self, Item, Place};
-use crate::packs::store::{InstallError, Installed, Store};
+use crate::packs::store::{IndexState, InstallError, Installed, Store};
 use crate::packs::{self, PackContents, export};
 pub use crate::packs::{PackDoc, PackInfo, PackKind, PackOrigin, PackSkip, PackSound};
 use serde::{Deserialize, Serialize};
 use starorg_core::telemetry::sound_library::SoundFile;
 use starorg_core::telemetry::sounds::{SoundChoice, SoundSettings};
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -52,6 +53,27 @@ pub struct PackView {
     pub has_license: bool,
 }
 
+/// What `packs/installed.json` turned out to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PacksIndexState {
+    Ok,
+    /// Some entries do not read: kept as they are, not listed.
+    Partial,
+    /// The file does not read: nothing is listed, and nothing is written over it.
+    Damaged,
+}
+
+/// The state of the list itself. `packs_start_clean` is the way on from `partial` and `damaged`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PacksIndex {
+    pub state: PacksIndexState,
+    /// Entries that do not read.
+    pub unread: u32,
+    /// Lists put aside in `packs/` (file names), oldest first; the user's to delete.
+    pub copies: Vec<String>,
+}
+
 /// `packs_list` and every change: the installed packs, the dev folders, and the dev folders
 /// that could not be read (`file` is the folder's name).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +81,7 @@ pub struct PacksStatus {
     pub packs: Vec<PackView>,
     pub dev: Vec<PackView>,
     pub dev_errors: Vec<PackSkip>,
+    pub index: PacksIndex,
 }
 
 /// What a pack holds, before anything is written.
@@ -152,13 +175,16 @@ pub struct PackDocumentsRequest {
 pub struct PackDocument {
     pub pack: String,
     pub pack_name: String,
-    /// Given at install, never the pack's own; `dev-` and 16 hex digits of the pack's id, the
-    /// kind and the file name for a dev folder (the same as long as the file keeps its name).
+    /// Given at install, never the pack's own; `dev-` and 16 hex digits of the folder's
+    /// name, the pack's id, the kind and the file name for a dev folder (the same as long as those
+    /// keep their names).
     pub id: String,
     pub kind: PackKind,
     pub name: String,
     pub text: String,
     pub local: bool,
+    /// The pack's licence as it says (cleaned); `None`: none given.
+    pub license: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -272,6 +298,19 @@ fn io(e: std::io::Error) -> AppError {
     AppError::new(ErrorCode::Internal, e.to_string())
 }
 
+/// Why the store changed nothing, for the window.
+fn refused(e: InstallError) -> AppError {
+    match e {
+        InstallError::Same(_) => invalid(e.to_string()),
+        InstallError::NeedsReplace { .. }
+        | InstallError::Unreadable
+        | InstallError::UnreadableEntry(_) => {
+            AppError::new(ErrorCode::NeedsDecision, e.to_string())
+        }
+        InstallError::Io(e) => io(e),
+    }
+}
+
 fn view_of(p: &Installed) -> PackView {
     PackView {
         info: clean_info(&p.info),
@@ -307,11 +346,12 @@ fn clean_info(i: &PackInfo) -> PackInfo {
     }
 }
 
-fn contents_view(c: &PackContents, local: bool) -> PackView {
+/// `dev`: the folder's name in `packs/dev/` (`None`: a pack being previewed).
+fn contents_view(c: &PackContents, dev: Option<&OsStr>) -> PackView {
     PackView {
         info: c.info.clone(),
         origin: None,
-        local,
+        local: dev.is_some(),
         kinds: c.kinds.clone(),
         kinds_on: c.kinds.clone(),
         sounds: c.sounds.iter().map(|(s, _)| s.clone()).collect(),
@@ -320,8 +360,8 @@ fn contents_view(c: &PackContents, local: bool) -> PackView {
             .iter()
             .map(|(d, _)| {
                 let mut d = d.clone();
-                if local {
-                    d.id = Some(dev_doc_id(&c.info.id, &d));
+                if let Some(folder) = dev {
+                    d.id = Some(dev_doc_id(folder, &c.info.id, &d));
                 }
                 d
             })
@@ -332,11 +372,12 @@ fn contents_view(c: &PackContents, local: bool) -> PackView {
     }
 }
 
-fn dev_doc_id(pack: &str, d: &PackDoc) -> String {
+fn dev_doc_id(folder: &OsStr, pack: &str, d: &PackDoc) -> String {
     // An id of the layouts document's grammar, so a design can place it.
-    let sha = starorg_core::fsutil::sha256_hex(
-        format!("{pack}\0{}\0{}", d.kind.word(), d.file).as_bytes(),
-    );
+    // No part can hold a zero byte, so two folders of one pack never meet.
+    let mut key = folder.as_encoded_bytes().to_vec();
+    key.extend_from_slice(format!("\0{pack}\0{}\0{}", d.kind.word(), d.file).as_bytes());
+    let sha = starorg_core::fsutil::sha256_hex(&key);
     format!("dev-{}", &sha[..16])
 }
 
@@ -344,9 +385,9 @@ fn dev_doc_id(pack: &str, d: &PackDoc) -> String {
 pub fn status_of(store: &Store) -> PacksStatus {
     let mut dev = Vec::new();
     let mut dev_errors = Vec::new();
-    for r in store.dev() {
+    for (folder, r) in store.dev_folders() {
         match r {
-            Ok(c) => dev.push(contents_view(&c, true)),
+            Ok(c) => dev.push(contents_view(&c, Some(&folder))),
             Err(e) => dev_errors.push(PackSkip {
                 file: e.folder,
                 reason: e.reason,
@@ -357,6 +398,20 @@ pub fn status_of(store: &Store) -> PacksStatus {
         packs: store.list().iter().map(view_of).collect(),
         dev,
         dev_errors,
+        index: index_of(store),
+    }
+}
+
+fn index_of(store: &Store) -> PacksIndex {
+    let (state, unread) = store.index_state();
+    PacksIndex {
+        state: match state {
+            IndexState::Missing | IndexState::Whole => PacksIndexState::Ok,
+            IndexState::Partial => PacksIndexState::Partial,
+            IndexState::Damaged => PacksIndexState::Damaged,
+        },
+        unread: unread as u32,
+        copies: store.damaged_copies(),
     }
 }
 
@@ -667,7 +722,7 @@ pub trait PacksBackend {
         let preview = PackPreview {
             token: token.clone(),
             origin,
-            pack: contents_view(&contents, false),
+            pack: contents_view(&contents, None),
             unknown_kinds: contents.unknown_kinds.clone(),
             bytes: contents.bytes,
             installed: now.as_ref().map(|p| p.version.clone()),
@@ -724,11 +779,7 @@ pub trait PacksBackend {
         };
         match store.install(&contents, origin, req.replace) {
             Ok(_) => {}
-            Err(e @ InstallError::NeedsReplace { .. }) => {
-                return Err(AppError::new(ErrorCode::NeedsDecision, e.to_string()));
-            }
-            Err(e @ InstallError::Same(_)) => return Err(invalid(e.to_string())),
-            Err(InstallError::Io(e)) => return Err(io(e)),
+            Err(e) => return Err(refused(e)),
         }
         pending().retain(|p| p.token != req.token);
         self.packs_changed();
@@ -757,7 +808,7 @@ pub trait PacksBackend {
     /// Remove pack `id`: its entry and its folder. No setting changes.
     fn packs_remove(&self, req: PackRef) -> CmdResult<PacksStatus> {
         let store = self.packs_store();
-        if !store.remove(&req.id).map_err(io)? {
+        if !store.remove(&req.id).map_err(refused)? {
             return Err(AppError::new(
                 ErrorCode::NotFound,
                 format!("No pack {}", req.id),
@@ -772,13 +823,23 @@ pub trait PacksBackend {
         let store = self.packs_store();
         store
             .set_kind(&req.id, req.kind, req.on)
-            .map_err(io)?
+            .map_err(refused)?
             .ok_or_else(|| {
                 AppError::new(
                     ErrorCode::NotFound,
                     format!("No pack {} with {}", req.id, req.kind.word()),
                 )
             })?;
+        self.packs_changed();
+        Ok(status_of(&store))
+    }
+
+    /// Start a clean list of installed packs when the one on disk does not read (whole): the file
+    /// is kept beside it under another name, and no pack folder is deleted. Nothing happens to a
+    /// list that reads.
+    fn packs_start_clean(&self) -> CmdResult<PacksStatus> {
+        let store = self.packs_store();
+        store.start_clean().map_err(io)?;
         self.packs_changed();
         Ok(status_of(&store))
     }
@@ -796,7 +857,7 @@ pub trait PacksBackend {
         let found = if let Some(t) = &req.preview {
             pending()
                 .iter()
-                .find(|p| &p.token == t && p.contents.info.id == req.pack)
+                .find(|p| &p.token == t && p.root == store.root() && p.contents.info.id == req.pack)
                 .and_then(|p| {
                     p.contents
                         .sounds
@@ -849,6 +910,7 @@ pub trait PacksBackend {
                     name: d.name.clone(),
                     text: text.clone(),
                     local: false,
+                    license: c.info.license.clone(),
                 })
                 .collect());
         }
@@ -870,19 +932,25 @@ pub trait PacksBackend {
                     name: crate::packs::text::clean(&d.name, packs::read::DOC_NAME_MAX),
                     text,
                     local: false,
+                    license: p.info.license.clone(),
                 });
             }
         }
-        for c in store.dev().into_iter().filter_map(Result::ok) {
+        for (folder, c) in store
+            .dev_folders()
+            .into_iter()
+            .filter_map(|(f, r)| Some((f, r.ok()?)))
+        {
             for (d, text) in c.docs.iter().filter(|(d, _)| d.kind == req.kind) {
                 out.push(PackDocument {
                     pack: c.info.id.clone(),
                     pack_name: c.info.name.clone(),
-                    id: dev_doc_id(&c.info.id, d),
+                    id: dev_doc_id(&folder, &c.info.id, d),
                     kind: d.kind,
                     name: d.name.clone(),
                     text: text.clone(),
                     local: true,
+                    license: c.info.license.clone(),
                 });
             }
         }
@@ -981,23 +1049,50 @@ packs_commands! {
     packs_preview_folder() -> Option<PackPreview>;
     packs_cancel_preview(req: PackPreviewRef) -> ();
     packs_remove_plan(req: PackRef) -> PackRemovePlan;
-    packs_sound_data(req: PackSoundRef) -> PackSoundData;
-    packs_documents(req: PackDocumentsRequest) -> Vec<PackDocument>;
     packs_export_options() -> PackExportOptions;
     packs_export(req: PackExportRequest) -> Option<PackExported>;
 }
 
+/// A pack being previewed is shown in the main window only: the display window, which may ask for
+/// the sounds and documents of installed packs, never gets one of a preview.
+fn preview_from(window: &str, preview: Option<&String>) -> CmdResult<()> {
+    if preview.is_some() && window == crate::display::DISPLAY_LABEL {
+        return Err(invalid("The display window cannot read a pack's preview."));
+    }
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn packs_sound_data<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: PackSoundRef,
+) -> CmdResult<PackSoundData> {
+    preview_from(window.label(), req.preview.as_ref())?;
+    run(&state, move |b| b.packs_sound_data(req)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn packs_documents<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: PackDocumentsRequest,
+) -> CmdResult<Vec<PackDocument>> {
+    preview_from(window.label(), req.preview.as_ref())?;
+    run(&state, move |b| b.packs_documents(req)).await
+}
+
 macro_rules! packs_changing {
-    ($( $name:ident ( $ty:ty ) ;)*) => {
+    ($( $name:ident ( $($req:ident : $ty:ty)? ) ;)*) => {
         $(
             /// Runs, then tells every window ([`PACKS_EVENT`]).
             #[tauri::command(rename_all = "snake_case")]
             pub async fn $name<R: tauri::Runtime>(
                 app: tauri::AppHandle<R>,
                 state: tauri::State<'_, BackendState>,
-                req: $ty,
+                $($req: $ty,)?
             ) -> CmdResult<PacksStatus> {
-                let r = run(&state, move |b| b.$name(req)).await;
+                let r = run(&state, move |b| b.$name($($req)?)).await;
                 if r.is_ok() {
                     use tauri::Emitter;
                     let _ = app.emit(PACKS_EVENT, ());
@@ -1009,9 +1104,10 @@ macro_rules! packs_changing {
 }
 
 packs_changing! {
-    packs_install(PackInstallRequest);
-    packs_remove(PackRef);
-    packs_set_kind(PackKindRequest);
+    packs_install(req: PackInstallRequest);
+    packs_remove(req: PackRef);
+    packs_set_kind(req: PackKindRequest);
+    packs_start_clean();
 }
 
 /// Command names, in handler order (the TS client's `PACKS_COMMANDS` matches).
@@ -1024,6 +1120,7 @@ pub const PACKS_COMMAND_NAMES: &[&str] = &[
     "packs_remove_plan",
     "packs_remove",
     "packs_set_kind",
+    "packs_start_clean",
     "packs_sound_data",
     "packs_documents",
     "packs_export_options",

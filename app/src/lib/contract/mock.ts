@@ -1172,9 +1172,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     }),
     (c, m) => fail(c, m),
   );
-  // Content packs (mock-packs.ts): none installed; `&packs=demo` shows the Rust sample list
+  // Content packs (mock-packs.ts): none installed; `&packs=damaged` (the list does not read); `&packs=demo` shows the Rust sample list
   // (an installed pack, a local folder and one that does not read).
-  const noPacks: T.PacksStatus = { packs: [], dev: [], dev_errors: [] };
+  const noPacks: T.PacksStatus = { packs: [], dev: [], dev_errors: [], index: { state: 'ok', unread: 0, copies: [] } };
   const packsMock = createPacksMock(
     {
       empty: SAMPLES.packs_list_empty ?? noPacks,
@@ -1187,6 +1187,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     (c, m) => fail(c, m),
     params.get('packs') === 'demo',
     () => cockpit.handlers.cockpit_layouts_get().doc,
+    params.get('packs') === 'damaged',
   );
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
