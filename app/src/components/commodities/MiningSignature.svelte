@@ -50,6 +50,7 @@
   // for a number no longer asked is dropped.
   $effect(() => {
     void app.rev;
+    void miningScan.asks;
     const key = app.targetKey;
     const n = miningScan.asked;
     if (n === null) return;
