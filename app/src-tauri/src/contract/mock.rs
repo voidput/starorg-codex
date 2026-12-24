@@ -166,6 +166,8 @@ pub struct MockBackend {
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
     /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
     pub(crate) relay: crate::relay::RelayHost,
+    /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
+    pub(crate) plugins: crate::plugins::PluginRuntime,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -533,6 +535,7 @@ impl MockBackend {
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
             relay,
+            plugins: super::mock_plugins::scripted_runtime(),
         };
         me.log(
             LogLevel::Info,

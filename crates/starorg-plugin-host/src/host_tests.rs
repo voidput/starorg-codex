@@ -782,3 +782,31 @@ fn a_hold_never_starts_an_off_provider_or_changes_a_switch() {
             .is_err()
     );
 }
+
+#[test]
+fn the_row_carries_the_setup_anchor_and_the_pause_note() {
+    let f = Fx::new(|p| {
+        p.feed
+            .set_setup(Some("feed-settings"), Some("A line\nis removed."));
+        p.lights.set_setup(Some("lights-settings"), None);
+    });
+    let list = f.host.list();
+    assert_eq!(
+        row(&list, FEED).setup,
+        Some(SetupTarget::new("feed-settings"))
+    );
+    // Control characters are dropped from the note.
+    assert_eq!(row(&list, FEED).note.as_deref(), Some("A lineis removed."));
+    assert_eq!(
+        row(&list, LIGHTS).setup,
+        Some(SetupTarget::new("lights-settings"))
+    );
+    assert_eq!(row(&list, LIGHTS).note, None);
+    // Read once: later changes do not reach the row.
+    f.feed.set_setup(None, None);
+    f.on(FEED);
+    assert_eq!(
+        row(&f.host.list(), FEED).setup,
+        Some(SetupTarget::new("feed-settings"))
+    );
+}

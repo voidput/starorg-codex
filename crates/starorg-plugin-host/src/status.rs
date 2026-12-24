@@ -75,6 +75,10 @@ pub struct PluginStatus {
     /// Holder names (plugin ids, `host:bindings`), sorted. Empty for a plugin nobody holds.
     pub held_by: Vec<String>,
     pub grants: Vec<Grant>,
+    /// The plugin's own settings (a Settings anchor), from [`starorg_plugin_api::Plugin::setup`].
+    pub setup: Option<SetupTarget>,
+    /// Providers: what the pause confirm adds, from [`starorg_plugin_api::Plugin::pause_note`].
+    pub note: Option<String>,
 }
 
 /// Every row, or the reason there are none.

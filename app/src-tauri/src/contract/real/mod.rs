@@ -26,6 +26,7 @@ mod loot;
 mod memory;
 mod overlay;
 mod patch_repos;
+mod plugins;
 mod relay;
 mod starorg;
 mod storage;
@@ -539,6 +540,8 @@ pub struct RealBackend {
     /// What the screens' dataset stores say (a dataset not used and why, cache folders
     /// removed), on its way to Activity ([`Self::store_notify`]).
     store_notes: Arc<Mutex<Vec<String>>>,
+    /// The plugin host (real/plugins.rs), on the telemetry host's signal bus.
+    plugins: crate::plugins::PluginRuntime,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -718,6 +721,7 @@ impl RealBackend {
                 cfg.ctx.dirs.config.join("starorg-tokens"),
             )),
         );
+        let plugins = plugins::runtime(&telemetry);
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
@@ -739,6 +743,7 @@ impl RealBackend {
             relay,
             first_seen: first_seen::FirstSeenHost::default(),
             store_notes: Arc::default(),
+            plugins,
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b

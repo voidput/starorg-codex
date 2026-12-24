@@ -39,6 +39,8 @@
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
  * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
+ * Plugins (Settings > Advanced): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
+ * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
@@ -69,6 +71,7 @@ import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, M
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
+import { createPluginsMock, pluginsMockFor } from './mock-plugins';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -169,6 +172,9 @@ const SAMPLES = samples as unknown as {
   /** Absent from samples written before the stream overlay. */
   overlay_status_unavailable?: T.OverlayStatus;
   overlay_status?: T.OverlayStatus;
+  /** Absent from samples written before the Plugins list. */
+  plugins_list?: T.PluginList;
+  plugins_audit?: T.PluginAudit;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -1116,6 +1122,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&overlay=unavailable` is a build without the overlay.
   const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
   const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
+  // Plugins list (mock-plugins.ts): the Rust sample's rows; `&plugins=none` (no plugin: the
+  // card is hidden), `&plugins=error` (the host refused the compiled-in set).
+  const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit);
 
   const h: Handlers = {
     ...dev.handlers,
@@ -1124,6 +1133,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...relay.handlers,
     ...lan.handlers,
     ...overlayMock.handlers,
+    ...pluginsMock.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -2250,6 +2260,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No LAN view in this version: no event ever.
     async onLan() {
+      return () => {};
+    },
+    // Every Plugins change answers its own command: no event.
+    async onPlugins() {
       return () => {};
     },
   };

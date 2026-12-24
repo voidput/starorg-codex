@@ -25152,6 +25152,2681 @@
     "install": "inst-7f3a",
     "warnings": []
   },
+  "plugin_retry": {
+    "api": "1",
+    "error": null,
+    "plugins": [
+      {
+        "activity": null,
+        "description": "Reads live data from the game on this PC and fills the app's signals.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "ship.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "mission.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "identity.*"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "install"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "user-cfg"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-log"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-exe"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-port"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "app-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-data"
+          }
+        ],
+        "held_by": [],
+        "id": "com.voidput.telemetry",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Live telemetry",
+        "note": "The telemetry line is removed from USER.cfg.",
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": "telemetry",
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.voidput.bridge",
+            "name": "Telemetry bridge"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Serves Live telemetry to programs on this PC over a local port.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "frames",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "bridge-v1"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "press"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "services"
+          }
+        ],
+        "held_by": [],
+        "id": "com.voidput.bridge",
+        "kinds": [
+          "sink",
+          "server"
+        ],
+        "name": "Telemetry bridge",
+        "note": null,
+        "optional": [],
+        "requires": [
+          {
+            "id": "com.voidput.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "telemetry-bridge",
+        "state": {
+          "cause": {
+            "id": "com.voidput.telemetry",
+            "kind": "provider",
+            "name": "Live telemetry",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            },
+            "state": "waiting"
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "game-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "app-data"
+          }
+        ],
+        "held_by": [],
+        "id": "com.voidput.mcp",
+        "kinds": [
+          "server"
+        ],
+        "name": "Local MCP server",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": true,
+        "setup": "experimental",
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows a synthetic panel in a page of its own.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "signal_sources",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game"
+          }
+        ],
+        "held_by": [],
+        "id": "com.example.overlay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example overlay",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "failed",
+          "text": "the example page could not open its window"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.3.0"
+      },
+      {
+        "activity": null,
+        "description": "Lights the keys of a synthetic panel.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.lights",
+        "kinds": [
+          "device"
+        ],
+        "name": "Example lights",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "provider": null,
+          "state": "unavailable",
+          "why": "not_in_this_build"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.1.0"
+      },
+      {
+        "activity": "Ticking",
+        "description": "Ticks once a second for the example panel.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [
+          "com.example.panel"
+        ],
+        "id": "com.example.clock",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Example clock",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.example.panel",
+            "name": "Example panel"
+          }
+        ],
+        "version": "1.0.0"
+      },
+      {
+        "activity": "Showing 2 ticks",
+        "description": "Shows the example clock's ticks.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.panel",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example panel",
+        "note": null,
+        "optional": [],
+        "requires": [
+          {
+            "id": "com.example.clock",
+            "name": "Example clock"
+          }
+        ],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "plugin_set_enabled": {
+    "list": {
+      "api": "1",
+      "error": null,
+      "plugins": [
+        {
+          "activity": null,
+          "description": "Reads live data from the game on this PC and fills the app's signals.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "ship.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "mission.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "identity.*"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "install"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "user-cfg"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-log"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-exe"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-port"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "app-data"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-data"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.telemetry",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Live telemetry",
+          "note": "The telemetry line is removed from USER.cfg.",
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": "telemetry",
+          "state": {
+            "cause": {
+              "kind": "own",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              }
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.voidput.bridge",
+              "name": "Telemetry bridge"
+            }
+          ],
+          "version": "2.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Serves Live telemetry to programs on this PC over a local port.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "frames",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "bridge-v1"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "listen-loopback"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "press"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "services"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.bridge",
+          "kinds": [
+            "sink",
+            "server"
+          ],
+          "name": "Telemetry bridge",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.voidput.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "session_only": false,
+          "setup": "telemetry-bridge",
+          "state": {
+            "cause": {
+              "id": "com.voidput.telemetry",
+              "kind": "provider",
+              "name": "Live telemetry",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              },
+              "state": "waiting"
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "trusted",
+              "in_use": true,
+              "origin": "implicit",
+              "scope": "listen-loopback"
+            },
+            {
+              "capability": "trusted",
+              "in_use": true,
+              "origin": "implicit",
+              "scope": "game-data"
+            },
+            {
+              "capability": "trusted",
+              "in_use": true,
+              "origin": "implicit",
+              "scope": "app-data"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.mcp",
+          "kinds": [
+            "server"
+          ],
+          "name": "Local MCP server",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": true,
+          "setup": "experimental",
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows a synthetic panel in a page of its own.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "signal_sources",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game"
+            }
+          ],
+          "held_by": [],
+          "id": "com.example.overlay",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example overlay",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "failed",
+            "text": "the example page could not open its window"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.3.0"
+        },
+        {
+          "activity": null,
+          "description": "Lights the keys of a synthetic panel.",
+          "enabled": false,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.lights",
+          "kinds": [
+            "device"
+          ],
+          "name": "Example lights",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "provider": null,
+            "state": "unavailable",
+            "why": "not_in_this_build"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.1.0"
+        },
+        {
+          "activity": "Ticking",
+          "description": "Ticks once a second for the example panel.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [
+            "com.example.panel"
+          ],
+          "id": "com.example.clock",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Example clock",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.example.panel",
+              "name": "Example panel"
+            }
+          ],
+          "version": "1.0.0"
+        },
+        {
+          "activity": "Showing 2 ticks",
+          "description": "Shows the example clock's ticks.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.panel",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example panel",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.example.clock",
+              "name": "Example clock"
+            }
+          ],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "message": null,
+    "outcome": "done",
+    "pauses": [],
+    "setup": null
+  },
+  "plugin_set_enabled_needs_confirm": {
+    "list": {
+      "api": "1",
+      "error": null,
+      "plugins": [
+        {
+          "activity": null,
+          "description": "Reads live data from the game on this PC and fills the app's signals.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "ship.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "mission.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "identity.*"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "install"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "user-cfg"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-log"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-exe"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-port"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "app-data"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-data"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.telemetry",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Live telemetry",
+          "note": "The telemetry line is removed from USER.cfg.",
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": "telemetry",
+          "state": {
+            "cause": {
+              "kind": "own",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              }
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.voidput.bridge",
+              "name": "Telemetry bridge"
+            }
+          ],
+          "version": "2.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Serves Live telemetry to programs on this PC over a local port.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "frames",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "bridge-v1"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "listen-loopback"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "press"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "services"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.bridge",
+          "kinds": [
+            "sink",
+            "server"
+          ],
+          "name": "Telemetry bridge",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.voidput.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "session_only": false,
+          "setup": "telemetry-bridge",
+          "state": {
+            "cause": {
+              "id": "com.voidput.telemetry",
+              "kind": "provider",
+              "name": "Live telemetry",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              },
+              "state": "waiting"
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "com.voidput.mcp",
+          "kinds": [
+            "server"
+          ],
+          "name": "Local MCP server",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": true,
+          "setup": "experimental",
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows a synthetic panel in a page of its own.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "signal_sources",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game"
+            }
+          ],
+          "held_by": [],
+          "id": "com.example.overlay",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example overlay",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "failed",
+            "text": "the example page could not open its window"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.3.0"
+        },
+        {
+          "activity": null,
+          "description": "Lights the keys of a synthetic panel.",
+          "enabled": false,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.lights",
+          "kinds": [
+            "device"
+          ],
+          "name": "Example lights",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "provider": null,
+            "state": "unavailable",
+            "why": "not_in_this_build"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.1.0"
+        },
+        {
+          "activity": "Ticking",
+          "description": "Ticks once a second for the example panel.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [
+            "com.example.panel"
+          ],
+          "id": "com.example.clock",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Example clock",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.example.panel",
+              "name": "Example panel"
+            }
+          ],
+          "version": "1.0.0"
+        },
+        {
+          "activity": "Showing 2 ticks",
+          "description": "Shows the example clock's ticks.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.panel",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example panel",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.example.clock",
+              "name": "Example clock"
+            }
+          ],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "message": null,
+    "outcome": "needs_confirm",
+    "pauses": [
+      {
+        "id": "com.voidput.bridge",
+        "name": "Telemetry bridge"
+      }
+    ],
+    "setup": null
+  },
+  "plugin_set_enabled_needs_setup": {
+    "list": {
+      "api": "1",
+      "error": null,
+      "plugins": [
+        {
+          "activity": null,
+          "description": "Reads live data from the game on this PC and fills the app's signals.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "ship.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "mission.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "identity.*"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "install"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "user-cfg"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-log"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-exe"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-port"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "app-data"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-data"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.telemetry",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Live telemetry",
+          "note": "The telemetry line is removed from USER.cfg.",
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": "telemetry",
+          "state": {
+            "cause": {
+              "kind": "own",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              }
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.voidput.bridge",
+              "name": "Telemetry bridge"
+            }
+          ],
+          "version": "2.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Serves Live telemetry to programs on this PC over a local port.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "frames",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "bridge-v1"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "listen-loopback"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "press"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "services"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.bridge",
+          "kinds": [
+            "sink",
+            "server"
+          ],
+          "name": "Telemetry bridge",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.voidput.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "session_only": false,
+          "setup": "telemetry-bridge",
+          "state": {
+            "cause": {
+              "id": "com.voidput.telemetry",
+              "kind": "provider",
+              "name": "Live telemetry",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              },
+              "state": "waiting"
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "com.voidput.mcp",
+          "kinds": [
+            "server"
+          ],
+          "name": "Local MCP server",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": true,
+          "setup": "experimental",
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows a synthetic panel in a page of its own.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "signal_sources",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game"
+            }
+          ],
+          "held_by": [],
+          "id": "com.example.overlay",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example overlay",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "failed",
+            "text": "the example page could not open its window"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.3.0"
+        },
+        {
+          "activity": null,
+          "description": "Lights the keys of a synthetic panel.",
+          "enabled": false,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.lights",
+          "kinds": [
+            "device"
+          ],
+          "name": "Example lights",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "provider": null,
+            "state": "unavailable",
+            "why": "not_in_this_build"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.1.0"
+        },
+        {
+          "activity": "Ticking",
+          "description": "Ticks once a second for the example panel.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [
+            "com.example.panel"
+          ],
+          "id": "com.example.clock",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Example clock",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.example.panel",
+              "name": "Example panel"
+            }
+          ],
+          "version": "1.0.0"
+        },
+        {
+          "activity": "Showing 2 ticks",
+          "description": "Shows the example clock's ticks.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.panel",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example panel",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.example.clock",
+              "name": "Example clock"
+            }
+          ],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "message": null,
+    "outcome": "needs_setup",
+    "pauses": [],
+    "setup": "telemetry"
+  },
+  "plugin_set_enabled_refused": {
+    "list": {
+      "api": "1",
+      "error": null,
+      "plugins": [
+        {
+          "activity": null,
+          "description": "Reads live data from the game on this PC and fills the app's signals.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "ship.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "mission.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game.*"
+            },
+            {
+              "capability": "publish",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "identity.*"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "install"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "user-cfg"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-log"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-exe"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-port"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "app-data"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game-data"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.telemetry",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Live telemetry",
+          "note": "The telemetry line is removed from USER.cfg.",
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": "telemetry",
+          "state": {
+            "cause": {
+              "kind": "own",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              }
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.voidput.bridge",
+              "name": "Telemetry bridge"
+            }
+          ],
+          "version": "2.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Serves Live telemetry to programs on this PC over a local port.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "frames",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "bridge-v1"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "listen-loopback"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "press"
+            },
+            {
+              "capability": "trusted",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "services"
+            }
+          ],
+          "held_by": [],
+          "id": "com.voidput.bridge",
+          "kinds": [
+            "sink",
+            "server"
+          ],
+          "name": "Telemetry bridge",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.voidput.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "session_only": false,
+          "setup": "telemetry-bridge",
+          "state": {
+            "cause": {
+              "id": "com.voidput.telemetry",
+              "kind": "provider",
+              "name": "Live telemetry",
+              "reason": {
+                "code": "pick_channel",
+                "fix": "telemetry",
+                "text": "pick a channel"
+              },
+              "state": "waiting"
+            },
+            "state": "waiting"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "com.voidput.mcp",
+          "kinds": [
+            "server"
+          ],
+          "name": "Local MCP server",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": true,
+          "setup": "experimental",
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows a synthetic panel in a page of its own.",
+          "enabled": true,
+          "experimental": true,
+          "grants": [
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "control.*"
+            },
+            {
+              "capability": "signals",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "alert.*"
+            },
+            {
+              "capability": "signal_sources",
+              "in_use": false,
+              "origin": "implicit",
+              "scope": "game"
+            }
+          ],
+          "held_by": [],
+          "id": "com.example.overlay",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example overlay",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "failed",
+            "text": "the example page could not open its window"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.3.0"
+        },
+        {
+          "activity": null,
+          "description": "Lights the keys of a synthetic panel.",
+          "enabled": false,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.lights",
+          "kinds": [
+            "device"
+          ],
+          "name": "Example lights",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "provider": null,
+            "state": "unavailable",
+            "why": "not_in_this_build"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "0.1.0"
+        },
+        {
+          "activity": "Ticking",
+          "description": "Ticks once a second for the example panel.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [
+            "com.example.panel"
+          ],
+          "id": "com.example.clock",
+          "kinds": [
+            "provider"
+          ],
+          "name": "Example clock",
+          "note": null,
+          "optional": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [
+            {
+              "id": "com.example.panel",
+              "name": "Example panel"
+            }
+          ],
+          "version": "1.0.0"
+        },
+        {
+          "activity": "Showing 2 ticks",
+          "description": "Shows the example clock's ticks.",
+          "enabled": true,
+          "experimental": false,
+          "grants": [],
+          "held_by": [],
+          "id": "com.example.panel",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Example panel",
+          "note": null,
+          "optional": [],
+          "requires": [
+            {
+              "id": "com.example.clock",
+              "name": "Example clock"
+            }
+          ],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "message": "not available in this version of the app",
+    "outcome": "refused",
+    "pauses": [],
+    "setup": null
+  },
+  "plugins_audit": {
+    "entries": [
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "failed",
+        "plugin": "com.example.overlay",
+        "what": "start"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "stopped",
+        "plugin": "com.example.overlay",
+        "what": "failed"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "started",
+        "plugin": "com.example.clock",
+        "what": "start"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "started",
+        "plugin": "com.example.panel",
+        "what": "start"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "publish:control.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "publish:ship.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "publish:alert.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "publish:mission.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "publish:game.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "publish:identity.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "trusted:install"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "trusted:user-cfg"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "trusted:game-log"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "trusted:game-exe"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "trusted:game-port"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "trusted:app-data"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.telemetry",
+        "what": "trusted:game-data"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.bridge",
+        "what": "frames:bridge-v1"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.bridge",
+        "what": "trusted:listen-loopback"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.bridge",
+        "what": "trusted:press"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.bridge",
+        "what": "trusted:services"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.example.overlay",
+        "what": "signals:control.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.example.overlay",
+        "what": "signals:alert.*"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.example.overlay",
+        "what": "signal_sources:game"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "started",
+        "plugin": "com.voidput.mcp",
+        "what": "start"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.mcp",
+        "what": "trusted:listen-loopback"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.mcp",
+        "what": "trusted:game-data"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "granted",
+        "plugin": "com.voidput.mcp",
+        "what": "trusted:app-data"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "failed",
+        "plugin": "com.example.overlay",
+        "what": "start"
+      },
+      {
+        "at": "2026-12-23T04:26:40Z",
+        "count": 1,
+        "kind": "stopped",
+        "plugin": "com.example.overlay",
+        "what": "failed"
+      }
+    ]
+  },
+  "plugins_event": {
+    "api": "1",
+    "error": null,
+    "plugins": [
+      {
+        "activity": null,
+        "description": "Reads live data from the game on this PC and fills the app's signals.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "ship.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "mission.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "identity.*"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "install"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "user-cfg"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-log"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-exe"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-port"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "app-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-data"
+          }
+        ],
+        "held_by": [],
+        "id": "com.voidput.telemetry",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Live telemetry",
+        "note": "The telemetry line is removed from USER.cfg.",
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": "telemetry",
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.voidput.bridge",
+            "name": "Telemetry bridge"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Serves Live telemetry to programs on this PC over a local port.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "frames",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "bridge-v1"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "press"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "services"
+          }
+        ],
+        "held_by": [],
+        "id": "com.voidput.bridge",
+        "kinds": [
+          "sink",
+          "server"
+        ],
+        "name": "Telemetry bridge",
+        "note": null,
+        "optional": [],
+        "requires": [
+          {
+            "id": "com.voidput.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "telemetry-bridge",
+        "state": {
+          "cause": {
+            "id": "com.voidput.telemetry",
+            "kind": "provider",
+            "name": "Live telemetry",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            },
+            "state": "waiting"
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "com.voidput.mcp",
+        "kinds": [
+          "server"
+        ],
+        "name": "Local MCP server",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": true,
+        "setup": "experimental",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows a synthetic panel in a page of its own.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "signal_sources",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game"
+          }
+        ],
+        "held_by": [],
+        "id": "com.example.overlay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example overlay",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "failed",
+          "text": "the example page could not open its window"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.3.0"
+      },
+      {
+        "activity": null,
+        "description": "Lights the keys of a synthetic panel.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.lights",
+        "kinds": [
+          "device"
+        ],
+        "name": "Example lights",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "provider": null,
+          "state": "unavailable",
+          "why": "not_in_this_build"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.1.0"
+      },
+      {
+        "activity": "Ticking",
+        "description": "Ticks once a second for the example panel.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [
+          "com.example.panel"
+        ],
+        "id": "com.example.clock",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Example clock",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.example.panel",
+            "name": "Example panel"
+          }
+        ],
+        "version": "1.0.0"
+      },
+      {
+        "activity": "Showing 2 ticks",
+        "description": "Shows the example clock's ticks.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.panel",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example panel",
+        "note": null,
+        "optional": [],
+        "requires": [
+          {
+            "id": "com.example.clock",
+            "name": "Example clock"
+          }
+        ],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "plugins_list": {
+    "api": "1",
+    "error": null,
+    "plugins": [
+      {
+        "activity": null,
+        "description": "Reads live data from the game on this PC and fills the app's signals.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "ship.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "mission.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "identity.*"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "install"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "user-cfg"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-log"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-exe"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-port"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "app-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-data"
+          }
+        ],
+        "held_by": [],
+        "id": "com.voidput.telemetry",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Live telemetry",
+        "note": "The telemetry line is removed from USER.cfg.",
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": "telemetry",
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.voidput.bridge",
+            "name": "Telemetry bridge"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Serves Live telemetry to programs on this PC over a local port.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "frames",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "bridge-v1"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "press"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "services"
+          }
+        ],
+        "held_by": [],
+        "id": "com.voidput.bridge",
+        "kinds": [
+          "sink",
+          "server"
+        ],
+        "name": "Telemetry bridge",
+        "note": null,
+        "optional": [],
+        "requires": [
+          {
+            "id": "com.voidput.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "telemetry-bridge",
+        "state": {
+          "cause": {
+            "id": "com.voidput.telemetry",
+            "kind": "provider",
+            "name": "Live telemetry",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            },
+            "state": "waiting"
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "com.voidput.mcp",
+        "kinds": [
+          "server"
+        ],
+        "name": "Local MCP server",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": true,
+        "setup": "experimental",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows a synthetic panel in a page of its own.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "signal_sources",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game"
+          }
+        ],
+        "held_by": [],
+        "id": "com.example.overlay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example overlay",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "failed",
+          "text": "the example page could not open its window"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.3.0"
+      },
+      {
+        "activity": null,
+        "description": "Lights the keys of a synthetic panel.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.lights",
+        "kinds": [
+          "device"
+        ],
+        "name": "Example lights",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "provider": null,
+          "state": "unavailable",
+          "why": "not_in_this_build"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.1.0"
+      },
+      {
+        "activity": "Ticking",
+        "description": "Ticks once a second for the example panel.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [
+          "com.example.panel"
+        ],
+        "id": "com.example.clock",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Example clock",
+        "note": null,
+        "optional": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.example.panel",
+            "name": "Example panel"
+          }
+        ],
+        "version": "1.0.0"
+      },
+      {
+        "activity": "Showing 2 ticks",
+        "description": "Shows the example clock's ticks.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.panel",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example panel",
+        "note": null,
+        "optional": [],
+        "requires": [
+          {
+            "id": "com.example.clock",
+            "name": "Example clock"
+          }
+        ],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      }
+    ]
+  },
   "preview_patch_repo": {
     "commit": "4444444444444444444444444444444444444444",
     "date": "2026-11-14T08:00:00Z",

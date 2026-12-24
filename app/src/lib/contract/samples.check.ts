@@ -313,6 +313,14 @@ interface Samples {
   overlay_status: T.OverlayStatus;
   overlay_status_no_page: T.OverlayStatus;
   overlay_status_port_in_use: T.OverlayStatus;
+  plugins_list: T.PluginList;
+  plugins_event: T.PluginList;
+  plugin_set_enabled: T.PluginSetResult;
+  plugin_set_enabled_needs_confirm: T.PluginSetResult;
+  plugin_set_enabled_needs_setup: T.PluginSetResult;
+  plugin_set_enabled_refused: T.PluginSetResult;
+  plugin_retry: T.PluginList;
+  plugins_audit: T.PluginAudit;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

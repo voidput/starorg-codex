@@ -1,0 +1,25 @@
+# Live telemetry as a built-in plugin (docs/plans/specs/v2-telemetry-plugin.md, section 2).
+# The switch is `[experimental] telemetry` in config.toml, where it was in 1.x.
+[plugin]
+id = "com.voidput.telemetry"
+name = "Live telemetry"
+description = "Reads live data from the game on this PC and fills the app's signals."
+version = "2.0.0"
+api = "1"
+kind = ["provider"]
+experimental = true
+
+[depends]
+requires = []
+
+[capabilities]
+publish = ["control.*", "ship.*", "alert.*", "mission.*", "game.*", "identity.*"]
+trusted = [
+  "install",      # channel folders, build id, launch scripts
+  "user-cfg",     # three telemetry lines, one channel at a time
+  "game-log",     # Game.log and logbackups/
+  "game-exe",     # schema read from Bin64/StarCitizen.exe, cached
+  "game-port",    # the game's gRPC service, 127.0.0.1 only
+  "app-data",     # schema cache; recordings, sessions, missions, sounds under telemetry/
+  "game-data",    # typed game data for the missions fold
+]

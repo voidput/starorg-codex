@@ -7,8 +7,8 @@ use starorg_signals::{Publisher, Subscription};
 
 use crate::id::PluginId;
 use crate::state::{
-    Availability, Denied, LogLevel, PluginError, PluginState, Readiness, Report, StopReason,
-    SwitchOutcome,
+    Availability, Denied, LogLevel, PluginError, PluginState, Readiness, Report, SetupTarget,
+    StopReason, SwitchOutcome,
 };
 use crate::storage::Storage;
 
@@ -46,6 +46,17 @@ pub trait Plugin: Send + Sync + 'static {
     fn demand(&self, _held: bool) {}
     /// One line for the row while running ("Streaming").
     fn activity(&self) -> Option<String> {
+        None
+    }
+
+    /// Where the plugin's own settings live (a Settings anchor). Read once, at host start; the
+    /// row links to it.
+    fn setup(&self) -> Option<SetupTarget> {
+        None
+    }
+    /// Providers only: one sentence the confirm shows when switching this plugin off pauses
+    /// others ("The telemetry line is removed from USER.cfg."). Read once, at host start.
+    fn pause_note(&self) -> Option<String> {
         None
     }
 }

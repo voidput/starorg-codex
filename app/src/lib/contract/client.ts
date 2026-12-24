@@ -13,6 +13,7 @@ import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatu
 import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
+import type { PluginCommandMap, PluginList } from './plugins';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -29,9 +30,11 @@ const RELAY_EVENT = 'relay';
 const RELAY_LINK_EVENT = 'relay-link';
 /** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
 const LAN_EVENT = 'lan';
+/** Event name of the Plugins list after a host pass that changed it (plugins.ts has it too). */
+const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -388,6 +391,10 @@ export const COMMANDS = [
   'overlay_url',
   'overlay_sample',
   'overlay_test_alert',
+  'plugins_list',
+  'plugin_set_enabled',
+  'plugin_retry',
+  'plugins_audit',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -415,6 +422,8 @@ export interface Transport {
   onRelayLink(cb: () => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
   onLan(cb: (e: LanEvent) => void): Promise<() => void>;
+  /** Subscribe to the Plugins list after a host pass that changed it (the mock: never). */
+  onPlugins(cb: (e: PluginList) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -473,6 +482,9 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onLan(cb) {
       return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
+    },
+    async onPlugins(cb) {
+      return listen<PluginList>(PLUGINS_EVENT, (ev) => cb(ev.payload));
     },
   };
 }

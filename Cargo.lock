@@ -4741,6 +4741,8 @@ dependencies = [
  "starorg-lan",
  "starorg-mcp",
  "starorg-net",
+ "starorg-plugin-api",
+ "starorg-plugin-host",
  "starorg-relay",
  "starorg-signals",
  "starorg-telemetry",

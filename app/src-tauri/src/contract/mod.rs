@@ -35,12 +35,15 @@ pub mod mock_overlay;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_patch_repos;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_plugins;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_relay;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
 pub mod overlay;
+pub mod plugins;
 pub mod real;
 pub mod relay;
 pub mod schema;
@@ -68,7 +71,7 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half.
+/// half; the Plugins list the [`plugins::PluginBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -76,6 +79,7 @@ pub trait Backend:
     + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
+    + plugins::PluginBackend
     + Send
     + Sync
     + 'static
@@ -748,6 +752,10 @@ macro_rules! contract_handler {
             $crate::contract::overlay::overlay_url,
             $crate::contract::overlay::overlay_sample,
             $crate::contract::overlay::overlay_test_alert,
+            $crate::contract::plugins::plugins_list,
+            $crate::contract::plugins::plugin_set_enabled,
+            $crate::contract::plugins::plugin_retry,
+            $crate::contract::plugins::plugins_audit,
         ]
     };
 }
@@ -992,6 +1000,10 @@ pub const COMMAND_NAMES: &[&str] = &[
     "overlay_url",
     "overlay_sample",
     "overlay_test_alert",
+    "plugins_list",
+    "plugin_set_enabled",
+    "plugin_retry",
+    "plugins_audit",
 ];
 
 #[cfg(test)]
@@ -1006,6 +1018,8 @@ mod tests_lan;
 mod tests_loot;
 #[cfg(test)]
 mod tests_overlay;
+#[cfg(test)]
+mod tests_plugins;
 #[cfg(test)]
 mod tests_relay;
 #[cfg(test)]

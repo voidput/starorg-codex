@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use starorg_plugin_api::{
     Availability, Plugin, PluginCtx, PluginRef, PluginState, ProviderState, Readiness, Reason,
-    Report, StopReason, SwitchOutcome, Unavailable, WaitCause,
+    Report, SetupTarget, StopReason, SwitchOutcome, Unavailable, WaitCause,
 };
 
 use crate::audit::AuditKind;
@@ -43,6 +43,9 @@ struct Rt {
     told: bool,
     /// Its implicit grants are in force (switch on, available).
     granted: bool,
+    /// Read once at init: the row's settings link and the provider's pause note.
+    setup: Option<SetupTarget>,
+    note: Option<String>,
 }
 
 pub(crate) struct Core {
@@ -79,6 +82,8 @@ impl Core {
                 activity: None,
                 told: false,
                 granted: false,
+                setup: None,
+                note: None,
             })
             .collect();
         Core {
@@ -190,6 +195,10 @@ impl Core {
                 Some(a) => self.rt[i].avail = a,
                 None => self.fail(i, PANIC_TEXT.into(), "panic"),
             }
+            self.rt[i].setup = guard(|| plugin.setup()).flatten();
+            self.rt[i].note = guard(|| plugin.pause_note())
+                .flatten()
+                .map(|n| n.chars().filter(|c| !c.is_control()).collect());
             if self.shared.statics[i].manifest.session_only
                 && self.rt[i].avail == Availability::Available
                 && guard(|| plugin.enabled()) == Some(true)
@@ -447,6 +456,8 @@ impl Core {
                     used_by: refs(&st.used_by),
                     held_by: held_by.into_iter().collect(),
                     grants: self.grants(i),
+                    setup: rt.setup.clone(),
+                    note: rt.note.clone(),
                 }
             })
             .collect();

@@ -44,6 +44,8 @@ struct Script {
     panic_in_readiness: bool,
     activity: Option<String>,
     ctx: Option<PluginCtx>,
+    setup: Option<String>,
+    note: Option<String>,
 }
 
 pub struct Scripted {
@@ -87,6 +89,8 @@ impl Scripted {
                 panic_in_readiness: false,
                 activity: None,
                 ctx: None,
+                setup: None,
+                note: None,
             }),
         })
     }
@@ -144,6 +148,14 @@ impl Scripted {
 
     pub fn set_activity(&self, a: Option<&str>) {
         self.with(|s| s.activity = a.map(str::to_string));
+    }
+
+    /// Read once at host start: set before the host is built.
+    pub fn set_setup(&self, setup: Option<&str>, note: Option<&str>) {
+        self.with(|s| {
+            s.setup = setup.map(str::to_string);
+            s.note = note.map(str::to_string);
+        });
     }
 
     /// The context of the current start.
@@ -212,5 +224,13 @@ impl Plugin for Scripted {
 
     fn activity(&self) -> Option<String> {
         self.with(|s| s.activity.clone())
+    }
+
+    fn setup(&self) -> Option<starorg_plugin_api::SetupTarget> {
+        self.with(|s| s.setup.clone().map(starorg_plugin_api::SetupTarget::new))
+    }
+
+    fn pause_note(&self) -> Option<String> {
+        self.with(|s| s.note.clone())
     }
 }
