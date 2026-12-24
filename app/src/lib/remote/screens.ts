@@ -102,7 +102,8 @@ export class ScreenChoice {
   /** What the PC says now; true: a new choice, open now. */
   heard(pc: PcScreen | null, device: string): boolean {
     if (!pc) return false;
-    const mark = `${device} ${pc.rev}`;
+    // The id too: a restored device list can count up to a number this device has seen.
+    const mark = `${device} ${pc.rev} ${pc.id}`;
     if (mark === this.seen) return false;
     this.seen = mark;
     this.write(REMOTE_SCREEN_SEEN_KEY, mark);

@@ -28,7 +28,7 @@
  * Mute, "critical only" and the volumes act on the sound only: toasts and the panel stay.
  */
 import { api, toContractError } from '@/lib/contract/client';
-import { DISPLAY_SLOTS, displaySlot, lowestSlot, readDisplayAudio, windowLabel, writeDisplayAudio, type DisplaySlot } from '@/lib/display';
+import { DISPLAY_SLOTS, displaySlot, isDisplayWindow, lowestSlot, readDisplayAudio, windowLabel, writeDisplayAudio, type DisplaySlot } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
 import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
 import { topFired, type FrameFire } from '@/lib/alertFrame';
@@ -154,7 +154,8 @@ class TelemetryAlertsState {
     if (this.watching || typeof window === 'undefined') return;
     this.watching = true;
     this.followAlerts();
-    const mine = this.inDisplay ? DISPLAY_SLOTS.filter((s) => s < this.slot) : DISPLAY_SLOTS;
+    // From the address, not `inDisplay`: the bar's mute button asks before DisplayApp has set it.
+    const mine = isDisplayWindow(window.location.search) ? DISPLAY_SLOTS.filter((s) => s < this.slot) : DISPLAY_SLOTS;
     if (!mine.length) return;
     // An event is newer than the answer to the first question: it wins.
     const heard = new Set<DisplaySlot>();

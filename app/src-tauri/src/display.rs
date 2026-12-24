@@ -853,17 +853,26 @@ pub fn place<R: tauri::Runtime>(
     req: &DisplayOpenRequest,
     focus: bool,
 ) -> tauri::Result<DisplayStatus> {
+    let mut closing = None;
     for _ in 0..150 {
-        let phase = reopen_slot(app, slot).clone();
-        if !matches!(phase, ReopenPhase::Opening | ReopenPhase::Cancelled) {
-            break;
+        // Looked up before the lock; the phase is asked and set under it, so a reopen that
+        // begins in between is waited for and not written over.
+        let w = app.get_webview_window(slot.label());
+        {
+            let mut phase = reopen_slot(app, slot);
+            if !matches!(*phase, ReopenPhase::Opening | ReopenPhase::Cancelled) {
+                if w.is_some() {
+                    phase.start(req.clone());
+                }
+                closing = w;
+                break;
+            }
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let Some(w) = app.get_webview_window(slot.label()) else {
+    let Some(w) = closing else {
         return open(app, slot, req, focus);
     };
-    reopen_slot(app, slot).start(req.clone());
     if let Err(e) = w.close() {
         *reopen_slot(app, slot) = ReopenPhase::Idle;
         return Err(e);

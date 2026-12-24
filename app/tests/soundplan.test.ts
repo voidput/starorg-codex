@@ -179,6 +179,9 @@ test('the store follows the owner rule, the settings event and the mute-only com
   // The display decides on its own audio state, the main window on what the display last wrote.
   assert.match(store, /private plays\(quiet: boolean\): boolean \{\s*const displayAudio = quiet \? this\.audioRunning : readDisplayAudio\(/);
   assert.match(store, /return playsHere\(this\.view\?\.settings\.sounds\.display \?\? null, quiet, this\.displayOpen, displayAudio, this\.lowest\);/);
+  // A display counts only the ones below it, also when its mute button asks before DisplayApp
+  // has said this is a display: with itself counted, display 2 alone would never play.
+  assert.match(store, /const mine = isDisplayWindow\(window\.location\.search\) \? DISPLAY_SLOTS\.filter\(\(s\) => s < this\.slot\) : DISPLAY_SLOTS;/);
   assert.match(store, /writeDisplayAudio\(store, r, this\.slot\)/, 'the display writes every change of its audio');
   // The main window holds no audio at launch: made when a stream starts or an alert needs it, rested without a stream.
   const main = store.slice(store.indexOf('followInMain(): () => void {'), store.indexOf('followInDisplay(): () => void {'));

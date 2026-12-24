@@ -52,6 +52,7 @@
   import { BRIDGE_PLUGIN } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
+  import { displayName } from '@/lib/display';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import DisplayButton from '@/components/telemetry/displays/DisplayButton.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -69,6 +70,8 @@
   $effect(() => untrack(() => lan.watch()));
   $effect(() => untrack(() => overlay.watch()));
   $effect(() => untrack(() => displayWin.watch()));
+  /** The display whose window mode is shown: the lowest open one, else the first. */
+  const modeSlot = $derived(displayWin.openSlots[0] ?? 1);
 
   const s = $derived(telemetryAlerts.settings);
   const sounds = $derived(s?.sounds ?? null);
@@ -302,7 +305,7 @@
       onchange={setAutoOpen}
     />
     {#if autoError}<p class="text-destructive" role="alert">{autoError}</p>{/if}
-    <DisplayModeSetting label="Window mode" stack />
+    {#key modeSlot}<DisplayModeSetting label={modeSlot === 1 ? 'Window mode' : `Window mode, ${displayName(modeSlot)}`} stack slot={modeSlot} />{/key}
     <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: sets, monitors and more <ArrowRight class="size-3" aria-hidden="true" /></button>
   </section>
 

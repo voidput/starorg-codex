@@ -70,8 +70,11 @@ impl<A: UexApi> UexApi for CachedUex<A> {
             return Ok(rows);
         }
         let mut rows = self.api.rows(endpoint)?;
-        if endpoint.starts_with("marketplace_listings") {
-            rows = super::marketplace::trimmed(&rows);
+        if endpoint == super::marketplace::NEWEST {
+            return Ok(rows);
+        }
+        if endpoint.starts_with("marketplace_listings?") {
+            rows = super::marketplace::trimmed(self, &rows);
         }
         let _ = std::fs::create_dir_all(&self.dir);
         let _ = starorg_core::fsutil::write_json(&file, &rows);

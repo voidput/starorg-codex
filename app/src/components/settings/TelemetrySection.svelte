@@ -54,6 +54,9 @@
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { followSetting } from '@/lib/stores/follow.svelte';
 
+  import { displayName } from '@/lib/display';
+  import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import { untrack } from 'svelte';
   import PluginSection from '@/components/settings/plugins/PluginSection.svelte';
 
   /** `attention`: Live telemetry waits for something here (a channel, a port, a passphrase). */
@@ -65,6 +68,10 @@
   $effect(() => {
     if (!telemetry.status) void telemetry.load();
   });
+
+  $effect(() => untrack(() => displayWin.watch()));
+  /** The display whose window mode is shown: the lowest open one, else the first. */
+  const modeSlot = $derived(displayWin.openSlots[0] ?? 1);
 
   const st = $derived(telemetry.status);
   /** Channels of several installs: each row names its install. */
@@ -403,9 +410,9 @@
         </div>
       </PluginSection>
       <PluginSection title="Display window" summary={followSetting.on ? "Follows what you're doing" : 'Window mode and following'}>
-        <DisplayModeSetting>
+        {#key modeSlot}<DisplayModeSetting label={modeSlot === 1 ? undefined : `Telemetry display window, ${displayName(modeSlot)}`} slot={modeSlot}>
           {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Screens > Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
-        </DisplayModeSetting>
+        </DisplayModeSetting>{/key}
         <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-follow" data-setting-row>
           <SwitchRow
             id="tele-follow-switch"

@@ -136,6 +136,7 @@ test('a refresh keeps the open screen, and a closed one closed', () => {
   // Set while this page was away: opened when it is back.
   assert.equal(new ScreenChoice(s).heard({ id: 'flight', rev: 5 }, PHONE), true);
   // Paired again: the PC counts from the start.
+  assert.equal(new ScreenChoice(s).heard({ id: 'mine', rev: 5 }, PHONE), true, 'a restored list counts up to the same number again');
   assert.equal(new ScreenChoice(s).heard({ id: 'flight', rev: 5 }, '8899aabbccddeeff'), true);
   // Junk in the storage, or none at all.
   s.m.set(REMOTE_SCREEN_KEY, '../x');

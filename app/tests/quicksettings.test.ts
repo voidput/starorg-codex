@@ -59,7 +59,7 @@ test('the drawer: shared stores only, LAN view and the overlay only in a build w
   assert.match(panel, /overlay\.copy\(view\.url\)/);
   assert.match(panel, /<DisplayButton /);
   assert.match(panel, /autoOpenSetting\.set\('open', on\)/);
-  assert.match(panel, /<DisplayModeSetting label="Window mode" stack \/>/);
+  assert.match(panel, /<DisplayModeSetting label=\{modeSlot === 1 \? 'Window mode' : .*\} stack slot=\{modeSlot\} \/>/);
   // "Pair a device" opens the page's pairing drawer; the page then closes this one.
   assert.match(panel, /function pairDevice\(\) \{\s*telePanels\.pairOpen = true;/);
   assert.match(src('components/screens/TelemetryScreen.svelte'), /if \(telePanels\.pairOpen\) untrack\(\(\) => \(\(relay\.panelOpen = false\), \(telePanels\.quickOpen = false\)\)\)/);

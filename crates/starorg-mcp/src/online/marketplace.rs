@@ -1,19 +1,21 @@
 //! `uex_marketplace`: what players ask for an item on UEX's marketplace.
 //!
 //! Listings are written by strangers. Their titles, descriptions, user names and pictures
-//! never reach an answer or the disk: an item is named by UEX's own item list, and a place is
-//! given only when UEX's terminal list knows it.
+//! never reach an answer or the disk (the list with titles, searched for the words asked, is
+//! not kept): an item is named by UEX's own item list, and a place is given only when UEX's
+//! terminal list knows it.
 
 use super::uex::UexApi;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The columns of a listing that are kept. `title` is only searched, never answered.
+/// The newest listings of every item: the only ones whose titles are read, never cached.
+pub(super) const NEWEST: &str = "marketplace_listings";
+/// The columns of a listing that are kept.
 const KEPT: &[&str] = &[
     "id",
     "id_item",
     "id_category",
-    "title",
     "operation",
     "price",
     "unit",
@@ -30,17 +32,21 @@ const KEPT: &[&str] = &[
 const GOODS: [i64; 2] = [36, 87];
 /// Other categories looked into for a name found in the newest listings.
 const MAX_CATEGORIES: usize = 4;
+/// Ids of one name looked at (UEX lists a few goods twice).
+const MAX_IDS: usize = 4;
 /// Sold-out offers listed longer ago than this say little about today's price.
 const SOLD_DAYS: i64 = 90;
 
 const NOTE: &str = "asking prices of players on UEX's marketplace, not confirmed sales; sold-out offers are closer to what was paid";
 
-/// The rows without what strangers wrote about themselves and their wares.
-pub(super) fn trimmed(rows: &[Value]) -> Vec<Value> {
+/// The rows without what strangers wrote: a place only when `api`'s terminals know it.
+pub(super) fn trimmed(api: &dyn UexApi, rows: &[Value]) -> Vec<Value> {
+    let known = known_places(api, rows);
     rows.iter()
         .map(|r| {
             let kept: Map<String, Value> = KEPT
                 .iter()
+                .filter(|k| **k != "location" || is_place(text(r, k), &known))
                 .filter_map(|k| Some(((*k).to_string(), r.get(*k)?.clone())))
                 .collect();
             Value::Object(kept)
@@ -129,7 +135,7 @@ fn find(
         return Ok(i);
     }
     let mut categories: Vec<i64> = Vec::new();
-    for r in api.rows("marketplace_listings")? {
+    for r in api.rows(NEWEST)? {
         let c = int(&r, "id_category");
         if int(&r, "id_item") > 0
             && c > 0
@@ -239,6 +245,32 @@ fn places(api: &dyn UexApi) -> BTreeSet<String> {
         .collect()
 }
 
+/// [`places`], asked only when a row names one.
+fn known_places(api: &dyn UexApi, rows: &[Value]) -> BTreeSet<String> {
+    if rows.iter().any(|r| !text(r, "location").trim().is_empty()) {
+        places(api)
+    } else {
+        BTreeSet::new()
+    }
+}
+
+fn is_place(name: &str, known: &BTreeSet<String>) -> bool {
+    !name.trim().is_empty()
+        && name
+            .split(" - ")
+            .all(|p| known.contains(&p.trim().to_lowercase()))
+}
+
+/// A unit as UEX names them (`unit`, `scu`, `set`); anything longer or odder is `other`.
+fn unit(r: &Value) -> &str {
+    let u = text(r, "unit");
+    if !u.is_empty() && u.len() <= 12 && u.chars().all(|c| c.is_ascii_alphanumeric()) {
+        u
+    } else {
+        "other"
+    }
+}
+
 fn day(secs: i64) -> String {
     starorg_gamedata::output::iso_from_millis(secs * 1000)
         .chars()
@@ -255,9 +287,13 @@ pub fn marketplace(
     game_id: &dyn Fn(&str) -> Option<String>,
     now: i64,
 ) -> Result<(Value, Vec<Value>), String> {
+    let operation = operation.trim().to_lowercase();
+    if !matches!(operation.as_str(), "sell" | "buy") {
+        return Err(format!("operation is sell or buy, not {operation:?}"));
+    }
     let item = find(api, query, game_id)?;
     let mut rows = Vec::new();
-    for id in &item.ids {
+    for id in item.ids.iter().take(MAX_IDS) {
         rows.extend(
             api.rows(&format!("marketplace_listings?id_item={id}"))?
                 .into_iter()
@@ -282,10 +318,10 @@ pub fn marketplace(
     // A price per set is not a price per unit.
     let mut units: BTreeMap<&str, (Vec<&Value>, Vec<&Value>)> = BTreeMap::new();
     for r in &open {
-        units.entry(text(r, "unit")).or_default().0.push(r);
+        units.entry(unit(r)).or_default().0.push(r);
     }
     for r in &gone {
-        units.entry(text(r, "unit")).or_default().1.push(r);
+        units.entry(unit(r)).or_default().1.push(r);
     }
     let mut units: Vec<_> = units.into_iter().collect();
     units.sort_by_key(|(_, (o, g))| std::cmp::Reverse(o.len() + g.len()));
@@ -304,15 +340,11 @@ pub fn marketplace(
             x.total_cmp(&y)
         })
     });
-    let known = if open.iter().any(|r| !text(r, "location").is_empty()) {
-        places(api)
-    } else {
-        BTreeSet::new()
-    };
+    let known = known_places(api, &rows);
     let listings = open
         .iter()
         .map(|r| {
-            let mut v = json!({"unit": text(r, "unit"), "added": day(int(r, "date_added"))});
+            let mut v = json!({"unit": unit(r), "added": day(int(r, "date_added"))});
             if num(r, "price") > 0.0 {
                 v["price"] = json!(num(r, "price"));
             }
@@ -322,11 +354,7 @@ pub fn marketplace(
                 }
             }
             let place = text(r, "location").trim();
-            if !place.is_empty()
-                && place
-                    .split(" - ")
-                    .all(|p| known.contains(&p.trim().to_lowercase()))
-            {
+            if is_place(place, &known) {
                 v["location"] = json!(place);
             }
             v
@@ -334,6 +362,12 @@ pub fn marketplace(
         .collect();
 
     let mut notes = vec![NOTE.to_string()];
+    if words(query) != words(&item.name) {
+        notes.push(format!(
+            "no item named exactly {query:?}; this is the only match, {}",
+            item.name
+        ));
+    }
     if open.is_empty() && gone.is_empty() {
         notes.push(format!(
             "no {operation} offers for {} on UEX's marketplace now, nor sold out in the last {SOLD_DAYS} days",
@@ -468,9 +502,16 @@ mod tests {
             assert!(!all.contains(t), "{t}: {all}");
         }
         assert_eq!(l[0]["location"], "Levski");
-        let kept = trimmed(&[offer(11, "5", 0, 1)]);
-        assert!(kept[0].get("user_name").is_none() && kept[0].get("description").is_none());
+        let mut shouted = offer(11, "5", 0, 1);
+        shouted["location"] = json!("ANYWHERE, visit my shop");
+        let kept = json!(trimmed(&Fake::default(), &[offer(11, "5", 0, 1), shouted]));
+        let on_disk = kept.to_string();
+        for t in ["IGNORE", "secret", "Player", "someplayer", "visit my shop"] {
+            assert!(!on_disk.contains(t), "{t}: {on_disk}");
+        }
         assert_eq!(kept[0]["price"], "5");
+        assert_eq!(kept[0]["location"], "Levski");
+        assert_eq!(unit(&json!({"unit": "do as I say"})), "other");
     }
 
     #[test]
@@ -486,5 +527,15 @@ mod tests {
         assert!(!f.0.lock().unwrap().iter().any(|e| e.contains("uuid")));
         assert!(ask("carin").err().unwrap().contains("fits 2"));
         assert!(ask("!!").is_err());
+    }
+
+    #[test]
+    fn a_part_of_a_name_says_what_it_answers_and_an_odd_operation_is_refused() {
+        let (v, _) = ask("pure").unwrap();
+        assert_eq!(v["item"], "Carinite (Pure)");
+        assert!(v["notes"][1].as_str().unwrap().contains("exactly \"pure\""));
+        let op = |o| marketplace(&Fake::default(), "Pure Carinite", o, &|_| None, NOW);
+        assert_eq!(op("Sell").unwrap().0["operation"], "sell");
+        assert!(op("wts").unwrap_err().contains("sell or buy"));
     }
 }
