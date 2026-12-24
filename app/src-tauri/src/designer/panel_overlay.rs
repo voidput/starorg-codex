@@ -256,15 +256,118 @@ fn text_field(o: &Map<String, Json>, k: &str, max: usize, out: &mut Map<String, 
     }
 }
 
+fn flag(o: &Map<String, Json>, k: &str, out: &mut Map<String, Json>) {
+    if let Some(Json::Bool(b)) = o.get(k) {
+        out.insert(k.into(), json!(b));
+    }
+}
+
+/// The objects of a list, a scan's worth at most.
+fn objects<'a>(
+    o: &'a Map<String, Json>,
+    k: &str,
+) -> impl Iterator<Item = &'a Map<String, Json>> + use<'a> {
+    o.get(k)
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .take(SCAN)
+        .filter_map(Json::as_object)
+}
+
+/// An item bound to one signal, with its label; `None` when it names none of this build's.
+fn bound_item(io: &Map<String, Json>, cx: &mut Ctx) -> Option<Map<String, Json>> {
+    let Some(Bound::Known { id, identity }) = binding(io.get("signal")) else {
+        return None;
+    };
+    if !identity {
+        cx.reads(id);
+    }
+    let mut m = Map::new();
+    m.insert("signal".into(), json!(id));
+    text_field(io, "label", 24, &mut m);
+    Some(m)
+}
+
+/// A second signal of an element (a peak, a goal, a time).
+fn second(o: &Map<String, Json>, k: &str, cx: &mut Ctx, out: &mut Map<String, Json>) {
+    if let Some(Bound::Known { id, identity }) = binding(o.get(k)) {
+        if !identity {
+            cx.reads(id);
+        }
+        out.insert(k.into(), json!(id));
+    }
+}
+
+/// Limits on a scale: numbers with a tone.
+fn marks(o: &Map<String, Json>, k: &str, cx: &mut Ctx) -> Option<Json> {
+    let mut out = Vec::new();
+    for m in objects(o, k) {
+        if out.len() >= MAX_MARKS || !cx.scan() {
+            break;
+        }
+        let Some(at) = num_in(m, "at", -1e9, 1e9, false) else {
+            continue;
+        };
+        let mut j = Map::new();
+        j.insert("at".into(), at);
+        if let Some(t) = pick(m, "tone", &TONES) {
+            j.insert("tone".into(), t);
+        }
+        out.push(Json::Object(j));
+    }
+    (!out.is_empty()).then_some(Json::Array(out))
+}
+
+/// Items with a `when` rule: read by `read`, their rules' signals noted only for those kept.
+fn ruled(
+    o: &Map<String, Json>,
+    k: &str,
+    max: usize,
+    cx: &mut Ctx,
+    read: impl Fn(&Map<String, Json>, Json) -> Option<Map<String, Json>>,
+) -> Vec<Json> {
+    let mut out = Vec::new();
+    for io in objects(o, k) {
+        if out.len() >= max || !cx.scan() {
+            break;
+        }
+        let Some(when) = io.get("when").and_then(|w| rules::validate(w).ok()) else {
+            continue;
+        };
+        if let Some(m) = read(io, rules::to_json(&when)) {
+            cx.rule_reads(&when);
+            out.push(Json::Object(m));
+        }
+    }
+    out
+}
+
+/// A name and a state as one message, within a banner's length.
+fn clip(s: &str) -> String {
+    s.chars().take(BANNER_CHARS).collect()
+}
+
 fn placeholder(at: [i64; 4], wanted: &str) -> Json {
     json!({ "at": at, "kind": "placeholder", "wanted": wanted })
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 11] = [
+const SIZED: [&str; 19] = [
     "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "timer",
-    "list",
+    "list", "levels", "dial", "steps", "progress", "chart", "banner", "clock", "ship",
 ];
+
+/// The instruments' and controls' caps (panel.ts `MAX_*`).
+const MAX_LEVELS: usize = 6;
+const MAX_MARKS: usize = 4;
+const MAX_STEPS: usize = 8;
+const MAX_LINES: usize = 3;
+const MAX_BANNERS: usize = 6;
+const MAX_SHIP_MARKS: usize = 6;
+const MAX_STATES: usize = 8;
+const BANNER_CHARS: usize = 40;
+const SESSION_SIGNAL: &str = "mission.session.play_time";
 const SIZES: [&str; 3] = ["m", "l", "xl"];
 
 fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
@@ -273,7 +376,8 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
     out.insert("at".into(), json!(at));
     let known = [
         "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "spark",
-        "timer", "list", "button", "stack", "frame",
+        "timer", "list", "button", "stack", "frame", "levels", "dial", "steps", "progress",
+        "chart", "banner", "clock", "ship", "toggle", "selector", "stepper", "page",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -300,6 +404,200 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         out.insert("size".into(), v);
     }
     match kind {
+        "button" if o.get("states").is_some() => {
+            // Its states as words that come and go: rules and labels, never an action.
+            let name = o.get("label").and_then(|v| clean_text(v, 24));
+            let items = ruled(o, "states", MAX_STATES, cx, |s, when| {
+                let label = clean_text(s.get("label")?, 24)?;
+                let text = match &name {
+                    Some(n) => clip(&format!("{n}: {label}")),
+                    None => label,
+                };
+                let mut m = Map::new();
+                m.insert("when".into(), when);
+                m.insert("text".into(), json!(text));
+                // Not a warning unless it says so.
+                m.insert(
+                    "tone".into(),
+                    pick(s, "tone", &TONES).unwrap_or_else(|| json!("dim")),
+                );
+                Some(m)
+            });
+            if items.is_empty() {
+                out.insert("kind".into(), json!("text"));
+                out.insert(
+                    "text".into(),
+                    json!(name.unwrap_or_else(|| "Button".into())),
+                );
+                out.insert("role".into(), json!("label"));
+                return Some(Json::Object(out));
+            }
+            out.insert("kind".into(), json!("banner"));
+            out.insert("items".into(), Json::Array(items));
+            if let Some(n) = name {
+                out.insert("calm".into(), json!(n));
+            }
+        }
+        "toggle" => {
+            let when = rules::validate(o.get("when")?).ok()?;
+            cx.rule_reads(&when);
+            let name = o
+                .get("label")
+                .and_then(|v| clean_text(v, 24))
+                .unwrap_or_else(|| "Switch".into());
+            out.insert("kind".into(), json!("banner"));
+            out.insert(
+                "items".into(),
+                json!([{ "when": rules::to_json(&when), "text": clip(&format!("{name}: on")), "tone": "dim" }]),
+            );
+            out.insert("calm".into(), json!(clip(&format!("{name}: off"))));
+        }
+        "selector" => {
+            // The choices as phases, the one in force lit.
+            let steps = ruled(o, "items", MAX_STATES, cx, |s, when| {
+                let mut m = Map::new();
+                m.insert("label".into(), json!(clean_text(s.get("label")?, 24)?));
+                m.insert("when".into(), when);
+                Some(m)
+            });
+            if steps.len() < 2 {
+                out.insert("kind".into(), json!("text"));
+                let l = o.get("label").and_then(|v| clean_text(v, 24));
+                out.insert("text".into(), json!(l.unwrap_or_else(|| "Choice".into())));
+                out.insert("role".into(), json!("label"));
+                return Some(Json::Object(out));
+            }
+            out.insert("kind".into(), json!("steps"));
+            out.insert("steps".into(), Json::Array(steps));
+            text_field(o, "label", 24, &mut out);
+        }
+        "stepper" => {
+            let label = o.get("label").and_then(|v| clean_text(v, 24));
+            match binding(o.get("signal")) {
+                Some(Bound::Known { id, identity }) => {
+                    if !identity {
+                        cx.reads(id);
+                    }
+                    out.insert("kind".into(), json!("readout"));
+                    out.insert("signal".into(), json!(id));
+                    text_field(o, "unit", 12, &mut out);
+                    if let Some(v) = pick(o, "format", &FORMATS) {
+                        out.insert("format".into(), v);
+                    }
+                    if let Some(l) = label {
+                        out.insert("label".into(), json!(l));
+                    }
+                }
+                _ => {
+                    out.insert("kind".into(), json!("text"));
+                    out.insert(
+                        "text".into(),
+                        json!(label.unwrap_or_else(|| "Value".into())),
+                    );
+                    out.insert("role".into(), json!("label"));
+                }
+            }
+        }
+        // Pages are the window's: an overlay shows one panel.
+        "page" => return None,
+        "levels" => {
+            let mut items = Vec::new();
+            for io in objects(o, "items") {
+                if items.len() >= MAX_LEVELS || !cx.scan() {
+                    break;
+                }
+                let Some(mut m) = bound_item(io, cx) else {
+                    continue;
+                };
+                if let Some(t) = tones(io, cx) {
+                    m.insert("tones".into(), t);
+                }
+                items.push(Json::Object(m));
+            }
+            if items.is_empty() {
+                return None;
+            }
+            out.insert("kind".into(), json!("levels"));
+            out.insert("items".into(), Json::Array(items));
+            if let Some(v) = pick(o, "style", &["nested", "row", "columns"]) {
+                out.insert("style".into(), v);
+            }
+        }
+        "steps" => {
+            let steps = ruled(o, "steps", MAX_STEPS, cx, |s, when| {
+                let mut m = Map::new();
+                m.insert("label".into(), json!(clean_text(s.get("label")?, 24)?));
+                m.insert("when".into(), when);
+                if let Some(t) = pick(s, "tone", &TONES) {
+                    m.insert("tone".into(), t);
+                }
+                Some(m)
+            });
+            if steps.len() < 2 {
+                return None;
+            }
+            out.insert("kind".into(), json!("steps"));
+            out.insert("steps".into(), Json::Array(steps));
+            text_field(o, "label", 24, &mut out);
+            flag(o, "trail", &mut out);
+        }
+        "chart" => {
+            let mut items = Vec::new();
+            for io in objects(o, "items") {
+                if items.len() >= MAX_LINES || !cx.scan() {
+                    break;
+                }
+                if let Some(m) = bound_item(io, cx) {
+                    items.push(Json::Object(m));
+                }
+            }
+            if items.is_empty() {
+                return None;
+            }
+            out.insert("kind".into(), json!("chart"));
+            out.insert("items".into(), Json::Array(items));
+            if let Some(v) = num_in(o, "window_s", 30.0, 3600.0, true) {
+                out.insert("window_s".into(), v);
+            }
+            flag(o, "area", &mut out);
+            if let Some(m) = marks(o, "limits", cx) {
+                out.insert("limits".into(), m);
+            }
+        }
+        "banner" => {
+            let items = ruled(o, "items", MAX_BANNERS, cx, |s, when| {
+                let mut m = Map::new();
+                m.insert("when".into(), when);
+                m.insert(
+                    "text".into(),
+                    json!(clean_text(s.get("text")?, BANNER_CHARS)?),
+                );
+                text_field(s, "note", BANNER_CHARS, &mut m);
+                if let Some(t) = pick(s, "tone", &TONES) {
+                    m.insert("tone".into(), t);
+                }
+                Some(m)
+            });
+            if items.is_empty() {
+                return None;
+            }
+            out.insert("kind".into(), json!("banner"));
+            out.insert("items".into(), Json::Array(items));
+            text_field(o, "calm", BANNER_CHARS, &mut out);
+        }
+        "clock" => {
+            out.insert("kind".into(), json!("clock"));
+            if let Some(z) = pick(o, "zone", &["local", "utc", "session"]) {
+                if z == "session"
+                    && let Some(id) = SignalId::of(SESSION_SIGNAL)
+                {
+                    cx.reads(id.as_str());
+                }
+                out.insert("zone".into(), z);
+            }
+            flag(o, "seconds", &mut out);
+            text_field(o, "label", 24, &mut out);
+        }
         "button" => {
             // A state lamp: the state signal and the label; never the action.
             out.insert("kind".into(), json!("lamp"));
@@ -467,6 +765,69 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                     text_field(o, "label", 24, &mut out);
                     if let Some(m) = map(o, cx) {
                         out.insert("map".into(), m);
+                    }
+                }
+                "dial" => {
+                    text_field(o, "label", 24, &mut out);
+                    text_field(o, "unit", 12, &mut out);
+                    if let Some(v) = pick(o, "format", &FORMATS) {
+                        out.insert("format".into(), v);
+                    }
+                    let (lo, hi) = (
+                        num_in(o, "min", -1e9, 1e9, false),
+                        num_in(o, "max", -1e9, 1e9, false),
+                    );
+                    // Ends the wrong way round are none.
+                    let ok = match (
+                        lo.as_ref().and_then(Json::as_f64),
+                        hi.as_ref().and_then(Json::as_f64),
+                    ) {
+                        (Some(a), Some(b)) => a < b,
+                        _ => true,
+                    };
+                    for (k, v) in [("min", lo), ("max", hi)] {
+                        if let Some(v) = v.filter(|_| ok) {
+                            out.insert(k.into(), v);
+                        }
+                    }
+                    if let Some(t) = tones(o, cx) {
+                        out.insert("tones".into(), t);
+                    }
+                    if let Some(m) = marks(o, "marks", cx) {
+                        out.insert("marks".into(), m);
+                    }
+                    second(o, "peak", cx, &mut out);
+                }
+                "progress" => {
+                    text_field(o, "label", 24, &mut out);
+                    text_field(o, "done_text", 24, &mut out);
+                    if let Some(v) = num_in(o, "goal", 0.0, 1e9, false)
+                        .filter(|v| v.as_f64().is_some_and(|x| x > 0.0))
+                    {
+                        out.insert("goal".into(), v);
+                    }
+                    second(o, "goal_signal", cx, &mut out);
+                    second(o, "time", cx, &mut out);
+                    if let Some(v) = pick(o, "style", &["ring", "bar"]) {
+                        out.insert("style".into(), v);
+                    }
+                    if let Some(t) = tones(o, cx) {
+                        out.insert("tones".into(), t);
+                    }
+                }
+                "ship" => {
+                    second(o, "hull", cx, &mut out);
+                    let mut items = Vec::new();
+                    for io in objects(o, "marks") {
+                        if items.len() >= MAX_SHIP_MARKS || !cx.scan() {
+                            break;
+                        }
+                        if let Some(m) = bound_item(io, cx) {
+                            items.push(Json::Object(m));
+                        }
+                    }
+                    if !items.is_empty() {
+                        out.insert("marks".into(), Json::Array(items));
                     }
                 }
                 "shield" => {
@@ -1031,6 +1392,79 @@ mod tests {
         let e = p.panel["elements"].as_array().unwrap();
         assert_eq!(e[0]["size"], "xl");
         assert!(e[1].get("size").is_none() && e[2].get("size").is_none());
+    }
+
+    #[test]
+    fn a_control_shows_its_states_and_no_action_is_ever_served() {
+        let when = json!({"signal": "control.gear", "is": "DOWN"});
+        let p = project_panel(&panel(json!([
+            {"kind": "button", "at": [0, 0, 6, 6], "action": "v_act_base", "label": "Gear", "states": [
+                {"when": when, "label": "DOWN", "action": "v_act_state", "look": "on"},
+                {"when": {"signal": "identity.shard", "is": "x"}, "label": "UP", "action": "v_self_destruct"}
+            ], "enabled": {"when": when, "reason": "v_act_reason"}},
+            {"kind": "toggle", "at": [6, 0, 6, 6], "when": when, "on": "v_act_on", "off": "v_act_off", "label": "Lights"},
+            {"kind": "selector", "at": [12, 0, 6, 6], "items": [
+                {"label": "A", "action": "v_act_a", "when": when}, {"label": "B", "action": "v_act_b", "when": when}
+            ]},
+            {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
+            {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
+            {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"}
+        ])))
+        .unwrap();
+        let text = p.panel.to_string();
+        assert!(!text.contains("v_"), "{text}");
+        let kinds: Vec<&str> = p.panel["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(kinds, ["banner", "banner", "steps", "readout", "text"]);
+        assert_eq!(p.panel["elements"][0]["items"][0]["text"], "Gear: DOWN");
+        assert_eq!(
+            p.signals,
+            ["control.gear", "ship.speed"].map(str::to_owned).into()
+        );
+    }
+
+    #[test]
+    fn instruments_keep_their_fields_by_allowlist_and_within_their_caps() {
+        let rule = json!({"signal": "ship.speed", "above": 1});
+        let many = |v: Json| Json::Array(vec![v; 1000]);
+        let p = project_panel(&panel(json!([
+            {"kind": "levels", "at": [0, 0, 6, 6], "items": many(json!({"signal": "ship.hull", "label": "Hull", "evil": 1})), "style": "columns"},
+            {"kind": "dial", "at": [6, 0, 6, 6], "signal": "ship.g", "peak": "ship.g_peak", "min": 9, "max": 1, "marks": many(json!({"at": 6, "tone": "warn"}))},
+            {"kind": "steps", "at": [12, 0, 6, 6], "steps": many(json!({"label": "S", "when": rule})), "trail": true},
+            {"kind": "progress", "at": [18, 0, 6, 6], "signal": "ship.quantum.progress", "goal": 0, "goal_signal": "identity.balance", "time": "ship.quantum.eta"},
+            {"kind": "chart", "at": [0, 6, 6, 6], "items": many(json!({"signal": "ship.shield"})), "window_s": 5, "limits": [{"at": "x"}]},
+            {"kind": "banner", "at": [6, 6, 6, 6], "items": many(json!({"when": rule, "text": "Look <b>out</b>\u{202e}", "tone": "danger"})), "calm": "ok"},
+            {"kind": "clock", "at": [12, 6, 6, 6], "zone": "session", "seconds": 1},
+            {"kind": "ship", "at": [18, 6, 6, 6], "signal": "ship.shield.faces", "hull": "ship.hull", "marks": many(json!({"signal": "ship.lamp.misl"}))},
+            {"kind": "steps", "at": [0, 12, 6, 6], "steps": [{"label": "One", "when": rule}]}
+        ])))
+        .unwrap();
+        let e = p.panel["elements"].as_array().unwrap();
+        assert_eq!(e.len(), 8, "one phase is no row of phases");
+        assert_eq!(e[0]["items"].as_array().unwrap().len(), MAX_LEVELS);
+        assert!(e[0]["items"][0].get("evil").is_none());
+        assert!(e[1].get("min").is_none() && e[1].get("max").is_none());
+        assert_eq!(e[1]["marks"].as_array().unwrap().len(), MAX_MARKS);
+        assert_eq!(e[2]["steps"].as_array().unwrap().len(), MAX_STEPS);
+        assert!(e[3].get("goal").is_none());
+        assert_eq!(e[4]["items"].as_array().unwrap().len(), MAX_LINES);
+        assert!(e[4].get("window_s").is_none() && e[4].get("limits").is_none());
+        assert_eq!(e[5]["items"].as_array().unwrap().len(), MAX_BANNERS);
+        assert!(!e[5].to_string().contains('\u{202e}'));
+        assert!(e[6].get("seconds").is_none());
+        assert_eq!(e[7]["marks"].as_array().unwrap().len(), MAX_SHIP_MARKS);
+        assert!(!p.signals.contains("identity.balance"));
+        for id in [
+            "ship.g_peak",
+            "mission.session.play_time",
+            "ship.quantum.eta",
+        ] {
+            assert!(p.signals.contains(id), "{id}");
+        }
     }
 
     #[test]
