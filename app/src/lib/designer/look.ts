@@ -213,6 +213,14 @@ export function checkLook(look: Look, opts: { backdrop?: string } = {}): LookFai
 
 // ---- Built-in looks -----------------------------------------------------------------------------
 
+/** The built-in looks' ids, in the order the designer lists them. Read-only; Duplicate to edit. */
+export const BUILTIN_LOOK_IDS = ['hud', 'dark', 'light', 'phosphor', 'ops', 'bulkhead', 'console'] as const;
+export type BuiltinLookId = (typeof BUILTIN_LOOK_IDS)[number];
+
+export function isBuiltinLookId(v: unknown): v is BuiltinLookId {
+  return typeof v === 'string' && (BUILTIN_LOOK_IDS as readonly string[]).includes(v);
+}
+
 function base(name: string, colour: Record<ColourToken, string>): Look {
   return {
     format: LOOK_FORMAT,
@@ -233,7 +241,7 @@ function base(name: string, colour: Record<ColourToken, string>): Look {
  * (muted), accent, track, edge, the tones, the plate (surface, 65 % dark, 78 % light, over a
  * see-through bg) and the ink on filled parts (on_accent). Alphas are rounded to 8 bits.
  */
-export const BUILTIN_LOOKS: Readonly<Record<'hud' | 'dark' | 'light', Look>> = {
+export const BUILTIN_LOOKS: Readonly<Record<BuiltinLookId, Look>> = {
   hud: base('HUD', {
     bg: '#060e1800',
     surface: '#060e18a6',
@@ -276,7 +284,72 @@ export const BUILTIN_LOOKS: Readonly<Record<'hud' | 'dark' | 'light', Look>> = {
     warn: '#8a5a00',
     danger: '#b4121b',
   }),
+  ...ownLooks(),
 };
+
+/**
+ * Four looks of our own (5.2, decision 3), drawn here and named plainly; each covers a range of
+ * the token table the overlay themes leave unused. tests/designerlook.test.ts checks every one
+ * with `checkLook` and pins the ranges each covers.
+ *
+ * - `phosphor`: one green hue at several strengths on near-black; tones differ by strength and by
+ *   their word, never by hue; mono face, grid backdrop, corner marks, a faint scan.
+ * - `ops`: an operations board: near-black blue, thin cyan, orange kept for the one value that
+ *   matters (`warn`); square boxes, boxed readouts, segmented bars, tile lamps.
+ * - `bulkhead`: heavy industrial: cut corners, a double orange edge with glow on the edges only,
+ *   ring gauges, legend buttons, wide face.
+ * - `console`: a flat black console whose band runs into a side rail of colour blocks with filler
+ *   marks, the title set in the band, pill buttons, segmented gauges and row readouts.
+ */
+function ownLooks(): Record<'phosphor' | 'ops' | 'bulkhead' | 'console', Look> {
+  const look = (name: string, colour: Record<ColourToken, string>, parts: Omit<Look, 'format' | 'version' | 'name' | 'colour' | 'floor'>): Look => ({ format: LOOK_FORMAT, version: LOOK_VERSION, name, colour, ...parts, floor: 'on' });
+  return {
+    phosphor: look(
+      'Phosphor',
+      { bg: '#020904', surface: '#03110a', edge: '#4be08a73', heading: '#b4ffd0', muted: '#4fc983', text: '#7cf5ac', accent: '#7cf5ac', on_accent: '#021007', track: '#7cf5ac26', ok: '#3fb873', warn: '#a6ffc9', danger: '#f4fff8' },
+      {
+        shape: { corner: 'square', radius: 0, edge_width: 1, pad: 6, gap: 6 },
+        type: { face: 'jetbrains_mono', label_size: 11, value_size: 22, caps: true },
+        effects: { glow: 0.35, glow_on: 'all', scan: 0.25, backdrop: 'grid', motion: 'none' },
+        frame: { frame: 'box', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'corners', edge_double: 'off' },
+        variants: { bar: 'segments', gauge: 'ring', readout: 'plain', lamp: 'dot', button: 'flat', tape: 'ladder' },
+      },
+    ),
+    ops: look(
+      'Operations',
+      { bg: '#04070c', surface: '#0a111b', edge: '#3cc8e04d', heading: '#e8f7ff', muted: '#8db2c6', text: '#e8f7ff', accent: '#3cc8e0', on_accent: '#02121a', track: '#3cc8e024', ok: '#56d6a8', warn: '#ff9b3d', danger: '#ff5470' },
+      {
+        shape: { corner: 'square', radius: 0, edge_width: 1, pad: 10, gap: 10 },
+        type: { face: 'inter', label_size: 11, value_size: 20, caps: true },
+        effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'dots', motion: 'fade' },
+        frame: { frame: 'box', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
+        variants: { bar: 'segments', gauge: 'arc', readout: 'boxed', lamp: 'tile', button: 'flat', tape: 'ticks' },
+      },
+    ),
+    bulkhead: look(
+      'Bulkhead',
+      { bg: '#090c11', surface: '#121922', edge: '#ff9f40', heading: '#ffdcb4', muted: '#a7b6c6', text: '#f3f7fb', accent: '#55b4ff', on_accent: '#04111d', track: '#55b4ff2e', ok: '#5ad593', warn: '#ff9f40', danger: '#ff5656' },
+      {
+        shape: { corner: 'cut', radius: 10, edge_width: 2, pad: 10, gap: 8 },
+        type: { face: 'orbitron', label_size: 12, value_size: 24, caps: true },
+        effects: { glow: 0.6, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'slide' },
+        frame: { frame: 'cut', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'on' },
+        variants: { bar: 'segments', gauge: 'ring', readout: 'boxed', lamp: 'tile', button: 'legend', tape: 'ticks' },
+      },
+    ),
+    console: look(
+      'Rail console',
+      { bg: '#000000', surface: '#050505', edge: '#d6a24a', heading: '#d6a24a', muted: '#a9a39a', text: '#f1ede6', accent: '#d6a24a', on_accent: '#140e03', track: '#d6a24a33', ok: '#7cc4a8', warn: '#f2d15c', danger: '#e86a5a' },
+      {
+        shape: { corner: 'round', radius: 18, edge_width: 6, pad: 10, gap: 6 },
+        type: { face: 'inter', label_size: 12, value_size: 28, caps: true },
+        effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
+        frame: { frame: 'elbow', title_at: 'bar', rail: 'left', rail_colors: ['#d6a24a', '#7fa7c9', '#c9876b', '#9d93c7'], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
+        variants: { bar: 'segments', gauge: 'segments', readout: 'row', lamp: 'tile', button: 'pill', tape: 'ladder' },
+      },
+    ),
+  };
+}
 
 // ---- Parsing ------------------------------------------------------------------------------------
 
