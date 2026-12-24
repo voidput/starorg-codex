@@ -21,6 +21,7 @@
     "telemetry_mission_cooldowns",
     "telemetry_mission_history",
     "telemetry_sessions",
-    "telemetry_usage"
+    "telemetry_usage",
+    "cockpit_layouts_get"
   ]
 }

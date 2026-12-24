@@ -166,6 +166,8 @@ pub struct MockBackend {
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
     /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
     pub(crate) relay: crate::relay::RelayHost,
+    /// The cockpit layouts document, in memory (contract/cockpit.rs).
+    cockpit: Mutex<Option<Vec<u8>>>,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -533,6 +535,7 @@ impl MockBackend {
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
             relay,
+            cockpit: Mutex::new(None),
         };
         me.log(
             LogLevel::Info,
@@ -4529,4 +4532,10 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
         });
     }
     out
+}
+
+impl super::cockpit::CockpitBackend for MockBackend {
+    fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
+        super::cockpit::CockpitStore::Memory(&self.cockpit)
+    }
 }

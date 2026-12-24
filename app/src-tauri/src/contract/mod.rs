@@ -12,6 +12,7 @@
 //! is a straight `invoke(name, { req })`.
 
 pub mod assets;
+pub mod cockpit;
 pub mod dev;
 pub mod finder;
 pub mod fleet;
@@ -69,7 +70,7 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half.
+/// half; the cockpit layouts file the [`cockpit::CockpitBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -77,6 +78,7 @@ pub trait Backend:
     + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
+    + cockpit::CockpitBackend
     + Send
     + Sync
     + 'static
@@ -750,6 +752,8 @@ macro_rules! contract_handler {
             $crate::contract::overlay::overlay_url,
             $crate::contract::overlay::overlay_sample,
             $crate::contract::overlay::overlay_test_alert,
+            $crate::contract::cockpit::cockpit_layouts_get,
+            $crate::contract::cockpit::cockpit_layouts_save,
         ]
     };
 }
@@ -995,6 +999,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "overlay_url",
     "overlay_sample",
     "overlay_test_alert",
+    "cockpit_layouts_get",
+    "cockpit_layouts_save",
 ];
 
 #[cfg(test)]

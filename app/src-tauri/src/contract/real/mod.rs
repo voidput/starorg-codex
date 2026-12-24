@@ -15,6 +15,7 @@
 
 mod assets;
 mod caches;
+mod cockpit;
 pub(crate) mod convert;
 mod dev;
 mod diag;

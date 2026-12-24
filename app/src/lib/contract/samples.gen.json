@@ -6716,6 +6716,50 @@
     },
     "skipped_version": null
   },
+  "cockpit_layouts_event": "cockpit-layouts",
+  "cockpit_layouts_get": {
+    "doc": {
+      "layouts": [],
+      "looks": {},
+      "panels": {},
+      "rev": 0,
+      "v": 1
+    },
+    "state": "none"
+  },
+  "cockpit_layouts_save": {
+    "doc": {
+      "layouts": [
+        {
+          "name": "Flight deck"
+        }
+      ],
+      "looks": {
+        "look-1": {
+          "format": "starorg-codex-look",
+          "name": "Copy of HUD",
+          "version": 1
+        }
+      },
+      "panels": {
+        "p0": {
+          "elements": [],
+          "format": "starorg-codex-panel",
+          "name": "Speed",
+          "size": {
+            "default": [
+              6,
+              4
+            ]
+          },
+          "version": 1
+        }
+      },
+      "rev": 1,
+      "v": 1
+    },
+    "state": "ok"
+  },
   "commodity_detail": {
     "commodity": {
       "cargo": [

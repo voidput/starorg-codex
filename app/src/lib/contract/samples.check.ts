@@ -275,6 +275,9 @@ interface Samples {
   telemetry_mission_cooldowns: T.MissionCooldowns | null;
   telemetry_control_states: T.TelemetryControlStates;
   telemetry_signals: T.TelemetrySignals;
+  cockpit_layouts_get: T.CockpitLayoutsView;
+  cockpit_layouts_save: T.CockpitLayoutsView;
+  cockpit_layouts_event: string;
   telemetry_bridge_status: T.TelemetryBridgeStatus;
   telemetry_bridge_configure: T.TelemetryBridgeStatus;
   telemetry_bridge_triggers: T.TelemetryBridgeStatus;

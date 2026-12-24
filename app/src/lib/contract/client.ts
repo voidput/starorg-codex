@@ -13,6 +13,7 @@ import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatu
 import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
+import type { CockpitCommandMap } from './cockpit';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -31,7 +32,7 @@ const RELAY_LINK_EVENT = 'relay-link';
 const LAN_EVENT = 'lan';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, CockpitCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -389,6 +390,8 @@ export const COMMANDS = [
   'overlay_url',
   'overlay_sample',
   'overlay_test_alert',
+  'cockpit_layouts_get',
+  'cockpit_layouts_save',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
