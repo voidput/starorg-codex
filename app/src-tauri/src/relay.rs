@@ -663,6 +663,9 @@ struct Inner {
     no_watcher: AtomicBool,
 }
 
+/// How long [`RelayHost::facts`] waits for another reader of the kept secrets.
+const FACTS_WAIT: Duration = Duration::from_millis(100);
+
 /// What [`RelayHost::facts`] says.
 #[derive(Debug, Clone)]
 pub struct RelayFacts {
@@ -887,8 +890,8 @@ impl RelayHost {
     }
 
     /// The relay's state for its row in the Plugins list: settings, connection and what is
-    /// missing, never a secret, a name or the relay's own words. Cheap and never waiting: the
-    /// keyring is not opened for it, so what only the keyring knows is `secrets_known: false`
+    /// missing, never a secret, a name or the relay's own words. Cheap: it never waits for a
+    /// keyring prompt ([`FACTS_WAIT`] at most) and the keyring is not opened for it, so what only the keyring knows is `secrets_known: false`
     /// until a screen or a share has read it. Without the relay nothing is read at all.
     pub fn facts(&self) -> RelayFacts {
         if !self.available() {
@@ -899,10 +902,19 @@ impl RelayHost {
             let s = self.state();
             (s.telemetry_on, s.live_ok(), s.status.clone())
         };
-        let held = match self.inner.secrets.try_lock() {
-            Ok(c) => Some(c),
-            Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => None,
+        // A screen may read the status at this very moment. Giving up at once would leave the row
+        // on a guess, and nothing asks again; a keyring read that takes longer tells the row when
+        // it is done.
+        let end = std::time::Instant::now() + FACTS_WAIT;
+        let held = loop {
+            match self.inner.secrets.try_lock() {
+                Ok(c) => break Some(c),
+                Err(std::sync::TryLockError::Poisoned(p)) => break Some(p.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < end => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(std::sync::TryLockError::WouldBlock) => break None,
+            }
         }
         .filter(|c| c.token.is_some() && c.door.is_some());
         let secrets_known = held.is_some();

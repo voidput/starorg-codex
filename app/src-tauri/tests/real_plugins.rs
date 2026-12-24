@@ -152,7 +152,8 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
             "com.voidput.telemetry",
             "com.voidput.bridge",
             "com.voidput.mcp",
-            "com.voidput.virpil"
+            "com.voidput.virpil",
+            "com.voidput.relay"
         ]
     );
     // Nothing on in a new config: no grant, nothing started.

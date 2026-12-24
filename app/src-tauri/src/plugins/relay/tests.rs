@@ -469,6 +469,38 @@ fn the_row_follows_the_connection_and_every_state_has_a_next_step() {
     a.agree(true);
 }
 
+/// Screens read the status all the time; the row must not miss a change because of it.
+#[test]
+fn a_status_read_at_the_same_moment_does_not_leave_the_row_behind() {
+    let (a, _relay) = fakes();
+    a.game_streams();
+    a.set_up();
+    a.switch(true);
+    a.until("running");
+    let stop = Arc::new(AtomicBool::new(false));
+    let polls: Vec<_> = (0..3)
+        .map(|_| {
+            let (b, stop) = (a.b.clone(), stop.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::SeqCst) {
+                    b.relay_status().unwrap();
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+            })
+        })
+        .collect();
+    for _ in 0..40 {
+        a.b.relay_sign_out().unwrap();
+        a.until("signed_out");
+        a.sign_in();
+        a.until("running");
+    }
+    stop.store(true, Ordering::SeqCst);
+    for t in polls {
+        t.join().unwrap();
+    }
+}
+
 /// No secret, room, name or word of the relay anywhere the plugin host shows or keeps.
 #[test]
 fn the_row_the_audit_and_the_diagnostics_name_nobody() {
@@ -722,9 +754,9 @@ fn serve(
             param(&target, "state")
         );
         ("302 Found", format!("Location: {to}\r\n"), String::new())
-    } else if target == "/auth/exchange" && login != Login::Refuse {
-        ("200 OK", String::new(), grant)
-    } else if target == "/auth/refresh" && refresh_ok {
+    } else if (target == "/auth/exchange" && login != Login::Refuse)
+        || (target == "/auth/refresh" && refresh_ok)
+    {
         ("200 OK", String::new(), grant)
     } else {
         (
