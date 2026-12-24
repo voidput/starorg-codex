@@ -1,0 +1,63 @@
+<script lang="ts">
+  /**
+   * One plugin alone (Settings > Add-ons > Plugins > it): its switch and one line while it is off;
+   * while it is on, its state and its own settings as closed sections, the one that needs something
+   * open. A plugin with no settings of its own still shows what it may do.
+   */
+  import * as Card from '@/components/ui/card';
+  import { Skeleton } from '@/components/ui/skeleton';
+  import PluginHead from './PluginHead.svelte';
+  import PluginSection from './PluginSection.svelte';
+  import TelemetryPluginPage from './TelemetryPluginPage.svelte';
+  import BridgePluginPage from './BridgePluginPage.svelte';
+  import McpPluginPage from './McpPluginPage.svelte';
+  import RelayPluginPage from './RelayPluginPage.svelte';
+  import VirpilPluginPage from './VirpilPluginPage.svelte';
+  import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, refsText } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
+  import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
+
+  let { id }: { id: string } = $props();
+
+  const p = $derived(plugins.rows.find((x) => x.id === id));
+  const settingUp = $derived(pluginSwitch.settingUp === id);
+  const on = $derived(!!p && p.enabled && p.state.state !== 'unavailable');
+  const refs = $derived(p ? [refsText('Needs', p.requires), refsText('Used by', p.used_by)].filter(Boolean).join(' · ') : '');
+  const holds = $derived(p && plugins.list ? holdsText(p, plugins.list) : null);
+</script>
+
+{#if !p}
+  {#if plugins.list || plugins.failed}<p class="text-muted-foreground text-[13px]" role="status">{plugins.error ?? 'This plugin is not in this version.'}</p>{:else}<Skeleton class="h-24 w-full" />{/if}
+{:else}
+  <Card.Root>
+    <Card.Content class="grid gap-1" data-plugin={p.id}>
+      <PluginHead {p} page />
+      {#if pluginSwitch.error}<p class="text-destructive text-[12px]" role="alert">{pluginSwitch.error}</p>{/if}
+      {#if settingUp && !p.enabled}<p class="text-[12.5px]" role="status">Choose below what it reads and the channel: that turns it on.</p>{/if}
+    </Card.Content>
+  </Card.Root>
+  {#if on || settingUp}
+    <div class="grid gap-2">
+      {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />
+      {:else if id === BRIDGE_PLUGIN}<BridgePluginPage />
+      {:else if id === MCP_PLUGIN}<McpPluginPage {p} />
+      {:else if id === RELAY_PLUGIN}<RelayPluginPage {p} />
+      {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />{/if}
+      {#if on}
+        <PluginSection title="What it may do" summary="{p.tier} · version {p.version}">
+          <div class="text-muted-foreground grid gap-1.5 text-[12px]">
+            {#if refs}<p>{refs}</p>{/if}
+            {#if holds}<p>{holds}</p>{/if}
+            {#if p.grants.length}
+              <p>While its switch is on, it may:</p>
+              <ul class="list-disc pl-4">
+                {#each p.grants as g (g.capability + g.scope)}<li>{grantText(g)}</li>{/each}
+              </ul>
+            {/if}
+            <p>Id <span class="mono">{p.id}</span> · {p.tier} · version {p.version}</p>
+          </div>
+        </PluginSection>
+      {/if}
+    </div>
+  {/if}
+{/if}

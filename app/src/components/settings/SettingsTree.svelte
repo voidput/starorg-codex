@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The Settings rail (docs/plans/specs/settings-tree.md): the categories as a two-level tree
+   * The Settings rail (docs/plans/specs/settings-tree.md): the categories as a tree
    * as disclosure navigation (not role=tree): every node is a plain button in the tab order, so
    * Tab reaches each category, its chevron and its sections, in browse mode too.
    * - A category button opens its page (`aria-current="page"`), with its live summary line.
@@ -9,23 +9,29 @@
    *   expands it. Nothing collapses by itself, so the rail never jumps.
    * - A section button opens its page and scrolls to it; the section in view is marked
    *   `aria-current="location"` (`settingsNav.section`, scroll-spy in SettingsScreen).
+   * - Add-ons > Plugins is a branch: a node per plugin, each under the one it needs (the host's
+   *   own `requires`), with a mark for on, off or needs attention. A plugin's node opens its own
+   *   page (`settingsNav.plugin`).
    * Extra keys (`stepTree`), on top of Tab: Up/Down move, Right expands or enters, Left collapses
    * or goes to the category, Home/End, Enter/Space open.
    * Narrow (under 640 px of the settings area): the categories as a row of chips, and under it
-   * a second row with the open category's sections.
+   * a second row with the open category's sections (for Add-ons a third, the plugins).
    */
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Gamepad from '@lucide/svelte/icons/gamepad-2';
-  import Gauge from '@lucide/svelte/icons/gauge';
   import Palette from '@lucide/svelte/icons/palette';
   import Globe from '@lucide/svelte/icons/globe';
   import Database from '@lucide/svelte/icons/database';
   import Wrench from '@lucide/svelte/icons/wrench';
+  import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import Puzzle from '@lucide/svelte/icons/puzzle';
-  import { SETTINGS_CATEGORIES, parseTreeKey, stepCategory, stepTree, treeKey, visibleChildren, type SettingsCat, type TreeKey } from '@/lib/settings';
+  import PluginMark from '@/components/settings/plugins/PluginMark.svelte';
+  import { missingProvider, pluginMark, pluginTree, type PluginNode } from '@/lib/plugins';
+  import { stepTree } from '@/lib/navTree';
+  import { PLUGINS_KEY, SETTINGS_CATEGORIES, parseTreeKey, pluginKey, stepCategory, treeKey, visibleChildren, visibleNodes, type SettingsCat, type TreeKey } from '@/lib/settings';
   import { settingsNav } from '@/lib/settingsNav.svelte';
-  import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
+  import { plugins } from '@/lib/stores/plugins.svelte';
   import { cn } from '@/lib/utils';
 
   let {
@@ -33,23 +39,29 @@
     searching,
     onpick,
     onsection,
-  }: { summaries: Record<SettingsCat, string>; searching: boolean; onpick: (c: SettingsCat) => void; onsection: (c: SettingsCat, child: string) => void } = $props();
+    onplugin,
+  }: { summaries: Record<SettingsCat, string>; searching: boolean; onpick: (c: SettingsCat) => void; onsection: (c: SettingsCat, child: string) => void; onplugin: (id: string) => void } = $props();
 
-  const ICONS = { game: Gamepad, telemetry: Gauge, look: Palette, online: Globe, addons: Puzzle, storage: Database, advanced: Wrench } as const;
+  const ICONS = { game: Gamepad, telemetry: MonitorSmartphone, look: Palette, online: Globe, addons: Puzzle, storage: Database, advanced: Wrench } as const;
 
   let listEl = $state<HTMLElement | null>(null);
-  const relayOn = $derived(relay.available);
   const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
-  const currentChildren = $derived(visibleChildren(current.id, relayOn, lan.available));
+  const currentChildren = $derived(visibleChildren(current.id, lan.available));
   lan.ensure();
+  void plugins.ensure();
+
+  const tree = $derived(pluginTree(plugins.rows));
+  /** The plugins in the tree's order, with how deep each sits (the narrow row). */
+  const flat = $derived.by(() => {
+    const out: { node: PluginNode; depth: number }[] = [];
+    const add = (nodes: PluginNode[], depth: number) => nodes.forEach((node) => (out.push({ node, depth }), add(node.kids, depth + 1)));
+    add(tree, 0);
+    return out;
+  });
+  const shown = $derived(visibleNodes(settingsNav.expanded, lan.available, tree));
 
   function nodeEl(k: TreeKey): HTMLElement | null {
-    return listEl?.querySelector<HTMLElement>(`[data-tree-node="${k}"]`) ?? null;
-  }
-
-  /** The nodes shown right now, top to bottom (hidden ones, e.g. sections in the narrow row, left out). */
-  function shownNodes(): TreeKey[] {
-    return [...(listEl?.querySelectorAll<HTMLElement>('[data-tree-node]') ?? [])].filter((n) => n.offsetParent !== null).map((n) => n.dataset.treeNode!);
+    return listEl?.querySelector<HTMLElement>(`[data-tree-node="${CSS.escape(k)}"]`) ?? null;
   }
 
   function keydown(e: KeyboardEvent) {
@@ -66,14 +78,58 @@
       nodeEl(next)?.focus();
       return;
     }
-    const step = stepTree(shownNodes(), cur, e.key);
+    const step = stepTree(shown, cur, e.key);
     if (!step) return;
     e.preventDefault();
     if ('focus' in step) nodeEl(step.focus)?.focus();
     else if ('expand' in step) settingsNav.setExpanded(step.expand, true);
     else settingsNav.setExpanded(step.collapse, false);
   }
+
+  const NODE = 'focus-visible:ring-ring/60 w-full min-w-0 rounded-md px-2 py-1 text-left text-[12.5px] outline-none focus-visible:ring-2 pointer-coarse:min-h-11';
+  const nodeCls = (here: boolean) => cn(NODE, here ? 'text-primary bg-accent/60 font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/45');
 </script>
+
+{#snippet chevron(key: TreeKey, name: string, open: boolean, controls: string, cls: string)}
+  <button
+    type="button"
+    class={cn('text-muted-foreground hover:text-foreground hover:bg-accent/70 focus-visible:ring-ring/60 size-6 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-11', cls)}
+    aria-expanded={open}
+    aria-controls={controls}
+    aria-label="{open ? 'Hide' : 'Show'} what is under {name}"
+    title={open ? 'Close' : 'Open'}
+    onclick={() => settingsNav.toggle(key)}
+  >
+    <ChevronRight class={cn('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
+  </button>
+{/snippet}
+
+{#snippet pluginNodes(nodes: PluginNode[], id: string, label: string, open: boolean)}
+  <ul {id} class="mt-px ml-2 grid gap-px border-l pl-2" hidden={!open} aria-label={label}>
+    {#each nodes as n (n.plugin.id)}
+      {@render pluginNode(n)}
+    {/each}
+  </ul>
+{/snippet}
+
+{#snippet pluginNode(n: PluginNode)}
+  <li>
+    <div class="flex items-center gap-0.5">
+      <button
+        type="button"
+        data-tree-node={pluginKey(n.plugin.id)}
+        aria-current={!searching && settingsNav.plugin === n.plugin.id ? 'page' : undefined}
+        class={cn(nodeCls(!searching && settingsNav.plugin === n.plugin.id), 'flex items-center gap-1.5')}
+        onclick={() => onplugin(n.plugin.id)}
+      >
+        <span class={cn('min-w-0 flex-1 truncate', (missingProvider(n.plugin, plugins.rows) || n.plugin.state.state === 'unavailable') && 'opacity-60')}>{n.plugin.name}</span>
+        <PluginMark {...pluginMark(n.plugin, plugins.rows)} />
+      </button>
+      {#if n.kids.length}{@render chevron(pluginKey(n.plugin.id), n.plugin.name, settingsNav.isExpanded(pluginKey(n.plugin.id)), `tree-${n.plugin.id}`, 'grid shrink-0')}{/if}
+    </div>
+    {#if n.kids.length}{@render pluginNodes(n.kids, `tree-${n.plugin.id}`, `Plugins that need ${n.plugin.name}`, settingsNav.isExpanded(pluginKey(n.plugin.id)))}{/if}
+  </li>
+{/snippet}
 
 <nav aria-label="Settings" class="grid gap-2">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -81,14 +137,15 @@
     {#each SETTINGS_CATEGORIES as c (c.id)}
       {@const Icon = ICONS[c.id]}
       {@const on = !searching && settingsNav.cat === c.id}
+      {@const page = on && !settingsNav.plugin}
       {@const open = settingsNav.isExpanded(c.id)}
-      {@const kids = visibleChildren(c.id, relayOn, lan.available)}
+      {@const kids = visibleChildren(c.id, lan.available)}
       <li class="relative shrink-0">
         <button
           type="button"
           data-cat={c.id}
           data-tree-node={c.id}
-          aria-current={on ? 'page' : undefined}
+          aria-current={page ? 'page' : undefined}
           class={cn(
             'focus-visible:ring-ring/60 grid w-full grid-cols-[1.125rem_minmax(0,1fr)] items-start gap-x-2.5 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-2 @min-[640px]/settings:pr-8',
             on ? 'bg-accent text-primary shadow-[inset_3px_0_0_var(--primary)]' : 'hover:bg-accent/55 text-foreground/90',
@@ -102,35 +159,28 @@
           </span>
         </button>
         {#if kids.length}
-          <button
-            type="button"
-            class="text-muted-foreground hover:text-foreground hover:bg-accent/70 focus-visible:ring-ring/60 absolute top-1.5 right-1 hidden size-6 place-items-center rounded-md outline-none focus-visible:ring-2 @min-[640px]/settings:grid"
-            aria-expanded={open}
-            aria-controls="tree-{c.id}"
-            aria-label="{open ? 'Hide' : 'Show'} sections of {c.name}"
-            title="{open ? 'Hide' : 'Show'} sections"
-            onclick={() => settingsNav.toggle(c.id)}
-          >
-            <ChevronRight class={cn('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
-          </button>
+          {@render chevron(c.id, c.name, open, `tree-${c.id}`, 'absolute top-1.5 right-1 hidden @min-[640px]/settings:grid')}
           <ul id="tree-{c.id}" class="mt-0.5 mb-1 ml-[1.15rem] hidden gap-px border-l pl-2 @min-[640px]/settings:grid" hidden={!open} aria-label="Sections of {c.name}">
             {#each kids as ch (ch.id)}
               {@const k = treeKey(c.id, ch.id)}
-              {@const here = on && settingsNav.section === ch.id}
+              {@const here = page && settingsNav.section === ch.id}
+              {@const branch = k === PLUGINS_KEY && tree.length > 0}
+              {@const bopen = branch && settingsNav.isExpanded(k)}
               <li>
-                <button
-                  type="button"
-                  data-tree-node={k}
-                  data-node={k}
-                  aria-current={here ? 'location' : undefined}
-                  class={cn(
-                    'focus-visible:ring-ring/60 w-full truncate rounded-md px-2 py-1 text-left text-[12.5px] outline-none focus-visible:ring-2',
-                    here ? 'text-primary bg-accent/60 font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/45',
-                  )}
-                  onclick={() => onsection(c.id, ch.id)}
-                >
-                  {ch.label}
-                </button>
+                <div class="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    data-tree-node={k}
+                    data-node={k}
+                    aria-current={here ? 'location' : undefined}
+                    class={cn(nodeCls(here), 'truncate')}
+                    onclick={() => onsection(c.id, ch.id)}
+                  >
+                    {ch.label}
+                  </button>
+                  {#if branch}{@render chevron(k, ch.label, bopen, 'tree-plugins', 'grid shrink-0')}{/if}
+                </div>
+                {#if branch}{@render pluginNodes(tree, 'tree-plugins', 'Plugins', bopen)}{/if}
               </li>
             {/each}
           </ul>
@@ -142,7 +192,7 @@
     <!-- Narrow: the open category's sections as a second row of chips. -->
     <ul class="flex gap-1 overflow-x-auto @min-[640px]/settings:hidden" aria-label="Sections of {current.name}">
       {#each currentChildren as ch (ch.id)}
-        {@const here = settingsNav.section === ch.id}
+        {@const here = !settingsNav.plugin && settingsNav.section === ch.id}
         <li class="shrink-0">
           <button
             type="button"
@@ -156,5 +206,24 @@
         </li>
       {/each}
     </ul>
+    {#if current.id === 'addons' && flat.length}
+      <!-- Narrow: the plugins as a third row, in the tree's order. -->
+      <ul class="flex gap-1 overflow-x-auto @min-[640px]/settings:hidden" aria-label="Plugins">
+        {#each flat as f (f.node.plugin.id)}
+          {@const here = settingsNav.plugin === f.node.plugin.id}
+          <li class="flex shrink-0 items-center gap-1">
+            {#if f.depth}<ChevronRight class="text-muted-foreground size-3" aria-hidden="true" />{/if}
+            <button
+              type="button"
+              aria-current={here ? 'page' : undefined}
+              class={cn('focus-visible:ring-ring/60 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] whitespace-nowrap outline-none focus-visible:ring-2 pointer-coarse:min-h-11', here ? 'border-primary/50 text-primary bg-accent/60' : 'text-muted-foreground hover:text-foreground', missingProvider(f.node.plugin, plugins.rows) && 'opacity-60')}
+              onclick={() => onplugin(f.node.plugin.id)}
+            >
+              {f.node.plugin.name} <PluginMark {...pluginMark(f.node.plugin, plugins.rows)} />
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
 </nav>

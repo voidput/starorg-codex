@@ -1,14 +1,15 @@
 <script lang="ts">
   /**
-   * Settings > Advanced: Developer mode (with it on: asset cache and memory limit), Experimental
-   * (local MCP server, Live telemetry, notifications, telemetry bridge) and the command line.
+   * Settings > Advanced: Developer mode (with it on: asset cache and memory limit) and the
+   * command line. The local MCP server is a plugin, under Add-ons.
    */
   import * as Card from '@/components/ui/card';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import AssetCacheRow from '@/components/settings/AssetCacheRow.svelte';
   import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
   import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
-  import McpCard from '@/components/settings/McpCard.svelte';
+  import PluginPointer from '@/components/settings/plugins/PluginPointer.svelte';
+  import { MCP_PLUGIN } from '@/lib/plugins';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import { patchSettings } from '@/lib/settingsNav.svelte';
@@ -50,7 +51,7 @@
     </Card.Content>
   </Card.Root>
 
-  <McpCard />
+  <PluginPointer plugin={MCP_PLUGIN} name="Local MCP server" />
 
   <Card.Root id="cli">
     <Card.Header>

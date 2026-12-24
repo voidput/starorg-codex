@@ -18,6 +18,9 @@ export const NOTIFICATION_MODES: { id: TelemetryNotifications; label: string; hi
   { id: 'in_app_sound', label: 'In app + sound', hint: 'Also a sound: a tone made by the app, a spoken callout or your own file, chosen under Sounds.' },
 ];
 
+/** The closed Alerts and sounds section in one line. */
+export const alertsSummary = (m: TelemetryNotifications): string => NOTIFICATION_MODES.find((x) => x.id === m)?.label ?? '';
+
 const RANK: Record<AlertSeverity, number> = { info: 0, warn: 1, critical: 2 };
 
 /** Rough length of an alert's callout, ms. */

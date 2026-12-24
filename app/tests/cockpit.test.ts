@@ -99,11 +99,9 @@ const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url),
 test('Sharing embeds the same sections as Settings, and the stream overlay card', () => {
   const sharing = src('components/screens/SharingScreen.svelte');
   const settings = src('components/settings/TelemetryCategory.svelte');
-  for (const c of ['BridgeSection', 'LanSection']) {
-    // Sharing's LAN view card hands its pairing to the page's "Pair a device" drawer (`drawer`).
-    assert.ok(new RegExp(`<${c}( drawer)? />`).test(sharing), `Sharing shows ${c}`);
-    assert.ok(settings.includes(`<${c} />`), `Settings keeps ${c}`);
-  }
+  // Sharing's LAN view card hands its pairing to the page's "Pair a device" drawer (`drawer`).
+  assert.ok(sharing.includes('<LanSection drawer />') && settings.includes('<LanSection />'));
+  assert.ok(sharing.includes('<BridgeSection />') && src('components/settings/plugins/BridgePluginPage.svelte').includes('<BridgeSection />'), 'the bridge’s own page has the same sections');
   assert.ok(sharing.includes('<RelaySection />'));
   assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelaySection />'), 'the drawer keeps it too');
   assert.ok(sharing.includes('<OverlaySection />'));
