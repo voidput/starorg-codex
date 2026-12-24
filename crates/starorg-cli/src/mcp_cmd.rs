@@ -71,6 +71,15 @@ fn http_token() -> Result<(String, bool), String> {
     }
 }
 
+/// A status line on stderr. Unlike `eprintln!`, which panics when stderr is gone: a client
+/// may close it (or be gone itself) while the server still answers.
+macro_rules! log_line {
+    ($($t:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), $($t)*);
+    }};
+}
+
 /// Serve over HTTP until the process is stopped.
 fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http) -> ExitCode {
     let (token, fixed_token) = match http_token() {
@@ -80,7 +89,7 @@ fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http)
     let quiet = g.quiet;
     let on_request: starorg_mcp::http::OnRequest = Arc::new(move |r| {
         if !quiet && let Some(tool) = &r.tool {
-            eprintln!("  {tool}: {} in {} ms", r.status, r.millis);
+            log_line!("  {tool}: {} in {} ms", r.status, r.millis);
         }
     });
     let srv = match starorg_mcp::http::HttpServer::start(server, http.port, token, Some(on_request))
@@ -239,11 +248,12 @@ fn refresh_market(dir: std::path::PathBuf, token: Option<String>) {
             r => r,
         };
         match r {
-            Ok(rep) => eprintln!(
+            Ok(rep) => log_line!(
                 "starorg-codex mcp: UEX market prices fetched ({} item prices, {} terminals)",
-                rep.prices, rep.terminals
+                rep.prices,
+                rep.terminals
             ),
-            Err(e) => eprintln!("starorg-codex mcp: UEX market prices not fetched: {e}"),
+            Err(e) => log_line!("starorg-codex mcp: UEX market prices not fetched: {e}"),
         }
         let v = match uex::fetch_vehicle_prices(&t, &dir, token.as_deref()) {
             Err(uex::UexError::Token(_)) if token.is_some() => {
@@ -252,10 +262,10 @@ fn refresh_market(dir: std::path::PathBuf, token: Option<String>) {
             r => r,
         };
         match v {
-            Ok((buy, rent)) => eprintln!(
+            Ok((buy, rent)) => log_line!(
                 "starorg-codex mcp: UEX vehicle prices fetched ({buy} for sale, {rent} for rent)"
             ),
-            Err(e) => eprintln!("starorg-codex mcp: UEX vehicle prices not fetched: {e}"),
+            Err(e) => log_line!("starorg-codex mcp: UEX vehicle prices not fetched: {e}"),
         }
         let _ = std::fs::remove_file(&lock);
     });
@@ -366,7 +376,7 @@ pub fn run(
     let quiet = g.quiet;
     if !quiet {
         let names: Vec<&str> = cfg.channels.iter().map(|c| c.name.as_str()).collect();
-        eprintln!(
+        log_line!(
             "starorg-codex mcp: experimental, read-only; channels {} (cache {}; memory limit per extraction {})",
             if names.is_empty() {
                 "none found".to_string()
@@ -379,7 +389,7 @@ pub fn run(
     }
     let notify: starorg_mcp::store::Notify = Arc::new(move |m: String| {
         if !quiet {
-            eprintln!("{m}");
+            log_line!("{m}");
         }
     });
     let server = starorg_mcp::server(cfg, Some(notify));
@@ -391,7 +401,7 @@ pub fn run(
     match starorg_mcp::stdio::serve(&server, stdin.lock(), stdout.lock(), |_| {}) {
         Ok(()) => ExitCode::from(exit::OK),
         Err(e) => {
-            eprintln!("starorg-codex mcp: {e}");
+            log_line!("starorg-codex mcp: {e}");
             ExitCode::from(exit::ERROR)
         }
     }
