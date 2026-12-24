@@ -466,7 +466,7 @@ pub fn load(profile: &toml::Table) -> Result<(DevicesTable, Vec<String>), LoadEr
             (DEVICES_FORMAT, true)
         }
     };
-    if read_only {
+    if format > DEVICES_FORMAT {
         warnings.push(format!(
             "devices.format {format} is newer than this build reads ({DEVICES_FORMAT}): read only"
         ));

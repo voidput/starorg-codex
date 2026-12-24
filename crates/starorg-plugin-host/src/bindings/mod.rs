@@ -34,7 +34,9 @@ pub const HOLDER: &str = "host:bindings";
 
 /// Takes and drops the engine's hold on the telemetry stream.
 pub trait HoldPort: Send + Sync {
-    fn set_hold(&self, on: bool);
+    /// `Err`: the hold did not change (no such provider, host down); the engine tries again
+    /// at its next step.
+    fn set_hold(&self, on: bool) -> Result<(), String>;
 }
 
 /// The hold through the plugin host (`set_hold(provider, "host:bindings", on)`).
@@ -45,9 +47,8 @@ pub struct HostHold {
 }
 
 impl HoldPort for HostHold {
-    fn set_hold(&self, on: bool) {
-        // A refused hold (no such provider, host down) holds nothing: nothing else to do.
-        let _ = self.host.set_hold(&self.provider, HOLDER, on);
+    fn set_hold(&self, on: bool) -> Result<(), String> {
+        self.host.set_hold(&self.provider, HOLDER, on)
     }
 }
 
@@ -157,9 +158,9 @@ impl Bindings {
             }
         }
         let want = self.engine.wants_hold();
-        if want != self.held {
+        // `held` follows what the host took: a refused change is tried again next step.
+        if want != self.held && self.hold.set_hold(want).is_ok() {
             self.held = want;
-            self.hold.set_hold(want);
         }
     }
 
@@ -217,7 +218,7 @@ impl Bindings {
         self.modes.clear();
         if self.held {
             self.held = false;
-            self.hold.set_hold(false);
+            let _ = self.hold.set_hold(false);
         }
     }
 

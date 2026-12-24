@@ -253,3 +253,22 @@ fn values_from_the_bus_reach_the_device_and_blink_edges_wake_the_pump() {
     f.registry.flush();
     assert_eq!(f.t.frames(&f.panel).last().unwrap()[0].1, OutputState::Off);
 }
+
+/// Review finding: `held` was set even when the host refused the hold, so the engine never
+/// asked again.
+#[test]
+fn a_refused_hold_is_not_counted_and_is_asked_again() {
+    let mut f = fx();
+    let refused = Arc::new(HostHold {
+        host: f.host.clone(),
+        provider: "com.example.nobody".into(),
+    });
+    let mut b = Bindings::new(f.registry.clone(), refused, Arc::new(|| 0)).with_bus(f.bus.clone());
+    b.devices_changed();
+    b.set_provider(Provider::Running);
+    b.set_table(table(PANEL_TABLE));
+    assert!(!b.holding(), "the host refused it");
+    // The engine of the fixture, through the real provider, holds.
+    f.b.set_table(table(PANEL_TABLE));
+    assert!(f.b.holding());
+}

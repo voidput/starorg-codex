@@ -32,6 +32,26 @@ pub type Sink = Arc<dyn Fn(&PluginList) + Send + Sync>;
 
 /// Lines kept from [`starorg_plugin_api::PluginCtx::log`].
 pub const LOG_LINES: usize = 200;
+/// Lines one plugin may hold of [`LOG_LINES`].
+pub const LOG_LINES_PER_PLUGIN: usize = 50;
+
+/// Unicode format characters (category Cf) that change how text around them shows: bidi
+/// embeddings, overrides, isolates and marks, zero-width joiners and spaces, the BOM.
+pub(crate) fn is_format_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+    )
+}
+
 /// Longest kept log line, in characters.
 pub const LOG_LINE_CHARS: usize = 200;
 
@@ -157,9 +177,11 @@ impl Shared {
     }
 
     pub(crate) fn push_log(&self, idx: usize, level: LogLevel, line: &str) {
+        // No control character and no Unicode format character (bidi overrides and isolates,
+        // zero-width ones): a line cannot reorder or hide what Activity shows around it.
         let line: String = line
             .chars()
-            .filter(|c| !c.is_control())
+            .filter(|c| !c.is_control() && !is_format_char(*c))
             .take(LOG_LINE_CHARS)
             .collect();
         let entry = LogLine {
@@ -169,6 +191,13 @@ impl Shared {
             line,
         };
         let mut logs = lock(&self.logs);
+        // One plugin keeps at most LOG_LINES_PER_PLUGIN lines: its oldest goes first, so a
+        // chatty plugin never pushes out another's lines.
+        if logs.iter().filter(|l| l.plugin == entry.plugin).count() >= LOG_LINES_PER_PLUGIN
+            && let Some(i) = logs.iter().position(|l| l.plugin == entry.plugin)
+        {
+            logs.remove(i);
+        }
         if logs.len() == LOG_LINES {
             logs.pop_front();
         }

@@ -292,3 +292,11 @@ fn a_newer_format_is_read_only() {
     let (u, _) = load(&profile("[devices]\nformat = \"x\"\n")).unwrap();
     assert!(u.read_only);
 }
+
+/// Review finding: `format = 0` also printed "newer than this build reads".
+#[test]
+fn a_format_that_is_not_a_version_says_so_and_not_newer() {
+    let (t, w) = load(&profile("[devices]\nformat = 0\n")).unwrap();
+    assert!(t.read_only);
+    assert_eq!(w, ["devices.format is not a version: read only"]);
+}

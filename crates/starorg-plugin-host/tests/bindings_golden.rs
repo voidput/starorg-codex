@@ -29,8 +29,9 @@ const OWNER: &str = "com.example.lights";
 struct Holds(Mutex<Vec<bool>>);
 
 impl HoldPort for Holds {
-    fn set_hold(&self, on: bool) {
+    fn set_hold(&self, on: bool) -> Result<(), String> {
         self.0.lock().unwrap().push(on);
+        Ok(())
     }
 }
 

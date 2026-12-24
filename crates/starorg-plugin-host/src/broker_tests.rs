@@ -499,3 +499,27 @@ fn reports_of_an_ended_start_are_dropped_and_the_queue_is_bounded() {
     f.host.sync();
     assert_eq!(f.host.queued_reports(LIGHTS), 0);
 }
+
+/// Review finding: log lines kept bidi overrides, and one plugin could fill the whole ring.
+#[test]
+fn log_lines_lose_format_characters_and_each_plugin_has_a_quota() {
+    let f = fx();
+    let lights = f.lights.ctx().unwrap();
+    let feed = f.feed.ctx().unwrap();
+    feed.log(starorg_plugin_api::LogLevel::Info, "feed started");
+    lights.log(
+        starorg_plugin_api::LogLevel::Info,
+        "abc\u{202E}fed\u{2066}x\u{200B}y",
+    );
+    let lines = f.host.log_lines();
+    assert_eq!(lines.last().unwrap().line, "abcfedxy");
+    for i in 0..2 * crate::LOG_LINES {
+        lights.log(starorg_plugin_api::LogLevel::Info, &format!("line {i}"));
+    }
+    let lines = f.host.log_lines();
+    assert!(lines.iter().any(|l| l.line == "feed started"), "kept");
+    assert_eq!(
+        lines.iter().filter(|l| l.plugin.as_str() == LIGHTS).count(),
+        crate::LOG_LINES_PER_PLUGIN
+    );
+}

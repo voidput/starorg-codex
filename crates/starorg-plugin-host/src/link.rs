@@ -235,7 +235,10 @@ impl FrameReader {
         if !self.shared.started(self.idx) {
             return None;
         }
-        self.tap.next(self.class, after, timeout)
+        // Again after the wait: a plugin stopped while it waited gets nothing.
+        self.tap
+            .next(self.class, after, timeout)
+            .filter(|_| self.shared.started(self.idx))
     }
 }
 

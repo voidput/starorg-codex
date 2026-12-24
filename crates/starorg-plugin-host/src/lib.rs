@@ -27,8 +27,8 @@ pub use audit::{
     AUDIT_DENIED, AUDIT_DENIED_PER_PLUGIN, AUDIT_ENTRIES, AuditEntry, AuditKind, MORE_REFUSED,
 };
 pub use host::{
-    Clock, HOST_HOLDER_PREFIX, Host, HostOptions, LOG_LINE_CHARS, LOG_LINES, LogLine,
-    REPORTS_QUEUED, Sink,
+    Clock, HOST_HOLDER_PREFIX, Host, HostOptions, LOG_LINE_CHARS, LOG_LINES, LOG_LINES_PER_PLUGIN,
+    LogLine, REPORTS_QUEUED, Sink,
 };
 pub use link::FrameReader;
 pub use registry::{BUILT_IN_PREFIX, Node, PluginOrigin, Registry, SealError, SealErrors, Sealed};

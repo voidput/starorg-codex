@@ -400,7 +400,12 @@ impl<P: ActionProvider> Inner<P> {
     ) -> Result<P::Outcome, PressError> {
         let result = self.press_inner(origin, action, hold_ms, confirmed);
         let (origin, outcome) = match &result {
-            (origin, Ok(o)) => (origin, o.audit_word()),
+            // Provider code: a panic there still leaves the press audited, as `other`.
+            (origin, Ok(o)) => (
+                origin,
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| o.audit_word()))
+                    .unwrap_or_else(|_| "other".to_string()),
+            ),
             (origin, Err(e)) => (origin, e.audit_word().to_string()),
         };
         self.audit_press(idx, origin, action, &outcome);

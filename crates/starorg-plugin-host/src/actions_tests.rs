@@ -21,6 +21,9 @@ struct Answer(&'static str);
 
 impl PressOutcome for Answer {
     fn audit_word(&self) -> String {
+        if self.0 == "word_panics" {
+            panic!("scripted audit word panic");
+        }
         self.0.to_string()
     }
 }
@@ -31,6 +34,8 @@ struct Recorder {
     calls: AtomicUsize,
     seen: Mutex<Vec<String>>,
     panic: AtomicBool,
+    /// Answer with an outcome whose audit word panics.
+    word_panics: AtomicBool,
 }
 
 impl ActionProvider for Recorder {
@@ -57,6 +62,9 @@ impl ActionProvider for Recorder {
             press.confirmed(),
             press.armed()
         ));
+        if self.word_panics.load(Ordering::SeqCst) {
+            return Answer("word_panics");
+        }
         Answer("ok")
     }
 }
@@ -290,5 +298,21 @@ fn a_provider_panic_is_an_unknown_outcome_and_is_not_retried() {
     assert_eq!(
         presses(&f.host),
         [(FEED.to_string(), "ui v_example unknown".to_string(), 1)]
+    );
+}
+
+/// Review finding: `audit_word` ran outside catch_unwind, so a provider whose outcome panicked
+/// there left a press with no audit entry.
+#[test]
+fn a_press_is_audited_even_when_the_outcome_word_panics() {
+    let f = fx();
+    f.provider.word_panics.store(true, Ordering::SeqCst);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        f.service.press_ui("main", "v_example", None, false)
+    }));
+    assert!(r.is_ok(), "the press itself returns");
+    assert_eq!(
+        presses(&f.host),
+        [(FEED.to_string(), "ui v_example other".to_string(), 1)]
     );
 }
