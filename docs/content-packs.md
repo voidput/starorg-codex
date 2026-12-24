@@ -23,6 +23,8 @@ spec is [v2-content-packs](plans/specs/v2-content-packs.md).
   keeps its place in your layouts after a replace.
 - Adding a pack turns nothing on in what you use: each kind has a switch (on after adding), and
   being on only means it is offered in its picker. Nothing is picked for you.
+- If your sound settings already name the pack's id (a choice kept from a pack you removed),
+  the preview says which, because those alerts play the new pack's sounds once you add it.
 
 ## What a pack may hold
 
@@ -63,7 +65,8 @@ In the app's data folder, beside your other app data (never in the game folder):
 ```text
 packs/
   installed.json       id, version, checksum, where it came from, which kinds are on
-  <id>/<version>/      the checked files, read-only
+  <id>/<version>/      the checked files, read-only (with ~ and 8 characters after the version
+                       when that name is taken)
   dev/<folder>/        a pack you are making
 ```
 
@@ -111,6 +114,9 @@ type an id, name, author, licence and about, tick the sounds, then pick where to
   whether they may be shared on is not settled yet.
 - Only what you tick and type goes in. No handle, path, device name, token, setting or session
   data can be in the file; each sound is named by its alert id.
+- Tags inside a sound (artist, title, comments, cover art, recorder notes) are removed from the
+  exported copy; your own file stays as it is. A sound whose tags cannot be removed safely is
+  refused with the reason: save it again as a plain WAV, MP3 or Ogg.
 - The app re-licenses nothing: sounds you did not make are your responsibility.
 
 ## Not in this version
