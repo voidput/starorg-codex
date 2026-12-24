@@ -11,7 +11,7 @@
 //! 2. scoping: `sc-gamedata`'s own glob, **case-insensitive**, against the record path
 //!    *without* extension, over the domain's filters.
 
-use crate::domain::{Domain, DomainError, FileSource, ParseContext};
+use crate::domain::{DeclaredFiles, Domain, DomainError, FileSource, ParseContext, declared_files};
 use crate::glob::{Glob, matches_any};
 use crate::localization::Localization;
 use crate::output;
@@ -174,7 +174,8 @@ impl Dataset {
     }
 }
 
-/// Run one domain.
+/// Run one domain. It sees only the archive files it declares; reading another, or one that
+/// does not match its checksum, is an error, never a dataset with a hole.
 pub fn run(domain: &dyn Domain, game: &Game<'_>, extracted: &str) -> Result<Dataset, DomainError> {
     let indices = scope(game.records, domain.filters());
     let (set, mut warnings) = load_pruned(game.records, &indices, &|r| domain.prune(r));
@@ -191,8 +192,11 @@ pub fn run(domain: &dyn Domain, game: &Game<'_>, extracted: &str) -> Result<Data
             domain.name()
         ));
     }
-    let ctx = ParseContext::new(&set, game.localization, game.files);
-    let body = domain.parse(&ctx)?;
+    let files = DeclaredFiles::new(game.files, &declared_files(domain));
+    let ctx = ParseContext::new(&set, game.localization, &files);
+    let body = domain.parse(&ctx);
+    files.check()?;
+    let body = body?;
     warnings.extend(ctx.take_warnings());
     warnings.extend(empty_collection_warnings(domain.name(), &body));
     Ok(Dataset {
@@ -272,6 +276,42 @@ mod tests {
         // `**/entities/monitoredzone` matches the path without `.xml` only, so it never
         // selected anything at extraction time.
         assert!(names(&["**/entities/monitoredzone"]).is_empty());
+    }
+
+    /// A domain that reads a file it does not declare, and ignores the refusal.
+    struct Sneaky;
+    impl Domain for Sneaky {
+        fn name(&self) -> &'static str {
+            "game-sneaky"
+        }
+        fn description(&self) -> &'static str {
+            ""
+        }
+        fn filters(&self) -> &'static [&'static str] {
+            &["**/scitemmanufacturer/**"]
+        }
+        fn parse(
+            &self,
+            ctx: &ParseContext<'_>,
+        ) -> Result<serde_json::Map<String, Value>, DomainError> {
+            assert!(ctx.files.names().is_empty());
+            let _ = ctx.files.read("Data\\Libs\\x.xml");
+            Ok(serde_json::Map::new())
+        }
+    }
+
+    #[test]
+    fn a_dataset_that_reads_an_undeclared_entry_fails() {
+        let mut files = crate::fixtures::MemFiles::default();
+        files.insert("Data\\Libs\\x.xml", vec![1]);
+        let game = Game {
+            records: &source(),
+            localization: &Localization::new(),
+            files: &files,
+            build: None,
+        };
+        let e = run(&Sneaky, &game, "now").err().unwrap().to_string();
+        assert!(e.contains("x.xml") && e.contains("declared"), "{e}");
     }
 
     #[test]

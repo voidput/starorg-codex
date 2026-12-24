@@ -462,6 +462,11 @@ impl Domain for Starmap {
         &["**/ObjectContainers/PU/system/*/*system.socpak"]
     }
 
+    fn follows(&self) -> &'static [&'static str] {
+        // The containers those place, wherever they are (`Containers::extract`).
+        &["Data/ObjectContainers/**/*.socpak"]
+    }
+
     fn needs_localization(&self) -> bool {
         true
     }

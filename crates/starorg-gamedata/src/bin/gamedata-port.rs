@@ -12,7 +12,7 @@
 
 use clap::{Parser, Subcommand};
 use starorg_gamedata::compare::{Outcome, compare_text};
-use starorg_gamedata::domain::{Domain, FileSource, NoFiles};
+use starorg_gamedata::domain::{Domain, FileSource, NoFiles, declared_files};
 use starorg_gamedata::pipeline::{self, Game};
 use starorg_gamedata::source::{self, ArchiveFiles, DataCoreSource};
 use starorg_gamedata::{domains, output, search_index, strings};
@@ -186,7 +186,7 @@ fn extract(
 
     let p4k = source::find_data_p4k(p4k, channel)?;
     eprintln!("reading {}", p4k.display());
-    let keep_archive = selected.iter().any(|d| !d.files().is_empty());
+    let keep_archive = selected.iter().any(|d| !declared_files(*d).is_empty());
     let files = source::open(&p4k, keep_archive)?;
     eprintln!(
         "  build {}, {} localized strings",
