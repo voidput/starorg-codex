@@ -1062,9 +1062,14 @@ may use its own package's panels and any built-in that exists now. P8 starts whe
   component of a panel that holds the app's `ActionButton`, so the Rust gate, the allowlist, the
   debounce and the question stay as they were. The action is fixed at pointer (or key) down; when it
   changed under 300 ms before that, the click is stopped and the key says "It changed: press again".
-- **States are the game's word.** Nothing read is "NO DATA", never "off"; an unverified control group
-  reads UNKNOWN. A key without a `state` or `icon` takes the ones its action is about (`aboutAction`),
-  so no two actions share an icon by default.
+- **States are the game's word.** Nothing read is never "off". A key whose one action does not depend on
+  the state stays a normal key with a small "State unknown" (nothing read, or a control group not
+  verified yet); striped NO DATA is only for a key that needs the state to know what it would press, and
+  NO SHIP and N/A for what is not there. A key that flips a value is never called by one of its states
+  (`controlName`: "Coupling", not "Decoupled" over COUPLED).
+- **One action, one icon.** A key without a `state` or `icon` takes the ones its action is about
+  (`aboutAction`); in the built-ins an action's own icon always wins (`builtins/_panels.ts`), so it is the
+  same in every panel and shape (tests).
 - **From outside**: caps for everything (8 states, 8 choices, 6 levels, 8 steps, 6 messages, 4 limits);
   dangerous actions are stripped in every state, choice and side; `buttonsOf` lists each of them for the
   import preview, relabelled ones marked; an `enabled` rule that cannot be read leaves the control shut.

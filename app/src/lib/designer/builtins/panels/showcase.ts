@@ -77,7 +77,7 @@ const pageKeys: Element[] = [
 export default panels({
   id: 'showcase',
   label: 'New instruments',
-  order: 110,
+  order: 120,
   panels: {
     'builtin-reserve-rings': {
       name: 'Reserve rings',

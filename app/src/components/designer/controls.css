@@ -232,6 +232,7 @@
   color: var(--key-name);
   font-weight: 600;
 }
+.cp-key[data-look='plain'] .cp-kf-label,
 .cp-kf-label:only-child,
 .cp-kf-icon + .cp-kf-label:last-child {
   color: var(--key-ink);

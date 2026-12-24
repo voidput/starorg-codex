@@ -33,6 +33,9 @@
   const lost = $derived(unreadable(rules, values));
   const lostWords = $derived(!lost ? null : lost.t === 'no_ship' ? 'Not in a ship' : lost.t === 'na' ? 'Not on this ship' : 'No data from the game');
 
+  /** Each choice sets one value, so it can be pressed while the one in force is not known; not without a ship. */
+  const gone = $derived(lost?.t === 'no_ship' || lost?.t === 'na');
+
   // toggle
   const on = $derived(el.kind === 'toggle' && !lost && evalRule(el.when, rule));
   const switchFace = $derived<KeyFaceView>({ look: lost ? 'unknown' : on ? 'on' : 'off', tone: null, label: el.kind === 'toggle' ? (el.label ?? keyName(humanName(on ? el.off : el.on))) : '', word: lost ? MISSING_WORD[lost.t] : on ? 'ON' : 'OFF', icon: el.kind === 'toggle' ? (el.icon ?? aboutAction(el.on).icon) : undefined });
@@ -80,7 +83,7 @@
     <div class="cp-choices" style:--cols={grid.cols * last} style:--rows={grid.rows}>
       {#each el.items as c, i (i)}
         {@const lit = !lost && !!c.when && evalRule(c.when, rule)}
-        <span class="cp-choice" style:grid-column="span {spanOf(i)}">{@render key(c.action, { look: lost ? 'unknown' : lit ? 'on' : 'off', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, lostWords)}</span>
+        <span class="cp-choice" style:grid-column="span {spanOf(i)}">{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : 'off', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null)}</span>
       {/each}
     </div>
   </div>

@@ -25,7 +25,11 @@ export interface KeyFaceView {
   /** Its state in a word, on its own line; empty for none. */
   word: string;
   icon?: IconName;
+  /** A small line under them. */
+  note?: string;
 }
+
+export const STATE_UNKNOWN = 'State unknown';
 
 /** What an action sets, for a key bound to that value: the key is lit while the value is that. */
 const TARGETS: Readonly<Record<string, readonly string[]>> = {
@@ -45,6 +49,8 @@ const TARGETS: Readonly<Record<string, readonly string[]>> = {
   v_weapon_pip_set_lead: ['LEAD'],
   v_weapon_pip_set_lag: ['LAG'],
   v_open_all_doors: ['OPEN'],
+  v_transform_deploy: ['DEPLOYED'],
+  v_transform_retract: ['STOWED'],
   v_close_all_doors: ['CLOSED'],
   v_lock_all_doors: ['LOCKED'],
   v_unlock_all_doors: ['UNLOCKED'],
@@ -91,8 +97,12 @@ const ABOUT: readonly (readonly [RegExp, string | null, IconName | null])[] = [
   [/^v_power_/, 'control.power.main', 'power'],
   [/gimbals_state/, 'control.weapons.gimbals', 'locate-fixed'],
   [/light_amplification/, 'control.light_amp', 'eye'],
+  [/^v_unlock_all_doors$/, 'control.door_locks', 'lock-open'],
+  [/^v_close_all_doors$/, 'control.doors', 'door-closed'],
   [/all_doorlocks$|lock_all_doors$/, 'control.door_locks', 'lock'],
   [/all_doors$/, 'control.doors', 'door-open'],
+  [/^v_inc_scan_focus_level$/, null, 'plus'],
+  [/^v_dec_scan_focus_level$/, null, 'minus'],
   [/^v_invoke_ping$/, null, 'radio'],
   [/^v_scanning_trigger_scan$/, null, 'scan-search'],
   [/^v_target_hail$/, null, 'megaphone'],
@@ -117,6 +127,34 @@ export function keyName(words: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : words;
 }
 
+/** What a control is called when its own name would be one of its states ("Decoupled" over COUPLED). */
+const CONTROL_NAMES: Readonly<Record<string, string>> = {
+  'control.ifcs.decoupled': 'Coupling',
+  'control.master_mode': 'Master mode',
+  'control.operator_mode': 'Operator mode',
+  'control.gear': 'Gear',
+  'control.transform': 'Transform',
+  'control.doors': 'Doors',
+  'control.door_locks': 'Door locks',
+  'control.weapons.gimbals': 'Gimbals',
+  'control.weapons.pip_lag': 'PIP',
+  'control.weapons.pip_single': 'PIP grouping',
+};
+
+/**
+ * The name over a state that flips: never one of the states itself, which would contradict the word
+ * under it half of the time. A key that sets one value keeps its name: that value is what it does.
+ */
+export function controlName(label: string, action: string, state: string | null | undefined, def: SignalDef | undefined): string {
+  if (!state || setsTo(action) || def?.kind.t !== 'state') return label;
+  const keys: readonly string[] = def.kind.keys;
+  const words = label.toUpperCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const isState = words.some((w) => w !== 'ON' && w !== 'OFF' && keys.includes(w));
+  // "Doors" is the doors' own key; the one for their locks says so.
+  if (state === 'control.door_locks' && label === 'Doors') return CONTROL_NAMES[state]!;
+  return isState ? (CONTROL_NAMES[state] ?? label) : label;
+}
+
 /** The words of a key's label are all in its action's own name ("Gear", "Gear down"): nothing to add. */
 export function saysIt(label: string, name: string): boolean {
   const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -132,9 +170,11 @@ export function keyFace(o: { label: string; icon?: IconName; action: string; r: 
   const base = { label: o.label, icon: o.icon, tone: null as Tone | null };
   const r = o.r;
   if (!r) return { ...base, look: 'plain', word: '' };
-  if (isMissing(r)) return { ...base, look: 'unknown', word: MISSING_WORD[r.t] };
-  // A group never seen changing in a real session: its state is not guessed.
-  if (o.def && o.def.family === 'control' && !o.def.verified) return { ...base, look: 'unknown', word: 'UNKNOWN' };
+  // Not in a ship, or a ship without it: nothing to press for.
+  if (r.t === 'no_ship' || r.t === 'na') return { ...base, look: 'unknown', word: MISSING_WORD[r.t] };
+  // Its action is one and the same whatever the state is, so it stays a normal key; the state is not
+  // guessed, also for a group never seen changing in a real session.
+  if (isMissing(r) || (o.def && o.def.family === 'control' && !o.def.verified)) return { ...base, look: 'plain', word: '', note: STATE_UNKNOWN };
   const key = r.t === 'state' ? r.key : r.t === 'bool' ? (r.v ? 'ON' : 'OFF') : '';
   if (r.t === 'state' && r.pending) return { ...base, look: 'moving', word: key };
   const tone = defaultTone(r, o.def);
@@ -181,7 +221,12 @@ export interface ButtonNow {
 export function buttonNow(el: Pick<ButtonEl, 'action' | 'label' | 'icon' | 'states'>, name: string, sig: TelemetrySignals | null, rule: RuleValues): ButtonNow {
   const states: readonly ButtonState[] = el.states ?? [];
   const lost = unreadable(states.map((s) => s.when), sig);
-  if (lost) return { face: { look: 'unknown', tone: null, label: name, word: MISSING_WORD[lost.t], icon: el.icon }, action: el.action, index: -1 };
+  if (lost) {
+    // Only a key whose action follows its state needs the state to say what it would press.
+    const needs = states.some((s) => s.action && s.action !== el.action) || lost.t === 'no_ship' || lost.t === 'na';
+    const face: KeyFaceView = needs ? { look: 'unknown', tone: null, label: name, word: MISSING_WORD[lost.t], icon: el.icon } : { look: 'plain', tone: null, label: name, word: '', icon: el.icon, note: STATE_UNKNOWN };
+    return { face, action: el.action, index: -1 };
+  }
   const i = stateIndex(states, rule);
   const s = states[i];
   if (!s) return { face: { look: 'off', tone: null, label: name, word: '', icon: el.icon }, action: el.action, index: -1 };

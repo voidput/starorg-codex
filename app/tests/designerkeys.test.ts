@@ -5,8 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TEMPLATES } from '../src/lib/designer/editor.ts';
-import { SETTLE_MS, aboutAction, blockedBy, buttonNow, guardAction, guardClick, guardDown, guardStart, guardUp, gridFor, keyFace, keyFit, keyName, pageTarget, saysIt, setsTo, stateIndex, unreadable, type PageNav } from '../src/lib/designer/keys.ts';
-import { DANGEROUS_ACTIONS, MAX_CHOICES, MAX_STATES, PANEL_FORMAT, buttonsOf, parsePanel, signalsOf, type ButtonEl, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
+import { SETTLE_MS, aboutAction, blockedBy, buttonNow, controlName, guardAction, guardClick, guardDown, guardStart, guardUp, gridFor, keyFace, keyFit, keyName, pageTarget, saysIt, setsTo, stateIndex, unreadable, type PageNav } from '../src/lib/designer/keys.ts';
+import { DANGEROUS_ACTIONS, MAX_CHOICES, MAX_STATES, PANEL_FORMAT, buttonsOf, parsePanel, signalsOf, walk, type ButtonEl, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
+import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
+import { FULL_ACTIONS } from '../src/lib/contract/mock-actions.ts';
+import { humanName } from '../src/lib/telemetry.ts';
 import { evalRule } from '../src/lib/designer/rules.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
@@ -45,8 +48,57 @@ test('nothing read: "no data", never "off"', () => {
   assert.notEqual(n.face.word, '');
   assert.ok(unreadable([{ signal: 'control.gear', is: 'UP' }], null));
   assert.equal(unreadable([], null), null);
-  const doors = keyFace({ label: 'Doors', action: 'v_toggle_all_doors', r: { t: 'state', key: 'OPEN', pending: false } as never, def: { family: 'control', verified: false } as never });
-  assert.deepEqual([doors.look, doors.word], ['unknown', 'UNKNOWN']);
+  // One action whatever the state is: a normal key with a small note, whether nothing was read or the group is unverified.
+  for (const r of [{ t: 'state', key: 'OPEN', pending: false }, { t: 'no_data' }]) {
+    const doors = keyFace({ label: 'Doors', action: 'v_toggle_all_doors', r: r as never, def: { family: 'control', verified: false } as never });
+    assert.deepEqual([doors.look, doors.word, doors.note], ['plain', '', 'State unknown']);
+  }
+  // Without a ship, or on one that has none, there is nothing to press for.
+  assert.equal(keyFace({ label: 'Doors', action: 'v_toggle_all_doors', r: { t: 'na' } as never, def: undefined }).look, 'unknown');
+  // States that all send the same action do not need to be known either.
+  const same = buttonNow({ action: 'v_lights', states: [{ when: { signal: 'control.lights', is: 'ON' }, label: 'ON' }] }, 'Lights', null, {});
+  assert.deepEqual([same.face.look, same.face.note], ['plain', 'State unknown']);
+});
+
+test('no name contradicts its state: a key that flips is never called by one of its states', () => {
+  const name = (a: string) => {
+    const { state } = aboutAction(a);
+    return controlName(keyName(humanName(a)), a, state, state ? signalDef(state) : undefined);
+  };
+  assert.equal(name('v_ifcs_vector_decoupling_toggle'), 'Coupling');
+  assert.equal(name('v_weapon_gimbals_state_toggle'), 'Gimbals');
+  assert.equal(name('v_toggle_all_doorlocks'), 'Door locks');
+  assert.equal(name('v_set_guns_mode'), 'Guns');
+  for (const a of new Set(Object.values(FULL_ACTIONS).flat())) {
+    const def = aboutAction(a).state ? signalDef(aboutAction(a).state!) : undefined;
+    if (!def || setsTo(a) || def.kind.t !== 'state') continue;
+    const words = name(a).toUpperCase().split(/[^A-Z]+/);
+    if (/on or off/i.test(name(a))) continue;
+    assert.ok(!def.kind.keys.some((k) => words.includes(k)), `${a}: ${name(a)}`);
+  }
+});
+
+test('one action, one icon in every built-in panel and shape; no icon for two different things', () => {
+  const icons = new Map<string, Set<string>>();
+  for (const p of Object.values(BUILTIN_PANELS)) for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((s) => s!.elements)]) walk(els, '', (e) => {
+    const note = (action: string, icon: string | undefined) => {
+      const i = icon ?? aboutAction(action).icon;
+      if (i) icons.set(action, (icons.get(action) ?? new Set()).add(i));
+    };
+    if (e.kind === 'button') note(e.action, e.icon);
+    if (e.kind === 'selector') e.items.forEach((c) => note(c.action, c.icon));
+  });
+  for (const [a, set] of icons) assert.equal(set.size, 1, `${a}: ${[...set].join(', ')}`);
+  // Two actions share an icon only when they are about the same value.
+  const by = new Map<string, string>();
+  for (const a of new Set(Object.values(FULL_ACTIONS).flat())) {
+    const { icon, state } = aboutAction(a);
+    if (!icon) continue;
+    const about = state ?? a;
+    const had = by.get(icon);
+    assert.ok(had === undefined || had === about || /flashlight/.test(a), `${icon}: ${had} and ${about}`);
+    by.set(icon, about);
+  }
 });
 
 test('a key that sets one value is lit while it is in force and says nothing of another', () => {

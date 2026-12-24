@@ -122,7 +122,9 @@ goes down. If it changed in the 0.3 seconds before that, nothing is sent and the
 changed: press again".
 
 A lit key is filled with the look's accent; a quiet one is dark; one on its way has a striped edge;
-one without data is hatched and says so. The word on it always says the state too. A key whose label
+one that cannot know what it would press without data is
+hatched and says so. A key that does one thing whatever the state is stays a normal key with a small
+"State unknown". The word on it always says the state too. A key whose label
 is not what it presses says the real action under it.
 
 ## Looks

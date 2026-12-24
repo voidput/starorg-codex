@@ -7,7 +7,7 @@
    * view-only screen and in the designer's previews it is drawn and presses nothing.
    */
   import type { ButtonEl } from '@/lib/designer/panel';
-  import { aboutAction, blockedBy, buttonNow, keyFace, keyName, saysIt } from '@/lib/designer/keys';
+  import { aboutAction, blockedBy, buttonNow, controlName, keyFace, keyName, saysIt } from '@/lib/designer/keys';
   import { signalDef } from '@/lib/designer/signals';
   import { MISSING_WORD, readSignal } from '@/lib/designer/values';
   import { humanName } from '@/lib/telemetry';
@@ -22,17 +22,18 @@
   /** A key without a state or an icon of its own takes what its action is about. */
   const about = $derived(aboutAction(el.action));
   const state = $derived(el.state ?? about.state);
-  const name = $derived(el.label ?? (state ? keyName(humanName(el.action)) : humanName(el.action)));
+  const said = $derived(el.label ?? (state ? keyName(humanName(el.action)) : humanName(el.action)));
+  const name = $derived(el.states?.length ? said : controlName(said, el.action, state, state ? signalDef(state) : undefined));
   const now = $derived(
     el.states?.length
       ? buttonNow({ ...el, icon: el.icon ?? about.icon }, name, values, rule)
       : { face: keyFace({ label: name, icon: el.icon ?? about.icon, action: el.action, r: state ? readSignal(values, state) : null, def: state ? signalDef(state) : undefined }), action: el.action, index: -1 },
   );
-  // A key whose state cannot be read would press for a state nobody knows.
-  const lost = $derived(!!el.states?.length && now.face.look === 'unknown');
+  // A key whose action follows its state cannot say what it would press while that is not known.
+  const lost = $derived(!!el.states?.some((s) => s.action && s.action !== el.action) && now.face.look === 'unknown');
   const reason = $derived(blockedBy(el.enabled, rule) ?? (lost ? (LOST[now.face.word] ?? 'No data from the game') : null));
   const real = $derived(humanName(now.action));
-  const hint = $derived(now.face.look === 'unknown' || (!el.states?.length && !el.label) || saysIt(name, real) ? '' : `Press: ${real}`);
+  const hint = $derived(now.face.look === 'unknown' ? '' : now.face.note ? now.face.note : (!el.states?.length && !el.label) || saysIt(name, real) ? '' : `Press: ${real}`);
 </script>
 
 <div class="cp-button" data-view={pressable ? undefined : ''}>
