@@ -45,6 +45,17 @@
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
   const uexOn = $derived(!!app.settings?.network.uex);
 
+  // An open link's search (starorg-codex://open/shops?q=): the Items search with that text, as
+  // the palette's "Where to buy …".
+  $effect(() => {
+    const q = app.takeOpenSearch('shops');
+    if (!q) return;
+    untrack(() => {
+      shopsState.mode = 'items';
+      shopsState.itemQuery = q;
+    });
+  });
+
   // Keyed on primitives only: the refresh counter, the channel key and Reload.
   $effect(() => {
     void app.rev;

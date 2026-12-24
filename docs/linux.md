@@ -310,10 +310,15 @@ it starts. It extracts what is missing, applies, and logs to
 `~/.cache/starorg-codex/hook-background.log`; the next hook then finds everything up to date.
 `--json` says `"background_job": true` when one was started.
 
-## The join link (starorg-codex)
+## The app link (starorg-codex)
 
-The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
-only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+Two kinds of `starorg-codex://` link open the app:
+
+- `starorg-codex://open/<screen>?q=<search>` opens a screen with its search filled in, for
+  example from an answer of the local MCP server ([user guide](user-guide.md#links-that-open-a-screen)).
+  It only navigates.
+- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
+  only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
 
 - **deb and rpm** register the link with their menu entry.
 - **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
@@ -339,10 +344,11 @@ xdg-mime default starorg-codex-app-handler.desktop x-scheme-handler/starorg-code
 xdg-mime query default x-scheme-handler/starorg-codex  # prints the file name above
 ```
 
-To test it, run `xdg-open 'starorg-codex://relay/join?v=1'`. The app starts if it is not
-running, and Activity says the link was ignored (this test link has no relay address). A valid
-link from the relay's page brings the window to the front with the dialog. To undo it, delete the
-file, then remove the `x-scheme-handler/starorg-codex` line from `~/.config/mimeapps.list`.
+To test it, run `xdg-open 'starorg-codex://open/loot?q=Compboard'`. The app starts if it is not
+running (or comes to the front) on Loot with "Compboard" in the search, and Activity says a
+link opened Loot. A valid link from the relay's page brings the window to the front with the
+join dialog. To undo it, delete the file, then remove the `x-scheme-handler/starorg-codex` line
+from `~/.config/mimeapps.list`.
 
 ## Virpil LEDs (device access)
 

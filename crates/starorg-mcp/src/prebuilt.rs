@@ -212,6 +212,8 @@ pub const DUMP_USE: &[DumpUse] = &[
     DumpUse { dataset: "game-cargo", schemas: &[1], verified: V200, not_before: None, needs: &["manifests", "loading", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-commodities", schemas: &[1], verified: V200, not_before: None, needs: &["resources", "items", "damage", "byGroup", "summary"], may_strip: &["description"], typed: Some(typed_commodities) },
     DumpUse { dataset: "game-consumables", schemas: &[1], verified: V200, not_before: None, needs: &["consumables", "subtypes", "summary"], may_strip: &[], typed: None },
+    // Ported from sc-gamedata's Rust-only domain; byte-identical on LIVE 5.0.205.51942 r2.
+    DumpUse { dataset: "game-contracts", schemas: &[1], verified: &[], not_before: None, needs: &["contracts", "localities", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-containers", schemas: &[1], verified: V200, not_before: None, needs: &["containers", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-fps-weapons", schemas: &[1], verified: &[], not_before: None, needs: &["weapons", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-item-sources", schemas: &[1], verified: V200, not_before: None, needs: &["areas", "contractAwards", "summary"], may_strip: &[], typed: Some(typed_item_sources) },

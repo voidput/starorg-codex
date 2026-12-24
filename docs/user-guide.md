@@ -2065,7 +2065,7 @@ How a join link reaches the app:
 - The installers register the link: deb, rpm, the Windows installer and the Microsoft Store
   version. The AppImage and a copy you unpacked yourself register it the first time they start,
   unless an installed copy handles it already. To set it up by hand on Linux, see
-  [Linux](linux.md#the-join-link-starorg-codex).
+  [Linux](linux.md#the-app-link-starorg-codex).
 
 ### Telemetry bridge
 
@@ -2347,6 +2347,45 @@ Devices screen says this the first time a Virpil device shows up. Until device s
 measured in, nothing is sent to the device at all (see above). An untested model will offer
 **Try this device** once that works: it lights the first light, asks "Did a light change?", and
 gives it back.
+
+## Links that open a screen
+
+A `starorg-codex://open/...` link opens the app on a screen with its search filled in. The
+local MCP server adds such a link to its answers ([mcp: app links](mcp.md)), so an assistant
+can hand you one: `starorg-codex://open/blueprints?q=P8-AR%20Rifle`,
+`starorg-codex://open/mining?q=Quantainium`, `starorg-codex://open/loot?q=Compboard`. The app
+starts if it is not running, or comes to the front (also out of the tray).
+
+```text
+starorg-codex://open/<screen>[?q=<search, URL-encoded>]
+```
+
+| Screen | Opens | The search goes to |
+|---|---|---|
+| `blueprints` | Blueprints | the blueprint search (your filters stay as they are) |
+| `mining` | Mining | the search; the kind filter is cleared, and **By place** is picked when the search names a place and no resource |
+| `commodities` | Commodities | the search; the group filter is cleared |
+| `loot` | Loot | the **Items** view's search; the group filter is cleared |
+| `wikelo` | Wikelo | the trade search |
+| `shops` | Shops | the **Items** search |
+| `missions` | Missions & stats | its **Missions** tab (the page has no search box; the search is not used) |
+
+- **It only navigates.** A link never applies, launches the game, saves a setting or turns
+  anything on, so the app asks nothing. With unsaved changes on the open screen, the usual
+  "unsaved changes" dialog comes first.
+- A screen that needs a set-up channel (Blueprints) shows "Set up" as from the sidebar;
+  Missions & stats while Live telemetry is off shows Home.
+- **Strict:** only the screens above; only `q`, at most once; `q` at most 200 characters after
+  trimming, with no control or invisible characters (bidi overrides, zero-width); the link at
+  most 2048 characters. No port, user name or `#` part. Scheme, `open` and the screen name may
+  be in any case. No `q` opens the screen and leaves its search as it was.
+- Activity gets one line per link: the screen it opened (never the search text), or for a
+  refused link its length and the reason.
+- It works in every build, also the Microsoft Store version and builds without the relay.
+  Registration is the same as for the relay's join link ([Linux](linux.md#the-app-link-starorg-codex),
+  [Windows](windows.md)): the installers and the Store package register it; an AppImage, a
+  portable or a self-built copy registers itself when it starts, unless an installed copy
+  handles the link already.
 
 ## Backups and restore
 

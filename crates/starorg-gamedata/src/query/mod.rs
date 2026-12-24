@@ -16,6 +16,8 @@
 //! | [`shops`] | `query/shops.ts` (UEX rows placed, dated, filtered by place; shop inventory) |
 //! | [`obtain`] | `query/obtain.ts` (loot model, spawns, blueprints, awards, shops) |
 //! | [`mined`] | (ours) where an ore is mined: belts and bodies, and spots in loot areas |
+//! | [`harvest`] | (ours) where a harvestable (plant, fungus) grows: spawn tables, planet files, resource library |
+//! | [`craft`] | (ours) what crafting quality does to an item: blueprint slot modifiers combined, base stats applied |
 //! | [`mining`] | (ours) the Mining tab: minerals, quality per place, rock physics, laser estimate |
 //! | [`quality`] | (ours) the quality curve, place overrides and shown steps of a resource |
 //! | [`sells`] | (ours) where a commodity sells best: UEX kiosk prices matched to resources |
@@ -27,7 +29,9 @@
 
 pub mod bodies;
 pub mod commodities;
+pub mod craft;
 pub mod fuzzy;
+pub mod harvest;
 pub mod mined;
 pub mod mining;
 pub mod npc_who;

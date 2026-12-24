@@ -25775,6 +25775,12 @@
     "uex_folder": "/home/pilot/.cache/starorg-codex/mcp/uex"
   },
   "open_link": null,
+  "open_link_event": "open-link",
+  "open_pending_link": {
+    "q": "P8-AR Rifle",
+    "screen": "blueprints"
+  },
+  "open_pending_link_none": null,
   "overlay_event": {
     "sample": false,
     "streams": 2

@@ -42,6 +42,12 @@ item names that sc-gamedata's string table resolves through keys with the `,P` s
 this crate's does not. Its extra record filters are `pipeline::NATIVE_EXTRACTION_FILTERS`, which no ported
 domain's filters reach, so the ported datasets stay as they were.
 
+`game-contracts` (`domains/contracts.rs`) is sc-gamedata's Rust-only domain (e0184ba52),
+ported with private copies of the helpers it takes from sc-gamedata's `missions.rs` and
+`localization.rs` (`faction_of`, `scope_of`, `rep_amount`, `loc_key`, and a `localize` that
+resolves `,P`-only keys) until this crate's missions and localization catch up. On LIVE
+5.0.205.51942 its output equals the published dump (r2) apart from the header lines.
+
 Not ported:
 
 - `uex-item-prices.json` / `uex-terminals.json` (and our `uex-commodity-prices.json`, read by

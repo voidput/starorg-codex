@@ -24,7 +24,8 @@ use serde_json::Value;
 /// plus the filters of domains sc-gamedata added since (`game-bodies`: the room air,
 /// `roomsystem/atmospherestatetemplates`, `gascompositiontemplates`, `gasparams`, and the
 /// planet class in `entities/environment`; `game-wikelo-trades`: the faction records of its
-/// reputation rewards, `factions/factionreputation`, and the blueprint pools it names, `crafting/blueprintrewards`). No other ported domain's filters reach those.
+/// reputation rewards, `factions/factionreputation`, and the blueprint pools it names, `crafting/blueprintrewards`;
+/// `game-contracts`: the localities contracts require, `missiondata/pu_missionlocality`). No other ported domain's filters reach those.
 /// A ported domain's `filters()` must be a subset; a test checks the registry.
 pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/ammoparams/**",
@@ -69,6 +70,7 @@ pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/mining/**",
     "**/mission_entities/monitorzonejammer",
     "**/missionbroker/**",
+    "**/missiondata/pu_missionlocality/**",
     "**/refiningprocess/**",
     "**/reputation/**",
     "**/resourcetypedatabase/**",

@@ -43,6 +43,11 @@
   let detailLoading = $state(false);
   let search = $state('');
   let reading = $state(false);
+  // An open link's search (starorg-codex://open/wikelo?q=) fills the trade search.
+  $effect(() => {
+    const q = app.takeOpenSearch('wikelo');
+    if (q) untrack(() => (search = q));
+  });
   const detailGuard = guard();
   const listGuard = guard();
 
