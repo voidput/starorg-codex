@@ -232,6 +232,7 @@ fn a_pack_file_is_previewed_installed_handed_over_removed_and_an_export_reads_ba
         .packs_export(PackExportRequest {
             id: "my.sounds".into(),
             name: "My sounds".into(),
+            version: "1.0.0".into(),
             author: "Me".into(),
             license: "CC0-1.0".into(),
             about: String::new(),
