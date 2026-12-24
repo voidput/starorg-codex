@@ -1,0 +1,129 @@
+/** Which tiles a request draws: panels at real tile sizes, designs on real screens. Pure. */
+import { BUILTIN_DESIGNS } from '../../src/lib/designer/builtins/designs.ts';
+import { PANEL_GROUPS } from '../../src/lib/designer/builtins/index.ts';
+import { surfaceScale } from '../../src/lib/designer/fit.ts';
+import { BUILTIN_LOOK_IDS } from '../../src/lib/designer/look.ts';
+import type { InputKind } from '../../src/lib/designer/shapes.ts';
+import type { FollowPage } from '../../src/lib/followPage.ts';
+import type { SampleName } from './samples.ts';
+
+export interface Job {
+  /** Panel ids, group ids or `all`. */
+  panels: string[];
+  /** Design ids (with or without `builtin-design-`) or `all`. */
+  designs: string[];
+  /** Look ids or `all`; empty: hud for panels, a design's own for designs. */
+  looks: string[];
+  /** Frame ids (`strip`, `wide`...); empty: all. */
+  frames: string[];
+  /** Sample names; `auto`: what the panel or the page is for. */
+  samples: string[];
+  input: InputKind | null;
+}
+
+export interface Tile {
+  title: string;
+  kind: 'panel' | 'design';
+  id: string;
+  page: number;
+  look: string | null;
+  w: number;
+  h: number;
+  scale: number;
+  sample: SampleName;
+  input: InputKind;
+}
+export interface SheetPlan {
+  name: string;
+  /** How much the real size is shrunk on the sheet. */
+  zoom: number;
+  width: number;
+  tiles: Tile[];
+}
+
+/** The screens: 5.4's five shapes at their usual size, and the hand-held ones. */
+export const FRAMES: Readonly<Record<string, { w: number; h: number; input: InputKind }>> = {
+  strip: { w: 2560, h: 720, input: 'touch' },
+  wide: { w: 1920, h: 1080, input: 'pointer' },
+  desk: { w: 1024, h: 768, input: 'touch' },
+  tall: { w: 1080, h: 1920, input: 'pointer' },
+  column: { w: 720, h: 2560, input: 'touch' },
+  phone: { w: 844, h: 390, input: 'touch' },
+  'phone-up': { w: 390, h: 844, input: 'touch' },
+  'tablet-up': { w: 768, h: 1024, input: 'touch' },
+};
+
+/** Room the viewer's page tabs take above a page. */
+export const TABS_PX = 60;
+
+const SAMPLE_OF: Readonly<Record<FollowPage, SampleName>> = { foot: 'foot', ship: 'ship', ground: 'ground', quantum: 'quantum', mining: 'mining', salvage: 'salvage' };
+
+const want = (list: string[], ...names: string[]) => list.includes('all') || names.some((n) => list.includes(n));
+
+function unknown(list: string[], known: readonly string[], what: string): void {
+  for (const x of list) if (x !== 'all' && !known.includes(x)) throw new Error(`no ${what} "${x}"`);
+}
+
+export function plan(job: Job): SheetPlan[] {
+  const out: SheetPlan[] = [];
+  const looks = job.looks.includes('all') ? [...BUILTIN_LOOK_IDS] : job.looks;
+  const frames = (id: string) => !job.frames.length || job.frames.includes(id);
+  unknown(looks, BUILTIN_LOOK_IDS, 'look');
+  unknown(job.frames, Object.keys(FRAMES), 'screen');
+  unknown(job.panels, PANEL_GROUPS.flatMap((g) => [g.id, ...Object.keys(g.panels)]), 'panel or group');
+  unknown(job.designs, BUILTIN_DESIGNS.flatMap((d) => [d.design.id, d.design.id.replace('builtin-design-', '')]), 'design');
+  for (const g of PANEL_GROUPS) {
+    for (const [id, p] of Object.entries(g.panels)) {
+      if (!want(job.panels, g.id, id)) continue;
+      const own = SAMPLE_OF[p.needs?.context[0] ?? (g.id === 'foot' ? 'foot' : g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : 'ship')];
+      const auto = g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' ? 'combat' : own;
+      const cells: [string, string, readonly [number, number]][] = [
+        ['wide', 'default', p.size.default],
+        ['strip', 'default', p.size.default],
+        ['desk', 'smallest', p.size.min],
+        ['tall', 'default', p.size.default],
+        ['column', 'default', p.size.default],
+        ['phone-up', 'full width', [24, Math.min(p.size.max[1], Math.max(2, Math.ceil(p.size.default[1] / 2)))]],
+        ['wide', 'largest', [Math.min(16, p.size.max[0]), Math.min(8, p.size.max[1])]],
+      ];
+      for (const look of looks.length ? looks : ['hud']) {
+        for (const s of job.samples) {
+          const tiles: Tile[] = [];
+          for (const [f, word, [cw, ch]] of cells) {
+            if (!frames(f)) continue;
+            const fr = FRAMES[f]!;
+            const w = Math.round((fr.w / 24) * cw);
+            const h = Math.round((fr.h / 12) * Math.min(12, ch));
+            const sample = (s === 'auto' ? auto : s) as SampleName;
+            tiles.push({ title: `${f}, ${word}, ${sample}${looks.length > 1 ? `, ${look}` : ''}`, kind: 'panel', id, page: 0, look, w, h, scale: surfaceScale(fr.w, fr.h), sample, input: job.input ?? fr.input });
+          }
+          out.push({ name: `panel-${id.replace('builtin-', '')}-${s}${looks.length > 1 ? `-${look}` : ''}`, zoom: 0.7, width: 2400, tiles });
+        }
+      }
+    }
+  }
+  for (const b of BUILTIN_DESIGNS) {
+    const id = b.design.id;
+    if (!want(job.designs, id, id.replace('builtin-design-', ''))) continue;
+    b.design.pages.forEach((pg, page) => {
+      for (const look of looks.length ? looks : [null]) {
+        for (const s of job.samples) {
+          const tiles: Tile[] = [];
+          for (const [f, fr] of Object.entries(FRAMES)) {
+            if (!frames(f)) continue;
+            const sample = (s === 'auto' ? pageSample(b.sample, pg.id) : s) as SampleName;
+            tiles.push({ title: `${f} ${fr.w}x${fr.h}, ${sample}`, kind: 'design', id, page, look, w: fr.w, h: fr.h - (b.design.pages.length > 1 ? TABS_PX : 0), scale: 1, sample, input: job.input ?? fr.input });
+          }
+          out.push({ name: `design-${id.replace('builtin-design-', '')}-${pg.id}-${s}${look ? `-${look}` : ''}`, zoom: 0.6, width: 2400, tiles });
+        }
+      }
+    });
+  }
+  return out;
+}
+
+/** A page named after an activity shows it. */
+function pageSample(fallback: FollowPage, page: string): SampleName {
+  const by: Record<string, SampleName> = { foot: 'foot', ship: 'ship', flight: 'ship', combat: 'combat', quantum: 'quantum', ground: 'ground', mining: 'mining', salvage: 'salvage' };
+  return by[page] ?? SAMPLE_OF[fallback];
+}

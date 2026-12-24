@@ -1,43 +1,158 @@
-// The built-in panels (lib/designer/builtins; docs/plans/specs/v2-panel-designer.md 4): each
-// parses with zero issues as an import would (nothing stripped), binds only catalogue signals
-// that are not identity class, and presses only actions the game lists.
+// Every built-in panel, screen design and look (lib/designer/builtins; docs/plans/specs/
+// v2-panel-designer.md, "Adding built-ins"), found through the generated lists, so a new file is
+// checked without a change here. What only a browser can see (cut words, words over each other,
+// type under 11 px) is scripts/render-builtins.cjs --strict.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
-import { buttonsOf, parsePanel, signalsOf } from '../src/lib/designer/panel.ts';
+import { readFileSync } from 'node:fs';
+import { LISTS, generate, outFile } from '../scripts/gen-builtins.ts';
+import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
+import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
+import { LOOK_FILES } from '../src/lib/designer/builtins/looks.gen.ts';
+import { PANEL_FILES } from '../src/lib/designer/builtins/panels.gen.ts';
+import { PAGE_ROWS, designLookRefs, parseDesign } from '../src/lib/designer/designs.ts';
+import { BUILTIN_LOOKS, checkLook, colourDistance, isBuiltinLookId, parseLook } from '../src/lib/designer/look.ts';
+import { buttonsOf, parsePanel, signalsOf, walk, type Panel } from '../src/lib/designer/panel.ts';
+import { ruleSignals } from '../src/lib/designer/rules.ts';
+import { SHAPES, touchIssues } from '../src/lib/designer/shapes.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { FULL_ACTIONS } from '../src/lib/contract/mock-actions.ts';
-import { touchIssues } from '../src/lib/designer/shapes.ts';
+import { MAKER_IDS } from '../src/lib/makerTheme.ts';
+import { FRAMES, TABS_PX } from '../scripts/render/plan.ts';
 
 const ACTIONS = new Set(Object.values(FULL_ACTIONS).flat());
-const ids = Object.keys(BUILTIN_PANELS);
+/** The ids a saved design may name: never renamed, never removed. */
+const KEPT = ['builtin-speed', 'builtin-heading', 'builtin-altitude', 'builtin-g', 'builtin-fuel', 'builtin-hull', 'builtin-shields', 'builtin-quantum', 'builtin-countermeasures', 'builtin-power', 'builtin-lamps', 'builtin-gear-lights', 'builtin-assists', 'builtin-vitals', 'builtin-alerts', 'builtin-tracker'];
 
-test('at least 12 built-in panels, ids that fit the layouts file', () => {
-  assert.ok(ids.length >= 12, String(ids.length));
-  for (const id of ids) assert.match(id, /^[A-Za-z0-9_-]{1,64}$/);
+test('the generated lists are the files in the folders', () => {
+  for (const l of LISTS) assert.equal(readFileSync(outFile(l), 'utf8'), generate(l), `run \`node scripts/gen-builtins.ts\` in app/ (${l.dir})`);
 });
 
-for (const [id, panel] of Object.entries(BUILTIN_PANELS)) {
-  test(`built-in ${id} parses with zero issues and round-trips`, () => {
-    const r = parsePanel(panel);
-    assert.ok(r.ok, r.ok ? '' : r.error);
-    if (!r.ok) return;
-    assert.deepEqual(r.issues, [], JSON.stringify(r.issues));
-    assert.deepEqual(r.newer, []);
-    assert.deepEqual(r.identity, []);
-    assert.deepEqual(r.removed, []);
-    assert.deepEqual(r.panel, JSON.parse(JSON.stringify(panel)), 'parse keeps it as written');
-    for (const s of signalsOf(r.panel)) {
-      const d = signalDef(s);
-      assert.ok(d, `${s} is not in the catalogue`);
-      assert.ok(!d!.identity && d!.retired === null, s);
+test('ids: unique over all groups, of the layouts file, and the first sixteen stay', () => {
+  const ids = PANEL_FILES.flatMap((g) => Object.keys(g.panels));
+  assert.equal(new Set(ids).size, ids.length, 'an id in two groups');
+  assert.equal(new Set(PANEL_FILES.map((g) => g.id)).size, PANEL_FILES.length);
+  assert.equal(new Set(PANEL_FILES.map((g) => g.order)).size, PANEL_FILES.length);
+  assert.deepEqual(Object.keys(BUILTIN_PANELS).sort(), [...ids].sort());
+  for (const id of ids) assert.match(id, /^builtin-[a-z0-9-]{1,50}$/);
+  for (const id of KEPT) assert.ok(Object.hasOwn(BUILTIN_PANELS, id), id);
+  const names = Object.values(BUILTIN_PANELS).map((p) => p.name);
+  assert.equal(new Set(names).size, names.length, 'two panels with one name');
+});
+
+/** A panel's body on a tile, without its title and padding (the largest any look takes). */
+const inside = (w: number, h: number) => ({ w: w - 24, h: h - 44 });
+/** The gap round a page's cells, and the page's own edge. */
+const GAP = 8;
+
+for (const g of PANEL_GROUPS) {
+  for (const [id, panel] of Object.entries(g.panels)) {
+    test(`panel ${id} parses as an import with zero issues and round-trips`, () => {
+      const r = parsePanel(panel);
+      assert.ok(r.ok, r.ok ? '' : r.error);
+      if (!r.ok) return;
+      // No overlap, no cut text, every signal of a kind its element draws.
+      assert.deepEqual(r.issues, [], JSON.stringify(r.issues));
+      assert.deepEqual(r.newer, []);
+      assert.deepEqual(r.identity, [], 'names, places and the wallet never');
+      assert.deepEqual(r.removed, [], 'a dangerous action');
+      assert.deepEqual(r.panel, JSON.parse(JSON.stringify(panel)), 'parse keeps it as written');
+      assert.ok(panel.elements.length > 0);
+      for (const s of signalsOf(r.panel)) {
+        const d = signalDef(s);
+        assert.ok(d, `${s} is not in the catalogue`);
+        assert.ok(!d!.identity && d!.retired === null, s);
+      }
+      for (const b of buttonsOf(r.panel)) {
+        assert.ok(ACTIONS.has(b.action), `${b.action} is not an action the game lists`);
+        assert.ok(!b.dangerous, b.action);
+      }
+      // A button with a word of its own for the action shows both: keep to the action's words.
+      const named = (p: Panel) => [p.elements, ...Object.values(p.shapes ?? {}).map((s) => s!.elements)];
+      for (const list of named(r.panel)) {
+        walk(list, '', (e) => {
+          if ((e.kind === 'readout' || e.kind === 'bar' || e.kind === 'gauge' || e.kind === 'timer') && list.length > 1) assert.ok(e.label, `${id}: a ${e.kind} without a name (${e.signal})`);
+        });
+      }
+    });
+
+    test(`panel ${id}: buttons of 44 px at its default place on a tablet`, () => {
+      const [w, h] = panel.size.default;
+      assert.deepEqual(touchIssues(panel, inside((1024 / 24) * w - GAP, (768 / PAGE_ROWS) * Math.max(h, 3) - GAP)), []);
+    });
+  }
+}
+
+test('designs: unique ids, names and places in the list', () => {
+  const by = (f: (b: (typeof BUILTIN_DESIGNS)[number]) => unknown) => new Set(BUILTIN_DESIGNS.map(f)).size;
+  assert.ok(BUILTIN_DESIGNS.length > 0);
+  assert.equal(by((b) => b.design.id), BUILTIN_DESIGNS.length);
+  assert.equal(by((b) => b.design.name), BUILTIN_DESIGNS.length);
+  assert.equal(by((b) => b.order), BUILTIN_DESIGNS.length);
+});
+
+for (const b of BUILTIN_DESIGNS) {
+  const d = b.design;
+  test(`design ${d.id} parses with zero issues; its panels and looks exist`, () => {
+    const r = parseDesign(JSON.parse(JSON.stringify(d)))!;
+    assert.deepEqual(r.issues, []);
+    assert.deepEqual(r.design, JSON.parse(JSON.stringify(d)));
+    assert.match(d.id, /^builtin-design-[a-z0-9-]{1,40}$/);
+    assert.ok(b.about.length > 10 && b.about.length <= 120);
+    for (const l of designLookRefs(d)) assert.ok(isBuiltinLookId(l), l);
+    for (const p of d.pages) for (const x of p.panels) assert.ok(Object.hasOwn(BUILTIN_PANELS, x.panel), x.panel);
+    for (const rule of d.logic?.rules ?? []) for (const s of ruleSignals(rule.when)) assert.ok(signalDef(s) && !signalDef(s)!.identity, s);
+  });
+
+  test(`design ${d.id}: every page drawn for all five shapes, no hole, no panel twice`, () => {
+    for (const p of d.pages) {
+      const refs = p.panels.map((x) => x.panel);
+      assert.equal(new Set(refs).size, refs.length, `${p.id}: a panel twice`);
+      const placed = new Set<string>();
+      for (const s of SHAPES) {
+        const items = p.forms[s] ?? [];
+        assert.ok(items.length >= 2, `${p.id} ${s}: nothing drawn for it`);
+        for (const it of items) placed.add(it.p);
+        const area = items.reduce((a, it) => a + it.w * it.h, 0);
+        assert.ok(area >= 24 * PAGE_ROWS * 0.96, `${p.id} ${s}: ${Math.round((100 * area) / (24 * PAGE_ROWS))} % of the screen used`);
+      }
+      assert.deepEqual([...placed].sort(), p.panels.map((x) => x.id).sort(), `${p.id}: a panel that shows nowhere`);
     }
-    for (const b of buttonsOf(r.panel)) {
-      assert.ok(ACTIONS.has(b.action), `${b.action} is not an action the game lists`);
-      assert.ok(!b.dangerous, b.action);
+  });
+
+  test(`design ${d.id}: buttons of 44 px on every touch screen, a phone included`, () => {
+    for (const [f, fr] of Object.entries(FRAMES)) {
+      if (fr.input !== 'touch') continue;
+      const shape = f === 'phone' ? 'wide' : f.endsWith('-up') ? 'tall' : (f as (typeof SHAPES)[number]);
+      const h = fr.h - 12 - (d.pages.length > 1 ? TABS_PX : 0);
+      for (const p of d.pages) {
+        for (const it of p.forms[shape] ?? []) {
+          const panel = BUILTIN_PANELS[p.panels.find((x) => x.id === it.p)!.panel]!;
+          const tile = inside(((fr.w - 12) / 24) * it.w - GAP, (h / PAGE_ROWS) * it.h - GAP);
+          assert.deepEqual(touchIssues(panel, tile).map((i) => `${f} ${p.id} ${it.p} ${i.path} ${i.w}x${i.h}`), []);
+        }
+      }
     }
-    // Buttons reach 44 px at the panel's default size on a 60 px page cell.
-    const [w, h] = r.panel.size.default;
-    assert.deepEqual(touchIssues(r.panel, { w: w * 60, h: h * 60 }), []);
   });
 }
+
+test('looks: every one passes checkLook, round-trips and has a note', () => {
+  assert.equal(new Set(LOOK_FILES.map((l) => l.id)).size, LOOK_FILES.length);
+  assert.equal(new Set(LOOK_FILES.map((l) => l.order)).size, LOOK_FILES.length);
+  assert.equal(new Set(LOOK_FILES.map((l) => l.look.name)).size, LOOK_FILES.length);
+  for (const { id, look, note } of LOOK_FILES) {
+    assert.deepEqual(checkLook(look), [], id);
+    assert.ok(note && note.length <= 60, id);
+    const r = parseLook(JSON.parse(JSON.stringify(look)));
+    assert.ok(r.ok && r.issues.length === 0, id);
+    if (r.ok) assert.deepEqual(r.look, JSON.parse(JSON.stringify(look)), id);
+    assert.equal(BUILTIN_LOOKS[id], look);
+  }
+});
+
+test("the ship makers' looks: from the maker table, and their colour never reads as a tone", () => {
+  for (const { id, look } of LOOK_FILES.filter((l) => l.id.startsWith('maker-'))) {
+    assert.ok((MAKER_IDS as readonly string[]).includes(id.slice(6)), id);
+    for (const t of ['ok', 'warn', 'danger'] as const) assert.ok(colourDistance(look.colour.accent, look.colour[t]) >= 20, `${id}: its colour and ${t}`);
+  }
+});
