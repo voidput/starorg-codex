@@ -291,7 +291,6 @@ impl Registry {
 
 /// A registered plugin with its checked manifest.
 pub struct Node {
-    #[allow(dead_code)] // read by the host (H6)
     pub(crate) plugin: Arc<dyn Plugin>,
     pub(crate) origin: PluginOrigin,
     pub(crate) manifest: Manifest,

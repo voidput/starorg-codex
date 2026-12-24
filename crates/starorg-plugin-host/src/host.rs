@@ -1,0 +1,361 @@
+//! The host: one reconciler thread owns every transition (spec section 5).
+//!
+//! Commands and reports are messages to that thread. A command waits for its pass, so it
+//! returns settled states. The thread is the only caller of plugin code, it calls a plugin
+//! with no host lock held, and every call runs under `catch_unwind`.
+//!
+//! Locks: `Shared::view` and the small rings are leaves: nothing else is locked while one is
+//! held, and no plugin code runs under them.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{JoinHandle, ThreadId};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use starorg_plugin_api::{API_MAJOR, LogLevel, Manifest, PluginId, PluginRef, Report};
+use starorg_signals::Bus;
+
+use crate::reconcile::Core;
+use crate::registry::{PluginOrigin, Registry, SealErrors, Sealed};
+use crate::status::{PluginList, PluginStatus, SetOutcome, SetResult};
+
+/// Unix seconds. Injected so tests have a fixed clock.
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+/// Called with the whole list after every pass that changed a state, an activity line or a
+/// hold. Runs on the host thread with no host lock held; it must not wait on the host.
+pub type Sink = Arc<dyn Fn(&PluginList) + Send + Sync>;
+
+/// Lines kept from [`starorg_plugin_api::PluginCtx::log`].
+pub const LOG_LINES: usize = 200;
+/// Longest kept log line, in characters.
+pub const LOG_LINE_CHARS: usize = 200;
+
+/// Holder names that are not plugin ids start with this (`host:bindings`).
+pub const HOST_HOLDER_PREFIX: &str = "host:";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogLine {
+    pub at: u64,
+    pub plugin: PluginId,
+    pub level: LogLevel,
+    pub line: String,
+}
+
+/// What does not change after start, per plugin, in start order.
+pub(crate) struct Static {
+    pub(crate) manifest: Manifest,
+    pub(crate) origin: PluginOrigin,
+    /// The id as the bus wants a publisher owner: leaked once per registered plugin.
+    #[allow(dead_code)] // the broker (H8)
+    pub(crate) owner: &'static str,
+    pub(crate) requires: Vec<usize>,
+    pub(crate) optional: Vec<usize>,
+    pub(crate) used_by: Vec<usize>,
+}
+
+impl Static {
+    pub(crate) fn plugin_ref(&self) -> PluginRef {
+        PluginRef {
+            id: self.manifest.id.clone(),
+            name: self.manifest.name.clone(),
+        }
+    }
+}
+
+/// What other threads read: the last settled list and which start is live.
+pub(crate) struct View {
+    pub(crate) list: Vec<PluginStatus>,
+    /// `Some(run)` while the plugin is started under that generation.
+    pub(crate) live: Vec<Option<u64>>,
+}
+
+pub(crate) struct Shared {
+    pub(crate) statics: Vec<Static>,
+    pub(crate) index: HashMap<PluginId, usize>,
+    #[allow(dead_code)] // the broker (H8)
+    pub(crate) bus: Bus,
+    pub(crate) clock: Clock,
+    pub(crate) error: Option<String>,
+    pub(crate) view: Mutex<View>,
+    pub(crate) sink: Mutex<Option<Sink>>,
+    pub(crate) logs: Mutex<VecDeque<LogLine>>,
+    pub(crate) thread: Mutex<Option<ThreadId>>,
+}
+
+/// A poisoned leaf lock still holds a consistent value: no plugin code runs under it.
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Shared {
+    pub(crate) fn live(&self, idx: usize, run: u64) -> bool {
+        lock(&self.view).live[idx] == Some(run)
+    }
+
+    pub(crate) fn list(&self) -> PluginList {
+        PluginList {
+            api: API_MAJOR.to_string(),
+            error: self.error.clone(),
+            plugins: lock(&self.view).list.clone(),
+        }
+    }
+
+    pub(crate) fn push_log(&self, idx: usize, level: LogLevel, line: &str) {
+        let line: String = line
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(LOG_LINE_CHARS)
+            .collect();
+        let entry = LogLine {
+            at: (self.clock)(),
+            plugin: self.statics[idx].manifest.id.clone(),
+            level,
+            line,
+        };
+        let mut logs = lock(&self.logs);
+        if logs.len() == LOG_LINES {
+            logs.pop_front();
+        }
+        logs.push_back(entry);
+    }
+}
+
+pub(crate) enum Msg {
+    SetEnabled {
+        id: String,
+        on: bool,
+        confirm: bool,
+        reply: Sender<SetResult>,
+    },
+    Retry {
+        id: String,
+        reply: Sender<()>,
+    },
+    Hold {
+        provider: String,
+        holder: String,
+        on: bool,
+        reply: Sender<Result<(), String>>,
+    },
+    Report {
+        idx: usize,
+        run: u64,
+        report: Report,
+    },
+    Sync {
+        reply: Sender<()>,
+    },
+    Refresh {
+        reply: Sender<()>,
+    },
+    Shutdown {
+        reply: Sender<()>,
+    },
+}
+
+/// The plugin host. One per app process.
+pub struct Host {
+    shared: Arc<Shared>,
+    tx: Mutex<Option<Sender<Msg>>>,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+fn system_clock() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+impl Host {
+    /// Seals the registry and starts the host. If `seal()` fails, the host runs nothing and
+    /// [`PluginList::error`] carries every problem; the rest of the app works.
+    pub fn from_registry(registry: Registry, bus: Bus) -> Host {
+        match registry.seal() {
+            Ok(sealed) => Host::new(sealed, bus),
+            Err(errors) => Host::refused(errors, bus),
+        }
+    }
+
+    /// Starts the host thread and runs the first pass before returning.
+    pub fn new(sealed: Sealed, bus: Bus) -> Host {
+        Host::with_clock(sealed, bus, Arc::new(system_clock))
+    }
+
+    pub fn with_clock(sealed: Sealed, bus: Bus, clock: Clock) -> Host {
+        Host::start(Some(sealed), None, bus, clock)
+    }
+
+    /// A host with no plugins that shows why.
+    pub fn refused(errors: SealErrors, bus: Bus) -> Host {
+        Host::start(None, Some(errors.to_string()), bus, Arc::new(system_clock))
+    }
+
+    fn start(sealed: Option<Sealed>, error: Option<String>, bus: Bus, clock: Clock) -> Host {
+        let nodes = sealed.map(|s| s.nodes).unwrap_or_default();
+        let index: HashMap<PluginId, usize> = nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.manifest.id.clone(), i))
+            .collect();
+        let at = |ids: &[PluginId]| -> Vec<usize> {
+            ids.iter().filter_map(|id| index.get(id).copied()).collect()
+        };
+        let mut statics: Vec<Static> = nodes
+            .iter()
+            .map(|n| Static {
+                manifest: n.manifest.clone(),
+                origin: n.origin,
+                owner: Box::leak(n.manifest.id.as_str().to_string().into_boxed_str()),
+                requires: at(&n.manifest.depends.requires),
+                optional: at(&n.manifest.depends.optional),
+                used_by: Vec::new(),
+            })
+            .collect();
+        for i in 0..statics.len() {
+            for r in statics[i].requires.clone() {
+                statics[r].used_by.push(i);
+            }
+        }
+        let n = statics.len();
+        let shared = Arc::new(Shared {
+            statics,
+            index,
+            bus,
+            clock,
+            error,
+            view: Mutex::new(View {
+                list: Vec::new(),
+                live: vec![None; n],
+            }),
+            sink: Mutex::new(None),
+            logs: Mutex::new(VecDeque::new()),
+            thread: Mutex::new(None),
+        });
+        let (tx, rx) = channel();
+        let plugins = nodes.into_iter().map(|n| n.plugin).collect();
+        let mut core = Core::new(shared.clone(), plugins, tx.clone());
+        let thread = std::thread::Builder::new()
+            .name("plugin-host".into())
+            .spawn(move || core.run(rx))
+            .expect("spawn the plugin host thread");
+        *lock(&shared.thread) = Some(thread.thread().id());
+        let host = Host {
+            shared,
+            tx: Mutex::new(Some(tx)),
+            thread: Mutex::new(Some(thread)),
+        };
+        host.sync();
+        host
+    }
+
+    fn on_host_thread(&self) -> bool {
+        *lock(&self.shared.thread) == Some(std::thread::current().id())
+    }
+
+    /// Sends a message that carries a reply sender and waits for the reply. `None`: the host
+    /// is shut down, or this is the host thread (a sink calling back in), which must not wait
+    /// on itself.
+    fn ask<R>(&self, make: impl FnOnce(Sender<R>) -> Msg) -> Option<R> {
+        if self.on_host_thread() {
+            return None;
+        }
+        let (reply, answer) = channel();
+        let tx = lock(&self.tx).clone()?;
+        tx.send(make(reply)).ok()?;
+        answer.recv().ok()
+    }
+
+    /// The last settled list.
+    pub fn list(&self) -> PluginList {
+        self.shared.list()
+    }
+
+    /// The user's switch. Switching a plugin off while plugins that require it are on asks
+    /// for `confirm` first; with it, those are paused (stopped, switches kept) before the
+    /// plugin's own `set_enabled(false)`. Returns after the pass, with settled states.
+    pub fn set_enabled(&self, id: &str, on: bool, confirm: bool) -> SetResult {
+        let id = id.to_string();
+        self.ask(|reply| Msg::SetEnabled {
+            id,
+            on,
+            confirm,
+            reply,
+        })
+        .unwrap_or_else(|| SetResult {
+            outcome: SetOutcome::Refused("the plugin host is not running".into()),
+            list: self.list(),
+        })
+    }
+
+    /// "Try again" on a failed plugin: forgets the failure and runs a pass.
+    pub fn retry(&self, id: &str) -> PluginList {
+        let id = id.to_string();
+        self.ask(|reply| Msg::Retry { id, reply });
+        self.list()
+    }
+
+    /// A hold from outside the plugin set (`host:bindings`, P3). It never starts a provider
+    /// and never changes a switch.
+    pub fn set_hold(&self, provider: &str, holder: &str, on: bool) -> Result<(), String> {
+        if !holder.starts_with(HOST_HOLDER_PREFIX) || holder.len() == HOST_HOLDER_PREFIX.len() {
+            return Err(format!(
+                "a holder outside the plugin set is named {HOST_HOLDER_PREFIX}<name>"
+            ));
+        }
+        let (provider, holder) = (provider.to_string(), holder.to_string());
+        self.ask(|reply| Msg::Hold {
+            provider,
+            holder,
+            on,
+            reply,
+        })
+        .unwrap_or_else(|| Err("the plugin host is not running".into()))
+    }
+
+    /// Runs a pass now and waits for it. For the app's own commands that change a plugin's
+    /// conditions while it is not running (a channel picked, a port saved): such a plugin has
+    /// no context to report through.
+    pub fn refresh(&self) {
+        self.ask(|reply| Msg::Refresh { reply });
+    }
+
+    /// Waits until every message sent before this call is handled.
+    pub fn sync(&self) {
+        self.ask(|reply| Msg::Sync { reply });
+    }
+
+    /// Where the list goes after a pass that changed something.
+    pub fn set_sink(&self, sink: Sink) {
+        *lock(&self.shared.sink) = Some(sink);
+    }
+
+    /// Recent [`starorg_plugin_api::PluginCtx::log`] lines, oldest first.
+    pub fn log_lines(&self) -> Vec<LogLine> {
+        lock(&self.shared.logs).iter().cloned().collect()
+    }
+
+    /// Stops every started plugin in reverse start order with `AppExit`, each once, and ends
+    /// the host thread. Later commands are refused. Safe to call twice.
+    pub fn shutdown(&self) {
+        if self.on_host_thread() {
+            return;
+        }
+        if let Some(tx) = lock(&self.tx).take() {
+            let (reply, answer) = channel();
+            if tx.send(Msg::Shutdown { reply }).is_ok() {
+                let _ = answer.recv();
+            }
+        }
+        if let Some(thread) = lock(&self.thread).take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
