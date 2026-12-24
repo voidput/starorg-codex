@@ -242,7 +242,7 @@
           {#each el.cases as c, i (i)}
             <div class="grid gap-1.5 rounded-md border p-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[12.5px] font-semibold">Case {i + 1} · {c.elements.length} elements</span>
+                <span class="text-[12.5px] font-semibold">Case {i + 1} · {c.elements.length} {c.elements.length === 1 ? "element" : "elements"}</span>
                 <div class="flex gap-1">
                   <Button size="sm" variant="outline" onclick={() => onenter(i)}><Layers aria-hidden="true" /> Edit elements</Button>
                   <Button size="icon-sm" variant="ghost" aria-label="Remove case {i + 1}" disabled={readonly || el.cases.length <= 1} onclick={() => onpatch({ cases: el.cases.filter((_, k) => k !== i) })}><X aria-hidden="true" /></Button>

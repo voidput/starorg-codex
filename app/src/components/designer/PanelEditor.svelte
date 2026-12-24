@@ -421,7 +421,7 @@
   <!-- Top bar: back, name, history, save -->
   <div class="flex flex-wrap items-center gap-2">
     <Button variant="ghost" size="sm" onclick={close}><ArrowLeft aria-hidden="true" /> Panels</Button>
-    <h2 class="min-w-0 flex-1 truncate text-[16px] font-semibold">{panel.name}{#if readonly}<span class="text-muted-foreground ml-2 text-[12px] font-normal">built-in, read-only</span>{:else if dirty}<span class="text-warning ml-2 text-[12px] font-normal">unsaved</span>{/if}</h2>
+    <h2 class="min-w-[10rem] flex-1 truncate text-[16px] font-semibold">{panel.name}{#if readonly}<span class="text-muted-foreground ml-2 text-[12px] font-normal">built-in, read-only</span>{:else if dirty}<span class="text-warning ml-2 text-[12px] font-normal">unsaved</span>{/if}</h2>
     {#if !readonly}
       <Button variant="ghost" size="sm" disabled={!canUndo(hist)} onclick={doUndo} aria-keyshortcuts="Control+Z"><Undo2 aria-hidden="true" /> Undo</Button>
       <Button variant="ghost" size="sm" disabled={!canRedo(hist)} onclick={doRedo} aria-keyshortcuts="Control+Shift+Z"><Redo2 aria-hidden="true" /> Redo</Button>

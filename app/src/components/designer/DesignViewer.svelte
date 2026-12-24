@@ -36,6 +36,7 @@
   const panelOf = (ref: string) => panelFor(ref, designer.data.panels);
   const controls = $derived(input !== 'view' && design.pages.length > 1);
   let tabs = $state<HTMLDivElement | null>(null);
+  let dropped = $state(0);
 
   function go(n: number, focus = false) {
     index = stepPage(n, 0, design.pages.length);
@@ -110,6 +111,9 @@
     </div>
   {/if}
   <div id="{uid}-page" role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="min-h-0 flex-1 p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
-    <DesignPage {page} {look} {panelOf} {input} {context} gap={input === 'touch' ? 8 : 6} />
+    <DesignPage {page} {look} {panelOf} {input} {context} gap={input === 'touch' ? 8 : 6} bind:dropped />
   </div>
+  {#if dropped}
+    <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Cockpit > Designer > Screens.</p>
+  {/if}
 </div>

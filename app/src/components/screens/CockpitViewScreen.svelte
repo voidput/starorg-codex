@@ -5,7 +5,8 @@
    * telemetry display window ("Show on the display window": the display draws it in place of its
    * classic pages until "Classic pages" is chosen; both windows share the choice through
    * localStorage, no new Rust command). This window's input kind is set here (Automatic: a coarse
-   * pointer is touch), never stored in the design.
+   * pointer is touch), never stored in the design. The stream runs while the page is open, as on
+   * Live telemetry.
    */
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minimize from '@lucide/svelte/icons/minimize';
@@ -23,9 +24,15 @@
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
+  import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
+  import { onDestroy } from 'svelte';
   import '@/components/designer/designer.css';
 
   designer.ensure();
+  // Live signals: the stream starts (or is joined) when the page opens and is let go when it
+  // closes, as on the Live telemetry page; the display window keeps it if it holds it too.
+  createTelemetryView({ autoStart: true, missionsPollMs: () => 0 });
+  onDestroy(() => void telemetry.release());
   $effect(() => displayWin.watch());
 
   const uid = $props.id();

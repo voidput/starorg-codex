@@ -23,6 +23,7 @@
     context = null,
     shape = undefined,
     gap = 6,
+    dropped = $bindable(0),
   }: {
     page: DesignPage;
     look: Look;
@@ -33,6 +34,8 @@
     /** Draw this shape's arrangement whatever the size (the editor); else the size picks it. */
     shape?: Shape;
     gap?: number;
+    /** Panels the arrangement had no room for here (an automatic one on a small screen). */
+    dropped?: number;
   } = $props();
 
   let w = $state(0);
@@ -41,6 +44,10 @@
   const arrangement = $derived(shape ? shapeArrangement(page, shape, ranges) : pageArrangement(page, w || 1920, h || 1080, ranges));
   const byId = $derived(new Map(page.panels.map((p) => [p.id, p.panel])));
   const refOf = (id: string) => byId.get(id) ?? '';
+  $effect(() => {
+    const n = arrangement?.dropped.length ?? 0;
+    if (n !== dropped) dropped = n;
+  });
 </script>
 
 <div class="dz-page" style:gap="{gap}px" style:background={look.colour.bg} bind:clientWidth={w} bind:clientHeight={h} data-shape={arrangement?.shape} data-automatic={arrangement?.automatic || undefined}>
