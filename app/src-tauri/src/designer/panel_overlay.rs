@@ -2,7 +2,7 @@
 //! projection of the stored panel document (not a second full parser; TypeScript's `parsePanel`
 //! is the editor's), the look it is drawn in, and the values its page may get.
 //!
-//! - Elements: the 15 kinds, each with its named fields only; `at` whole numbers on the 24 by 24
+//! - Elements: the 28 kinds, each with its named fields only; `at` whole numbers on the 24 by 24
 //!   grid (inside its stack for a stack's children); formats, tones, roles, alignments, edges,
 //!   sweeps, directions from the fixed lists; text cleaned and capped; `show` and stack `when`
 //!   rules validated by the Rust twin ([`super::rules`]); an element whose rule or binding fails
@@ -353,12 +353,14 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 19] = [
+const SIZED: [&str; 20] = [
     "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "timer",
-    "list", "levels", "dial", "steps", "progress", "chart", "banner", "clock", "ship",
+    "list", "levels", "dial", "steps", "progress", "chart", "banner", "clock", "ship", "guns",
 ];
 
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
+/// Guns with signals of their own (guns.ts `GUN_SLOTS`).
+const GUN_SLOTS: usize = 8;
 const MAX_LEVELS: usize = 6;
 const MAX_MARKS: usize = 4;
 const MAX_STEPS: usize = 8;
@@ -377,7 +379,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
     let known = [
         "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "spark",
         "timer", "list", "button", "stack", "frame", "levels", "dial", "steps", "progress",
-        "chart", "banner", "clock", "ship", "toggle", "selector", "stepper", "page",
+        "chart", "banner", "clock", "ship", "toggle", "selector", "stepper", "page", "guns",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -618,6 +620,20 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
             out.insert("signal".into(), json!(id));
             if let Some(l) = label {
                 out.insert("label".into(), json!(l));
+            }
+        }
+        // Its source is fixed (guns.ts): the file only says how many rows.
+        "guns" => {
+            out.insert("kind".into(), json!("guns"));
+            if let Some(v) = num_in(o, "rows", 1.0, GUN_SLOTS as f64, true) {
+                out.insert("rows".into(), v);
+            }
+            let slots = (1..=GUN_SLOTS)
+                .flat_map(|n| [format!("ship.gun{n}.name"), format!("ship.gun{n}.state")]);
+            for id in slots.chain(["ship.guns.total".to_owned()]) {
+                if let Some(id) = SignalId::of(&id) {
+                    cx.reads(id.as_str());
+                }
             }
         }
         "text" => {
@@ -1465,6 +1481,25 @@ mod tests {
         ] {
             assert!(p.signals.contains(id), "{id}");
         }
+    }
+
+    #[test]
+    fn the_guns_by_name_are_served_with_their_signals() {
+        let p = project_panel(&panel(json!([
+            {"kind": "guns", "at": [0, 0, 12, 24], "rows": 4, "size": "l", "evil": 1},
+            {"kind": "guns", "at": [12, 0, 12, 24], "rows": 99},
+        ])))
+        .unwrap();
+        assert_eq!(
+            p.panel["elements"][0],
+            json!({"kind": "guns", "at": [0, 0, 12, 24], "rows": 4.0, "size": "l"})
+        );
+        assert!(p.panel["elements"][1].get("rows").is_none());
+        let mut want: BTreeSet<String> = (1..=8)
+            .flat_map(|n| [format!("ship.gun{n}.name"), format!("ship.gun{n}.state")])
+            .collect();
+        want.extend(["ship.guns.total".into(), "game.link".into()]);
+        assert_eq!(served_ids(&p, PanelPrivacy::default()), want);
     }
 
     #[test]
