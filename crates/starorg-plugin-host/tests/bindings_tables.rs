@@ -215,3 +215,27 @@ fn the_defaults_table() {
         .collect();
     golden("defaults.snapshot.json", Json::Array(rows));
 }
+
+/// A user's map on a yes/no signal names `ON` and `OFF`, the words a text output shows for it.
+#[test]
+fn a_map_on_a_yes_no_signal_answers_to_on_and_off() {
+    use starorg_plugin_host::bindings::engine::map_shown;
+    use starorg_plugin_host::bindings::{Rule, When};
+    use starorg_signals::Value;
+    let green = Show::Colour(starorg_devices::Rgb8::new(0, 255, 0));
+    let rules = [
+        Rule {
+            when: When::State("ON".into()),
+            show: green,
+            blink: Blink::None,
+        },
+        Rule {
+            when: When::State("OFF".into()),
+            show: Show::Off,
+            blink: Blink::None,
+        },
+    ];
+    assert_eq!(map_shown(&rules, &Value::Bool(true)).show, green);
+    assert_eq!(map_shown(&rules, &Value::Bool(false)).show, Show::Off);
+    assert_eq!(map_shown(&rules, &Value::NoData).show, Show::Pass);
+}

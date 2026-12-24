@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use starorg_devices::{DeviceId, MsClock, OutputId, OutputState, Registry};
+use starorg_devices::{DeviceId, MsClock, OutputId, OutputKind, OutputState, Registry};
 use starorg_signals::{Bus, PlainOnly, Selector, SignalId, Sources, SubOptions, Subscription};
 
 use crate::Host;
@@ -31,6 +31,19 @@ pub use store::{
 
 /// The holder name of the binding engine in the provider's hold set.
 pub const HOLDER: &str = "host:bindings";
+
+/// How long a test-light shows (spec section 7, "Test-light"): the output is lit white for
+/// this long, then shows the engine's state again.
+pub const TEST_MS: u64 = 2_000;
+
+/// One output lit by the user's Test click, until `until` on the engine's clock.
+#[derive(Clone, Debug)]
+struct TestLight {
+    device: DeviceId,
+    output: OutputId,
+    state: OutputState,
+    until: u64,
+}
 
 /// Takes and drops the engine's hold on the telemetry stream.
 pub trait HoldPort: Send + Sync {
@@ -66,6 +79,8 @@ pub struct Bindings {
     sub: Option<(Vec<SignalId>, Subscription)>,
     /// After [`Self::shutdown`]: nothing is sent and no hold is taken again.
     stopped: bool,
+    /// Outputs lit by Test now, over whatever the engine wants.
+    tests: Vec<TestLight>,
 }
 
 fn released(m: DeviceMode) -> bool {
@@ -87,6 +102,7 @@ impl Bindings {
             bus: None,
             sub: None,
             stopped: false,
+            tests: Vec::new(),
         }
     }
 
@@ -157,6 +173,7 @@ impl Bindings {
                 self.registry.release_device(&id);
             }
         }
+        self.apply_tests(now);
         let want = self.engine.wants_hold();
         // `held` follows what the host took: a refused change is tried again next step.
         if want != self.held && self.hold.set_hold(want).is_ok() {
@@ -164,14 +181,99 @@ impl Bindings {
         }
     }
 
+    /// Lights one output white for [`TEST_MS`] (the Devices screen's Test), whatever the game
+    /// and the provider are doing; then the engine's state shows again. It is a UI action on
+    /// an output, not a signal: the frame goes through the same grant and write cap. Refused
+    /// for a device that is not connected, an output it does not have, or one that cannot be
+    /// lit (image, haptic).
+    pub fn test_output(&mut self, id: &DeviceId, output: &OutputId) -> Result<(), String> {
+        if self.stopped {
+            return Err("device lights are switched off".into());
+        }
+        let status = self
+            .registry
+            .devices()
+            .into_iter()
+            .find(|d| &d.id == id && d.connected > 0)
+            .ok_or_else(|| "the device is not connected".to_string())?;
+        let desc = status
+            .descriptor
+            .ok_or_else(|| "the device is not connected".to_string())?;
+        let out = desc
+            .output(output)
+            .ok_or_else(|| "this device has no such light".to_string())?;
+        let state = match &out.kind {
+            OutputKind::Indicator { colour } => colour::map(colour, engine::WHITE),
+            OutputKind::Level { steps } => OutputState::Level(*steps),
+            OutputKind::Text { chars } => {
+                OutputState::Text("TEST".chars().take(usize::from(*chars)).collect())
+            }
+            OutputKind::Image { .. } | OutputKind::Haptic => {
+                return Err("this output cannot be tested".into());
+            }
+        };
+        let until = (self.clock)().saturating_add(TEST_MS);
+        self.tests
+            .retain(|t| !(&t.device == id && &t.output == output));
+        self.tests.push(TestLight {
+            device: id.clone(),
+            output: output.clone(),
+            state,
+            until,
+        });
+        self.step();
+        Ok(())
+    }
+
+    /// Test-lights over the engine's frames; one that ran out gives its output back to the
+    /// engine (or to the device, when the engine does not drive it).
+    fn apply_tests(&mut self, now: u64) {
+        if self.tests.is_empty() {
+            return;
+        }
+        let (done, live): (Vec<TestLight>, Vec<TestLight>) = std::mem::take(&mut self.tests)
+            .into_iter()
+            .partition(|t| t.until <= now);
+        for t in &done {
+            // A driven device got its whole frame this step: that output is the engine's again.
+            let driven = self.modes.get(&t.device).is_some_and(|m| !released(*m));
+            if !driven
+                && !live
+                    .iter()
+                    .any(|l| l.device == t.device && l.output == t.output)
+            {
+                self.registry
+                    .set_outputs(&t.device, &[(t.output.clone(), OutputState::Release)]);
+            }
+        }
+        for t in &live {
+            self.registry
+                .set_outputs(&t.device, &[(t.output.clone(), t.state.clone())]);
+        }
+        self.tests = live;
+    }
+
+    /// Outputs lit by Test now.
+    pub fn testing(&self) -> Vec<(DeviceId, OutputId)> {
+        self.tests
+            .iter()
+            .map(|t| (t.device.clone(), t.output.clone()))
+            .collect()
+    }
+
     /// Whether the engine holds the stream now.
     pub fn holding(&self) -> bool {
         self.held
     }
 
-    /// When the next blink edge is due (ms on the engine's clock).
+    /// When the next blink edge or the end of a test-light is due (ms on the engine's clock).
     pub fn next_edge(&self) -> Option<u64> {
-        self.engine.next_edge((self.clock)())
+        let edge = self.engine.next_edge((self.clock)());
+        let test = self.tests.iter().map(|t| t.until).min();
+        match (edge, test) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// Waits up to `max` (less when a blink edge is due) for bus changes, then steps. Keeps
@@ -214,6 +316,7 @@ impl Bindings {
     /// engine sends nothing after it; switching devices on again makes a new [`Bindings`].
     pub fn shutdown(&mut self) {
         self.stopped = true;
+        self.tests.clear();
         self.registry.release_all();
         self.modes.clear();
         if self.held {

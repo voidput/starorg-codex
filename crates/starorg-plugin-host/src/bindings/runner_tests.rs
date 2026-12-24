@@ -272,3 +272,61 @@ fn a_refused_hold_is_not_counted_and_is_asked_again() {
     f.b.set_table(table(PANEL_TABLE));
     assert!(f.b.holding());
 }
+
+/// D14: Test lights one output white for 2 s with the game closed and no binding, then gives
+/// it back to the device; on a driven device the engine's state comes back.
+#[test]
+fn test_lights_white_for_two_seconds_then_the_engine_state_returns() {
+    let mut f = fx();
+    let panel = starorg_devices::DeviceId {
+        vendor: 0xffff,
+        product: 0x0001,
+        usage_page: 0xff00,
+        serial: Some("SN-0001".into()),
+    };
+    let led = |n: u8| starorg_devices::OutputId::new(&format!("led.{n}")).unwrap();
+    let white = OutputState::Colour(starorg_devices::Rgb8::new(255, 255, 255));
+    // No binding, provider off, game closed: it still lights.
+    f.b.set_provider(Provider::NotRunning);
+    f.b.test_output(&panel, &led(3)).unwrap();
+    f.registry.flush();
+    let frames = f.t.frames(&f.panel);
+    assert_eq!(frames.last().unwrap()[3].1, white);
+    assert_eq!(f.b.testing(), [(panel.clone(), led(3))]);
+    assert_eq!(f.b.next_edge(), Some(super::TEST_MS));
+    f.now.store(super::TEST_MS, Ordering::SeqCst);
+    f.b.step();
+    f.registry.flush();
+    assert_eq!(
+        f.t.frames(&f.panel).last().unwrap()[3].1,
+        OutputState::Release
+    );
+    assert!(f.b.testing().is_empty());
+    // A driven output: white for the test, then the engine's green again.
+    f.b.set_provider(Provider::Running);
+    f.b.set_table(table(PANEL_TABLE));
+    f.b.on_samples(&streaming_gear_down());
+    f.registry.flush();
+    f.t.take(&f.panel);
+    f.b.test_output(&panel, &led(0)).unwrap();
+    // The write cap (burst 5) is spent by now: the newest frame lands within a retry or two.
+    std::thread::sleep(Duration::from_millis(300));
+    f.registry.flush();
+    assert_eq!(f.t.frames(&f.panel).last().unwrap()[0].1, white);
+    f.now.store(2 * super::TEST_MS, Ordering::SeqCst);
+    f.b.step();
+    std::thread::sleep(Duration::from_millis(300));
+    f.registry.flush();
+    assert_eq!(
+        f.t.frames(&f.panel).last().unwrap()[0].1,
+        OutputState::Colour(starorg_devices::Rgb8::new(0, 255, 0))
+    );
+    // Refused: an output the device does not have, a device that is not connected.
+    assert!(f.b.test_output(&panel, &led(42)).is_err());
+    f.t.unplug(&f.panel);
+    f.registry.scan().unwrap();
+    assert!(f.b.test_output(&panel, &led(0)).is_err());
+    // Nothing after the exit release.
+    f.b.shutdown();
+    assert!(f.b.test_output(&panel, &led(0)).is_err());
+}

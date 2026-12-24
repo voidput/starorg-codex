@@ -175,7 +175,12 @@ fn matches(when: &When, v: &Value) -> bool {
     match when {
         When::Any => true,
         When::NoValue => no_value(v),
-        When::State(k) => matches!(v, Value::State(s) if s.key == k),
+        // A yes/no signal answers to `ON` and `OFF`, the words a text output shows for it.
+        When::State(k) => match v {
+            Value::State(s) => s.key == k,
+            Value::Bool(b) => k == if *b { "ON" } else { "OFF" },
+            _ => false,
+        },
         When::Caution => matches!(v, Value::State(s) if s.caution),
         When::Active => matches!(v, Value::Alert { active: true, .. }),
         When::Below(x) => number(v).is_some_and(|n| n < *x),
