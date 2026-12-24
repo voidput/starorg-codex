@@ -17,6 +17,34 @@ display window: monitor, Windowed / Borderless / Fullscreen, what it shows).
 
 User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#the-cockpit-group-in-the-sidebar).
 
+## Built so far
+
+2.0 (2026-12-24, owner: "tree it more", also for Sharing and the sidebar) replaced the flat group.
+Where a section below differs, this one is right.
+
+- **Tree** (`COCKPIT_GROUP` in `nav.ts`): `telemetry` › `tele-missions`; `tele-sharing` ›
+  `share-bridge`, `share-relay`, `share-lan`, `share-overlay`; `tele-screens` › `tele-designer`,
+  `tele-view`, `tele-display`; `devices` only while its plugin is on. Two levels, no more. App stays
+  flat (two short entries read better than a branch). A way of sharing this build does not have is
+  left out (`CockpitParts.without`).
+- **Sidebar** (`Sidebar.svelte`): a parent opens its own page; a separate arrow opens or closes its
+  branch (`starorg:nav-open`). Going to a page opens its branch before the paint. Buttons in nested
+  lists with `aria-expanded` on the arrow, not `role=tree`; one tab stop, keys from `stepTree`
+  (`lib/navTree.ts`, shared with the Settings tree) over `shownItems`. Collapsed: parents only, their
+  pages in a menu on click (also with Enter or Space). Off ways of sharing are dimmed and say "(off)" to
+  screen readers. The list scrolls by itself; the version block stays.
+- **Live telemetry off**: the group is the one entry Live telemetry. Every page of the group but the
+  Designer shows `TelemetryOff.svelte` (the texts are in `lib/cockpitOff.ts`). While the status is
+  not read yet nothing is drawn, so nothing goes from on to off.
+- **Sharing** (`SharingScreen.svelte`): four rows with a state and one line (`lib/share.ts`,
+  `stores/shareState`). Each page is `SharePage.svelte` with the same component as in Settings. Off:
+  `PluginOff` for the bridge and the relay, the switch and one line for LAN view and the overlay.
+- **Screens** (`ScreensOverviewScreen.svelte`): the designs with Open, Edit and Show on display
+  (`lib/designer/show.ts`, shared with Cockpit view); the summary is the Designer's
+  (`DesignSummary.svelte`).
+- Every older id, `?screen=` value and open link still names its page (`tests/nav.test.ts`). The
+  palette names the parent ("Sharing: Stream overlay", `fullLabel`).
+
 ## Sidebar
 
 - `app/src/lib/nav.ts`: `COCKPIT_GROUP` (label `Cockpit`) with `telemetry` (Live telemetry,

@@ -18,6 +18,7 @@
   import CollapsibleCard from '@/components/common/CollapsibleCard.svelte';
   import ConfirmButton from '@/components/common/ConfirmButton.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
   import {
     MAX_HOURS,
@@ -126,7 +127,7 @@
     <Card.Title>Refinery orders</Card.Title>
     <Card.Description>
       Your work orders and when they are due, kept on this PC only.
-      {#if refinery.watching}Live telemetry is reading Game.log: a refinery notice marks that station's soonest orders READY.{:else}With Live telemetry running and "Read Game.log events" on, a refinery notice marks that station's soonest orders READY.{/if}
+      {#if refinery.watching}Live telemetry is reading Game.log: a refinery notice marks that station's soonest orders READY.{:else if telemetry.enabled}With Live telemetry running and "Read Game.log events" on, a refinery notice marks that station's soonest orders READY.{/if}
     </Card.Description>
     <Card.Action>
       <Button variant="outline" size="sm" disabled={!finished} onclick={() => save(clearFinished(orders, Date.now()))}>

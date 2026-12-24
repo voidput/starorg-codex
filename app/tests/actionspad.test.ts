@@ -108,8 +108,8 @@ test('the gate: "Allow game actions", then a stream connected to the game', () =
   assert.match(padReadyText('not_running', 'local') ?? '', /not running/);
   // One wording for the page and every bar: it names the real choice ("Metrics + actions"); the
   // main window's own bar does not send the player to "the main window".
-  assert.match(padReadyText('game_actions_off', 'local') ?? '', /"Metrics \+ actions" under Settings > Live telemetry/);
-  assert.match(padReadyText('game_actions_off', 'local', 'main') ?? '', /^Game actions are off .*"Metrics \+ actions" under Settings > Live telemetry\.$/);
+  assert.match(padReadyText('game_actions_off', 'local') ?? '', /"Metrics \+ actions" under Settings > Add-ons > Live telemetry/);
+  assert.match(padReadyText('game_actions_off', 'local', 'main') ?? '', /^Game actions are off .*"Metrics \+ actions" under Settings > Add-ons > Live telemetry\.$/);
   assert.doesNotMatch(padReadyText('game_actions_off', 'local', 'main') ?? '', /main window/);
   assert.match(padReadyText('game_actions_off', 'remote') ?? '', /on the PC/);
   // The main window (its Actions tab and quick bar): "Allow game actions", and no replay; it does

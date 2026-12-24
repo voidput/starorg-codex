@@ -316,6 +316,9 @@ impl Host {
         clock: Clock,
         storage_dir: Option<PathBuf>,
     ) -> Host {
+        if let Some(dir) = &storage_dir {
+            crate::storage::migrate_legacy_ids(dir);
+        }
         let nodes = sealed.map(|s| s.nodes).unwrap_or_default();
         let index: HashMap<PluginId, usize> = nodes
             .iter()

@@ -94,11 +94,11 @@ test('one pairing panel and one LAN state behind the card and the drawer', () =>
   assert.match(drawer, /Turn on LAN view/);
   assert.match(drawer, /settingsSection = 'lan-view'/);
   const live = src('components/screens/TelemetryScreen.svelte');
-  const sharing = src('components/screens/SharingScreen.svelte');
-  for (const [name, s] of [['TelemetryScreen', live], ['SharingScreen', sharing]] as const) {
-    assert.match(s, /\{#if lan\.available\}<PairButton|\{#if lan\.available\}\s*<div[^]*?<PairButton/, `${name}: the button only with LAN view`);
-    assert.match(s, /\{#if lan\.available\}\s*<PairDrawer/, `${name}: the drawer only with LAN view`);
-  }
+  const sharing = src('components/screens/SharePage.svelte');
+  assert.match(live, /\{#if lan\.available\}<PairButton/, 'Live: the button only with LAN view');
+  assert.match(live, /\{#if lan\.available\}\s*<PairDrawer/, 'Live: the drawer only with LAN view');
+  assert.match(sharing, /\{#if lan\.available\}\s*\{#if lan\.status\?\.settings\.enabled\}<div><PairButton/, 'Phone or tablet: the button while LAN view is on');
+  assert.match(sharing, /\{#if lan\.available && screen === 'share-lan'\}\s*<PairDrawer/);
   assert.ok(!live.includes('{TELEMETRY_LOCAL}'), 'the Live note goes through liveNote');
   assert.match(live, /liveNote\(sharingNote\(relay\.status\), relay\.status\?\.host \?\? null, lan\.sharing\)/);
   // One drawer at a time on the Live page: each one's opening closes the other two.

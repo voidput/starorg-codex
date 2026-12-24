@@ -35,7 +35,7 @@ export interface CockpitDoc {
 
 /** The rule `trigger::valid_action_name` applies in Rust. */
 export function validActionId(s: unknown): s is string {
-  return typeof s === 'string' && /^[a-z0-9_]{1,64}$/.test(s);
+  return typeof s === 'string' && (/^[a-z0-9_]{1,64}$/.test(s) || s === 'toggleEquipHelmet');
 }
 
 export function emptyDoc(): CockpitDoc {

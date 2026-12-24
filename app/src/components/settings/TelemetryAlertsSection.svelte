@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Live telemetry -> Alerts and sounds -> Notifications (docs/user-guide.md#live-telemetry):
+   * Settings -> Add-ons -> Live telemetry -> Alerts and sounds -> Notifications (docs/user-guide.md#live-telemetry):
    * alerts over the live frames (low fuel, shields, hull, G, health, oxygen...). Their own
    * choice, Off by default: Metrics never turns them on. In app = toasts and the screen's Alerts
    * panel; In app + sound adds sounds: a choice per severity, per rule and per Game.log event,

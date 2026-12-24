@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Live telemetry -> Telemetry display window (docs/plans/specs/telemetry-display-window.md):
+   * Settings -> Add-ons -> Live telemetry -> Telemetry display window (docs/plans/specs/telemetry-display-window.md):
    * how the display window looks. Windowed (the OS title bar and edges) or Borderless (the touch
    * panel's look); while it is open also Fullscreen. A change applies to the open window at
    * once (Rust switches it, under Wayland by reopening it at its size) and is remembered for the

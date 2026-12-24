@@ -672,11 +672,13 @@ impl Default for BridgePrefs {
     }
 }
 
-/// A game action name as the game spells them (`^[a-z0-9_]{1,64}$`).
+/// A game action name as the game spells them (`^[a-z0-9_]{1,64}$`, or its one name with
+/// capitals): the rule of `starorg_telemetry::trigger::valid_action_name`.
 fn action_name_ok(n: &str) -> bool {
-    (1..=64).contains(&n.len())
-        && n.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    n == "toggleEquipHelmet"
+        || ((1..=64).contains(&n.len())
+            && n.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
 }
 
 /// Sorted, without repeats or names that are not action names.

@@ -1012,7 +1012,7 @@ switch; turning it off there pauses the bridge and removes the `USER.cfg` line, 
 
 **Each part is its own choice, off by default**, and turning one on never turns on another:
 
-| Choice (Settings -> Live telemetry) | What it adds |
+| Choice (Settings -> Add-ons -> Plugins -> Live telemetry) | What it adds |
 |---|---|
 | **Off** / **Metrics** / **Metrics + actions** | the screen itself; actions also press game inputs ([below](#live-telemetry)) |
 | **Record sessions** | a file per stream, for replay |
@@ -1022,12 +1022,12 @@ switch; turning it off there pauses the bridge and removes the `USER.cfg` line, 
 | **Missions** (under it) | the Missions panel (open contracts, cooldowns, farming, recent runs), the Session tab's This session and Server cards, and Mission stats; the ended contracts are saved to a mission history |
 | **Notifications**: Off / In app / In app + sound | toasts, tones and spoken callouts |
 
-The four after the mode sit under **More from Live telemetry** (Settings -> Live telemetry ->
+The four after the mode sit under **More from Live telemetry** (Settings -> Add-ons -> Live telemetry ->
 Data and recording) once Metrics is on; **Notifications** has its own section, **Alerts and
 sounds**. The ones you change while playing are on the Live telemetry page too, under
 **Telemetry settings** ([below](#telemetry-settings-on-the-live-telemetry-page)).
 
-**Turning it on** (Settings -> Live telemetry -> Connection):
+**Turning it on** (Settings -> Add-ons -> Live telemetry -> Connection):
 
 1. Choose **Metrics** (or **Metrics + actions**) under **Live telemetry** for a 5.0 channel. The app adds two lines to that channel's
    `USER.cfg`, `server.game.telemetry.enabled = 1` and
@@ -1108,9 +1108,9 @@ stays after the main menu, another program may hold 2942 to 2945 (pin a free por
 optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cfg` echo is
 missing too, the game has not read the line (check it in Settings, restart the game).
 
-Then the sidebar gets a **Cockpit** group, between Game and App (and Dev, in Developer mode),
-with four pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (marked Exp),
-**Missions & stats**, **Sharing** and **Display window**. Opening Live telemetry or Missions &
+Then the sidebar's **Cockpit** group, between Game and App (and Dev, in Developer mode), fills
+with its pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (experimental) with
+**Missions & stats** under it, **Sharing** and **Screens**. Opening Live telemetry or Missions &
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
 top of both shows the connection (Connecting, Connected, Game not running: it retries by
 itself every few seconds), the channel, the frame number and **Start** / **Stop**, with the
@@ -1230,7 +1230,7 @@ Each tab lists its own **Not active** rows. What the panels show:
   go grey and the cockpit says *Link stale*: what you see are the last values. This holds
   whether or not the cockpit buttons are on.
 
-  **Cockpit buttons** (on by default; the switch is under Cockpit > Display window and covers
+  **Cockpit buttons** (on by default; the switch is under Cockpit > Screens > Display window and covers
   this page and the telemetry display): the cockpit's lamps, the Shields gauge and the pills
   press their game action directly, as the Actions tab does, with "Allow game actions" on:
   - the **SHLD** and **WPN** lamps switch shields and weapons power; **THR** and **PWR**
@@ -1268,7 +1268,7 @@ Each tab lists its own **Not active** rows. What the panels show:
     the answer shows for 1.5 seconds (*SENT*, *TOO SOON*, *No change*...). *No change* is said
     only for a switch whose state the game confirms (never for Reset or the unconfirmed ones);
   - when none can press, one line says why (*Replay*, *No data*, *Link stale*, *Away*, or
-    *Buttons off: choose "Metrics + actions" in Settings > Live telemetry*) and every control
+    *Buttons off: choose "Metrics + actions" in Settings > Add-ons > Live telemetry*) and every control
     has a dashed edge; one that cannot press on its own says it on itself (*Not available
     now*). If the app cannot read the game's control states, nothing presses (*No data*)
     until it can again.
@@ -1351,7 +1351,7 @@ one you add still asks first on the PC and stays greyed on a phone. While game a
 the bar says so instead of showing buttons (on the display and a phone in two words, *Game
 actions off*; the Actions page says how to turn them on).
 
-**Record sessions and replay**: a switch of its own under Settings -> Live telemetry -> Data and
+**Record sessions and replay**: a switch of its own under Settings -> Add-ons -> Live telemetry -> Data and
 recording, off by default (choosing Metrics never turns it on). While it is on, each stream
 is saved from its first frame, 4 frames a second, to a file in the app's data folder
 (`telemetry/recordings/`, *Live telemetry recordings* in Settings -> Storage and help): at most 20
@@ -1660,22 +1660,38 @@ ended. Arena Commander matches and seat time are not counted yet.
 
 ### The Cockpit group in the sidebar
 
-While Live telemetry is on (Settings -> Live telemetry), the sidebar has a **Cockpit** group
-after Game; with it off the group is hidden and its pages open Home. Collapsed to icons: a
-gauge (Live telemetry), a clipboard (Missions & stats), a share sign (Sharing) and a screen
-(Display window); hover or focus one for its name. Arrow keys move through the sidebar as
-anywhere else, and Ctrl+K finds each page as **Go to ...**.
+The sidebar's **Cockpit** group, after Game, is a small tree:
+
+- **Live telemetry** › Missions & stats
+- **Sharing** › Programs on this PC, Team relay, Phone or tablet, Stream overlay
+- **Screens** › Designer, Cockpit view, Display window
+- **Devices**, only while the **Virpil LEDs** plugin is on
+
+Click a name to open its page. The arrow beside it opens or closes what is under it, without
+leaving the page you are on; what is open is kept for the next start, and going to a page opens
+the branch it is in. A way of sharing that is off stays in the list, dimmed. With the keyboard: Up
+and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
+End. Collapsed to icons, only the top pages show; one with pages under it opens them as a menu
+when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Stream
+overlay**.
+
+**While Live telemetry is off** the group is one entry, **Live telemetry**. Its page says so in one
+line, with a button to where you turn it on, and one to the Designer, which works without it. An
+old link or shortcut to one of the other pages shows the same line. Nothing else in the app
+mentions what is off ([Plugins](#plugins)).
 
 - **Live telemetry**: the Now and Actions tabs ([above](#live-telemetry)).
 - **Missions & stats**: the Missions, Session, Stats and Recordings tabs, with the same strip
   on top. The same panels as before, now on their own page.
-- **Sharing**: every way the live data leaves this window, on one page: the **Telemetry
-  bridge** for programs on this PC ([below](#telemetry-bridge)), the **Relay** for your team
-  (a build with the relay only, [below](#share-with-a-relay)), **LAN view** for a phone or
-  tablet on your network, with pairing and its QR code ([below](#lan-view-phone-or-tablet)),
-  and the **Stream overlay (OBS)** for OBS on this PC ([below](#stream-overlay-obs)). Each is
-  off until you turn it on.
-  **Pair a device** (here and in the Live telemetry strip) opens a
+- **Sharing**: the ways the live data leaves this window, one short row each: whether it is on,
+  off or needs attention, what it does, and **Open** for its own page. **Programs on this PC** is
+  the telemetry bridge ([below](#telemetry-bridge)), **Team relay** the relay for your team (a
+  build with the relay only, [below](#share-with-a-relay)), **Phone or tablet** LAN view, with
+  pairing and its QR code ([below](#lan-view-phone-or-tablet)), and **Stream overlay** the overlay
+  for OBS on this PC ([below](#stream-overlay-obs)). Each is off until you turn it on. While it is
+  off its page is short: the bridge and the relay are plugins, so one line links to the switch in
+  Settings; LAN view and the overlay have their switch there.
+  **Pair a device** (on Phone or tablet and in the Live telemetry strip) opens a
   side drawer with the QR code, the code to type, the time left and the device's 4-digit check
   to accept; with LAN view off it offers **Turn on LAN view** first. While LAN view is on, the
   privacy lines say paired devices on your network can view the live data.
@@ -1743,6 +1759,9 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
   stopped, waiting for the game, or the PC lost), a small **PC app — Game** drawing under the
   sentence shows which end is there and whether the link is up, being made or broken;
   **Removed on the PC** keeps its own screen.
+- **Screens**: your screens from the Designer, each drawn small, with **Open** (in Cockpit view),
+  **Edit** (in the Designer) and **Show on display** (on the telemetry display window, opened when
+  it is closed). Under it: the Designer, Cockpit view and Display window.
 - **Display window**: the telemetry display window ([below](#telemetry-display-second-screen)):
   open or close it, the **Monitor** it opens on (centred there at its last size; **Where the
   desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**
@@ -1752,13 +1771,12 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
   is closed (open, drag it there: its place is remembered), and not on Wayland, where the
   desktop places windows.
 
-**One setting, one place to save it.** Sharing shows the same Bridge and LAN view sections as
-Settings -> Live telemetry, and the same Relay settings as the drawer on the Live telemetry
-page: a change on one shows on the other. The window mode is the same row in Settings and on
+**One setting, one place to save it.** The pages under Sharing show the same sections as Settings
+(the bridge and the relay on their plugins' pages, LAN view and the overlay under **LAN view and
+overlay**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
 Display window; the monitor and the first page are set on Display window only (Settings links
 there). Settings search and links into Settings land where they did; a relay join link still
-opens Relay settings on the Live telemetry page; **Open relay settings** in Settings opens
-Sharing.
+opens Relay settings on the Live telemetry page.
 
 ### Telemetry settings on the Live telemetry page
 
@@ -1779,12 +1797,12 @@ it opens, and the other way round):
   browser source link** (the same OBS URL as **Copy OBS URL** on its card) and its size, and a
   link to the overlay card in Settings for its overlays, privacy switches and port.
 - **Telemetry display**: **Open telemetry display** or **Close telemetry display**, **Open it
-  when the game starts** (the same switch as on COCKPIT -> Display window), its **Window mode**,
+  when the game starts** (the same switch as on COCKPIT -> Screens -> Display window), its **Window mode**,
   and a link to the Display window page for its monitor and first page.
 - **Telemetry bridge**: **Serve telemetry to programs on this PC** and **Allow key presses from
   the bridge**, with the same warnings as in Settings, and a link to choose the dangerous
-  actions there.
-- **All telemetry settings** opens Settings -> Live telemetry.
+  actions there. With the bridge's plugin off: one line with a link to its switch.
+- **All telemetry settings** opens Settings -> Add-ons -> Live telemetry.
 
 LAN view and the stream overlay show there only in a build that has them (every released one
 does). They are the same settings as in Settings, saved the same way: a change in one place
@@ -1841,7 +1859,7 @@ when the game starts** is on and the game is already running.
   folded into one muted **Not available now** line at the end. Every button has a readable
   name (an emote reads *At ease*); the game's own name is its tooltip. One tap is one press, and the button says
   **Sent** or **Not sent** for a moment, with the reason below. They work while **Allow game
-  actions** is on (Settings -> Live telemetry, "Metrics + actions") and the stream is connected
+  actions** is on (Settings -> Add-ons -> Live telemetry, "Metrics + actions") and the stream is connected
   to the game (stricter than the Actions tab, which only needs the switch); otherwise the page
   says which one is missing and shows no button. With the keyboard, focus stays on the button
   you pressed. On a short window (1280x360) the page drops its heading to fit more buttons.
@@ -1859,7 +1877,7 @@ when the game starts** is on and the game is already running.
   are ten equal lenses, five by two, 44 px tall, and the cockpit still fits 2560x720 without
   scrolling (the warning band then leaves out the lit lamps, which the lenses show). One line
   over the lamps says why none can press (*Replay*, *Link stale*, *Away*, *Game actions off*).
-  Turn them on or off with **Cockpit buttons** on Cockpit -> Display window: one switch for
+  Turn them on or off with **Cockpit buttons** on Cockpit -> Screens -> Display window: one switch for
   the display and the Live telemetry page, on by default. A paired phone or tablet shows them
   while the PC lets it press (its **Allow actions**): there a tap is always a tap (no hold is
   sent from a device), the Shields gauge, the SHLD lamp and the G-SAFE cell still switch off
@@ -1867,7 +1885,7 @@ when the game starts** is on and the game is already running.
   (PWR, THR, QDRV) read *On the PC only*. With the switch off, or on a device
   not allowed to press, the cockpit looks as before.
 - **Follow what I'm doing.** Off by default. Turn it on with **Follow** in its bar or on
-  Cockpit -> Display window or Settings -> Live telemetry (one switch for both windows). When what you do in game changes (going on
+  Cockpit -> Screens -> Display window or Settings -> Add-ons -> Live telemetry (one switch for both windows). When what you do in game changes (going on
   foot, taking a seat in a ship or a ground vehicle, quantum travel, the mining or salvage
   mode), the display goes back to its **Cockpit** page, and the Live telemetry page to **Now**
   with the cockpit on top; the cockpit itself shows what fits each one. It never moves a page
@@ -1907,8 +1925,8 @@ when the game starts** is on and the game is already running.
 - **What it can do.** The display window can call only the app commands it needs (live
   telemetry, the Actions page, Mute, its own mode); anything else, such as LAN devices or
   settings, is refused for it and stays in the main window.
-- **Windowed, Borderless or Fullscreen.** Pick one with the mode button in its bar, on Cockpit -> Display window,
-  or in Settings -> Live telemetry -> Display window (**Telemetry display window**). **Windowed** has the usual
+- **Windowed, Borderless or Fullscreen.** Pick one with the mode button in its bar, on Cockpit -> Screens -> Display window,
+  or in Settings -> Add-ons -> Live telemetry -> Display window (**Telemetry display window**). **Windowed** has the usual
   title bar and edges: move and resize it like any window. **Borderless** has no frame, for a
   touch panel: drag the handle at the left of its bar (mouse or touch) to move it, and drag
   its outer edges or corners with the mouse to resize it (a touch there taps or swipes the
@@ -1979,9 +1997,9 @@ nothing until all of these are true:
   browser; or paste a client token from the relay's page);
 - at least one data group is on.
 
-With the plugin off, the Sharing page only says "Telemetry relay is off." with a link to its
+With the plugin off, the Team relay page only says "Telemetry relay is off." with a link to its
 switch, and the relay is nowhere else in the app. With it on, the same relay panel is on
-**Cockpit -> Sharing** and behind **Relay settings** on the **Live telemetry** page (the gear button
+**Cockpit -> Sharing -> Team relay**, on the plugin's page in Settings and behind **Relay settings** on the **Live telemetry** page (the gear button
 in the status strip; the drawer docks on the right of a wide window and covers a narrower one; Esc,
 the X or a click beside it closes it), so you can change it while you play:
 
@@ -2001,14 +2019,14 @@ account that relay lets in. Then:
 
 1. **Settings -> Add-ons -> Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
    the app and sends nothing.
-2. **Set up** in the same row (or **Set up step by step** on the Sharing page). It opens at the
+2. **Set up step by step** on the plugin's page (or on Cockpit -> Sharing -> Team relay). It opens at the
    first thing still missing.
 3. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
    before that.
-4. To stop, click **Stop sharing** in the same row or on the Sharing page. Turning the plugin off
+4. To stop, click **Stop sharing** in either place. Turning the plugin off
    stops too.
 
-If something stops it, the row, the Sharing page and the setup say the same thing and what to do:
+If something stops it, the plugin's page, the Team relay page and the setup say the same thing and what to do:
 
 | It says | Do this |
 |---|---|
@@ -2084,12 +2102,11 @@ How a join link reaches the app:
 telemetry, for example Stream Deck keys or a dashboard. Another program that serves the same
 routes should not run on the same port.
 
-Turn it on under Settings → Live telemetry → **Bridge** with **Serve telemetry to
-programs on this PC** (or with the same switch under **Telemetry settings** on the Live
-telemetry page). Your choice and the port are kept for the next start. It works only
+It is a plugin: turn it on with its switch in **Settings -> Add-ons -> Plugins -> Telemetry
+bridge**. Its settings are on the same page and on **Cockpit -> Sharing -> Programs on this PC**;
+while it is on, **Telemetry settings** on the Live telemetry page has them too. Your choice and the port are kept for the next start. It works only
 while Live telemetry is on, for the channel set up for it; the Live telemetry screen does not
-need to be open. The same switch is the bridge's row under Settings -> Add-ons ->
-[Plugins](#plugins); with Live telemetry off the row reads "Waiting" and the bridge keeps its
+need to be open. With Live telemetry off its row reads "Waiting" and the bridge keeps its
 switch.
 
 - **Port**: 8765, the port both plugins look for. If you choose another one (1024 to 65535,
@@ -2129,8 +2146,8 @@ bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-defa
 
 LAN view shows the Live telemetry display (Cockpit, Missions, Session) in the browser of your
 own phone or tablet on the same home network. Nothing to install on the device. It is **off
-until you turn it on**, under Settings -> Live telemetry -> **LAN view** (its own card) or
-COCKPIT -> Sharing (the same card), or with the switch under **Telemetry settings** on the Live
+until you turn it on**, under COCKPIT -> Sharing -> **Phone or tablet** or Settings -> **LAN view
+and overlay** (the same card, just its switch until then), or with the switch under **Telemetry settings** on the Live
 telemetry page.
 
 1. Turn on Live telemetry, then **Turn on** on the LAN view card. It listens only while both
@@ -2162,8 +2179,8 @@ transparent **Browser Source** in OBS on the same PC. It is served only on `127.
 PC); other computers cannot reach it, and it can never press a key or change anything in the
 game.
 
-1. Under COCKPIT → Sharing → **Stream overlay (OBS)** (the same card is under Settings → Live
-   telemetry → **Stream overlay**; the switch is also under **Telemetry settings** on the Live
+1. Under COCKPIT → Sharing → **Stream overlay** (the same card is under Settings → **LAN view and
+   overlay**, just its switch until it is on; the switch is also under **Telemetry settings** on the Live
    telemetry page), turn on **Stream overlay**. It listens
    while Live telemetry is on: **Listening on 127.0.0.1:8768**, **Waiting for Live telemetry**,
    **Port in use** (another program holds the port: close it or pick another; the app never
@@ -2272,7 +2289,7 @@ game.
   no title or objective: the app cannot yet tell place names apart in mission text. With **Other players' names** off, contracts made by other players read "Player
   contract" and their objective is not shown.
 - **Listening on 127.0.0.1:8768, no game channel**: no game channel is set up for Live telemetry
-  yet, so the overlay has nothing to show. Set one up under Settings → Live telemetry. Or open
+  yet, so the overlay has nothing to show. Set one up under Settings → Add-ons → Live telemetry. Or open
   an overlay in an OBS Browser Source first, then the Live telemetry page: the stream it starts
   goes on for the overlay after you leave the page, as long as an OBS source has an overlay
   open (opened in the other order, the stream stops with the page). The app never starts a
@@ -2298,7 +2315,8 @@ show: the gear light green when the gear is down, a red blink on a missile lock.
 changes yet:** this version lists supported devices and keeps the lights you set up, and sends
 nothing to a device. What the points below say a light does holds from the version that adds
 measured support. Devices is off until you turn it on, and only a version of the app built with
-device support has it.
+device support has it. While it is off, Devices is not in the sidebar and nothing else mentions
+it; an old link to it shows one line with the way to turn it on.
 
 - **Not in this version.** A build without device support, and the Microsoft Store version, show
   "Device lights are not part of this version" and never look for a device.
@@ -2556,12 +2574,15 @@ sent: [privacy](privacy.md#network).
 ## Settings worth knowing
 
 Settings has seven categories on the left, one shown at a time: **Game** (install, channels,
-**Show older channels**, launch hooks, game data), **Live telemetry** (experimental: connection,
-data and recording, display window, relay, alerts and sounds, bridge, LAN view, stream overlay), **Look and window**, **Online and
+**Show older channels**, launch hooks, game data), **LAN view and overlay** (a phone or tablet, and
+OBS on this PC), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Add-ons**
 ([Plugins](#plugins), [content packs](content-packs.md)), **Storage and
-help** (storage, diagnostics) and **Advanced** (Developer mode, the command line). The list is a tree: the arrow beside a category shows its sections, and a
-section takes you to it on that category's page; the section in view is marked. Which
+help** (storage, diagnostics) and **Advanced** (Developer mode, the command line). The list is a
+tree: the arrow beside a category shows its sections, and a section takes you to it on that
+category's page; the section in view is marked. Under Add-ons, **Plugins** is a branch of its own:
+each plugin is under the one it needs, with a mark for on, off or needs attention, and opens its
+own page. Which
 categories are open is kept for the next start. With the keyboard: Up and Down move, Right
 opens a category or steps into it, Left closes it or steps back up, Home and End, Enter opens.
 **Find a setting** ("/" jumps to it) searches them all and takes you to the row. Each switch has
@@ -2609,13 +2630,12 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
   ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
 - **Add-ons -> Plugins -> Local MCP server** (experimental, off): read-only game data tools for
-  Claude Code or Claude Desktop ([mcp](mcp.md)). Its row holds the switch, the address and
-  token while it runs, and **How to connect**.
-- **Live telemetry** (experimental, off; its own category): your vitals, ship and shields while
+  Claude Code or Claude Desktop ([mcp](mcp.md)). Its page holds the switch and, while it runs,
+  the address, token and **How to connect**.
+- **Add-ons -> Plugins -> Live telemetry** (experimental, off): your vitals, ship and shields while
   you play, from the game's own local service, for 5.0 builds ([below](#live-telemetry));
-  Record sessions, Read Game.log events, People, Shard history, Notifications and the bridge
-  are more choices there, each off. It shows whether Live telemetry is on or off, with its
-  switch first.
+  Record sessions, Read Game.log events, People, Shard history and Notifications are more
+  choices there, each off.
 - **Diagnostics** (Activity): a report with user names and home paths replaced, for bug reports.
 
 ### Plugins
@@ -2623,14 +2643,16 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 **Settings -> Add-ons -> Plugins** lists what runs inside the app as plugins: **Live
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
-support) and the **Telemetry relay** ([set it up](#set-up-the-relay)). All of them are part of the app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
-section, in the same place in `config.toml` as before (`[experimental] telemetry`, `[bridge]
-enabled`; the MCP server's switch is never saved). Turn one on or off in either place and the
-other follows. The Local MCP server has no other section: its row is where you switch it on
-(after a note about the memory its workers use), copy its address and token, and find **How
-to connect**. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,
-and links to its own settings; **Details** shows its id, version and what it may do while its
-switch is on.
+support) and the **Telemetry relay** ([set it up](#set-up-the-relay)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place in
+`config.toml` as before (`[experimental] telemetry`, `[bridge] enabled`; the MCP server's switch is
+never saved: it is off at every start, and turning it on first notes the memory its workers use).
+
+A plugin that is **off** is its switch and one line. Everything else of it is gone from the app, or
+is one line such as "Telemetry bridge is off." with a link to that switch. Turn it **on** and its
+page shows its state and its own settings, as closed parts with a line each that says what is set;
+only a part that needs something is open. **What it may do** lists what it needs, what uses it, its
+id and version. A plugin that needs another sits under it; while that one is off it is dimmed and
+says "Needs Live telemetry" with a link, and keeps its own switch as you set it.
 
 A row is in one of five states:
 
@@ -2647,12 +2669,11 @@ A row is in one of five states:
 
 **Telemetry relay.** Its switch puts the relay into the app and never starts sharing. Off (the
 default, also after an update from 1.x), nothing of the relay runs, shows or reads your keyring. On,
-the row says to which relay, whether you are signed in and what would be sent, and has **Set up**,
-**Change address**, **Sign in with Discord** / **Sign out**, **Choose what is sent** and **Start
-sharing** / **Stop sharing**. Starting asks first, naming the relay, the data and who can read it.
+its page shows the relay panel ([above](#share-with-a-relay)): the relay and room, the sign-in,
+what is sent, and **Start sharing** / **Stop sharing**. Starting asks first, naming the relay, the data and who can read it.
 Turning the plugin off while it shares asks too, stops at once and keeps the address, room, sign-in
 and choices. Another address stops sharing until you start it again. If sharing was on in 1.x, the
-row and the Sharing page ask "Start it again?" once. **Sign out** stops sharing; signing in again
+page and Team relay ask "Start it again?" once. **Sign out** stops sharing; signing in again
 does not start it.
 
 **Pausing.** Turning off a plugin others need asks first ("Turn off Live telemetry? This also
@@ -2679,7 +2700,8 @@ over sooner.
 The window can be as small as 520 x 480, for a portrait monitor or a column beside the game:
 
 - **Narrow window** (under 768 px at the current size): the sidebar becomes a row of icons
-  (each says its name on hover and to screen readers). The expand button opens it over the page
+  (each says its name on hover and to screen readers; one with pages under it opens them as a
+  menu). The expand button opens it over the page
   until you pick a screen, press Escape or click beside it; your sidebar width for wide windows
   stays as you set it. The header drops the page description and wraps its buttons; the footer
   keeps the link icons and the build.

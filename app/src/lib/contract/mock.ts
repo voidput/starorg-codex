@@ -34,7 +34,7 @@
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
  * LAN view (off, no device paired, by default): `&lan=on` or `&lan=pairing` (a pairing window
- * open with its QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (LAN
+ * open with its QR code: the Settings > LAN view and overlay card), `&lan=disabled` (LAN
  * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
@@ -75,7 +75,7 @@ import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, M
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
-import { createPluginsMock, pluginsMockFor } from './mock-plugins';
+import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createPacksMock } from './mock-packs';
@@ -1072,7 +1072,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&telemetry=missions` (or `gamelog`) also turns on Game.log events and Missions;
   // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES), `&away=<state>` an
   // away view on the Now tab (AWAY_DEMO_STATES).
-  const teleParam = params.get('telemetry');
+  // `&plugins=mix|on` start Live telemetry too, unless `&telemetry=` says otherwise.
+  const ownPlugins = params.get('plugins');
+  const teleParam = params.get('telemetry') ?? (ownPlugins === 'on' || ownPlugins === 'mix' || ownPlugins === 'nodevices' ? 'on' : null);
   if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
@@ -1161,10 +1163,40 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
   // Plugins list (mock-plugins.ts): the Rust sample's rows; `&plugins=none` (no plugin: the
   // card is hidden), `&plugins=error` (the host refused the compiled-in set).
+  /** The windows that read Live telemetry's status again when its plugin switch changes. */
+  const telemetryChanged = new Set<() => void>();
+  let virpilOn = ownPlugins === 'on' || ownPlugins === 'mix';
+  if (ownPlugins === 'on') {
+    void telemetry.handlers.telemetry_bridge_configure({ req: { enabled: true, port: 8765 } });
+    mcp = clone(SAMPLES.set_mcp_enabled);
+  }
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
+    ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
+      ? {
+          switches: {
+            'tools.starorg.telemetry': {
+              get: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
+              set: (on: boolean) => {
+                const s = telemetry.handlers.telemetry_status({}) as T.TelemetryStatus;
+                void telemetry.handlers.telemetry_configure({ req: { target: null, settings: { ...s.settings, enabled: on }, replace_other: false } });
+                telemetryChanged.forEach((f) => f());
+              },
+            },
+            'tools.starorg.bridge': {
+              get: () => (telemetry.handlers.telemetry_bridge_status({}) as T.TelemetryBridgeStatus).settings.enabled,
+              set: (on: boolean) => {
+                const s = telemetry.handlers.telemetry_bridge_status({}) as T.TelemetryBridgeStatus;
+                void telemetry.handlers.telemetry_bridge_configure({ req: { ...s.settings, enabled: on } });
+              },
+            },
+            'tools.starorg.mcp': { get: () => mcp.running, set: (on: boolean) => void (mcp = clone(on ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status)) },
+            'tools.starorg.virpil': { get: () => virpilOn, set: (on: boolean) => void (virpilOn = on) },
+          },
+        }
+      : {}),
   });
   // Device lights (mock-devices.ts): the Rust samples (mock device, made-up Virpil-like
   // devices); `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error`.
@@ -2257,6 +2289,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&autoapply=1`: Settings > Game > "Always apply automatically when needed" on.
   settings.auto_apply = params.get('autoapply') === '1';
   if (params.get('installs') === '0') installs.length = 0;
+  // A switch changed in a plugin's own settings: the Plugins list says so, as the host does.
+  for (const name of ['telemetry_configure', 'telemetry_bridge_configure', 'set_mcp_enabled'] as const) {
+    const f = h[name] as unknown as (a: unknown) => unknown;
+    (h as unknown as Record<string, unknown>)[name] = (a: unknown) => {
+      const r = f(a);
+      pluginsMock.changed();
+      return r;
+    };
+  }
   const failing = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
   // `&busy=<n>`: the first n plan_setup calls find another process reading (code busy).
   let busyLeft = Number(params.get('busy') ?? 0);
@@ -2324,8 +2365,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return telemetry.onTelemetry(cb);
     },
     // One mock per page: no other window changes its status.
-    async onTelemetryStatus() {
-      return () => {};
+    async onTelemetryStatus(cb) {
+      const f = () => cb({ from: 'plugins' });
+      telemetryChanged.add(f);
+      return () => void telemetryChanged.delete(f);
     },
     async onTelemetryAlerts() {
       return () => {};

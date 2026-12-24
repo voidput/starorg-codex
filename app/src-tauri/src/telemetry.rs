@@ -501,7 +501,7 @@ pub fn alert_test_with(
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
-            "Turn on Notifications under Settings -> Live telemetry -> Alerts and sounds first."
+            "Turn on Notifications under Settings -> Add-ons -> Live telemetry -> Alerts and sounds first."
                 .into(),
         ));
     }
@@ -995,7 +995,7 @@ fn threshold(t: &Trigger) -> (Option<f64>, Option<f64>) {
     }
 }
 
-/// Settings -> Live telemetry -> Notifications and the screen's Alerts panel: the rules as
+/// Settings -> Add-ons -> Live telemetry -> Notifications and the screen's Alerts panel: the rules as
 /// the user has them next to their defaults, and the recent alerts.
 pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
     let defaults = alerts::defaults();

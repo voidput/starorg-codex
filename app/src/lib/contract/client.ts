@@ -743,7 +743,7 @@ export const api = {
   onTelemetryAlerts: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryAlerts(cb),
   /** The telemetry display window opened or closed (the Live page's button). */
   onTelemetryDisplay: async (cb: (e: DisplayStatus) => void) => (await getTransport()).onTelemetryDisplay(cb),
-  /** The telemetry relay's connection (Settings > Live telemetry > Share with a relay). */
+  /** The telemetry relay's connection (Settings > Add-ons > Live telemetry > Share with a relay). */
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
   /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),

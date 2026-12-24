@@ -90,7 +90,7 @@ couple of seconds, with any error named by file and line.
 
 ## Using pack sounds
 
-- Every Sound menu (Settings > Live telemetry > Alerts and sounds: by severity, per rule, per
+- Every Sound menu (Settings > Add-ons > Live telemetry > Alerts and sounds: by severity, per rule, per
   Game.log event) lists each installed pack with sounds switched on as **Pack: <name>**, each
   of its sounds by name. Any alert can play any sound of a pack. **Test** plays the real alert;
   **Play** in the Packs list plays one sound.

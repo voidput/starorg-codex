@@ -9,7 +9,7 @@
    *   saved size), or where the desktop puts it; "Fullscreen when it opens" on that monitor. Not
    *   while it is open (it saves its own place as it moves: drag it there) and not under Wayland
    *   (`can_place` false: the desktop places windows).
-   * - Window mode: DisplayModeSetting, the same component as Settings > Live telemetry
+   * - Window mode: DisplayModeSetting, the same component as Settings > Add-ons > Live telemetry
    *   (Windowed, Borderless, Fullscreen while open).
    * - What it shows: while it is open, the page it shows now (following included; the display
    *   says so under `DISPLAY_SHOWN_KEY`), else the page it opens on (Cockpit, Missions, Session,

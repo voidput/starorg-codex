@@ -21,13 +21,13 @@ pub mod telemetry;
 pub mod virpil;
 
 /// Live telemetry's plugin id (fixed: grants and bindings refer to it).
-pub const TELEMETRY_ID: &str = "com.voidput.telemetry";
+pub const TELEMETRY_ID: &str = "tools.starorg.telemetry";
 /// The telemetry bridge's plugin id.
-pub const BRIDGE_ID: &str = "com.voidput.bridge";
+pub const BRIDGE_ID: &str = "tools.starorg.bridge";
 /// The local MCP server's plugin id.
-pub const MCP_ID: &str = "com.voidput.mcp";
+pub const MCP_ID: &str = "tools.starorg.mcp";
 /// The telemetry relay's plugin id.
-pub const RELAY_ID: &str = "com.voidput.relay";
+pub const RELAY_ID: &str = "tools.starorg.relay";
 
 /// The built-ins' manifests, embedded; the graph test reads the same texts.
 pub const TELEMETRY_MANIFEST: &str = include_str!("telemetry/plugin.toml");

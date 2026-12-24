@@ -1,6 +1,6 @@
 # The Virpil LEDs plugin (v2-virpil-leds.md, "Manifest"), compiled in with include_str!.
 [plugin]
-id = "com.voidput.virpil"
+id = "tools.starorg.virpil"
 name = "Virpil LEDs"
 description = "Lists Virpil devices and keeps the lights you set up. No light changes yet: nothing is sent to a device."
 version = "0.1.0"
@@ -10,7 +10,7 @@ experimental = true
 
 [depends]
 # Assumption (spec Open 3): no device is opened until telemetry runs.
-requires = ["com.voidput.telemetry"]
+requires = ["tools.starorg.telemetry"]
 # The binding engine holds the stream, not the driver.
 holds = false
 

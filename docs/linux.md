@@ -424,7 +424,7 @@ Tick each box; when something differs, note what you saw.
 
 ### LAN view
 
-- [ ] Turn on Live telemetry. On Settings -> Live telemetry -> **LAN view**, press **Turn on**.
+- [ ] Turn on Live telemetry. On Settings -> LAN view and overlay -> **LAN view**, press **Turn on**.
       The card shows "Address in use: 192.168.x.x (private address), automatic" and the port
       (8766). Activity says `LAN view: listening (port 8766)`.
 - [ ] Firewall: with ufw or firewalld blocking incoming connections, the phone cannot load the

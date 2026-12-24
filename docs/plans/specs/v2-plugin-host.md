@@ -85,7 +85,7 @@ session_only = false             # optional, default false: true = the switch is
 min_app = "2.0.0"                # optional: older apps say "needs a newer app"
 
 [depends]
-requires = ["com.voidput.telemetry"]   # plugin ids; cannot run without them
+requires = ["tools.starorg.telemetry"]   # plugin ids; cannot run without them
 optional = []                          # plugin ids; used when running, never waited for
 holds = true                           # default false; see section 6
 
@@ -160,7 +160,8 @@ manifest that uses them sets `min_app`, so a 2.0 app refuses it with a plain mes
 them add checks to this crate and not a second model:
 
 - R10: the built-in ids are the compiled-in set. A loaded manifest (P5) that uses one of
-  them, or the `com.voidput.` prefix, is refused. A dependency on a built-in id resolves to
+  them, or the `tools.starorg.` prefix (or `com.voidput.`, the built-ins' prefix before
+  2.0.0-alpha, kept reserved), is refused. A dependency on a built-in id resolves to
   the built-in only.
 - R11: a `User` grant (P5) is stored against the plugin id plus its content hash, so a new
   artefact under an old id starts with nothing.
@@ -180,9 +181,9 @@ Built-in manifests in P2 (ids are fixed from here on; grants and bindings refer 
 
 | Id | Kind | Requires | Holds | Session only |
 |---|---|---|---|---|
-| `com.voidput.telemetry` | `provider` | none | no | no |
-| `com.voidput.bridge` | `sink`, `server` | `com.voidput.telemetry` | yes | no |
-| `com.voidput.mcp` | `server` | none | no | yes |
+| `tools.starorg.telemetry` | `provider` | none | no | no |
+| `tools.starorg.bridge` | `sink`, `server` | `tools.starorg.telemetry` | yes | no |
+| `tools.starorg.mcp` | `server` | none | no | yes |
 
 Their capability lists are written in the sibling specs, in the keys and names of this
 section.
@@ -465,9 +466,9 @@ go to the place the switch lives today, through the code that owns it today.
 
 | Plugin | Switch | Where | `set_enabled(true)` | `set_enabled(false)` |
 |---|---|---|---|---|
-| `com.voidput.telemetry` | `[experimental] telemetry` | `crates/starorg-core/src/telemetry.rs:50-51` | `NeedsSetup` (Live telemetry section): needs a channel, writes `USER.cfg` | today's off path: line removed from `USER.cfg`, then the key |
-| `com.voidput.bridge` | `[bridge] enabled` | `crates/starorg-core/src/config.rs:594-607` | saved; state follows from telemetry and the port | saved |
-| `com.voidput.mcp` | none: memory only, off at every start | `app/src-tauri/src/mcp.rs:3-8` | starts the server, new token | stops it |
+| `tools.starorg.telemetry` | `[experimental] telemetry` | `crates/starorg-core/src/telemetry.rs:50-51` | `NeedsSetup` (Live telemetry section): needs a channel, writes `USER.cfg` | today's off path: line removed from `USER.cfg`, then the key |
+| `tools.starorg.bridge` | `[bridge] enabled` | `crates/starorg-core/src/config.rs:594-607` | saved; state follows from telemetry and the port | saved |
+| `tools.starorg.mcp` | none: memory only, off at every start | `app/src-tauri/src/mcp.rs:3-8` | starts the server, new token | stops it |
 
 - Sub-switches are not plugin switches and stay with their sections: `telemetry_port`,
   `telemetry_triggers`, `telemetry_record`, the Game.log family, the alert keys; `[bridge]
@@ -558,6 +559,9 @@ A new card, `PluginsSection.svelte`, in Settings -> Advanced, above the Experime
 its section; it does not copy it. Since 2.0 the card sits in Add-ons, and the MCP server has
 no section of its own: its row holds the connection details (`McpPluginRow.svelte`), as the
 relay's holds its controls.
+
+Since 2.0's Settings tree every plugin has its own page under Plugins and the list is short and
+nested; see [settings-tree](settings-tree.md), "Built so far". What follows is the first version.
 
 One row per plugin, in start order:
 
@@ -727,8 +731,9 @@ Registry (H5)
 - `Registry::for_app(version)` also refuses a manifest whose `min_app` is newer
   (`BadManifest`); `Registry::new()` skips that check.
 - `PluginOrigin::Loaded` exists for the built-in-only rules; only a crate-internal
-  `register` (used by tests) makes one. A loaded plugin with a `com.voidput.` id is refused
-  (R10). `PluginOrigin::tier()` gives the R12 text.
+  `register` (used by tests) makes one. A loaded plugin with a `tools.starorg.` or `com.voidput.` id
+  is refused (R10). A host moves plugin storage saved under a `com.voidput.` id to its
+  `tools.starorg.` name when it starts (`storage::migrate_legacy_ids`). `PluginOrigin::tier()` gives the R12 text.
 - A cycle is reported once per cycle, as a path that repeats its first id.
 
 Host (H6, H7)
@@ -837,7 +842,7 @@ Contract, real backend and registration (H9, H10, H11), app crate
   host's signal bus; the app sets the link once the backend is shared (`plugins_attach` in
   `lib.rs`). Until then every built-in reads as off and does nothing, so the many test backends
   run no plugin. The sink (`plugins` event) is set in `setup`.
-- The telemetry relay (`com.voidput.relay`, 2026-12-23): a sink over `RelayHost`, last in the
+- The telemetry relay (`tools.starorg.relay`, 2026-12-23): a sink over `RelayHost`, last in the
   registry. Its switch is its own key, `[relay] plugin`, and is not Start sharing (owner,
   2026-12-24): a plugin that is off is gone from the window but for one line and a link; details in [telemetry-relay.md](telemetry-relay.md#as-a-plugin-built-2026-12-23). It
   added `Host::nudger()`: a queued pass other code may ask for while it holds its own locks.
@@ -850,7 +855,7 @@ Contract, real backend and registration (H9, H10, H11), app crate
   `MockBackend::with_builtin_plugins()` swaps in the real built-ins for tests. TS mirror
   `plugins.ts`, `mock-plugins.ts` (`&plugins=none|error`), `Transport.onPlugins`.
 - **The built-ins are wrappers, not owners (H11).** LT5 to LT9 and B3 to B10 are not built, so:
-  - `com.voidput.telemetry`: `enabled()` is `[experimental] telemetry`; `set_enabled(true)`
+  - `tools.starorg.telemetry`: `enabled()` is `[experimental] telemetry`; `set_enabled(true)`
     answers `NeedsSetup("telemetry")`; `set_enabled(false)` calls `telemetry_configure` with the
     switch off for the channel carrying the line (Settings' own off path: `USER.cfg` lines
     removed, the relay told). `readiness()` is `readiness_of` over `TelemetryStatus`, the link
@@ -858,13 +863,13 @@ Contract, real backend and registration (H9, H10, H11), app crate
     `port_question`; texts from v2-telemetry-plugin.md section 3). `start`, `stop` and
     `demand` change nothing: the stream still follows `telemetry_bridge_sync` and the screens'
     holds. Activity: "Streaming" or "Idle: nothing is using the stream".
-  - `com.voidput.bridge`: `enabled()` is `[bridge] enabled`; `set_enabled` saves it through
+  - `tools.starorg.bridge`: `enabled()` is `[bridge] enabled`; `set_enabled` saves it through
     `telemetry_bridge_save` and runs `telemetry_bridge_sync`, as Settings does. A hand-edited
     bad port is `waiting` (`port_not_usable`), a taken port `waiting` (`port_in_use`), another
     failed start `failed` (from `start`, or reported from `activity()` when found later).
     The server itself still follows the sync, so with telemetry `waiting` for a passphrase
     the row reads waiting while the server may listen (the card shows listening).
-  - `com.voidput.mcp`: the switch is a new memory-only flag in `McpHost` (`McpHost::switch`,
+  - `tools.starorg.mcp`: the switch is a new memory-only flag in `McpHost` (`McpHost::switch`,
     `Backend::mcp_switch`), set by `enable` and cleared by `disable`, so both entrances read
     one switch; `McpStatus` is unchanged. A failed start leaves the switch on and the row
     `failed`; Settings' card shows its switch off with "Not started: ..." (its switch follows
@@ -1020,7 +1025,7 @@ New questions from this spec:
     (`crates/starorg-core/src/config.rs:37-39`). The **switch** of the first plugin with no
     1.x key is a separate question. Assumed in v2-devices-and-bindings.md (Open 3) and
     v2-virpil-leds.md (Open 10): one new key, `[experimental] devices`, off by default, which
-    in 2.0 is the switch of the one device plugin, `com.voidput.virpil`. Whether later device
+    in 2.0 is the switch of the one device plugin, `tools.starorg.virpil`. Whether later device
     plugins get their own key is not decided.
 12. **Store test filter.** Section 11 changes a gate line in `ci.yml` and AGENTS.md.
     Recommendation: accept; otherwise the graph test never runs in the Store flavour.

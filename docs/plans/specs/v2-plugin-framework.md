@@ -2,7 +2,7 @@
 title: "2.x: plugin framework and device integrations"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # 2.x: plugin framework and device integrations
@@ -139,8 +139,8 @@ the bridge and the Virpil bindings.
 
 ```toml
 [depends]
-requires = ["com.voidput.telemetry"]     # cannot run without it
-optional = ["com.voidput.mcp"]           # uses it when it is there
+requires = ["tools.starorg.telemetry"]     # cannot run without it
+optional = ["tools.starorg.mcp"]           # uses it when it is there
 holds = true                              # keeps the provider's stream running, screen closed
 ```
 
@@ -257,7 +257,7 @@ Store policy check.
 
 ```toml
 [plugin]
-id = "com.voidput.virpil"          # reverse-DNS, stable
+id = "tools.starorg.virpil"          # reverse-DNS, stable
 name = "Virpil LEDs"
 version = "0.1.0"
 api = "1"                           # plugin API major
@@ -522,7 +522,7 @@ Still open:
 | [v2-threat-model.md](v2-threat-model.md) | P0 | Assets, trust levels, 16 threats, and the rules each other spec must contain |
 | [v2-signals.md](v2-signals.md) | P1 | `starorg-signals`: the catalogue (version 1, 151 signals), the bus, the two built-in frame classes, the publisher in today's telemetry code |
 | [v2-plugin-host.md](v2-plugin-host.md) | P2 | `starorg-plugin-api` and `starorg-plugin-host`: manifest, plugin trait, dependency graph, states, holds, broker, audit list, Plugins section |
-| [v2-telemetry-plugin.md](v2-telemetry-plugin.md) | P2 | Live telemetry as the built-in `com.voidput.telemetry`: trusted capabilities, blocked reasons, holds, masking, the action gate, switching off |
+| [v2-telemetry-plugin.md](v2-telemetry-plugin.md) | P2 | Live telemetry as the built-in `tools.starorg.telemetry`: trusted capabilities, blocked reasons, holds, masking, the action gate, switching off |
 | [v2-bridge-and-mcp-plugins.md](v2-bridge-and-mcp-plugins.md) | P2 | The telemetry bridge and the app's MCP adapter as built-ins, with 1.x clients unchanged |
 | [v2-devices-and-bindings.md](v2-devices-and-bindings.md) | P3 | `starorg-devices`, the brokered HID transport, the binding engine, profile schema 4, the Devices screen |
 | [v2-virpil-leds.md](v2-virpil-leds.md) | P3 | The Virpil LED driver: detection, device table, frames and reset, the rest of research R1 |

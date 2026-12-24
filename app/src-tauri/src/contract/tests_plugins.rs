@@ -25,10 +25,10 @@ fn set(b: &MockBackend, id: &str, enabled: bool, confirm: bool) -> PluginSetResu
 pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
     let b = MockBackend::default();
     let list = b.plugins_list().unwrap();
-    let confirm = set(&b, "com.voidput.telemetry", false, false);
-    let setup = set(&b, "com.voidput.telemetry", true, false);
+    let confirm = set(&b, "tools.starorg.telemetry", false, false);
+    let setup = set(&b, "tools.starorg.telemetry", true, false);
     let refused = set(&b, "com.example.lights", true, false);
-    let mcp_on = set(&b, "com.voidput.mcp", true, false);
+    let mcp_on = set(&b, "tools.starorg.mcp", true, false);
     let retry = b
         .plugin_retry(PluginIdRequest {
             id: "com.example.overlay".into(),
@@ -54,7 +54,7 @@ fn the_mock_shows_every_state() {
     assert_eq!(l.api, "1");
     assert_eq!(l.error, None);
     let state = |id: &str| row(&l, id).state.clone();
-    match state("com.voidput.telemetry") {
+    match state("tools.starorg.telemetry") {
         PluginStateInfo::Waiting {
             cause: PluginWaitCause::Own { reason },
         } => {
@@ -63,19 +63,19 @@ fn the_mock_shows_every_state() {
         }
         s => panic!("{s:?}"),
     }
-    match state("com.voidput.bridge") {
+    match state("tools.starorg.bridge") {
         PluginStateInfo::Waiting {
             cause: PluginWaitCause::Provider {
                 id, state, reason, ..
             },
         } => {
-            assert_eq!(id, "com.voidput.telemetry");
+            assert_eq!(id, "tools.starorg.telemetry");
             assert_eq!(state, PluginProviderState::Waiting);
             assert_eq!(reason.unwrap().text, "pick a channel");
         }
         s => panic!("{s:?}"),
     }
-    assert_eq!(state("com.voidput.mcp"), PluginStateInfo::Off);
+    assert_eq!(state("tools.starorg.mcp"), PluginStateInfo::Off);
     assert!(matches!(
         state("com.example.overlay"),
         PluginStateInfo::Failed { .. }
@@ -93,9 +93,9 @@ fn the_mock_shows_every_state() {
     // Start order: the provider before its dependents.
     let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
     let pos = |id| ids.iter().position(|x| *x == id).unwrap();
-    assert!(pos("com.voidput.telemetry") < pos("com.voidput.bridge"));
+    assert!(pos("tools.starorg.telemetry") < pos("tools.starorg.bridge"));
     assert!(pos("com.example.clock") < pos("com.example.panel"));
-    let t = row(&l, "com.voidput.telemetry");
+    let t = row(&l, "tools.starorg.telemetry");
     assert_eq!(t.tier, "Built-in");
     assert_eq!(t.setup.as_deref(), Some("telemetry"));
     assert_eq!(
@@ -103,7 +103,7 @@ fn the_mock_shows_every_state() {
         Some("The telemetry line is removed from USER.cfg.")
     );
     assert_eq!(t.used_by[0].name, "Telemetry bridge");
-    assert!(row(&l, "com.voidput.mcp").session_only);
+    assert!(row(&l, "tools.starorg.mcp").session_only);
 }
 
 #[test]
@@ -135,7 +135,7 @@ fn switching_a_provider_off_asks_first_and_pauses_on_confirm() {
         PluginStateInfo::Running
     );
     // Telemetry cannot be switched on in one click.
-    let r = set(&b, "com.voidput.telemetry", true, false);
+    let r = set(&b, "tools.starorg.telemetry", true, false);
     assert_eq!(r.outcome, PluginSetOutcome::NeedsSetup);
     assert_eq!(r.setup.as_deref(), Some("telemetry"));
 }
@@ -143,13 +143,13 @@ fn switching_a_provider_off_asks_first_and_pauses_on_confirm() {
 #[test]
 fn the_audit_names_ids_and_counts_only() {
     let b = MockBackend::default();
-    set(&b, "com.voidput.mcp", true, false);
-    set(&b, "com.voidput.mcp", false, false);
+    set(&b, "tools.starorg.mcp", true, false);
+    set(&b, "tools.starorg.mcp", false, false);
     let a = b.plugins_audit().unwrap();
     assert!(
         a.entries
             .iter()
-            .any(|e| e.plugin == "com.voidput.mcp" && e.kind == "started")
+            .any(|e| e.plugin == "tools.starorg.mcp" && e.kind == "started")
     );
     for e in &a.entries {
         assert_eq!(e.at, "2026-12-23T04:26:40Z");
@@ -163,7 +163,7 @@ fn plugins_over_ipc() {
     assert_eq!(v["api"], json!("1"));
     let v = super::tests::ipc(
         "plugin_set_enabled",
-        json!({"req": {"id": "com.voidput.mcp", "enabled": true}}),
+        json!({"req": {"id": "tools.starorg.mcp", "enabled": true}}),
     )
     .unwrap();
     assert_eq!(v["outcome"], json!("done"));
@@ -243,38 +243,38 @@ fn old_and_new_paths_agree() {
     assert_eq!(
         ids,
         [
-            "com.voidput.telemetry",
-            "com.voidput.bridge",
-            "com.voidput.mcp",
-            "com.voidput.virpil",
-            "com.voidput.relay"
+            "tools.starorg.telemetry",
+            "tools.starorg.bridge",
+            "tools.starorg.mcp",
+            "tools.starorg.virpil",
+            "tools.starorg.relay"
         ]
     );
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
     // default is off (tests/real_plugins.rs).
-    let relay_on = |id: &str| crate::relay::RELAY_AVAILABLE && id == "com.voidput.relay";
+    let relay_on = |id: &str| crate::relay::RELAY_AVAILABLE && id == "tools.starorg.relay";
     assert!(
         l.plugins.iter().all(|p| p.enabled == relay_on(&p.id)),
         "all off by default"
     );
     // MCP: Settings' card switch, then the list.
     b.set_mcp_enabled(McpToggle { enabled: true }).unwrap();
-    let mcp = |b: &MockBackend| row(&b.plugins_list().unwrap(), "com.voidput.mcp").clone();
+    let mcp = |b: &MockBackend| row(&b.plugins_list().unwrap(), "tools.starorg.mcp").clone();
     assert!(mcp(&b).enabled);
     assert_eq!(mcp(&b).state, PluginStateInfo::Running);
     b.set_mcp_enabled(McpToggle { enabled: false }).unwrap();
     assert_eq!(mcp(&b).state, PluginStateInfo::Off);
     // And the list's switch, then the card.
-    set(&b, "com.voidput.mcp", true, false);
+    set(&b, "tools.starorg.mcp", true, false);
     assert!(b.mcp_status().unwrap().running);
-    set(&b, "com.voidput.mcp", false, false);
+    set(&b, "tools.starorg.mcp", false, false);
     assert!(!b.mcp_status().unwrap().running);
     // The bridge: the list's switch is `[bridge] enabled`.
-    let r = set(&b, "com.voidput.bridge", true, false);
+    let r = set(&b, "tools.starorg.bridge", true, false);
     assert_eq!(r.outcome, PluginSetOutcome::Done);
     assert!(b.telemetry_bridge_prefs().enabled);
     assert!(matches!(
-        &row(&r.list, "com.voidput.bridge").state,
+        &row(&r.list, "tools.starorg.bridge").state,
         PluginStateInfo::Waiting {
             cause: PluginWaitCause::Provider {
                 state: PluginProviderState::Off,
@@ -282,7 +282,7 @@ fn old_and_new_paths_agree() {
             }
         }
     ));
-    set(&b, "com.voidput.bridge", false, false);
+    set(&b, "tools.starorg.bridge", false, false);
     assert!(!b.telemetry_bridge_prefs().enabled);
     // Settings' bridge section, then the list.
     b.telemetry_bridge_configure(TelemetryBridgeSettings {
@@ -290,9 +290,9 @@ fn old_and_new_paths_agree() {
         port: starorg_core::config::BRIDGE_PORT,
     })
     .unwrap();
-    assert!(row(&b.plugins_list().unwrap(), "com.voidput.bridge").enabled);
+    assert!(row(&b.plugins_list().unwrap(), "tools.starorg.bridge").enabled);
     // Live telemetry cannot be switched on from the list: it needs its setup.
-    let r = set(&b, "com.voidput.telemetry", true, false);
+    let r = set(&b, "tools.starorg.telemetry", true, false);
     assert_eq!(r.outcome, PluginSetOutcome::NeedsSetup);
     assert_eq!(r.setup.as_deref(), Some("telemetry"));
     assert!(!b.telemetry_status().unwrap().settings.enabled);
@@ -300,18 +300,18 @@ fn old_and_new_paths_agree() {
     // (the bridge pauses), then goes through Settings' own off path.
     b.tele().settings.enabled = true;
     let l = b.plugins_list().unwrap();
-    assert!(row(&l, "com.voidput.telemetry").enabled);
-    let r = set(&b, "com.voidput.telemetry", false, false);
+    assert!(row(&l, "tools.starorg.telemetry").enabled);
+    let r = set(&b, "tools.starorg.telemetry", false, false);
     assert_eq!(r.outcome, PluginSetOutcome::NeedsConfirm);
-    assert_eq!(r.pauses[0].id, "com.voidput.bridge");
+    assert_eq!(r.pauses[0].id, "tools.starorg.bridge");
     assert!(
         b.telemetry_status().unwrap().settings.enabled,
         "nothing changed"
     );
-    let r = set(&b, "com.voidput.telemetry", false, true);
+    let r = set(&b, "tools.starorg.telemetry", false, true);
     assert_eq!(r.outcome, PluginSetOutcome::Done);
     assert!(!b.telemetry_status().unwrap().settings.enabled);
-    let bridge = row(&r.list, "com.voidput.bridge");
+    let bridge = row(&r.list, "tools.starorg.bridge");
     assert!(bridge.enabled, "a paused bridge keeps its switch");
     assert!(b.telemetry_bridge_prefs().enabled);
 }
@@ -321,18 +321,18 @@ fn try_again_keeps_a_running_server_and_a_new_host_begins_with_mcp_off() {
     use super::Backend;
     let b = builtins();
     // "Try again" on a server that runs changes nothing (same server, same token).
-    set(&b, "com.voidput.mcp", true, false);
+    set(&b, "tools.starorg.mcp", true, false);
     let token = b.mcp_status().unwrap().token;
     assert!(token.is_some());
     let l = b.plugin_retry(PluginIdRequest {
-        id: "com.voidput.mcp".into(),
+        id: "tools.starorg.mcp".into(),
     });
     assert_eq!(
-        row(&l.unwrap(), "com.voidput.mcp").state,
+        row(&l.unwrap(), "tools.starorg.mcp").state,
         PluginStateInfo::Running
     );
     assert_eq!(b.mcp_status().unwrap().token, token);
     // A second host (a new app start) begins with MCP off.
     let again = builtins();
-    assert!(!row(&again.plugins_list().unwrap(), "com.voidput.mcp").enabled);
+    assert!(!row(&again.plugins_list().unwrap(), "tools.starorg.mcp").enabled);
 }

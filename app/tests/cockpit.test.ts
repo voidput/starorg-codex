@@ -96,15 +96,15 @@ test('a monitor pick centres the saved size on it, never larger than it', () => 
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
-test('Sharing embeds the same sections as Settings, and the stream overlay card', () => {
-  const sharing = src('components/screens/SharingScreen.svelte');
+test('each way of sharing has the same section as Settings, on a page of its own', () => {
+  const sharing = src('components/screens/SharePage.svelte');
+  // The Sharing page itself is the four rows: no settings on it.
+  assert.ok(!/<(Bridge|Relay|Lan|Overlay)\w*(Section|Panel)/.test(src('components/screens/SharingScreen.svelte')));
   const settings = src('components/settings/TelemetryCategory.svelte');
-  for (const c of ['BridgeSection', 'LanSection']) {
-    // Sharing's LAN view card hands its pairing to the page's "Pair a device" drawer (`drawer`).
-    assert.ok(new RegExp(`<${c}( drawer)? />`).test(sharing), `Sharing shows ${c}`);
-    assert.ok(settings.includes(`<${c} />`), `Settings keeps ${c}`);
-  }
-  assert.ok(sharing.includes('<RelayPanel />'));
+  // Sharing's LAN view card hands its pairing to the page's "Pair a device" drawer (`drawer`).
+  assert.ok(sharing.includes('<LanSection drawer />') && settings.includes('<LanSection />'));
+  assert.ok(sharing.includes('<BridgeSection />') && src('components/settings/plugins/BridgePluginPage.svelte').includes('<BridgeSection />'), 'the bridge’s own page has the same sections');
+  assert.ok(sharing.includes('<RelayPanel />') && src('components/settings/plugins/RelayPluginPage.svelte').includes('<RelayPanel />'));
   assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelayPanel />'), 'the drawer keeps it too');
   assert.ok(sharing.includes('<OverlaySection />'));
   const overlayCard = src('components/settings/OverlaySection.svelte');

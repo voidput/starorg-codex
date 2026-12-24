@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { DANGEROUS_ACTIONS, ELEMENT_KINDS, ICONS, MAX_ELEMENTS, PANEL_FORMAT, SPARK_SERIES, accepts, buttonsOf, cleanText, elementsFor, migratePanel, parsePanel, signalsOf, validActionName, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
+import { DANGEROUS_ACTIONS, ELEMENT_KINDS, ICONS, MAX_ELEMENTS, MIXED_CASE_ACTIONS, PANEL_FORMAT, SPARK_SERIES, accepts, buttonsOf, cleanText, elementsFor, migratePanel, parsePanel, signalsOf, validActionName, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 
@@ -191,8 +191,8 @@ test('the dangerous list mirrors Rust trigger::DANGEROUS and the sample data', (
 
 test('action names follow trigger::valid_action_name: a-z, 0-9, _, 1 to 64 bytes', () => {
   const rs = readFileSync(new URL('../../crates/starorg-telemetry/src/trigger.rs', import.meta.url), 'utf8');
-  assert.ok(rs.includes('/// `^[a-z0-9_]{1,64}$`'), 'the Rust rule changed: update validActionName');
-  for (const [s, want] of [['v_lights', true], ['a'.repeat(64), true], ['a'.repeat(65), false], ['', false], ['V_lights', false], ['v-lights', false], ['v lights', false], ['v_lights\n', false], [`v${String.fromCharCode(0xe9)}`, false]] as const) assert.equal(validActionName(s), want, s);
+  assert.ok(rs.includes('/// `^[a-z0-9_]{1,64}$`, or one of [`MIXED_CASE`]') && rs.includes(`MIXED_CASE: &[&str] = &[${MIXED_CASE_ACTIONS.map((a) => `"${a}"`).join(', ')}]`), 'the Rust rule changed: update validActionName');
+  for (const [s, want] of [['v_lights', true], ['toggleEquipHelmet', true], ['toggleEquiphelmet', false], ['v_Eject', false], ['a'.repeat(64), true], ['a'.repeat(65), false], ['', false], ['V_lights', false], ['v-lights', false], ['v lights', false], ['v_lights\n', false], [`v${String.fromCharCode(0xe9)}`, false]] as const) assert.equal(validActionName(s), want, s);
   const r = ok(parsePanel(doc([{ kind: 'button', at: [0, 0, 4, 4], action: 'v_lights; rm -rf /' }])));
   assert.equal(r.panel.elements.length, 0);
   assert.ok(codes(r).includes('bad_action'));
