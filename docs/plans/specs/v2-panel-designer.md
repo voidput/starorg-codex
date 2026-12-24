@@ -443,9 +443,9 @@ no registry type, no storage and no Rust twin yet.
 Readings taken where this spec is open, and differences from it (the conservative choice each
 time):
 
-- **Catalogue mirror.** The golden file carries id, kind, class, since and retired only, so
-  `verified` and `needs_ship` are read from `table.rs` text (rustfmt layout); the generator
-  throws on any id found in one file and not the other. Family is the id's first word.
+- **Catalogue mirror.** Generated from the golden file alone; the golden file carries
+  `verified` and `needs_ship` too (information only: the grow-only checks ignore them). Family
+  is the id's first word.
 - **Rules.** A leaf counts as a level: a group holding a group holding a leaf is depth 3.
   Empty groups, two operators in a leaf, texts over 64 characters or with control characters,
   and non-finite numbers are refused. A missing value (no data, no ship, N/A, an id this build
@@ -470,8 +470,10 @@ time):
   spark `window_s` 10-3600 and only the 8 series the history keeps; `list` rows 1-12 and only
   pulse, alert pulse or text signals; shield `total` is a yes/no; frame `edge` box, top,
   bottom, left, right; panel `size` heights 1-24, `min`/`max` widened to hold `default`.
-- **Text** also loses zero-width characters, the BOM, line separators and lone surrogates;
-  spaces collapse. Markup is kept as literal words (never rendered as markup).
+- **Text**: one cleaner for panels, looks and rule words (`lib/designer/text.ts`): NFKC; C0, C1,
+  every format character, line separators, invisible fillers, variation selectors and the tag
+  block removed; combining runs capped at 2; lone surrogates removed; spaces collapse. A rule word
+  the cleaner would change is refused. Markup is kept as literal words (never rendered as markup).
 - **Icons:** 50 Lucide names the app already imports.
 - **Dangerous buttons** are removed by `parsePanel` unless `source: 'stored'` or
   `keepDangerous`. `DANGEROUS_ACTIONS` is pinned against `trigger::DANGEROUS` and the sample
@@ -499,6 +501,35 @@ time):
   floor).
 - **Grid:** `compact` never floats panels up; on fit pages an overlapping panel moves to the
   first free place or is left out. Scroll pages stop at 400 rows; 64 panels at most per call.
+
+### Review fixes to the pure libraries (after U1)
+
+An independent review found these; each has a test that failed before its fix
+(`designerreview.test.ts`, `cockpitgrid.test.ts`, `designerlook.test.ts`, `designerpanel.test.ts`,
+`designersignals.test.ts`):
+
+- `humanName` and the grid's size ranges read their tables by own key: an action or panel id
+  named `constructor` or `__proto__` no longer throws.
+- Grid: over the 64-panel cap on a scroll page the moved or resized panel is kept; a move or
+  resize that fails returns the items as given.
+- `checkLook`: a see-through surface is measured over the bg actually seen (an opaque bg or a
+  named backdrop); with a backdrop and floor on, at the 60 % floor drawn; with floor off over a
+  see-through bg, over black and white, the worse counting.
+- `parsePanel`: `issues`, `newer` and `identity` hold at most 200 entries each (`MAX_REPORT`),
+  then one entry with the count that went (`newer` gains `what: 'more'`, `count`); newer and
+  identity are deduped and list only what is in the output (an element dropped for overlap takes
+  back what it noted and frees the element cap); tones, stack cases and shape keys stop at the
+  scan cap of 1000; unknown shape names: the first four, cleaned. Size: callers apply the file
+  caps before parsing (256 KB a file, 512 KB inflated); `textLength` refuses a panel over 256 KB
+  (`PANEL_MAX_TEXT`) or a look over 64 KB (`LOOK_MAX_TEXT`) unread.
+- A button is relabelled when its label, NFKC and lower case without white space, punctuation and
+  `_`, equals neither the action's words nor its id (`isRelabelled`, used by the renderer too).
+- -0 reads as 0; a rule leaf's fields are read once from its own keys; names every object has are
+  never `map` keys; `evalRule` and `lookToCssVars` never throw on unparsed input; issue paths
+  `title` and `floor` (was `.title`, `.floor`); a bad `text` is reported once; a name that is not
+  text is reported.
+- The signals mirror reads `verified` and `needs_ship` from the golden file; the `table.rs`
+  scraping is gone.
 
 ### Built so far: step U1 (values, renderer, storage, built-ins)
 
