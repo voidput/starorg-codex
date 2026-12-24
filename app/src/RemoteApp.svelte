@@ -18,8 +18,8 @@
    *   tap is always a tap here (no hold is sent), dangerous lamps read "On the PC only", and a
    *   lost connection makes the cockpit read as stale (nothing presses).
    * - Screens (RemoteScreens.svelte, loaded when first needed): a tab only while the PC shows
-   *   screens on this device (`/api/me`); an open screen takes the whole page (alert banners
-   *   stay above it) and is opened again after a reload, until it is closed. The PC can set one
+   *   screens on this device (`/api/me`); an open screen takes the whole page (an alert is one
+   *   line over it, AlertNow.svelte) and is opened again after a reload, until it is closed. The PC can set one
    *   for this device: it opens over the page once, each time it is set (`ScreenChoice`); after
    *   that Back or another pick here stands.
    * - "This device" (RemoteDevice.svelte): its name on the PC, the PC's address, "Sound on this
@@ -47,7 +47,8 @@
   import RemoteBar from '@/components/remote/RemoteBar.svelte';
   import RemoteDevice from '@/components/remote/RemoteDevice.svelte';
   import AlertFrame from '@/components/telemetry/AlertFrame.svelte';
-  import { topFired, type FrameFire } from '@/lib/alertFrame';
+  import AlertNow from '@/components/telemetry/AlertNow.svelte';
+  import { topFired, type NowFire } from '@/lib/alertFrame';
   import RemotePair from '@/components/remote/RemotePair.svelte';
   import { setTransport } from '@/lib/contract/client';
   import { telemetryApi, type TelemetryAlert } from '@/lib/contract/telemetry';
@@ -128,13 +129,13 @@
   let banners = $state<AlertBanner[]>([]);
   let sound = $state(false);
   /** The edge frame's latest alert (AlertFrame.svelte). */
-  let frameFire = $state.raw<FrameFire | null>(null);
+  let frameFire = $state.raw<NowFire | null>(null);
   const onAlerts = (fired: TelemetryAlert[]) => {
     // Removed on the PC: a late event from the old session shows nothing.
     if (removed) return;
     banners = takeBanners(banners, fired, Date.now());
     const top = topFired(fired);
-    if (top) frameFire = { ...top, seq: (frameFire?.seq ?? 0) + 1 };
+    if (top) frameFire = { ...top, seq: (frameFire?.seq ?? 0) + 1, at: Date.now() };
     if (sound) player.submit(fired);
   };
   // One alert at a time, as in the app's windows: critical alerts and higher missile stages cut in.
@@ -470,10 +471,9 @@
   {:else if !paired}
     <RemotePair {base} {secret} {tab} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} {demoReason} {demoVia} />
   {:else if ready && extra === 'screens' && screen && Screens}
-    <div class="flex h-full flex-col">
-      {#if banners.length}<div class="shrink-0">{@render alertsBand()}</div>{/if}
-      <div class="min-h-0 flex-1">{@render screensPart()}</div>
-    </div>
+    <!-- An open screen keeps its size: the alert is one line over it, so no key moves under a finger. -->
+    <div class="h-full">{@render screensPart()}</div>
+    <AlertNow fire={frameFire} />
   {:else if ready}
     <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
   {:else}

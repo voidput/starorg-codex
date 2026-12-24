@@ -28,12 +28,14 @@
   import { designsOf, putDesign } from '@/lib/designer/layouts';
   import { toContractError } from '@/lib/contract/client';
   import { signalsOf } from '@/lib/designer/panel';
+  import AlertNow from '@/components/telemetry/AlertNow.svelte';
   import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor, viewWin } from '@/lib/designer/viewer';
   import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
   import { DISPLAY_SLOTS, displayName, type DisplaySlot } from '@/lib/display';
   import { displays } from '@/lib/stores/displays.svelte';
+  import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { followPage } from '@/lib/followPage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
@@ -233,6 +235,8 @@
             {/snippet}
           </DesignViewer>
         {/key}
+        <!-- The app's toasts are behind this dialog. -->
+        <AlertNow fire={telemetryAlerts.fire} />
       </Dialog.Content>
     </Dialog.Root>
   </div>
