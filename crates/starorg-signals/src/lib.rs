@@ -22,7 +22,9 @@ mod select;
 mod table;
 mod value;
 
-pub use bus::{Batch, Bus, ClaimError, Epoch, Publisher, SubOptions, SubscribeError, Subscription};
+pub use bus::{
+    Batch, Bus, ClaimError, Epoch, Publisher, Revoker, SubOptions, SubscribeError, Subscription,
+};
 pub use catalogue::{CATALOGUE_VERSION, Class, Family, Kind, Severity, SignalDef, SignalId, Unit};
 pub use select::{Access, AllowAll, PlainOnly, Selector, SelectorError};
 pub use value::{Sample, Source, Sources, State, Value};

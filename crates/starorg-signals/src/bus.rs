@@ -128,9 +128,13 @@ pub(crate) struct Inner {
     rejected: u64,
     /// Batches with an old epoch.
     dropped: u64,
+    /// Every publisher and subscription gets its own number, so a handle whose slot was
+    /// revoked and reused never reaches the new holder's state.
+    next_token: u64,
 }
 
 struct PubState {
+    token: u64,
     owner: &'static str,
     families: u8,
     /// 0: no stream.
@@ -138,6 +142,7 @@ struct PubState {
 }
 
 struct SubState {
+    token: u64,
     selected: Vec<bool>,
     dirty: Vec<bool>,
     last: Vec<Option<Instant>>,
@@ -155,10 +160,15 @@ fn seen<'a>(sample: &'a Sample, sources: Sources, first: &'a Value) -> &'a Value
 }
 
 impl Inner {
-    pub(crate) fn current(&self, slot: usize, epoch: Epoch) -> bool {
+    pub(crate) fn current(&self, slot: usize, token: u64, epoch: Epoch) -> bool {
         self.publishers[slot]
             .as_ref()
-            .is_some_and(|p| p.epoch != 0 && p.epoch == epoch.0)
+            .is_some_and(|p| p.token == token && p.epoch != 0 && p.epoch == epoch.0)
+    }
+
+    fn token(&mut self) -> u64 {
+        self.next_token += 1;
+        self.next_token
     }
 
     /// Stores a sample and marks the subscribers whose view of it changed.
@@ -236,6 +246,7 @@ impl Bus {
                     frame_seq: 0,
                     rejected: 0,
                     dropped: 0,
+                    next_token: 0,
                 }),
                 wake: Condvar::new(),
             }),
@@ -268,7 +279,9 @@ impl Bus {
                 });
             }
         }
+        let token = inner.token();
         let state = Some(PubState {
+            token,
             owner,
             families: mask,
             epoch: 0,
@@ -286,6 +299,7 @@ impl Bus {
         Ok(Publisher {
             shared: self.shared.clone(),
             slot,
+            token,
             families: mask,
         })
     }
@@ -315,14 +329,16 @@ impl Bus {
         } else {
             DEFAULT_MAX_HZ
         };
+        let mut inner = self.shared.lock();
+        let token = inner.token();
         let state = Some(SubState {
+            token,
             dirty: selected.clone(),
             selected,
             last: vec![None; n],
             sources: opts.sources,
             interval: Duration::from_secs_f32(1.0 / hz),
         });
-        let mut inner = self.shared.lock();
         let slot = match inner.subs.iter().position(Option::is_none) {
             Some(i) => {
                 inner.subs[i] = state;
@@ -336,6 +352,7 @@ impl Bus {
         Ok(Subscription {
             shared: self.shared.clone(),
             slot,
+            token,
         })
     }
 
@@ -377,14 +394,42 @@ fn view(sample: &Sample, id: SignalId, sources: Sources) -> Sample {
 pub struct Publisher {
     pub(crate) shared: Arc<Shared>,
     pub(crate) slot: usize,
+    pub(crate) token: u64,
     families: u8,
 }
 
 impl Publisher {
+    /// A handle that ends this publisher's claim from outside (the plugin host, when the
+    /// plugin that holds it stops). After it, every call of this publisher is dropped and the
+    /// families can be claimed again.
+    pub fn revoker(&self) -> Revoker {
+        Revoker {
+            shared: self.shared.clone(),
+            publisher: true,
+            slot: self.slot,
+            token: self.token,
+        }
+    }
+
+    /// The claim still holds (not revoked).
+    pub fn is_live(&self) -> bool {
+        self.shared.lock().publishers[self.slot]
+            .as_ref()
+            .is_some_and(|p| p.token == self.token)
+    }
+
     /// A new stream. Every signal of this publisher's families goes back to its first value
     /// (`NoData` for all but `game.link` and `game.running`); pulse counters keep counting.
     pub fn begin(&self, source: Source, at_ms: u64) -> Epoch {
         let mut inner = self.shared.lock();
+        // A revoked publisher starts nothing: epoch 0 is never current.
+        if !inner.publishers[self.slot]
+            .as_ref()
+            .is_some_and(|p| p.token == self.token)
+        {
+            inner.dropped += 1;
+            return Epoch(0);
+        }
         inner.last_epoch += 1;
         let epoch = inner.last_epoch;
         if let Some(p) = inner.publishers[self.slot].as_mut() {
@@ -405,7 +450,7 @@ impl Publisher {
         let mut woke = false;
         {
             let mut inner = self.shared.lock();
-            if !inner.current(self.slot, epoch) {
+            if !inner.current(self.slot, self.token, epoch) {
                 inner.dropped += 1;
                 return;
             }
@@ -459,7 +504,7 @@ impl Publisher {
 
     fn clear(&self, epoch: Epoch, families: u8, at_ms: u64, end: bool) {
         let mut inner = self.shared.lock();
-        if !inner.current(self.slot, epoch) {
+        if !inner.current(self.slot, self.token, epoch) {
             inner.dropped += 1;
             return;
         }
@@ -487,7 +532,60 @@ impl Publisher {
 
 impl Drop for Publisher {
     fn drop(&mut self) {
-        self.shared.lock().publishers[self.slot] = None;
+        let mut inner = self.shared.lock();
+        if inner.publishers[self.slot]
+            .as_ref()
+            .is_some_and(|p| p.token == self.token)
+        {
+            inner.publishers[self.slot] = None;
+        }
+    }
+}
+
+/// Ends one publisher's claim or one subscription from outside its holder
+/// ([`Publisher::revoker`], [`Subscription::revoker`]). Revoking twice, or after the holder
+/// dropped its handle, does nothing.
+pub struct Revoker {
+    shared: Arc<Shared>,
+    publisher: bool,
+    slot: usize,
+    token: u64,
+}
+
+impl Revoker {
+    /// The handle is still in force (not dropped, not revoked).
+    pub fn held(&self) -> bool {
+        let inner = self.shared.lock();
+        if self.publisher {
+            inner.publishers[self.slot]
+                .as_ref()
+                .is_some_and(|p| p.token == self.token)
+        } else {
+            inner.subs[self.slot]
+                .as_ref()
+                .is_some_and(|s| s.token == self.token)
+        }
+    }
+
+    pub fn revoke(&self) {
+        {
+            let mut inner = self.shared.lock();
+            if self.publisher {
+                if inner.publishers[self.slot]
+                    .as_ref()
+                    .is_some_and(|p| p.token == self.token)
+                {
+                    inner.publishers[self.slot] = None;
+                }
+            } else if inner.subs[self.slot]
+                .as_ref()
+                .is_some_and(|s| s.token == self.token)
+            {
+                inner.subs[self.slot] = None;
+            }
+        }
+        // A reader blocked in `changes` wakes and finds its subscription gone.
+        self.shared.wake.notify_all();
     }
 }
 
@@ -496,9 +594,21 @@ impl Drop for Publisher {
 pub struct Subscription {
     shared: Arc<Shared>,
     slot: usize,
+    token: u64,
 }
 
 impl Subscription {
+    /// A handle that ends this subscription from outside (the plugin host, when the plugin
+    /// that holds it stops). After it, `changes` delivers nothing.
+    pub fn revoker(&self) -> Revoker {
+        Revoker {
+            shared: self.shared.clone(),
+            publisher: false,
+            slot: self.slot,
+            token: self.token,
+        }
+    }
+
     /// Blocks the caller's own thread. Returns the signals that changed since the last call,
     /// each with its latest sample, or an empty list on timeout.
     ///
@@ -508,12 +618,22 @@ impl Subscription {
         let deadline = Instant::now() + timeout;
         let mut inner = self.shared.lock();
         loop {
+            if !inner.subs[self.slot]
+                .as_ref()
+                .is_some_and(|s| s.token == self.token)
+            {
+                // Revoked: nothing ever again. Wait out the timeout so a reader that loops
+                // on `changes` does not spin.
+                drop(inner);
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                return Vec::new();
+            }
             let now = Instant::now();
             let mut out = Vec::new();
             let mut next: Option<Instant> = None;
             {
                 let Inner { slots, subs, .. } = &mut *inner;
-                let Some(sub) = subs[self.slot].as_mut() else {
+                let Some(sub) = subs[self.slot].as_mut().filter(|s| s.token == self.token) else {
                     return out;
                 };
                 for id in SignalId::all() {
@@ -550,7 +670,13 @@ impl Subscription {
 
 impl Drop for Subscription {
     fn drop(&mut self) {
-        self.shared.lock().subs[self.slot] = None;
+        let mut inner = self.shared.lock();
+        if inner.subs[self.slot]
+            .as_ref()
+            .is_some_and(|s| s.token == self.token)
+        {
+            inner.subs[self.slot] = None;
+        }
     }
 }
 
@@ -975,5 +1101,81 @@ mod tests {
             .subscribe(&s, SubOptions::default(), &PlainOnly)
             .unwrap();
         assert_eq!(b.slot, slot);
+    }
+
+    #[test]
+    fn a_revoked_subscription_delivers_nothing_and_its_slot_is_not_shared() {
+        let bus = Bus::new();
+        let p = telemetry(&bus);
+        let e = p.begin(Source::Game, 1);
+        let a = bus
+            .subscribe(&sel(&["control.gear"]), all_sources(), &PlainOnly)
+            .unwrap();
+        assert_eq!(names(&a.changes(SOON)), ["control.gear"]);
+        a.revoker().revoke();
+        let mut b = Batch::new();
+        b.set(id("control.gear"), gear("DOWN"));
+        p.publish(e, Source::Game, 2, b);
+        assert!(a.changes(Duration::from_millis(20)).is_empty());
+        // The slot is reused by a new subscription; the old handle never reads it, and its
+        // drop leaves it alone.
+        let c = bus
+            .subscribe(&sel(&["control.gear"]), all_sources(), &PlainOnly)
+            .unwrap();
+        assert!(a.changes(Duration::from_millis(5)).is_empty());
+        drop(a);
+        assert_eq!(names(&c.changes(SOON)), ["control.gear"]);
+    }
+
+    #[test]
+    fn a_revoked_subscription_wakes_a_blocked_reader() {
+        let bus = Bus::new();
+        let a = bus
+            .subscribe(&sel(&["control.gear"]), all_sources(), &PlainOnly)
+            .unwrap();
+        a.changes(NOW);
+        let r = a.revoker();
+        let (tx, rx) = mpsc::channel();
+        let t = thread::spawn(move || {
+            let got = a.changes(Duration::from_millis(300));
+            tx.send(got.len()).unwrap();
+        });
+        thread::sleep(Duration::from_millis(20));
+        r.revoke();
+        assert_eq!(rx.recv().unwrap(), 0);
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn a_revoked_publisher_is_dropped_and_its_claim_is_free() {
+        let bus = Bus::new();
+        let p = bus.publisher("old", &[Family::Ship]).unwrap();
+        let e = p.begin(Source::Game, 1);
+        p.revoker().revoke();
+        assert!(!p.is_live());
+        let mut b = Batch::new();
+        b.set(id("ship.hull"), Value::Number(0.5));
+        p.publish(e, Source::Game, 2, b);
+        assert_ne!(
+            bus.latest(id("ship.hull"), Sources::GAME).value,
+            Value::Number(0.5)
+        );
+        assert_eq!(p.begin(Source::Game, 3), Epoch(0));
+        // The family can be claimed again, and the old handle's drop does not end the new claim.
+        let q = bus.publisher("new", &[Family::Ship]).unwrap();
+        drop(p);
+        assert!(q.is_live());
+        assert!(matches!(
+            bus.publisher("third", &[Family::Ship]),
+            Err(ClaimError::Taken { .. })
+        ));
+        let e = q.begin(Source::Game, 4);
+        let mut b = Batch::new();
+        b.set(id("ship.hull"), Value::Number(0.25));
+        q.publish(e, Source::Game, 5, b);
+        assert_eq!(
+            bus.latest(id("ship.hull"), Sources::GAME).value,
+            Value::Number(0.25)
+        );
     }
 }

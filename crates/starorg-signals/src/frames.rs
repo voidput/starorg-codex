@@ -62,7 +62,7 @@ impl Publisher {
     pub fn frame(&self, epoch: Epoch, source: Source, pair: FramePair) {
         {
             let mut inner = self.shared.lock();
-            if !inner.current(self.slot, epoch) {
+            if !inner.current(self.slot, self.token, epoch) {
                 return;
             }
             inner.frame_seq += 1;
