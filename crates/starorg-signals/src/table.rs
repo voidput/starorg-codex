@@ -1,5 +1,6 @@
-//! Catalogue version 1: 151 signals (control 35, ship 30, alert 54, mission 10, game 15,
-//! identity 7). Append only: a new signal goes at the end with `since` set to the bumped
+//! Catalogue version 2: 187 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
+//! plain, from data the frames and the Game.log fold already carry. Append only: a new signal goes at the end with `since` set to the bumped
 //! [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
@@ -63,6 +64,9 @@ const LAMP: Kind = Kind::State {
     keys: &["off", "nominal", "minor", "major", "unknown"],
 };
 
+/// A power switch as the frame has it.
+const SWITCH: Kind = Kind::State { keys: OFF_ON };
+
 // --- alert -----------------------------------------------------------------------------
 
 const fn level(id: &'static str, severity: Severity) -> SignalDef {
@@ -85,6 +89,16 @@ const fn mission(id: &'static str, kind: Kind) -> SignalDef {
 
 const fn game(id: &'static str, kind: Kind) -> SignalDef {
     def(id, Family::Game, kind)
+}
+
+/// The player's body and surroundings: numbers only, never a name or a place.
+const fn actor(id: &'static str, kind: Kind) -> SignalDef {
+    def(id, Family::Actor, kind)
+}
+
+/// Added in catalogue version 2.
+const fn v2(d: SignalDef) -> SignalDef {
+    SignalDef { since: 2, ..d }
 }
 
 const fn unverified(d: SignalDef) -> SignalDef {
@@ -368,4 +382,81 @@ pub(crate) static TABLE: &[SignalDef] = &[
     ident("identity.shard", text(16)),
     ident("identity.shard_id", text(64)),
     ident("identity.location", text(48)),
+    // ---- version 2 ----
+    // actor (11): `actor.vitals` and `actor.environment` of the frame.
+    v2(actor("actor.health", RATIO)),
+    v2(actor("actor.oxygen", RATIO)),
+    v2(actor(
+        "actor.heart_rate",
+        number(Unit::BeatsPerMinute, Some(0.0), None, 1.0),
+    )),
+    v2(actor(
+        "actor.body_temperature",
+        number(Unit::Celsius, None, None, 0.1),
+    )),
+    v2(actor("actor.gravity", number(Unit::G, None, None, 0.1))),
+    // 1 is full, as the game's own meters.
+    v2(actor("actor.food", RATIO)),
+    v2(actor("actor.drink", RATIO)),
+    v2(unverified(actor("actor.intoxication", Kind::Count))),
+    v2(actor(
+        "actor.environment.temperature",
+        number(Unit::Celsius, None, None, 1.0),
+    )),
+    v2(unverified(actor(
+        "actor.environment.radiation",
+        number(Unit::None, Some(0.0), None, 0.1),
+    ))),
+    v2(actor("actor.environment.breathable", Kind::Bool)),
+    // ship (16). `ship.altitude` is the datum's height, or the radar's without one; this is
+    // always the height over the ground below.
+    v2(ship(
+        "ship.altitude_radar",
+        number(Unit::Meters, None, None, 1.0),
+    )),
+    v2(ship(
+        "ship.atmosphere",
+        number(Unit::KilogramsPerCubicMeter, Some(0.0), None, 0.01),
+    )),
+    v2(ship("ship.landed", Kind::Bool)),
+    v2(ship("ship.boost.engaged", Kind::Bool)),
+    // The reserve is spent and has to refill.
+    v2(ship("ship.boost.critical", Kind::Bool)),
+    v2(ship("ship.guns.total", Kind::Count)),
+    // Ready to fire and not without power.
+    v2(ship("ship.guns.ready", Kind::Count)),
+    // The power switches no control group reads.
+    v2(ship("ship.power.coolers", SWITCH)),
+    v2(unverified(ship("ship.power.life_support", SWITCH))),
+    v2(ship("ship.power.sensors", SWITCH)),
+    v2(ship("ship.power.shield_emitters", SWITCH)),
+    v2(ship("ship.power.gravity_generators", SWITCH)),
+    v2(unverified(ship(
+        "ship.quantum.distance",
+        number(Unit::Meters, Some(0.0), None, 1000.0),
+    ))),
+    // Of the longest distance seen in this jump: the game sends only what is left.
+    v2(unverified(ship("ship.quantum.progress", RATIO))),
+    // Over or under the estimated lowest altitude for quantum travel. The height itself is
+    // left out: with the altitude it names the body, and a place is identity class.
+    v2(unverified(ship(
+        "ship.quantum.floor",
+        Kind::State {
+            keys: &["clear", "low"],
+        },
+    ))),
+    v2(unverified(ship("ship.cruise", Kind::Bool))),
+    // mission (9): counts of the Game.log fold. No amount: a wallet change stays out.
+    v2(mission("mission.tracked.present", Kind::Bool)),
+    v2(mission(
+        "mission.session.play_time",
+        number(Unit::Seconds, Some(0.0), None, 1.0),
+    )),
+    v2(mission("mission.session.accepted", Kind::Count)),
+    v2(mission("mission.session.completed", Kind::Count)),
+    v2(mission("mission.session.not_completed", Kind::Count)),
+    v2(mission("mission.session.deaths", Kind::Count)),
+    v2(mission("mission.session.disconnects", Kind::Count)),
+    v2(mission("mission.session.blueprints", Kind::Count)),
+    v2(mission("mission.session.ships_lost", Kind::Count)),
 ];

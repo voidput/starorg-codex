@@ -1358,7 +1358,331 @@
       "retired": null,
       "since": 1,
       "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.health",
+      "kind": "number:ratio:0:1:0.01",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.oxygen",
+      "kind": "number:ratio:0:1:0.01",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.heart_rate",
+      "kind": "number:bpm:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.body_temperature",
+      "kind": "number:°C:-:-:0.1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.gravity",
+      "kind": "number:G:-:-:0.1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.food",
+      "kind": "number:ratio:0:1:0.01",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.drink",
+      "kind": "number:ratio:0:1:0.01",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.intoxication",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "actor.environment.temperature",
+      "kind": "number:°C:-:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "actor.environment.radiation",
+      "kind": "number::0:-:0.1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "actor.environment.breathable",
+      "kind": "bool",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.altitude_radar",
+      "kind": "number:m:-:-:1",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.atmosphere",
+      "kind": "number:kg/m³:0:-:0.01",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.landed",
+      "kind": "bool",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.boost.engaged",
+      "kind": "bool",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.boost.critical",
+      "kind": "bool",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.guns.total",
+      "kind": "count",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.guns.ready",
+      "kind": "count",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.power.coolers",
+      "kind": "state:OFF|ON",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.power.life_support",
+      "kind": "state:OFF|ON",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "ship.power.sensors",
+      "kind": "state:OFF|ON",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.power.shield_emitters",
+      "kind": "state:OFF|ON",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.power.gravity_generators",
+      "kind": "state:OFF|ON",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.quantum.distance",
+      "kind": "number:m:0:-:1000",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "ship.quantum.progress",
+      "kind": "number:ratio:0:1:0.01",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "ship.quantum.floor",
+      "kind": "state:clear|low",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "ship.cruise",
+      "kind": "bool",
+      "needs_ship": true,
+      "retired": null,
+      "since": 2,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "mission.tracked.present",
+      "kind": "bool",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.play_time",
+      "kind": "number:s:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.accepted",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.completed",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.not_completed",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.deaths",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.disconnects",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.blueprints",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "mission.session.ships_lost",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 2,
+      "verified": true
     }
   ],
-  "version": 1
+  "version": 2
 }

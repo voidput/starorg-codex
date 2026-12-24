@@ -44497,9 +44497,477 @@
         "states": [],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.health",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.oxygen",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.heart_rate",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "bpm",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.body_temperature",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "°C",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.gravity",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "G",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.food",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.drink",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.intoxication",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.environment.temperature",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "°C",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.environment.radiation",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "actor",
+        "id": "actor.environment.breathable",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.altitude_radar",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.atmosphere",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "kg/m³",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.landed",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.boost.engaged",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.boost.critical",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.guns.total",
+        "kind": "count",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.guns.ready",
+        "kind": "count",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.coolers",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.life_support",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.sensors",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.shield_emitters",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.power.gravity_generators",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "OFF",
+          "ON"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.distance",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.progress",
+        "kind": "number",
+        "needs_ship": true,
+        "severity": null,
+        "states": [],
+        "unit": "ratio",
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.floor",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "clear",
+          "low"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.cruise",
+        "kind": "bool",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.tracked.present",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.play_time",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.accepted",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.completed",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.not_completed",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.deaths",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.disconnects",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.blueprints",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "mission",
+        "id": "mission.session.ships_lost",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
       }
     ],
-    "version": 1
+    "version": 2
   },
   "starorg_pull": {
     "added": [
@@ -54979,6 +55447,17 @@
     "at_ms": 1795000000200,
     "seq": 2,
     "values": {
+      "actor.body_temperature": null,
+      "actor.drink": null,
+      "actor.environment.breathable": null,
+      "actor.environment.radiation": null,
+      "actor.environment.temperature": null,
+      "actor.food": null,
+      "actor.gravity": null,
+      "actor.health": null,
+      "actor.heart_rate": null,
+      "actor.intoxication": null,
+      "actor.oxygen": null,
       "alert.active.count": null,
       "alert.active.severity": null,
       "alert.body_cold": null,
@@ -55107,18 +55586,34 @@
       "mission.cooldown.running.count": null,
       "mission.server.health": null,
       "mission.server.score": null,
+      "mission.session.accepted": null,
+      "mission.session.blueprints": null,
+      "mission.session.completed": null,
+      "mission.session.deaths": null,
+      "mission.session.disconnects": null,
+      "mission.session.not_completed": null,
+      "mission.session.play_time": null,
+      "mission.session.ships_lost": null,
       "mission.tracked.ends_at": 1795000600000,
       "mission.tracked.objectives_done": null,
       "mission.tracked.objectives_total": null,
+      "mission.tracked.present": null,
       "ship.altitude": null,
+      "ship.altitude_radar": null,
+      "ship.atmosphere": null,
       "ship.boost": null,
+      "ship.boost.critical": null,
+      "ship.boost.engaged": null,
       "ship.class": "SYN_Ship_001",
       "ship.countermeasures.decoy": 12,
       "ship.countermeasures.noise": null,
+      "ship.cruise": null,
       "ship.fuel.hydrogen": null,
       "ship.fuel.quantum": null,
       "ship.g": null,
       "ship.g_peak": null,
+      "ship.guns.ready": null,
+      "ship.guns.total": null,
       "ship.heading": null,
       "ship.hull": 0.82,
       "ship.lamp.cool": null,
@@ -55131,8 +55626,17 @@
       "ship.lamp.shld": null,
       "ship.lamp.thr": null,
       "ship.lamp.wpn": null,
+      "ship.landed": null,
+      "ship.power.coolers": null,
+      "ship.power.gravity_generators": null,
+      "ship.power.life_support": null,
+      "ship.power.sensors": null,
+      "ship.power.shield_emitters": null,
       "ship.quantum.calibration": null,
+      "ship.quantum.distance": null,
       "ship.quantum.eta": null,
+      "ship.quantum.floor": null,
+      "ship.quantum.progress": null,
       "ship.quantum.spool": null,
       "ship.quantum.state": null,
       "ship.shield": null,
@@ -55144,7 +55648,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 1
+    "version": 2
   },
   "telemetry_sound_data": {
     "data": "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",

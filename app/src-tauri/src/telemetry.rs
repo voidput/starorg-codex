@@ -1682,6 +1682,7 @@ impl TelemetryHost {
                 context,
                 alerts,
                 log_armistice: self.signals.log_armistice(session),
+                jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
             },
         )
     }
@@ -2613,6 +2614,7 @@ impl TelemetryHost {
                     context: &context,
                     alerts: None,
                     log_armistice: None,
+                    jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
                 },
             );
             self.signals.frame(

@@ -6,10 +6,10 @@
  * tests/designersignals.test.ts fails when this file and a fresh generation differ.
  */
 
-export const CATALOGUE_VERSION = 1;
+export const CATALOGUE_VERSION = 2;
 
-export type Family = 'control' | 'ship' | 'alert' | 'mission' | 'game' | 'identity';
-export type Unit = '' | 'm/s' | 'm' | 'deg' | 'G' | 'ratio' | '%' | 's' | 'ms' | 'fps' | 'credits';
+export type Family = 'control' | 'ship' | 'alert' | 'mission' | 'game' | 'identity' | 'actor';
+export type Unit = '' | 'm/s' | 'm' | 'deg' | 'G' | 'ratio' | '%' | 's' | 'ms' | 'fps' | 'credits' | 'bpm' | '°C' | 'kg/m³';
 export type Severity = 'info' | 'warn' | 'critical';
 
 /** A signal's value kind (Rust `Kind`). */
@@ -191,6 +191,42 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "identity.shard", family: 'identity', kind: { t: 'text', maxChars: 16 }, identity: true, since: 1, retired: null, verified: true, needsShip: false },
   { id: "identity.shard_id", family: 'identity', kind: { t: 'text', maxChars: 64 }, identity: true, since: 1, retired: null, verified: true, needsShip: false },
   { id: "identity.location", family: 'identity', kind: { t: 'text', maxChars: 48 }, identity: true, since: 1, retired: null, verified: true, needsShip: false },
+  { id: "actor.health", family: 'actor', kind: { t: 'number', unit: "ratio", min: 0, max: 1, step: 0.01 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.oxygen", family: 'actor', kind: { t: 'number', unit: "ratio", min: 0, max: 1, step: 0.01 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.heart_rate", family: 'actor', kind: { t: 'number', unit: "bpm", min: 0, max: null, step: 1 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.body_temperature", family: 'actor', kind: { t: 'number', unit: "°C", min: null, max: null, step: 0.1 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.gravity", family: 'actor', kind: { t: 'number', unit: "G", min: null, max: null, step: 0.1 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.food", family: 'actor', kind: { t: 'number', unit: "ratio", min: 0, max: 1, step: 0.01 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.drink", family: 'actor', kind: { t: 'number', unit: "ratio", min: 0, max: 1, step: 0.01 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.intoxication", family: 'actor', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: false, needsShip: false },
+  { id: "actor.environment.temperature", family: 'actor', kind: { t: 'number', unit: "°C", min: null, max: null, step: 1 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "actor.environment.radiation", family: 'actor', kind: { t: 'number', unit: "", min: 0, max: null, step: 0.1 }, identity: false, since: 2, retired: null, verified: false, needsShip: false },
+  { id: "actor.environment.breathable", family: 'actor', kind: { t: 'bool' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "ship.altitude_radar", family: 'ship', kind: { t: 'number', unit: "m", min: null, max: null, step: 1 }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.atmosphere", family: 'ship', kind: { t: 'number', unit: "kg/m³", min: 0, max: null, step: 0.01 }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.landed", family: 'ship', kind: { t: 'bool' }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.boost.engaged", family: 'ship', kind: { t: 'bool' }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.boost.critical", family: 'ship', kind: { t: 'bool' }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.guns.total", family: 'ship', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.guns.ready", family: 'ship', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.power.coolers", family: 'ship', kind: { t: 'state', keys: ["OFF","ON"] }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.power.life_support", family: 'ship', kind: { t: 'state', keys: ["OFF","ON"] }, identity: false, since: 2, retired: null, verified: false, needsShip: true },
+  { id: "ship.power.sensors", family: 'ship', kind: { t: 'state', keys: ["OFF","ON"] }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.power.shield_emitters", family: 'ship', kind: { t: 'state', keys: ["OFF","ON"] }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.power.gravity_generators", family: 'ship', kind: { t: 'state', keys: ["OFF","ON"] }, identity: false, since: 2, retired: null, verified: true, needsShip: true },
+  { id: "ship.quantum.distance", family: 'ship', kind: { t: 'number', unit: "m", min: 0, max: null, step: 1000 }, identity: false, since: 2, retired: null, verified: false, needsShip: true },
+  { id: "ship.quantum.progress", family: 'ship', kind: { t: 'number', unit: "ratio", min: 0, max: 1, step: 0.01 }, identity: false, since: 2, retired: null, verified: false, needsShip: true },
+  { id: "ship.quantum.floor", family: 'ship', kind: { t: 'state', keys: ["clear","low"] }, identity: false, since: 2, retired: null, verified: false, needsShip: true },
+  { id: "ship.cruise", family: 'ship', kind: { t: 'bool' }, identity: false, since: 2, retired: null, verified: false, needsShip: true },
+  { id: "mission.tracked.present", family: 'mission', kind: { t: 'bool' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.play_time", family: 'mission', kind: { t: 'number', unit: "s", min: 0, max: null, step: 1 }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.accepted", family: 'mission', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.completed", family: 'mission', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.not_completed", family: 'mission', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.deaths", family: 'mission', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.disconnects", family: 'mission', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.blueprints", family: 'mission', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
+  { id: "mission.session.ships_lost", family: 'mission', kind: { t: 'count' }, identity: false, since: 2, retired: null, verified: true, needsShip: false },
 ];
 
 const BY_ID: ReadonlyMap<string, SignalDef> = new Map(SIGNALS.map((s) => [s.id, s]));

@@ -187,6 +187,21 @@ fn version_1_has_151_signals() {
     assert_eq!((levels, pulses), (39, 12));
 }
 
+#[test]
+fn version_2_adds_36_plain_signals() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 2).collect();
+    let count = |f: Family| added.iter().filter(|d| d.family == f).count();
+    assert_eq!(count(Family::Actor), 11);
+    assert_eq!(count(Family::Ship), 16);
+    assert_eq!(count(Family::Mission), 9);
+    assert_eq!(added.len(), 36);
+    // Numbers, counts and switches: no text, so nothing that can hold a name or a place.
+    for d in added {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!matches!(d.kind, Kind::Text { .. }), "{}", d.id);
+    }
+}
+
 /// Free text can hold a name. Every text signal is identity class, except these three,
 /// whose values come from a closed or build-defined list (spec Open 9; threat model R19).
 #[test]

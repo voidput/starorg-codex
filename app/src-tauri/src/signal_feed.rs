@@ -38,6 +38,8 @@ struct Cut {
     log_armistice: Option<bool>,
     /// The frame signals were cleared and no frame came since.
     cleared: bool,
+    /// How far the jump under way is.
+    jump: publish::JumpProgress,
 }
 
 impl Default for SignalFeed {
@@ -56,6 +58,7 @@ impl Default for SignalFeed {
                 channel: None,
                 log_armistice: None,
                 cleared: true,
+                jump: publish::JumpProgress::default(),
             }),
         }
     }
@@ -96,6 +99,7 @@ impl SignalFeed {
             channel: channel.map(str::to_owned),
             log_armistice: None,
             cleared: true,
+            jump: publish::JumpProgress::default(),
         };
         self.publisher.publish(
             epoch,
@@ -144,6 +148,19 @@ impl SignalFeed {
     pub fn log_armistice(&self, session: u64) -> Option<bool> {
         let c = self.cut();
         c.log_armistice.filter(|_| c.session == session)
+    }
+
+    /// How much of the jump under way is done, after this frame; call it once a frame.
+    pub fn jump(
+        &self,
+        session: u64,
+        ship: Option<&starorg_telemetry::frames::Ship>,
+    ) -> Option<f64> {
+        let mut c = self.cut();
+        if c.session != session {
+            return None;
+        }
+        c.jump.step(ship)
     }
 
     pub fn set_log_armistice(&self, session: u64, armistice: Option<bool>) {

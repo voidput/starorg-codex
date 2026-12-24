@@ -195,6 +195,7 @@ impl Rig {
                 context: &context(mode),
                 alerts,
                 log_armistice: None,
+                jump: None,
             },
         ));
     }
@@ -411,6 +412,7 @@ fn armistice_prefers_the_frame() {
                 context: &context(Mode::Onfoot),
                 alerts: None,
                 log_armistice: log,
+                jump: None,
             },
         ));
         rig.get("game.armistice")
@@ -497,4 +499,149 @@ fn no_identity_reaches_the_bus() {
             assert!(!t.to_lowercase().contains("canary"), "{}: {t}", def.id);
         }
     }
+}
+
+// ---- version 2 ----------------------------------------------------------------------------
+
+#[test]
+fn the_body_and_the_air_around_it() {
+    let rig = Rig::new();
+    let raw = serde_json::json!({"actor": {
+        "vitals": {
+            "health": {"current": 80.0, "max": 100.0}, "oxygen": {"current": 0.75, "max": 1.0},
+            "heart_rate": 72.0, "body_temperature": {"current": 37.1, "max": 100.0},
+            "gravity": 0.9, "hunger": {"current": 50.0, "max": 100.0},
+            "thirst": {"current": 25.0, "max": 100.0}, "intoxication_level": 1
+        },
+        "environment": {"external_temperature": -40.0, "ambient_radiation_rate": 0.0, "breathable_atmosphere": false}
+    }});
+    rig.frame(&frame_of(raw), Mode::Onfoot, None);
+    let n = Value::Number;
+    assert_eq!(rig.get("actor.health"), n(0.8));
+    assert_eq!(rig.get("actor.oxygen"), n(0.75));
+    assert_eq!(rig.get("actor.heart_rate"), n(72.0));
+    assert_eq!(rig.get("actor.body_temperature"), n(37.1));
+    assert_eq!(rig.get("actor.gravity"), n(0.9));
+    assert_eq!(rig.get("actor.food"), n(0.5));
+    assert_eq!(rig.get("actor.drink"), n(0.25));
+    assert_eq!(rig.get("actor.intoxication"), Value::Count(1));
+    assert_eq!(rig.get("actor.environment.temperature"), n(-40.0));
+    assert_eq!(rig.get("actor.environment.radiation"), n(0.0));
+    assert_eq!(rig.get("actor.environment.breathable"), Value::Bool(false));
+
+    // Not sent: N/A, never 0.
+    rig.frame(&frame_of(serde_json::json!({})), Mode::Onfoot, None);
+    for id in family(Family::Actor) {
+        assert_eq!(rig.get(id.as_str()), Value::NotAvailable, "{}", id.as_str());
+    }
+}
+
+#[test]
+fn the_ship_values_read_from_the_frame() {
+    let rig = Rig::new();
+    let raw = serde_json::json!({
+        "vehicle": {"state": {
+            "power": {"coolers": false, "sensors": true, "gravity_generators": false},
+            "flight": {
+                "state": {"is_landed": true},
+                "instruments": {"altitude": 1500.0, "radar_altitude": 12.0, "atmospheric_density": 1.2,
+                    "boost": {"engaged": true, "critical": false}},
+                "settings": {"ifcs_cruise_mode": {"enabled": false, "active": false}}
+            }
+        }},
+        "weapons": {"weapons": [
+            {"is_powered": true, "ready_to_fire": true},
+            {"is_powered": false, "ready_to_fire": true},
+            {"is_powered": true, "ready_to_fire": false}
+        ]}
+    });
+    rig.frame(&frame_of(raw), Mode::Pilot, None);
+    assert_eq!(rig.get("ship.altitude"), Value::Number(1500.0));
+    assert_eq!(rig.get("ship.altitude_radar"), Value::Number(12.0));
+    assert_eq!(rig.get("ship.atmosphere"), Value::Number(1.2));
+    assert_eq!(rig.get("ship.landed"), Value::Bool(true));
+    assert_eq!(rig.get("ship.boost.engaged"), Value::Bool(true));
+    assert_eq!(rig.get("ship.boost.critical"), Value::Bool(false));
+    assert_eq!(rig.get("ship.cruise"), Value::Bool(false));
+    assert_eq!(rig.get("ship.guns.total"), Value::Count(3));
+    assert_eq!(rig.get("ship.guns.ready"), Value::Count(1));
+    let caution = |id: &str| match rig.get(id) {
+        Value::State(s) => (s.key, s.caution),
+        other => panic!("{id}: {other:?}"),
+    };
+    assert_eq!(caution("ship.power.coolers"), ("OFF", true));
+    assert_eq!(caution("ship.power.sensors"), ("ON", false));
+    assert_eq!(caution("ship.power.gravity_generators"), ("OFF", false));
+    assert_eq!(rig.get("ship.power.life_support"), Value::NotAvailable);
+
+    // The "no reference body" value, and a seat that lists no gun.
+    let raw = serde_json::json!({
+        "vehicle": {"state": {"flight": {"instruments": {"radar_altitude": 3.402_823_5e38}}}},
+        "weapons": {"weapons": []}
+    });
+    rig.frame(&frame_of(raw), Mode::Gunner, None);
+    assert_eq!(rig.get("ship.altitude_radar"), Value::NotAvailable);
+    assert_eq!(rig.get("ship.guns.total"), Value::NotAvailable);
+    assert_eq!(rig.get("ship.guns.ready"), Value::NotAvailable);
+}
+
+fn jumping(state: &str, left: Option<f64>) -> Frame {
+    let mut q = serde_json::json!({"state": format!("QUANTUM_TRAVEL_STATE_{state}")});
+    if let Some(d) = left {
+        q["remaining_distance_m"] = d.into();
+    }
+    frame_of(serde_json::json!({"vehicle": {"state": {"quantum_travel": q}}}))
+}
+
+#[test]
+fn a_jump_counts_from_the_longest_distance_seen() {
+    let mut p = JumpProgress::default();
+    let mut step = |f: Frame| p.step(f.snapshot.ship.as_ref());
+    assert_eq!(step(jumping("IDLE", None)), None);
+    assert_eq!(step(jumping("TRAVELING", Some(1000.0))), Some(0.0));
+    assert_eq!(step(jumping("TRAVELING", Some(250.0))), Some(0.75));
+    // A frame without the distance keeps the start.
+    assert_eq!(step(jumping("TRAVELING", None)), None);
+    assert_eq!(step(jumping("TRAVELING", Some(100.0))), Some(0.9));
+    assert_eq!(step(jumping("COOLDOWN", Some(0.0))), None);
+    // The next jump starts anew.
+    assert_eq!(step(jumping("TRAVELING", Some(400.0))), Some(0.0));
+    assert_eq!(p.step(None), None);
+}
+
+#[test]
+fn the_quantum_floor_is_a_word_never_a_height() {
+    let rig = Rig::new();
+    let mut f = frame_of(serde_json::json!({"vehicle": {"state": {
+        "type": "VEHICLE_TYPE_SPACESHIP",
+        "flight": {"instruments": {"altitude": 900.0}}
+    }}}));
+    rig.frame(&f, Mode::Pilot, None);
+    assert_eq!(rig.get("ship.quantum.floor"), Value::NotAvailable);
+    f.qt_floor = Some(crate::qtfloor::QtFloor {
+        id: "mock1".into(),
+        body: "CANARY-PLACE".into(),
+        floor_m: 3210.0,
+        air_m: None,
+        min_m: None,
+    });
+    rig.frame(&f, Mode::Pilot, None);
+    assert_eq!(rig.key("ship.quantum.floor"), "low");
+    for id in SignalId::all() {
+        assert_ne!(
+            rig.get(id.as_str()),
+            Value::Number(3210.0 - 900.0),
+            "{}",
+            id.as_str()
+        );
+        assert_ne!(
+            rig.get(id.as_str()),
+            Value::Number(3210.0),
+            "{}",
+            id.as_str()
+        );
+    }
+    f.raw["vehicle"]["state"]["flight"]["instruments"]["altitude"] = 5000.0.into();
+    rig.frame(&f, Mode::Pilot, None);
+    assert_eq!(rig.key("ship.quantum.floor"), "clear");
 }
