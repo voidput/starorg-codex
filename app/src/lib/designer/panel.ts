@@ -13,8 +13,12 @@
  *   stack's children); an element that overlaps an earlier one of the same list is dropped;
  * - icons by an allowlist of the bundled set; actions by the rule of `trigger::valid_action_name`;
  *   signal ids by the catalogue's id grammar;
- * - text is plain: control, direction-override, isolate, zero-width and lone surrogate characters
- *   are removed, spaces collapsed, then cut to the cap;
+ * - text is plain (lib/designer/text.ts `cleanText`, shared with looks and rules): NFKC, format,
+ *   control, filler and lone surrogate characters removed, combining runs capped, spaces
+ *   collapsed, then cut to the cap;
+ * - size: callers apply the file caps before parsing (256 KB a file, 512 KB inflated; cockpit
+ *   8.2); `textLength` (the JSON text's length, when the caller has it) refuses a document over
+ *   `PANEL_MAX_TEXT` before anything is read;
  * - an element kind this build does not know is kept as a `placeholder` (its place only) and an
  *   unknown signal id is kept as written; both are listed in `newer` ("needs a newer version");
  * - identity-class bindings (`identity.*`, the mission texts) are listed in `identity`;
@@ -28,6 +32,7 @@ import { humanName } from '../telemetry.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
 import { SHAPES, isShape, type Shape } from './shapes.ts';
 import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
+import { cleanText } from './text.ts';
 
 export const PANEL_FORMAT = 'starorg-codex-panel';
 export const PANEL_VERSION = 1;
@@ -47,8 +52,12 @@ export const MAX_CASES = 8;
 export const MAX_LAMPS = 16;
 export const MAX_MAP = 16;
 export const MAX_TONES = 8;
-/** Raw entries looked at in one element list before the rest is ignored. */
+/** Raw entries looked at in one list (elements, tones, cases, shapes) before the rest is ignored. */
 const MAX_SCAN = 1000;
+/** Entries kept in each of `issues`, `newer` and `identity`; one more entry then says how many went. */
+export const MAX_REPORT = 200;
+/** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
+export const PANEL_MAX_TEXT = 256 * 1024;
 
 export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
@@ -264,8 +273,10 @@ export interface PanelIssue {
 /** Something this build cannot draw: an element kind or a signal id it does not know. */
 export interface NewerItem {
   path: string;
-  what: 'kind' | 'signal';
+  /** `more`: the list was cut at MAX_REPORT; `count` say how many entries went. */
+  what: 'kind' | 'signal' | 'more';
   name: string;
+  count?: number;
 }
 
 export interface ButtonEntry {
@@ -288,7 +299,7 @@ export type PanelParse =
       issues: PanelIssue[];
       newer: NewerItem[];
       /** Identity-class signals bound or read anywhere, by name. */
-      identity: { path: string; signal: string }[];
+      identity: { path: string; signal: string; count?: number }[];
       /** Dangerous buttons removed from an import. */
       removed: ButtonEntry[];
     }
@@ -300,30 +311,13 @@ export interface ParseOpts {
   keepDangerous?: boolean;
   /** The dangerous list to apply; default `DANGEROUS_ACTIONS`. */
   dangerous?: readonly string[];
+  /** The length of the JSON text the document came from: over PANEL_MAX_TEXT it is refused unread. */
+  textLength?: number;
 }
 
 // ---- Text ---------------------------------------------------------------------------------------
 
-/** A global class of code point ranges, written as numbers so no invisible character sits in this file. */
-function charClass(ranges: [number, number][]): RegExp {
-  const hex = (n: number) => `\\u${n.toString(16).padStart(4, '0')}`;
-  return new RegExp(`[${ranges.map(([a, b]) => (a === b ? hex(a) : `${hex(a)}-${hex(b)}`)).join('')}]`, 'g');
-}
-// C0, DEL, C1; direction marks, embeddings, overrides and isolates; zero-width characters and
-// the BOM; line and paragraph separators.
-const STRIP = charClass([[0x00, 0x1f], [0x7f, 0x9f], [0x61c, 0x61c], [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x2069], [0xfeff, 0xfeff], [0x2028, 0x2029]]);
-const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
-
-/** Plain text: unsafe characters removed, spaces collapsed, at most `max` characters; null when nothing is left. */
-export function cleanText(v: unknown, max: number): { text: string; cut: boolean } | null {
-  if (typeof v !== 'string') return null;
-  // Look at a bounded prefix only: a 10 MB name costs no more than a short one.
-  const s = v.slice(0, max * 8 + 64).replace(LONE, '').replace(STRIP, ' ').replace(/\s+/g, ' ').trim();
-  if (!s) return null;
-  const chars = Array.from(s);
-  const cut = chars.length > max || v.length > max * 8 + 64;
-  return { text: cut ? chars.slice(0, max).join('').trim() : s, cut };
-}
+export { cleanText };
 
 /** The rule `trigger::valid_action_name` applies in Rust: `^[a-z0-9_]{1,64}$`. */
 export function validActionName(s: unknown): s is string {
@@ -374,7 +368,11 @@ export function accepts(kind: ElementKind | 'lamp_item' | 'button_state', def: S
 interface Ctx {
   issues: PanelIssue[];
   newer: NewerItem[];
-  identity: { path: string; signal: string }[];
+  identity: { path: string; signal: string; count?: number }[];
+  /** `what:name@path` of every newer / identity entry kept, so each is listed once. */
+  listed: Set<string>;
+  /** Entries that did not fit under MAX_REPORT. */
+  over: { issues: number; newer: number; identity: number };
   /** Elements accepted in the current arrangement. */
   count: number;
   full: boolean;
@@ -415,11 +413,20 @@ function rect(v: unknown, within: Rect): Rect | null {
   if (w! < 1 || h! < 1) return null;
   const [bx, by, bw, bh] = within;
   if (x! < bx || y! < by || x! + w! > bx + bw || y! + h! > by + bh) return null;
-  return [x!, y!, w!, h!];
+  // -0 is 0 (a round trip through JSON would change it).
+  return [x! + 0, y! + 0, w! + 0, h! + 0];
 }
 
 function overlaps(a: Rect, b: Rect): boolean {
   return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+}
+
+const at = (path: string, key: string) => (path ? `${path}.${key}` : key);
+
+/** An issue, while fewer than MAX_REPORT are listed. */
+function issue(ctx: Ctx, i: PanelIssue): void {
+  if (ctx.issues.length < MAX_REPORT) ctx.issues.push(i);
+  else ctx.over.issues += 1;
 }
 
 function text(o: Raw, key: string, max: number, path: string, ctx: Ctx): string | undefined {
@@ -427,10 +434,10 @@ function text(o: Raw, key: string, max: number, path: string, ctx: Ctx): string 
   if (raw === undefined) return undefined;
   const t = cleanText(raw, max);
   if (!t) {
-    if (raw !== '') ctx.issues.push({ path: `${path}.${key}`, code: 'bad_value' });
+    if (raw !== '') issue(ctx, { path: at(path, key), code: 'bad_value' });
     return undefined;
   }
-  if (t.cut) ctx.issues.push({ path: `${path}.${key}`, code: 'text_cut' });
+  if (t.cut) issue(ctx, { path: at(path, key), code: 'text_cut' });
   return t.text;
 }
 
@@ -438,7 +445,7 @@ function pick<T extends string | number>(o: Raw, key: string, list: readonly T[]
   const raw = own(o, key);
   if (raw === undefined) return undefined;
   const v = oneOf(raw, list);
-  if (v === undefined) ctx.issues.push({ path: `${path}.${key}`, code: 'bad_value' });
+  if (v === undefined) issue(ctx, { path: `${path}.${key}`, code: 'bad_value' });
   return v;
 }
 
@@ -446,7 +453,7 @@ function bounded(o: Raw, key: string, lo: number, hi: number, whole: boolean, pa
   const raw = own(o, key);
   if (raw === undefined) return undefined;
   const v = whole ? wholeIn(raw, lo, hi) : numIn(raw, lo, hi);
-  if (v === undefined) ctx.issues.push({ path: `${path}.${key}`, code: 'bad_value' });
+  if (v === undefined) issue(ctx, { path: `${path}.${key}`, code: 'bad_value' });
   return v;
 }
 
@@ -454,34 +461,44 @@ function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
   const raw = own(o, 'icon');
   if (raw === undefined) return undefined;
   if (isIcon(raw)) return raw;
-  ctx.issues.push({ path: `${path}.icon`, code: 'bad_icon' });
+  issue(ctx, { path: `${path}.icon`, code: 'bad_icon' });
   return undefined;
 }
 
-/** Note a signal id this build lacks or one of identity class. */
+/** Note a signal id this build lacks or one of identity class: once per place, MAX_REPORT at most. */
 function noteSignal(id: string, path: string, ctx: Ctx): SignalDef | undefined {
   const def = signalDef(id);
-  if (!def && !ctx.newer.some((n) => n.what === 'signal' && n.name === id && n.path === path)) ctx.newer.push({ path, what: 'signal', name: id });
-  if (isIdentitySignal(id)) ctx.identity.push({ path, signal: id });
+  if (!def) note(ctx, 'newer', `signal:${id}@${path}`, () => ctx.newer.push({ path, what: 'signal', name: id }));
+  if (isIdentitySignal(id)) note(ctx, 'identity', `identity:${id}@${path}`, () => ctx.identity.push({ path, signal: id }));
   return def;
+}
+
+function note(ctx: Ctx, list: 'newer' | 'identity', key: string, add: () => void): void {
+  if (ctx.listed.has(key)) return;
+  if (ctx[list].length >= MAX_REPORT) {
+    ctx.over[list] += 1;
+    return;
+  }
+  ctx.listed.add(key);
+  add();
 }
 
 /** A required signal binding; null (element dropped) when it is not an id. */
 function signal(o: Raw, key: string, use: Parameters<typeof accepts>[0], path: string, ctx: Ctx): string | null {
   const raw = own(o, key);
   if (!validSignalId(raw)) {
-    ctx.issues.push({ path: `${path}.${key}`, code: 'bad_signal' });
+    issue(ctx, { path: `${path}.${key}`, code: 'bad_signal' });
     return null;
   }
   const def = noteSignal(raw, `${path}.${key}`, ctx);
-  if (def && !accepts(use, def)) ctx.issues.push({ path: `${path}.${key}`, code: 'wrong_kind', detail: raw });
+  if (def && !accepts(use, def)) issue(ctx, { path: `${path}.${key}`, code: 'wrong_kind', detail: raw });
   return raw;
 }
 
 function rule(raw: unknown, path: string, ctx: Ctx): Rule | null {
   const r = validateRule(raw);
   if (!r.ok) {
-    ctx.issues.push({ path, code: 'bad_rule', detail: r.error });
+    issue(ctx, { path, code: 'bad_rule', detail: r.error });
     return null;
   }
   for (const id of ruleSignals(r.rule)) noteSignal(id, path, ctx);
@@ -493,18 +510,19 @@ function map(o: Raw, path: string, ctx: Ctx): Record<string, string> | undefined
   if (raw === undefined) return undefined;
   const m = obj(raw);
   if (!m) {
-    ctx.issues.push({ path: `${path}.map`, code: 'bad_value' });
+    issue(ctx, { path: `${path}.map`, code: 'bad_value' });
     return undefined;
   }
   const out: Record<string, string> = {};
   let n = 0;
   for (const k of Object.keys(m)) {
     if (n >= MAX_MAP) {
-      ctx.issues.push({ path: `${path}.map`, code: 'too_many' });
+      issue(ctx, { path: `${path}.map`, code: 'too_many' });
       break;
     }
-    // Keys are state keys: short, printable; never a name an object already has.
-    if (k === '__proto__' || k.length > 64 || cleanText(k, 64)?.text !== k) continue;
+    // Keys are state keys: short and plain; never a name every object has (`__proto__`,
+    // `constructor`, `toString`...), so a lookup can never reach an inherited member.
+    if (Object.hasOwn(Object.prototype, k) || k === '__proto__' || k.length > 64 || cleanText(k, 64)?.text !== k) continue;
     const t = cleanText(m[k], MAX_LABEL);
     if (!t) continue;
     out[k] = t.text;
@@ -517,13 +535,13 @@ function tones(o: Raw, path: string, ctx: Ctx): ToneRule[] | undefined {
   const raw = own(o, 'tones');
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw)) {
-    ctx.issues.push({ path: `${path}.tones`, code: 'bad_value' });
+    issue(ctx, { path: `${path}.tones`, code: 'bad_value' });
     return undefined;
   }
   const out: ToneRule[] = [];
-  for (let i = 0; i < raw.length; i++) {
+  for (let i = 0; i < raw.length && i < MAX_SCAN; i++) {
     if (out.length >= MAX_TONES) {
-      ctx.issues.push({ path: `${path}.tones`, code: 'too_many' });
+      issue(ctx, { path: `${path}.tones`, code: 'too_many' });
       break;
     }
     const t = obj(raw[i]);
@@ -532,7 +550,7 @@ function tones(o: Raw, path: string, ctx: Ctx): ToneRule[] | undefined {
     // Each tone is a rule leaf on the element's own signal; the leaf check is the rule's.
     const leaf = t && tone && ops.length === 1 ? validateRule({ signal: 'x.x', [ops[0]!]: own(t, ops[0]!) }) : null;
     if (!tone || !leaf || !leaf.ok) {
-      ctx.issues.push({ path: `${path}.tones.${i}`, code: 'bad_value' });
+      issue(ctx, { path: `${path}.tones.${i}`, code: 'bad_value' });
       continue;
     }
     const { signal: _s, ...op } = leaf.rule as Raw;
@@ -557,19 +575,19 @@ function lampItem(o: Raw, path: string, ctx: Ctx): LampItem | null {
 function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx, opts: ElOpts): Element | null {
   const o = obj(v);
   if (!o) {
-    ctx.issues.push({ path, code: 'bad_value' });
+    issue(ctx, { path, code: 'bad_value' });
     return null;
   }
   const at = rect(own(o, 'at'), within);
   if (!at) {
-    ctx.issues.push({ path: `${path}.at`, code: 'bad_at' });
+    issue(ctx, { path: `${path}.at`, code: 'bad_at' });
     return null;
   }
   const kindRaw = own(o, 'kind');
   const kind = oneOf(kindRaw, ELEMENT_KINDS);
   if (!kind) {
     const wanted = typeof kindRaw === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(kindRaw) ? kindRaw : '?';
-    ctx.newer.push({ path, what: 'kind', name: wanted });
+    note(ctx, 'newer', `kind:${wanted}@${path}`, () => ctx.newer.push({ path, what: 'kind', name: wanted }));
     return { kind: 'placeholder', at, wanted };
   }
   let show: Rule | undefined;
@@ -602,7 +620,9 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     case 'text': {
       const t = text(o, 'text', MAX_TEXT, path, ctx);
       if (!t) {
-        ctx.issues.push({ path: `${path}.text`, code: 'bad_value' });
+        // `text` already said why a value it was given is bad; a missing or empty one is said here.
+        const raw = own(o, 'text');
+        if (raw === undefined || raw === '') issue(ctx, { path: `${path}.text`, code: 'bad_value' });
         return null;
       }
       return set({ kind, ...base, text: t } as TextEl, { role: pick(o, 'role', TEXT_ROLES, path, ctx), align: pick(o, 'align', ALIGNS, path, ctx) });
@@ -634,7 +654,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       if (Array.isArray(raw)) {
         for (let i = 0; i < raw.length && i < MAX_SCAN; i++) {
           if (items.length >= MAX_LAMPS) {
-            ctx.issues.push({ path: `${path}.items`, code: 'too_many' });
+            issue(ctx, { path: `${path}.items`, code: 'too_many' });
             break;
           }
           const io = obj(raw[i]);
@@ -643,7 +663,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
         }
       }
       if (!items.length) {
-        ctx.issues.push({ path: `${path}.items`, code: 'bad_value' });
+        issue(ctx, { path: `${path}.items`, code: 'bad_value' });
         return null;
       }
       return set({ kind, ...base, items } as LampsEl, { columns: bounded(o, 'columns', 1, 8, true, path, ctx) });
@@ -672,7 +692,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     case 'button': {
       const action = own(o, 'action');
       if (!validActionName(action)) {
-        ctx.issues.push({ path: `${path}.action`, code: 'bad_action' });
+        issue(ctx, { path: `${path}.action`, code: 'bad_action' });
         return null;
       }
       const el = set({ kind, ...base, action } as ButtonEl, { label: label(), icon: icon(o, path, ctx) });
@@ -682,36 +702,36 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       }
       if (opts.strip && opts.dangerous.includes(action)) {
         opts.removed.push(buttonEntry(el, path, opts.dangerous));
-        ctx.issues.push({ path, code: 'dangerous_removed', detail: action });
+        issue(ctx, { path, code: 'dangerous_removed', detail: action });
         return null;
       }
       return el;
     }
     case 'stack': {
       if (depth >= MAX_DEPTH) {
-        ctx.issues.push({ path, code: 'too_deep' });
+        issue(ctx, { path, code: 'too_deep' });
         return null;
       }
       const raw = own(o, 'cases');
       const cases: StackCase[] = [];
       if (Array.isArray(raw)) {
-        for (let i = 0; i < raw.length && !ctx.full; i++) {
+        for (let i = 0; i < raw.length && i < MAX_SCAN && !ctx.full; i++) {
           if (cases.length >= MAX_CASES) {
-            ctx.issues.push({ path: `${path}.cases`, code: 'too_many' });
+            issue(ctx, { path: `${path}.cases`, code: 'too_many' });
             break;
           }
           const c = obj(raw[i]);
           const cp = `${path}.cases.${i}`;
           const when = c ? rule(own(c, 'when'), `${cp}.when`, ctx) : null;
           if (!c || !when) {
-            if (!c) ctx.issues.push({ path: cp, code: 'bad_value' });
+            if (!c) issue(ctx, { path: cp, code: 'bad_value' });
             continue;
           }
           cases.push({ when, elements: list(own(c, 'elements'), `${cp}.elements`, at, depth + 1, ctx, opts) });
         }
       }
       if (!cases.length) {
-        ctx.issues.push({ path: `${path}.cases`, code: 'bad_value' });
+        issue(ctx, { path: `${path}.cases`, code: 'bad_value' });
         return null;
       }
       const el: StackEl = { kind, ...base, cases };
@@ -726,12 +746,12 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
 function list(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx, opts: ElOpts): Element[] {
   const out: Element[] = [];
   if (!Array.isArray(v)) {
-    if (v !== undefined) ctx.issues.push({ path, code: 'bad_value' });
+    if (v !== undefined) issue(ctx, { path, code: 'bad_value' });
     return out;
   }
   for (let i = 0; i < v.length; i++) {
     if (ctx.full || i >= MAX_SCAN) {
-      ctx.issues.push({ path, code: 'too_many', detail: `${v.length - i} not read` });
+      issue(ctx, { path, code: 'too_many', detail: `${v.length - i} not read` });
       break;
     }
     // Reserve the element's own slot before its children are read, so nesting counts too.
@@ -739,18 +759,20 @@ function list(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx, o
     if (ctx.count > MAX_ELEMENTS) {
       ctx.count -= 1;
       ctx.full = true;
-      ctx.issues.push({ path, code: 'too_many', detail: `${v.length - i} not read` });
+      issue(ctx, { path, code: 'too_many', detail: `${v.length - i} not read` });
       break;
     }
     const before = ctx.count;
+    const mark = { newer: ctx.newer.length, identity: ctx.identity.length };
     const el = element(v[i], `${path}.${i}`, within, depth, ctx, opts);
-    if (el && out.some((p) => overlaps(p.at, el.at))) {
-      ctx.issues.push({ path: `${path}.${i}`, code: 'overlap' });
+    const overlap = !!el && out.some((p) => overlaps(p.at, el.at));
+    if (overlap) issue(ctx, { path: `${path}.${i}`, code: 'overlap' });
+    if (!el || overlap) {
+      // Dropped: its slot and its children's go back, and what it noted is no longer in the output.
       ctx.count = before - 1;
-      continue;
-    }
-    if (!el) {
-      ctx.count = before - 1;
+      ctx.full = false;
+      for (const n of ctx.newer.splice(mark.newer)) ctx.listed.delete(`${n.what}:${n.name}@${n.path}`);
+      for (const n of ctx.identity.splice(mark.identity)) ctx.listed.delete(`identity:${n.signal}@${n.path}`);
       continue;
     }
     out.push(el);
@@ -771,7 +793,7 @@ function size(v: unknown, ctx: Ctx): PanelSize {
   const o = obj(v);
   const d = o ? pair(own(o, 'default'), PAGE_COLS, PAGE_MAX_ROWS) : null;
   if (!d) {
-    ctx.issues.push({ path: 'size', code: 'bad_size' });
+    issue(ctx, { path: 'size', code: 'bad_size' });
     return structuredClone(SIZE_FALLBACK);
   }
   const min = pair(own(o!, 'min'), PAGE_COLS, PAGE_MAX_ROWS) ?? d;
@@ -782,7 +804,7 @@ function size(v: unknown, ctx: Ctx): PanelSize {
     min: [Math.min(min[0], d[0]), Math.min(min[1], d[1])],
     max: [Math.max(max[0], d[0]), Math.max(max[1], d[1])],
   };
-  if (out.min[0] !== min[0] || out.min[1] !== min[1] || out.max[0] !== max[0] || out.max[1] !== max[1]) ctx.issues.push({ path: 'size', code: 'bad_size' });
+  if (out.min[0] !== min[0] || out.min[1] !== min[1] || out.max[0] !== max[0] || out.max[1] !== max[1]) issue(ctx, { path: 'size', code: 'bad_size' });
   return out;
 }
 
@@ -810,15 +832,18 @@ export function migratePanel(v: unknown): { ok: true; doc: Raw } | { ok: false; 
 
 /** A panel document rebuilt from untrusted input; see the module comment. */
 export function parsePanel(v: unknown, opts: ParseOpts = {}): PanelParse {
+  if (typeof opts.textLength === 'number' && opts.textLength > PANEL_MAX_TEXT) return { ok: false, error: `larger than ${PANEL_MAX_TEXT / 1024} KB`, newer: false };
   const m = migratePanel(v);
   if (!m.ok) return m;
   const o = m.doc;
-  const ctx: Ctx = { issues: [], newer: [], identity: [], count: 0, full: false };
+  const ctx: Ctx = { issues: [], newer: [], identity: [], listed: new Set(), over: { issues: 0, newer: 0, identity: 0 }, count: 0, full: false };
   const removed: ButtonEntry[] = [];
   const dangerous = opts.dangerous ?? DANGEROUS_ACTIONS;
   const eopts = { strip: (opts.source ?? 'import') === 'import' && !opts.keepDangerous, removed, dangerous };
-  const name = cleanText(own(o, 'name'), MAX_NAME);
-  if (name?.cut) ctx.issues.push({ path: 'name', code: 'text_cut' });
+  const rawName = own(o, 'name');
+  const name = cleanText(rawName, MAX_NAME);
+  if (name?.cut) issue(ctx, { path: 'name', code: 'text_cut' });
+  if (!name && rawName !== undefined) issue(ctx, { path: 'name', code: 'bad_value' });
   const panel: Panel = {
     format: PANEL_FORMAT,
     version: PANEL_VERSION,
@@ -847,11 +872,20 @@ export function parsePanel(v: unknown, opts: ParseOpts = {}): PanelParse {
       ctx.full = false;
       out[s] = { elements: list(own(so, 'elements'), `shapes.${s}.elements`, grid, 1, ctx, eopts) };
     }
-    for (const k of Object.keys(shapes)) if (!isShape(k)) ctx.issues.push({ path: `shapes.${k.slice(0, 16)}`, code: 'bad_value' });
+    // Unknown shape names: the first few are reported, by a cleaned name (never the raw key).
+    let unknown = 0;
+    for (const k of Object.keys(shapes).slice(0, MAX_SCAN)) {
+      if (isShape(k)) continue;
+      if (unknown++ < 4) issue(ctx, { path: `shapes.${cleanText(k, 16)?.text.replace(/[^A-Za-z0-9_-]/g, '_') ?? '?'}`, code: 'bad_value' });
+    }
+    if (unknown > 4) issue(ctx, { path: 'shapes', code: 'bad_value', detail: `${unknown - 4} more unknown shapes` });
     if (Object.keys(out).length) panel.shapes = out;
   }
   // Fix field order for a stable round trip.
   const ordered: Panel = { format: panel.format, version: panel.version, name: panel.name, ...(panel.title ? { title: panel.title } : {}), size: panel.size, ...(panel.needs ? { needs: panel.needs } : {}), elements: panel.elements, ...(panel.shapes ? { shapes: panel.shapes } : {}) };
+  if (ctx.over.issues) ctx.issues.push({ path: '', code: 'too_many', detail: `${ctx.over.issues} more issues` });
+  if (ctx.over.newer) ctx.newer.push({ path: '', what: 'more', name: '', count: ctx.over.newer });
+  if (ctx.over.identity) ctx.identity.push({ path: '', signal: '', count: ctx.over.identity });
   return { ok: true, panel: ordered, issues: ctx.issues, newer: ctx.newer, identity: ctx.identity, removed };
 }
 
@@ -878,12 +912,20 @@ function arrangements(panel: Panel): [Element[], string][] {
   return out;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** Words compared as the same: NFKC, lower case, white space, punctuation and `_` left out. */
+const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}_]+/gu, '');
+
+/** Whether a button's label says something other than its action (its own name or its id). */
+export function isRelabelled(label: string | undefined, action: string): boolean {
+  if (!label) return false;
+  const l = norm(label);
+  return l !== norm(humanName(action)) && l !== norm(action);
+}
 
 function buttonEntry(b: ButtonEl, path: string, dangerous: readonly string[]): ButtonEntry {
   const actionName = humanName(b.action);
   const label = b.label ?? actionName;
-  const relabelled = !!b.label && norm(b.label) !== norm(actionName) && norm(b.label) !== norm(b.action);
+  const relabelled = isRelabelled(b.label, b.action);
   return { path, action: b.action, actionName, label, relabelled, dangerous: dangerous.includes(b.action) };
 }
 

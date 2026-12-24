@@ -144,7 +144,7 @@ test('parseLook: unknown keys dropped, every token from its list or range, refus
   assert.deepEqual(r.look.variants, { ...d.variants, bar: 'segments', button: 'pill' });
   assert.equal(r.look.floor, 'on');
   const bad = r.issues.map((i) => i.path);
-  for (const p of ['colour.muted', 'colour.accent', 'colour.warn', 'shape.corner', 'shape.radius', 'shape.pad', 'type.face', 'type.caps', 'effects.glow', 'effects.motion', 'frame.rail_colors', 'variants.gauge', '.floor']) assert.ok(bad.includes(p), p);
+  for (const p of ['colour.muted', 'colour.accent', 'colour.warn', 'shape.corner', 'shape.radius', 'shape.pad', 'type.face', 'type.caps', 'effects.glow', 'effects.motion', 'frame.rail_colors', 'variants.gauge', 'floor']) assert.ok(bad.includes(p), p);
   assert.deepEqual(parseLook({ format: LOOK_FORMAT, version: 2 }), { ok: false, error: 'made by a newer version', newer: true });
   assert.equal(parseLook({ format: 'x', version: 1 }).ok, false);
   assert.equal(parseLook(null).ok, false);

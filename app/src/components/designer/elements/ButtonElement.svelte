@@ -7,7 +7,7 @@
    * monitor out of reach, the designer's canvas) it is drawn as its state lamp and presses
    * nothing.
    */
-  import type { ButtonEl } from '@/lib/designer/panel';
+  import { isRelabelled, type ButtonEl } from '@/lib/designer/panel';
   import { signalDef } from '@/lib/designer/signals';
   import { readSignal, toneFor, type Reading } from '@/lib/designer/values';
   import { humanName } from '@/lib/telemetry';
@@ -21,8 +21,7 @@
   const r = $derived<Reading>(el.state ? readSignal(values, el.state) : { t: 'na' });
   const real = $derived(humanName(el.action));
   const label = $derived(el.label ?? real);
-  const norm = (s: string) => s.toLowerCase().replace(/[\s_.\-·:]+/g, '');
-  const relabelled = $derived(!!el.label && norm(el.label) !== norm(real) && norm(el.label) !== norm(el.action));
+  const relabelled = $derived(isRelabelled(el.label, el.action));
   // Hold the control states only while a pressable button is drawn.
   $effect(() => {
     if (!pressable) return;

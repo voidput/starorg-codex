@@ -16,6 +16,8 @@
  * Shared cases: fixtures/designer-rules.json (repo root), for the Rust twin to read too.
  */
 
+import { isCleanText } from './text.ts';
+
 export const RULE_MAX_DEPTH = 4;
 export const RULE_MAX_LEAVES = 16;
 /** Longest text an `is` / `not` may compare against (state keys are short). */
@@ -49,13 +51,15 @@ export function validSignalId(s: unknown): s is string {
 
 function scalar(v: unknown): RuleScalar | null {
   if (typeof v === 'boolean') return v;
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  if (typeof v === 'string') return v.length <= RULE_MAX_TEXT && !/[\u0000-\u001f\u007f-\u009f]/.test(v) ? v : null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v + 0 : null;
+  // The shared cleaner (text.ts) must give it back unchanged: no hidden or look-alike text.
+  if (typeof v === 'string') return v.length <= RULE_MAX_TEXT && isCleanText(v, RULE_MAX_TEXT) ? v : null;
   return null;
 }
 
+/** A finite number, -0 read as 0. */
 function finite(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  return typeof v === 'number' && Number.isFinite(v) ? v + 0 : null;
 }
 
 const OPS = ['is', 'not', 'above', 'below', 'between'] as const;
@@ -72,33 +76,36 @@ function build(v: unknown, depth: number, leaves: { n: number }): Rule {
     if (has('signal') || OPS.some(has)) throw new Refused('a group has no signal or operator');
     const key = has('all') ? 'all' : 'any';
     const list = o[key];
+    if (Array.isArray(list) && list.length > RULE_MAX_LEAVES) throw new Refused(`more than ${RULE_MAX_LEAVES} leaves`);
     if (!Array.isArray(list) || list.length === 0) throw new Refused(`\`${key}\` is a non-empty list`);
     if (list.length > RULE_MAX_LEAVES) throw new Refused(`more than ${RULE_MAX_LEAVES} leaves`);
     const out: Rule[] = [];
     for (const c of list) out.push(build(c, depth + 1, leaves));
     return key === 'all' ? { all: out } : { any: out };
   }
-  if (!validSignalId(o.signal)) throw new Refused('a leaf names a signal id');
+  // Each field is read once, from the object's own keys.
+  const signal = has('signal') ? o.signal : undefined;
+  if (!validSignalId(signal)) throw new Refused('a leaf names a signal id');
   const ops = OPS.filter(has);
   if (ops.length !== 1) throw new Refused('a leaf has exactly one operator');
   leaves.n += 1;
   if (leaves.n > RULE_MAX_LEAVES) throw new Refused(`more than ${RULE_MAX_LEAVES} leaves`);
-  const signal = o.signal;
+  const opv = o[ops[0]!];
   switch (ops[0]) {
     case 'is':
     case 'not': {
-      const s = scalar(o[ops[0]]);
+      const s = scalar(opv);
       if (s === null) throw new Refused(`\`${ops[0]}\` takes a short text, a number or true/false`);
       return ops[0] === 'is' ? { signal, is: s } : { signal, not: s };
     }
     case 'above':
     case 'below': {
-      const n = finite(o[ops[0]]);
+      const n = finite(opv);
       if (n === null) throw new Refused(`\`${ops[0]}\` takes a number`);
       return ops[0] === 'above' ? { signal, above: n } : { signal, below: n };
     }
     default: {
-      const b = o.between;
+      const b = opv;
       const lo = Array.isArray(b) && b.length === 2 ? finite(b[0]) : null;
       const hi = Array.isArray(b) && b.length === 2 ? finite(b[1]) : null;
       if (lo === null || hi === null || lo > hi) throw new Refused('`between` takes [low, high], low not above high');
@@ -129,17 +136,23 @@ function value(values: RuleValues, id: string): RuleScalar | null {
  * Whether a (validated) rule holds for these values. A leaf whose value is missing never holds;
  * `is` and `not` compare type and value exactly (`1` is not `"1"`); `between` is inclusive.
  */
-export function evalRule(rule: Rule, values: RuleValues): boolean {
-  if ('all' in rule) return rule.all.every((r) => evalRule(r, values));
-  if ('any' in rule) return rule.any.some((r) => evalRule(r, values));
-  const v = value(values, rule.signal);
+export function evalRule(rule: Rule, values: RuleValues, depth = 0): boolean {
+  // Safe on input that was never validated: a shape it does not know never holds, never throws.
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule) || depth > RULE_MAX_DEPTH || !values || typeof values !== 'object') return false;
+  const r = rule as Record<string, unknown>;
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(r, k);
+  if (has('all')) return Array.isArray(r.all) && r.all.length > 0 && r.all.every((x) => evalRule(x as Rule, values, depth + 1));
+  if (has('any')) return Array.isArray(r.any) && r.any.some((x) => evalRule(x as Rule, values, depth + 1));
+  if (typeof r.signal !== 'string') return false;
+  const v = value(values, r.signal);
   if (v === null) return false;
-  if ('is' in rule) return v === rule.is;
-  if ('not' in rule) return v !== rule.not;
+  if (has('is')) return v === r.is;
+  if (has('not')) return v !== r.not;
   if (typeof v !== 'number') return false;
-  if ('above' in rule) return v > rule.above;
-  if ('below' in rule) return v < rule.below;
-  return v >= rule.between[0] && v <= rule.between[1];
+  if (has('above')) return typeof r.above === 'number' && v > r.above;
+  if (has('below')) return typeof r.below === 'number' && v < r.below;
+  const b = r.between;
+  return Array.isArray(b) && typeof b[0] === 'number' && typeof b[1] === 'number' && v >= b[0] && v <= b[1];
 }
 
 /** Every signal id a rule reads, in order of first use. */

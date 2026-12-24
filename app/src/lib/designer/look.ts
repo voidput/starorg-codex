@@ -17,6 +17,8 @@
  * Pure; node tests only (tests/designerlook.test.ts).
  */
 
+import { cleanText } from './text.ts';
+
 export const LOOK_FORMAT = 'starorg-codex-look';
 export const LOOK_VERSION = 1;
 export const MAX_LOOK_NAME = 40;
@@ -295,16 +297,12 @@ function own(o: Raw, k: string): unknown {
   return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
 }
 
-// C0, DEL, C1, direction marks and overrides, isolates, zero-width, BOM, line separators.
-const STRIP = new RegExp(
-  `[${[[0x00, 0x1f], [0x7f, 0x9f], [0x61c, 0x61c], [0x200b, 0x200f], [0x202a, 0x202e], [0x2060, 0x2069], [0xfeff, 0xfeff], [0x2028, 0x2029]]
-    .map(([a, b]) => `\\u${a!.toString(16).padStart(4, '0')}-\\u${b!.toString(16).padStart(4, '0')}`)
-    .join('')}]`,
-  'g',
-);
-
 /** A look rebuilt from untrusted input; missing or refused tokens take the `hud` look's values. */
-export function parseLook(v: unknown): LookParse {
+/** Longest JSON text of one look (callers apply the file caps of cockpit 8.2 before parsing). */
+export const LOOK_MAX_TEXT = 64 * 1024;
+
+export function parseLook(v: unknown, opts: { textLength?: number } = {}): LookParse {
+  if (typeof opts.textLength === 'number' && opts.textLength > LOOK_MAX_TEXT) return { ok: false, error: `larger than ${LOOK_MAX_TEXT / 1024} KB`, newer: false };
   const o = obj(v);
   if (own(o, 'format') !== LOOK_FORMAT) return { ok: false, error: 'not a look', newer: false };
   const version = own(o, 'version');
@@ -313,18 +311,19 @@ export function parseLook(v: unknown): LookParse {
   const issues: LookIssue[] = [];
   const d = structuredClone(BUILTIN_LOOKS.hud);
   const look = structuredClone(d);
+  // The shared cleaner (text.ts): no lone surrogate, never half a pair.
   const rawName = own(o, 'name');
-  const name = typeof rawName === 'string' ? rawName.slice(0, 400).replace(STRIP, ' ').replace(/\s+/g, ' ').trim() : '';
-  const chars = Array.from(name);
-  if (chars.length > MAX_LOOK_NAME) issues.push({ path: 'name', code: 'text_cut' });
-  look.name = chars.slice(0, MAX_LOOK_NAME).join('').trim() || 'Look';
+  const name = cleanText(rawName, MAX_LOOK_NAME);
+  if (name?.cut) issues.push({ path: 'name', code: 'text_cut' });
+  if (!name && rawName !== undefined) issues.push({ path: 'name', code: 'bad_value' });
+  look.name = name?.text ?? 'Look';
 
   const group = <G extends keyof Look>(g: G) => obj(own(o, g as string));
   const take = <T>(g: string, k: string, raw: Raw, ok: (x: unknown) => x is T, fallback: T): T => {
     const x = own(raw, k);
     if (x === undefined) return fallback;
     if (ok(x)) return x;
-    issues.push({ path: `${g}.${k}`, code: 'bad_value' });
+    issues.push({ path: g ? `${g}.${k}` : k, code: 'bad_value' });
     return fallback;
   };
   const inList = <T extends string>(list: readonly T[]) => (x: unknown): x is T => (list as readonly unknown[]).includes(x);
@@ -417,7 +416,10 @@ function cssColour(hex: string): string {
  * reduced motion and in performance mode, and on a paired device unless asked for
  * (`deviceEffects`); a see-through surface keeps its 60 % floor while `floor` is on.
  */
-export function lookToCssVars(look: Look, env: { reducedMotion?: boolean; performance?: boolean; device?: boolean; deviceEffects?: boolean } = {}): Record<string, string> {
+export function lookToCssVars(input: Look, env: { reducedMotion?: boolean; performance?: boolean; device?: boolean; deviceEffects?: boolean } = {}): Record<string, string> {
+  // Safe on input that was never parsed: it is parsed here (each bad token takes hud's value).
+  const parsed = parseLook({ ...obj(input), format: LOOK_FORMAT, version: LOOK_VERSION });
+  const look = parsed.ok ? parsed.look : BUILTIN_LOOKS.hud;
   const v: Record<string, string> = {};
   const c = look.colour;
   for (const t of COLOUR_TOKENS) v[`--look-${t.replace('_', '-')}`] = cssColour(c[t]);
@@ -447,6 +449,6 @@ export function lookToCssVars(look: Look, env: { reducedMotion?: boolean; perfor
   v['--look-edge-double'] = look.frame.edge_double;
   v['--look-rail-count'] = String(look.frame.rail_colors.length);
   look.frame.rail_colors.forEach((r, i) => (v[`--look-rail-${i + 1}`] = cssColour(r)));
-  for (const [k, val] of Object.entries(look.variants)) v[`--look-${k}-variant`] = val;
+  for (const k of Object.keys(VARIANTS) as (keyof typeof VARIANTS)[]) v[`--look-${k}-variant`] = look.variants[k];
   return v;
 }
