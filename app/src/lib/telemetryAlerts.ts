@@ -58,6 +58,19 @@ export function escalates(a: string, b: string): boolean {
   return false;
 }
 
+/**
+ * However late the pump ran, a waiting alert older than `ttlMs` plus this is dropped (a phone
+ * locked or a PC asleep for minutes must not play old alerts on return), ms.
+ */
+export const STALE_CAP_MS = 20_000;
+/** The same for the missile stages (`ESCALATIONS`, `CUTS_IN`): a stale missile callout is worse than none, ms. */
+export const MISSILE_STALE_CAP_MS = 5_000;
+
+/** Whether rule `rule` is one of the missile stages (an escalation ladder or a cut-in). */
+function isMissile(rule: string): boolean {
+  return CUTS_IN.has(rule) || ESCALATIONS.some((l) => l.includes(rule));
+}
+
 export interface Queued {
   alert: TelemetryAlert;
   /** When it was queued (ms, the queue's clock). */
@@ -76,7 +89,10 @@ export interface Queued {
  * that waited longer than `ttlMs` is dropped, and a newer alert of the same rule replaces a
  * waiting one. Waiting counts only while the pump could run: `wakeAt` remembers when it asked to
  * be called, and a call that comes later (a hidden or minimised window throttles timers to 1 s,
- * later to about a minute) does not count that delay, so an alert is never lost to a late timer.
+ * later to about a minute) does not count that delay, so an alert is not lost to a late timer.
+ * That credit is capped: an alert older than `ttlMs` + `STALE_CAP_MS` (`MISSILE_STALE_CAP_MS`
+ * for the missile stages) is dropped whatever the credit, so nothing plays minutes late after
+ * a sleep or a locked phone.
  */
 export class AlertAudioQueue {
   private queue: Queued[] = [];
@@ -128,7 +144,12 @@ export class AlertAudioQueue {
       for (const q of this.queue) q.late = (q.late ?? 0) + (now - Math.max(due, q.t));
     }
     this.due = null;
-    this.queue = this.queue.filter((q) => now - q.t - (q.late ?? 0) <= this.ttlMs || q.alert.test);
+    this.queue = this.queue.filter((q) => {
+      if (q.alert.test) return true;
+      const age = now - q.t;
+      const cap = isMissile(q.alert.rule) ? MISSILE_STALE_CAP_MS : STALE_CAP_MS;
+      return age - (q.late ?? 0) <= this.ttlMs && age <= this.ttlMs + cap;
+    });
     if (this.queue.length === 0) return null;
     let top = this.queue[0]!;
     for (const q of this.queue) {
@@ -163,11 +184,12 @@ export class AlertAudioQueue {
    * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. A voice
    * pack line's real end (`voiceEndMs`, from the start) replaces the callout's guess, and a tone
    * that stood in for words nothing could speak (`toneInstead`) leaves no callout to wait for.
-   * Ignored when another alert has started since.
+   * `waitMs`: how much later than planned it sounded (a resume, a voice line waited for in vain),
+   * so the next alert's tone never lands on the words. Ignored when another alert has started since.
    */
-  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null, toneInstead = false): void {
+  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null, toneInstead = false, waitMs = 0): void {
     if (this.playing?.alert !== alert) return;
-    this.playing.until = startedAt + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : toneInstead ? ms : ms + speechMs(alert));
+    this.playing.until = startedAt + waitMs + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : toneInstead ? ms : ms + speechMs(alert));
   }
 
   /**
@@ -273,7 +295,7 @@ export function heldRules(view: { rules: readonly TelemetryAlertRule[]; active: 
 export interface PlayerHost {
   /** The steps this device plays for an alert (soundPlan.ts `playbackSteps`); empty: nothing. */
   steps(alert: TelemetryAlert): import('./soundPlan.ts').SoundStep[];
-  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null; toneInstead?: boolean }>;
+  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null; toneInstead?: boolean; waitMs?: number }>;
   stopAll(): void;
   now?: () => number;
 }
@@ -322,7 +344,7 @@ export class AlertPlayer {
       if (steps.length) {
         if (n.preempt) this.host.stopAll();
         void this.host.play(steps, n.alert.severity).then((p) => {
-          this.queue.played(n.alert, now, p.ms, p.voiceEndMs, p.toneInstead ?? false);
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs, p.toneInstead ?? false, p.waitMs ?? 0);
           this.schedule();
         });
       }

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlertAudioQueue, AlertPlayer, NOTIFICATION_MODES, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
+import { AlertAudioQueue, AlertPlayer, MISSILE_STALE_CAP_MS, NOTIFICATION_MODES, STALE_CAP_MS, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import { migratedSounds } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
@@ -195,7 +195,7 @@ test('a stand-in tone for words nothing could speak holds the next alert back fo
   p.stop();
 });
 
-test('a late pump (a hidden window throttles timers to 1 s, then about a minute) never drops a waiting alert', () => {
+test('a late pump (a hidden window throttles timers to 1 s, then about a minute) does not drop a waiting alert, within a cap', () => {
   const q = new AlertAudioQueue(2000, 6, 10_000);
   q.submit(alert('a', 'warn'), 0);
   const a = q.next(0)!;
@@ -205,7 +205,28 @@ test('a late pump (a hidden window throttles timers to 1 s, then about a minute)
   // The pump asks to run at the end of the gap; the hidden window's timer fires a minute later.
   const due = q.wakeAt(100)!;
   assert.equal(due, 2000);
-  assert.equal(q.next(62_000)?.alert.rule, 'b', 'still there: the wait was the timer, not the alert');
+  assert.equal(q.next(25_000)?.alert.rule, 'b', 'still there 25 s later: the wait was the timer, not the alert');
+  // But never minutes late (a PC asleep, a phone locked): older than ttl + STALE_CAP_MS is dropped.
+  const late = new AlertAudioQueue(2000, 6, 10_000);
+  late.submit(alert('a', 'warn'), 0);
+  late.played(late.next(0)!.alert, 0, 0);
+  late.submit(alert('b', 'warn'), 100);
+  late.wakeAt(100);
+  assert.equal(late.next(10_000 + STALE_CAP_MS + 101), null, 'past the cap: dropped whatever the credit');
+  // The missile stages get a tighter cap: a stale callout is worse than silence.
+  const m = new AlertAudioQueue(2000, 6, 10_000);
+  m.submit(alert('hull', 'warn'), 0);
+  m.played(m.next(0)!.alert, 0, 0);
+  m.submit(alert('missile_locked', 'warn'), 100);
+  m.submit(alert('fuel', 'warn'), 100);
+  m.wakeAt(100);
+  const n = m.next(10_000 + MISSILE_STALE_CAP_MS + 1000);
+  assert.equal(n?.alert.rule, 'fuel', 'the missile stage is gone, the other alert plays');
+  assert.equal(m.size, 0);
+  // A test alert never expires.
+  const t = new AlertAudioQueue(2000, 6, 10_000);
+  t.submit({ ...alert('x', 'warn'), test: true }, 0);
+  assert.equal(t.next(600_000)?.alert.rule, 'x');
   // Only the time the pump could have run counts: waiting past the TTL while pumps came on time drops it.
   const q2 = new AlertAudioQueue(2000, 6, 10_000);
   q2.submit(alert('hull', 'critical'), 0);
@@ -222,6 +243,17 @@ test('a late pump (a hidden window throttles timers to 1 s, then about a minute)
   q3.submit(alert('z', 'info'), 1000);
   assert.equal(q3.next(1000), null, 'still in the gap');
   assert.equal(q3.next(11_500), null, 'no timer was asked for since: y and z expired');
+});
+
+test('the queue holds the next alert back by how late the last one sounded (waitMs)', () => {
+  const q = new AlertAudioQueue(2000, 6, 60_000);
+  q.submit(alert('a', 'warn'), 0);
+  const a = q.next(0)!;
+  // A voice line waited for 3 s in vain: the words came 3 s later than the tone's end.
+  q.played(a.alert, 0, 600, null, false, 3000);
+  q.submit(alert('b', 'warn'), 100);
+  assert.equal(q.next(3000), null, 'not over the late words');
+  assert.ok(q.wakeAt(3000)! >= 3600);
 });
 
 test('the player pumps on wake (focus, visibility): what a throttled timer held back plays now', async () => {
@@ -242,10 +274,10 @@ test('the player pumps on wake (focus, visibility): what a throttled timer held 
   p.submit([alert('a', 'warn'), alert('b', 'warn')]);
   assert.deepEqual(played, ['a']);
   await new Promise((r) => setTimeout(r, 0));
-  // The page was hidden; its timer has not fired 40 s later. Focus comes back.
-  now = 40_000;
+  // The page was hidden; its timer has not fired 25 s later. Focus comes back.
+  now = 25_000;
   p.wake();
-  assert.deepEqual(played, ['a', 'b'], 'b plays on wake, not dropped as 40 s old');
+  assert.deepEqual(played, ['a', 'b'], 'b plays on wake, not dropped as 25 s old');
   p.stop();
 });
 
