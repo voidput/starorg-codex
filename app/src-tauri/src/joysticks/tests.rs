@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::actionmaps::{self, Table, TableError};
+use super::actionmaps::{self, TableError};
 use super::gamelog::{self, Session};
 use super::order::*;
 use super::*;
@@ -116,7 +116,7 @@ fn moved(sticks: &[usize]) -> Facts {
 fn a_stick_is_a_name_and_a_product_id() {
     let s = Stick::parse(" Example  Grip\tLeft  {00011d50-0000-0000-0000-504944564944} ").unwrap();
     assert_eq!(s.name, "Example Grip Left");
-    assert_eq!(s.guid, guid(1).replace("00011D50", "00011D50"));
+    assert_eq!(s.guid, guid(1));
     // No GUID, or something else in braces: all of it is the name.
     for name in [
         "Example Grip",
@@ -779,5 +779,4 @@ fn the_stamp_follows_the_order_and_the_binds() {
     assert_eq!(a, stamp(&facts(&[0, 1], &[0, 1])));
     assert_ne!(a, stamp(&facts(&[1, 0], &[0, 1])));
     assert_ne!(a, stamp(&facts(&[0, 1], &[1, 0])));
-    let _: Option<Table> = None;
 }
