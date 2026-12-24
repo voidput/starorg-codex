@@ -103,7 +103,7 @@ export const COCKPIT_GROUP: NavGroup = {
     {
       id: 'tele-screens',
       label: 'Screens',
-      description: 'Your screen designs: open one, edit it, or show it on the display window',
+      description: 'Your screens and those from packs: open one, or show it on the display window',
       key: '',
       children: [
         { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },

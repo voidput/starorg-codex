@@ -2,10 +2,13 @@
  * An import preview added to the saved layouts as new items (the Import dialog, and Duplicate on a
  * content pack's screen): fresh ids, names no existing item has, nothing written over.
  */
-import { MAX_DESIGNS } from './designs';
+import { MAX_DESIGNS, type Design } from './designs';
 import { designsOf, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts } from './layouts';
 import { applyImport, type ImportPreview, type ImportResult } from './share';
+import type { PackItem } from './packItems';
 import { designer } from './store.svelte';
+import { toContractError } from '@/lib/contract/client';
+import { toast } from '@/lib/stores/toast.svelte';
 
 /** Throws with the reason when nothing was added. */
 export async function addImport(p: ImportPreview): Promise<ImportResult> {
@@ -28,4 +31,17 @@ export async function addImport(p: ImportPreview): Promise<ImportResult> {
     return next;
   });
   return res;
+}
+
+/** A pack's screen as the user's own design, with its panels and looks; says what happened. Null: not added. */
+export async function duplicatePackScreen(it: PackItem): Promise<Design | null> {
+  if (!it.screen) return null;
+  try {
+    const r = await addImport(it.screen.preview);
+    toast('success', `Added ${r.design?.name}`, `Your own copy, with ${r.panels.length} ${r.panels.length === 1 ? 'panel' : 'panels'} and ${r.looks.length} ${r.looks.length === 1 ? 'look' : 'looks'}.`);
+    return r.design;
+  } catch (e) {
+    toast('error', 'Not duplicated', e instanceof Error && !('code' in e) ? e.message : toContractError(e).message);
+    return null;
+  }
 }

@@ -26,7 +26,7 @@
   import LookOptions from './LookOptions.svelte';
   import DesignSummary from './DesignSummary.svelte';
   import PackScreens from './PackScreens.svelte';
-  import { addImport } from '@/lib/designer/addImport';
+  import { duplicatePackScreen } from '@/lib/designer/addImport';
   import { showInView } from '@/lib/designer/show';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, freshId } from '@/lib/designer/editor';
@@ -77,14 +77,8 @@
   }
   /** A pack's screen as your own, with its panels and looks; it opens for editing. */
   async function duplicatePack(it: PackItem) {
-    if (!it.screen) return;
-    try {
-      const r = await addImport(it.screen.preview);
-      toast('success', `Added ${r.design?.name}`, `Your own copy, with ${r.panels.length} ${r.panels.length === 1 ? 'panel' : 'panels'} and ${r.looks.length} ${r.looks.length === 1 ? 'look' : 'looks'}.`);
-      if (r.design) open(r.design.id, r.design);
-    } catch (e) {
-      toast('error', 'Not duplicated', e instanceof Error && !('code' in e) ? e.message : toContractError(e).message);
-    }
+    const d = await duplicatePackScreen(it);
+    if (d) open(d.id, d);
   }
   async function remove(d: Design) {
     try {

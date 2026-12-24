@@ -113,7 +113,8 @@ couple of seconds, with any error named by file and line.
 
 ## Using pack screens
 
-- **Screens > Designer > Screens** lists them under **Pack: <name>**, read-only. **Open** shows one
+- The **Screens** page lists them below your own, under **Pack: <name>**, read-only, with **Open**,
+  **Show on display** and **Duplicate**; so does **Screens > Designer > Screens**. **Open** shows one
   live in Cockpit view, where it is also in the **Design** list; **Show on the display window** works as
   for your own. Its buttons press through Allow game actions like any other; dangerous ones were
   removed.
