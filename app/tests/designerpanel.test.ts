@@ -301,3 +301,13 @@ test('inner arrangements per shape: parsed alike, unknown shapes reported, butto
   assert.deepEqual(touchIssues(r.panel, { w: 300, h: 600 }).map((i) => i.path), ['shapes.tall.elements.0']);
   assert.equal(elementsFor(r.panel, {}, 'tall')[0]!.kind, 'button');
 });
+
+test('review: an action named like an Object member never throws (humanName by own keys)', async () => {
+  const { humanName } = await import('../src/lib/telemetry.ts');
+  for (const a of ['constructor', '__proto__', 'tostring', 'valueof', 'hasownproperty']) {
+    assert.equal(typeof humanName(a), 'string', a);
+    const r = ok(parsePanel(doc([{ kind: 'button', at: [0, 0, 12, 12], action: a, label: 'X' }]), { dangerous: [a, 'constructor'] , keepDangerous: true }));
+    assert.equal(buttonsOf(r.panel, { dangerous: ['constructor', '__proto__'] }).length, 1, a);
+  }
+  assert.equal(humanName('constructor'), 'Constructor');
+});
