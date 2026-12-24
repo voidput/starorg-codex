@@ -12,6 +12,7 @@
  *   the list (`pc_only` names them) and refuses them; a device's confirmation never counts.
  * - Each press shows its answer on its button for a moment (Sent, or Not sent and why).
  */
+import type { PcScreen } from './screens.ts';
 import type { TriggerableAction } from '../contract/telemetry';
 import { actionWords, pressWord, triggerText } from '../telemetry.ts';
 
@@ -25,6 +26,8 @@ export interface RemoteMe {
   actions: ActionsReady;
   /** Only when the PC lets this device show screen designs. */
   screens?: true;
+  /** With `screens`: the cockpit screen set for this device on the PC. */
+  screen?: PcScreen;
 }
 
 /** `POST /api/c/telemetry_actions`: names and categories only, of the actions a device may

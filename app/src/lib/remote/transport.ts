@@ -27,12 +27,13 @@
  * - Screen designs: `screens` (`list`, `one`), and while a screen is open (`screens.want`) a read
  *   of `telemetry_signals` asks the PC for that screen's signals only (`/api/c/cockpit_signals`).
  *   The PC answers both only while its switch for this device is on, and leaves out what a device
- *   may not see (app/src-tauri/src/lan/screens.rs).
+ *   may not see (app/src-tauri/src/lan/screens.rs). `actions.me` carries the screen the PC set for
+ *   this device; a `me` event on the stream says it changed (`onMe`: ask now, not in 4 s).
  */
 import type { Transport } from '../contract/client';
 import type { TelemetryAlert, TelemetryEvent } from '../contract/telemetry';
 import { parseReady, type PressResult, type RemoteActionList, type RemoteActionsApi, type RemotePressAnswer } from './actions.ts';
-import { parseScreens, type RemoteScreensApi } from './screens.ts';
+import { parsePcScreen, parseScreens, type RemoteScreensApi } from './screens.ts';
 import type { AppError, ErrorCode } from '../contract/types';
 import { unhex, utf8 } from './hmac.ts';
 import { authorization, newNonce, openMac, sessionKey, type Paired } from './protocol.ts';
@@ -106,6 +107,8 @@ export interface RemoteOptions {
   onLink?: (up: boolean) => void;
   /** Alerts that came with an event (the page's banner; never a sound by itself). */
   onAlerts?: (alerts: TelemetryAlert[]) => void;
+  /** The PC changed something for this device: ask `me` now (it says only that). */
+  onMe?: () => void;
   fetch?: typeof fetch;
 }
 
@@ -196,8 +199,9 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async me() {
       const r = await signed('POST', '/api/me', '{}');
       if (!r.ok) throw new RemoteError('internal', 'The PC could not answer this.');
-      const v = (await r.json()) as { name?: unknown; actions?: unknown; screens?: unknown };
-      return { name: typeof v.name === 'string' ? v.name : '', actions: parseReady(v.actions), ...(v.screens === true ? { screens: true as const } : {}) };
+      const v = (await r.json()) as { name?: unknown; actions?: unknown; screens?: unknown; screen?: unknown };
+      const screen = v.screens === true ? parsePcScreen(v.screen) : null;
+      return { name: typeof v.name === 'string' ? v.name : '', actions: parseReady(v.actions), ...(v.screens === true ? { screens: true as const } : {}), ...(screen ? { screen } : {}) };
     },
     async list() {
       const r = await signed('POST', '/api/c/telemetry_actions', '{}');
@@ -320,6 +324,7 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
               const p = parseSse(buf);
               buf = p.rest;
               for (const e of p.events) {
+                if (e.event === 'me') o.onMe?.();
                 if (e.event !== 'telemetry') continue;
                 try {
                   const ev = JSON.parse(e.data) as TelemetryEvent;

@@ -19,7 +19,9 @@
    *   lost connection makes the cockpit read as stale (nothing presses).
    * - Screens (RemoteScreens.svelte, loaded when first needed): a tab only while the PC shows
    *   screens on this device (`/api/me`); an open screen takes the whole page (alert banners
-   *   stay above it) and is opened again after a reload, until it is closed.
+   *   stay above it) and is opened again after a reload, until it is closed. The PC can set one
+   *   for this device: it opens over the page once, each time it is set (`ScreenChoice`); after
+   *   that Back or another pick here stands.
    * - "This device" (RemoteDevice.svelte): its name on the PC, the PC's address, "Sound on this
    *   device" (there at any time, not only while a banner shows), and "Forget this device",
    *   which deletes the key this browser keeps; removing the device on the PC ends it there,
@@ -54,7 +56,7 @@
   import { demoActionsApi, parseReady, showActionsTab, type ActionsReady, type RemoteActionsApi } from '@/lib/remote/actions';
   import { forgetPaired, loadPaired, savePaired, forgetPending, loadSecret, saveSecret, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
-  import { REMOTE_SCREEN_KEY, isScreenId, type RemoteScreensApi } from '@/lib/remote/screens';
+  import { ScreenChoice, isScreenId, type PcScreen, type RemoteScreensApi } from '@/lib/remote/screens';
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
   import { LINK_DIAGRAM } from '@/lib/linkDiagram';
@@ -171,7 +173,7 @@
   // Before anything can call: the PC's transport, or one that calls nothing (never the mock
   // the client would pick outside the app window).
   let remote: RemoteTransport | null = null;
-  const remoteFor = (p: Paired) => (remote = createRemoteTransport({ base, paired: p, onUnpaired: onRemoved, onLink, onAlerts }));
+  const remoteFor = (p: Paired) => (remote = createRemoteTransport({ base, paired: p, onUnpaired: onRemoved, onLink, onAlerts, onMe: () => askMe() }));
   if (!mock) {
     const p = untrack(() => paired);
     setTransport(p ? remoteFor(p) : unpairedTransport());
@@ -208,28 +210,37 @@
   let screensApi = $state.raw<RemoteScreensApi | null>(null);
   /** The PC shows screens on this device; null: not answered yet. */
   let screensOn = $state<boolean | null>(null);
-  /** The open screen; kept on this device, so a reload opens it again. */
-  let screen = $state<string | null>(readScreen());
-  function readScreen(): string | null {
-    const v = mock ? params.get('screen') : (() => {
-      try {
-        return storage?.getItem(REMOTE_SCREEN_KEY) ?? null;
-      } catch {
-        return null;
-      }
-    })();
-    return isScreenId(v) ? v : null;
+  /** Kept on this device, so a reload opens the open screen again. */
+  const choice = new ScreenChoice(mock ? null : storage);
+  if (mock && isScreenId(params.get('screen'))) choice.pick(params.get('screen'));
+  let screen = $state<string | null>(choice.open);
+  let lastScreen = $state<string | null>(choice.last);
+  /** The screen set for this device on the PC; null: none. */
+  let pcScreen = $state<string | null>(null);
+  /** Counts the PC's choices followed: the same screen set again is read again. */
+  let screenTurn = $state(0);
+  let screenGone = $state(false);
+  function showChoice() {
+    screen = choice.open;
+    lastScreen = choice.last;
+    screenGone = false;
   }
   function openScreen(id: string | null) {
-    screen = id;
-    try {
-      if (id) storage?.setItem(REMOTE_SCREEN_KEY, id);
-      else storage?.removeItem(REMOTE_SCREEN_KEY);
-    } catch {
-      /* remembered while open only */
-    }
+    choice.pick(id);
+    showChoice();
   }
-  function onScreens(on: boolean) {
+  function goneScreen() {
+    openScreen(null);
+    screenGone = true;
+  }
+  function onScreens(on: boolean, pc: PcScreen | null) {
+    pcScreen = pc?.id ?? null;
+    if (on && paired && choice.heard(pc, paired.device)) {
+      // Set on the PC: over whatever page is open here.
+      showChoice();
+      screenTurn += 1;
+      extra = 'screens';
+    }
     // The first answer: the screen that was open is opened again.
     if (on && screensOn === null && screen && !extra) extra = 'screens';
     // Turned off on the PC: back to the display's pages (the choice is kept for when it is on again).
@@ -250,26 +261,36 @@
     if (extra === 'screens' && screensOn) untrack(() => !Screens && loadScreens());
   });
 
-  // What the PC says about this device, every 4 s while the page is connected.
+  // What the PC says about this device: every 4 s while the page is connected, and at once when the
+  // PC says that something changed (`onMe`).
+  let askMe = () => {};
   const connected = $derived(ready && !removed);
   $effect(() => {
     const api = actionsApi;
     if (!connected || !api) return;
     let alive = true;
-    const ask = () =>
-      api
-        .me()
-        .then((m) => {
-          if (!alive) return;
-          deviceName = m.name;
-          actions = m.actions;
-          onScreens(m.screens === true);
-        })
-        .catch(() => {});
+    // An answer that arrives after a later one's is old: a followed choice must not come back.
+    let asked = 0;
+    let answered = 0;
+    const ask = async () => {
+      const n = ++asked;
+      try {
+        const m = await api.me();
+        if (!alive || n < answered) return;
+        answered = n;
+        deviceName = m.name;
+        actions = m.actions;
+        onScreens(m.screens === true, m.screen ?? null);
+      } catch {
+        /* asked again below */
+      }
+    };
+    askMe = () => void ask();
     void ask();
     const t = setInterval(ask, 4000);
     return () => {
       alive = false;
+      askMe = () => {};
       clearInterval(t);
     };
   });
@@ -283,6 +304,7 @@
   }
   let page = $state<DisplayPage>(readPage());
   function selectTab(p: DisplayPage | 'actions' | 'screens') {
+    screenGone = false;
     if (p === 'actions' || p === 'screens') {
       extra = p;
       return;
@@ -416,7 +438,7 @@
 
 {#snippet screensPart()}
   {#if Screens && screensApi}
-    <Screens api={screensApi} open={screen} {lost} onopen={openScreen} />
+    <Screens api={screensApi} open={screen} turn={screenTurn} set={pcScreen} last={lastScreen} gone={screenGone} {lost} onopen={openScreen} ongone={goneScreen} />
   {:else}
     <p class="text-muted-foreground p-4 text-[15px]" role="status">
       {#if screensFailed}The PC did not send the Screens tab. <button type="button" class="focus-visible:ring-ring/60 inline-flex min-h-11 items-center rounded-md px-2 font-medium underline outline-none focus-visible:ring-2" onclick={loadScreens}>Try again</button>{:else}Loading screens…{/if}

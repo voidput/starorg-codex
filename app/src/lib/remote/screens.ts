@@ -33,12 +33,83 @@ export interface RemoteScreensApi {
 
 /** The screen that is open, kept on this device so a reload shows it again. */
 export const REMOTE_SCREEN_KEY = 'starorg.remote.screen';
+/** The screen that was open last, for the mark in the list. */
+export const REMOTE_SCREEN_LAST_KEY = 'starorg.remote.screen.last';
+/** Which of the PC's settings this device has followed already: `<device id> <rev>`. */
+export const REMOTE_SCREEN_SEEN_KEY = 'starorg.remote.screen.seen';
+
+/** The screen the PC set for this device; `rev` changes each time it is set, the same one too. */
+export interface PcScreen {
+  id: string;
+  rev: number;
+}
 
 const SHAPE_WORDS: readonly Shape[] = ['strip', 'wide', 'desk', 'tall', 'column'];
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const shapeOr = (v: unknown): Shape | null => (SHAPE_WORDS.includes(v as Shape) ? (v as Shape) : null);
 
 export const isScreenId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
+
+export function parsePcScreen(v: unknown): PcScreen | null {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return isScreenId(o.id) && Number.isSafeInteger(o.rev) ? { id: o.id, rev: o.rev as number } : null;
+}
+
+/**
+ * Which screen is open on this device, kept in its storage. A choice made on the PC is followed
+ * once; after that Back or another pick here stands until the PC sets one again. A pairing of its
+ * own counts from the start (`device`). Without storage it holds while the page is open.
+ */
+export class ScreenChoice {
+  open: string | null;
+  last: string | null;
+  private seen: string | null;
+  private storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+  constructor(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null) {
+    this.storage = storage;
+    const id = (k: string) => {
+      const v = this.read(k);
+      return isScreenId(v) ? v : null;
+    };
+    this.open = id(REMOTE_SCREEN_KEY);
+    this.last = id(REMOTE_SCREEN_LAST_KEY) ?? this.open;
+    this.seen = this.read(REMOTE_SCREEN_SEEN_KEY);
+  }
+  private read(k: string): string | null {
+    try {
+      return this.storage?.getItem(k) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  private write(k: string, v: string | null) {
+    try {
+      if (v === null) this.storage?.removeItem(k);
+      else this.storage?.setItem(k, v);
+    } catch {
+      /* remembered while the page is open only */
+    }
+  }
+  /** Picked here; null: Back to the list. */
+  pick(id: string | null) {
+    this.open = id;
+    this.write(REMOTE_SCREEN_KEY, id);
+    if (id !== null && id !== this.last) {
+      this.last = id;
+      this.write(REMOTE_SCREEN_LAST_KEY, id);
+    }
+  }
+  /** What the PC says now; true: a new choice, open now. */
+  heard(pc: PcScreen | null, device: string): boolean {
+    if (!pc) return false;
+    const mark = `${device} ${pc.rev}`;
+    if (mark === this.seen) return false;
+    this.seen = mark;
+    this.write(REMOTE_SCREEN_SEEN_KEY, mark);
+    this.pick(pc.id);
+    return true;
+  }
+}
 
 /** `{ screens: [...] }` as the PC sends it: at most 16, each with a usable id. */
 export function parseScreens(v: unknown): ScreenItem[] {

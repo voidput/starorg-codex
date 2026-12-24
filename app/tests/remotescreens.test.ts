@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fitsShape, isScreenId, parseScreens, sortScreens, type ScreenItem } from '../src/lib/remote/screens.ts';
+import { REMOTE_SCREEN_KEY, ScreenChoice, fitsShape, isScreenId, parsePcScreen, parseScreens, sortScreens, type ScreenItem } from '../src/lib/remote/screens.ts';
 import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { parseDesign } from '../src/lib/designer/designs.ts';
@@ -87,6 +87,108 @@ test('the PC refusing screens is an error with its reason, not an unpairing', as
   assert.deepEqual((await on.t.screens.list()).map((s) => s.id), ['mine']);
   await on.t.screens.one('mine');
   assert.equal(on.sent.at(-1)![1], '{"id":"mine"}');
+});
+
+/** This device's localStorage, kept over a refresh. */
+function store() {
+  const m = new Map<string, string>();
+  return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+}
+const PHONE = '0011223344556677';
+
+test('a screen set on the PC opens once; after that Back or a pick here stands until it is set again', () => {
+  const s = store();
+  const c = new ScreenChoice(s);
+  assert.equal(c.heard(null, PHONE), false, 'the device chooses');
+  assert.equal(c.heard({ id: 'flight', rev: 1 }, PHONE), true);
+  assert.equal(c.open, 'flight');
+  // Asked every 4 s: the same setting is no news, open or not.
+  assert.equal(c.heard({ id: 'flight', rev: 1 }, PHONE), false);
+  c.pick(null);
+  assert.equal(c.heard({ id: 'flight', rev: 1 }, PHONE), false);
+  assert.deepEqual([c.open, c.last], [null, 'flight'], 'Back stands; the list marks it');
+  c.pick('mine');
+  assert.equal(c.heard({ id: 'flight', rev: 1 }, PHONE), false);
+  assert.equal(c.open, 'mine', 'so does another pick');
+  // The same screen set again is a new one to open.
+  assert.equal(c.heard({ id: 'flight', rev: 2 }, PHONE), true);
+  assert.equal(c.open, 'flight');
+  // "The device chooses", then the PC sets one again.
+  assert.equal(c.heard(null, PHONE), false);
+  assert.equal(c.open, 'flight', 'nothing closes');
+  assert.equal(c.heard({ id: 'mine', rev: 4 }, PHONE), true);
+});
+
+test('a refresh keeps the open screen, and a closed one closed', () => {
+  const s = store();
+  new ScreenChoice(s).heard({ id: 'flight', rev: 3 }, PHONE);
+  let c = new ScreenChoice(s);
+  assert.equal(c.open, 'flight');
+  assert.equal(c.heard({ id: 'flight', rev: 3 }, PHONE), false, 'followed before the refresh');
+  c.pick('mine');
+  c = new ScreenChoice(s);
+  assert.equal(c.heard({ id: 'flight', rev: 3 }, PHONE), false);
+  assert.equal(c.open, 'mine');
+  c.pick(null);
+  c = new ScreenChoice(s);
+  assert.equal(c.heard({ id: 'flight', rev: 3 }, PHONE), false);
+  assert.deepEqual([c.open, c.last], [null, 'mine']);
+  // Set while this page was away: opened when it is back.
+  assert.equal(new ScreenChoice(s).heard({ id: 'flight', rev: 5 }, PHONE), true);
+  // Paired again: the PC counts from the start.
+  assert.equal(new ScreenChoice(s).heard({ id: 'flight', rev: 5 }, '8899aabbccddeeff'), true);
+  // Junk in the storage, or none at all.
+  s.m.set(REMOTE_SCREEN_KEY, '../x');
+  assert.equal(new ScreenChoice(s).open, null);
+  const none = new ScreenChoice(null);
+  assert.equal(none.heard({ id: 'flight', rev: 1 }, PHONE), true);
+  assert.equal(none.heard({ id: 'flight', rev: 1 }, PHONE), false);
+  const blocked = () => {
+    throw new Error('blocked');
+  };
+  const b = new ScreenChoice({ getItem: blocked, setItem: blocked, removeItem: blocked });
+  assert.equal(b.heard({ id: 'flight', rev: 1 }, PHONE), true);
+  b.pick(null);
+  assert.equal(b.heard({ id: 'flight', rev: 1 }, PHONE), false);
+});
+
+test('the PC names the screen in its answer about this device, only with screens on, and calls for it on the stream', async () => {
+  assert.deepEqual(parsePcScreen({ id: 'mine', rev: 2, more: 1 }), { id: 'mine', rev: 2 });
+  for (const v of [null, 'mine', {}, { id: '../x', rev: 1 }, { id: 'mine' }, { id: 'mine', rev: '1' }, { id: 'mine', rev: 1.5 }]) assert.equal(parsePcScreen(v), null, JSON.stringify(v));
+  const me = async (o: object) => (await pc({ '/api/me': [200, { name: 'x', actions: 'device_off', ...o }] }).t.actions.me()).screen;
+  assert.deepEqual(await me({ screens: true, screen: { id: 'mine', rev: 2 } }), { id: 'mine', rev: 2 });
+  assert.equal(await me({ screen: { id: 'mine', rev: 2 } }), undefined);
+  assert.equal(await me({ screens: true }), undefined);
+
+  let asked = 0;
+  let seen = 0;
+  const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+  const fetch = async (url: string) => {
+    const path = new URL(url).pathname;
+    if (path === '/api/session/challenge') return json({ challenge: 'c'.repeat(43) });
+    if (path === '/api/session') return json({ sid: 'a'.repeat(32), server_nonce: 'n'.repeat(22) });
+    return new Response('event: me\ndata: {}\n\nevent: telemetry\ndata: {"session":1}\n\n', { status: 200 });
+  };
+  const t = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: { device: PHONE, key: '00'.repeat(32) }, onUnpaired: () => assert.fail('still paired'), onMe: () => asked++, fetch: fetch as unknown as typeof globalThis.fetch });
+  const stop = await t.onTelemetry(() => seen++);
+  await new Promise((r) => setTimeout(r, 50));
+  stop();
+  assert.deepEqual([asked, seen], [1, 1], 'the call is no telemetry event');
+});
+
+test('a screen that is not there any more: the list, and a line that says so', async () => {
+  const { t } = pc({ '/api/c/cockpit_screens': [404, { error: 'no_screen' }] });
+  await assert.rejects(t.screens.one('mine'), (e: { code: string }) => e.code === 'not-found');
+  assert.match(src('components/remote/RemoteScreens.svelte'), /=== 'not-found'\) ongone\(\)/);
+  assert.match(src('RemoteApp.svelte'), /function goneScreen\(\) \{\s*openScreen\(null\);\s*screenGone = true;/);
+});
+
+test('the PC picks a screen in the device row, only while its screens are on, and never a pack one', () => {
+  const l = src('components/settings/LanDeviceList.svelte');
+  const row = l.slice(l.indexOf('{#if d.screens}'), l.indexOf('Remove all</Button>'));
+  assert.match(row, /<option value="">The device chooses<\/option>/);
+  assert.match(row, /Open it now/);
+  assert.doesNotMatch(l, /packItems|packGroups|designer\.shown/);
 });
 
 test('the designer is loaded with the tab only, and the tab presses and saves through nothing of its own', () => {

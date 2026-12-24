@@ -7,6 +7,9 @@
    *
    * - The list: the ready-made screens (they are in this chunk) and the user's own (from the PC),
    *   best for this device's shape first; read again when this device turns.
+   *   Marked in it: the screen set for this device on the PC, and the one that was open last.
+   * - A screen that is not on the PC any more: `ongone`, and the page shows the list with a line
+   *   that says so (`gone`).
    * - The open screen: DesignViewer, touch (swipe between pages, page logic, 44 px). Its panels
    *   and looks go through the same parsers as the app's own file (`loadLayouts`), into this
    *   page's designer store: nothing here can save.
@@ -30,7 +33,22 @@
   import { fitsShape, sortScreens, type RemoteScreensApi, type ScreenItem } from '@/lib/remote/screens';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
 
-  let { api, open, lost = false, onopen }: { api: RemoteScreensApi; /** The open screen's id; null: the list. */ open: string | null; lost?: boolean; onopen: (id: string | null) => void } = $props();
+  let { api, open, turn = 0, set = null, last = null, gone = false, lost = false, onopen, ongone }: {
+    api: RemoteScreensApi;
+    /** The open screen's id; null: the list. */
+    open: string | null;
+    /** Counts the PC's choices: the same screen again is read again. */
+    turn?: number;
+    /** The screen set for this device on the PC. */
+    set?: string | null;
+    /** The screen that was open last. */
+    last?: string | null;
+    /** The screen that should open is not on the PC any more. */
+    gone?: boolean;
+    lost?: boolean;
+    onopen: (id: string | null) => void;
+    ongone: () => void;
+  } = $props();
 
   let w = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
   let h = $state(typeof window === 'undefined' ? 0 : window.innerHeight);
@@ -92,11 +110,14 @@
       designer.data = loadLayouts({ state: 'ok', doc: { v: 1, rev: 0, panels: v?.panels ?? {}, looks: v?.looks ?? {}, layouts: [], overlays: {} } } as unknown as CockpitLayoutsView);
       show(d.design);
     } catch (e) {
-      if (n === loads) error = e instanceof Error && e.message ? e.message : 'The PC did not answer.';
+      if (n !== loads) return;
+      if ((e as { code?: unknown } | null)?.code === 'not-found') ongone();
+      else error = e instanceof Error && e.message ? e.message : 'The PC did not answer.';
     }
   }
   $effect(() => {
     const id = open;
+    void turn;
     untrack(() => void load(id));
   });
   onDestroy(() => {
@@ -134,6 +155,7 @@
   {/if}
 {:else}
   <div class="grid gap-3 p-3" data-remote-screens>
+    {#if gone}<p class="text-[15px] font-medium" role="alert" data-screen-gone>That screen is not on the PC any more. Pick another one.</p>{/if}
     <p class="text-muted-foreground text-[14px]">Tap one to open it over the whole page. Best for this device as you hold it now first.</p>
     {#if listError}
       <p class="text-[14px]" role="alert">
@@ -145,7 +167,9 @@
       {#each items as s (s.id)}
         <li>
           <button type="button" class="bg-card/60 focus-visible:ring-ring/60 grid min-h-16 w-full content-start gap-1 rounded-lg border p-3 text-left outline-none focus-visible:ring-2" onclick={() => onopen(s.id)}>
-            <span class="flex flex-wrap items-baseline gap-x-2"><span class="text-[16px] font-semibold">{s.name}</span><span class="text-muted-foreground text-[12.5px]">{s.own ? 'Yours' : 'Ready-made'}</span></span>
+            <span class="flex flex-wrap items-baseline gap-x-2"><span class="text-[16px] font-semibold">{s.name}</span><span class="text-muted-foreground text-[12.5px]">{s.own ? 'Yours' : 'Ready-made'}</span>
+              {#if s.id === set}<span class="text-primary text-[12.5px] font-medium">Set on the PC</span>{/if}
+              {#if s.id === last}<span class="text-[12.5px] font-medium">Last open</span>{/if}</span>
             {#if s.about}<span class="text-muted-foreground text-[13px]">{s.about}</span>{/if}
             <span class="text-muted-foreground text-[12.5px]">{s.pages} {s.pages === 1 ? 'page' : 'pages'} · {s.shape && s.shape === shape ? 'made for this shape' : fitsShape(s, shape) ? 'arranged for this shape too' : s.shape ? `made for ${SHAPE_LABEL[s.shape]}` : 'arranged by itself'}</span>
           </button>
