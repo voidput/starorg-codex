@@ -1,7 +1,7 @@
 ---
 title: "Telemetry bridge: the local HTTP routes the app serves"
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Telemetry bridge: the local HTTP routes the app serves
@@ -20,6 +20,12 @@ latest state the routes read). Plan: [sc-telemetry port](plans/specs/sc-telemetr
 D1 to D8.
 
 ## When it listens
+
+The bridge is also a row under Settings -> Advanced -> **Plugins**, as the built-in plugin
+`com.voidput.bridge` ([user guide](user-guide.md#plugins)). That row uses the same switch,
+`[bridge] enabled`; nothing else changed: same routes, same port, same rules below. With Live
+telemetry off the row reads "Waiting", and a port that cannot be used is its own waiting
+reason.
 
 - **Off by default.** Settings -> Live telemetry -> **Bridge** turns it on (the same switch is in
   **Telemetry settings** on the Live telemetry page). The switch

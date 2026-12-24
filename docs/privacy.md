@@ -141,6 +141,30 @@ sends nothing: your browser loads the page, under that site's privacy terms. The
 link next to the UEX token (Settings -> Online and privacy) works the same way. The app can open only these
 four fixed addresses.
 
+## Plugins
+
+Settings -> Advanced -> **Plugins** lists Live telemetry, the telemetry bridge and the local
+MCP server as plugins ([details](user-guide.md#plugins)). In this version every plugin is
+built into the app: none is downloaded, and nothing in the list can add one.
+
+- **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
+  row's Details list; with the switch off it may do none of it. Nothing extra is asked or
+  stored, and the switches are the ones in `config.toml` they always were. For code that is
+  part of the app these words are a description of what it touches, not a sandbox.
+- What the Details words mean: *reads the game install folder* (channel folders and build
+  ids); *adds and removes its own lines in a channel's USER.cfg*; *reads Game.log and the
+  logbackups folder*; *reads the game's data layout from StarCitizen.exe*; *connects to the
+  game's own service on this PC*; *reads and writes the app's own data folders*; *asks the
+  app's game data*; *opens a server on this PC only (127.0.0.1)*; *asks for key presses through
+  the app* (only with "Allow game actions" on); *reads Live telemetry's sessions, missions and
+  settings*; *fills* or *reads* a group of signals; *reads the 1.x bridge frame* (wallet and
+  own handle removed).
+- **Show activity** keeps the last 500 things plugins did in this run (started, stopped, a
+  permission granted or refused, a key press) as plugin ids, names of permissions and counts:
+  never a value from the game, a frame, a token or a path. It is held in memory only and gone
+  when the app closes. The diagnostics report adds each plugin's state and these counts, with
+  no error or reason text.
+
 ## Local MCP server (experimental, off by default)
 
 Settings -> Advanced -> Local MCP server, and the command `starorg-codex mcp`, let an AI
@@ -166,12 +190,15 @@ assistant on your computer ask read-only questions about your game data ([detail
 - It writes only its cache in the app's cache folder. Shop and commodity prices are used only
   if the UEX files are there: downloaded by the app's **Fetch now** (above), or put there by you. The MCP
   server never downloads them.
+- Its switch is also its row under Settings -> Advanced -> [Plugins](#plugins); it has no
+  dependency, reads no live telemetry and cannot press keys.
 
 ## Live telemetry (experimental, off by default)
 
 Settings -> Live telemetry reads Star Citizen's own live data (vitals, ship,
 fuel, shields) from the game's local service while you play, for 5.0 builds and newer
-([details](user-guide.md#live-telemetry)). The app still collects nothing. The screen and its
+([details](user-guide.md#live-telemetry)). It is also a row under [Plugins](#plugins), with the
+same switch. The app still collects nothing. The screen and its
 Settings section say so in one line: "Live data comes from your own game on this PC, through
 the game's local telemetry API new in 5.0. Nothing leaves this PC." (Metrics + actions also
 sends your button presses to the game, over the same loopback service on this PC.) The Game.log
@@ -425,7 +452,8 @@ PC. Nothing leaves this PC."
 Settings -> Live telemetry -> **Bridge** serves your live telemetry over plain HTTP to
 programs on this PC, such as Stream Deck keys (the OpenDeck plugin) and the Edge Dash plugin
 ([details](telemetry-bridge.md)). It is off until you turn it on; then the choice and the port
-are saved in `config.toml` (`[bridge]`) and it comes back at the next start.
+are saved in `config.toml` (`[bridge]`) and it comes back at the next start. The same switch is
+its row under [Plugins](#plugins).
 
 - It listens on `127.0.0.1` only (port 8765 unless you change it), and only while the bridge
   switch and Live telemetry are both on. It stops when either goes off and when the app quits.

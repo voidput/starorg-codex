@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Local MCP server (experimental)
@@ -28,6 +28,11 @@ Code reads it from `STARORG_MCP_CLIENT_TOKEN` (see [Connect a client](#connect-a
 `--port` and a token of your own in `STARORG_MCP_TOKEN` (32 or more letters and digits) the
 address and token stay the same from start to start, so a client you connected once keeps
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
+
+The app's server is also a row under Settings -> Advanced -> **Plugins**, as the built-in plugin
+`com.voidput.mcp` ([user guide](user-guide.md#plugins)). The row and this card share one switch,
+still never saved; nothing else changed: same tools, same token rules. The command-line server
+is not a plugin and is not in that list.
 
 ## Let Claude set it up
 

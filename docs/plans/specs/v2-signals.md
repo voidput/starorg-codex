@@ -2,7 +2,7 @@
 title: "2.x signals: the catalogue and the bus (P1)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # 2.x signals: the catalogue and the bus (P1)
@@ -603,9 +603,10 @@ stream and replay; nothing outside tests reads it.
   `connecting` for a failed attempt that is retried, `ended` for one that is not).
 - A replay publishes with `Source::Replay`, alerts `N/A`, and the mode read from the frame
   alone (a replay has no context tracker).
-- **Not wired yet: `mission.*`.** `mission_batch` exists and is tested, but the Game.log
-  thread does not call it, so the mission signals read `NoData`. `game.armistice` falls back
-  to the Game.log flag; event alerts and the "contract is back" alert pulse.
+- `mission.*` is wired: the Game.log reader hands the missions view and cooldowns it already
+  builds for the panels to `mission_batch` (`SignalFeed::missions`) at most every 2 s, while
+  "Missions" is on. No new parsing. `game.armistice` falls back to the Game.log flag; event
+  alerts and the "contract is back" alert pulse.
 - S9: `app/src-tauri/src/telemetry/signal_parity.rs`: parity on the 400 frames (control
   text, alert levels, `Raw`, `BridgeV1` against the hub's masked frame, link), the privacy
   canary, an old session's frame, and a subscriber that takes the state lock during 1000

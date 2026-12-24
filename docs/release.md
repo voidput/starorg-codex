@@ -1,7 +1,7 @@
 ---
 title: Release process
 tags: [release, ci]
-updated: 2026-11-15
+updated: 2026-12-23
 ---
 
 # Release process
@@ -51,7 +51,9 @@ Config uses `release-type: simple` with extra-files that bump, together:
 
 - `Cargo.toml` `$.workspace.package.version`
 - `Cargo.lock` entries for every workspace member: `starorg-core`, `starorg-data`, `starorg-gamedata`, `starorg-net`,
-  `starorg-mcp`, `starorg-cli`, `starorg-codex-app`. Filter on `@.name.value`, not `@.name`: release-please's TOML parser wraps
+  `starorg-mcp`, `starorg-cli`, `starorg-codex-app`, and the 2.x crates (`starorg-signals`,
+  `starorg-plugin-api`, `starorg-plugin-host`, `starorg-devices`, ...; `release-please-config.json`
+  is the list). Filter on `@.name.value`, not `@.name`: release-please's TOML parser wraps
   each value in a tagged object, so `@.name=="x"` silently matches nothing ("No entries modified").
 - `app/package.json` `$.version`, `app/package-lock.json` `$.version` and `$.packages[''].version`
 
@@ -85,6 +87,14 @@ build reads a schema-4 file without complaint (it reads only `schema`, `preset` 
 unknown table. Back on 2.x the step from 3 to 4 only raises the number, so the lights come back.
 Release notes for the first 2.x build with device lights must say that going back to 1.x keeps
 the lights in the file but shows none.
+
+The Plugins list (2.x, [plugin host spec](plans/specs/v2-plugin-host.md)) moves no setting and
+adds no key: Live telemetry, the bridge and the MCP server keep `[experimental] telemetry`,
+`[bridge] enabled` and the MCP server's unsaved switch, so a 1.x `config.toml` works unchanged in
+both directions and nothing is migrated. No profile schema change and no `OUTPUT_VERSION` change
+come with it. Release notes for the first 2.x alpha with the list say so in one line: "Plugins
+list in Settings -> Advanced; Live telemetry, the telemetry bridge and the local MCP server are
+built-in plugins with the same switches as before; no setting moved."
 
 ## Secrets and variables
 

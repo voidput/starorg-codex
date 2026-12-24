@@ -1005,6 +1005,9 @@ the shard history included), and nothing else leaves this PC; People are never s
 device, so their line stays "Nothing leaves this PC". While relay sharing is on, the screen's
 line names the relay.
 
+Live telemetry is also a row in **Settings -> Advanced -> [Plugins](#plugins)**, with the same
+switch; turning it off there pauses the bridge and removes the `USER.cfg` line, as here.
+
 **Each part is its own choice, off by default**, and turning one on never turns on another:
 
 | Choice (Settings -> Live telemetry) | What it adds |
@@ -2040,7 +2043,9 @@ Turn it on under Settings → Live telemetry → **Bridge** with **Serve telemet
 programs on this PC** (or with the same switch under **Telemetry settings** on the Live
 telemetry page). Your choice and the port are kept for the next start. It works only
 while Live telemetry is on, for the channel set up for it; the Live telemetry screen does not
-need to be open.
+need to be open. The same switch is the bridge's row under Settings -> Advanced ->
+[Plugins](#plugins); with Live telemetry off the row reads "Waiting" and the bridge keeps its
+switch.
 
 - **Port**: 8765, the port both plugins look for. If you choose another one (1024 to 65535,
   not Live telemetry's own port), set the same port in each plugin.
@@ -2357,8 +2362,8 @@ Settings has six categories on the left, one shown at a time: **Game** (install,
 **Show older channels**, launch hooks, game data), **Live telemetry** (experimental: connection,
 data and recording, display window, relay, alerts and sounds, bridge, LAN view, stream overlay), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Storage and
-help** (storage, diagnostics) and **Advanced** (Developer mode, the local MCP server, the
-command line). The list is a tree: the arrow beside a category shows its sections, and a
+help** (storage, diagnostics) and **Advanced** (Developer mode, [Plugins](#plugins), the local
+MCP server, the command line). The list is a tree: the arrow beside a category shows its sections, and a
 section takes you to it on that category's page; the section in view is marked. Which
 categories are open is kept for the next start. With the keyboard: Up and Down move, Right
 opens a category or steps into it, Left closes it or steps back up, Home and End, Enter opens.
@@ -2414,6 +2419,41 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   are more choices there, each off. It shows whether Live telemetry is on or off, with its
   switch first.
 - **Diagnostics** (Activity): a report with user names and home paths replaced, for bug reports.
+
+### Plugins
+
+**Settings -> Advanced -> Plugins** lists what runs inside the app as plugins: **Live
+telemetry**, the **Telemetry bridge** and the **Local MCP server**. All three are part of the
+app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
+section, in the same place in `config.toml` as before (`[experimental] telemetry`, `[bridge]
+enabled`; the MCP server's switch is never saved). Turn one on or off in either place and the
+other follows. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,
+and links to its own settings; **Details** shows its id, version and what it may do while its
+switch is on.
+
+A row is in one of five states:
+
+- **Off**: its switch is off.
+- **On**: it runs (with a line such as "Streaming" or "Listening on port 8765"). Live telemetry
+  can be on while the game is closed; it reads "Idle: nothing is using the stream" until
+  something needs it.
+- **Waiting**: its switch is on but it cannot run yet, with the reason: "Waiting for Live
+  telemetry: pick a channel.", "Waiting for Live telemetry, which is off.", or its own reason
+  ("Port 8765 is in use.") with a link to where you fix it.
+- **Stopped**: it stopped after an error, with the error and **Try again**. It never restarts
+  by itself.
+- **Not in this version**: the plugin is not part of this build; its switch cannot be used.
+
+**Pausing.** Turning off a plugin others need asks first ("Turn off Live telemetry? This also
+pauses: Telemetry bridge."). Paused plugins keep their switches and start again by themselves
+when the plugin they need is back on. Turning Live telemetry off removes its line from
+`USER.cfg`, as its own switch always did. Turning Live telemetry on from the list opens its
+setup, because it needs a game channel. Turning on a plugin whose provider is off saves its
+switch and offers that setup.
+
+**Show activity** lists what plugins did in this run of the app (started, stopped, a refused
+request, a key press), by plugin id with counts. It is kept in memory only, and the diagnostics
+report adds the states and counts.
 
 ## Interface size and narrow windows
 

@@ -2,7 +2,7 @@
 title: "2.x Live telemetry as a built-in plugin (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # 2.x Live telemetry as a built-in plugin (P2)
@@ -458,6 +458,15 @@ What is golden in LT1 (all from the mock):
 
 The relay is not fed by the mock, by design. Its check is that `relay/tests.rs` passes
 unchanged and that a mock run and a replay feed it nothing.
+
+### Built so far
+
+LT5 in part, with the host's H11 ([plugin host, "Built so far"](v2-plugin-host.md)): the
+`plugin.toml` (with `description`, `experimental`, no `min_app`), `readiness_of` with its table
+test, and a `Plugin` wrapper whose switch goes through `telemetry_configure`. `TelemetryBlock` is
+not a type: the readiness function returns the host's `Reason` codes directly. LT6 to LT9 are not
+built: the stream still follows `telemetry_bridge_sync` and the screens' holds, and `demand` does
+nothing yet.
 
 ## Tests and gates
 

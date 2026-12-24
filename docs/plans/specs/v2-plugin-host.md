@@ -2,7 +2,7 @@
 title: "2.x plugin host: manifests, dependencies, lifecycle and grants (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # 2.x plugin host: manifests, dependencies, lifecycle and grants (P2)
@@ -10,8 +10,7 @@ updated: 2026-12-22
 Phase P2 of [the 2.x framework](v2-plugin-framework.md). Covers the two crates
 `starorg-plugin-api` and `starorg-plugin-host`: the manifest, the trait a built-in implements,
 the dependency graph, the five states, holds, the capability broker, the contract commands and
-the Plugins section in Settings. Draft; H1 to H8, H15 and H16 are built (see "Built so far" under
-Tasks).
+the Plugins section in Settings. Draft; H1 to H16 are built (see "Built so far" under Tasks).
 
 ## Scope and non-goals
 
@@ -814,6 +813,91 @@ Plugin storage (H16), `crates/starorg-plugin-host/src/storage.rs`
 - A handle belongs to one start: after `stop` it answers `NotRunning`.
 - "Removed with the plugin": `Host::remove_storage(id)` deletes the file and is refused while
   the plugin is started. Built-ins have no uninstall in 2.0; the P5 uninstall calls it.
+
+Contract, real backend and registration (H9, H10, H11), app crate
+
+- `Plugin` gained `setup()` and `pause_note()` (defaults `None`), read once at host start into
+  `PluginStatus.setup` and `.note` (control characters removed from the note). That is where
+  the row's `setup` anchor and the confirm `note` come from.
+- The contract half is `contract/plugins.rs` with the types of section 9 plus `tier` on a row
+  (R12) and `PluginStateInfo` tagged `{"state": ..}`, a waiting cause tagged `{"kind":
+  "provider"|"own"}`, `unavailable` with `why` and the provider. `plugin_retry` takes `{ id }`.
+  `PluginBackend` has default methods over `plugins_host()` and `plugins_attach()`.
+  `plugins_list` runs a host pass first (`Host::refresh`), so a condition that changed with no
+  command is read again.
+- `plugin_set_enabled` is the one command that is not plain: after `done` it emits the
+  `telemetry-status` event with `from: "plugins"`, so Live telemetry's own section re-reads.
+- `crate::plugins::PluginRuntime` (`app/src-tauri/src/plugins/`) holds the host and a
+  `BackendLink` (`OnceLock<Weak<dyn Backend>>`). Built in `RealBackend::new` on the telemetry
+  host's signal bus; the app sets the link once the backend is shared (`plugins_attach` in
+  `lib.rs`). Until then every built-in reads as off and does nothing, so the many test backends
+  run no plugin. The sink (`plugins` event) is set in `setup`.
+- Exit: the relay's shutdown, then `host.shutdown()`. The three hand-written lines (MCP off,
+  `telemetry_shutdown`, `telemetry_stop`) stay after it as no-ops for what the host stopped:
+  the built-ins do not own the stream or the bridge server yet (LT7, LT9, B9), and a plugin the
+  host never started (a waiting telemetry) gets no `stop`.
+- The mock (`contract/mock_plugins.rs`) runs the real host over `MockPlugin`s with a fixed
+  clock (audit times stable in the samples); the three built-ins use their real manifests.
+  `MockBackend::with_builtin_plugins()` swaps in the real built-ins for tests. TS mirror
+  `plugins.ts`, `mock-plugins.ts` (`&plugins=none|error`), `Transport.onPlugins`.
+- **The built-ins are wrappers, not owners (H11).** LT5 to LT9 and B3 to B10 are not built, so:
+  - `com.voidput.telemetry`: `enabled()` is `[experimental] telemetry`; `set_enabled(true)`
+    answers `NeedsSetup("telemetry")`; `set_enabled(false)` calls `telemetry_configure` with the
+    switch off for the channel carrying the line (Settings' own off path: `USER.cfg` lines
+    removed, the relay told). `readiness()` is `readiness_of` over `TelemetryStatus`, the link
+    status and the port notice (codes `pick_channel`, `game_too_old`, `no_schema`, `passphrase`,
+    `port_question`; texts from v2-telemetry-plugin.md section 3). `start`, `stop` and
+    `demand` change nothing: the stream still follows `telemetry_bridge_sync` and the screens'
+    holds. Activity: "Streaming" or "Idle: nothing is using the stream".
+  - `com.voidput.bridge`: `enabled()` is `[bridge] enabled`; `set_enabled` saves it through
+    `telemetry_bridge_save` and runs `telemetry_bridge_sync`, as Settings does. A hand-edited
+    bad port is `waiting` (`port_not_usable`), a taken port `waiting` (`port_in_use`), another
+    failed start `failed` (from `start`, or reported from `activity()` when found later).
+    The server itself still follows the sync, so with telemetry `waiting` for a passphrase
+    the row reads waiting while the server may listen (the card shows listening).
+  - `com.voidput.mcp`: the switch is a new memory-only flag in `McpHost` (`McpHost::switch`,
+    `Backend::mcp_switch`), set by `enable` and cleared by `disable`, so both entrances read
+    one switch; `McpStatus` is unchanged. A failed start leaves the switch on and the row
+    `failed`; Settings' card shows its switch off with "Not started: ..." (its switch follows
+    `running`, as in 1.x). `start` reports a fresh attempt's result and only retries when no
+    attempt happened since (that is "Try again"). `stop(AppExit)` switches it off.
+  - The old paths run a host pass: `set_mcp_enabled` and every `telemetry_bridge_sync` (which
+    `telemetry_configure` and `telemetry_bridge_configure` end in) call `Host::refresh`
+    through `TelemetryBackend::telemetry_plugins_changed`; on the host's own thread that is a
+    no-op.
+  - Every pass reads `telemetry_status()` (the real backend reads the channels' `USER.cfg`
+    files). Passes run on commands, reports and these refreshes only, never on a timer.
+- `compiled_in_manifests_are_valid`, the manifest pins (B8, LT5) and the readiness table are in
+  `plugins::tests`; the Store line in `ci.yml` and AGENTS.md is now
+  `cargo test --locked --features store --lib -- update plugins`. The 1.x config test, the
+  old/new paths tests and the LT8 `USER.cfg` test are in `tests/real_plugins.rs` and
+  `contract/tests_plugins.rs`.
+
+Plugins card (H12)
+
+- `PluginsSection.svelte` sits in Settings -> Advanced above the Experimental (MCP) card; a rail
+  child `plugins` and a search entry were added. Every string is in `lib/plugins.ts`. Settings
+  links go through `revealSetting` with the category found from the anchor. The provider
+  confirm opens the provider's own section; the pause confirm calls again with `confirm`.
+  Dialogs are the app's `Dialog` (bits-ui locks the page scroll itself; there is no separate
+  scroll-lock hook in this app). Not checked by hand in a window: only `npm run check`, the
+  node tests and `npm run build`.
+
+Diagnostics (H13)
+
+- `plugins::diagnostics_section` adds `## Plugins` before "Recent log" in both backends' report:
+  per plugin its id, switch, state name with only a reason code or the provider's id, and audit
+  counts by kind. No failure, reason or activity text. Golden:
+  `app/src-tauri/tests/fixtures/plugins/diagnostics-section.txt` (regenerated with
+  `UPDATE_CONTRACT_SAMPLES=1`); `diagnostics_section_holds_no_player_data` feeds a handle, a
+  path, a balance and a token through every plugin text.
+
+Security fixes found in review
+
+- Revocation (`fix(signals)`, `fix(plugin-host)`): every bus `Publisher` and `Subscription` has
+  a token and a `Revoker`; the host keeps the revokers of each start and ends them after
+  `stop`, so a handle a plugin kept reads and writes nothing, and its family claim is free for
+  the next start. A handle issued while its start ends is refused.
 
 ## Tests and gates
 

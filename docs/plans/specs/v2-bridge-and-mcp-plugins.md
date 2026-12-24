@@ -2,7 +2,7 @@
 title: "2.x the telemetry bridge and the MCP server as built-in plugins (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # 2.x the telemetry bridge and the MCP server as built-in plugins (P2)
@@ -476,6 +476,14 @@ Each task is one PR. P2 tasks start once the host trait and the action service e
 | B10 | S | host lifecycle (H6) | `McpPlugin` over `McpHost`: `start`, `stop`, session-only, no restart; exit order kept | `mcp.rs` tests unchanged; new tests: a second host instance begins `off`; a failed start stays `failed` until the switch is used |
 | B11 | S | B9, B10 | Plugins list rows for both, linking to the existing cards; `telemetry_bridge_*` and `mcp_*` commands unchanged | `npm run check`, `npm test`; contract samples show no diff for the two status types |
 | B12 | S | B9, B10 | Docs (see below) and the 2.0.0-alpha release note lines | docs frontmatter script; links resolve |
+
+### Built so far
+
+B2, B8 and B10 in part, with the host's H11 ([plugin host, "Built so far"](v2-plugin-host.md)):
+both manifests (with `description` and `experimental`), the manifest pins, and wrappers whose
+switches go through the code Settings uses. The MCP switch is a memory-only flag in `McpHost`;
+`McpStatus` and the samples for both status types did not change. B3 to B7 and B9 are not built:
+the bridge reads `BridgeHub` and the server follows `telemetry_bridge_sync` as in 1.x.
 
 ## Tests and gates
 

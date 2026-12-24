@@ -1,7 +1,7 @@
 ---
 title: CI and security checks
 tags: [ci, security]
-updated: 2026-11-25
+updated: 2026-12-23
 ---
 
 # CI and security checks
@@ -17,6 +17,13 @@ comment; Dependabot (`github-actions`) moves the SHA and comment together. Each 
 | Scorecard (`scorecard.yml`) | push `main`, weekly Mon 06:41 UTC, manual | OpenSSF Scorecard; publishes the score and uploads SARIF to Code scanning. Never fails the build |
 | Notify Discord (`notify-discord.yml`) | `workflow_call` only | Posts a failure, recovery or release embed to the branch's Discord webhook; see [Discord notifications](#discord-notifications). GitHub-hosted runner only (public repo: never self-hosted) |
 | Release (`release.yml`) | push `main` | release-please + build matrix, `notify-release`; see [release process](release.md) |
+
+Two `rust` and `cli-deps` details for the 2.x plugin framework: `cli-deps` also fails when the CLI
+or `starorg-mcp` tree reaches `starorg-signals`, `starorg-plugin-api`, `starorg-plugin-host` or
+`starorg-devices` (and `crates/starorg-cli/tests/no_http.rs` says the same locally); the Microsoft
+Store flavour's test line is `cargo test --locked --features store --lib -- update plugins`, so the
+graph test of the compiled-in plugins (`plugins::tests::compiled_in_manifests_are_valid`) runs in
+that flavour too.
 
 ## Discord notifications
 `notify` jobs in CI and Security, and `notify-release` in Release, call `notify-discord.yml`. They never run on
