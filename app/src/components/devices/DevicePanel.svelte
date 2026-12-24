@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * One device on the Devices screen (devices spec section 12, tasks D14 to D17): its state and
+   * One device of one channel on the Devices screen (the screen keys it by both, so an open
+   * editor never outlives its device) (devices spec section 12, tasks D14 to D17): its state and
    * what to do about it, the driver's cards, its lights as dots in the descriptor's groups (an
    * unmapped model: one row by address), and for the light picked: its bindings in priority
    * order, Test (white for 2 s), Bind (the picker), Customise (the rule editor) and Remove.
@@ -33,6 +34,7 @@
     dotView,
     IDLE_OPTIONS,
     layoutRows,
+    lightsWork,
     NOT_CONFIRMED,
     showText,
     signalName,
@@ -98,14 +100,8 @@
     });
   });
 
-  // A new device: no light picked.
-  const deviceKey = $derived(device);
-  $effect(() => {
-    void deviceKey;
-    picked = null;
-  });
-
   const rows = $derived(detail ? layoutRows(detail) : []);
+  const works = $derived(!!detail && lightsWork(detail.device));
   const chip = $derived(detail ? stateChip(detail.device) : null);
   // A light under Test shows white for 2 s: read again when that ends.
   const anyTesting = $derived(!!detail?.outputs.some((o) => o.testing));
@@ -145,11 +141,11 @@
   const saveEdited = (input: BindingInput) =>
     run('Could not save the rules', async () => {
       if (!editing) return;
-      bindings = await devicesApi.save(channel, device, input, editing.index);
+      bindings = await devicesApi.save(channel, device, input, editing);
       editorOpen = false;
     });
 
-  const remove = (b: DeviceBinding) => run('Could not remove the binding', () => devicesApi.remove(channel, device, b.index));
+  const remove = (b: DeviceBinding) => run('Could not remove the binding', () => devicesApi.remove(channel, device, b));
   const test = () => run('Could not test the light', async () => (picked ? devicesApi.test(device, picked) : null));
   const retry = () => run('Could not try again', () => devicesApi.retry(channel, device));
   const forget = () => run('Could not forget the device', () => devicesApi.forget(channel, device));
@@ -187,10 +183,10 @@
       <Card.Root>
         <Card.Header>
           <Card.Title class="text-[15px]">Lights</Card.Title>
-          <Card.Description>{detail.mapped ? 'Pick a light to choose what it shows.' : TEXT.unmapped}</Card.Description>
+          <Card.Description>{detail.mapped ? 'Pick a light to choose what it shows.' : works ? TEXT.unmapped : TEXT.unmappedNoLights}</Card.Description>
         </Card.Header>
         <Card.Content class="grid gap-3">
-          {#each rows as r (r.name)}
+          {#each rows as r, i (i)}
             <div class="grid gap-1">
               <h3 class="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{r.name}</h3>
               <ul class="flex flex-wrap gap-2" aria-label={r.name}>
@@ -232,7 +228,7 @@
         <Card.Content class="grid gap-3">
           <div class="flex flex-wrap gap-2">
             <Button size="sm" class="min-h-11" disabled={busy || readOnly || !output.bindable} onclick={() => (pickerOpen = true)}>Bind a signal</Button>
-            <Button size="sm" variant="outline" class="min-h-11" disabled={busy || detail.device.state !== 'connected' || output.kind === 'image' || output.kind === 'haptic'} onclick={() => void test()}>Test</Button>
+            <Button size="sm" variant="outline" class="min-h-11" disabled={busy || !works || detail.device.state !== 'connected' || output.kind === 'image' || output.kind === 'haptic'} onclick={() => void test()}>Test</Button>
           </div>
           {#if !output.bindable}<p class="text-muted-foreground text-[12px]">This output cannot be bound from this screen yet.</p>{/if}
           {#if onOutput.length}
@@ -256,7 +252,7 @@
                         </li>
                       {/each}
                     {:else}
-                      {#each b.defaults as d (d.text)}
+                      {#each b.defaults as d, i (i)}
                         <li class="flex items-center gap-2">
                           <span class="inline-block size-3 rounded-full border" style={d.shown ? `background:${d.shown}` : undefined} aria-hidden="true"></span>
                           {d.text}

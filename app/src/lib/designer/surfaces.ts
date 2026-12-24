@@ -9,8 +9,10 @@
  */
 import { buttonsOf, signalsOf, walk, type Panel } from './panel.ts';
 
-/** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`). */
-export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.crimestat_raised', 'alert.crimestat_high'];
+/** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`); `alert.fired` counts CrimeStat alerts too. */
+export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.crimestat_raised', 'alert.crimestat_high', 'alert.fired'];
+/** Alert summaries an overlay source with that switch off works out without the CrimeStat alerts. */
+export const ALERT_SUMMARIES: readonly string[] = ['alert.active.count', 'alert.active.severity'];
 
 function sparkCount(p: Panel): number {
   let n = 0;
@@ -60,7 +62,8 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
       const crime = ids.filter((id) => CRIME_STAT_SIGNALS.includes(id));
       const sparks = sparkCount(panel);
       const extra = [
-        ...crime.map((id) => `${signalWords(id)} only with the source's CrimeStat switch on`),
+        ...crime.map((id) => `${signalWords(id)} only with the source's CrimeStat switch on${id === 'alert.fired' ? ': it counts CrimeStat alerts too' : ''}`),
+        ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out unless the source's CrimeStat switch is on`),
         ...(buttons.length ? [`${buttons.length} ${buttons.length === 1 ? 'button shows' : 'buttons show'} its state only: no action is served, nothing presses`] : []),
         ...(sparks ? [`${sparks} history ${sparks === 1 ? 'line reads' : 'lines read'} N/A: the history is not sent`] : []),
       ];

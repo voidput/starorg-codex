@@ -18073,6 +18073,7 @@
       "install": "inst-7f3a"
     },
     "enabled": true,
+    "lights_work": false,
     "load_error": null,
     "provider": {
       "reason": null,
@@ -18188,6 +18189,7 @@
       "install": "inst-7f3a"
     },
     "enabled": true,
+    "lights_work": false,
     "load_error": null,
     "provider": {
       "reason": null,
@@ -20331,6 +20333,7 @@
       "install": "inst-7f3a"
     },
     "enabled": true,
+    "lights_work": false,
     "load_error": null,
     "provider": {
       "reason": null,
@@ -20463,6 +20466,7 @@
       "install": "inst-7f3a"
     },
     "enabled": true,
+    "lights_work": false,
     "load_error": null,
     "provider": {
       "reason": null,
@@ -20506,6 +20510,7 @@
     ],
     "driving": null,
     "enabled": false,
+    "lights_work": false,
     "load_error": null,
     "provider": {
       "reason": null,
@@ -20633,6 +20638,7 @@
       "install": "inst-7f3a"
     },
     "enabled": true,
+    "lights_work": false,
     "load_error": null,
     "provider": {
       "reason": "pick a channel",
@@ -20676,6 +20682,7 @@
     ],
     "driving": null,
     "enabled": true,
+    "lights_work": false,
     "load_error": null,
     "provider": {
       "reason": null,

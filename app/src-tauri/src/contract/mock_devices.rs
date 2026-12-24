@@ -107,6 +107,9 @@ pub struct MockDevices {
     pub(crate) files: Mutex<HashMap<String, String>>,
     /// What the mock's open dialog answers (`None`: cancelled).
     pub(crate) open_path: Mutex<Option<String>>,
+    /// Tests: runs once after the next read of a profile, before its reader goes on.
+    #[cfg(test)]
+    pub(crate) after_read: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Default for MockDevices {
@@ -133,6 +136,8 @@ impl Default for MockDevices {
             tried: Mutex::new(BTreeSet::new()),
             files: Mutex::new(HashMap::new()),
             open_path: Mutex::new(None),
+            #[cfg(test)]
+            after_read: Mutex::new(None),
         }
     }
 }
@@ -272,10 +277,18 @@ impl DeviceBackend for MockBackend {
     }
 
     fn devices_profile(&self, ch: &ChannelRef) -> CmdResult<toml::Table> {
-        Ok(lock(&self.devices.profiles)
+        let t = lock(&self.devices.profiles)
             .get(&key(ch))
             .cloned()
-            .unwrap_or_default())
+            .unwrap_or_default();
+        #[cfg(test)]
+        {
+            let f = lock(&self.devices.after_read).take();
+            if let Some(f) = f {
+                f();
+            }
+        }
+        Ok(t)
     }
 
     fn devices_profile_save(&self, ch: &ChannelRef, table: &toml::Table) -> CmdResult<()> {
@@ -285,6 +298,11 @@ impl DeviceBackend for MockBackend {
 
     fn devices_availability(&self) -> DevicesAvailability {
         *lock(&self.devices.availability)
+    }
+
+    /// As the real plugin until its layout is measured in.
+    fn devices_lights_work(&self) -> bool {
+        false
     }
 
     fn devices_switch(&self) -> bool {

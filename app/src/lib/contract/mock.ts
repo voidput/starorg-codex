@@ -1162,7 +1162,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // devices); `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error`.
   const devicesMock = createDevicesMock(
     devicesMockFor(params.get('devices'), {
-      list: SAMPLES.devices_list ?? { channel: { install: '', channel: 'LIVE' }, availability: 'not_in_this_build', enabled: false, provider: { state: 'off', reason: null, setup: null }, driving: null, read_only: false, load_error: null, warnings: [], devices: [] },
+      list: SAMPLES.devices_list ?? { channel: { install: '', channel: 'LIVE' }, availability: 'not_in_this_build', enabled: false, lights_work: false, provider: { state: 'off', reason: null, setup: null }, driving: null, read_only: false, load_error: null, warnings: [], devices: [] },
       off: SAMPLES.devices_list_off,
       unavailable: SAMPLES.devices_list_unavailable,
       waiting: SAMPLES.devices_list_provider_waiting,

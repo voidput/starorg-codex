@@ -2260,9 +2260,12 @@ settings, so showing it on stream is safe.
 
 ## Devices (experimental)
 
-**Devices** (Cockpit group, Experimental) lights LEDs on your own hardware from the game: the
-gear light green when the gear is down, a red blink on a missile lock. It is off until you turn
-it on, and it only works in a version of the app built with device support.
+**Devices** (Cockpit group, Experimental) is where you say what the LEDs on your own hardware
+show: the gear light green when the gear is down, a red blink on a missile lock. **No light
+changes yet:** this version lists supported devices and keeps the lights you set up, and sends
+nothing to a device. What the points below say a light does holds from the version that adds
+measured support. Devices is off until you turn it on, and only a version of the app built with
+device support has it.
 
 - **Not in this version.** A build without device support, and the Microsoft Store version, show
   "Device lights are not part of this version" and never look for a device.

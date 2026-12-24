@@ -32,6 +32,11 @@ export const TEXT = {
   unavailable: 'Device lights are not part of this version.',
   store: 'Device lights are not part of the Microsoft Store version yet.',
   off: 'Devices are off. Turn them on in Settings to light your hardware from the game.',
+  offNoLights: 'Devices are off. Turned on, this version lists your devices and keeps the lights you set up; no light changes yet.',
+  about: "Experimental. Lights on your own hardware follow the game while it runs and go back to the device's own colours when it stops. Nothing is sent off this PC.",
+  aboutNoLights: 'Experimental. This version lists your devices and lets you set up their lights. No light changes yet: nothing is sent to a device, and nothing off this PC.',
+  boundNoLights: 'Your lights are set up and kept. They do not change yet in this version.',
+  noBindingsNoLights: 'Click a light to choose what it will show once its lights work.',
   empty: 'No supported device found. Plug one in; it shows up here within a few seconds.',
   noBindings: 'Click a light to choose what it shows.',
   waiting: "Waiting for the game. Your lights show the device's own colours until then.",
@@ -40,6 +45,7 @@ export const TEXT = {
   refused: 'The app stopped this device after it asked for something it may not do. The device plugin was stopped; see Settings → Plugins.',
   disconnected: 'Not connected. Its lights are kept for next time.',
   readOnly: 'These lights were set up in a newer version. They are shown here but cannot be changed.',
+  unmappedNoLights: 'Positions for this model are not mapped yet.',
   unmapped: 'Positions for this model are not mapped yet. Use Test to find a light.',
   noAccess:
     'Linux does not let this app open the device yet. Save the rule below under the file name shown with it, run the two commands, then unplug the device and plug it in again. The app never changes system files for you.',
@@ -73,16 +79,16 @@ export function sentence(text: string): string {
 /** What the provider line says while Live telemetry is not running (the lights show the device's own colours). */
 export function providerText(s: DevicesStatus): string {
   const p = s.provider;
-  const own = " Your lights show the device's own colours until then.";
+  const own = s.lights_work ? " Your lights show the device's own colours until then." : '';
   switch (p.state) {
     case 'off':
-      return `Live telemetry is off: the lights follow the game through it.${own}`;
+      return s.lights_work ? `Live telemetry is off: the lights follow the game through it.${own}` : 'Live telemetry is off. Device lights need it.';
     case 'waiting':
       return `Waiting for Live telemetry${p.reason ? `: ${p.reason.trim().replace(/[.]$/, '')}` : ''}.${own}`;
     case 'failed':
       return `Live telemetry stopped after an error${p.reason ? `: ${p.reason.trim().replace(/[.]$/, '')}` : ''}.${own}`;
     case 'unavailable':
-      return 'Live telemetry is not part of this version, so device lights cannot follow the game.';
+      return 'Live telemetry is not part of this version, and device lights need it.';
     case 'running':
       return '';
   }
@@ -92,6 +98,7 @@ export function providerText(s: DevicesStatus): string {
 export function channelLine(s: DevicesStatus): string {
   const head = `Lights for ${s.channel.channel}`;
   if (s.driving && (s.driving.channel !== s.channel.channel || s.driving.install !== s.channel.install)) {
+    if (!s.lights_work) return head;
     return `${head}. The game streams ${s.driving.channel} now, so its lights drive your devices.`;
   }
   return head;
@@ -134,6 +141,9 @@ export function rowLine(d: DeviceSummary): string {
   return parts.join(' · ');
 }
 
+/** Whether this device's lights can change at all: a driver that cannot send yet says no. */
+export const lightsWork = (d: DeviceSummary): boolean => d.support?.lights_work ?? true;
+
 /** What the device card says under its name: the state's text, or the engine's mode. */
 export function deviceText(d: DeviceSummary, s: DevicesStatus | null, rule: LinuxRule | null): string | null {
   switch (d.state) {
@@ -150,6 +160,7 @@ export function deviceText(d: DeviceSummary, s: DevicesStatus | null, rule: Linu
     case 'connected':
       break;
   }
+  if (!lightsWork(d)) return d.bound ? TEXT.boundNoLights : TEXT.noBindingsNoLights;
   if (s && s.provider.state !== 'running') return providerText(s);
   return modeText(d.mode, d.bound);
 }
@@ -387,6 +398,7 @@ export const IDLE_OPTIONS = [
 export const FIRST_CONNECT = {
   key: 'starorg.devices.virpilNoteSeen',
   title: 'About Virpil LEDs',
+  /** Only once lights work. */
   text: 'Codex sets LED colours while the game runs and gives them back when it stops. It does not change the device\'s stored colours, axes, buttons or firmware. VPC Software keeps doing those.',
 } as const;
 
@@ -414,7 +426,7 @@ export function supportCard(s: DeviceSupport, state: DeviceSummary['state'] = 'c
         title: 'Untested model',
         lines: [
           'Nobody has checked this model yet. Its lights are shown by address.',
-          s.tried ? 'You tried it: its lights are driven in this run of the app.' : 'Try this device lights its first light, asks whether a light changed, then gives it back.',
+          ...(!s.lights_work ? [] : [s.tried ? 'You tried it: its lights are driven in this run of the app.' : 'Try this device lights its first light, asks whether a light changed, then gives it back.']),
           ...warn,
         ],
         tone: 'warning',

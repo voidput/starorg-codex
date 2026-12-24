@@ -11,17 +11,21 @@
 //! - **Buttons become state lamps**: their state signal and label only; the action is never
 //!   served, and the overlay has no route that presses.
 //! - Unknown kinds are placeholders (their place only).
-//! - Bindings: catalogue ids only. **Identity-class signals are never served**: an element bound
+//! - One scan budget a panel ([`SCAN_BUDGET`]): every element, case, lamp, map entry and tone
+//!   looked at counts, kept or not, so a hostile document costs a bounded time.
+//! - Bindings: catalogue ids only; an element bound to an id this build lacks keeps its place as a
+//!   placeholder. **Identity-class signals are never served**: an element bound
 //!   to one keeps its place and reads "Not shown here" on the page.
 //! - [`served_ids`]: the signals a source's stream may carry, the panel's own bindings and rule
 //!   reads, minus identity-class ones, minus what the source's privacy switches keep back (CrimeStat
-//!   off by default), plus `game.link` (stale state).
+//!   off by default), plus `game.link` (stale state). With CrimeStat off the alert summaries leave
+//!   its alerts out ([`served_values`]).
 //!
 //! Pure; tests in this file.
 
 use super::rules::{self, removed_char, valid_signal_id};
 use serde_json::{Map, Value as Json, json};
-use starorg_signals::{Class, SignalId};
+use starorg_signals::{Class, Kind, Severity, SignalId, Unit};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const GRID: i64 = 24;
@@ -32,6 +36,8 @@ pub const MAX_LAMPS: usize = 16;
 pub const MAX_MAP: usize = 16;
 pub const MAX_TONES: usize = 8;
 const SCAN: usize = 1000;
+/// Entries of one panel looked at in all, every arrangement included.
+pub const SCAN_BUDGET: usize = 20_000;
 
 /// The fixed slots a panel overlay source may take (routes are exact: `/p/<slot>`).
 pub const PANEL_SLOTS: [&str; 8] = [
@@ -62,11 +68,16 @@ const EDGES: [&str; 5] = ["box", "top", "bottom", "left", "right"];
 const CONTEXTS: [&str; 6] = ["foot", "ship", "ground", "quantum", "mining", "salvage"];
 const SHAPES: [&str; 5] = ["strip", "wide", "desk", "tall", "column"];
 /// Signals the CrimeStat privacy switch keeps back (as the preset overlays' `crime_stat`).
-pub const CRIME_STAT_SIGNALS: [&str; 3] = [
+/// `alert.fired` counts every alert, a CrimeStat one too, and a counter cannot leave one out.
+pub const CRIME_STAT_SIGNALS: [&str; 4] = [
     "game.crime_stat",
     "alert.crimestat_raised",
     "alert.crimestat_high",
+    "alert.fired",
 ];
+/// The alert summaries: worked out again without the CrimeStat alerts while its switch is off.
+pub const ALERT_COUNT: &str = "alert.active.count";
+pub const ALERT_SEVERITY: &str = "alert.active.severity";
 
 /// Plain text: removed characters gone, white space collapsed, at most `max` characters.
 pub fn clean_text(v: &Json, max: usize) -> Option<String> {
@@ -106,7 +117,8 @@ fn rect(v: Option<&Json>, within: [i64; 4]) -> Option<[i64; 4]> {
     let mut r = [0i64; 4];
     for (i, x) in a.iter().enumerate() {
         let f = x.as_f64()?;
-        if f.fract() != 0.0 || !f.is_finite() {
+        // The range before the cast: a huge number saturates, then the sums below overflow.
+        if f.fract() != 0.0 || !(0.0..=GRID as f64).contains(&f) {
             return None;
         }
         r[i] = f as i64;
@@ -120,22 +132,33 @@ fn overlaps(a: [i64; 4], b: [i64; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
-/// A catalogue id this build knows, never of identity class; else `None` (`Some(false)` for an
-/// identity one: the element keeps its place, its value is never served).
-fn binding(v: Option<&Json>) -> Option<(String, bool)> {
+/// What an element is bound to.
+enum Bound {
+    /// A catalogue id; `identity`: its element keeps its place, its value is never served.
+    Known { id: &'static str, identity: bool },
+    /// Shaped like an id, but not one of this build's.
+    Unknown,
+}
+
+fn binding(v: Option<&Json>) -> Option<Bound> {
     let s = v?.as_str()?;
     if !valid_signal_id(s) {
         return None;
     }
-    let identity = SignalId::of(s).is_some_and(|i| i.def().class == Class::Identity);
-    Some((s.to_owned(), identity))
+    Some(match SignalId::of(s) {
+        Some(i) => Bound::Known {
+            id: i.as_str(),
+            identity: i.def().class == Class::Identity,
+        },
+        None => Bound::Unknown,
+    })
 }
 
-fn map(o: &Map<String, Json>) -> Option<Json> {
+fn map(o: &Map<String, Json>, cx: &mut Ctx) -> Option<Json> {
     let m = o.get("map")?.as_object()?;
     let mut out = Map::new();
     for (k, v) in m.iter().take(SCAN) {
-        if out.len() >= MAX_MAP {
+        if out.len() >= MAX_MAP || !cx.scan() {
             break;
         }
         if k.len() > 64 || !rules::is_clean_text(k, 64) || k == "__proto__" || k == "constructor" {
@@ -148,11 +171,11 @@ fn map(o: &Map<String, Json>) -> Option<Json> {
     (!out.is_empty()).then_some(Json::Object(out))
 }
 
-fn tones(o: &Map<String, Json>) -> Option<Json> {
+fn tones(o: &Map<String, Json>, cx: &mut Ctx) -> Option<Json> {
     let list = o.get("tones")?.as_array()?;
     let mut out = Vec::new();
     for t in list.iter().take(SCAN) {
-        if out.len() >= MAX_TONES {
+        if out.len() >= MAX_TONES || !cx.scan() {
             break;
         }
         let Some(t) = t.as_object() else { continue };
@@ -184,6 +207,47 @@ fn tones(o: &Map<String, Json>) -> Option<Json> {
 struct Ctx {
     count: usize,
     signals: BTreeSet<String>,
+    /// The signals above in the order they were added: a refused element takes its own back.
+    added: Vec<&'static str>,
+    /// What is left of [`SCAN_BUDGET`]; never given back.
+    budget: usize,
+}
+
+impl Ctx {
+    fn scan(&mut self) -> bool {
+        let left = self.budget > 0;
+        self.budget = self.budget.saturating_sub(1);
+        left
+    }
+
+    fn reads(&mut self, id: &'static str) {
+        if !self.signals.contains(id) {
+            self.signals.insert(id.to_owned());
+            self.added.push(id);
+        }
+    }
+
+    /// The signals a (valid) rule reads, those a page may get.
+    fn rule_reads(&mut self, r: &rules::Rule) {
+        let mut ids = Vec::new();
+        rules::signals(r, &mut ids);
+        for id in ids.iter().filter_map(|id| SignalId::of(id)) {
+            if id.def().class != Class::Identity {
+                self.reads(id.as_str());
+            }
+        }
+    }
+
+    fn mark(&self) -> (usize, usize) {
+        (self.count, self.added.len())
+    }
+
+    fn undo(&mut self, (count, added): (usize, usize)) {
+        self.count = count;
+        for id in self.added.drain(added..) {
+            self.signals.remove(id);
+        }
+    }
 }
 
 fn text_field(o: &Map<String, Json>, k: &str, max: usize, out: &mut Map<String, Json>) {
@@ -192,9 +256,11 @@ fn text_field(o: &Map<String, Json>, k: &str, max: usize, out: &mut Map<String, 
     }
 }
 
-fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
-    let o = v.as_object()?;
-    let at = rect(o.get("at"), within)?;
+fn placeholder(at: [i64; 4], wanted: &str) -> Json {
+    json!({ "at": at, "kind": "placeholder", "wanted": wanted })
+}
+
+fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
     let kind = o.get("kind").and_then(Json::as_str).unwrap_or("");
     let mut out = Map::new();
     out.insert("at".into(), json!(at));
@@ -203,7 +269,6 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
         "timer", "list", "button", "stack", "frame",
     ];
     if !known.contains(&kind) {
-        out.insert("kind".into(), json!("placeholder"));
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
         let wanted = if kind.len() <= 32
             && kind.chars().next().is_some_and(|c| c.is_ascii_lowercase())
@@ -215,34 +280,19 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
         } else {
             "?"
         };
-        out.insert("wanted".into(), json!(wanted));
-        return Some(Json::Object(out));
+        return Some(placeholder(at, wanted));
     }
     if let Some(s) = o.get("show") {
         let r = rules::validate(s).ok()?;
-        let mut ids = Vec::new();
-        rules::signals(&r, &mut ids);
-        for id in ids {
-            if binding(Some(&json!(id))).is_some_and(|(_, ident)| !ident) {
-                cx.signals.insert(id);
-            }
-        }
+        cx.rule_reads(&r);
         out.insert("show".into(), rules::to_json(&r));
     }
-    let bind = |k: &str, out: &mut Map<String, Json>, cx: &mut Ctx| -> Option<()> {
-        let (id, identity) = binding(o.get(k))?;
-        if !identity {
-            cx.signals.insert(id.clone());
-        }
-        out.insert(k.into(), json!(id));
-        Some(())
-    };
     match kind {
         "button" => {
             // A state lamp: the state signal and the label; never the action.
             out.insert("kind".into(), json!("lamp"));
             let label = o.get("label").and_then(|v| clean_text(v, 24));
-            if bind("state", &mut out, cx).is_none() {
+            let Some(Bound::Known { id, identity }) = binding(o.get("state")) else {
                 // No state to show: the label alone, as words.
                 out.insert("kind".into(), json!("text"));
                 out.insert(
@@ -251,9 +301,11 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
                 );
                 out.insert("role".into(), json!("label"));
                 return Some(Json::Object(out));
+            };
+            if !identity {
+                cx.reads(id);
             }
-            let s = out.remove("state").unwrap();
-            out.insert("signal".into(), s);
+            out.insert("signal".into(), json!(id));
             if let Some(l) = label {
                 out.insert("label".into(), json!(l));
             }
@@ -284,20 +336,20 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
                 .flatten()
                 .take(SCAN)
             {
-                if items.len() >= MAX_LAMPS {
+                if items.len() >= MAX_LAMPS || !cx.scan() {
                     break;
                 }
                 let Some(io) = it.as_object() else { continue };
-                let Some((id, identity)) = binding(io.get("signal")) else {
+                let Some(Bound::Known { id, identity }) = binding(io.get("signal")) else {
                     continue;
                 };
                 if !identity {
-                    cx.signals.insert(id.clone());
+                    cx.reads(id);
                 }
                 let mut m = Map::new();
                 m.insert("signal".into(), json!(id));
                 text_field(io, "label", 24, &mut m);
-                if let Some(mp) = map(io) {
+                if let Some(mp) = map(io, cx) {
                     m.insert("map".into(), mp);
                 }
                 items.push(Json::Object(m));
@@ -323,20 +375,14 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
                 .flatten()
                 .take(SCAN)
             {
-                if cases.len() >= MAX_CASES {
+                if cases.len() >= MAX_CASES || !cx.scan() {
                     break;
                 }
                 let Some(co) = c.as_object() else { continue };
                 let Some(when) = co.get("when").and_then(|w| rules::validate(w).ok()) else {
                     continue;
                 };
-                let mut ids = Vec::new();
-                rules::signals(&when, &mut ids);
-                for id in ids {
-                    if binding(Some(&json!(id))).is_some_and(|(_, i)| !i) {
-                        cx.signals.insert(id);
-                    }
-                }
+                cx.rule_reads(&when);
                 let els = list(co.get("elements"), at, depth + 1, cx);
                 cases.push(json!({ "when": rules::to_json(&when), "elements": els }));
             }
@@ -354,7 +400,15 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
         _ => {
             // The kinds bound to one signal.
             out.insert("kind".into(), json!(kind));
-            bind("signal", &mut out, cx)?;
+            let (id, identity) = match binding(o.get("signal"))? {
+                Bound::Known { id, identity } => (id, identity),
+                // Its place, which the page says needs a newer version.
+                Bound::Unknown => return Some(placeholder(at, kind)),
+            };
+            if !identity {
+                cx.reads(id);
+            }
+            out.insert("signal".into(), json!(id));
             match kind {
                 "readout" => {
                     if let Some(v) = pick(o, "format", &FORMATS) {
@@ -365,16 +419,16 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
                     if let Some(v) = pick(o, "align", &ALIGNS) {
                         out.insert("align".into(), v);
                     }
-                    if let Some(m) = map(o) {
+                    if let Some(m) = map(o, cx) {
                         out.insert("map".into(), m);
                     }
-                    if let Some(t) = tones(o) {
+                    if let Some(t) = tones(o, cx) {
                         out.insert("tones".into(), t);
                     }
                 }
                 "bar" | "gauge" => {
                     text_field(o, "label", 24, &mut out);
-                    if let Some(t) = tones(o) {
+                    if let Some(t) = tones(o, cx) {
                         out.insert("tones".into(), t);
                     }
                     if kind == "bar" {
@@ -399,7 +453,7 @@ fn element(v: &Json, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Jso
                 }
                 "lamp" => {
                     text_field(o, "label", 24, &mut out);
-                    if let Some(m) = map(o) {
+                    if let Some(m) = map(o, cx) {
                         out.insert("map".into(), m);
                     }
                 }
@@ -433,20 +487,22 @@ fn list(v: Option<&Json>, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Vec<J
     let mut out: Vec<Json> = Vec::new();
     let mut places: Vec<[i64; 4]> = Vec::new();
     for e in v.and_then(Json::as_array).into_iter().flatten().take(SCAN) {
-        if cx.count >= MAX_ELEMENTS {
+        if cx.count >= MAX_ELEMENTS || !cx.scan() {
             break;
         }
-        cx.count += 1;
-        let before = (cx.count, cx.signals.clone());
-        let Some(p) = element(e, within, depth, cx) else {
-            (cx.count, cx.signals) = (before.0 - 1, before.1);
+        let Some(o) = e.as_object() else { continue };
+        let Some(at) = rect(o.get("at"), within) else {
             continue;
         };
-        let at = rect(p.get("at"), within).unwrap_or([0, 0, 0, 0]);
         if places.iter().any(|q| overlaps(*q, at)) {
-            (cx.count, cx.signals) = (before.0 - 1, before.1);
             continue;
         }
+        let mark = cx.mark();
+        cx.count += 1;
+        let Some(p) = element(o, at, depth, cx) else {
+            cx.undo(mark);
+            continue;
+        };
         places.push(at);
         out.push(p);
     }
@@ -471,6 +527,8 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
     let mut cx = Ctx {
         count: 0,
         signals: BTreeSet::new(),
+        added: Vec::new(),
+        budget: SCAN_BUDGET,
     };
     let grid = [0, 0, GRID, GRID];
     let mut out = Map::new();
@@ -501,16 +559,18 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
         size.unwrap_or_else(|| json!({"default": [8, 6], "min": [8, 6], "max": [8, 6]})),
     );
     if let Some(n) = o.get("needs").and_then(Json::as_object) {
-        let ctx: Vec<Json> = n
+        let wanted: BTreeSet<&str> = n
             .get("context")
             .and_then(Json::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|c| {
-                c.as_str()
-                    .filter(|c| CONTEXTS.contains(c))
-                    .map(|c| json!(c))
-            })
+            .take(SCAN)
+            .filter_map(Json::as_str)
+            .collect();
+        let ctx: Vec<Json> = CONTEXTS
+            .into_iter()
+            .filter(|c| wanted.contains(c))
+            .map(|c| json!(c))
             .collect();
         if !ctx.is_empty() {
             let mut m = Map::new();
@@ -635,16 +695,117 @@ pub fn served_ids(p: &Projected, privacy: PanelPrivacy) -> BTreeSet<String> {
     s
 }
 
-/// The values a page gets: only the served ids, from the (already identity-free) answer.
+/// The values a page gets: only the served ids, from the (already identity-free) answer. With the
+/// CrimeStat switch off the alert summaries are worked out without its alerts, so they do not move
+/// when one fires.
 pub fn served_values(
     values: &BTreeMap<String, Json>,
     ids: &BTreeSet<String>,
+    privacy: PanelPrivacy,
 ) -> BTreeMap<String, Json> {
-    values
+    let mut out: BTreeMap<String, Json> = ids
         .iter()
-        .filter(|(k, _)| ids.contains(*k))
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect()
+        .filter_map(|k| values.get(k).map(|v| (k.clone(), v.clone())))
+        .collect();
+    if !privacy.crime_stat {
+        summarise_alerts(&mut out, values, false);
+    }
+    out
+}
+
+/// Rewrites the alert summaries `out` holds from the alert levels in `values`; one that holds no
+/// value (N/A, no data) stays as it is.
+fn summarise_alerts(
+    out: &mut BTreeMap<String, Json>,
+    values: &BTreeMap<String, Json>,
+    crime_stat: bool,
+) {
+    let count = out.get(ALERT_COUNT).is_some_and(Json::is_number);
+    let severity = out
+        .get(ALERT_SEVERITY)
+        .is_some_and(|v| v.get("key").is_some());
+    if !count && !severity {
+        return;
+    }
+    let active: Vec<Severity> = values
+        .iter()
+        .filter(|(k, v)| {
+            v["active"] == json!(true) && (crime_stat || !CRIME_STAT_SIGNALS.contains(&k.as_str()))
+        })
+        .filter_map(|(k, _)| match SignalId::of(k)?.def().kind {
+            Kind::AlertLevel { severity } => Some(severity),
+            _ => None,
+        })
+        .collect();
+    if count {
+        out.insert(ALERT_COUNT.into(), json!(active.len()));
+    }
+    if severity {
+        let key = active.iter().max().map_or("none", |s| s.as_str());
+        out.insert(ALERT_SEVERITY.into(), state(key, None));
+    }
+}
+
+fn state(key: &str, on: Option<bool>) -> Json {
+    json!({ "key": key, "on": on, "pending": false, "caution": false })
+}
+
+/// Made-up values for every plain signal (the overlay's Sample data), `t` seconds after it was
+/// turned on: from the catalogue alone, never from the bus.
+pub fn sample_values(t: f64, now_ms: i64) -> BTreeMap<String, Json> {
+    let step = (t / 6.0).max(0.0) as usize;
+    let wave = |period: f64, lo: f64, hi: f64| lo + (hi - lo) * (0.5 + 0.5 * (t / period).sin());
+    let r2 = |v: f64| (v * 100.0).round() / 100.0;
+    let faces = [
+        r2(wave(11.0, 0.05, 1.0)),
+        r2(wave(13.0, 0.2, 1.0)),
+        r2(wave(17.0, 0.1, 1.0)),
+        r2(wave(19.0, 0.3, 1.0)),
+    ];
+    let levels: Vec<SignalId> = SignalId::all()
+        .filter(|i| matches!(i.def().kind, Kind::AlertLevel { .. }))
+        .collect();
+    let mut out = BTreeMap::new();
+    for (n, id) in SignalId::all()
+        .filter(|i| i.def().class == Class::Plain)
+        .enumerate()
+    {
+        let period = 7.0 + (n % 17) as f64;
+        let v = match (id.as_str(), id.def().kind) {
+            ("game.link", _) => state("streaming", None),
+            // The faces' mean, so the two never contradict each other.
+            ("ship.shield", _) => json!(r2(faces.iter().sum::<f64>() / 4.0)),
+            (_, Kind::Bool) => json!(true),
+            (_, Kind::State { keys }) => {
+                let i = (step + n) % keys.len();
+                state(keys[i], (keys.len() == 2).then_some(i == 1))
+            }
+            (_, Kind::Number { unit, min, max, .. }) => {
+                let (lo, hi) = match (min, max, unit) {
+                    (Some(lo), Some(hi), _) => (lo + (hi - lo) * 0.1, hi),
+                    (_, _, Unit::MetersPerSecond) => (80.0, 1180.0),
+                    (_, _, Unit::Meters) => (300.0, 9000.0),
+                    (_, _, Unit::G) => (0.4, 6.2),
+                    _ => (5.0, 60.0),
+                };
+                let v = wave(period, lo, hi);
+                json!(if hi > 10.0 { v.round() } else { r2(v) })
+            }
+            (_, Kind::Count) => json!(3),
+            (_, Kind::Ratios { .. }) => json!(faces),
+            // One at a time.
+            (_, Kind::AlertLevel { .. }) => {
+                json!({ "active": levels[step % levels.len()] == id, "value": null })
+            }
+            (_, Kind::AlertPulse { .. } | Kind::Pulse) => json!({ "count": step }),
+            (_, Kind::TimeMs) => json!(now_ms - (t * 1000.0) as i64 + 25 * 60_000),
+            (_, Kind::Text { .. }) => json!("Sample"),
+        };
+        out.insert(id.as_str().to_owned(), v);
+    }
+    let levels = out.clone();
+    summarise_alerts(&mut out, &levels, true);
+    out
 }
 
 /// One panel overlay source as saved in the layouts document's `overlays` map.
@@ -771,7 +932,7 @@ mod tests {
         vals.insert("identity.balance".to_owned(), json!(123456));
         vals.insert("ship.speed".to_owned(), json!(42));
         vals.insert("ship.g".to_owned(), json!(1.2));
-        let served = served_values(&vals, &ids);
+        let served = served_values(&vals, &ids, PanelPrivacy::default());
         assert_eq!(
             served.keys().collect::<Vec<_>>(),
             vec!["ship.speed"],
@@ -865,5 +1026,146 @@ mod tests {
         assert_eq!(s.len(), 1);
         assert_eq!((s[0].w, s[0].h), (640, 360));
         assert!(!s[0].privacy.crime_stat);
+    }
+
+    /// Security review: a number out of `i64`'s range passed the cast, then overflowed.
+    #[test]
+    fn a_place_out_of_the_grid_is_refused_whatever_its_size() {
+        for at in [
+            json!([1e300, 0, 1, 1]),
+            json!([0, 0, 1e300, 1]),
+            json!([-1e300, 0, 1, 1]),
+            json!([9.2e18, 0, 9.2e18, 1]),
+            json!([0, 24, 1, 1]),
+        ] {
+            let p = project_panel(&panel(json!([{"kind": "frame", "at": at}]))).unwrap();
+            assert_eq!(p.panel["elements"], json!([]), "{at}");
+        }
+    }
+
+    /// Security review: a stored panel under 1 MiB took seconds a projection (the signal set
+    /// was cloned per scanned element, and a refused element gave its scan back).
+    #[test]
+    fn a_hostile_panel_under_the_file_cap_projects_quickly() {
+        // Lamps that name hundreds of signals, then stacks full of elements that are refused.
+        let items = |e: usize| -> Vec<Json> {
+            (0..16)
+                .map(|i| json!({"signal": format!("a.made_up_signal_{e}_{i}")}))
+                .collect()
+        };
+        let mut els: Vec<Json> = (0..40)
+            .map(|e| json!({"kind": "lamps", "at": [e % 24, e / 24, 1, 1], "items": items(e)}))
+            .collect();
+        let refused = vec![json!({}); 1000];
+        let cases = vec![
+            json!({"when": {"signal": "ship.speed", "above": 1}, "elements": refused});
+            MAX_CASES
+        ];
+        els.extend((0..36).map(|_| json!({"kind": "stack", "at": [0, 9, 1, 1], "cases": cases})));
+        let doc = panel(json!(els));
+        let size = doc.to_string().len();
+        assert!(size < 1024 * 1024, "{size}");
+        let t = std::time::Instant::now();
+        let p = project_panel(&doc).unwrap();
+        let took = t.elapsed();
+        assert!(took < std::time::Duration::from_millis(500), "{took:?}");
+        assert!(
+            p.signals.iter().all(|i| SignalId::of(i).is_some()),
+            "made-up ids are not signals"
+        );
+    }
+
+    /// An open alert summary must not tell that a CrimeStat alert is active.
+    #[test]
+    fn alert_summaries_leave_crime_stat_alerts_out_with_the_switch_off() {
+        let p = project_panel(&panel(json!([
+            {"kind": "readout", "at": [0, 0, 8, 8], "signal": "alert.active.count"},
+            {"kind": "readout", "at": [8, 0, 8, 8], "signal": "alert.active.severity"},
+            {"kind": "lamp", "at": [16, 0, 8, 8], "signal": "alert.fired"},
+        ])))
+        .unwrap();
+        let level = |on: bool| json!({"active": on, "value": null});
+        let state = |k: &str| json!({"key": k, "on": null, "pending": false, "caution": false});
+        let bus = BTreeMap::from([
+            ("alert.boost_low".to_owned(), level(true)),
+            ("alert.hull_critical".to_owned(), level(false)),
+            ("alert.crimestat_high".to_owned(), level(true)),
+            ("alert.crimestat_raised".to_owned(), level(true)),
+            ("alert.active.count".to_owned(), json!(3)),
+            ("alert.active.severity".to_owned(), state("critical")),
+            ("alert.fired".to_owned(), json!({"count": 7})),
+        ]);
+        let off = PanelPrivacy::default();
+        let v = served_values(&bus, &served_ids(&p, off), off);
+        assert_eq!(v["alert.active.count"], json!(1));
+        assert_eq!(v["alert.active.severity"], state("warn"));
+        assert!(
+            !v.contains_key("alert.fired"),
+            "a counter cannot leave them out"
+        );
+        assert!(!v.contains_key("alert.boost_low"), "not one of its signals");
+        let on = PanelPrivacy { crime_stat: true };
+        let v = served_values(&bus, &served_ids(&p, on), on);
+        assert_eq!(v["alert.active.count"], json!(3));
+        assert_eq!(v["alert.active.severity"], state("critical"));
+        assert_eq!(v["alert.fired"], json!({"count": 7}));
+    }
+
+    #[test]
+    fn only_catalogue_ids_bind_and_an_unknown_one_keeps_its_place() {
+        let p = project_panel(&panel(json!([
+            {"kind": "readout", "at": [0, 0, 8, 8], "signal": "ship.not_in_this_version"},
+            {"kind": "readout", "at": [8, 0, 8, 8], "signal": "ship.speed"},
+            {"kind": "lamps", "at": [16, 0, 8, 8], "items": [{"signal": "x.y"}, {"signal": "control.gear"}]},
+        ])))
+        .unwrap();
+        assert_eq!(
+            p.panel["elements"][0],
+            json!({"at": [0, 0, 8, 8], "kind": "placeholder", "wanted": "readout"})
+        );
+        assert_eq!(p.panel["elements"][2]["items"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            p.signals.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["control.gear", "ship.speed"]
+        );
+    }
+
+    /// Everything looked at counts, kept or not, over every arrangement.
+    #[test]
+    fn the_scan_budget_is_one_for_the_whole_panel() {
+        let refused: Vec<Json> = (0..SCAN)
+            .map(|_| json!({"kind": "text", "at": [0, 0, 1, 1]}))
+            .collect();
+        let cases: Vec<Json> = (0..MAX_CASES)
+            .map(|_| json!({"when": {"signal": "ship.speed", "above": 1}, "elements": refused}))
+            .collect();
+        let row = |n: i64| json!({"kind": "stack", "at": [n, 0, 1, 1], "cases": cases});
+        let mut els: Vec<Json> = (0..3).map(row).collect();
+        els.push(json!({"kind": "frame", "at": [5, 5, 1, 1]}));
+        let p = project_panel(&panel(json!(els))).unwrap();
+        let kinds: Vec<&Json> = p.panel["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| &e["kind"])
+            .collect();
+        assert!(
+            !kinds.contains(&&json!("frame")),
+            "after the budget: {kinds:?}"
+        );
+    }
+
+    #[test]
+    fn sample_values_cover_every_plain_signal_and_no_identity_one() {
+        for t in [0.0, 13.0, 299.0] {
+            let v = sample_values(t, 1_795_000_000_000);
+            let want: Vec<&str> = SignalId::all()
+                .filter(|i| i.def().class == Class::Plain)
+                .map(SignalId::as_str)
+                .collect();
+            assert_eq!(v.len(), want.len());
+            assert!(want.iter().all(|i| v.contains_key(*i)));
+            assert_eq!(v["alert.active.count"], json!(1));
+        }
     }
 }

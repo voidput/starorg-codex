@@ -13,13 +13,20 @@
 //!   and Live telemetry's state.
 //! - **Exit.** [`DevicesRuntime::shutdown`] releases every device before the plugin host
 //!   stops its plugins (`crate::run`).
-//! - **Profile lock.** One mutex per channel, taken by every binding change and by
-//!   `save_profile`, so the two never lose each other's change.
+//! - **Profile lock.** One mutex per channel, taken by everything that writes the channel's
+//!   `profile.toml` (binding changes, `save_profile`, ship names, setup, the migration) and by
+//!   every read of the lights, so no writer loses another's change. The engine gets its table
+//!   under it too, so it never keeps an older one than the file.
+//! - **Waits are bounded.** The engine never waits for the plugin host (the hold is asked on a
+//!   thread of its own), and nothing joins a thread that did not answer in time.
 
 pub mod layout;
 pub mod ops;
 pub mod rules;
 pub mod view;
+
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -121,12 +128,12 @@ impl Transport for NoDevices {
 }
 
 /// The registry over the system's HID devices: the `virpil` build outside the Store flavour,
-/// else one that finds nothing (the default and the Store builds never link `hidapi`).
+/// else one that finds nothing (the default and the Store builds never link `hidapi`). Looks at
+/// no device: the transport starts at the first scan, which only a switched-on tick runs.
 pub fn system_registry() -> Registry {
     #[cfg(all(feature = "virpil", not(feature = "store")))]
-    if let Ok(t) = starorg_devices::hid::HidTransport::new() {
-        return Registry::new(Arc::new(t));
-    }
+    return Registry::new(Arc::new(starorg_devices::hid::HidTransport::new()));
+    #[cfg(not(all(feature = "virpil", not(feature = "store"))))]
     Registry::new(Arc::new(NoDevices))
 }
 
@@ -137,35 +144,121 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Where [`DevicesEvent`]s go.
 pub type DevicesSink = Arc<dyn Fn(&DevicesEvent) + Send + Sync>;
 
-/// The engine's hold on the telemetry stream: the Plugins list shows it (`host:bindings`),
-/// and the stream itself follows the background sync, which asks
-/// [`DevicesRuntime::wants_stream`].
-struct AppHold {
-    link: BackendLink,
-    wants: Arc<AtomicBool>,
+/// Asks the plugin host for the hold (it may wait on the host's thread).
+type AskHold = Box<dyn Fn(bool) -> Result<(), String> + Send + Sync>;
+
+#[derive(Default)]
+struct HoldState {
+    want: bool,
+    /// What the host last agreed to.
+    taken: bool,
+    /// A thread asks the host now; it reads `want` again before it ends.
+    asking: bool,
 }
 
-impl HoldPort for AppHold {
-    fn set_hold(&self, on: bool) -> Result<(), String> {
-        let b = crate::plugins::backend(&self.link).ok_or("the app is not ready")?;
-        let r = b.plugins_host().set_hold(TELEMETRY_ID, HOLDER, on);
-        if r.is_ok() && self.wants.swap(on, Ordering::SeqCst) != on {
-            // Off the engine's thread: a stream start reads the game's schema.
-            let _ = std::thread::Builder::new()
-                .name("devices-stream-sync".into())
-                .spawn(move || {
+/// The engine's hold on the telemetry stream: the Plugins list shows it (`host:bindings`),
+/// and the stream itself follows the background sync, which asks
+/// [`DevicesRuntime::wants_stream`]. The host is asked on a thread of its own: its thread may
+/// be waiting for the engine (the switch going off releases the lights first).
+struct AppHold {
+    ask: AskHold,
+    /// After the host agreed: the stream follows.
+    then: Box<dyn Fn() + Send + Sync>,
+    state: Mutex<HoldState>,
+}
+
+impl AppHold {
+    fn new(link: Arc<Mutex<BackendLink>>) -> Self {
+        let l = link.clone();
+        let backend = move || crate::plugins::backend(&lock(&l).clone());
+        let b = backend.clone();
+        Self {
+            ask: Box::new(move |on| {
+                let b = b().ok_or("the app is not ready")?;
+                b.plugins_host().set_hold(TELEMETRY_ID, HOLDER, on)
+            }),
+            then: Box::new(move || {
+                if let Some(b) = backend() {
                     let _ = b.telemetry_bridge_sync();
-                });
+                }
+            }),
+            state: Mutex::default(),
         }
-        r
+    }
+
+    fn taken(&self) -> bool {
+        lock(&self.state).taken
+    }
+
+    /// `Ok` once the host agreed; until then the engine asks again at its next step.
+    fn set(self: &Arc<Self>, on: bool) -> Result<(), String> {
+        let mut s = lock(&self.state);
+        s.want = on;
+        if s.asking {
+            return Err("the plugin host is being asked".into());
+        }
+        if s.taken == on {
+            return Ok(());
+        }
+        let me = self.clone();
+        let asked = std::thread::Builder::new()
+            .name("devices-hold".into())
+            .spawn(move || me.settle());
+        s.asking = asked.is_ok();
+        Err("the plugin host is being asked".into())
+    }
+
+    fn settle(&self) {
+        loop {
+            let on = lock(&self.state).want;
+            let agreed = (self.ask)(on).is_ok();
+            let mut s = lock(&self.state);
+            let changed = agreed && s.taken != on;
+            if changed {
+                s.taken = on;
+                drop(s);
+                (self.then)();
+                s = lock(&self.state);
+            }
+            if s.want == on || !agreed {
+                s.asking = false;
+                return;
+            }
+        }
     }
 }
+
+struct EngineHold(Arc<AppHold>);
+
+impl HoldPort for EngineHold {
+    fn set_hold(&self, on: bool) -> Result<(), String> {
+        self.0.set(on)
+    }
+}
+
+/// Waits for a thread at most `d`; one that has not ended by then is left to end on its own.
+fn join_within(join: JoinHandle<()>, d: Duration) -> bool {
+    let until = Instant::now() + d;
+    while !join.is_finished() {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = join.join();
+    true
+}
+
+/// How long a stop waits for a thread: more than the registry waits for a device's release.
+const STOP_WAIT: Duration = Duration::from_secs(6);
 
 enum Msg {
     Table(Box<DevicesTable>),
     Provider(Provider),
     Devices,
     Test(DeviceId, OutputId, Sender<Result<(), String>>),
+    #[cfg(test)]
+    Read(Sender<DevicesTable>),
     /// Answered once everything sent before it is applied and published.
     Sync(Sender<()>),
     Shutdown(Sender<()>),
@@ -181,22 +274,25 @@ struct View {
 struct Inner {
     registry: Registry,
     bus: Bus,
-    link: Mutex<BackendLink>,
+    link: Arc<Mutex<BackendLink>>,
+    /// One for every engine of this runtime.
+    hold: Arc<AppHold>,
     pump: Mutex<Option<(Sender<Msg>, JoinHandle<()>)>>,
     tick: Mutex<Option<(Sender<()>, JoinHandle<()>)>>,
     view: Mutex<View>,
-    /// The channel whose table the engine has.
-    driving: Mutex<Option<ChannelRef>>,
+    /// The channel whose table the engine has, and its key ([`DeviceBackend::devices_channel_key`]).
+    driving: Mutex<Option<(ChannelRef, String)>>,
+    /// One round at a time (the tick's, the screen's first look).
+    round: Mutex<()>,
     provider: Mutex<Option<Provider>>,
     /// The engine's table has a device: scan with the screen closed too.
     table_devices: AtomicBool,
     screen_at: Mutex<Option<Instant>>,
-    wants: Arc<AtomicBool>,
     locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     sink: Mutex<Option<DevicesSink>>,
     emitted: Mutex<Option<Instant>>,
-    /// An event held back by [`EVENT_GAP`], sent by the pump's next round.
-    pending: AtomicBool,
+    /// The reason of an event held back by [`EVENT_GAP`]; a thread sends it when the gap ends.
+    held: Mutex<Option<String>>,
     /// Layout imports previewed and not yet confirmed, by token (the newest few).
     imports: Mutex<Vec<(String, Pending)>>,
     next_token: std::sync::atomic::AtomicU64,
@@ -206,22 +302,58 @@ struct Inner {
 }
 
 impl Inner {
-    fn emit(&self, reason: &str) {
-        let now = Instant::now();
-        {
+    fn emit(self: &Arc<Self>, reason: &str) {
+        let left = {
             let mut last = lock(&self.emitted);
-            if last.is_some_and(|t| now.duration_since(t) < EVENT_GAP) {
-                self.pending.store(true, Ordering::SeqCst);
+            let left = last.and_then(|t| EVENT_GAP.checked_sub(t.elapsed()));
+            if left.is_none() {
+                *last = Some(Instant::now());
+            }
+            left
+        };
+        let Some(left) = left else {
+            return self.tell(reason.into());
+        };
+        {
+            let mut held = lock(&self.held);
+            let waits = held.is_some();
+            // `devices` says more than `outputs`.
+            if !waits || reason == "devices" {
+                *held = Some(reason.into());
+            }
+            if waits {
                 return;
             }
-            *last = Some(now);
         }
-        self.pending.store(false, Ordering::SeqCst);
+        // Whether an engine runs or not: a change while devices are off is told too.
+        let weak = Arc::downgrade(self);
+        let later = move || {
+            if let Some(i) = weak.upgrade() {
+                i.flush();
+            }
+        };
+        let spawned = std::thread::Builder::new()
+            .name("devices-event".into())
+            .spawn(move || {
+                std::thread::sleep(left);
+                later();
+            });
+        if spawned.is_err() {
+            self.flush();
+        }
+    }
+
+    fn flush(&self) {
+        *lock(&self.emitted) = Some(Instant::now());
+        if let Some(reason) = lock(&self.held).take() {
+            self.tell(reason);
+        }
+    }
+
+    fn tell(&self, reason: String) {
         let sink = lock(&self.sink).clone();
         if let Some(s) = sink {
-            s(&DevicesEvent {
-                reason: reason.into(),
-            });
+            s(&DevicesEvent { reason });
         }
     }
 
@@ -238,6 +370,8 @@ pub struct Pending {
     pub channel: ChannelRef,
     pub device: DeviceId,
     pub bindings: Vec<starorg_plugin_host::bindings::Binding>,
+    /// What the device had at the preview.
+    pub replaces: Vec<starorg_plugin_host::bindings::Binding>,
 }
 
 /// Previews kept at once; an older one has to be read again.
@@ -251,22 +385,24 @@ pub struct DevicesRuntime {
 impl DevicesRuntime {
     /// Nothing runs until [`Self::tick`] finds the switch on.
     pub fn new(registry: Registry, bus: Bus) -> Self {
+        let link = Arc::new(Mutex::new(BackendLink::default()));
         let inner = Arc::new(Inner {
             registry: registry.clone(),
             bus,
-            link: Mutex::new(BackendLink::default()),
+            hold: Arc::new(AppHold::new(link.clone())),
+            link,
             pump: Mutex::new(None),
             tick: Mutex::new(None),
             view: Mutex::new(View::default()),
             driving: Mutex::new(None),
+            round: Mutex::new(()),
             provider: Mutex::new(None),
             table_devices: AtomicBool::new(false),
             screen_at: Mutex::new(None),
-            wants: Arc::new(AtomicBool::new(false)),
             locks: Mutex::new(HashMap::new()),
             sink: Mutex::new(None),
             emitted: Mutex::new(None),
-            pending: AtomicBool::new(false),
+            held: Mutex::new(None),
             imports: Mutex::new(Vec::new()),
             next_token: std::sync::atomic::AtomicU64::new(1),
             closed: AtomicBool::new(false),
@@ -344,10 +480,13 @@ impl DevicesRuntime {
         lock(&self.inner.screen_at).is_some_and(|t| t.elapsed() < SCREEN_OPEN)
     }
 
-    /// The channel's profile lock (`install/channel`).
-    pub fn profile_lock(&self, ch: &ChannelRef) -> Arc<Mutex<()>> {
-        let key = format!("{}/{}", ch.install, ch.channel);
-        lock(&self.inner.locks).entry(key).or_default().clone()
+    /// The channel's profile lock, by its key ([`DeviceBackend::devices_channel_key`]). Not
+    /// reentrant. Taken before the fleet lock where both are needed.
+    pub fn profile_lock(&self, key: &str) -> Arc<Mutex<()>> {
+        lock(&self.inner.locks)
+            .entry(key.to_owned())
+            .or_default()
+            .clone()
     }
 
     /// Keeps a previewed import until it is confirmed; returns its token.
@@ -371,12 +510,12 @@ impl DevicesRuntime {
 
     /// The engine has a binding on an open device: the telemetry stream should run.
     pub fn wants_stream(&self) -> bool {
-        self.inner.wants.load(Ordering::SeqCst)
+        self.inner.hold.taken()
     }
 
     /// The channel whose lights drive the devices now.
     pub fn driving(&self) -> Option<ChannelRef> {
-        lock(&self.inner.driving).clone()
+        lock(&self.inner.driving).as_ref().map(|(c, _)| c.clone())
     }
 
     /// The engine's mode of each device with bindings, as of its last round.
@@ -398,15 +537,27 @@ impl DevicesRuntime {
         lock(&self.inner.pump).is_some()
     }
 
-    /// A channel's table changed: the engine takes it when it drives that channel.
-    pub fn table_changed(&self, ch: &ChannelRef, table: &DevicesTable) {
-        if lock(&self.inner.driving).as_ref() == Some(ch) {
-            self.inner
-                .table_devices
-                .store(!table.devices.is_empty(), Ordering::SeqCst);
-            self.inner.send(Msg::Table(Box::new(table.clone())));
+    /// The engine's table is this channel's.
+    pub fn drives(&self, key: &str) -> bool {
+        lock(&self.inner.driving)
+            .as_ref()
+            .is_some_and(|(_, k)| k == key)
+    }
+
+    /// A channel's table changed: the engine takes it when it drives that channel. Called under
+    /// the channel's profile lock, so the engine gets the tables in the order they were saved.
+    pub fn table_changed(&self, key: &str, table: &DevicesTable) {
+        if self.drives(key) {
+            self.give_table(table.clone());
         }
         self.inner.emit("devices");
+    }
+
+    fn give_table(&self, table: DevicesTable) {
+        self.inner
+            .table_devices
+            .store(!table.devices.is_empty(), Ordering::SeqCst);
+        self.inner.send(Msg::Table(Box::new(table)));
     }
 
     /// Waits until the engine has applied everything sent before (the screen's first look
@@ -444,23 +595,29 @@ impl DevicesRuntime {
             self.stop_pump();
             return false;
         }
-        self.ensure_pump();
-        let ch = b.devices_engine_channel();
-        let changed = {
-            let mut d = lock(&self.inner.driving);
-            let changed = *d != ch;
-            *d = ch.clone();
-            changed
-        };
-        if changed {
-            let table = ch
-                .as_ref()
-                .map(|c| ops::engine_table(b, c))
-                .unwrap_or_default();
-            self.inner
-                .table_devices
-                .store(!table.devices.is_empty(), Ordering::SeqCst);
-            self.inner.send(Msg::Table(Box::new(table)));
+        if !self.ensure_pump() {
+            return false;
+        }
+        let round = lock(&self.inner.round);
+        let ch = b
+            .devices_engine_channel()
+            .map(|c| (b.devices_channel_key(&c), c));
+        match ch {
+            None => {
+                if lock(&self.inner.driving).take().is_some() {
+                    self.give_table(DevicesTable::new());
+                }
+            }
+            Some((key, c)) if !self.drives(&key) => {
+                // Loaded and handed over under the profile lock: a save is either in what is
+                // read, or finds the channel driving and hands its own table over after this.
+                let l = self.profile_lock(&key);
+                let _saved = lock(&l);
+                let table = ops::engine_table(b, &c);
+                *lock(&self.inner.driving) = Some((c, key));
+                self.give_table(table);
+            }
+            Some(_) => {}
         }
         let p = match b.devices_provider().state {
             DeviceProviderState::Running => Provider::Running,
@@ -476,21 +633,24 @@ impl DevicesRuntime {
             self.inner.send(Msg::Provider(p));
             self.inner.emit("devices");
         }
+        drop(round);
         if self.screen_open() || self.inner.table_devices.load(Ordering::SeqCst) {
             let _ = self.inner.registry.scan();
         }
         true
     }
 
-    fn ensure_pump(&self) {
+    /// `false`: the app quits, no engine starts any more (read under the same lock
+    /// [`Self::stop_pump`] takes the engine out with).
+    fn ensure_pump(&self) -> bool {
         let mut pump = lock(&self.inner.pump);
-        if pump.is_some() {
-            return;
+        if self.inner.closed.load(Ordering::SeqCst) {
+            return false;
         }
-        let hold = Arc::new(AppHold {
-            link: lock(&self.inner.link).clone(),
-            wants: self.inner.wants.clone(),
-        });
+        if pump.is_some() {
+            return true;
+        }
+        let hold = Arc::new(EngineHold(self.inner.hold.clone()));
         let start = Instant::now();
         let mut engine = Bindings::new(
             self.inner.registry.clone(),
@@ -509,6 +669,13 @@ impl DevicesRuntime {
         // A new engine starts from nothing: the table and the provider are sent again.
         *lock(&self.inner.driving) = None;
         *lock(&self.inner.provider) = None;
+        true
+    }
+
+    /// The switch goes off: the lights are released before anything else happens to their
+    /// driver. Waits at most [`STOP_WAIT`].
+    pub fn switched_off(&self) {
+        self.stop_pump();
     }
 
     /// The switch went off (or the app quits): every device is released, the hold dropped,
@@ -517,11 +684,19 @@ impl DevicesRuntime {
         let taken = lock(&self.inner.pump).take();
         if let Some((tx, join)) = taken {
             let (reply, answer) = channel();
-            if tx.send(Msg::Shutdown(reply)).is_ok() {
-                let _ = answer.recv_timeout(Duration::from_secs(5));
-            }
+            let ended = tx.send(Msg::Shutdown(reply)).is_err()
+                || !matches!(
+                    answer.recv_timeout(STOP_WAIT),
+                    Err(RecvTimeoutError::Timeout)
+                );
             drop(tx);
-            let _ = join.join();
+            // An engine that did not answer hangs on a device: it is not waited for again (it
+            // reads the stop when it goes on).
+            if ended {
+                join_within(join, STOP_WAIT);
+            }
+            // Also a hold the engine was still asking for.
+            let _ = self.inner.hold.set(false);
             *lock(&self.inner.view) = View::default();
             *lock(&self.inner.driving) = None;
             *lock(&self.inner.provider) = None;
@@ -535,9 +710,11 @@ impl DevicesRuntime {
     /// Nothing starts again.
     pub fn shutdown(&self) {
         self.inner.closed.store(true, Ordering::SeqCst);
-        if let Some((tx, join)) = lock(&self.inner.tick).take() {
+        // Out of its lock first: the round it ends may ask for another one (`wake`).
+        let tick = lock(&self.inner.tick).take();
+        if let Some((tx, join)) = tick {
             drop(tx);
-            let _ = join.join();
+            join_within(join, STOP_WAIT);
         }
         self.stop_pump();
         self.inner.registry.shutdown();
@@ -595,6 +772,10 @@ fn pump_loop(mut engine: Bindings, rx: Receiver<Msg>, weak: Weak<Inner>) {
                     }
                     let _ = reply.send(r);
                 }
+                #[cfg(test)]
+                Ok(Msg::Read(reply)) => {
+                    let _ = reply.send(engine.engine().table().clone());
+                }
                 Ok(Msg::Sync(reply)) => {
                     if let Some(inner) = weak.upgrade() {
                         publish(&engine, &inner);
@@ -627,7 +808,7 @@ fn pump_loop(mut engine: Bindings, rx: Receiver<Msg>, weak: Weak<Inner>) {
 }
 
 /// What the engine shows now, for the screen; an event when it changed.
-fn publish(engine: &Bindings, inner: &Inner) {
+fn publish(engine: &Bindings, inner: &Arc<Inner>) {
     let modes: HashMap<DeviceId, DeviceMode> = engine
         .engine()
         .table()
@@ -645,8 +826,6 @@ fn publish(engine: &Bindings, inner: &Inner) {
     };
     if changed {
         inner.emit("outputs");
-    } else if inner.pending.load(Ordering::SeqCst) {
-        inner.emit("devices");
     }
 }
 

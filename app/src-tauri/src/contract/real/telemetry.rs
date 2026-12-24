@@ -487,6 +487,7 @@ impl TelemetryBackend for RealBackend {
             }
             (None, false) => None,
         };
+        let mut cfg_writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let before = gate::settings(&cfg);
         // "Record sessions" has its own command: a configure keeps what is saved.
@@ -509,7 +510,9 @@ impl TelemetryBackend for RealBackend {
             if f.id.is_none() {
                 // Registering saves `config.toml` itself: load it again, or the save below
                 // would drop the install it just added.
+                drop(cfg_writes);
                 self.register(&mut f)?;
+                cfg_writes = self.config_lock();
                 cfg = Config::load(self.dirs()).map_err(io)?;
                 gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
                 gate::set_port_pin(&mut cfg, kept_over);
@@ -524,6 +527,7 @@ impl TelemetryBackend for RealBackend {
                 self.telemetry_cfg_rollback(&ch, &me, &before, &s);
                 return Err(io(e));
             }
+            drop(cfg_writes);
             tl = Some(TelemetryLineChange::of(TELEMETRY.line, &c.telemetry));
             gl = Some(TelemetryLineChange::of(
                 TELEMETRY_TRIGGERS.line,
@@ -542,6 +546,7 @@ impl TelemetryBackend for RealBackend {
             // Off is saved first and always wins: the stream and the trigger gate read
             // `config.toml`, and a USER.cfg that cannot be changed is only a warning.
             cfg.save(self.dirs()).map_err(io)?;
+            drop(cfg_writes);
             self.telemetry.stop();
             self.telemetry.set_record(false);
             self.sizes_changed();
@@ -753,6 +758,7 @@ impl TelemetryBackend for RealBackend {
     }
 
     fn telemetry_port_put(&self, port: u16, kept_over: Option<u16>) -> CmdResult<()> {
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let s = Settings {
             port,
@@ -806,6 +812,7 @@ impl TelemetryBackend for RealBackend {
     }
 
     fn telemetry_bridge_save(&self, prefs: starorg_core::config::BridgePrefs) -> CmdResult<()> {
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         starorg_core::config::set_bridge_prefs(&mut cfg, &prefs);
         cfg.save(self.dirs()).map_err(io)
@@ -893,6 +900,7 @@ impl TelemetryBackend for RealBackend {
     }
 
     fn telemetry_record(&self, req: TelemetryRecordRequest) -> CmdResult<TelemetryStatus> {
+        let cfg_writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let s = Settings {
             record: req.on,
@@ -900,6 +908,7 @@ impl TelemetryBackend for RealBackend {
         };
         gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
         cfg.save(self.dirs()).map_err(io)?;
+        drop(cfg_writes);
         let was = self.telemetry.recording();
         self.telemetry.set_record(s.record_active());
         if was.is_some() && !req.on {
@@ -999,6 +1008,7 @@ impl TelemetryBackend for RealBackend {
                 format!("The sound {gone} is not in the library (deleted?)."),
             ));
         }
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let before = gate::alert_settings(&cfg);
         gate::set_alert_settings(&mut cfg, &a);
@@ -1018,6 +1028,7 @@ impl TelemetryBackend for RealBackend {
     /// Only the switch, in `config.toml` as saved now (not through `alerts_normalize`: an
     /// override that a newer rules file skips never blocks Mute).
     fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let mut a = gate::alert_settings(&cfg);
         a.sounds.muted = req.muted;
@@ -1076,6 +1087,7 @@ impl TelemetryBackend for RealBackend {
             return Err(err(ErrorCode::NotFound, format!("No sound {}", req.id)));
         }
         // Every choice that named it falls back, saved, so no alert waits for a gone file.
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let mut a = gate::alert_settings(&cfg);
         if a.sounds.forget_file(&req.id) {

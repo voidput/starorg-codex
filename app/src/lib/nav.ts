@@ -82,7 +82,7 @@ export const COCKPIT_GROUP: NavGroup = {
  * Devices (experimental): hardware lights that follow the game. Shown at the end of the Cockpit
  * group, but not a Cockpit page: it opens with Live telemetry off too (it says why its lights wait).
  */
-export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', description: 'Lights on your own hardware that follow the game: bind, test, customise', key: '', badge: 'Experimental' };
+export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', description: 'Your own hardware with lights: set up what each one shows', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'tele-display', 'tele-designer', 'tele-view'];

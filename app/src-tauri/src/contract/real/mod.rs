@@ -518,6 +518,8 @@ pub struct RealBackend {
     reads: Mutex<()>,
     /// Held while an install is saved to config.toml (`register`).
     registering: Mutex<()>,
+    /// [`Self::config_lock`].
+    config_writes: Mutex<()>,
     /// Held across a blueprint log scan in this process (and `list_characters` noting the
     /// channel it scanned): a second caller waits for the running scan instead of losing the
     /// store lock and reading the store mid-scan.
@@ -736,6 +738,7 @@ impl RealBackend {
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
             registering: Mutex::new(()),
+            config_writes: Mutex::new(()),
             scans: Mutex::new(()),
             update,
             dev: dev::DevState::default(),
@@ -1078,6 +1081,13 @@ impl RealBackend {
             })
     }
 
+    /// One load, change and save of `config.toml` at a time: the switches of the Plugins list
+    /// (on the plugin host's thread) and every settings save. Not reentrant; held for the save
+    /// only.
+    pub(super) fn config_lock(&self) -> MutexGuard<'_, ()> {
+        self.config_writes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Give the install an id in config.toml (commands that write; CLI `register`).
     fn register(&self, f: &mut Found) -> CmdResult<String> {
         if let Some(id) = &f.id {
@@ -1086,6 +1096,7 @@ impl RealBackend {
         // Two wizard calls can register at once (Enhancements' read, Review): one at a time,
         // and the second finds the id the first saved.
         let _one = self.registering.lock().unwrap_or_else(|e| e.into_inner());
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let outputs = Outputs::load(self.dirs()).unwrap_or_default();
         let (id, _) =
@@ -1142,7 +1153,7 @@ impl RealBackend {
 
     /// Rewrite a schema-1 `profile.toml` once ([`state::migrate_profile_file`]), saying so
     /// in Activity when it changed a setting. Readers already see the migrated settings,
-    /// so a failure here only leaves the file as it was.
+    /// so a failure here only leaves the file as it was. The caller holds the profile lock.
     fn migrate_profile(&self, f: &Found, ch: &Channel) {
         let data = self.data_dir(f, ch);
         match state::migrate_profile_file(&data) {
@@ -1164,7 +1175,11 @@ impl RealBackend {
     }
 
     fn summary(&self, f: &Found, ch: &Channel) -> ChannelSummary {
-        self.migrate_profile(f, ch);
+        {
+            let l = self.profile_lock(f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+            self.migrate_profile(f, ch);
+        }
         let t = Target::new(&f.install, f.id.clone(), ch);
         let inputs = apply::current_inputs(self.ctx(), &t, None, None);
         let change_key = inputs.as_ref().ok().map(apply::change_key);
@@ -1455,6 +1470,14 @@ impl RealBackend {
     }
 
     fn profile_file(&self, f: &Found, ch: &Channel) -> CmdResult<state::Profile> {
+        let l = self.profile_lock(f, ch);
+        let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+        self.profile_file_held(f, ch)
+    }
+
+    /// [`Self::profile_file`] by a caller that holds the profile lock (every writer: from this
+    /// read to its save).
+    fn profile_file_held(&self, f: &Found, ch: &Channel) -> CmdResult<state::Profile> {
         self.migrate_profile(f, ch);
         state::Profile::load_file(&state::Profile::path(&self.data_dir(f, ch))).map_err(io)
     }
@@ -2591,6 +2614,8 @@ impl Backend for RealBackend {
                 st.setup_time = Some(now());
             }
             st.switch_language = c.switch_language;
+            let l = self.profile_lock(&f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
             // Running setup again (Settings, "Set up PTU") must not wipe a channel's
             // settings: an existing profile.toml is kept as it is.
             if state::Profile::path(&data).is_file() {
@@ -2612,6 +2637,7 @@ impl Backend for RealBackend {
             prof.save(&data).map_err(io)?;
             set_up.push(ch.name.clone());
         }
+        let writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).unwrap_or_default();
         if cfg.default_channel.is_none()
             && let Some(first) = set_up.first()
@@ -2619,6 +2645,7 @@ impl Backend for RealBackend {
             cfg.default_channel = Some(first.clone());
             cfg.save(self.dirs()).map_err(io)?;
         }
+        drop(writes);
         self.forget_installs();
         // Published game data is not built yet (plan_setup warns); nothing is stored for it.
         self.log(
@@ -3188,11 +3215,11 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         check_profile(&req.profile)?;
         // The binding commands change `[devices]` of the same file under this lock.
-        let lock = self.profile_lock(&req.target);
+        let lock = self.profile_lock(&f, ch);
         let _locked = lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut file = self.profile_file(&f, ch)?;
+        let mut file = self.profile_file_held(&f, ch)?;
         convert::store_profile(&mut file, &req.profile)?;
         file.save(&self.data_dir(&f, ch)).map_err(io)?;
         self.forget_tables(&f, ch);
@@ -3689,6 +3716,7 @@ impl Backend for RealBackend {
             self.dev.stop();
             self.assets.stop();
         }
+        let writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if config::prebuilt_dumps(&cfg) != req.data.prebuilt_dumps {
             config::set_prebuilt_dumps(&mut cfg, req.data.prebuilt_dumps);
@@ -3696,6 +3724,8 @@ impl Backend for RealBackend {
         }
         let prefs = starorg::prefs_of(&req.starorg);
         let old_env = starorg::contract_env(cfg.sync.environment);
+        // Not while signing out: that may ask the network.
+        drop(writes);
         // Tokens are per environment: switching signs the old one out (the UI asks first),
         // before the new environment is saved, so a failure leaves the old one chosen. A token
         // the keyring keeps (a failing or locked keyring) is never used again and is logged as
@@ -3703,6 +3733,9 @@ impl Backend for RealBackend {
         if old_env != req.starorg.environment {
             let _keyring_left = self.sign_out(old_env)?;
         }
+        // To the end: `[patch_repos]` too is a load, change and save of the whole file.
+        let writes = self.config_lock();
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if cfg.default_channel != req.default_channel || cfg.sync != prefs {
             cfg.default_channel = req.default_channel.clone();
             cfg.sync = prefs;
@@ -3716,6 +3749,7 @@ impl Backend for RealBackend {
             })
             .map_err(io)?;
         }
+        drop(writes);
         Ok(self.settings())
     }
 
@@ -4287,10 +4321,14 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         let new = super::fleet::to_core(&req.settings)?;
         let data = self.data_dir(&f, ch);
-        let mut profile = self.profile_file(&f, ch)?;
-        let before = profile.clone();
         let scope = super::fleet::core_scope(req.scope);
         {
+            // The whole load, change and save: lights are saved into the same file. Before the
+            // fleet lock, which nothing takes first and then this one.
+            let l = self.profile_lock(&f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+            let mut profile = self.profile_file_held(&f, ch)?;
+            let before = profile.clone();
             let _lock = self.fleet_lock()?;
             if scope == fleet_store::Scope::Shared {
                 // An unreadable file is moved aside (`.bad-<stamp>`), never overwritten.
@@ -4532,6 +4570,7 @@ impl Backend for RealBackend {
 
     fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
         let prefs = req.prefs();
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if config::window_prefs(&cfg) != prefs {
             config::set_window_prefs(&mut cfg, prefs);

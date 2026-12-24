@@ -11,6 +11,10 @@ export interface PanelStreamHandlers {
   state(link: string): void;
   values(raw: unknown): void;
   connected(on: boolean): void;
+  /** Still no stream after a try to reconnect (the app quit, the source was removed). */
+  gone(): void;
+  /** Any event: the app is alive (it sends a `beat` every second). */
+  alive(): void;
 }
 
 const CLOSED = 2;
@@ -28,15 +32,22 @@ export function openPanelStream(url: string, h: PanelStreamHandlers, deps: Strea
       h.connected(on);
     }
   };
+  /** The stream broke; a second time without an event in between, the page gives up its source. */
+  const lost = () => {
+    if (live) setLive(false);
+    else h.gone();
+  };
   const arm = () => {
     if (silence !== null) deps.clearTimeout(silence);
-    silence = deps.setTimeout(() => restart(), SILENCE_MS);
+    silence = deps.setTimeout(() => {
+      lost();
+      restart();
+    }, SILENCE_MS);
   };
   const restart = () => {
     if (stopped) return;
     src?.close();
     src = null;
-    setLive(false);
     if (silence !== null) deps.clearTimeout(silence);
     silence = null;
     if (retry !== null) return;
@@ -61,6 +72,7 @@ export function openPanelStream(url: string, h: PanelStreamHandlers, deps: Strea
       s.addEventListener(name, (e) => {
         attempts = 0;
         setLive(true);
+        h.alive();
         arm();
         f(parse(e.data));
       });
@@ -70,8 +82,8 @@ export function openPanelStream(url: string, h: PanelStreamHandlers, deps: Strea
     on('values', (v) => h.values(v));
     on('beat', () => {});
     s.onerror = () => {
+      lost();
       if (s.readyState === CLOSED) restart();
-      else setLive(false);
     };
   };
   connect();

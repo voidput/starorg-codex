@@ -251,7 +251,7 @@ and the passphrase. There is no route that changes anything and none that presse
   every 15 s.
 - Live telemetry's stream runs for the overlay only while an OBS page is open, and stops 10 s
   after the last one closes.
-- **Sample data** shows made-up values on every overlay (never mixed with real ones) and turns
+- **Sample data** shows made-up values on every overlay and panel source (never mixed with real ones) and turns
   itself off after 5 minutes.
 
 ## Not verified
@@ -290,10 +290,16 @@ What a panel source serves (`app/src-tauri/src/overlay/panels.rs`,
   presses anything;
 - a value stream with **only the signals that panel reads** (its bindings and the signals its
   rules read), never an identity-class one (handle, wallet, ship name, seat, shard, location),
-  CrimeStat only with the source's switch on, plus the link state;
+  CrimeStat only with the source's switch on, plus the link state. With the switch off the count
+  and severity of active alerts leave the CrimeStat alerts out, and `alert.fired` (a counter of
+  every alert) is not served. Changing the switch reaches an open page within about 2 seconds;
 - the look: a built-in by name, or yours rebuilt by allowlist (the page checks every token again).
 
 The page (`panel-overlay.html`, its own entry) draws with the same panel drawing as the app
 (`PanelBody.svelte`) on a see-through background. History lines read N/A there (the history is not
-sent). Not built yet: sample data for panel sources (the overlay's sample switch applies to the
-preset overlays only), page logic, a whole page as one source.
+sent). While nothing streams the page holds no value (NO DATA, STALE), and when the connection
+breaks and one reconnect fails (the overlay was switched off, the source removed, the app quit) it
+draws nothing, as the overlays above do. With **Sample data** on, a panel source gets made-up
+values for its own signals (from the signal list, never from the game), its CrimeStat switch
+applied. One panel is read up to 20,000 entries; the rest of a longer one is left out. Its pages
+count in "N of 8 overlay pages open". Not built yet: page logic, a whole page as one source.

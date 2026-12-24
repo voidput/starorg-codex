@@ -69,6 +69,8 @@ struct State {
     blocked: bool,
     /// Calls waiting behind `blocked` now.
     waiting: usize,
+    enumerated: usize,
+    opened: usize,
 }
 
 #[derive(Default)]
@@ -188,6 +190,12 @@ impl MockTransport {
     /// Calls waiting behind [`Self::block`] now.
     pub fn waiting(&self) -> usize {
         lock(&self.shared.state).waiting
+    }
+
+    /// How often the units were listed and how often one was opened (tried or not).
+    pub fn looked(&self) -> (usize, usize) {
+        let st = lock(&self.shared.state);
+        (st.enumerated, st.opened)
     }
 
     /// Everything this unit saw, then cleared.
@@ -330,7 +338,9 @@ impl RawIo for MockIo {
 
 impl Transport for MockTransport {
     fn enumerate(&self) -> Result<Vec<Interface>, IoError> {
-        Ok(lock(&self.shared.state)
+        let mut st = lock(&self.shared.state);
+        st.enumerated += 1;
+        Ok(st
             .units
             .iter()
             .filter(|u| u.plugged)
@@ -339,6 +349,7 @@ impl Transport for MockTransport {
     }
 
     fn open(&self, iface: &Interface) -> Result<Box<dyn RawIo>, IoError> {
+        lock(&self.shared.state).opened += 1;
         let fail = self
             .with(&iface.path, |u| {
                 if !u.plugged {

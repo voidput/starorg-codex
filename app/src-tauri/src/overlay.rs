@@ -37,6 +37,8 @@ pub mod project;
 pub mod views;
 
 #[cfg(test)]
+mod panels_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::contract::overlay::{
@@ -219,6 +221,8 @@ struct Core {
     /// The ship class display name last looked up: (class, name).
     class_name: Mutex<Option<(String, Option<String>)>>,
     build: Mutex<String>,
+    /// Pages with an open event stream: preset overlays', panel sources'.
+    pages: Mutex<(usize, usize)>,
     /// Panel overlay sources' pages (overlay/panels.rs).
     panel_pages: panels::PanelPages,
     /// Tests: run before the next server's pump ([`OverlayHost::hold_next_pump`]).
@@ -231,17 +235,35 @@ impl Core {
         lock(&self.backend).as_ref().and_then(|w| w.upgrade())
     }
 
-    /// `n` pages have their event stream open now (`clients` just changed); panel sources'
-    /// pages count too.
+    /// `n` pages have their event stream open now (`clients` just changed; called under its lock,
+    /// so two changes never set their counts the wrong way round).
     fn pages_now(&self, n: usize) {
-        self.hold.set(n + self.panel_pages.count());
+        self.count_pages(|p| p.0 = n);
+    }
+
+    /// The same for panel sources' pages (called under their own lock).
+    fn panel_pages_now(&self, n: usize) {
+        self.count_pages(|p| p.1 = n);
+    }
+
+    /// The hold is set under the count's lock: the sum it gets is never an older one.
+    fn count_pages(&self, set: impl FnOnce(&mut (usize, usize))) {
+        let mut p = lock(&self.pages);
+        set(&mut p);
+        self.hold.set(p.0 + p.1);
+    }
+
+    /// Open pages in all: preset overlays' and panel sources'.
+    fn pages(&self) -> usize {
+        let p = lock(&self.pages);
+        p.0 + p.1
     }
 
     fn emit(&self) {
         let e = lock(&self.emit).clone();
         if let Some(e) = e {
             e(OverlayEvent {
-                streams: lock(&self.clients).len() as u32,
+                streams: self.pages() as u32,
                 sample: lock(&self.sample).is_some(),
             });
         }
@@ -654,6 +676,7 @@ impl Drop for Live {
         clients.clear();
         self.core.pages_now(0);
         drop(clients);
+        self.core.panel_pages.clear(&self.core);
         if let Some(p) = self.pump.take() {
             let _ = p.join();
         }
@@ -764,6 +787,7 @@ impl OverlayHost {
                 test_seq: AtomicU64::new(0),
                 class_name: Mutex::default(),
                 build: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
+                pages: Mutex::default(),
                 panel_pages: panels::PanelPages::default(),
                 #[cfg(test)]
                 pump_hold: Mutex::default(),
@@ -926,7 +950,12 @@ impl OverlayHost {
         lock(&self.inner).live.as_ref().map(|l| l.server.port())
     }
 
+    /// Pages with an open event stream, panel sources' included.
     pub fn open_streams(&self) -> usize {
+        self.preset_pages() + self.core.panel_pages.count()
+    }
+
+    fn preset_pages(&self) -> usize {
         lock(&self.core.clients)
             .iter()
             .filter(|c| !c.tx.is_closed())
@@ -957,7 +986,7 @@ impl OverlayHost {
     /// that OBS mixes the page's audio.
     /// Nothing happens while no page is connected (no queue for a later page).
     pub fn test_alert(&self, id: Option<&str>) {
-        if self.open_streams() == 0 {
+        if self.preset_pages() == 0 {
             return;
         }
         let n = self.core.test_seq.fetch_add(1, Ordering::SeqCst) + 1;
@@ -1020,7 +1049,7 @@ impl OverlayHost {
             error: err.map(|(t, _)| t),
             telemetry_on,
             no_channel: false,
-            streams: connected.values().sum(),
+            streams: connected.values().sum::<u32>() + self.core.panel_pages.count() as u32,
             max_streams: MAX_STREAMS as u32,
             streams_per_id: STREAMS_PER_ID as u32,
             sample: self.sample(),

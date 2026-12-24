@@ -624,6 +624,12 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   place names apart, so a contract's title reads "Contract" and its objective is not served).
   With Other players' names off, a contract another player made reads "Player contract".
   Alerts follow your Notifications setting and use fixed text.
+- **Your own panels as overlay sources** serve only the signals the panel reads, never one about
+  who you are, and CrimeStat only with that source's own switch on (off by default). With it off
+  the number and severity of active alerts leave the CrimeStat alerts out, and the counter of all
+  alerts is not served, so neither tells that you have one. Sample data replaces every real value
+  there too. A page whose connection or game stream ends drops its values instead of keeping the
+  last ones on stream.
 - **Alert sounds** (per overlay, off by default): with **Play alert sounds in the overlay** on,
   an alert card the overlay shows also carries which tone or recorded voice line to play (ids
   of the app's own sounds). The words of a spoken alert, the names of your own sound files and

@@ -12,6 +12,7 @@
    * opens the audit list (ids and counts only).
    */
   import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import * as Card from '@/components/ui/card';
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
@@ -26,7 +27,8 @@
   import { SETTINGS_CATEGORIES } from '@/lib/settings';
 
   let list = $state<PluginList | null>(null);
-  let busy = $state<string | null>(null);
+  /** Plugins whose switch or retry is on its way: two rows can wait at once. */
+  const busy = new SvelteSet<string>();
   let error = $state<string | null>(null);
   let details = $state<Record<string, boolean>>({});
   let activityOpen = $state(false);
@@ -68,7 +70,7 @@
   }
 
   async function set(p: PluginInfo, on: boolean, ok = false) {
-    busy = p.id;
+    busy.add(p.id);
     error = null;
     try {
       const r = await pluginsApi.setEnabled(p.id, on, ok);
@@ -86,20 +88,22 @@
         if (now && provider) confirm = { text: providerConfirm(now, provider), run: async () => (provider.setup ? open(provider.setup) : undefined) };
       }
     } catch (e) {
-      error = toContractError(e).message;
+      const why = toContractError(e).message;
+      await load();
+      error = why;
     } finally {
-      busy = null;
+      busy.delete(p.id);
     }
   }
 
   async function retry(p: PluginInfo) {
-    busy = p.id;
+    busy.add(p.id);
     try {
       list = await pluginsApi.retry(p.id);
     } catch (e) {
       error = toContractError(e).message;
     } finally {
-      busy = null;
+      busy.delete(p.id);
     }
   }
 
@@ -154,10 +158,9 @@
                 <label class="flex min-h-11 items-center gap-2.5" for="plugin-{p.id}">
                   <Switch
                     id="plugin-{p.id}"
-                    checked={p.enabled}
-                    disabled={p.state.state === 'unavailable' || busy === p.id}
+                    bind:checked={() => p.enabled, (v) => void set(p, v)}
+                    disabled={p.state.state === 'unavailable' || busy.has(p.id)}
                     aria-describedby="plugin-{p.id}-state"
-                    onCheckedChange={(v) => void set(p, v)}
                   />
                   <span class="font-medium">{p.name}</span>
                 </label>
@@ -171,7 +174,7 @@
               </div>
               {#if line?.link || line?.retry}
                 <div class="flex flex-wrap gap-2">
-                  {#if line.retry}<Button size="sm" variant="outline" class="min-h-11" disabled={busy === p.id} onclick={() => void retry(p)}>Try again</Button>{/if}
+                  {#if line.retry}<Button size="sm" variant="outline" class="min-h-11" disabled={busy.has(p.id)} onclick={() => void retry(p)}>Try again</Button>{/if}
                   {#if line.link}{@const l = line.link}<Button size="sm" variant="link" class="min-h-11 px-0" onclick={() => open(l.anchor)}>{l.label}</Button>{/if}
                 </div>
               {/if}

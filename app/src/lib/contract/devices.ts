@@ -74,6 +74,8 @@ export interface DevicesStatus {
   channel: ChannelRef;
   availability: DevicesAvailability;
   enabled: boolean;
+  /** The device plugin can light anything at all in this version: while false no text says that lights follow the game. */
+  lights_work: boolean;
   provider: DeviceProvider;
   driving: ChannelRef | null;
   read_only: boolean;
@@ -213,13 +215,22 @@ export interface DeviceRequest {
   device: string;
 }
 
+/** The binding the screen showed at an index; another one there now refuses the change (`stale`). */
+export interface BindingExpect {
+  output: string;
+  signal: string;
+}
+
 export interface DeviceBindingSaveRequest extends DeviceRequest {
   binding: BindingInput;
   index?: number | null;
+  /** Needed with `index`. */
+  expect?: BindingExpect | null;
 }
 
 export interface DeviceBindingDeleteRequest extends DeviceRequest {
   index: number;
+  expect: BindingExpect;
 }
 
 export interface DeviceOptionsRequest extends DeviceRequest {
@@ -293,12 +304,16 @@ export const DEVICE_COMMANDS = [
 
 const none = {} as Record<string, never>;
 
+type BindingAt = Pick<DeviceBinding, 'index' | 'output' | 'signal'>;
+const expectOf = (b: BindingAt): BindingExpect => ({ output: b.output, signal: b.signal });
+
 export const devicesApi = {
   list: (channel: ChannelRef) => call('devices_list', { req: { channel } }),
   outputs: (channel: ChannelRef, device: string) => call('device_outputs', { req: { channel, device } }),
   bindings: (channel: ChannelRef, device: string) => call('device_bindings', { req: { channel, device } }),
-  save: (channel: ChannelRef, device: string, binding: BindingInput, index: number | null = null) => call('device_binding_save', { req: { channel, device, binding, index } }),
-  remove: (channel: ChannelRef, device: string, index: number) => call('device_binding_delete', { req: { channel, device, index } }),
+  /** Adds a binding, or with `at` replaces that one. */
+  save: (channel: ChannelRef, device: string, binding: BindingInput, at: BindingAt | null = null) => call('device_binding_save', { req: { channel, device, binding, index: at?.index ?? null, expect: at ? expectOf(at) : null } }),
+  remove: (channel: ChannelRef, device: string, at: BindingAt) => call('device_binding_delete', { req: { channel, device, index: at.index, expect: expectOf(at) } }),
   options: (channel: ChannelRef, device: string, o: DeviceOptions) => call('device_options_save', { req: { channel, device, ...o } }),
   forget: (channel: ChannelRef, device: string) => call('device_forget', { req: { channel, device } }),
   test: (device: string, output: string) => call('device_test_output', { req: { device, output } }),

@@ -37,10 +37,13 @@ import {
   leftOutText,
 } from '../src/lib/devices.ts';
 import { createDevicesMock, devicesMockFor, nearest2bit, type DevicesMockData } from '../src/lib/contract/mock-devices.ts';
+import { DEVICES_ITEM } from '../src/lib/nav.ts';
 import type { DeviceDetail, DevicesStatus, DeviceSummary } from '../src/lib/contract/devices.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const list: DevicesStatus = samples.devices_list;
+/** As once the driver can send. */
+const works = (s: DevicesStatus): DevicesStatus => ({ ...s, lights_work: true });
 const row = (id: string): DeviceSummary => list.devices.find((d) => d.id === id)!;
 const PANEL = 'ffff:0001:ff00/SN-0001';
 const NO_ACCESS = '3344:8003:ff00/MOCK-V3';
@@ -71,10 +74,10 @@ test('every screen state has its copy (D17)', () => {
   assert.equal(TEXT.off, 'Devices are off. Turn them on in Settings to light your hardware from the game.');
   assert.equal(TEXT.empty, 'No supported device found. Plug one in; it shows up here within a few seconds.');
   assert.equal(TEXT.unavailable, 'Device lights are not part of this version.');
-  assert.equal(providerText(samples.devices_list_provider_waiting), "Waiting for Live telemetry: pick a channel. Your lights show the device's own colours until then.");
-  assert.match(providerText({ ...list, provider: { state: 'off', reason: null, setup: 'telemetry' } }), /Live telemetry is off/);
+  assert.equal(providerText(works(samples.devices_list_provider_waiting)), "Waiting for Live telemetry: pick a channel. Your lights show the device's own colours until then.");
+  assert.match(providerText({ ...works(list), provider: { state: 'off', reason: null, setup: 'telemetry' } }), /Live telemetry is off/);
   assert.equal(channelLine(list), 'Lights for LIVE');
-  assert.match(channelLine({ ...list, driving: { install: 'inst-7f3a', channel: 'PTU' } }), /streams PTU now/);
+  assert.match(channelLine({ ...works(list), driving: { install: 'inst-7f3a', channel: 'PTU' } }), /streams PTU now/);
 });
 
 test('each device state says what to do, never colour alone', () => {
@@ -186,9 +189,10 @@ test('the in-browser mock binds, customises, tests and forgets with the backend 
   assert.equal(m.handlers.devices_list({ req: { channel: ch } }).devices.find((d) => d.id === PANEL)!.bound, 2);
   assert.throws(() => m.handlers.device_binding_save({ req: { channel: ch, device: PANEL, binding: { output: 'led.99', signal: 'control.gear' } } }), /no such light/);
   assert.throws(() => m.handlers.device_binding_save({ req: { channel: ch, device: PANEL, binding: { output: 'led.1', signal: 'nope' } } }), /unknown signal/);
-  const mapped = m.handlers.device_binding_save({ req: { channel: ch, device: PANEL, index: 3, binding: { output: 'led.4', signal: 'control.lights', rules: [{ when: { kind: 'any' }, show: '#ffbf00', blink: 'none' }] } } });
+  const mapped = m.handlers.device_binding_save({ req: { channel: ch, device: PANEL, index: 3, expect: { output: 'led.4', signal: 'control.lights' }, binding: { output: 'led.4', signal: 'control.lights', rules: [{ when: { kind: 'any' }, show: '#ffbf00', blink: 'none' }] } } });
   assert.equal(mapped.bindings[3]!.rules![0]!.shown, '#ffaa00');
-  const after = m.handlers.device_binding_delete({ req: { channel: ch, device: PANEL, index: 3 } });
+  assert.throws(() => m.handlers.device_binding_delete({ req: { channel: ch, device: PANEL, index: 0, expect: { output: 'led.4', signal: 'control.lights' } } }), /changed in the meantime/, 'another binding is there now');
+  const after = m.handlers.device_binding_delete({ req: { channel: ch, device: PANEL, index: 3, expect: { output: 'led.4', signal: 'control.lights' } } });
   assert.equal(after.bindings.length, 3);
   m.handlers.device_test_output({ req: { device: PANEL, output: 'led.2' } });
   assert.ok(m.handlers.device_outputs({ req: { channel: ch, device: PANEL } }).outputs[2]!.testing);
@@ -222,4 +226,28 @@ test('layout files and copying say what they do (D16)', () => {
   const done = m.handlers.device_layout_import({ req: { channel: ch, device: PANEL, token: prev.token } });
   assert.equal(done.bindings!.bindings.length, 2);
   assert.throws(() => m.handlers.device_layout_import({ req: { channel: ch, device: PANEL, token: prev.token } }), /gone/);
+});
+
+test('while the driver cannot send, no text says that lights follow the game', () => {
+  const promise = /follow the game|light your hardware|sets LED|until then|gives them back|go back to the device|Following|lights its first light|Use Test/;
+  assert.equal(list.lights_work, false, 'as this version ships');
+  const said: string[] = [TEXT.offNoLights, TEXT.aboutNoLights, TEXT.boundNoLights, TEXT.noBindingsNoLights, TEXT.unmappedNoLights, TEXT.noLightsYet, DEVICES_ITEM.description];
+  for (const state of ['off', 'waiting', 'failed', 'unavailable'] as const) said.push(providerText({ ...list, provider: { state, reason: 'x', setup: null } }));
+  said.push(channelLine({ ...list, driving: { install: 'inst-7f3a', channel: 'PTU' } }));
+  for (const id of [UNTESTED, UNKNOWN]) {
+    const d = row(id);
+    said.push(...supportCard(d.support!).lines);
+    for (const mode of ['live', 'idle', 'released', 'unbound', null] as const) {
+      for (const bound of [0, 2]) said.push(deviceText({ ...d, mode, bound }, list, null) ?? '');
+    }
+  }
+  for (const t of said) assert.doesNotMatch(t, promise);
+  const screen = readFileSync(new URL('../src/components/screens/DevicesScreen.svelte', import.meta.url), 'utf8');
+  const markup = screen.slice(screen.lastIndexOf('</script>'));
+  assert.doesNotMatch(markup.replace(/\{[^}]*\}/g, ''), promise, 'nothing written into the page itself');
+  for (const t of ['TEXT.off ', 'TEXT.about ', 'FIRST_CONNECT.text ']) assert.match(markup, new RegExp(`lights_work \\? ${t.trim().replace('.', '\\.')} :`), t);
+  const manifest = readFileSync(new URL('../../crates/starorg-plugin-virpil/plugin.toml', import.meta.url), 'utf8');
+  assert.match(/^description = "(.*)"$/m.exec(manifest)![1]!, /No light changes yet/);
+  // Once it can: the texts say so.
+  assert.equal(deviceText({ ...row(UNTESTED), mode: 'live', bound: 1, support: { ...row(UNTESTED).support!, lights_work: true } }, list, null), 'Following the game.');
 });
