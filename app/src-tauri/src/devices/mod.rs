@@ -435,13 +435,14 @@ impl DevicesRuntime {
     /// One round: start or stop the engine with the switch, follow the streamed channel and
     /// Live telemetry, scan while the screen is open or a binding exists. The tick thread
     /// calls it every 2 s; the screen's first `devices_list` calls it at once.
-    pub fn tick<B: DeviceBackend + ?Sized>(&self, b: &B) {
+    /// Returns whether the engine runs now.
+    pub fn tick<B: DeviceBackend + ?Sized>(&self, b: &B) -> bool {
         if self.inner.closed.load(Ordering::SeqCst) {
-            return;
+            return false;
         }
         if !(b.devices_switch() && b.devices_availability() == DevicesAvailability::Available) {
             self.stop_pump();
-            return;
+            return false;
         }
         self.ensure_pump();
         let ch = b.devices_engine_channel();
@@ -478,6 +479,7 @@ impl DevicesRuntime {
         if self.screen_open() || self.inner.table_devices.load(Ordering::SeqCst) {
             let _ = self.inner.registry.scan();
         }
+        true
     }
 
     fn ensure_pump(&self) {
@@ -553,8 +555,16 @@ impl Drop for DevicesRuntime {
 }
 
 fn tick_loop(weak: Weak<Inner>, link: BackendLink, rx: Receiver<()>) {
+    // While devices are off the tick sleeps until it is woken (the switch changed, the screen
+    // asked): nothing is read every 2 s, not even the switch.
+    let mut active = true;
     loop {
-        match rx.recv_timeout(SCAN_EVERY) {
+        let woke = if active {
+            rx.recv_timeout(SCAN_EVERY)
+        } else {
+            rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        };
+        match woke {
             Ok(()) | Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -564,7 +574,7 @@ fn tick_loop(weak: Weak<Inner>, link: BackendLink, rx: Receiver<()>) {
         }
         drop(inner);
         if let Some(b) = crate::plugins::backend(&link) {
-            b.devices_runtime().tick(b.as_ref());
+            active = b.devices_runtime().tick(b.as_ref());
         }
     }
 }

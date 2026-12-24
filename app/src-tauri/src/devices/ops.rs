@@ -116,8 +116,11 @@ fn support<B: DeviceBackend + ?Sized>(b: &B) -> impl Fn(&DeviceId) -> Option<Dev
 fn fresh<B: DeviceBackend + ?Sized>(b: &B) {
     let rt = b.devices_runtime();
     if rt.screen_seen() || !rt.attached() {
-        rt.tick(b);
-        rt.sync();
+        if rt.tick(b) {
+            rt.sync();
+        }
+        // The tick thread goes on from here (it sleeps while devices are off).
+        rt.wake();
     }
 }
 
