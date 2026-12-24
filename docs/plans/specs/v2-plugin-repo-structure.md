@@ -327,20 +327,15 @@ Panels and overlays are a P6 kind. When they arrive, plugin UI should style agai
 shared token set, so a panel from a stranger looks like part of the app and stays readable
 over the game.
 
-The owner pointed at **Verseglass** (version 2.1, maintained by AdobeWan) as a candidate
-source: a set of `--vg-*` CSS custom properties, `.vg-*` component classes, a `data-vg-maker`
-attribute that switches to a shipmaker's theme, compatibility down to Chromium 103 (an OBS
-browser source), and fonts under the SIL Open Font License. Possible uses here:
+The set is our own: colours, spacing, type sizes and lamp states as CSS custom properties, the
+component classes that use them, one attribute that switches to a shipmaker's look (the looks of the
+panel designer), compatibility down to Chromium 103 (an OBS browser source), and fonts under the SIL
+Open Font License. Possible uses:
 
 - the token set for plugin panels and for the OBS overlay plugin (P4);
 - shipmaker accent colours as LED colour presets in the binding editor (P3).
 
-Nothing from it is copied into this spec or this repository yet. Two checks come first, both
-Open (6 and 7): its licence and the maintainer's permission to vendor it into an MIT
-repository are unknown; and its shipmaker colours are described as measured in game, which
-has to be checked against this repository's "no game data" rule before any value is committed.
-
-If adopted, it lives in the SDK repository as `ui/` (tokens and component CSS, versioned with
+It lives in the SDK repository as `ui/` (tokens and component CSS, versioned with
 the SDK) and the app vendors the same release, so plugin authors and the app use one copy.
 
 ## Phases
@@ -351,7 +346,7 @@ the SDK) and the app vendors the same release, so plugin authors and the app use
 | P3 | `crates/starorg-plugin-virpil/` in the section 1 shape |
 | P4 | Tier 2: "Add an app", `<data>/plugins/clients/`, the `client-node` template, first SDK repository with the catalogue export |
 | P5 | Tier 3: package format, SDK crates and CLI, WIT export, plugin repositories, `<data>/plugins/` and `plugin-repos/`, the official index |
-| P6 | UI kit, if the two checks pass |
+| P6 | UI kit |
 
 ## Tasks
 
@@ -418,11 +413,9 @@ Each is designed under the stated assumption. None is decided here.
 5. **Proof that an author owns an id.** Assumed: the `source` account matches the id's first
    labels, or the source repository carries a file naming the id. Recommendation: that check
    in `check-repo`, and a hand-over needs a commit in the old repository.
-6. **Verseglass: licence and permission.** Unknown. Recommendation: ask the maintainer for a
-   licence statement before any file is vendored; until then, reference only.
-7. **Verseglass shipmaker colours and the no-game-data rule.** They are measured values, not
-   game files. Recommendation: the owner decides once; if in doubt, ship the kit without the
-   shipmaker themes and let a user import them.
+6. **Styles of other makers.** Recommendation: nothing from another project is vendored without a
+   licence that allows it and a line in the third-party notices.
+7. **Shipmaker colours.** Settled: our own picks (panel designer, "Looks"), no values from the game.
 8. **Package extension and format.** Assumed: `.scplugin`, a zip. Recommendation: keep zip
    (one small reader, no new format); pick the extension with the UI name (umbrella open).
 9. **Tier 2 manifests in an index.** Assumed: allowed, with `tier = "client"` and no artefact.
