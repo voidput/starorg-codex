@@ -78,6 +78,11 @@ pub struct SpawnPlace {
     /// That object's star map size, metres (read as the body radius); absent in data written
     /// before it was read.
     pub body_size: Option<f64>,
+    pub system: Option<String>,
+    /// Readable body or belt name when the strings or the star map have one.
+    pub body: Option<String>,
+    /// `planetFile` when the entries are the rows of the body's planet file.
+    pub source: Option<String>,
     pub entries: Vec<SpawnPlaceEntry>,
 }
 
@@ -85,11 +90,17 @@ pub struct SpawnPlace {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SpawnPlaceEntry {
+    /// The harvestable preset (`plant_zz`), or the planet resource's name on a planet
+    /// file row; what a plant or other non-rock entry is known by.
+    pub harvestable: Option<String>,
     pub rock: Option<String>,
     pub kind: Option<String>,
     pub spawn_share: Option<f64>,
     /// How it spawns in patches; absent in data written before patch sizes were read.
     pub cluster: Option<PatchSize>,
+    /// Planet file rows only: the ground it is tied to and the file's density there.
+    pub ground: Option<String>,
+    pub density: Option<f64>,
 }
 
 /// How many of a rock one spawn places together (`locations[].entries[].cluster`).
