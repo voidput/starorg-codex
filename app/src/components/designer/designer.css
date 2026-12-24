@@ -260,3 +260,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* A kind's drawn sample in the catalogue: its name is above it. */
+.dz-kind .cp-title {
+  display: none;
+}

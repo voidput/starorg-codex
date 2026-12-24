@@ -322,11 +322,17 @@ export function keyFit(i: { w: number; h: number; label: number; word: number; s
   let word = fit(i.word, big * 1.45, w, CAPS);
   let sub = i.sub ? Math.max(11, Math.min(i.px * 0.8, 15)) : 0;
   const words = () => (label * (two ? 2 : 1) + word) * LH + (sub ? sub * 1.25 * Math.ceil((run(i.sub, wide) * sub) / w) + 2 : 0);
-  while (words() > h && (label > 9 || word > 9)) {
-    label = i.label ? Math.max(9, label * 0.94) : 0;
-    word = i.word ? Math.max(9, word * 0.94) : 0;
-  }
+  /** Down to `floor`, never up to it. */
+  const shrink = (floor: number) => {
+    while (words() > h && (label > floor || word > floor)) {
+      label = i.label ? Math.max(Math.min(label, floor), label * 0.94) : 0;
+      word = i.word ? Math.max(Math.min(word, floor), word * 0.94) : 0;
+    }
+  };
+  shrink(11);
+  // The note goes before the name and the state get small.
   if (words() > h + 0.5) sub = 0;
+  shrink(9);
   const left = h - words() - 6;
   let icon = i.icon ? Math.min(left, w * 0.5, Math.max(big * 2.4, h * 0.34)) : 0;
   if (icon < 15) icon = 0;

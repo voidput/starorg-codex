@@ -114,8 +114,8 @@
 {#snippet pressable(e: Enabled | undefined)}
   <fieldset class="grid gap-1.5">
     <legend class="mb-1 text-[12px] font-medium">Can be pressed when</legend>
-    <RuleBuilder label="Can be pressed when" rule={e?.when} {values} onchange={(r: Rule | undefined) => onpatch({ enabled: r ? clean({ when: r, reason: e?.reason }) : undefined })} />
-    {#if e}{@render words(`${uid}-reason`, 'Words shown when it cannot', e.reason, MAX_BANNER_TEXT, (v) => onpatch({ enabled: clean({ when: e.when, reason: v }) }, 'enabled.reason'))}{:else}<p class="text-muted-foreground text-[11.5px]">No rule: whenever the game takes it.</p>{/if}
+    <RuleBuilder label="Can be pressed when" none="Always" empty="Whenever the game takes it." rule={e?.when} {values} onchange={(r: Rule | undefined) => onpatch({ enabled: r ? clean({ when: r, reason: e?.reason }) : undefined })} />
+    {#if e}{@render words(`${uid}-reason`, 'Words shown when it cannot', e.reason, MAX_BANNER_TEXT, (v) => onpatch({ enabled: clean({ when: e.when, reason: v }) }, 'enabled.reason'))}{/if}
   </fieldset>
 {/snippet}
 
@@ -169,7 +169,7 @@
         {@render words(`${uid}-s-${i}`, 'Words', s.label, MAX_LABEL, (v) => put('steps', el.steps, i, { label: v ?? ' ' }))}
         {@render choose(`${uid}-st-${i}`, 'Tone', s.tone, TONES, (v) => put('steps', el.steps, i, { tone: v }), TONE_WORDS, 'None')}
       </div>
-      <RuleBuilder label="Lit when" rule={s.when} {values} onchange={(r: Rule | undefined) => put('steps', el.steps, i, { when: r ?? lit })} />
+      <RuleBuilder label="Lit when" none={null} rule={s.when} {values} onchange={(r: Rule | undefined) => put('steps', el.steps, i, { when: r ?? lit })} />
     </div>
   {/each}
   {@render more('steps', el.steps, MAX_STEPS, 'Phase', { label: 'Phase', when: lit })}
@@ -183,7 +183,7 @@
         {@render words(`${uid}-bn-${i}`, 'Smaller line', b.note, MAX_BANNER_TEXT, (v) => put('items', el.items, i, { note: v }))}
         {@render choose(`${uid}-bt-${i}`, 'Tone', b.tone, TONES, (v) => put('items', el.items, i, { tone: v }), TONE_WORDS)}
       </div>
-      <RuleBuilder label="Shown when" rule={b.when} {values} onchange={(r: Rule | undefined) => put('items', el.items, i, { when: r ?? lit })} />
+      <RuleBuilder label="Shown when" none={null} rule={b.when} {values} onchange={(r: Rule | undefined) => put('items', el.items, i, { when: r ?? lit })} />
     </div>
   {/each}
   {@render more('items', el.items, MAX_BANNERS, 'Message', { when: { signal: 'alert.hull_critical', is: true }, text: 'Hull critical', tone: 'danger' })}
@@ -219,7 +219,7 @@
           {@render choose(`${uid}-sn-${i}`, 'Tone', s.tone, TONES, (v) => put('states', el.states ?? [], i, { tone: v }), TONE_WORDS, 'None')}
         </div>
         {@render action('A press sends', s.action, (a) => put('states', el.states ?? [], i, { action: a }), true)}
-        <RuleBuilder label="In this state when" rule={s.when} {values} onchange={(r: Rule | undefined) => put('states', el.states ?? [], i, { when: r ?? lit })} />
+        <RuleBuilder label="In this state when" none={null} rule={s.when} {values} onchange={(r: Rule | undefined) => put('states', el.states ?? [], i, { when: r ?? lit })} />
       </div>
     {/each}
     {@render more('states', el.states ?? [], MAX_STATES, 'State', { when: { signal: el.state ?? 'control.gear', is: 'DOWN' }, label: 'DOWN', look: 'on' })}
@@ -229,7 +229,7 @@
   {@render words(`${uid}-label`, 'Name', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   {@render action('Turns it on', el.on, (a) => a && onpatch({ on: a }))}
   {@render action('Turns it off', el.off, (a) => a && onpatch({ off: a }))}
-  <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">It is on when</legend><RuleBuilder label="It is on when" rule={el.when} {values} onchange={(r: Rule | undefined) => onpatch({ when: r ?? lit })} /></fieldset>
+  <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">It is on when</legend><RuleBuilder label="It is on when" none={null} rule={el.when} {values} onchange={(r: Rule | undefined) => onpatch({ when: r ?? lit })} /></fieldset>
   {@render pressable(el.enabled)}
 {:else if el.kind === 'selector'}
   {@render words(`${uid}-label`, 'Name', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
@@ -241,7 +241,7 @@
         {@render choose(`${uid}-ci-${i}`, 'Icon', c.icon, ICONS, (v) => put('items', el.items, i, { icon: v }), {}, "The action's")}
       </div>
       {@render action('A press sends', c.action, (a) => a && put('items', el.items, i, { action: a }))}
-      <RuleBuilder label="In force when" rule={c.when} {values} onchange={(r: Rule | undefined) => put('items', el.items, i, { when: r })} />
+      <RuleBuilder label="In force when" none="Never lit" empty="Never lit." rule={c.when} {values} onchange={(r: Rule | undefined) => put('items', el.items, i, { when: r })} />
     </div>
   {/each}
   {@render more('items', el.items, MAX_CHOICES, 'Choice', { label: 'Flight', action: 'v_set_flight_mode', when: { signal: 'control.operator_mode', is: 'FLIGHT' } })}

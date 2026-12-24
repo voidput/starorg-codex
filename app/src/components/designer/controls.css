@@ -246,6 +246,7 @@
 }
 .cp-kf-sub {
   max-width: 100%;
+  white-space: normal;
   overflow: hidden;
   color: var(--key-name);
   font-weight: 600;

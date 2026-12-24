@@ -34,7 +34,7 @@
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
 
   const band = $derived(Math.max(4, R * 0.09));
-  const tickPx = $derived(Math.min(Math.max(labelPx, R * 0.075), R * 0.14));
+  const tickPx = $derived(Math.min(Math.max(Math.min(labelPx, R * 0.11), R * 0.075, 11), R * 0.14));
   const showNumbers = $derived(tickPx >= 11);
   const short = (x: number) => {
     const s = def?.kind.t === 'number' && def.kind.unit === 'ratio' ? x * 100 : x;

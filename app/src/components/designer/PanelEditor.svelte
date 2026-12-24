@@ -257,11 +257,13 @@
     selected = r.index;
     say = `Added ${TEMPLATES[id].label}. Change its words, action and rules in the inspector.`;
   }
+  /** Kinds that need a square to look like themselves. */
+  const ROUND: readonly ElementKind[] = ['gauge', 'compass', 'levels', 'dial', 'shield', 'ship'];
   const SAMPLE_SIGNAL: Partial<Record<ElementKind, string>> = { readout: 'ship.speed', bar: 'ship.hull', gauge: 'ship.fuel.hydrogen', tape: 'ship.heading', compass: 'ship.heading', lamp: 'control.lights', shield: 'ship.shield.faces', spark: 'ship.speed', timer: 'mission.tracked.ends_at', list: 'alert.fired' };
   /** One element of a kind with sample values, for the palette; none for the kinds with nothing to draw. */
   function drawnSample(k: ElementKind): Panel | null {
     if (k === 'stack' || k === 'frame' || k === 'text' || k === 'list') return null;
-    const el = k === 'button' ? { ...TEMPLATES.three.element, at: [0, 0, 24, 24] } : k === 'lamps' ? { kind: 'lamps', at: [0, 0, 24, 24], columns: 3, items: [{ signal: 'control.lights', label: 'Lights' }, { signal: 'control.gear', label: 'Gear' }, { signal: 'control.power.shields', label: 'Shields' }] } : newElement(k, [0, 0, 24, 24], SAMPLE_SIGNAL[k]);
+    const el = k === 'button' ? { ...TEMPLATES.three.element, at: [0, 0, 24, 24] } : k === 'lamps' ? { kind: 'lamps', at: [0, 0, 24, 24], columns: 3, items: [{ signal: 'control.lights', label: 'Lights' }, { signal: 'control.gear', label: 'Gear' }, { signal: 'control.power.shields', label: 'Shields' }] } : k === 'levels' ? { kind: 'levels', at: [0, 0, 24, 24], style: 'columns', items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.fuel.quantum', label: 'Fuel' }, { signal: 'ship.boost', label: 'Boost' }] } : k === 'progress' ? { kind: 'progress', at: [0, 0, 24, 24], signal: 'mission.tracked.objectives_done', goal_signal: 'mission.tracked.objectives_total', label: 'Objectives', style: 'bar' } : newElement(k, [0, 0, 24, 24], SAMPLE_SIGNAL[k]);
     return { ...blankPanel(KIND_LABEL[k]), elements: [el as Element] };
   }
   function addSignal(sid: string) {
@@ -543,7 +545,7 @@
                   >
                     <span class="block text-[12.5px] font-medium">{KIND_LABEL[k]}</span>
                     <span class="text-muted-foreground block text-[11px]">{KIND_HINT[k]}</span>
-                    {#if drawnSample(k)}<span class="pointer-events-none mt-1 block h-[76px]" inert aria-hidden="true"><CustomPanel panel={drawnSample(k)!} {look} {sample} input="pointer" preview /></span>{/if}
+                    {#if drawnSample(k)}<span class="dz-kind pointer-events-none mt-1 block" style:height="{ROUND.includes(k) ? 132 : 76}px" inert aria-hidden="true"><CustomPanel panel={drawnSample(k)!} {look} {sample} input="pointer" preview /></span>{/if}
                   </button>
                 </li>
               {/if}

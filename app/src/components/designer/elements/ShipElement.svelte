@@ -10,7 +10,7 @@
   import { signalDef } from '@/lib/designer/signals';
   import { TONE_WORD, isMissing, levelOf, readSignal, toneFor, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
-  import { wordPx } from '@/lib/designer/fit';
+  import { textWidth, wordPx } from '@/lib/designer/fit';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
@@ -35,10 +35,12 @@
       return { i, m, on, tone: tone ?? 'warn', label: m.label ?? signalWords(m.signal) };
     }),
   );
+  /** What the longest warning needs beside the ship at 11 px: the ship gives way before a word is cut. */
+  const markW = $derived(textWidth(Math.max(1, ...marks.map((m) => m.label.length)) + 3.5, 11, true) * wide + 12);
   const side = $derived(marks.length > 0 && w >= h * 1.25);
   const under = $derived(marks.length > 0 && !side && h >= 150);
   const rowH = $derived(Math.max(15, Math.min(labelPx * 1.8, 34)));
-  const D = $derived(Math.max(0, Math.min(side ? w * 0.62 : w, under ? h - rowH * Math.ceil(marks.length / 2) - 6 : h) - 2));
+  const D = $derived(Math.max(0, Math.min(side ? Math.max(w * 0.3, Math.min(w * 0.62, w - markW)) : w, under ? h - rowH * Math.ceil(marks.length / 2) - 6 : h) - 2));
   const col = $derived(side ? w - D - 14 : w / 2 - 6);
   const markPx = $derived(wordPx(Math.max(1, ...marks.map((m) => m.label.length + 3.5)), (col - 8) / wide, Math.min(labelPx * 1.15, rowH * 0.6)));
   const S = $derived(Math.max(4, D * 0.075));
