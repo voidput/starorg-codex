@@ -1,7 +1,5 @@
 //! Security review regressions for the registry: a grant that outlives its plugin, a driver
 //! that panics or hangs, unbounded maps, two owners on one interface. Synthetic ids only.
-// Staged with the fixes that follow; the shared helpers are used by their tests.
-#![allow(dead_code, unused_imports)]
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
@@ -12,6 +10,7 @@ use crate::driver::{DeviceDriver, DriverError, DriverSpec, HidMatch, OutputFrame
 use crate::io::DeviceIo;
 use crate::kinds::{Descriptor, OutputId, OutputState, Rgb8};
 use crate::mock::{self, MockEvent, MockTransport};
+use crate::registry::MAX_DEVICES;
 use crate::{DeviceId, DeviceState, Registry};
 
 const OWNER: &str = "com.example.lights";
@@ -337,4 +336,43 @@ fn a_hung_describe_leaks_at_most_one_thread_per_path() {
         hooks.describing.load(Ordering::SeqCst)
     );
     hooks.hang_describe.store(false, Ordering::SeqCst);
+}
+
+// 6. Unbounded maps, and two owners on one interface.
+
+#[test]
+fn spoofed_serials_cannot_grow_the_maps_without_bound() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    r.add_driver(t.driver(OWNER)).unwrap();
+    for i in 0..(MAX_DEVICES + 10) {
+        let p = t.plug(mock::STRIP, Some(&format!("SPOOF-{i}")));
+        r.scan().unwrap();
+        t.unplug(&p);
+        r.scan().unwrap();
+    }
+    assert!(r.devices().len() <= MAX_DEVICES);
+    for i in 0..(MAX_DEVICES + 10) {
+        let id: DeviceId = format!("ffff:0002:ff00/W-{i}").parse().unwrap();
+        r.set_outputs(&id, &[(led0(), RED)]);
+    }
+    assert!(r.wanted_len() <= MAX_DEVICES);
+}
+
+#[test]
+fn a_second_owner_matching_the_same_interface_is_a_conflict() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    let audit = audit_of(&r);
+    r.add_driver(t.driver(OWNER)).unwrap();
+    let e = r.add_driver(t.driver("com.example.other")).unwrap_err();
+    assert!(e.contains(OWNER), "{e}");
+    assert_eq!(
+        audit.lock().unwrap().as_slice(),
+        [format!(
+            "com.example.other hid:match_conflict ffff:ff00 {OWNER}"
+        )]
+    );
+    // The same owner again replaces its own spec.
+    r.add_driver(t.driver(OWNER)).unwrap();
 }

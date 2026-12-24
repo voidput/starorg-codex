@@ -33,6 +33,8 @@ pub const ASK_TIMEOUT: Duration = Duration::from_secs(5);
 /// a driver call that hangs past its timeout leaves its thread behind, and the path is not
 /// opened again until that thread ends.
 pub const MAX_THREADS_PER_PATH: usize = 1;
+/// Devices the registry keeps (seen this session, and wanted states) at most.
+pub const MAX_DEVICES: usize = 64;
 /// How often a worker tries again after a write was dropped by the cap.
 pub const RETRY: Duration = Duration::from_millis(50);
 /// `Other` errors in a row before a device is in `Error`.
@@ -208,6 +210,14 @@ fn state_of(e: &DriverError) -> DeviceState {
         DriverError::Io(IoError::Refused(_)) => DeviceState::Refused,
         _ => DeviceState::Error,
     }
+}
+
+/// Whether two matches can take the same interface.
+fn overlap(a: &crate::driver::HidMatch, b: &crate::driver::HidMatch) -> bool {
+    a.vendor == b.vendor
+        && a.usage_page == b.usage_page
+        && (a.product.is_none() || b.product.is_none() || a.product == b.product)
+        && (a.interface.is_none() || b.interface.is_none() || a.interface == b.interface)
 }
 
 /// Runs one driver call; a panic in it is caught and returned as `None`.
@@ -435,6 +445,12 @@ impl Registry {
         self.inner.ask_ms.store(ms(ask), Ordering::SeqCst);
     }
 
+    /// Test hook: devices with a wanted state.
+    #[cfg(test)]
+    pub(crate) fn wanted_len(&self) -> usize {
+        lock(&self.inner.wanted).len()
+    }
+
     /// Test hook: commands posted to workers so far.
     #[cfg(test)]
     pub(crate) fn posted(&self) -> u64 {
@@ -451,6 +467,30 @@ impl Registry {
         // Not while a scan opens devices: the driver list a scan works from stays the one in
         // force until it ends.
         let _scan = lock(&self.inner.scan);
+        // Two plugins on one interface: refused, not first-registered-wins.
+        let conflict = lock(&self.inner.drivers).iter().find_map(|d| {
+            (d.owner != spec.owner)
+                .then(|| {
+                    spec.matches
+                        .iter()
+                        .find(|m| d.matches.iter().any(|o| overlap(m, o)))
+                        .map(|m| (m.clone(), d.owner.clone()))
+                })
+                .flatten()
+        });
+        if let Some((m, other)) = conflict {
+            self.inner.audit(
+                &spec.owner,
+                &format!(
+                    "hid:match_conflict {:04x}:{:04x} {other}",
+                    m.vendor, m.usage_page
+                ),
+            );
+            return Err(format!(
+                "the match {:04x}:{:04x} is already the driver of {other}",
+                m.vendor, m.usage_page
+            ));
+        }
         if let Some(m) = spec.matches.iter().find(|m| !m.inside(&spec.grants)) {
             self.inner.audit(
                 &spec.owner,
@@ -589,8 +629,39 @@ impl Registry {
         self.scan()
     }
 
+    /// Ids with a unit in the registry now.
+    fn open_ids(&self) -> Vec<DeviceId> {
+        lock(&self.inner.devices)
+            .iter()
+            .map(|i| i.id.clone())
+            .collect()
+    }
+
+    /// Room for `id` in the devices seen this session: an id with no unit is forgotten (with
+    /// its wanted state) when the list is full. False: every kept id has a unit.
+    fn make_room(&self, id: &DeviceId) -> bool {
+        let open = self.open_ids();
+        let evicted = {
+            let mut seen = lock(&self.inner.seen);
+            if seen.contains_key(id) || seen.len() < MAX_DEVICES {
+                return true;
+            }
+            let Some(old) = seen.keys().find(|k| !open.contains(k)).cloned() else {
+                return false;
+            };
+            seen.remove(&old);
+            old
+        };
+        lock(&self.inner.wanted).remove(&evicted);
+        true
+    }
+
     fn open(&self, spec: &DriverSpec, iface: &Interface) {
         let id = iface.id();
+        if !self.make_room(&id) {
+            self.inner.audit(&spec.owner, "devices:too_many");
+            return;
+        }
         let mut inst = Instance {
             id: id.clone(),
             owner: spec.owner.clone(),
@@ -778,8 +849,17 @@ impl Registry {
     /// Merges these outputs into the device's wanted state and marks its units dirty. The
     /// state is kept while the device is unplugged.
     pub fn set_outputs(&self, id: &DeviceId, states: &[(OutputId, OutputState)]) {
+        let open = self.open_ids();
         {
             let mut wanted = lock(&self.inner.wanted);
+            if !wanted.contains_key(id) && wanted.len() >= MAX_DEVICES {
+                // Full: a device with no unit gives its place; if every one has a unit, the
+                // change is dropped.
+                let Some(old) = wanted.keys().find(|k| !open.contains(k)).cloned() else {
+                    return;
+                };
+                wanted.remove(&old);
+            }
             let w = wanted.entry(id.clone()).or_default();
             for (o, s) in states {
                 if *s == OutputState::Release {
