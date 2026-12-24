@@ -1609,6 +1609,56 @@ pub trait TelemetryBackend {
     fn telemetry_devices_wants(&self) -> bool {
         false
     }
+    /// The channel among `channels` whose game process runs now, looked at only when it decides
+    /// something (`None`: none, or this backend does not know).
+    fn telemetry_game_channel(&self, _channels: &[ChannelRef]) -> Option<ChannelRef> {
+        None
+    }
+    /// The app's default channel among `channels`.
+    fn telemetry_default_channel(&self, _channels: &[ChannelRef]) -> Option<ChannelRef> {
+        None
+    }
+    /// The channel to stream (or look at) with no window saying which: a stream that is settled
+    /// ([`crate::telemetry::TelemetryHost::settled`]), else the channel whose game runs, the
+    /// stream there is, the channel a window streamed last, the app's default, the first one that
+    /// is set up ([`crate::telemetry::background_target`]).
+    fn telemetry_background_pick(&self, st: &TelemetryStatus) -> Option<ChannelRef> {
+        let host = self.telemetry_host();
+        let running = host.target();
+        let set = crate::telemetry::set_up_channels(&st.channels);
+        // One channel set up (nearly everyone): there is nothing to choose.
+        let choice = set.len() > 1 && !(running.is_some() && host.settled());
+        let game = choice.then(|| self.telemetry_game_channel(&set)).flatten();
+        if game.is_some() {
+            return game;
+        }
+        let prefer: Vec<ChannelRef> = host
+            .last_seen()
+            .into_iter()
+            .chain(self.telemetry_default_channel(&set))
+            .collect();
+        crate::telemetry::background_target(&st.channels, running.as_ref(), &prefer)
+    }
+    /// Run every few seconds (lib.rs): a stream run for a background consumer alone that waits for
+    /// its game, while another set-up channel's game runs, moves to that one. Cheap otherwise.
+    fn telemetry_background_follow(&self) {
+        let host = self.telemetry_host();
+        if host.closed() || host.attached() || host.settled() {
+            return;
+        }
+        let Some(running) = host.target() else {
+            return;
+        };
+        let Ok(st) = self.telemetry_status() else {
+            return;
+        };
+        if self
+            .telemetry_background_pick(&st)
+            .is_some_and(|t| t != running)
+        {
+            let _ = self.telemetry_bridge_sync();
+        }
+    }
     /// A ship class's display name from the streamed channel's game data (`None`: not
     /// loaded, or not a known class). The stream overlay shows it instead of the ship's own
     /// name.
@@ -1767,7 +1817,7 @@ pub fn background_wanted(telemetry_on: bool, bridge: bool, lan: bool, overlay: b
 pub fn has_stream_channel<B: TelemetryBackend + ?Sized>(b: &B) -> bool {
     b.telemetry_host().target().is_some()
         || b.telemetry_status()
-            .is_ok_and(|st| crate::telemetry::background_target(&st.channels, None).is_some())
+            .is_ok_and(|st| crate::telemetry::background_target(&st.channels, None, &[]).is_some())
 }
 
 /// What a [`bridge_sync_pass`] did.
@@ -1877,8 +1927,7 @@ struct BackgroundChoice {
 /// One rule for the background stream's channel, for the sync and for a screen's release
 /// (`TelemetryBackend::telemetry_background_refresh`): only while Live telemetry is on and a
 /// consumer (the bridge, a held LAN view device, the stream overlay) wants it, the channel
-/// streaming now when it is offered, else the offered channel carrying the telemetry line
-/// ([`crate::telemetry::background_target`]).
+/// `TelemetryBackend::telemetry_background_pick` names.
 fn background_choice<B: TelemetryBackend + ?Sized>(
     b: &B,
     st: &TelemetryStatus,
@@ -1897,14 +1946,13 @@ fn background_choice<B: TelemetryBackend + ?Sized>(
     // LAN view holds the stream by the same rule while a paired device has its event stream
     // open (crate::lan::LanHost::wants_stream); never with Live telemetry off.
     let lan_want = st.settings.enabled && host.lan().wants_stream();
-    let running = host.target();
     let target = background_wanted(
         st.settings.enabled,
         bridge_ok,
         lan_want,
         b.telemetry_overlay_wants() || b.telemetry_devices_wants(),
     )
-    .then(|| crate::telemetry::background_target(&st.channels, running.as_ref()))
+    .then(|| b.telemetry_background_pick(st))
     .flatten();
     BackgroundChoice {
         bad_port,

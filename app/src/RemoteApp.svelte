@@ -48,7 +48,7 @@
   import { DISPLAY_PAGES, DISPLAY_PAGE_KEY, parsePage, type DisplayPage } from '@/lib/display';
   import { remotePad } from '@/lib/actionsPad';
   import { demoActionsApi, parseReady, showActionsTab, type ActionsReady, type RemoteActionsApi } from '@/lib/remote/actions';
-  import { forgetPaired, loadPaired, savePaired, secretFromHash, type Paired } from '@/lib/remote/protocol';
+  import { forgetPaired, loadPaired, savePaired, forgetPending, loadSecret, saveSecret, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
@@ -88,13 +88,23 @@
   // The QR's secret: read at load, then taken out of the address bar (and so out of history).
   // A QR link opened again while this tab is open (a new code from the PC) reaches it as a
   // fragment change, without a reload: read it then too, or the page pairs with the old code.
+  // Kept for this tab until it is used or refused, so a refresh does not lose it.
+  const tab = (() => {
+    try {
+      return window.sessionStorage;
+    } catch {
+      return null;
+    }
+  })();
   const firstSecret = secretFromHash(window.location.hash);
-  let secret = $state(firstSecret);
+  if (firstSecret) saveSecret(tab, firstSecret, Date.now());
+  let secret = $state(firstSecret ?? loadSecret(tab, Date.now()));
   if (firstSecret) history.replaceState(null, '', window.location.pathname + window.location.search);
   function onHash() {
     const s = secretFromHash(window.location.hash);
     if (!s) return;
     history.replaceState(null, '', window.location.pathname + window.location.search);
+    saveSecret(tab, s, Date.now());
     secret = s;
   }
 
@@ -259,6 +269,8 @@
     // A new pairing starts clean: no old alert replays on its edge.
     frameFire = null;
     savePaired(storage, p);
+    forgetPending(tab);
+    secret = null;
     paired = p;
     void connect(p);
   }
@@ -364,7 +376,7 @@
       </div>
     </div>
   {:else if !paired}
-    <RemotePair {base} {secret} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} {demoReason} {demoVia} />
+    <RemotePair {base} {secret} {tab} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} {demoReason} {demoVia} />
   {:else if ready}
     <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions'} />
   {:else}

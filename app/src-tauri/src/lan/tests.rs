@@ -1504,6 +1504,40 @@ fn a_device_s_stream_starts_and_holds_the_live_stream_until_the_last_one_leaves(
     assert!(host.background().is_none());
 }
 
+/// Two channels carry the telemetry line and the game runs on the one that is not first: a
+/// device alone (no Live page open) gets the running game's channel.
+#[test]
+fn a_device_alone_gets_the_channel_whose_game_runs() {
+    use crate::contract::telemetry::TelemetryBackend;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let ptu_lines = lan.b.tele().lines.values().next().copied().unwrap();
+    let other = crate::contract::types::ChannelRef {
+        channel: "LIVE".into(),
+        ..ptu()
+    };
+    lan.b.set_game_version(&other, "5.0.0");
+    lan.b
+        .tele()
+        .lines
+        .insert(format!("{}/{}", other.install, other.channel), ptu_lines);
+    for game in [ptu(), other.clone()] {
+        let idle = if game == other { ptu() } else { other.clone() };
+        lan.b.set_game_running(&idle, false);
+        lan.b.set_game_running(&game, true);
+        let st = lan.b.telemetry_status().unwrap();
+        assert_eq!(crate::telemetry::set_up_channels(&st.channels).len(), 2);
+        assert_eq!(lan.b.telemetry_background_pick(&st), Some(game.clone()));
+        let mut d = lan.pair("Phone");
+        let (c, _) = d.events();
+        until("the running game's channel streams", || {
+            host.runs_detached(&game)
+        });
+        drop(c);
+        until("stopped after the device left", || host.target().is_none());
+    }
+}
+
 /// A device back within the grace keeps the stream: no stop and start.
 #[test]
 fn a_device_that_reconnects_quickly_keeps_the_stream() {

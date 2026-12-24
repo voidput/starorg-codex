@@ -785,9 +785,15 @@ fn session(core: &Core, req: &Request) -> Reply {
     if !lock(&core.challenges).take(now, req.peer(), challenge) {
         return stale_challenge();
     }
-    let kd = (devices::valid_id(device) && pairing::valid_nonce(nonce))
-        .then(|| lock(&core.devices).key_of(device))
-        .flatten();
+    let kd = if devices::valid_id(device) && pairing::valid_nonce(nonce) {
+        match lock(&core.devices).key_of(device) {
+            Ok(k) => k,
+            // The keyring could not be read now: never a 401, on which the page forgets its key.
+            Err(_) => return Reply::error(503, "unavailable"),
+        }
+    } else {
+        None
+    };
     let ok = kd.filter(|kd| {
         let want = auth::open_mac(kd, nonce, challenge);
         unhex(mac).is_some_and(|m| ct_eq(&want, &m))

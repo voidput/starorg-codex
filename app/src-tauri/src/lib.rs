@@ -361,6 +361,17 @@ pub fn run() {
                 .name("starorg-telemetry-bridge-sync".into())
                 .spawn(move || {
                     let _ = b.telemetry_bridge_sync();
+                    // A phone, an OBS page or lights that wait for a game: when the game of
+                    // another set-up channel starts, they get that one.
+                    let b = std::sync::Arc::downgrade(&b);
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(5));
+                        let Some(b) = b.upgrade() else { return };
+                        if b.telemetry_host().closed() {
+                            return;
+                        }
+                        b.telemetry_background_follow();
+                    }
                 });
         }
         // The `starorg-codex://relay/join` link (crate::deeplink): the one this process was

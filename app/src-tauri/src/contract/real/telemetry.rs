@@ -868,6 +868,29 @@ impl TelemetryBackend for RealBackend {
         self.devices.wants_stream()
     }
 
+    fn telemetry_game_channel(&self, channels: &[ChannelRef]) -> Option<ChannelRef> {
+        channels
+            .iter()
+            .find(|r| {
+                self.resolve(r).is_ok_and(|f| {
+                    f.channel(&r.channel).is_ok_and(|c| {
+                        starorg_core::running::game_running(
+                            f.install.prefix.as_deref(),
+                            &c.name,
+                            &c.dir,
+                        )
+                        .is_some()
+                    })
+                })
+            })
+            .cloned()
+    }
+
+    fn telemetry_default_channel(&self, channels: &[ChannelRef]) -> Option<ChannelRef> {
+        let want = self.config().default_channel?;
+        channels.iter().find(|r| r.channel == want).cloned()
+    }
+
     /// Same source as [`Self::telemetry_ship_caps`]: loaded or cached game data only.
     fn telemetry_ship_display_name(&self, class_name: &str) -> Option<String> {
         use starorg_telemetry::shipcaps::class_of;
@@ -1098,7 +1121,7 @@ impl TelemetryBackend for RealBackend {
             })
             .or_else(|| {
                 let st = self.telemetry_status().ok()?;
-                let t = crate::telemetry::background_target(&st.channels, None)?;
+                let t = self.telemetry_background_pick(&st)?;
                 let f = self.resolve(&t).ok()?;
                 Some(f.channel(&t.channel).ok()?.dir.clone())
             });

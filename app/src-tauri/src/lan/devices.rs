@@ -310,11 +310,13 @@ impl Devices {
         Ok(Some(m))
     }
 
-    /// `K_d` of a listed device (`None` for an unknown device or no secret yet).
-    pub fn key_of(&mut self, id: &str) -> Option<[u8; 32]> {
-        self.get(id)?;
-        let m = self.master(false).ok()??;
-        Some(device_key(&m, id))
+    /// `K_d` of a listed device (`None` for an unknown device or no secret yet; an error when the
+    /// secret's store could not be read, which says nothing about the device).
+    pub fn key_of(&mut self, id: &str) -> Result<Option<[u8; 32]>, String> {
+        if self.get(id).is_none() {
+            return Ok(None);
+        }
+        Ok(self.master(false)?.map(|m| device_key(&m, id)))
     }
 
     /// `K_d` for a device being added now (makes the master secret if needed).
@@ -390,9 +392,47 @@ mod tests {
         assert_eq!(back.name, "Tablet");
         assert!(back.allow_actions);
         assert_eq!(back.last_seen_ms, Some(120_000));
-        assert_eq!(again.key_of(&a.id), Some(key), "derived again from M");
+        assert_eq!(
+            again.key_of(&a.id).unwrap(),
+            Some(key),
+            "derived again from M"
+        );
         assert_eq!(again.remove(&a.id).unwrap().as_deref(), Some("Tablet"));
-        assert!(again.key_of(&a.id).is_none());
+        assert!(again.key_of(&a.id).unwrap().is_none());
+    }
+
+    /// A keyring that cannot be read (locked) is an error, never "not paired": the page would
+    /// forget its key.
+    #[test]
+    fn an_unreadable_secret_is_not_an_unknown_device() {
+        struct Locked;
+        impl TokenStore for Locked {
+            fn get(
+                &self,
+                _: Slot,
+            ) -> Result<Option<(String, crate::contract::types::TokenStoreKind)>, String>
+            {
+                Err("locked".into())
+            }
+            fn set(
+                &self,
+                _: Slot,
+                _: &str,
+            ) -> Result<crate::contract::types::TokenStoreKind, String> {
+                Err("locked".into())
+            }
+            fn delete(&self, _: Slot) -> Result<(), crate::tokens::DeleteError> {
+                Ok(())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lan-devices.json");
+        let mut d = Devices::new(Some(path.clone()), Arc::new(MemoryStore::default()));
+        let a = d.add("Tablet", "qr", 60_000).unwrap();
+        let mut locked = Devices::new(Some(path), Arc::new(Locked));
+        assert!(locked.get(&a.id).is_some());
+        assert!(locked.key_of(&a.id).is_err());
+        assert_eq!(locked.key_of("0011223344556677"), Ok(None));
     }
 
     #[test]

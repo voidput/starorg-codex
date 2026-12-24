@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { agoText, deviceLine, deviceState, lanSharing, lanStateText, newCodeBlocked, pairEndedShown, pairEndedText, pairedText, pairTimeLeft } from '../src/lib/lanView.ts';
 import { GAMELOG_LAN, GAMELOG_LOCAL, TELEMETRY_LAN, TELEMETRY_LOCAL, gamelogNote, liveNote } from '../src/lib/telemetry.ts';
+import { PENDING_MS, forgetPending, loadPending, loadSecret, savePending, saveSecret, type PendingPair } from '../src/lib/remote/protocol.ts';
 import { createLanMock, lanMockFor } from '../src/lib/contract/mock-lan.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -239,4 +240,25 @@ test('a Remove that could not be saved shows beside the device list in every lay
   assert.match(store, /this\.removeError = this\.error;\s*this\.error = null;\s*void this\.read\(\);/, 'one alert, and the list read again');
   const rs = readFileSync(new URL('../src-tauri/src/lan.rs', import.meta.url), 'utf8');
   assert.match(rs, /"Removed for now; the list could not be saved, so it returns after a restart\."/);
+});
+
+test('a started pairing and the scanned code outlive a refresh, for five minutes, in this tab only', () => {
+  const m = new Map<string, string>();
+  const tab = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  const secret = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const p: PendingPair = { via: 'qr', code: secret, nonce: 'n', name: 'Phone', request: 'r', server_nonce: 's', at: 1000 };
+  saveSecret(tab, secret, 1000);
+  savePending(tab, p);
+  assert.deepEqual(loadPending(tab, 2000), p);
+  assert.equal(loadSecret(tab, 2000), secret);
+  assert.equal(loadPending(tab, 1000 + PENDING_MS), null, 'too old');
+  assert.equal(loadSecret(tab, 1000 + PENDING_MS), null);
+  assert.equal(m.size, 0, 'and taken out');
+  savePending(tab, p);
+  saveSecret(tab, secret, 1000);
+  forgetPending(tab);
+  assert.equal(m.size, 0);
+  tab.setItem('codex-lan-pairing', '{"at":1000,"via":"qr"}');
+  assert.equal(loadPending(tab, 2000), null, 'junk');
+  assert.equal(loadPending(null, 0), null);
 });

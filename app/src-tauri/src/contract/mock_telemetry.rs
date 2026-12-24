@@ -469,6 +469,21 @@ impl TelemetryBackend for MockBackend {
         &self.telemetry
     }
 
+    fn telemetry_game_channel(&self, channels: &[ChannelRef]) -> Option<ChannelRef> {
+        let o = self.overview().ok()?;
+        channels
+            .iter()
+            .find(|r| {
+                o.installs.iter().any(|i| {
+                    i.id == r.install
+                        && i.channels
+                            .iter()
+                            .any(|c| c.channel == r.channel && c.game_running)
+                })
+            })
+            .cloned()
+    }
+
     /// Synthetic game data for the mock's mission lines: the delivery run has a timer, the
     /// salvage job is once only, the bounty (shared) none.
     fn telemetry_contract_timers(
