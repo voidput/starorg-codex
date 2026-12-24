@@ -2,7 +2,7 @@
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
  * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit, a small tree
  * (Live telemetry › Missions & stats; Sharing › Programs on this PC, Team relay, Phone or tablet,
- * Stream overlay; Screens › Designer, Cockpit view, Display window; Devices; Live telemetry alone while it is off,
+ * Stream overlay; Screens › Designer, Cockpit view, Display window; Devices › Joysticks; Live telemetry alone while it is off,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
  * opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
@@ -11,7 +11,7 @@ import type { TreeItem } from './navTree.ts';
 
 export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed last in the Cockpit group. */
-export type DevicesScreenId = 'devices';
+export type DevicesScreenId = 'devices' | 'joysticks';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
 export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | ShareScreenId | 'tele-screens' | 'tele-display' | 'tele-designer' | 'tele-view';
 /** The ways of sharing, each a page under Sharing. */
@@ -119,6 +119,11 @@ export const COCKPIT_GROUP: NavGroup = {
  * the plugin off too, and it says so.
  */
 export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', description: 'Your own hardware with lights: set up what each one shows', key: '', badge: 'Experimental' };
+/**
+ * Joysticks (experimental): which stick is in which slot. Shown while its plugin (Joystick slots)
+ * is on: under Devices when that shows, else on its own. It does not need Live telemetry.
+ */
+export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', description: 'Which stick is in which slot, against the order you saved as good', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view', 'tele-display'];
@@ -146,6 +151,8 @@ export const isDevScreen = (s: ScreenId): s is DevScreenId => (DEV_SCREENS as re
 export interface CockpitParts {
   /** The devices plugin is on: Devices shows. */
   devices: boolean;
+  /** Joystick slots is on: Joysticks shows. */
+  joysticks?: boolean;
   /** Ways of sharing this build does not have (never one that is only off: that stays, dimmed). */
   without: readonly ShareScreenId[];
 }
@@ -153,14 +160,16 @@ const NO_DEVICES: CockpitParts = { devices: false, without: [] };
 
 /**
  * The sidebar groups: the Cockpit group after Game, whole while `telemetry` is on, its one entry
- * while it is off, not at all while that is not known yet (`null`), so no entry shows and goes
+ * (and Joysticks) while it is off, not at all while that is not known yet (`null`), so no entry shows and goes
  * again. The Dev group after that when Developer mode is on, and Settings then moves to Alt+0.
  */
 export function navGroups(dev: boolean, telemetry: boolean | null = null, parts: CockpitParts = NO_DEVICES): NavGroup[] {
   const app = NAV[NAV.length - 1]!;
   const { children: _c, ...teleAlone } = TELEMETRY_ITEM;
   const whole = COCKPIT_GROUP.items.map((i) => (i.children ? { ...i, children: i.children.filter((c) => !(parts.without as readonly string[]).includes(c.id)) } : i));
-  const cockpit: NavGroup = { ...COCKPIT_GROUP, items: telemetry ? [...whole, ...(parts.devices ? [DEVICES_ITEM] : [])] : [teleAlone] };
+  const sticks = parts.joysticks ? [JOYSTICKS_ITEM] : [];
+  const devices = telemetry && parts.devices ? [sticks.length ? { ...DEVICES_ITEM, children: sticks } : DEVICES_ITEM] : sticks;
+  const cockpit: NavGroup = { ...COCKPIT_GROUP, items: [...(telemetry ? whole : [teleAlone]), ...devices] };
   const middle = [...(telemetry === null ? [] : [cockpit]), ...(dev ? [DEV_GROUP] : [])];
   const last = dev ? { ...app, items: app.items.map((i) => (i.id === 'settings' ? { ...i, key: '0' } : i)) } : app;
   return [...NAV.slice(0, -1), ...middle, last];
@@ -171,13 +180,13 @@ export const flatItems = (groups: readonly NavGroup[]): NavItem[] => groups.flat
 
 export const navItems = (dev: boolean, telemetry: boolean | null = null, parts: CockpitParts = NO_DEVICES): NavItem[] => flatItems(navGroups(dev, telemetry, parts));
 
-const EVERY = navItems(true, true, { devices: true, without: [] });
+const EVERY = navItems(true, true, { devices: true, joysticks: true, without: [] });
 export const findNav = (id: ScreenId): NavItem => EVERY.find((i) => i.id === id) ?? NAV_ITEMS[0]!;
 
 export const isScreen = (s: string | null): s is ScreenId => EVERY.some((n) => n.id === s);
 
 /** The page `id` sits under; null at the top. */
-export const parentOf = (id: ScreenId): ScreenId | null => COCKPIT_GROUP.items.find((i) => i.children?.some((c) => c.id === id))?.id ?? null;
+export const parentOf = (id: ScreenId): ScreenId | null => (id === 'joysticks' ? 'devices' : null) ?? COCKPIT_GROUP.items.find((i) => i.children?.some((c) => c.id === id))?.id ?? null;
 
 /** A page's name where its place is not visible (the command palette): "Sharing: Stream overlay". */
 export const fullLabel = (i: NavItem): string => (i.under ? `${i.under}: ${i.label}` : i.label);
@@ -189,7 +198,7 @@ export const NAV_OPEN_KEY = 'starorg:nav-open';
 export function parseOpenBranches(raw: string | null | undefined): ScreenId[] {
   try {
     const v: unknown = JSON.parse(raw ?? '[]');
-    const parents = COCKPIT_GROUP.items.filter((i) => i.children).map((i) => i.id);
+    const parents: ScreenId[] = [...COCKPIT_GROUP.items.filter((i) => i.children).map((i) => i.id), 'devices'];
     return Array.isArray(v) ? parents.filter((p) => v.includes(p)) : [];
   } catch {
     return [];

@@ -46,6 +46,7 @@
   import SharingScreen from '@/components/screens/SharingScreen.svelte';
   import DisplayWindowScreen from '@/components/screens/DisplayWindowScreen.svelte';
   import DevicesScreen from '@/components/screens/DevicesScreen.svelte';
+  import JoysticksScreen from '@/components/screens/JoysticksScreen.svelte';
   import DesignerScreen from '@/components/screens/DesignerScreen.svelte';
   import CockpitViewScreen from '@/components/screens/CockpitViewScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -59,7 +60,7 @@
   import SharePage from '@/components/screens/SharePage.svelte';
   import ScreensOverviewScreen from '@/components/screens/ScreensOverviewScreen.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
-  import { VIRPIL_PLUGIN } from '@/lib/plugins';
+  import { JOYSTICKS_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import PluginOff from '@/components/common/PluginOff.svelte';
   import TelemetryOff from '@/components/telemetry/TelemetryOff.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
@@ -80,7 +81,8 @@
   /** Null until Live telemetry's state is read: nothing of it is drawn before. */
   const telemetryOn = $derived(telemetry.status ? telemetry.enabled : null);
   const devicesPhase = $derived(plugins.phase(VIRPIL_PLUGIN));
-  const parts = $derived({ devices: devicesPhase === 'on', without: share.without });
+  const joysticksPhase = $derived(plugins.phase(JOYSTICKS_PLUGIN));
+  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', without: share.without });
   /**
    * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. A
    * Cockpit page while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
@@ -235,6 +237,12 @@
               <PluginOff plugin={VIRPIL_PLUGIN} name="Virpil LEDs" text="Your devices and their lights show here while it is on." />
             {:else if devicesPhase !== 'loading'}
               <DevicesScreen />
+            {/if}
+          {:else if screen === 'joysticks'}
+            {#if joysticksPhase === 'off' || joysticksPhase === 'unavailable'}
+              <PluginOff plugin={JOYSTICKS_PLUGIN} name="Joystick slots" text="Which stick is in which slot shows here while it is on." />
+            {:else if joysticksPhase !== 'loading'}
+              <JoysticksScreen />
             {/if}
           {:else if screen === 'tele-designer'}
             {#if telemetry.status}<DesignerScreen />{/if}

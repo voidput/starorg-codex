@@ -47,6 +47,7 @@
   import Radio from '@lucide/svelte/icons/radio';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Cast from '@lucide/svelte/icons/cast';
+  import Joystick from '@lucide/svelte/icons/joystick';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import { DropdownMenu } from 'bits-ui';
   import { NAV_OPEN_KEY, flatItems, navGroups, parentOf, parseOpenBranches, shownItems, type CockpitParts, type NavItem, type ScreenId } from '@/lib/nav';
@@ -62,7 +63,7 @@
     off = [],
   }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (its one entry), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Ways of sharing that are off: dimmed. */ off?: readonly ScreenId[] } = $props();
 
-  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'tele-screens': MonitorSmartphone, 'tele-display': MonitorUp, 'tele-designer': PencilRuler, 'tele-view': LayoutDashboard, devices: Lightbulb, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
+  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'tele-screens': MonitorSmartphone, 'tele-display': MonitorUp, 'tele-designer': PencilRuler, 'tele-view': LayoutDashboard, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const NAV = $derived(navGroups(dev, telemetry, parts));
   const NAV_ITEMS = $derived(flatItems(NAV));
 
