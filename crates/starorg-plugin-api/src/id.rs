@@ -37,6 +37,13 @@ impl PluginId {
                      and do not start or end with '-'"
                 ));
             }
+            // The id names files (plugin storage): a Windows device name as a label would
+            // name a device there, not a file.
+            if is_windows_device(label) {
+                return Err(format!(
+                    "{text:?} has the label {label:?}, a Windows device name"
+                ));
+            }
         }
         Ok(PluginId(text.to_string()))
     }
@@ -56,6 +63,14 @@ impl AsRef<str> for PluginId {
     fn as_ref(&self) -> &str {
         &self.0
     }
+}
+
+/// `con`, `prn`, `aux`, `nul`, `com0` to `com9`, `lpt0` to `lpt9`.
+fn is_windows_device(label: &str) -> bool {
+    matches!(label, "con" | "prn" | "aux" | "nul")
+        || ((label.starts_with("com") || label.starts_with("lpt"))
+            && label.len() == 4
+            && label.as_bytes()[3].is_ascii_digit())
 }
 
 /// `MAJOR.MINOR.PATCH`: three decimal numbers, no leading zeros, no suffix.
@@ -131,6 +146,29 @@ mod tests {
         let max = format!("com.example.{}", "a".repeat(MAX_ID_LEN - 12));
         assert_eq!(max.len(), MAX_ID_LEN);
         assert!(PluginId::parse(&max).is_ok());
+    }
+
+    /// Review finding: a Windows device name as a label named a device, not a storage file.
+    #[test]
+    fn windows_device_names_are_not_labels() {
+        for bad in [
+            "con.example.x",
+            "com.nul.x",
+            "com.example.aux",
+            "com.example.com1",
+            "com.lpt9.x",
+            "com.example.prn",
+            "com.example.com0",
+        ] {
+            assert!(PluginId::parse(bad).is_err(), "{bad}");
+        }
+        for ok in [
+            "com.example.console",
+            "com.example.com10",
+            "com.example.nulls",
+        ] {
+            assert!(PluginId::parse(ok).is_ok(), "{ok}");
+        }
     }
 
     #[test]
