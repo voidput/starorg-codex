@@ -2175,6 +2175,15 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "note": "belt spawnShare is a weight comparable only between rows of one kind; spots are loot areas whose slots can place the rock; quality steps are the values the game shows, with shares estimated from a normal curve cut to min-max",
         }),
     );
+    if let Some(r) = reports.first() {
+        let view = more::MapView {
+            ore: Some(&r.ore),
+            ..more::MapView::default()
+        };
+        if let Some(m) = more::labs_map(&ctx.ch.name, &view) {
+            v["map"] = json!(m);
+        }
+    }
     if let Some(m) = marker {
         v["inexact"] = m;
     }

@@ -206,7 +206,13 @@ variable.
 
 Every tool takes an optional `channel` (`LIVE`, `PTU`, ...; default the app's default channel,
 else LIVE). An argument a tool does not take is an error that names it and what the tool takes
-(a misheard name is not ignored). Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
+(a misheard name is not ignored).
+
+**Map links.** `planet`, `travel` (each end), `law` with `at`, and `where_mined` add `map`: a
+link to the StarOrg Labs map (`https://lab.starorg.tools/map.html`) opened on the place (a
+planet or moon on its surface, mining tab) or the ore's mining layer. The map is baked from its
+own build of the game, which can be older than the one the answer read; a place it does not
+know opens the system instead. Only LIVE and PTU get links (the map has no other channels). Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
 previous page as `cursor`. Answers are compact JSON.
 
 | Tool | Asks | Reads |

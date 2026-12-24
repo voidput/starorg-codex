@@ -287,6 +287,9 @@ pub(super) fn law(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "place".into(),
             json!(s(p, "displayName").or_else(|| s(p, "name"))),
         );
+        if let Some(m) = place_map(ctx, p) {
+            out.insert("map".into(), json!(m));
+        }
         match jurisdiction_at(&starmap, p) {
             Some(j) => juris = Some(j),
             None => {
@@ -570,7 +573,7 @@ pub(super) fn travel(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let (ta, tp, tv) = &ends[1];
     let place = |p: &Value, via: &Option<String>| {
         compact(
-            &json!({"name": p.get("displayName").or_else(|| p.get("name")), "system": p.get("system"), "positionOf": via}),
+            &json!({"name": p.get("displayName").or_else(|| p.get("name")), "system": p.get("system"), "positionOf": via, "map": place_map(ctx, p)}),
             0,
         )
     };
@@ -691,6 +694,89 @@ pub(super) fn rules(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     out.insert("note".into(), json!("the game's global settings for this topic, as the records state them; units are not given unless a key names one"));
     Ok(with_header(ctx, Value::Object(out)))
+}
+
+// --- labs map links -----------------------------------------------------------------------
+
+/// The StarOrg Labs map page. It reads its view from the query string and drops values it
+/// does not know, so a link to a place it lacks still opens the system.
+const LABS_MAP: &str = "https://lab.starorg.tools/map.html";
+
+/// What a labs map link opens on.
+#[derive(Default)]
+pub(super) struct MapView<'a> {
+    pub system: Option<&'a str>,
+    /// A starmap record (`StarMapObject.Stanton1_Lorville`) or its bare name.
+    pub place: Option<&'a str>,
+    /// Open the place's surface (a planet or moon).
+    pub surface: bool,
+    /// An ore element (`quantainium_raw`), shown on the mining tab.
+    pub ore: Option<&'a str>,
+}
+
+/// `StarMapObject.Stanton1` -> `Stanton1`; anything but letters, digits, `_` and `-` -> None.
+fn map_id(record: &str) -> Option<&str> {
+    let id = record.strip_prefix("StarMapObject.").unwrap_or(record);
+    (!id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+    .then_some(id)
+}
+
+/// `gold_ore` / `quantainium_raw` -> the map's ore id (`gold`, `quantainium`; it spells
+/// aluminium the British way).
+fn map_ore(element: &str) -> Option<String> {
+    let e = element.to_ascii_lowercase();
+    let base = e
+        .strip_suffix("_ore")
+        .or_else(|| e.strip_suffix("_raw"))
+        .unwrap_or(&e);
+    let base = if base == "aluminum" {
+        "aluminium"
+    } else {
+        base
+    };
+    map_id(base).map(str::to_string)
+}
+
+/// A link to the labs map for the channel (LIVE and PTU only: the map has no others).
+pub(super) fn labs_map(channel: &str, v: &MapView<'_>) -> Option<String> {
+    let ch = channel.to_ascii_lowercase();
+    if ch != "live" && ch != "ptu" {
+        return None;
+    }
+    let mut q = vec![format!("channel={ch}")];
+    if let Some(sys) = v.system.and_then(map_id) {
+        q.push(format!("sys={sys}"));
+    }
+    if let Some(id) = v.place.and_then(map_id) {
+        q.push(format!("sel={id}"));
+        if v.surface {
+            q.push(format!("surf={id}"));
+        }
+    }
+    if let Some(ore) = v.ore.and_then(map_ore) {
+        q.push("tab=mining".into());
+        q.push(format!("ore={ore}"));
+    } else if v.surface {
+        q.push("tab=mining".into());
+    }
+    Some(format!("{LABS_MAP}?{}", q.join("&")))
+}
+
+/// A starmap place's map link (its own record; a surface place opens its body's surface).
+fn place_map(ctx: &Ctx<'_>, p: &Value) -> Option<String> {
+    let kind = s(p, "type").unwrap_or_default().to_ascii_lowercase();
+    labs_map(
+        &ctx.ch.name,
+        &MapView {
+            system: p.get("system").and_then(Value::as_str),
+            place: p.get("recordName").and_then(Value::as_str),
+            surface: kind == "planet" || kind == "moon",
+            ..MapView::default()
+        },
+    )
 }
 
 // --- planets ----------------------------------------------------------------------------
@@ -908,6 +994,27 @@ pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             out.insert("spawnGroups".into(), json!(rows));
         }
     }
+    let record = body
+        .and_then(|b| s(b, "starmapRecord"))
+        .or_else(|| loc.and_then(|l| s(l, "starmapRecord")));
+    let system = body
+        .and_then(|b| s(b, "system"))
+        .or_else(|| loc.and_then(|l| s(l, "system")));
+    let kind = body
+        .and_then(|b| s(b, "type"))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if let Some(m) = labs_map(
+        &ctx.ch.name,
+        &MapView {
+            system: system.as_deref(),
+            place: record.as_deref(),
+            surface: kind == "planet" || kind == "moon",
+            ..MapView::default()
+        },
+    ) {
+        out.insert("map".into(), json!(m));
+    }
     out.insert(
         "note".into(),
         json!("grounds: a planet file's terrain and ecosystem layers (what the game paints the surface with; the nearest thing to biomes in the data) and what spawns on each: rocks for mining (deposit, tier, scan signature) and pickups picked by hand; density as the file states it (no unit). spawnGroups: a body or belt without a planet file rolls these instead; probability is the group's, share each entry's weight within the data. No creature or NPC spawns are extracted. Temperature and pressure are at altitude 0"),
@@ -934,6 +1041,40 @@ mod tests {
             family("ReputationStanding_Bounty_Agent_BountyHuntersGuild")
         );
         assert_eq!(family("Short_One"), None);
+    }
+
+    #[test]
+    fn labs_map_links_name_the_view() {
+        let v = MapView {
+            system: Some("Nyx"),
+            place: Some("StarMapObject.Nyx1"),
+            surface: true,
+            ..MapView::default()
+        };
+        assert_eq!(
+            labs_map("LIVE", &v).as_deref(),
+            Some(
+                "https://lab.starorg.tools/map.html?channel=live&sys=Nyx&sel=Nyx1&surf=Nyx1&tab=mining"
+            )
+        );
+        let ore = MapView {
+            ore: Some("aluminum_ore"),
+            ..MapView::default()
+        };
+        assert_eq!(
+            labs_map("PTU", &ore).as_deref(),
+            Some("https://lab.starorg.tools/map.html?channel=ptu&tab=mining&ore=aluminium")
+        );
+        assert_eq!(labs_map("TECH-PREVIEW", &v), None);
+        // A value with other characters is left out rather than escaped.
+        let odd = MapView {
+            place: Some("a&b=c"),
+            ..MapView::default()
+        };
+        assert_eq!(
+            labs_map("LIVE", &odd).as_deref(),
+            Some("https://lab.starorg.tools/map.html?channel=live")
+        );
     }
 
     #[test]
