@@ -36,6 +36,8 @@
   import ElementInspector from './ElementInspector.svelte';
   import CustomPanel from './CustomPanel.svelte';
   import ShareDialog from './ShareDialog.svelte';
+  import PanelOverlayDialog from './PanelOverlayDialog.svelte';
+  import Cast from '@lucide/svelte/icons/cast';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
   import {
     KIND_HINT,
@@ -123,6 +125,7 @@
   let everyLook = $state(false);
   let say = $state('');
   let share = $state<ShareFile | null>(null);
+  let overlayOpen = $state(false);
   let conflict = $state(false);
   let saving = $state(false);
   let canvas = $state<PanelCanvas | null>(null);
@@ -432,6 +435,7 @@
     {/if}
     <Button variant="outline" size="sm" onclick={() => onduplicate({ ...panel, name: copyName(panel.name, Object.values(designer.data.panels).map((p) => p.panel.name)) })}><Copy aria-hidden="true" /> Duplicate</Button>
     <Button variant="outline" size="sm" onclick={() => (share = exportPanel(panel, app.overview?.app_version ?? ''))}><Share2 aria-hidden="true" /> Share</Button>
+    <Button variant="outline" size="sm" disabled={!readonly && (savedId === null || dirty)} title={!readonly && (savedId === null || dirty) ? 'Save first' : undefined} onclick={() => (overlayOpen = true)}><Cast aria-hidden="true" /> Use as overlay</Button>
     {#if !readonly}
       <Button variant="ghost" size="sm" disabled={!dirty || savedId === null} onclick={() => (hist = record(hist, origin))}>Cancel changes</Button>
       <Button size="sm" disabled={!saveOk || saving || (!dirty && savedId !== null)} aria-describedby="{uid}-savewhy" onclick={() => void save()}><Save aria-hidden="true" /> Save</Button>
@@ -686,6 +690,7 @@
 {#if carry}<div class="dz-carry" style:left="{carry.x}px" style:top="{carry.y}px" aria-hidden="true">{carry.label}</div>{/if}
 
 <ShareDialog bind:file={share} what="this panel" />
+<PanelOverlayDialog bind:open={overlayOpen} panelId={readonly ? null : savedId} panel={readonly ? panel : origin} />
 
 <Dialog.Root bind:open={conflict}>
   <Dialog.Content class="sm:max-w-md">
