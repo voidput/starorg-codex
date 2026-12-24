@@ -181,6 +181,30 @@
   let mMissing = $state<string | null>(null);
   const mCurrent = $derived(mMissing !== null || mPending !== null ? null : currentId(minerals, mPicked));
   const mReady = $derived(mdir?.state === 'ready');
+
+  // An open link's search (starorg-codex://open/commodities|mining?q=): the shared search box,
+  // with the group or kind that could hide the match cleared. On Mining, once its list is
+  // there: "By place" when the search names a place and no resource, else "By resource".
+  let mViewFromLink = $state(false);
+  $effect(() => {
+    const t = tab;
+    const q = app.takeOpenSearch(t);
+    if (!q) return;
+    untrack(() => {
+      query = q;
+      if (t === 'mining') {
+        mKind = '';
+        mViewFromLink = true;
+      } else group = '';
+    });
+  });
+  $effect(() => {
+    if (!mViewFromLink || !mReady) return;
+    untrack(() => {
+      mViewFromLink = false;
+      mView = minerals.length === 0 && places.length > 0 ? 'place' : 'resource';
+    });
+  });
   /** The Mining datasets this build has not read yet, for the top line. */
   const notRead = $derived(
     mdir?.state === 'ready'

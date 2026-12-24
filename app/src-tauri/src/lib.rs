@@ -8,6 +8,7 @@ pub mod display;
 pub mod gpu;
 pub mod lan;
 pub mod mcp;
+pub mod openlink;
 pub mod overlay;
 pub mod relay;
 pub mod served_assets;
@@ -37,6 +38,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(backend)
         // The windows holding the live telemetry stream (the Live screen, the display).
         .manage(contract::telemetry::ScreenHolds::default())
+        // The `starorg-codex://open/...` link waiting for the UI (crate::openlink).
+        .manage(openlink::PendingOpen::default())
         // The telemetry display window may call only its own commands (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![
             commands::list_channels,

@@ -297,6 +297,9 @@ interface Samples {
   relay_pending_link: T.RelayPendingLink | null;
   relay_pending_link_none: T.RelayPendingLink | null;
   relay_dismiss_link: null;
+  open_link_event: string;
+  open_pending_link: T.OpenLink | null;
+  open_pending_link_none: T.OpenLink | null;
   lan_event: string;
   lan_status: T.LanStatus;
   lan_status_unavailable: T.LanStatus;

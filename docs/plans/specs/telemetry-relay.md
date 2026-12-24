@@ -2,7 +2,7 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
@@ -298,6 +298,34 @@ must be checked before anything ships, because the relay already emits this name
   old poll can no longer put a group the user just turned off back on.
 - The sign-in Activity line names the relay's host only, not the Discord name.
 - docs/privacy.md lists the sign-in's own requests (login page, code exchange, renewal).
+
+## Open links share the handler (2026-12-23)
+
+The same scheme now carries a second, relay-independent link for the local MCP server's
+answers ([user guide](../../user-guide.md#links-that-open-a-screen)):
+
+```text
+starorg-codex://open/<screen>[?q=<url-encoded text>]
+screen = blueprints | mining | commodities | loot | wikelo | shops | missions
+```
+
+- `deeplink.rs` routes by host: `open` goes to `app/src-tauri/src/openlink.rs`, everything
+  else to the join-link path above, unchanged. Same three arrival paths, same `[exe, link]`
+  rule, same `MAX_LINK`.
+- Strict parse (`parse_open_link`): scheme and host in any case, a known screen name (any
+  case) and nothing after it, no port, userinfo or fragment; only `q`, at most once; `q`
+  form-decoded, trimmed, at most 200 characters, no control or invisible format characters
+  (the relay's `display_label` set). No `q` opens the screen only.
+- It only navigates: no confirm dialog, no setting, nothing applied, launched or turned on.
+  The window comes forward (`tray::show_main`), event `open-link` carries `{screen, q}`, and
+  the link is held in its own `PendingOpen` (managed state, not the relay host; latest wins,
+  10 minutes) for a cold start; the UI takes it with `open_pending_link` on mount and after
+  each event (`watchOpenLinks` in `app/src/lib/openlink.ts`).
+- Activity: "Link: opened <screen> ..." without the search text; refused links give their
+  length and reason only.
+- Because open links work without the relay, dev, AppImage and portable runs register the
+  scheme at start-up in every build again (the release switch had turned that off); the other
+  registration rules stay. Relay links in a build without the relay are still ignored.
 
 ## Open questions
 

@@ -13,6 +13,7 @@ import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
 import { findNav, isScreen, type ScreenId } from '@/lib/nav';
+import { openRequestOf, searchFor, type OpenRequest } from '@/lib/openlink';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
 import { blockedReason, warningText } from '@/lib/messages';
 import { hiddenOlder, visibleChannels, type HiddenChannel } from '@/lib/channelvis';
@@ -69,6 +70,9 @@ class AppState {
   settingsSection = $state<string | null>(null);
   /** An Enhancements tab (e.g. 'blueprints') the Enhancements screen opens on its next open. */
   enhancementsTab = $state<string | null>(null);
+  /** A search from a `starorg-codex://open/...` link, for one screen to take once
+   * (`takeOpenSearch`). Dropped when the user navigates to another screen first. */
+  openRequest = $state.raw<OpenRequest | null>(null);
   pending = $state.raw<Pending | null>(null);
   /** The last Interface size change, for the shell's polite live region. */
   scaleNote = $state('');
@@ -353,6 +357,7 @@ class AppState {
   }
 
   go(s: ScreenId): void {
+    if (this.openRequest && this.openRequest.screen !== s) this.openRequest = null;
     if (s === this.screen) {
       this.navSeq++;
       return;
@@ -361,6 +366,28 @@ class AppState {
       this.screen = s;
       this.navSeq++;
     });
+  }
+
+  /**
+   * An open link (lib/openlink.ts): the screen, and its search for that screen to take. Only
+   * navigates (with the unsaved-changes guard, as the sidebar): nothing is applied or saved.
+   * A screen that needs setup, or a Cockpit page while Live telemetry is off, shows what the
+   * shell shows for it then (App.svelte).
+   */
+  openLink(l: unknown): void {
+    const req = openRequestOf(l);
+    if (!req) return;
+    this.openRequest = req;
+    this.go(req.screen);
+  }
+
+  /** The search an open link left for `screen` (empty: the link had none), cleared; null when
+   * no link is waiting for it. Screens call it in an effect, so a link for the screen already
+   * open arrives too; an empty search leaves the screen's own search as it is. */
+  takeOpenSearch(screen: ScreenId): string | null {
+    const q = searchFor(this.openRequest, screen);
+    if (q !== null) this.openRequest = null;
+    return q;
   }
 
   /** A tab of the open screen that has its own sidebar entry (Commodities | Mining): the

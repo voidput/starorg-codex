@@ -40,6 +40,7 @@ pub mod mock_relay;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+pub mod open;
 pub mod overlay;
 pub mod real;
 pub mod relay;
@@ -729,6 +730,7 @@ macro_rules! contract_handler {
             $crate::contract::relay::relay_accept_join,
             $crate::contract::relay::relay_pending_link,
             $crate::contract::relay::relay_dismiss_link,
+            $crate::contract::open::open_pending_link,
             $crate::contract::lan::lan_status,
             $crate::contract::lan::lan_configure,
             $crate::contract::lan::lan_pair_begin,
@@ -973,6 +975,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "relay_accept_join",
     "relay_pending_link",
     "relay_dismiss_link",
+    "open_pending_link",
     "lan_status",
     "lan_configure",
     "lan_pair_begin",

@@ -1,12 +1,17 @@
-//! The `starorg-codex://relay/join?...` link (docs/plans/specs/telemetry-relay.md, "Join link"):
-//! how it reaches the app and what the app does with it.
+//! The `starorg-codex://` links: how they reach the app and what the app does with them. Two
+//! kinds, routed by host in [`deliver`]:
+//!
+//! - `starorg-codex://open/<screen>?q=<text>` ([`crate::openlink`]): opens a screen with its
+//!   search filled in. Only navigates; works in every build, with or without the relay.
+//! - `starorg-codex://relay/join?...` (docs/plans/specs/telemetry-relay.md, "Join link"): the
+//!   rest of this page.
 //!
 //! A link reaches the app three ways, all on Linux and Windows:
 //!
 //! 1. **Cold start**: the OS starts `starorg-codex-app "<link>"`. The deep-link plugin reads
 //!    that argument while it starts; [`at_setup`] picks it up with `get_current()`. The page
 //!    may not be loaded yet, so the link is only held here until the UI asks for it
-//!    (`relay_pending_link`).
+//!    (`relay_pending_link`, `open_pending_link` for an open link).
 //! 2. **Second instance**: the app already runs. The single-instance plugin (registered
 //!    first) finds it, hands it the new process's arguments and ends the new process;
 //!    [`on_second_instance`] runs in the running app.
@@ -17,7 +22,7 @@
 //! by its open-url event only, anything else with the scheme by the callback (and refused).
 //! [`PendingLinks`] also treats a link it holds already as one arrival.
 //!
-//! What the app does with a link: it checks it with [`starorg_relay::parse_join_link`] and
+//! What the app does with a join link: it checks it with [`starorg_relay::parse_join_link`] and
 //! nothing else, keeps it as the pending join (the latest wins, it expires after
 //! [`PENDING_TTL`], it is cleared when the UI fetches or dismisses it), brings the main window
 //! to the front (also out of the tray) and emits [`RELAY_LINK_EVENT`] so the UI opens its
@@ -35,8 +40,8 @@
 //! `.desktop` file, NSIS through the bundler, the Store package through `app/scripts/msix.ts`).
 //! Dev and portable runs register at start-up ([`register_scheme`]), but never over a handler
 //! an installed copy set, never inside a package (Store, Flatpak, Snap) and never from
-//! `/usr` or `/opt` (a packaged install). A build without the relay
-//! ([`crate::relay::RELAY_AVAILABLE`] false) skips that start-up registration.
+//! `/usr` or `/opt` (a packaged install). A build without the relay registers too (open links
+//! work there); its relay join links are ignored with an Activity line.
 
 use crate::contract::relay::{RelayLinkRefusal, RelayPendingLink};
 use crate::contract::types::LogLevel;
@@ -423,8 +428,13 @@ fn host<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<RelayHost> {
     Some(RelayBackend::relay_host(b.0.as_ref()).clone())
 }
 
-/// Hold `raw` if it is a valid join link; then bring the window forward and tell the UI.
+/// An open link goes to [`deliver_open`]; anything else is a relay link: hold `raw` if it is
+/// a valid join link, then bring the window forward and tell the UI.
 fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
+    if crate::openlink::is_open_link(raw) {
+        deliver_open(app, raw);
+        return;
+    }
     let Some(host) = host(app) else {
         return;
     };
@@ -432,6 +442,25 @@ fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
         use tauri::Emitter;
         crate::tray::show_main(app);
         let _ = app.emit(RELAY_LINK_EVENT, ());
+    }
+}
+
+/// Hold `raw` if it is a valid open link ([`crate::openlink`]); then bring the window forward
+/// and tell the UI which screen and search. Nothing else: no confirm dialog, no setting.
+fn deliver_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
+    use tauri::{Emitter, Manager};
+    let Some(pending) = app.try_state::<crate::openlink::PendingOpen>() else {
+        return;
+    };
+    let host = host(app);
+    let log = |level, msg| {
+        if let Some(h) = &host {
+            h.log_line(level, msg);
+        }
+    };
+    if let Some(link) = crate::openlink::receive_at(&pending, raw, Instant::now(), log) {
+        crate::tray::show_main(app);
+        let _ = app.emit(crate::contract::open::OPEN_LINK_EVENT, link);
     }
 }
 
@@ -479,13 +508,9 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             deliver(&handle, u.as_str());
         }
     });
-    // A build without the relay registers nothing for dev and portable runs (an installer's
-    // own registration stays: such a link reaches `deliver` and is ignored there).
-    if crate::relay::RELAY_AVAILABLE {
-        register_scheme(app);
-    } else {
-        eprintln!("{SCHEME}:// link not registered here: the relay is not in this build");
-    }
+    // Every build registers dev and portable runs: open links work without the relay (a
+    // relay link in such a build reaches `deliver` and is ignored there).
+    register_scheme(app);
 }
 
 /// The single-instance callback: another launch of the app, in this (the first) process.
