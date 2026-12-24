@@ -16,6 +16,7 @@
 //! - **Profile lock.** One mutex per channel, taken by every binding change and by
 //!   `save_profile`, so the two never lose each other's change.
 
+pub mod layout;
 pub mod ops;
 pub mod rules;
 pub mod view;
@@ -196,6 +197,9 @@ struct Inner {
     emitted: Mutex<Option<Instant>>,
     /// An event held back by [`EVENT_GAP`], sent by the pump's next round.
     pending: AtomicBool,
+    /// Layout imports previewed and not yet confirmed, by token (the newest few).
+    imports: Mutex<Vec<(String, Pending)>>,
+    next_token: std::sync::atomic::AtomicU64,
     closed: AtomicBool,
     #[cfg(feature = "virpil")]
     virpil: std::sync::OnceLock<Arc<starorg_plugin_virpil::VirpilPlugin>>,
@@ -228,6 +232,17 @@ impl Inner {
     }
 }
 
+/// A previewed layout import: which channel and device, and the bindings it brings.
+#[derive(Clone)]
+pub struct Pending {
+    pub channel: ChannelRef,
+    pub device: DeviceId,
+    pub bindings: Vec<starorg_plugin_host::bindings::Binding>,
+}
+
+/// Previews kept at once; an older one has to be read again.
+const IMPORTS_KEPT: usize = 4;
+
 /// The device registry, the engine's thread and the tick, for one backend.
 pub struct DevicesRuntime {
     inner: Arc<Inner>,
@@ -252,6 +267,8 @@ impl DevicesRuntime {
             sink: Mutex::new(None),
             emitted: Mutex::new(None),
             pending: AtomicBool::new(false),
+            imports: Mutex::new(Vec::new()),
+            next_token: std::sync::atomic::AtomicU64::new(1),
             closed: AtomicBool::new(false),
             #[cfg(feature = "virpil")]
             virpil: std::sync::OnceLock::new(),
@@ -331,6 +348,25 @@ impl DevicesRuntime {
     pub fn profile_lock(&self, ch: &ChannelRef) -> Arc<Mutex<()>> {
         let key = format!("{}/{}", ch.install, ch.channel);
         lock(&self.inner.locks).entry(key).or_default().clone()
+    }
+
+    /// Keeps a previewed import until it is confirmed; returns its token.
+    pub fn keep_import(&self, p: Pending) -> String {
+        let n = self.inner.next_token.fetch_add(1, Ordering::SeqCst);
+        let token = format!("layout-{n}");
+        let mut list = lock(&self.inner.imports);
+        list.push((token.clone(), p));
+        while list.len() > IMPORTS_KEPT {
+            list.remove(0);
+        }
+        token
+    }
+
+    /// The previewed import of this token (taken: a token is used once).
+    pub fn take_import(&self, token: &str) -> Option<Pending> {
+        let mut list = lock(&self.inner.imports);
+        let i = list.iter().position(|(t, _)| t == token)?;
+        Some(list.remove(i).1)
     }
 
     /// The engine has a binding on an open device: the telemetry stream should run.

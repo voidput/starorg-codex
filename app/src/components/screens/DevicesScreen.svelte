@@ -15,6 +15,7 @@
   import { Button } from '@/components/ui/button';
   import DeviceList from '@/components/devices/DeviceList.svelte';
   import DevicePanel from '@/components/devices/DevicePanel.svelte';
+  import CopyLights from '@/components/devices/CopyLights.svelte';
   import { devicesApi, DEVICES_EVENT, type DevicesStatus, type SignalInfo } from '@/lib/contract/devices';
   import { inTauri, toContractError } from '@/lib/contract/client';
   import { channelLine, FIRST_CONNECT, providerText, screenState, TEXT } from '@/lib/devices';
@@ -157,7 +158,10 @@
         </Card.Root>
       {:else}
         <div class="grid items-start gap-4 md:grid-cols-[minmax(220px,300px)_1fr]">
-          <DeviceList {devices} {selected} onselect={(id) => (selected = id)} />
+          <div class="grid gap-4">
+            <DeviceList {devices} {selected} onselect={(id) => (selected = id)} />
+            {#if target}<CopyLights channel={target} channels={app.channels} readOnly={status.read_only} onchanged={() => void load()} />{/if}
+          </div>
           {#if selected && target}
             <DevicePanel channel={target} device={selected} {status} {signals} {rev} onchanged={() => void load()} />
           {/if}

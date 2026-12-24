@@ -428,3 +428,131 @@ pub fn retry<B: DeviceBackend + ?Sized>(
     }
     list(b, ch)
 }
+
+/// `device_layout_export`: the device's bindings to a file the user picks (no serial).
+pub fn layout_export<B: DeviceBackend + ?Sized>(
+    b: &B,
+    ch: &ChannelRef,
+    device: &str,
+) -> CmdResult<DeviceLayoutExport> {
+    let id = parse_id(device)?;
+    fresh(b);
+    let l = load(b, ch)?;
+    if l.error.is_some() {
+        return Err(invalid(
+            "The lights saved for this channel were not loaded.",
+        ));
+    }
+    let list = l
+        .table
+        .device(&id)
+        .map(|e| e.bindings.clone())
+        .unwrap_or_default();
+    let model = b
+        .devices_runtime()
+        .registry()
+        .devices()
+        .into_iter()
+        .find(|d| d.id == id)
+        .and_then(|d| d.descriptor.map(|x| x.model));
+    let text = super::layout::export(&id, model.as_deref(), &list);
+    let file_name = format!("lights-{}.toml", id.model().to_string().replace(':', "-"));
+    let path = match b.devices_pick_save(&file_name) {
+        Some(p) => {
+            b.devices_write_file(&p, &text)?;
+            Some(p.display().to_string())
+        }
+        None => None,
+    };
+    Ok(DeviceLayoutExport {
+        path,
+        file_name,
+        lights: list.len() as u32,
+    })
+}
+
+/// `device_layout_import`: pick a file and preview it, or with the preview's token replace
+/// the device's bindings.
+pub fn layout_import<B: DeviceBackend + ?Sized>(
+    b: &B,
+    req: &DeviceLayoutImportRequest,
+) -> CmdResult<DeviceLayoutImport> {
+    let id = parse_id(&req.device)?;
+    let rt = b.devices_runtime();
+    if let Some(token) = &req.token {
+        let p = rt
+            .take_import(token)
+            .filter(|p| p.channel == req.channel && p.device == id)
+            .ok_or_else(|| invalid("That preview is gone: import the file again."))?;
+        edit(b, &req.channel, |t| {
+            entry_mut(t, &id)?.bindings = p.bindings;
+            Ok(())
+        })?;
+        return Ok(DeviceLayoutImport {
+            preview: None,
+            bindings: Some(bindings(b, &req.channel, &req.device)?),
+        });
+    }
+    let Some(path) = b.devices_pick_open() else {
+        return Ok(DeviceLayoutImport {
+            preview: None,
+            bindings: None,
+        });
+    };
+    let text = b.devices_read_file(&path, super::layout::MAX_LAYOUT)?;
+    fresh(b);
+    let desc = rt
+        .registry()
+        .devices()
+        .into_iter()
+        .find(|d| d.id == id)
+        .and_then(|d| d.descriptor);
+    let parsed = super::layout::parse(&text, &id, desc.as_ref()).map_err(invalid)?;
+    let l = load(b, &req.channel)?;
+    if l.table.read_only {
+        return Err(invalid(READ_ONLY));
+    }
+    let replaces = l.table.device(&id).map_or(0, |e| e.bindings.len()) as u32;
+    let lights = parsed.bindings.len() as u32;
+    let token = rt.keep_import(super::Pending {
+        channel: req.channel.clone(),
+        device: id,
+        bindings: parsed.bindings,
+    });
+    Ok(DeviceLayoutImport {
+        preview: Some(LayoutPreview {
+            token,
+            model: parsed.model,
+            lights,
+            replaces,
+            skipped: parsed.skipped,
+            warnings: parsed.warnings,
+        }),
+        bindings: None,
+    })
+}
+
+/// `device_bindings_copy` ("Copy lights from another channel"): the `[devices]` table of
+/// `from` replaces the one of `to`. Profiles keep everything else.
+pub fn copy<B: DeviceBackend + ?Sized>(
+    b: &B,
+    from: &ChannelRef,
+    to: &ChannelRef,
+) -> CmdResult<DevicesStatus> {
+    if from == to {
+        return Err(invalid("Pick another channel to copy the lights from."));
+    }
+    let src = load(b, from)?;
+    if src.error.is_some() || src.table.read_only {
+        return Err(invalid(format!(
+            "The lights of {} cannot be copied: they were not loaded, or a newer version wrote them.",
+            from.channel
+        )));
+    }
+    let devices = src.table.devices;
+    edit(b, to, |t| {
+        t.devices = devices;
+        Ok(())
+    })?;
+    list(b, to)
+}

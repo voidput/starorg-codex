@@ -406,6 +406,9 @@ export const COMMANDS = [
   'device_test_output',
   'device_retry',
   'device_try',
+  'device_layout_export',
+  'device_layout_import',
+  'device_bindings_copy',
   'signals_catalogue',
 ] as const satisfies readonly Command[];
 

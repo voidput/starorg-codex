@@ -32,6 +32,9 @@ import {
   whenText,
   acceptsTests,
   acceptFor,
+  copyChoices,
+  importLine,
+  leftOutText,
 } from '../src/lib/devices.ts';
 import { createDevicesMock, devicesMockFor, nearest2bit, type DevicesMockData } from '../src/lib/contract/mock-devices.ts';
 import type { DeviceDetail, DevicesStatus, DeviceSummary } from '../src/lib/contract/devices.ts';
@@ -198,4 +201,25 @@ test('the in-browser mock binds, customises, tests and forgets with the backend 
   assert.throws(() => off.handlers.device_test_output({ req: { device: PANEL, output: 'led.2' } }), /off/);
   assert.equal(nearest2bit('#ffbf00'), '#ffaa00');
   assert.equal(nearest2bit('#100000'), '#550000', 'a dim colour never maps to off');
+});
+
+test('layout files and copying say what they do (D16)', () => {
+  const p = samples.device_layout_import_preview.preview;
+  assert.equal(importLine(p), `${p.lights} lights, replaces the ${p.replaces} you have on this device.`);
+  assert.equal(importLine({ ...p, lights: 1, replaces: 0 }), '1 light, this device has none yet.');
+  assert.ok(p.skipped.length >= 1, 'the unknown signal is listed');
+  assert.equal(leftOutText(p.skipped[0].why), 'this version does not know the signal');
+  assert.ok(!JSON.stringify(samples.device_layout_export).includes('SN-0001'), 'the file name has no serial');
+  assert.deepEqual(copyChoices([{ channel: 'LIVE' }, { channel: 'PTU' }], 'LIVE'), [{ id: 'PTU', label: 'PTU' }]);
+  const m = createDevicesMock(devicesMockFor(null, mockData()), fail);
+  const ch = list.channel;
+  assert.deepEqual(m.handlers.device_layout_import({ req: { channel: ch, device: PANEL } }), { preview: null, bindings: null }, 'nothing exported yet: as if cancelled');
+  m.handlers.device_layout_export({ req: { channel: ch, device: PANEL } });
+  const prev = m.handlers.device_layout_import({ req: { channel: ch, device: PANEL } }).preview!;
+  assert.equal(prev.lights, 2);
+  assert.equal(prev.skipped[0]!.why, 'unknown_signal');
+  assert.throws(() => m.handlers.device_layout_import({ req: { channel: ch, device: 'ffff:0002:ff00' } }), /another device/);
+  const done = m.handlers.device_layout_import({ req: { channel: ch, device: PANEL, token: prev.token } });
+  assert.equal(done.bindings!.bindings.length, 2);
+  assert.throws(() => m.handlers.device_layout_import({ req: { channel: ch, device: PANEL, token: prev.token } }), /gone/);
 });

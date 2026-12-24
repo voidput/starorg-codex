@@ -154,6 +154,9 @@ export function createDevicesMock(start: DevicesMockData, fail: (code: T.ErrorCo
     }
     return b;
   };
+  let lastExport: { device: string; bindings: T.DeviceBinding[] } | null = null;
+  const previews = new Map<string, { device: string; bindings: T.DeviceBinding[] }>();
+  let tokens = 0;
   const writable = () => {
     if (s.list.read_only) fail('invalid', READ_ONLY);
   };
@@ -278,6 +281,39 @@ export function createDevicesMock(start: DevicesMockData, fail: (code: T.ErrorCo
       const d = detailOf(req.device);
       if (d?.device.support) d.device.support.tried = req.works;
       return null;
+    },
+    // Layout files: the mock's "file" is kept in memory; importing reads the last export back.
+    device_layout_export: ({ req }: { req: T.DeviceRequest }): T.DeviceLayoutExport => {
+      const b = bindingsOf(req.device);
+      const model = req.device.replace(/\/.*$/, '');
+      const file_name = `lights-${model.replace(/:/g, '-')}.toml`;
+      lastExport = { device: model, bindings: structuredClone(b.bindings) };
+      return { path: `mock-layouts/${file_name}`, file_name, lights: b.bindings.length };
+    },
+    device_layout_import: ({ req }: { req: T.DeviceRequest & { token?: string | null } }): T.DeviceLayoutImport => {
+      writable();
+      if (req.token) {
+        const p = previews.get(req.token);
+        if (!p || p.device !== req.device) fail('invalid', 'That preview is gone: import the file again.');
+        previews.delete(req.token!);
+        const b = bindingsOf(req.device);
+        b.bindings = p!.bindings.map((x, i) => ({ ...x, index: i }));
+        settle(req.device);
+        return { preview: null, bindings: structuredClone(b) };
+      }
+      if (!lastExport) return { preview: null, bindings: null };
+      if (lastExport.device !== req.device.replace(/\/.*$/, '')) fail('invalid', `This layout is for another device (${lastExport.device}); this one is ${req.device.replace(/\/.*$/, '')}.`);
+      const keep = lastExport.bindings.filter((x) => x.skipped === null);
+      const skipped = lastExport.bindings.filter((x) => x.skipped !== null).map((x) => ({ output: x.output, signal: x.signal, why: x.skipped! }));
+      const token = `layout-${++tokens}`;
+      previews.set(token, { device: req.device, bindings: keep });
+      return { preview: { token, model: detailOf(req.device)?.device.model ?? null, lights: keep.length, replaces: bindingsOf(req.device).bindings.length, skipped, warnings: [] }, bindings: null };
+    },
+    device_bindings_copy: ({ req }: { req: { from: T.ChannelRef; to: T.ChannelRef } }): T.DevicesStatus => {
+      writable();
+      if (req.from.channel === req.to.channel && req.from.install === req.to.install) fail('invalid', 'Pick another channel to copy the lights from.');
+      // One table per page in the mock: copying keeps what is shown.
+      return handlers.devices_list({ req: { channel: req.to } });
     },
     signals_catalogue: (): T.SignalsCatalogue => structuredClone(s.catalogue),
   };

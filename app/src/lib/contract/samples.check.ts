@@ -339,6 +339,10 @@ interface Samples {
   device_test_output: null;
   device_try: null;
   device_retry: T.DevicesStatus;
+  device_layout_export: T.DeviceLayoutExport;
+  device_layout_import_preview: T.DeviceLayoutImport;
+  device_layout_import: T.DeviceLayoutImport;
+  device_bindings_copy: T.DevicesStatus;
   signals_catalogue: T.SignalsCatalogue;
   devices_event: T.DevicesEvent;
 }

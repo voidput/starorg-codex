@@ -228,6 +228,34 @@ export interface DeviceOptionsRequest extends DeviceRequest {
   accept: DeviceSource[];
 }
 
+export interface LayoutSkipped {
+  output: string;
+  signal: string;
+  why: BindingSkip;
+}
+
+export interface DeviceLayoutExport {
+  /** `null`: the save dialog was cancelled. */
+  path: string | null;
+  file_name: string;
+  lights: number;
+}
+
+export interface LayoutPreview {
+  token: string;
+  model: string | null;
+  lights: number;
+  replaces: number;
+  skipped: LayoutSkipped[];
+  warnings: string[];
+}
+
+/** A preview first; with its token, the device's bindings. Both `null`: cancelled. */
+export interface DeviceLayoutImport {
+  preview: LayoutPreview | null;
+  bindings: DeviceBindings | null;
+}
+
 export interface DeviceCommandMap {
   devices_list: [{ req: { channel: ChannelRef } }, DevicesStatus];
   device_outputs: [{ req: DeviceRequest }, DeviceDetail];
@@ -239,6 +267,9 @@ export interface DeviceCommandMap {
   device_test_output: [{ req: { device: string; output: string } }, null];
   device_retry: [{ req: DeviceRequest }, DevicesStatus];
   device_try: [{ req: { device: string; works: boolean } }, null];
+  device_layout_export: [{ req: DeviceRequest }, DeviceLayoutExport];
+  device_layout_import: [{ req: DeviceRequest & { token?: string | null } }, DeviceLayoutImport];
+  device_bindings_copy: [{ req: { from: ChannelRef; to: ChannelRef } }, DevicesStatus];
   signals_catalogue: [Record<string, never>, SignalsCatalogue];
 }
 
@@ -254,6 +285,9 @@ export const DEVICE_COMMANDS = [
   'device_test_output',
   'device_retry',
   'device_try',
+  'device_layout_export',
+  'device_layout_import',
+  'device_bindings_copy',
   'signals_catalogue',
 ] as const satisfies readonly (keyof DeviceCommandMap)[];
 
@@ -270,5 +304,8 @@ export const devicesApi = {
   test: (device: string, output: string) => call('device_test_output', { req: { device, output } }),
   retry: (channel: ChannelRef, device: string) => call('device_retry', { req: { channel, device } }),
   tryDevice: (device: string, works: boolean) => call('device_try', { req: { device, works } }),
+  exportLayout: (channel: ChannelRef, device: string) => call('device_layout_export', { req: { channel, device } }),
+  importLayout: (channel: ChannelRef, device: string, token: string | null = null) => call('device_layout_import', { req: { channel, device, token } }),
+  copy: (from: ChannelRef, to: ChannelRef) => call('device_bindings_copy', { req: { from, to } }),
   catalogue: () => call('signals_catalogue', none),
 };

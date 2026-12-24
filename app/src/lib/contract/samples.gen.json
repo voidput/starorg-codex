@@ -17921,6 +17921,121 @@
     "device": "ffff:0001:ff00/SN-0001",
     "read_only": false
   },
+  "device_bindings_copy": {
+    "availability": "available",
+    "channel": {
+      "channel": "HOTFIX",
+      "install": "inst-7f3a"
+    },
+    "devices": [
+      {
+        "bound": 0,
+        "connected": 1,
+        "id": "3344:8001:ff00/MOCK-V1",
+        "label": null,
+        "mode": null,
+        "model": "Virpil device (not supported yet)",
+        "model_id": "3344:8001:ff00",
+        "remembered": false,
+        "state": "connected",
+        "support": {
+          "frames": 0,
+          "last_error": null,
+          "leds": 0,
+          "lights_work": false,
+          "model": null,
+          "plugin": "com.voidput.virpil",
+          "report_len": null,
+          "resets": 0,
+          "status": "unknown",
+          "tried": false
+        }
+      },
+      {
+        "bound": 0,
+        "connected": 1,
+        "id": "3344:8002:ff00/MOCK-V2",
+        "label": null,
+        "mode": null,
+        "model": "Virpil grip, older family (untested)",
+        "model_id": "3344:8002:ff00",
+        "remembered": false,
+        "state": "connected",
+        "support": {
+          "frames": 0,
+          "last_error": null,
+          "leds": 8,
+          "lights_work": false,
+          "model": "older-grip",
+          "plugin": "com.voidput.virpil",
+          "report_len": null,
+          "resets": 0,
+          "status": "untested",
+          "tried": false
+        }
+      },
+      {
+        "bound": 1,
+        "connected": 1,
+        "id": "ffff:0001:ff00/SN-0001",
+        "label": "Right panel",
+        "mode": null,
+        "model": "Test panel",
+        "model_id": "ffff:0001:ff00",
+        "remembered": true,
+        "state": "connected",
+        "support": null
+      },
+      {
+        "bound": 0,
+        "connected": 1,
+        "id": "ffff:0002:ff00",
+        "label": "Desk strip",
+        "mode": null,
+        "model": "Test strip",
+        "model_id": "ffff:0002:ff00",
+        "remembered": true,
+        "state": "connected",
+        "support": null
+      },
+      {
+        "bound": 0,
+        "connected": 0,
+        "id": "3344:8003:ff00/MOCK-V3",
+        "label": null,
+        "mode": null,
+        "model": null,
+        "model_id": "3344:8003:ff00",
+        "remembered": false,
+        "state": "no_access",
+        "support": {
+          "frames": 0,
+          "last_error": "permission",
+          "leds": 0,
+          "lights_work": false,
+          "model": null,
+          "plugin": "com.voidput.virpil",
+          "report_len": null,
+          "resets": 0,
+          "status": "unknown",
+          "tried": false
+        }
+      }
+    ],
+    "driving": {
+      "channel": "LIVE",
+      "install": "inst-7f3a"
+    },
+    "enabled": true,
+    "load_error": null,
+    "provider": {
+      "reason": null,
+      "setup": "telemetry",
+      "state": "running"
+    },
+    "read_only": false,
+    "warnings": []
+  },
   "device_forget": {
     "availability": "available",
     "channel": {
@@ -18035,6 +18150,158 @@
     },
     "read_only": false,
     "warnings": []
+  },
+  "device_layout_export": {
+    "file_name": "lights-ffff-0001-ff00.toml",
+    "lights": 3,
+    "path": "mock-layouts/lights-ffff-0001-ff00.toml"
+  },
+  "device_layout_import": {
+    "bindings": {
+      "bindings": [
+        {
+          "defaults": [
+            {
+              "blink": "slow",
+              "show": "#ffbf00",
+              "shown": "#ffaa00",
+              "text": "Caution: amber, slow blink"
+            },
+            {
+              "blink": "none",
+              "show": "#00ff00",
+              "shown": "#00ff00",
+              "text": "On: green"
+            },
+            {
+              "blink": "none",
+              "show": "off",
+              "shown": null,
+              "text": "Off, or a state with no on or off: off"
+            },
+            {
+              "blink": "none",
+              "show": "release",
+              "shown": null,
+              "text": "No value: the device's own colour"
+            }
+          ],
+          "effective_priority": 0,
+          "enabled": true,
+          "index": 0,
+          "output": "led.0",
+          "priority": null,
+          "rules": null,
+          "seed": [
+            {
+              "blink": "slow",
+              "show": "#ffbf00",
+              "shown": "#ffaa00",
+              "when": {
+                "kind": "caution"
+              }
+            },
+            {
+              "blink": "none",
+              "show": "off",
+              "shown": null,
+              "when": {
+                "key": "UP",
+                "kind": "state"
+              }
+            },
+            {
+              "blink": "none",
+              "show": "off",
+              "shown": null,
+              "when": {
+                "key": "DEPLOYING",
+                "kind": "state"
+              }
+            },
+            {
+              "blink": "none",
+              "show": "off",
+              "shown": null,
+              "when": {
+                "key": "DOWN",
+                "kind": "state"
+              }
+            },
+            {
+              "blink": "none",
+              "show": "off",
+              "shown": null,
+              "when": {
+                "key": "RETRACTING",
+                "kind": "state"
+              }
+            },
+            {
+              "blink": "none",
+              "show": "release",
+              "shown": null,
+              "when": {
+                "kind": "no_value"
+              }
+            }
+          ],
+          "signal": "control.gear",
+          "skipped": null,
+          "verified": true
+        },
+        {
+          "defaults": [],
+          "effective_priority": 150,
+          "enabled": true,
+          "index": 1,
+          "output": "led.0",
+          "priority": 150,
+          "rules": [
+            {
+              "blink": "fast",
+              "show": "#ff0000",
+              "shown": "#ff0000",
+              "when": {
+                "kind": "active"
+              }
+            },
+            {
+              "blink": "none",
+              "show": "pass",
+              "shown": null,
+              "when": {
+                "kind": "any"
+              }
+            }
+          ],
+          "seed": [],
+          "signal": "alert.missile_incoming",
+          "skipped": null,
+          "verified": true
+        }
+      ],
+      "device": "ffff:0001:ff00/SN-0001",
+      "read_only": false
+    },
+    "preview": null
+  },
+  "device_layout_import_preview": {
+    "bindings": null,
+    "preview": {
+      "lights": 2,
+      "model": "Test panel",
+      "replaces": 3,
+      "skipped": [
+        {
+          "output": "led.2",
+          "signal": "control.from_a_newer_version",
+          "why": "unknown_signal"
+        }
+      ],
+      "token": "layout-1",
+      "warnings": []
+    }
   },
   "device_options_save": {
     "device": {

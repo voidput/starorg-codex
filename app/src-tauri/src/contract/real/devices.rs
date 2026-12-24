@@ -142,6 +142,33 @@ impl DeviceBackend for RealBackend {
             .get()?
             .pick_file("Import a light layout", LAYOUT_FILTER)
     }
+
+    fn devices_write_file(&self, path: &std::path::Path, text: &str) -> CmdResult<()> {
+        self.layout_write(path, text)
+    }
+
+    fn devices_read_file(&self, path: &std::path::Path, limit: u64) -> CmdResult<String> {
+        self.layout_read(path, limit)
+    }
+}
+
+impl RealBackend {
+    fn layout_write(&self, path: &std::path::Path, text: &str) -> CmdResult<()> {
+        starorg_core::fsutil::write_atomic(path, text.as_bytes()).map_err(io)
+    }
+
+    fn layout_read(&self, path: &std::path::Path, limit: u64) -> CmdResult<String> {
+        let bytes = starorg_core::fsutil::read_limited(path, limit)
+            .map_err(io)?
+            .ok_or_else(|| {
+                crate::contract::types::AppError::new(
+                    crate::contract::types::ErrorCode::NotFound,
+                    format!("{} not found", path.display()),
+                )
+            })?;
+        String::from_utf8(bytes)
+            .map_err(|_| crate::devices::ops::invalid("This is not a light layout file."))
+    }
 }
 
 /// `save_profile` and the binding commands take the same lock per channel.

@@ -103,6 +103,10 @@ pub struct MockDevices {
     provider: Mutex<DeviceProvider>,
     profiles: Mutex<HashMap<String, toml::Table>>,
     tried: Mutex<BTreeSet<DeviceId>>,
+    /// Layout files "written" by the mock's save dialog, by path: never a file on disk.
+    pub(crate) files: Mutex<HashMap<String, String>>,
+    /// What the mock's open dialog answers (`None`: cancelled).
+    pub(crate) open_path: Mutex<Option<String>>,
 }
 
 impl Default for MockDevices {
@@ -127,6 +131,8 @@ impl Default for MockDevices {
             }),
             profiles: Mutex::new(profiles),
             tried: Mutex::new(BTreeSet::new()),
+            files: Mutex::new(HashMap::new()),
+            open_path: Mutex::new(None),
         }
     }
 }
@@ -243,6 +249,21 @@ impl MockDevices {
     pub fn set_provider(&self, p: DeviceProvider) {
         *lock(&self.provider) = p;
     }
+
+    /// What the mock's open dialog answers next (`None`: cancelled).
+    pub fn set_open(&self, path: Option<&str>) {
+        *lock(&self.open_path) = path.map(str::to_string);
+    }
+
+    /// A layout file the mock's save dialog "wrote".
+    pub fn file(&self, path: &str) -> Option<String> {
+        lock(&self.files).get(path).cloned()
+    }
+
+    /// Puts a file where the mock's open dialog can find it.
+    pub fn put_file(&self, path: &str, text: &str) {
+        lock(&self.files).insert(path.to_string(), text.to_string());
+    }
 }
 
 impl DeviceBackend for MockBackend {
@@ -327,6 +348,31 @@ impl DeviceBackend for MockBackend {
     }
 
     fn devices_pick_open(&self) -> Option<std::path::PathBuf> {
-        None
+        lock(&self.devices.open_path)
+            .clone()
+            .map(std::path::PathBuf::from)
+    }
+
+    fn devices_write_file(&self, path: &std::path::Path, text: &str) -> CmdResult<()> {
+        lock(&self.devices.files).insert(path.display().to_string(), text.to_string());
+        Ok(())
+    }
+
+    fn devices_read_file(&self, path: &std::path::Path, limit: u64) -> CmdResult<String> {
+        let text = lock(&self.devices.files)
+            .get(&path.display().to_string())
+            .cloned()
+            .ok_or_else(|| {
+                crate::contract::types::AppError::new(
+                    crate::contract::types::ErrorCode::NotFound,
+                    format!("{} not found", path.display()),
+                )
+            })?;
+        if text.len() as u64 > limit {
+            return Err(crate::devices::ops::invalid(
+                "A layout file is at most 64 KiB.",
+            ));
+        }
+        Ok(text)
     }
 }

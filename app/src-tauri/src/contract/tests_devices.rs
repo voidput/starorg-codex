@@ -92,6 +92,33 @@ pub(super) fn device_samples() -> Vec<(&'static str, Value)> {
     let forgot = b.device_forget(req(REMEMBERED)).unwrap();
     let catalogue = b.signals_catalogue().unwrap();
     let retried = b.device_retry(req(STRIP)).unwrap();
+    let exported = b.device_layout_export(req(PANEL)).unwrap();
+    b.devices.set_open(exported.path.as_deref());
+    let preview = b
+        .device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: PANEL.into(),
+            token: None,
+        })
+        .unwrap();
+    let token = preview.preview.as_ref().unwrap().token.clone();
+    let imported = b
+        .device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: PANEL.into(),
+            token: Some(token),
+        })
+        .unwrap();
+    let hotfix = super::types::ChannelRef {
+        install: live().install,
+        channel: "HOTFIX".into(),
+    };
+    let copied = b
+        .device_bindings_copy(DevicesCopyRequest {
+            from: live(),
+            to: hotfix,
+        })
+        .unwrap();
 
     let off = MockBackend::default();
     off.devices.set_switch(false);
@@ -132,6 +159,10 @@ pub(super) fn device_samples() -> Vec<(&'static str, Value)> {
         ("device_test_output", json!(null)),
         ("device_try", json!(null)),
         ("device_retry", json!(retried)),
+        ("device_layout_export", json!(exported)),
+        ("device_layout_import_preview", json!(preview)),
+        ("device_layout_import", json!(imported)),
+        ("device_bindings_copy", json!(copied)),
         ("signals_catalogue", json!(catalogue)),
         (
             "devices_event",
@@ -581,4 +612,120 @@ fn ts_mirror_lists_every_variant_and_command() {
     for n in DEVICE_COMMAND_NAMES {
         assert!(super::COMMAND_NAMES.contains(n), "{n}");
     }
+}
+
+#[test]
+fn a_layout_goes_out_without_the_serial_and_comes_back_only_on_confirm() {
+    let b = MockBackend::default();
+    let out = b.device_layout_export(req(PANEL)).unwrap();
+    assert_eq!(out.lights, 3);
+    let path = out.path.unwrap();
+    let text = b.devices.file(&path).unwrap();
+    assert!(!text.contains("SN-0001"), "{text}");
+    assert!(!text.contains("Right panel"), "the label stays on this PC");
+    assert!(text.starts_with("[layout]"), "{text}");
+    // Import onto the same model: a preview first, nothing changed yet.
+    b.device_binding_delete(DeviceBindingDeleteRequest {
+        channel: live(),
+        device: PANEL.into(),
+        index: 0,
+    })
+    .unwrap();
+    b.devices.set_open(Some(&path));
+    let p = b
+        .device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: PANEL.into(),
+            token: None,
+        })
+        .unwrap()
+        .preview
+        .unwrap();
+    assert_eq!((p.lights, p.replaces), (2, 2));
+    assert_eq!(
+        p.skipped.len(),
+        1,
+        "the unknown signal is listed and skipped"
+    );
+    assert_eq!(p.skipped[0].why, BindingSkip::UnknownSignal);
+    assert_eq!(b.device_bindings(req(PANEL)).unwrap().bindings.len(), 2);
+    let done = b
+        .device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: PANEL.into(),
+            token: Some(p.token.clone()),
+        })
+        .unwrap();
+    assert_eq!(done.bindings.unwrap().bindings.len(), 2);
+    // A token is used once.
+    assert!(
+        b.device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: PANEL.into(),
+            token: Some(p.token),
+        })
+        .is_err()
+    );
+    // Another model refuses it; a cancelled dialog changes nothing.
+    b.devices.set_open(Some(&path));
+    let e = b
+        .device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: STRIP.into(),
+            token: None,
+        })
+        .unwrap_err();
+    assert!(e.message.contains("another device"), "{}", e.message);
+    b.devices.set_open(None);
+    let none = b
+        .device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: PANEL.into(),
+            token: None,
+        })
+        .unwrap();
+    assert!(none.preview.is_none() && none.bindings.is_none());
+}
+
+#[test]
+fn copying_lights_from_another_channel_replaces_its_devices_table() {
+    let b = MockBackend::default();
+    let ptu = super::types::ChannelRef {
+        install: live().install,
+        channel: "PTU".into(),
+    };
+    assert!(
+        b.devices_list(DevicesListRequest {
+            channel: ptu.clone()
+        })
+        .unwrap()
+        .devices
+        .iter()
+        .all(|d| !d.remembered)
+    );
+    let s = b
+        .device_bindings_copy(DevicesCopyRequest {
+            from: live(),
+            to: ptu.clone(),
+        })
+        .unwrap();
+    assert_eq!(s.channel, ptu);
+    assert!(s.devices.iter().any(|d| d.id == REMEMBERED && d.remembered));
+    assert_eq!(
+        b.device_bindings(DeviceRequest {
+            channel: ptu.clone(),
+            device: PANEL.into()
+        })
+        .unwrap()
+        .bindings
+        .len(),
+        3
+    );
+    assert!(
+        b.device_bindings_copy(DevicesCopyRequest {
+            from: ptu.clone(),
+            to: ptu,
+        })
+        .is_err()
+    );
 }

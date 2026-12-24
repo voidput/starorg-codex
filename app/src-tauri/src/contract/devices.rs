@@ -476,6 +476,61 @@ pub struct DeviceTryRequest {
     pub works: bool,
 }
 
+/// A binding a layout file has that this import leaves out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayoutSkipped {
+    pub output: String,
+    pub signal: String,
+    pub why: BindingSkip,
+}
+
+/// `device_layout_export`: where the file went (`None`: the save dialog was cancelled).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceLayoutExport {
+    pub path: Option<String>,
+    pub file_name: String,
+    /// Bindings written.
+    pub lights: u32,
+}
+
+/// What an import would do ("12 lights, replaces the 3 you have on this device").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayoutPreview {
+    /// Send it back to replace the device's bindings.
+    pub token: String,
+    pub model: Option<String>,
+    /// Bindings the import brings.
+    pub lights: u32,
+    /// Bindings the device has now, which it replaces.
+    pub replaces: u32,
+    pub skipped: Vec<LayoutSkipped>,
+    pub warnings: Vec<String>,
+}
+
+/// `device_layout_import`: a preview first; with its token, the device's bindings after.
+/// Both `None`: the open dialog was cancelled.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceLayoutImport {
+    pub preview: Option<LayoutPreview>,
+    pub bindings: Option<DeviceBindings>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceLayoutImportRequest {
+    pub channel: ChannelRef,
+    pub device: String,
+    /// `None`: pick a file and preview it. A preview's token: replace the bindings.
+    #[serde(default)]
+    pub token: Option<String>,
+}
+
+/// `device_bindings_copy`: every device's lights of `from` replace those of `to`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevicesCopyRequest {
+    pub from: ChannelRef,
+    pub to: ChannelRef,
+}
+
 /// The Devices half of the backend. The default methods hold the logic; a backend gives the
 /// runtime, the profile file and the plugin rows.
 pub trait DeviceBackend {
@@ -510,6 +565,10 @@ pub trait DeviceBackend {
     fn devices_pick_save(&self, file_name: &str) -> Option<std::path::PathBuf>;
     /// Which layout file to read (a native open dialog); `None`: cancelled.
     fn devices_pick_open(&self) -> Option<std::path::PathBuf>;
+    /// Writes a layout file the user picked.
+    fn devices_write_file(&self, path: &std::path::Path, text: &str) -> CmdResult<()>;
+    /// Reads a layout file the user picked, at most `limit` bytes.
+    fn devices_read_file(&self, path: &std::path::Path, limit: u64) -> CmdResult<String>;
 
     fn devices_list(&self, req: DevicesListRequest) -> CmdResult<DevicesStatus> {
         crate::devices::ops::list(self, &req.channel)
@@ -554,6 +613,21 @@ pub trait DeviceBackend {
         self.devices_set_tried(&id, req.works)
     }
 
+    fn device_layout_export(&self, req: DeviceRequest) -> CmdResult<DeviceLayoutExport> {
+        crate::devices::ops::layout_export(self, &req.channel, &req.device)
+    }
+
+    fn device_layout_import(
+        &self,
+        req: DeviceLayoutImportRequest,
+    ) -> CmdResult<DeviceLayoutImport> {
+        crate::devices::ops::layout_import(self, &req)
+    }
+
+    fn device_bindings_copy(&self, req: DevicesCopyRequest) -> CmdResult<DevicesStatus> {
+        crate::devices::ops::copy(self, &req.from, &req.to)
+    }
+
     fn signals_catalogue(&self) -> CmdResult<SignalsCatalogue> {
         Ok(crate::devices::view::catalogue())
     }
@@ -584,6 +658,9 @@ device_commands! {
     device_test_output(req: DeviceTestRequest) -> ();
     device_retry(req: DeviceRequest) -> DevicesStatus;
     device_try(req: DeviceTryRequest) -> ();
+    device_layout_export(req: DeviceRequest) -> DeviceLayoutExport;
+    device_layout_import(req: DeviceLayoutImportRequest) -> DeviceLayoutImport;
+    device_bindings_copy(req: DevicesCopyRequest) -> DevicesStatus;
     signals_catalogue() -> SignalsCatalogue;
 }
 
@@ -599,5 +676,8 @@ pub const DEVICE_COMMAND_NAMES: &[&str] = &[
     "device_test_output",
     "device_retry",
     "device_try",
+    "device_layout_export",
+    "device_layout_import",
+    "device_bindings_copy",
     "signals_catalogue",
 ];

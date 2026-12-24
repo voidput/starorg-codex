@@ -17,6 +17,7 @@
   import DeviceCards from './DeviceCards.svelte';
   import SignalPicker from './SignalPicker.svelte';
   import RuleEditor from './RuleEditor.svelte';
+  import LayoutShare from './LayoutShare.svelte';
   import { devicesApi, type BindingInput, type DeviceBinding, type DeviceBindings, type DeviceDetail, type DeviceIdle, type DevicesStatus, type SignalInfo } from '@/lib/contract/devices';
   import type { ChannelRef } from '@/lib/contract/types';
   import { toContractError } from '@/lib/contract/client';
@@ -293,6 +294,9 @@
           <Button size="sm" class="min-h-11 justify-self-start" disabled={busy} onclick={() => void saveOptions()}>Save options</Button>
         </Card.Content>
       </Card.Root>
+    {/if}
+    {#if detail.outputs.length || bindings?.bindings.length}
+      <LayoutShare {channel} {device} {readOnly} onchanged={() => (onchanged(), void load(key))} />
     {/if}
     {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
   </section>

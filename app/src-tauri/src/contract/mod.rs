@@ -773,6 +773,9 @@ macro_rules! contract_handler {
             $crate::contract::devices::device_test_output,
             $crate::contract::devices::device_retry,
             $crate::contract::devices::device_try,
+            $crate::contract::devices::device_layout_export,
+            $crate::contract::devices::device_layout_import,
+            $crate::contract::devices::device_bindings_copy,
             $crate::contract::devices::signals_catalogue,
         ]
     };
@@ -1032,6 +1035,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "device_test_output",
     "device_retry",
     "device_try",
+    "device_layout_export",
+    "device_layout_import",
+    "device_bindings_copy",
     "signals_catalogue",
 ];
 

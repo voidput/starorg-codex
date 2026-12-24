@@ -16,6 +16,7 @@ import type {
   DeviceSummary,
   DeviceSupport,
   DevicesStatus,
+  LayoutPreview,
   LinuxRule,
   OutputShown,
   RuleBlink,
@@ -447,4 +448,34 @@ export function deviceDetails(d: DeviceSummary): string {
 /** The Linux rule card's text, as it is copied: the file name as a comment, then the rule. */
 export function ruleFileText(r: LinuxRule): string {
   return `# ${r.file}\n${r.rule}\n`;
+}
+
+// --- Layout files and copying (task D16) --------------------------------------------------------
+
+/** What an import would do, as the preview says it. */
+export function importLine(p: LayoutPreview): string {
+  const lights = p.lights === 1 ? '1 light' : `${p.lights} lights`;
+  const have = p.replaces === 0 ? 'this device has none yet' : `replaces the ${p.replaces} you have on this device`;
+  return `${lights}, ${have}.`;
+}
+
+/** The channels lights can be copied from: every other channel of the install. */
+export function copyChoices(channels: { channel: string }[], current: string): { id: string; label: string }[] {
+  return (Array.isArray(channels) ? channels : []).filter((c) => c.channel !== current).map((c) => ({ id: c.channel, label: c.channel }));
+}
+
+export const COPY_NOTE = "Copies every device's lights of that channel here, replacing the lights this channel has now. Each channel keeps its own lights; nothing else of the profile changes.";
+
+/** Why an import leaves a binding out (nothing of it is kept). */
+export function leftOutText(s: BindingSkip): string {
+  switch (s) {
+    case 'unknown_signal':
+      return 'this version does not know the signal';
+    case 'no_such_output':
+      return 'this device has no such light';
+    case 'identity_signal':
+      return 'signals that can name a person or a place cannot light a device in this version';
+    case 'not_bindable':
+      return 'this output cannot be lit in this version';
+  }
 }
