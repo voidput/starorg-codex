@@ -1,0 +1,74 @@
+<script lang="ts">
+  /**
+   * The telemetry relay's part of its Plugins row: the relay's address, the sign-in, what is
+   * sent, and the next step as a button. It copies nothing: the setup is the wizard
+   * (RelayWizard.svelte), the sign-in the relay store's, Start and Stop the row's own switch.
+   * `stamp` is the row's state as text: when it changes, the relay's status is read again.
+   */
+  import { tick, untrack } from 'svelte';
+  import { Button } from '@/components/ui/button';
+  import { sentence } from '@/lib/plugins';
+  import { ACTION_LABEL, rowActions, rowNote, sentText, signInText, type RelayAction } from '@/lib/relayplugin';
+  import { app } from '@/lib/stores/app.svelte';
+  import { relay } from '@/lib/stores/relay.svelte';
+
+  let { stamp, hidden, busy, onswitch }: { stamp: string; hidden: boolean; busy: boolean; onswitch: (on: boolean) => void } = $props();
+
+  $effect(() => {
+    void stamp;
+    untrack(() => void relay.load(true));
+  });
+
+  const st = $derived(relay.status);
+  const waiting = $derived(relay.signingIn || !!st?.sign_in.in_progress);
+  const actions = $derived(st ? rowActions(st, waiting) : []);
+  const note = $derived(st ? rowNote(st, hidden) : null);
+  const PRIMARY: ReadonlySet<RelayAction> = new Set<RelayAction>(['set_up', 'start', 'sign_in']);
+
+  // A click can take its own button away (Stop becomes Start): keep the keyboard in the row.
+  let buttons = $state<HTMLElement | null>(null);
+  let acted = false;
+  const shown = $derived(actions.join());
+  $effect(() => {
+    void shown;
+    if (!acted) return;
+    acted = false;
+    void tick().then(() => {
+      if (document.activeElement === document.body) buttons?.querySelector('button')?.focus();
+    });
+  });
+
+  const run: Record<RelayAction, () => void> = {
+    set_up: () => relay.openWizard('missing'),
+    start: () => onswitch(true),
+    stop: () => onswitch(false),
+    retry: () => void relay.retry(),
+    sign_in: () => void relay.signIn(),
+    cancel_sign_in: () => void relay.cancelSignIn(),
+    change_address: () => relay.openWizard('relay'),
+    choose_data: () => relay.openWizard('groups'),
+    check_room: () => relay.openWizard('room'),
+    sign_out: () => void relay.signOut(),
+  };
+</script>
+
+{#if st?.available}
+  <div class="grid gap-1.5 text-[12px] [overflow-wrap:anywhere]" data-relay-row>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      <dt class="text-muted-foreground">Relay address</dt>
+      <dd class="mono">{st.origin ?? 'Not set'}</dd>
+      <dt class="text-muted-foreground">Signed in</dt>
+      <dd>{signInText(st, waiting)}</dd>
+      <dt class="text-muted-foreground">Data to send</dt>
+      <dd>{sentText(st) ?? 'Nothing chosen'}</dd>
+    </dl>
+    {#if note}<p role="status">{note}</p>{/if}
+    {#if st.sign_in.error && !waiting}<p class="text-destructive" role="alert">{sentence(st.sign_in.error)}</p>{/if}
+    <div class="flex flex-wrap gap-2" bind:this={buttons}>
+      {#each actions as a (a)}
+        <Button size="sm" variant={PRIMARY.has(a) ? 'default' : 'outline'} class="min-h-11" disabled={busy || (relay.busy && a !== 'cancel_sign_in')} onclick={() => ((acted = true), run[a]())}>{ACTION_LABEL[a]}</Button>
+      {/each}
+      <Button size="sm" variant="link" class="min-h-11 px-0" onclick={() => app.go('tele-sharing')}>Open the Sharing page</Button>
+    </div>
+  </div>
+{/if}

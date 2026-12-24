@@ -114,7 +114,7 @@ pub fn readiness_of(f: &RelayFacts) -> Readiness {
             return blocked(
                 "error_refused",
                 format!(
-                    "{host} refused the connection: check the room and its password, then retry. \
+                    "the relay {host} refused the connection: check the room and its password, then retry. \
                      Nothing is sent"
                 ),
             );

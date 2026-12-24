@@ -11,6 +11,7 @@
  * refused, a paused dependent keeps its switch and waits.
  */
 import type * as T from './types';
+import type { RelayBlock, RelayStatus } from './relay';
 
 export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
   const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
@@ -20,12 +21,81 @@ export function pluginsMockFor(param: string | null, sample: T.PluginList | unde
 }
 
 const NEEDS_SETUP = new Set(['com.voidput.telemetry']);
+const RELAY = 'com.voidput.relay';
 
-export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined) {
+const NEED: Partial<Record<RelayBlock, string>> = {
+  no_address: "the relay's address",
+  no_room: 'a room',
+  no_door: "the room's password or an invite",
+  signed_out: 'a sign-in to this relay',
+  no_groups: 'at least one kind of data',
+};
+
+/** The relay row's own state, as plugins/relay/mod.rs `readiness_of`. */
+export function relayRowState(s: RelayStatus): T.PluginInfo['state'] {
+  const own = (code: string, text: string): T.PluginInfo['state'] => ({ state: 'waiting', cause: { kind: 'own', reason: { code, text, fix: 'tele-relay' } } });
+  const host = s.host ?? 'the relay';
+  switch (s.publisher.state) {
+    case 'connected':
+      return { state: 'running' };
+    case 'connecting':
+      return own('connecting', `connecting to ${host}`);
+    case 'waiting':
+      return own('in_lobby', `waiting for someone in the room at ${host} to let you in`);
+    case 'needs_sign_in':
+      return own('sign_in_expired', `the sign-in to ${host} has ended: sign in again. Nothing is sent`);
+    case 'replaced':
+      return own('error_replaced', 'another connection of your account took over: retry to share from here again. Nothing is sent');
+    case 'refused':
+      return own('error_refused', `the relay ${s.host ?? ''} refused the connection: check the room and its password. Nothing is sent`);
+    case 'unreachable':
+      return own('error_unreachable', `cannot reach ${host}, trying again by itself. Nothing is sent`);
+    case 'off': {
+      const missing = s.blocked_by.filter((b) => NEED[b]);
+      if (missing.length) return own(missing[0]!, `still needed: ${missing.map((b) => NEED[b]).join(', ')}. Nothing is sent`);
+      return own('waiting_for_game', 'waiting for Live telemetry to stream the game. Nothing is sent until then');
+    }
+  }
+}
+
+/** The relay mock behind the relay's row: one switch, as in the app. */
+export interface PluginsMockCtx {
+  relay(): RelayStatus;
+  setRelay(on: boolean): void;
+  /** `?relay=<state>`: show the relay's own state, not Live telemetry's. */
+  telemetryRuns: boolean;
+}
+
+export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
   const list: T.PluginList = structuredClone(start);
+  const listeners = new Set<(l: T.PluginList) => void>();
   const failed = new Set(list.plugins.filter((p) => p.state.state === 'failed').map((p) => p.id));
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
-  const now = (): T.PluginList => structuredClone(list);
+  const now = (): T.PluginList => {
+    followRelay();
+    return structuredClone(list);
+  };
+
+  function followRelay() {
+    const p = byId(RELAY);
+    if (!p || !ctx) return;
+    const s = ctx.relay();
+    if (!s.available) {
+      p.state = { state: 'unavailable', why: 'not_in_this_build', provider: null };
+      p.enabled = false;
+      p.setup = null;
+      return;
+    }
+    const t = byId('com.voidput.telemetry');
+    if (ctx.telemetryRuns && t) {
+      t.enabled = true;
+      t.state = { state: 'running' };
+    }
+    p.enabled = s.settings.enabled;
+    settle();
+    if (p.enabled && !(p.state.state === 'waiting' && p.state.cause.kind === 'provider')) p.state = relayRowState(s);
+    p.activity = p.state.state === 'running' ? `Sharing with ${s.host}: ${s.groups.filter((g) => g.sends).map((g) => g.group).join(', ')}` : null;
+  }
 
   /** Every dependent (any number of hops) of `id`. */
   function dependents(id: string): T.PluginInfo[] {
@@ -79,6 +149,12 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
         const pauses = dependents(p.id).filter((d) => d.enabled && (d.state.state === 'running' || d.state.state === 'waiting'));
         if (pauses.length && !req.confirm) return result('needs_confirm', { pauses: pauses.map((d) => ({ id: d.id, name: d.name })) });
       }
+      if (p.id === RELAY && ctx) {
+        const s = ctx.relay();
+        if (req.enabled && s.blocked_by.some((b) => NEED[b])) return result('needs_setup', { setup: p.setup });
+        ctx.setRelay(req.enabled);
+        return result('done');
+      }
       p.enabled = req.enabled;
       if (!req.enabled) failed.delete(p.id);
       settle();
@@ -91,5 +167,15 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
     },
     plugins_audit: (): T.PluginAudit => structuredClone(audit ?? { entries: [] }),
   };
-  return { handlers };
+  return {
+    handlers,
+    onChange(cb: (l: T.PluginList) => void): () => void {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    changed(): void {
+      const l = now();
+      for (const cb of listeners) cb(l);
+    },
+  };
 }

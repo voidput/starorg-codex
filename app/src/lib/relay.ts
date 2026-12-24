@@ -42,14 +42,14 @@ export const GROUP_HINT: Record<RelayGroup, string> = {
 export const NOT_SENDING_YET = 'Nothing is sent for this yet.';
 
 /** Shown before the first enable (and kept short while on). */
-export const RELAY_WARNING = "The relay's operator can read everything you send, and everyone in the room sees your Discord user id and server nickname.";
+export const RELAY_WARNING = "The relay's operator and everyone in the room can read everything you send, and see your Discord user id and server nickname.";
 
 /** What a join link does, in the dialog. */
 export const JOIN_ONLY_FILLS = 'Accepting only fills in the address and room. It does not turn on sharing or choose any data.';
 
 /** Why nothing is sent, one sentence each. */
 export const BLOCK_TEXT: Record<RelayBlock, string> = {
-  telemetry_off: 'Live telemetry is off.',
+  telemetry_off: 'Live telemetry is off: turn it on in Settings, Live telemetry.',
   not_live: 'The game is not streaming: open the Live telemetry screen while you play.',
   relay_off: 'Sharing is off.',
   no_address: 'Enter the relay address.',
@@ -112,6 +112,16 @@ export function setupBlock(blocked: RelayBlock[] | null | undefined): RelayBlock
   return (Array.isArray(blocked) ? blocked.find((b) => SETUP_BLOCKS.has(b)) : undefined) ?? null;
 }
 
+/**
+ * The user has to sign in (again): no sign-in for this relay, or the relay no longer takes the
+ * one kept here (`needs_sign_in`; the kept one still names its account then). Not while the
+ * keyring is read.
+ */
+export function signInNeeded(s: Pick<RelayStatus, 'sign_in'> & Partial<Pick<RelayStatus, 'publisher'>>): boolean {
+  if (s.publisher?.state === 'needs_sign_in') return true;
+  return !s.sign_in.signed_in && !s.sign_in.checking;
+}
+
 /** A setup block in a few words, for "Still needed: …" under Start sharing. */
 export const NEED_WORD: Record<RelayBlock, string> = {
   telemetry_off: 'Live telemetry on',
@@ -160,13 +170,13 @@ export function keyringChecking(s: Pick<RelayStatus, 'sign_in'> | null | undefin
  * The drawer's three steps, each done or not: join (address, room, password or invite), sign in,
  * data chosen. `null`: not known while the keyring is being read ([`keyringChecking`]).
  */
-export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean | null; signIn: boolean | null; data: boolean } {
+export function relaySteps(s: (Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> & Partial<Pick<RelayStatus, 'publisher'>>) | null): { join: boolean | null; signIn: boolean | null; data: boolean } {
   if (!s) return { join: false, signIn: false, data: false };
   const checking = keyringChecking(s);
   const placed = !!s.origin && !!s.settings.room;
   return {
     join: placed && !!s.door ? true : placed && checking ? null : false,
-    signIn: s.sign_in.signed_in ? true : checking ? null : false,
+    signIn: s.sign_in.signed_in ? !signInNeeded(s) : checking ? null : false,
     data: Array.isArray(s.groups) && s.groups.some((g) => g.sends),
   };
 }
