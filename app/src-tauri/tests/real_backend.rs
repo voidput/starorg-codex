@@ -3410,7 +3410,10 @@ fn schema1_profile_migrates_once_with_one_activity_line() {
     let now: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let expect: toml::Table =
         toml::from_str("branding = true\n[mission]\ntitle_rep_em = 2\n").unwrap();
-    assert_eq!(now["schema"].as_integer(), Some(3));
+    assert_eq!(
+        now["schema"].as_integer(),
+        Some(starorg_core::state::PROFILE_SCHEMA)
+    );
     assert_eq!(now["enhance"].as_table().unwrap(), &expect);
     let p = f.backend.get_profile(f.live()).unwrap();
     assert_eq!((p.mission.owned_em, p.mission.title_rep_em), (4, 2));
