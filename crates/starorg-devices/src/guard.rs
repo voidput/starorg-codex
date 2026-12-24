@@ -76,6 +76,9 @@ pub const ONLY: &[ReportShape] = &[ReportShape {
     max_read: 38,
 }];
 
+/// The report id of an unnumbered report. Always refused (see [`Guard::check_set`]).
+pub const UNNUMBERED: u8 = 0x00;
+
 /// A set (with its body length) or a get (with the length asked).
 #[derive(Clone, Copy)]
 enum Call {
@@ -217,7 +220,8 @@ impl Guard {
         })
     }
 
-    /// The checks for a set-feature: never-send (and the allowed shapes), grant, size.
+    /// The checks for a set-feature: report id 0, never-send and the allowed shapes, grant,
+    /// size.
     pub fn check_set(&mut self, report: u8, body: &[u8]) -> Result<(), IoError> {
         self.check(report, body, Call::Set(body.len()), 0)
     }
@@ -230,10 +234,14 @@ impl Guard {
     /// Never-send (with the allowed shapes), grant and size, in that order.
     fn check(&mut self, report: u8, body: &[u8], call: Call, len: usize) -> Result<(), IoError> {
         let (vendor, page) = (self.vendor, self.usage_page);
-        if self
-            .never
-            .iter()
-            .any(|p| p.matches(vendor, page, report, body))
+        // Report id 0 is an unnumbered report: the firmware dispatches on the body's first
+        // byte, which neither the grant nor a never-send pattern keyed on a report id sees.
+        // No device entry can declare unnumbered reports yet, so 0 is refused for every tier.
+        if report == UNNUMBERED
+            || self
+                .never
+                .iter()
+                .any(|p| p.matches(vendor, page, report, body))
             || !self.shape_ok(report, call)
         {
             return Err(self.refuse(Refusal::NeverSend, report));
@@ -431,6 +439,29 @@ mod tests {
         // The device answered 200 bytes; the driver gets what it asked for.
         assert_eq!(p.get_feature(0x02, 7).unwrap().len(), 7);
         assert_eq!(p.get_feature(0x02, 0).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn report_id_zero_is_refused_even_when_granted() {
+        // An unnumbered report puts the firmware's dispatch byte in the body, so a grant of 0
+        // could reach any report and a never-send pattern keyed on the real id would miss it.
+        let (mut p, sent, _, audit) = port(&[grant(&[0x00, 0x02])], 8);
+        assert_eq!(
+            p.set_feature(0x00, &[0x02, 0x00]),
+            Err(IoError::Refused(Refusal::NeverSend))
+        );
+        assert_eq!(
+            p.get_feature(0x00, 4),
+            Err(IoError::Refused(Refusal::NeverSend))
+        );
+        assert!(sent.0.lock().unwrap().is_empty());
+        assert_eq!(
+            audit.lock().unwrap().as_slice(),
+            [
+                "hid:never_send ffff:ff00 report 0x00",
+                "hid:never_send ffff:ff00 report 0x00"
+            ]
+        );
     }
 
     #[test]
