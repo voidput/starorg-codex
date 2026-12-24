@@ -23,6 +23,7 @@ mod diag;
 pub mod dialogs;
 mod first_seen;
 pub mod jobfeed;
+mod joysticks;
 mod lan;
 mod loot;
 mod memory;

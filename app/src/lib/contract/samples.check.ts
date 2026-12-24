@@ -353,6 +353,9 @@ interface Samples {
   device_bindings_copy: T.DevicesStatus;
   signals_catalogue: T.SignalsCatalogue;
   devices_event: T.DevicesEvent;
+  joystick_slots: T.JoystickSlots;
+  joystick_slots_save: T.JoystickSlots;
+  joystick_slots_scenes: Record<string, T.JoystickSlots>;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

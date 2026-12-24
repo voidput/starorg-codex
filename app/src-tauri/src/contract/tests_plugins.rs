@@ -247,7 +247,8 @@ fn old_and_new_paths_agree() {
             "tools.starorg.bridge",
             "tools.starorg.mcp",
             "tools.starorg.virpil",
-            "tools.starorg.relay"
+            "tools.starorg.relay",
+            "tools.starorg.joysticks"
         ]
     );
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
