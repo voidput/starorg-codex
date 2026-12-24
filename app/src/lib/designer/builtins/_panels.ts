@@ -4,12 +4,22 @@
  * design names them). Pure data: no import but this file.
  */
 import { aboutAction } from '../keys.ts';
-import type { Element, Panel } from '../panel.ts';
+import type { Element, Panel, StepsEl } from '../panel.ts';
 
 /** `needs` of a panel about a vehicle: hidden on foot, with the reason. */
 export const inShip: NonNullable<Panel['needs']> = { context: ['ship', 'ground', 'quantum', 'mining', 'salvage'], empty: 'No ship' };
 /** `needs` of a panel about the body: it stays on in a seat too, so none. Of one that only makes sense on foot: */
 export const onFoot: NonNullable<Panel['needs']> = { context: ['foot'], empty: 'On foot only' };
+
+/** The phases of a quantum jump, in their order (a `steps` element with `trail`). */
+export const JUMP_STEPS = [
+  { label: 'Idle', when: { signal: 'ship.quantum.state', is: 'idle' } },
+  { label: 'Spool', when: { all: [{ signal: 'ship.quantum.state', is: 'aligning' }, { signal: 'ship.quantum.spool', below: 1 }] } },
+  { label: 'Align', when: { all: [{ signal: 'ship.quantum.state', is: 'aligning' }, { signal: 'ship.quantum.calibration', below: 1 }] } },
+  { label: 'Ready', when: { signal: 'ship.quantum.state', is: 'aligning' }, tone: 'ok' },
+  { label: 'Jump', when: { signal: 'ship.quantum.state', is: 'traveling' } },
+  { label: 'Cool', when: { signal: 'ship.quantum.state', is: 'cooldown' } },
+] satisfies StepsEl['steps'];
 
 export type PanelBody = Omit<Panel, 'format' | 'version'>;
 export interface PanelGroupBody {

@@ -13,6 +13,15 @@ export function textWidth(chars: number, px: number, caps = false): number {
   return chars * px * (caps ? 0.78 : 0.62);
 }
 
+/** The height a page keeps on a phone lying on its side: twelve rows a finger can hit. */
+export const LYING_H = 640;
+/**
+ * The height a page of `w` by `h` is laid out for. A phone on its side has no room for twelve rows:
+ * the page keeps its size there and scrolls. A long low strip (from 3:1) is a display of its own
+ * and is always shown whole.
+ */
+export const pageHeight = (w: number, h: number): number => (h > 0 && h < 480 && w > h && w / h < 3 ? LYING_H : h);
+
 /** Smallest type a small cell shrinks its words to; under it they are cut with an ellipsis. */
 export const MIN_WORD_PX = 11;
 
@@ -68,24 +77,30 @@ export interface ReadoutFit {
 
 const GAP = 6;
 
+/** A value's length in figures: M, W and % run about half a figure wider, other capitals a little ("SCM", "NAV", "90%"). */
+const figures = (v: string): number => v.length + 0.45 * (v.match(/[MWm%]/g)?.length ?? 0) + 0.12 * (v.match(/[A-LN-VX-Z]/g)?.length ?? 0);
+
 /** Which parts of a readout show in its cell, and the value's size. */
 export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   // A wide face is a narrower cell.
   const w = Math.max(0, i.w) / (i.wide ?? 1);
   const h = Math.max(0, i.h);
-  const minPx = Math.max(9, Math.min(i.labelPx, i.valuePx));
-  // A state in capitals (SCM) is wider than figures.
-  const caps = /^[A-Z][A-Z ]+$/.test(i.value);
-  const unitW = (px: number) => (i.unit ? textWidth(i.unit.length, Math.max(11, px * 0.6)) + 3 : 0);
-  const valueW = (px: number, unit: boolean) => textWidth(i.value.length, px, caps) + (unit ? unitW(px) : 0);
+  // A large figure may get as small as 12 px before its name goes.
+  const minPx = Math.max(9, Math.min(i.labelPx, i.valuePx, 12));
+  const unitW = (px: number) => (i.unit ? textWidth(figures(i.unit), Math.max(11, px * 0.6)) + 3 : 0);
+  const chars = figures(i.value);
+  const valueW = (px: number, unit: boolean) => textWidth(chars, px) + (unit ? unitW(px) : 0);
   const toneW = (lpx: number) => (i.toneWord ? textWidth(i.toneWord.length, toneWordPx(lpx), true) + GAP : 0);
   const labelW = (lpx: number) => (i.label ? textWidth(i.label.length, lpx, true) : 0);
   // The label's size follows its cell as the CSS does: 30 % of the height at most, shrunk to the
   // width (in a row, to half of it), 11 px at least.
-  const labelPx = i.label ? wordPx(i.label.length, i.row ? w / 2 : w, Math.max(8, Math.min(i.labelPx, h * 0.3))) : i.labelPx;
+  let labelPx = i.label ? wordPx(i.label.length, i.row ? w / 2 : w, Math.max(9.5, Math.min(i.labelPx, h * 0.3))) : i.labelPx;
+
+  // A name goes to 9.5 px before a figure stands there without one.
+  if (i.label && !i.row && labelW(labelPx) > w) labelPx = Math.max(9.5, Math.floor((w / textWidth(i.label.length, 1, true)) * 10) / 10);
 
   const fits = (label: boolean, tone: boolean, unit: boolean, px: number) => {
-    const lineH = px * 1.15;
+    const lineH = px * 1.17;
     const labelH = label && !i.row ? labelPx * 1.2 + 2 : 0;
     if (lineH + labelH > h + 0.5) return false;
     if (label && !i.row && labelW(labelPx) > w + 0.5) return false;
@@ -103,7 +118,7 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   if (fits(false, !!i.toneWord, !!i.unit, top)) return out(false, !!i.toneWord, !!i.unit, top);
   for (let px = top; px >= minPx; px = Math.floor(px) - (px === Math.floor(px) ? 1 : 0)) if (fits(false, false, !!i.unit, px)) return out(false, false, !!i.unit, px);
   // Last: the value alone, as large as the width allows (never under 8 px).
-  const alone = Math.max(8, Math.min(minPx, w / Math.max(1, textWidth(i.value.length, 1, caps))));
+  const alone = Math.max(8, Math.min(minPx, w / Math.max(1, textWidth(chars, 1))));
   return out(false, false, false, Math.floor(alone));
 }
 

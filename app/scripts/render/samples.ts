@@ -14,7 +14,7 @@
 import type { SignalWire, TelemetrySignals } from '../../src/lib/contract/telemetry.ts';
 import type { FollowPage } from '../../src/lib/followPage.ts';
 import { SIGNALS, type SignalDef } from '../../src/lib/designer/signals.ts';
-import { sampleValues } from '../../src/lib/designer/viewer.ts';
+import { PREVIEW_T, sampleValues } from '../../src/lib/designer/viewer.ts';
 
 export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high'] as const;
 export type SampleName = (typeof SAMPLES)[number];
@@ -60,7 +60,7 @@ function extreme(d: SignalDef, high: boolean): SignalWire {
 export function sampleOf(name: SampleName, now = NOW): Sample {
   if (name === 'none') return { values: null, context: null };
   if (name === 'na' || name === 'low' || name === 'high') {
-    const base = sampleValues('ship', 40, now);
+    const base = sampleValues('ship', PREVIEW_T, now);
     const values: Record<string, SignalWire> = { ...base.values };
     for (const d of SIGNALS) {
       if (d.identity || d.family === 'game') continue;
@@ -70,7 +70,7 @@ export function sampleOf(name: SampleName, now = NOW): Sample {
     return { values: { ...base, values }, context: null };
   }
   if (name === 'combat') {
-    const base = sampleValues('ship', 40, now);
+    const base = sampleValues('ship', PREVIEW_T, now);
     return {
       values: {
         ...base,
@@ -95,5 +95,5 @@ export function sampleOf(name: SampleName, now = NOW): Sample {
       context: 'ship',
     };
   }
-  return { values: sampleValues(name, 40, now), context: name };
+  return { values: sampleValues(name, PREVIEW_T, now), context: name };
 }

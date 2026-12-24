@@ -13,7 +13,9 @@
 
   let { label, icon, map, r, def, tone, wrong = false }: { label: string; icon?: IconName; map?: Record<string, string>; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean } = $props();
   const unverified = $derived(!!def && def.family === 'control' && !def.verified);
-  const lit = $derived(!unverified && ((r.t === 'state' && (r.on === true || (r.on === null && !['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED'].includes(r.key)))) || (r.t === 'bool' && r.v) || (r.t === 'alert' && r.active)));
+  /** A warning light that is fine is not lit. */
+  const fine = $derived(r.t === 'state' && (r.key === 'nominal' || r.key === 'OK' || r.key === 'NOM'));
+  const lit = $derived(!unverified && !fine && ((r.t === 'state' && (r.on === true || (r.on === null && !['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED'].includes(r.key)))) || (r.t === 'bool' && r.v) || (r.t === 'alert' && r.active)));
   /** The state's length in characters: the word shrinks to fit its cell (customPanel.css). */
   const wordLength = $derived(wrong || isMissing(r) ? 7 : unverified ? 7 : readingText(r, def, { map }).length);
   const pending = $derived(!unverified && r.t === 'state' && r.pending);

@@ -21,6 +21,12 @@ test('narrower: the tone word goes first, and the figure keeps its name', () => 
   assert.ok(long.labelPx >= 11 && long.labelPx < 20);
 });
 
+test('wide letters count for more: "90%" and "SCM" are not cut where "900" just fits', () => {
+  const px = (value: string) => readoutFit({ ...base, unit: '', toneWord: '', value, valuePx: 40, w: 60, h: 60 }).valuePx;
+  assert.ok(px('90%') < px('900'));
+  assert.ok(px('SCM') < px('900'));
+});
+
 test('then the type shrinks, never under the label size, and the value stays whole', () => {
   const f = readoutFit({ ...base, w: 60, h: 40 });
   assert.equal(f.unit, true);

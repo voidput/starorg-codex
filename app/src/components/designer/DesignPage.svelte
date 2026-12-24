@@ -7,11 +7,11 @@
    * frames and the Cockpit viewer.
    */
   import CustomPanel from './CustomPanel.svelte';
-  import { pageArrangement, rangesFor, shapeArrangement, type DesignPage } from '@/lib/designer/designs';
+  import { PAGE_ROWS, pageArrangement, rangesFor, shapeArrangement, type DesignPage } from '@/lib/designer/designs';
   import { missingLabel } from '@/lib/designer/packItems';
-  import { surfaceScale } from '@/lib/designer/fit';
+  import { surfaceScale, pageHeight } from '@/lib/designer/fit';
   import type { Look } from '@/lib/designer/look';
-  import type { Panel } from '@/lib/designer/panel';
+  import { isBare, type Panel } from '@/lib/designer/panel';
   import type { InputKind, Shape } from '@/lib/designer/shapes';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import type { FollowPage } from '@/lib/followPage';
@@ -49,23 +49,36 @@
   let w = $state(0);
   let h = $state(0);
   const ranges = $derived(rangesFor(page, (ref) => panelOf(ref)?.size ?? null));
-  const arrangement = $derived(shape ? shapeArrangement(page, shape, ranges) : pageArrangement(page, w || 1920, h || 1080, ranges));
+  /** Taller than the screen on a phone lying down: the page scrolls. */
+  const tall = $derived(shape ? h : pageHeight(w, h));
+  const arrangement = $derived(shape ? shapeArrangement(page, shape, ranges) : pageArrangement(page, w || 1920, tall || 1080, ranges));
   const byId = $derived(new Map(page.panels.map((p) => [p.id, p.panel])));
   const refOf = (id: string) => byId.get(id) ?? '';
+  /** A row that is only a message line is about half as high: calm, it takes hardly any room. Not in the editor, whose grid is even. */
+  const rows = $derived.by(() => {
+    if (shape) return undefined;
+    const thin = new Set((arrangement?.items ?? []).filter((it) => it.h === 1 && it.w === 24).filter((it) => {
+      const p = panelOf(refOf(it.p));
+      return !!p && isBare(p) && p.elements[0]!.kind === 'banner';
+    }).map((it) => it.y));
+    return thin.size ? Array.from({ length: PAGE_ROWS }, (_, y) => `minmax(0, ${thin.has(y) ? 0.62 : 1}fr)`).join(' ') : undefined;
+  });
   $effect(() => {
     const n = arrangement?.dropped.length ?? 0;
     if (n !== dropped) dropped = n;
   });
 </script>
 
-<div class="dz-page" style:gap="{gap}px" style:background={look.colour.bg} bind:clientWidth={w} bind:clientHeight={h} data-shape={arrangement?.shape} data-automatic={arrangement?.automatic || undefined}>
-  {#each arrangement?.items ?? [] as it (it.p)}
+<div class="dz-scroll" data-scrolls={tall > h || undefined} style:background={look.colour.bg} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="dz-page" style:height={tall > h ? `${tall}px` : undefined} style:gap="{gap}px" style:grid-template-rows={rows} style:background={look.colour.bg} data-shape={arrangement?.shape} data-automatic={arrangement?.automatic || undefined}>
+  {#each arrangement?.items ?? [] as it (`${it.p} ${refOf(it.p)}`)}
     <div class="dz-cell" style:grid-column="{it.x + 1} / span {it.w}" style:grid-row="{it.y + 1} / span {it.h}">
       {#if panelOf(refOf(it.p))}
-        <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, h)} />
+        <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, tall)} />
       {:else}
         <div class="dz-missing"><span><strong class="font-semibold">{missing(refOf(it.p))}</strong><br />It was deleted, its pack was removed or switched off, or it needs a newer version.</span></div>
       {/if}
     </div>
   {/each}
+</div>
 </div>

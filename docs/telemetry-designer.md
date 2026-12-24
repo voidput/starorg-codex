@@ -163,6 +163,27 @@ ship, on foot), all showing the first page: point a row at another page to use i
 picking a page yourself pauses following until what you do changes; **Follow again** goes back
 to it after the usual wait.
 
+### Ready-made screens
+
+Best first:
+
+- **Full dashboard**: everything on one screen, for a second monitor or a touch strip. Its page follows you:
+  ship, combat, gunner, quantum, mining, salvage, ground vehicle, on foot. A thin line on top names the worst
+  warning.
+- **Flight**: speed, heading, height, G and boost large, with gear, fuel, hull and assists beside them.
+- **Combat**: threats, shields and hull, guns, decoys and the keys of a fight.
+- **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
+- **Pocket**: the dashboard for a phone, with page keys under your thumb.
+- **Quantum travel**: the phases, the arrival and the checks before a jump.
+- **Landing**: height over the ground, vertical speed, gear and speed.
+- **Ship systems**: what is left, the warning lights, every power switch, the last ten minutes.
+- **On foot**: your body, the air, the law and the everyday keys.
+- **Mining controls**: height, speed and the mining keys. The game sends no laser or rock data, so none is shown.
+- **Missions**: steps and time left, cooldowns, the session in counts. Contract names stay out of panels.
+- **Gunner**: threats, guns, defence and a gunner's keys.
+- **Ground vehicle**: speed, hull, fuel, the air and the warnings.
+- **Session and server**: connection, frame rate, alerts, clocks and the law.
+
 **Ready-made** designs are listed under yours, drawn with made-up values on the screen shape you pick
 (strip, wide, desk, tall, column). **Open** shows one in Cockpit view as it is; **Duplicate** makes
 your own copy to change. Every ready-made design is laid out by hand for all five shapes.

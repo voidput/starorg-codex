@@ -246,7 +246,7 @@
 .cp-dial-number,
 .cp-chart-text {
   fill: var(--look-muted);
-  font-family: var(--look-face);
+  font-family: var(--look-value-face, var(--look-face));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -624,7 +624,7 @@
 }
 .cp-face-text {
   fill: var(--look-text);
-  font-family: var(--look-face);
+  font-family: var(--look-value-face, var(--look-face));
   font-weight: 700;
 }
 .cp-face-text[data-tone='warn'] {
@@ -682,24 +682,6 @@
   }
 }
 
-/* Nothing known: the word over the empty scales, in the middle. */
-.cp-levels {
-  position: relative;
-}
-.cp-levels-none {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-}
-.cp-levels-none .cp-missing {
-  justify-self: center;
-  background: var(--look-surface);
-}
-.cp-levels[data-none] > :not(.cp-levels-none, .cp-sr) {
-  opacity: 0.45;
-}
 .cp-chart-none {
   height: 100%;
   align-content: center;

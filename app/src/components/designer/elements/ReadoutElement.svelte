@@ -30,12 +30,14 @@
   const unit = $derived(el.unit ?? unitOf(def, format));
   const text = $derived(wrong || isMissing(r) ? '' : readingText(r, def, { format, map: el.map, now }));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
+  /** Drawn beside the value: not "OK", which the value's own word already says ("All on"); screen readers get it. */
+  const drawn = $derived(tone === 'ok' ? '' : word);
   let w = $state(0);
   let h = $state(0);
   // The variant's own frame takes room: boxed a border and padding, row its left bar.
   const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' ? 10 : 0);
   const fit = $derived(
-    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : text, unit: missing ? '' : unit, toneWord: word, labelPx, valuePx, row: variant === 'row', wide }),
+    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : text, unit: missing ? '' : unit, toneWord: drawn, labelPx, valuePx, row: variant === 'row', wide }),
   );
 </script>
 
@@ -48,7 +50,7 @@
   {:else}
     <span class="cp-readout-line" aria-hidden="true">
       <span class="cp-value" style:font-size="{fit.valuePx}px">{text}{#if unit && fit.unit}<span class="cp-unit">{unit}</span>{/if}</span>
-      {#if word && fit.tone}<span class="cp-tone-word" style:font-size="{toneWordPx(fit.labelPx)}px">{word}</span>{/if}
+      {#if drawn && fit.tone}<span class="cp-tone-word" style:font-size="{toneWordPx(fit.labelPx)}px">{drawn}</span>{/if}
     </span>
     <span class="cp-sr">{el.label ? `${el.label}: ` : ''}{text}{unit ? ` ${unit}` : ''}{word ? `, ${word}` : ''}</span>
   {/if}

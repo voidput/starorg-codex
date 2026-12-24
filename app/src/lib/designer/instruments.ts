@@ -178,7 +178,7 @@ export function bannerOf(items: readonly BannerItem[], rule: RuleValues, sig: Te
 /** The size a message fills its cell at, on one or two lines. */
 export function bannerFit(i: { w: number; h: number; text: string; note: boolean; wide?: number }): { px: number; note: number } {
   const w = i.w / (i.wide ?? 1);
-  const note = i.note && i.h >= 58 ? clamp(i.h * 0.13, 11, 26) : 0;
+  const note = i.note && i.h >= 58 ? clamp(i.h * 0.2, 11, 34) : 0;
   const h = i.h - (note ? note * 1.4 : 0);
   const words = i.text.split(' ');
   const len = (parts: string[]) => Math.max(...parts.map((p) => p.length));

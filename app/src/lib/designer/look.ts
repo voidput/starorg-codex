@@ -34,7 +34,7 @@ export const FACES = ['inter', 'jetbrains_mono', 'orbitron'] as const;
 export const GLOW_ON = ['all', 'edges'] as const;
 export const BACKDROPS = ['none', 'grid', 'dots'] as const;
 export const MOTIONS = ['none', 'fade', 'slide'] as const;
-export const FRAMES = ['box', 'cut', 'bracket', 'elbow', 'none'] as const;
+export const FRAMES = ['box', 'cut', 'bracket', 'elbow', 'underline', 'none'] as const;
 export const TITLE_AT = ['inside', 'bar'] as const;
 export const RAILS = ['off', 'left', 'right'] as const;
 export const OFF_ON = ['off', 'on'] as const;
@@ -67,7 +67,7 @@ export interface Look {
   name: string;
   colour: Record<ColourToken, string>;
   shape: { corner: (typeof CORNERS)[number]; radius: number; edge_width: number; pad: number; gap: number };
-  type: { face: (typeof FACES)[number]; label_size: number; value_size: number; caps: boolean };
+  type: { face: (typeof FACES)[number]; /** Figures and state words, where they are plainer than the names; absent: `face`. */ value_face?: (typeof FACES)[number]; label_size: number; value_size: number; caps: boolean };
   effects: { glow: number; glow_on: (typeof GLOW_ON)[number]; scan: number; backdrop: (typeof BACKDROPS)[number]; motion: (typeof MOTIONS)[number] };
   frame: {
     frame: (typeof FRAMES)[number];
@@ -308,6 +308,7 @@ export function parseLook(v: unknown, opts: { textLength?: number } = {}): LookP
   const ty = group('type');
   look.type = {
     face: take('type', 'face', ty, inList(FACES), d.type.face),
+    ...(ty && Object.hasOwn(ty, 'value_face') && inList(FACES)(ty.value_face) !== undefined ? { value_face: ty.value_face as (typeof FACES)[number] } : {}),
     label_size: take('type', 'label_size', ty, whole(...RANGES.label_size), d.type.label_size),
     value_size: take('type', 'value_size', ty, whole(...RANGES.value_size), d.type.value_size),
     caps: take('type', 'caps', ty, bool, d.type.caps),
@@ -389,6 +390,7 @@ export function lookToCssVars(input: Look, env: { reducedMotion?: boolean; perfo
   v['--look-pad'] = `${look.shape.pad}px`;
   v['--look-gap'] = `${look.shape.gap}px`;
   v['--look-face'] = FACE_STACK[look.type.face];
+  v['--look-value-face'] = FACE_STACK[look.type.value_face ?? look.type.face];
   v['--look-label-size'] = `${look.type.label_size}px`;
   v['--look-value-size'] = `${look.type.value_size}px`;
   v['--look-caps'] = look.type.caps ? 'uppercase' : 'none';

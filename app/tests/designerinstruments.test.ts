@@ -69,7 +69,7 @@ test('clock, chart and history', () => {
 });
 
 test('distances: metres to 10 km, then three figures; nothing in between', () => {
-  assert.deepEqual([0, 950, 9_999, 9_999.6, 10_000, 123_456, 999_999, 1e6, 2.346e7, 4.2e10, -25_000].map(distanceText), ['0 m', '950 m', '9,999 m', '10.0 km', '10.0 km', '123 km', '1.00 Mm', '1.00 Mm', '23.5 Mm', '42.0 Gm', '-25.0 km']);
+  assert.deepEqual([0, 950, 9_999, 9_999.6, 10_000, 123_456, 999_999, 1e6, 2.346e7, 4.2e10, -25_000].map(distanceText), ['0 m', '950 m', '9,999 m', '10.0 km', '10.0 km', '123 km', '1,000 km', '1,000 km', '23.5 Mm', '42.0 Gm', '-25.0 km']);
   const alt = signalDef('ship.altitude');
   assert.equal(formatNumber(8_200, alt, undefined), '8,200 m');
   assert.equal(formatNumber(123_456_789, undefined, 'int'), '123M');

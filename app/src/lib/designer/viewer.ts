@@ -72,6 +72,9 @@ export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_00
   return mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5) });
 }
 
+/** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */
+export const PREVIEW_T = 19;
+
 /** localStorage keys, per window (`main`, `display`). */
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 /** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */

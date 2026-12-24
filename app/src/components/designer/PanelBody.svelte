@@ -21,14 +21,14 @@
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, signalsOf, isBare } from '@/lib/designer/panel';
   import { lookToCssVars, type Look } from '@/lib/designer/look';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
   import type { ChartHistory } from '@/lib/designer/instruments';
-  import { FACE_WIDTH, SIZE_FACTOR, wordPx } from '@/lib/designer/fit';
+  import { FACE_WIDTH, SIZE_FACTOR, wordPx, textWidth } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
-  import { readSignal, toneFor, type Reading } from '@/lib/designer/values';
+  import { readSignal, toneFor, type Reading, isMissing } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
   import TextElement from './elements/TextElement.svelte';
@@ -140,7 +140,30 @@
     const kind = e.kind === 'lamp' ? 'lamp_item' : e.kind;
     return { r: readSignal(values, e.signal), def, wrong: !!def && !def.identity && !accepts(kind, def) };
   }
-  const items = $derived(shown.map((e, i) => ({ i, e, b: boundOf(e) })));
+  /** Why nothing here can be read, said once for the panel; null while anything is there. */
+  const silent = $derived.by(() => {
+    if (outside) return null;
+    const read = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined }).map((id) => readSignal(values, id));
+    const first = read[0];
+    if (!first || !isMissing(first) || !read.every((r) => isMissing(r))) return null;
+    if (read.every((r) => r.t === 'na')) return 'Not on this ship';
+    if (read.some((r) => r.t === 'no_ship')) return 'Not in a ship';
+    return read.some((r) => r.t === 'no_data') ? 'No data from the game' : null;
+  });
+  /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
+  const note = $derived.by(() => {
+    // A message says it itself.
+    if (!silent || shown.every((e) => e.kind === 'banner')) return null;
+    const title = textWidth((panel.title ?? panel.name).length, Math.min(labelPx, 14 * scale), true) * wide;
+    const room = w - title - 16 - (stale ? 70 * scale : 0);
+    return [silent, silent.startsWith('No data') ? 'No data' : silent.replace(' this ship', ' here')].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
+  });
+  /** Page keys, and a message line without a title, say what they are: no title and no plate. */
+  const bare = $derived(isBare(panel));
+  // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
+  // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
+  // fields on its way out, and Svelte's list update threw ("reading 'e'").
+  const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e, b: boundOf(e) })));
 </script>
 
 <section
@@ -165,21 +188,23 @@
   data-tape={vars['--look-tape-variant']}
   data-input={input}
   data-stale={stale || undefined}
+  data-bare={bare || undefined}
 >
   {#if vars['--look-rail'] !== 'off' && railCount > 0}
     <span class="cp-rail" aria-hidden="true">
       {#each Array.from({ length: railCount }, (_, i) => i + 1) as i (i)}<span class="cp-rail-block" style:background="var(--look-rail-{i})"></span>{/each}
     </span>
   {/if}
-  <header class="cp-head">
+  <header class={bare ? 'cp-sr' : 'cp-head'}>
     <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx((panel.title ?? panel.name).length, (w - (stale ? 70 * scale : 0)) / wide, labelPx)}px">{panel.title ?? panel.name}</h3>
+    {#if note !== null}<span class={note ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
   <div class="cp-body" bind:clientWidth={w} bind:clientHeight={h}>
     {#if outside}
       <p class="cp-empty">{panel.needs?.empty ?? 'Not now'}</p>
     {:else}
-      {#each items as { i, e, b } (i)}
+      {#each items as { k, e, b } (k)}
         <div class="cp-el" data-kind={e.kind} data-size={'size' in e ? e.size : undefined} style={place(e)}>
           {#if e.kind === 'readout'}
             <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} {wide} />

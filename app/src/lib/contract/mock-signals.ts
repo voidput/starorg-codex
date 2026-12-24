@@ -117,7 +117,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'ship.boost.critical': 0.5 + 0.5 * sin(3) < 0.1,
     'ship.cruise': false,
     'ship.guns.total': ground ? 1 : 4,
-    'ship.guns.ready': ground ? 1 : 3,
+    'ship.guns.ready': ground ? 1 : 4,
     'ship.power.coolers': onOff(true),
     'ship.power.life_support': onOff(true),
     'ship.power.sensors': onOff(true),
@@ -134,7 +134,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'control.ifcs.g_safe': state('ON'),
     'control.ifcs.esp': state('ON'),
     'control.ifcs.decoupled': state('COUPLED', { on: false }),
-    'control.master_mode': state('SCM'),
+    'control.master_mode': state(quantum ? 'NAV' : 'SCM'),
     'control.power.main': onOff(true),
     'control.power.shields': onOff(i.shields, !i.shields),
     'control.power.thrusters': onOff(true),
@@ -155,9 +155,9 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['actor.food'] = r2(0.64 - ((t / 3000) % 0.4));
   v['actor.drink'] = r2(0.48 - ((t / 2400) % 0.3));
   v['actor.intoxication'] = 0;
-  v['actor.environment.temperature'] = foot ? -31 : 21;
+  v['actor.environment.temperature'] = foot ? 14 : 21;
   v['actor.environment.radiation'] = 0;
-  v['actor.environment.breathable'] = !foot;
+  v['actor.environment.breathable'] = true;
   const mode = foot ? 'NONE' : i.step === 'mining' ? 'MINING' : i.step === 'salvage' ? 'SALVAGE' : quantum ? 'QUANTUM' : 'FLIGHT';
   v['control.operator_mode'] = state(mode);
   v['control.operator_guns'] = state('NOT GUNS');

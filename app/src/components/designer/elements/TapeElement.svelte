@@ -25,9 +25,10 @@
     const every = Math.max(1, Math.ceil(out.length / 6));
     return out.map((t, i) => ({ ...t, labelled: i % every === 0 && Math.abs(t.at - 50) > gap && t.at > edge && t.at < 100 - edge }));
   });
-  const ladder = $derived(variant === 'ladder');
   let w = $state(0);
   let h = $state(0);
+  /** Up and down where there is height for it; in a wide, low cell the scale runs across in every look. */
+  const ladder = $derived(variant === 'ladder' && h >= w * 0.7);
   const text = $derived(v === null ? '' : readingText(r, def));
   /** The pointer value's size: the label size, within the tape's height. */
   const px = $derived(Math.max(9, Math.min(labelPx, (ladder ? h / 4 : h / 2.6) || labelPx)));
@@ -41,6 +42,7 @@
 
 <div class="cp-tape" data-ladder={ladder || undefined} bind:clientWidth={w} bind:clientHeight={h} style:--tape-px="{px}px">
   {#if wrong || isMissing(r) || v === null}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" opacity="0.5">{#each [10, 30, 50, 70, 90] as p (p)}{#if ladder}<line class="cp-tick" x1="70" x2="100" y1={p} y2={p} vector-effect="non-scaling-stroke" />{:else}<line class="cp-tick" x1={p} x2={p} y1="60" y2="100" vector-effect="non-scaling-stroke" />{/if}{/each}</svg>
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
   {:else}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

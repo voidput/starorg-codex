@@ -8,6 +8,8 @@
   import { MISSING_WORD, type MissingReading } from '@/lib/designer/values';
 
   let { r, wrong = false, compact = false }: { r: MissingReading; wrong?: boolean; compact?: boolean } = $props();
+  /** Not there now: a dash in the tile; the panel says why once, beside its title (PanelBody). */
+  const dash = $derived(!wrong && (r.t === 'no_data' || r.t === 'no_ship' || r.t === 'na'));
   const word = $derived(wrong ? 'N/A' : MISSING_WORD[r.t]);
   const why = $derived(
     wrong
@@ -28,4 +30,4 @@
   );
 </script>
 
-<span class="cp-missing" data-missing={wrong ? 'wrong_kind' : r.t} data-compact={compact || undefined} title={why}>{word}</span>
+<span class="cp-missing" data-missing={wrong ? 'wrong_kind' : r.t} data-compact={compact || undefined} data-dash={dash || undefined} title={why}>{#if dash}<span aria-hidden="true">{'\u2013'}</span><span class="cp-sr">{word}</span>{:else}{word}{/if}</span>

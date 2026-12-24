@@ -146,9 +146,12 @@ function scalar(r: Reading): string | number | boolean | null {
 }
 
 /** A signal's own default tone (no `tones` on the element): caution amber, major red, an active alert by its severity. */
+const MODES: readonly string[] = ['control.master_mode', 'control.operator_mode', 'control.ifcs.decoupled', 'control.weapons.gimbals', 'control.weapons.pip_lag', 'control.weapons.pip_single'];
 export function defaultTone(r: Reading, def: SignalDef | undefined): Tone | null {
   if (r.t === 'state') {
     if (r.key === 'major' || r.key === 'MAJOR' || r.key === 'critical') return 'danger';
+    // A mode is a choice: which one is never a caution.
+    if (r.caution && def && MODES.includes(def.id)) return null;
     if (r.key === 'minor' || r.key === 'MINOR' || r.key === 'warn' || r.caution) return 'warn';
     return null;
   }
@@ -199,6 +202,8 @@ const three = (x: number) => (Math.abs(x) >= 99.95 ? x.toFixed(0) : Math.abs(x) 
 export function distanceText(m: number): string {
   const a = Math.abs(m);
   if (Math.round(a) < 10_000) return `${Math.round(m).toLocaleString('en-US')} m`;
+  // An orbit stays in km: Mm from 10,000 km on.
+  if (a < 9.9995e6) return a < 999_500 ? `${three(m / 1000)} km` : `${Math.round(m / 1000).toLocaleString('en-US')} km`;
   const [size, unit] = UNITS_OF_LENGTH.find(([s]) => Number((a / s).toPrecision(3)) >= 1)!;
   return `${three(m / size)} ${unit}`;
 }

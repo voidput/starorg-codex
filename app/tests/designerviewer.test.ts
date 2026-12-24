@@ -92,6 +92,8 @@ test('the four looks of our own pass checkLook, round-trip, and cover the token 
   const looks = own.map((id) => BUILTIN_LOOKS[id]);
   // Every frame but none is used by a built-in; each backdrop and corner; the rail with colours and marks.
   const frames = new Set([...looks, BUILTIN_LOOKS.hud].map((l) => l.frame.frame));
+  // (`underline` is a ship maker's: Origin.)
+  frames.add(BUILTIN_LOOKS['maker-origin']!.frame.frame);
   for (const f of FRAMES.filter((f) => f !== 'none')) assert.ok(frames.has(f), f);
   assert.deepEqual(new Set(looks.map((l) => l.effects.backdrop)), new Set(['grid', 'dots', 'none']));
   assert.deepEqual(new Set(looks.map((l) => l.shape.corner)), new Set(['square', 'cut', 'round']));

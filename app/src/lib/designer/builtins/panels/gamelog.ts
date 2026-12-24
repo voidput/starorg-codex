@@ -20,7 +20,7 @@ export default panels({
   order: 110,
   panels: {
     'builtin-log-session': {
-      name: 'Session',
+      name: 'Session from the log',
       title: 'Session',
       size: { default: [8, 4], min: [8, 3], max: [16, 8] },
       elements: [

@@ -55,7 +55,7 @@ function legible(color: string, on: string, need: number): string {
  * the variants (for the ten of lib/makerTheme.ts, the closest to its `shape`), and replaces a tone that would look
  * like the maker's own colour (`tones`).
  */
-export function makerLook(id: LookMakerId, order: number, note: string, parts: LookParts, tones: Partial<Pick<Record<ColourToken, string>, 'ok' | 'warn' | 'danger'>> = {}): BuiltinLook {
+export function makerLook(id: LookMakerId, order: number, note: string, parts: LookParts, tones: Partial<Pick<Record<ColourToken, string>, 'ok' | 'warn' | 'danger' | 'muted' | 'text'>> = {}): BuiltinLook {
   const m = LOOK_MAKERS[id];
   const bg = mixHex('#04060A', m.color, 0.03);
   const surface = m.glass ? mixHex('#090B10', m.glass, m.glassAlpha * 0.5) : mixHex('#090D13', m.color, 0.06);

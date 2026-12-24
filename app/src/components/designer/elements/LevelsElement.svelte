@@ -10,9 +10,8 @@
   import { levelsLayout } from '@/lib/designer/instruments';
   import { signalDef } from '@/lib/designer/signals';
   import { accepts } from '@/lib/designer/panel';
-  import { TONE_WORD, isMissing, MISSING_WORD, levelOf, readSignal, readingText, toneFor } from '@/lib/designer/values';
+  import { TONE_WORD, isMissing, levelOf, readSignal, readingText, toneFor } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
-  import MissingFace from './MissingFace.svelte';
   import GaugeElement from './GaugeElement.svelte';
 
   let { el, values, variant, labelPx = 14, wide = 1 }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number } = $props();
@@ -28,20 +27,15 @@
       return { i, it, def, r, wrong, level, missing, tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def) };
     }),
   );
-  /** None of them known: said once, large enough to read, over the empty scales. */
-  const none = $derived(items.every((x) => x.missing) && !items.some((x) => x.wrong) && isMissing(items[0]!.r) ? items[0]!.r : null);
   const longest = $derived(Math.max(...items.map((x) => x.label.length)));
   const lay = $derived(levelsLayout({ style: el.style ?? 'nested', w, h, n: items.length, name: longest, value: 4, px: labelPx, wide }));
-  /** Its values stand in rows: the word goes there. */
-  const listed = $derived(lay.mode === 'list' || lay.mode === 'legend');
   /** Rings from outside in; each a three-quarter turn from the top. */
   const ring = (i: number, d: number, stroke: number, gap: number) => d / 2 - 1 - stroke / 2 - i * (stroke + gap);
   const spoken = $derived(items.map((x) => `${x.label} ${x.missing ? 'not known' : x.text}${x.tone && x.tone !== 'dim' ? `, ${TONE_WORD[x.tone]}` : ''}`).join(', '));
 </script>
 
-<div class="cp-levels" data-mode={lay.mode} data-none={none && !listed ? '' : undefined} data-side={(lay.mode === 'legend' && lay.side) || undefined} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="cp-levels" data-mode={lay.mode} data-side={(lay.mode === 'legend' && lay.side) || undefined} bind:clientWidth={w} bind:clientHeight={h}>
   <span class="cp-sr">{spoken}</span>
-  {#if none && isMissing(none) && !listed}<span class="cp-levels-none" aria-hidden="true"><MissingFace r={none} /></span>{/if}
   {#if lay.mode === 'nested' || lay.mode === 'legend'}
     <span class="cp-rings" style:width="{lay.d}px" style:height="{lay.d}px" aria-hidden="true">
       <svg width={lay.d} height={lay.d}>
@@ -67,9 +61,9 @@
     </span>
   {/if}
   {#if lay.mode === 'legend' || lay.mode === 'list'}
-    <span class="cp-level-list" data-bars={(lay.mode === 'list' && h / items.length >= 28) || undefined} aria-hidden="true" style:font-size="{none && listed ? Math.max(9, (lay.px * (longest + 5)) / (longest + 8)) : lay.px}px">
+    <span class="cp-level-list" data-bars={(lay.mode === 'list' && h / items.length >= 28) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
       {#each items as x (x.i)}
-        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value">{none && isMissing(none) && listed ? MISSING_WORD[none.t] : x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{(x.level ?? 0) * 100}%"></span></span>{/if}</span>
+        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value">{x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{(x.level ?? 0) * 100}%"></span></span>{/if}</span>
       {/each}
     </span>
   {:else if lay.mode === 'row'}

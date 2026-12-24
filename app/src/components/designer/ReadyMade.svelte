@@ -15,7 +15,7 @@
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
-  import { pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
+  import { PREVIEW_T, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
 
   let { onopen, onduplicate, ondisplay, displayBusy = false, full = false, level = 2 }: { onopen: (d: Design) => void; onduplicate: (d: Design) => void; /** Show on the display window (the Screens page). */ ondisplay?: (d: Design) => void; displayBusy?: boolean; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
 
@@ -56,7 +56,7 @@
           <div class="dz-frame" style:width="{SHAPE_SIZE[shape][0] * fit}px" style:height="{SHAPE_SIZE[shape][1] * fit}px">
             {#if near[d.id]}
               <div class="origin-top-left" inert aria-hidden="true" style:width="{SHAPE_SIZE[shape][0]}px" style:height="{SHAPE_SIZE[shape][1]}px" style:transform="scale({fit})">
-                <DesignPage page={d.pages[0]!} look={pageLook(d, 0, {})} panelOf={(r) => panelFor(r, {})} sample={sampleValues(b.sample, 40)} context={b.sample} {shape} input="pointer" gap={8} preview />
+                <DesignPage page={d.pages[0]!} look={pageLook(d, 0, {})} panelOf={(r) => panelFor(r, {})} sample={sampleValues(b.sample, PREVIEW_T)} context={b.sample} {shape} input="pointer" gap={8} preview />
               </div>
             {/if}
           </div>

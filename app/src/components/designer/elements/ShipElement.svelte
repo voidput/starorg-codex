@@ -22,7 +22,8 @@
   const hullR = $derived(el.hull ? readSignal(values, el.hull) : null);
   const hull = $derived(hullR ? levelOf(hullR, signalDef(el.hull!)) : null);
   const word = (t: string) => (t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok');
-  const arcs = $derived(faceArcs(faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
+  const gone = $derived(wrong || isMissing(r) || !faces.length);
+  const arcs = $derived(faceArcs(gone ? 4 : faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
   const hullTone = $derived(hull === null ? null : word(levelTone(hull, 0.3)));
 
   /** Marks that are on now: the others leave no trace, so a quiet ship is quiet. */
@@ -52,8 +53,9 @@
 </script>
 
 <div class="cp-ship" data-side={side || undefined} bind:clientWidth={w} bind:clientHeight={h}>
-  {#if wrong || isMissing(r) || !faces.length}
-    <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
+  {#if gone}
+    <span class="cp-outline"><svg width={D} height={D} aria-hidden="true">{#each arcs as a (a.label)}<path class="cp-ring-track" d={arcPath(c, c, R, a.start, a.end)} stroke-width={S} />{/each}</svg>
+    <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} /></span>
   {:else}
     <span class="cp-sr">{spoken}</span>
     <svg width={D} height={D} aria-hidden="true">
@@ -71,7 +73,6 @@
         <path class="cp-hull" d={SHAPE} />
         {#if hull !== null}<path class="cp-hull-fill" data-tone={hullTone} d={SHAPE} clip-path="url(#{uid}-h)" />{/if}
       </g>
-      {#if hull !== null && facePx >= 10 && (arcs.length < 3 || R - S / 2 - facePx * 2.9 > D * 0.215)}<text class="cp-face-text" data-tone={hullTone} x={c} y={c + D * 0.215} font-size={facePx} text-anchor="middle" dominant-baseline="central">HULL {Math.round(hull * 100)}</text>{/if}
     </svg>
     {#if side || under}
       <span class="cp-ship-marks" aria-hidden="true" style:font-size="{markPx}px" style:width={side ? `${col}px` : '100%'}>

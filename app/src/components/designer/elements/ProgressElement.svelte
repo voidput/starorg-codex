@@ -22,7 +22,7 @@
   const name = $derived(el.label ?? signalWords(el.signal));
   const lost = $derived(wrong || isMissing(r) ? (isMissing(r) ? r : { t: 'bad' as const }) : goalR && isMissing(goalR) ? goalR : p.share === null ? { t: 'na' as const } : null);
   const counts = $derived(p.goal !== null && Number.isInteger(p.goal) && p.goal <= 12 && def?.kind.t === 'count' ? p.goal : 0);
-  const text = $derived(lost ? '' : p.done && el.done_text ? el.done_text : p.goal !== null ? `${readingText(r, def)} / ${formatNumber(p.goal, def, undefined, now)}` : `${Math.round((p.share ?? 0) * 100)}%`);
+  const text = $derived(lost ? '' : p.done && el.done_text ? el.done_text : p.goal !== null ? `${readingText(r, def)} of ${formatNumber(p.goal, def, undefined, now)}` : `${Math.round((p.share ?? 0) * 100)}%`);
   const left = $derived(p.left === null || p.done ? '' : `${formatNumber(p.left, undefined, 'duration')} left`);
   const t = $derived<Tone | null>(p.done ? 'ok' : tone);
 

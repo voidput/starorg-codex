@@ -1,5 +1,164 @@
-/** Built-in panels: flight (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). Read-only data; one author at a time owns this file. */
+/**
+ * Built-in panels: flight (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). Speed is the
+ * value of the group; height, climb, G and boost stand beside it. Vertical speed
+ * is one signed number everywhere, and the height over the ground turns into "Landed" on the pad. Read-only
+ * data; one author at a time owns this file.
+ */
+import type { BarEl, CompassEl, DialEl, Element, GaugeEl, LampEl, LampsEl, ReadoutEl, Rect, StackEl, TapeEl, TextSize } from '../../panel.ts';
 import { inShip, panels } from '../_panels.ts';
+
+// The limits of the alert rules (alerts.default.json), so a colour and an alert agree: boost low at
+// 25 % and empty at 1 %, G-load at 9, gear down over 120 m/s.
+const speed = { kind: 'readout', signal: 'ship.speed', label: 'Speed', format: 'int', unit: 'm/s' } satisfies Omit<ReadoutEl, 'at'>;
+// 30 degree marks, six at most: each keeps its number while the scale moves.
+const headingTape = { kind: 'tape', signal: 'ship.heading', step: 30, span: 160 } satisfies Omit<TapeEl, 'at'>;
+const ring = { kind: 'compass', signal: 'ship.heading' } satisfies Omit<CompassEl, 'at'>;
+const altitude = { kind: 'readout', signal: 'ship.altitude', label: 'Altitude', format: 'distance' } satisfies Omit<ReadoutEl, 'at'>;
+const air = { kind: 'readout', signal: 'ship.atmosphere', label: 'Air', format: 'text' } satisfies Omit<ReadoutEl, 'at'>;
+const g = { kind: 'readout', signal: 'ship.g', label: 'G now', format: '1dp', unit: 'G', tones: [{ above: 8.95, tone: 'danger' }, { above: 6, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+/** The whole scale of a ship: slow flight low on the left, NAV speeds to the right. */
+const speedDial = { kind: 'dial', signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200 } satisfies Omit<DialEl, 'at'>;
+/** G now by the needle, the peak as the mark on the rim. */
+const gDial = { kind: 'dial', signal: 'ship.g', label: 'G now', format: '1dp', min: -2, max: 12, peak: 'ship.g_peak', tones: [{ above: 8.95, tone: 'danger' }, { above: 6, tone: 'warn' }] } satisfies Omit<DialEl, 'at'>;
+const peak = { kind: 'readout', signal: 'ship.g_peak', label: 'Peak', format: '1dp', unit: 'G' } satisfies Omit<ReadoutEl, 'at'>;
+const SPENT: GaugeEl['tones'] = [{ below: 0.015, tone: 'danger' }, { below: 0.255, tone: 'warn' }];
+const boost = { kind: 'gauge', signal: 'ship.boost', label: 'Boost', sweep: 270, tones: SPENT } satisfies Omit<GaugeEl, 'at'>;
+const boostBar = { kind: 'bar', signal: 'ship.boost', label: 'Boost', tones: SPENT } satisfies Omit<BarEl, 'at'>;
+
+/** Vertical speed as one signed number; a caution from `limit` m/s down, red when that is close to the ground. */
+function climb(at: Rect, size: TextSize, limit = 50): StackEl {
+  const el = { kind: 'readout', signal: 'ship.vertical_speed', label: 'Vertical speed', format: 'int', unit: 'm/s', at, size } satisfies ReadoutEl;
+  return {
+    kind: 'stack',
+    at,
+    cases: [{ when: { all: [{ signal: 'ship.altitude_radar', below: 100 }, { signal: 'ship.vertical_speed', below: -10 }] }, elements: [{ ...el, tones: [{ below: -10, tone: 'danger' }] }] }],
+    else: [{ ...el, tones: [{ below: -limit, tone: 'warn' }] }],
+  };
+}
+
+/** Height over the ground by radar; "Landed" once down. `near`: caution under 50 m (not while landing, where low is the aim). */
+function ground(at: Rect, size: TextSize, near = true): StackEl {
+  const el = { kind: 'readout', signal: 'ship.altitude_radar', format: 'distance', label: 'To ground', at, size } satisfies ReadoutEl;
+  return {
+    kind: 'stack',
+    at,
+    cases: [{ when: { signal: 'ship.landed', is: true }, elements: [{ kind: 'readout', signal: 'ship.landed', label: 'To ground', map: { true: 'Landed' }, tones: [{ is: true, tone: 'ok' }], at, size }] }],
+    else: [near ? { ...el, tones: [{ below: 50, tone: 'warn' }] } : el],
+  };
+}
+
+/** The boost in a word: out, in use, low until it has recovered, or idle (short words: a narrow tile keeps their name). */
+function burn(at: Rect, size: TextSize): StackEl {
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { signal: 'ship.boost', below: 0.015 }, elements: [{ kind: 'readout', signal: 'ship.boost.critical', label: 'State', map: { true: 'Out', false: 'Out' }, tones: [{ is: true, tone: 'danger' }, { is: false, tone: 'danger' }], at, size }] },
+      { when: { signal: 'ship.boost.engaged', is: true }, elements: [{ kind: 'readout', signal: 'ship.boost.engaged', label: 'State', icon: 'zap', map: { true: 'In use' }, at, size }] },
+      { when: { any: [{ signal: 'ship.boost.critical', is: true }, { signal: 'ship.boost', below: 0.255 }] }, elements: [{ kind: 'readout', signal: 'ship.boost.critical', label: 'State', map: { true: 'Low', false: 'Low' }, tones: [{ is: true, tone: 'warn' }, { is: false, tone: 'warn' }], at, size }] },
+    ],
+    else: [{ kind: 'readout', signal: 'ship.boost.engaged', label: 'State', map: { false: 'Idle' }, at, size }],
+  };
+}
+
+const GEAR = { UP: 'Up', DEPLOYING: 'Extends', DOWN: 'Down', RETRACTING: 'Retracts' };
+/** The gear: green when down, a caution when it is still up under 200 m. */
+function gear(at: Rect, size: TextSize): StackEl {
+  const el = { kind: 'readout', signal: 'control.gear', label: 'Gear', map: GEAR, at, size } satisfies ReadoutEl;
+  return {
+    kind: 'stack',
+    at,
+    cases: [{ when: { signal: 'ship.altitude_radar', below: 200 }, elements: [{ ...el, tones: [{ is: 'DOWN', tone: 'ok' }, { is: 'UP', tone: 'warn' }] }] }],
+    else: [{ ...el, tones: [{ is: 'DOWN', tone: 'ok' }] }],
+  };
+}
+/** Speed on the way down: a caution over the gear's own limit once it is out. */
+function approach(at: Rect, size: TextSize): StackEl {
+  return {
+    kind: 'stack',
+    at,
+    cases: [{ when: { signal: 'control.gear', is: 'DOWN' }, elements: [{ ...speed, tones: [{ above: 120, tone: 'danger' }], at, size }] }],
+    else: [{ ...speed, at, size }],
+  };
+}
+
+/** Something close by. */
+const near = (at: Rect): LampEl => ({ kind: 'lamp', at, size: 'l', signal: 'alert.proximity_warning', label: 'Around you', map: { active: 'Too close', clear: 'Clear' } });
+
+const ASSISTS: LampsEl['items'] = [
+  { signal: 'control.master_mode', label: 'Mode' },
+  { signal: 'control.ifcs.decoupled', label: 'Coupling', map: { COUPLED: 'Coupled', DECOUPLED: 'Decoupled' } },
+  { signal: 'control.ifcs.g_safe', label: 'G-safe', map: { ON: 'On', ARMED: 'Armed', OFF: 'Off' } },
+  { signal: 'control.ifcs.esp', label: 'ESP', map: { ON: 'On', ARMED: 'Armed', OFF: 'Off' } },
+];
+const assists = (columns: number): Element[] => [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns, items: ASSISTS }];
+
+type Body = Readonly<Record<'main' | 'strip' | 'desk' | 'tall' | 'column', Element[]>>;
+/** Speed left, load and boost right, where you are between them. The same order in every shape. */
+const FLIGHT: Body = {
+  main: [
+    { ...headingTape, size: 'xl', at: [0, 0, 24, 4] },
+    { ...speedDial, at: [0, 4, 8, 20] },
+    { ...altitude, size: 'l', at: [8, 4, 9, 5] },
+    ground([8, 9, 9, 5], 'l'),
+    climb([8, 14, 9, 5], 'l'),
+    { ...air, label: 'Air density', at: [8, 19, 9, 5] },
+    { ...gDial, at: [17, 4, 7, 15] },
+    { ...boostBar, size: 'l', at: [17, 19, 7, 5] },
+  ],
+  strip: [
+    { ...headingTape, size: 'xl', at: [7, 0, 11, 9] },
+    { ...speedDial, at: [0, 0, 7, 24] },
+    { ...altitude, size: 'xl', at: [7, 10, 6, 7] },
+    ground([7, 17, 6, 7], 'l'),
+    climb([13, 10, 5, 7], 'l'),
+    { ...air, label: 'Air density', at: [13, 17, 5, 7] },
+    { ...boost, size: 'l', at: [18, 0, 6, 16] },
+    { ...g, size: 'l', at: [19, 17, 5, 7] },
+  ],
+  desk: [
+    { ...headingTape, size: 'xl', at: [0, 0, 24, 4] },
+    { ...speedDial, at: [0, 5, 14, 15] },
+    { ...altitude, size: 'l', at: [14, 5, 10, 5] },
+    ground([14, 10, 10, 5], 'l'),
+    climb([14, 15, 10, 5], 'l'),
+    { ...boostBar, at: [0, 20, 13, 4] },
+    { ...g, at: [14, 20, 5, 4] },
+    { ...air, at: [19, 20, 5, 4] },
+  ],
+  tall: [
+    { ...headingTape, size: 'xl', at: [0, 0, 24, 3] },
+    { ...speedDial, at: [0, 4, 24, 9] },
+    { ...altitude, size: 'l', at: [0, 13, 13, 4] },
+    ground([0, 17, 13, 4], 'l'),
+    climb([13, 13, 11, 4], 'l'),
+    { ...g, size: 'l', at: [13, 17, 11, 4] },
+    { ...boostBar, size: 'l', at: [0, 21, 13, 3] },
+    { ...air, at: [14, 21, 10, 3] },
+  ],
+  column: [
+    { ...headingTape, size: 'xl', at: [0, 0, 24, 2] },
+    { ...speedDial, at: [0, 3, 24, 7] },
+    { ...altitude, size: 'l', at: [0, 10, 24, 3] },
+    ground([0, 13, 24, 3], 'l'),
+    climb([0, 16, 24, 3], 'l'),
+    { ...g, size: 'l', at: [0, 19, 24, 3] },
+    { ...boostBar, at: [0, 22, 24, 2] },
+  ],
+};
+/** In this order on every shape: to ground, vertical speed, gear, speed, around you. */
+const LANDING: Body = {
+  main: [ground([0, 0, 13, 13], 'xl', false), climb([13, 0, 11, 13], 'xl', 10), gear([0, 13, 9, 11], 'xl'), approach([9, 13, 7, 11], 'l'), near([16, 14, 8, 9])],
+  strip: [ground([0, 0, 6, 24], 'xl', false), climb([6, 0, 5, 24], 'xl', 10), gear([11, 0, 5, 24], 'xl'), approach([16, 0, 4, 24], 'l'), near([20, 4, 4, 16])],
+  desk: [ground([0, 0, 13, 13], 'xl', false), climb([13, 0, 11, 13], 'xl', 10), gear([0, 13, 9, 11], 'xl'), approach([9, 13, 7, 11], 'l'), near([16, 14, 8, 9])],
+  tall: [ground([0, 0, 24, 7], 'xl', false), climb([0, 7, 24, 6], 'xl', 10), gear([0, 13, 13, 6], 'xl'), approach([13, 13, 11, 6], 'l'), near([0, 19, 24, 5])],
+  column: [ground([0, 0, 24, 6], 'xl', false), climb([0, 6, 24, 5], 'xl', 10), gear([0, 11, 24, 5], 'xl'), approach([0, 16, 24, 4], 'l'), near([0, 20, 24, 4])],
+};
+const shapesOf = (b: Body) => ({ strip: { elements: b.strip }, desk: { elements: b.desk }, tall: { elements: b.tall }, column: { elements: b.column } });
+/** The flight figures; while the gear is on its way or down, the landing's in their place. */
+const live = (k: keyof Body): Element[] => [
+  { kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { any: [{ signal: 'control.gear', is: 'DOWN' }, { signal: 'control.gear', is: 'DEPLOYING' }] }, elements: LANDING[k] }], else: FLIGHT[k] },
+];
 
 export default panels({
   id: 'flight',
@@ -9,11 +168,11 @@ export default panels({
     'builtin-speed': {
       name: 'Speed',
       title: 'Speed',
-      size: { default: [6, 4], min: [4, 3], max: [12, 8] },
+      size: { default: [6, 4], min: [5, 3], max: [12, 6] },
       needs: inShip,
       elements: [
-        { kind: 'readout', at: [0, 0, 24, 14], signal: 'ship.speed', format: 'int', unit: 'm/s', label: 'SCM speed', tones: [{ above: 1200, tone: 'warn' }] },
-        { kind: 'tape', at: [0, 14, 24, 10], signal: 'ship.speed', step: 50, span: 400 },
+        { ...speed, label: 'Now', size: 'xl', at: [0, 0, 24, 15] },
+        { ...boostBar, at: [0, 15, 24, 9] },
       ],
     },
     'builtin-heading': {
@@ -21,49 +180,92 @@ export default panels({
       title: 'Heading',
       size: { default: [6, 5], min: [4, 4], max: [12, 12] },
       needs: inShip,
-      elements: [
-        { kind: 'compass', at: [0, 0, 24, 24], signal: 'ship.heading' },
-      ],
+      elements: [{ ...ring, size: 'l', at: [0, 0, 24, 24] }],
+      shapes: {
+        strip: {
+          elements: [{ ...headingTape, size: 'xl', at: [0, 1, 24, 22] }],
+        },
+      },
     },
     'builtin-altitude': {
       name: 'Altitude',
-      title: 'Altitude',
-      size: { default: [6, 6], min: [4, 4], max: [12, 12] },
+      title: 'Height',
+      size: { default: [8, 5], min: [6, 4], max: [14, 8] },
       needs: inShip,
       elements: [
-        { kind: 'readout', at: [0, 0, 24, 8], signal: 'ship.altitude', format: 'distance', label: 'Altitude' },
-        { kind: 'tape', at: [0, 8, 24, 8], signal: 'ship.altitude', step: 100, span: 2000 },
-        { kind: 'readout', at: [0, 16, 24, 8], signal: 'ship.vertical_speed', format: 'int', unit: 'm/s', label: 'Vertical', tones: [{ below: -50, tone: 'warn' }] },
+        { ...altitude, size: 'xl', at: [0, 0, 24, 13] },
+        climb([0, 14, 8, 10], 'm'),
+        ground([8, 14, 9, 10], 'm'),
+        { ...air, at: [17, 14, 7, 10] },
       ],
+      shapes: {
+        strip: {
+          elements: [{ ...altitude, size: 'xl', at: [0, 0, 9, 24] }, climb([9, 0, 5, 24], 'l'), ground([14, 0, 5, 24], 'l'), { ...air, at: [19, 0, 5, 24] }],
+        },
+        tall: {
+          elements: [{ ...altitude, size: 'xl', at: [0, 0, 24, 8] }, climb([0, 8, 24, 6], 'l'), ground([0, 14, 24, 5], 'l'), { ...air, at: [0, 19, 24, 5] }],
+        },
+        column: {
+          elements: [{ ...altitude, size: 'xl', at: [0, 0, 24, 6] }, climb([0, 6, 24, 6], 'l'), ground([0, 12, 24, 6], 'l'), { ...air, at: [0, 18, 24, 6] }],
+        },
+      },
     },
     'builtin-g': {
       name: 'G-force',
-      title: 'G',
-      size: { default: [4, 4], min: [3, 3], max: [8, 8] },
+      title: 'G-force',
+      size: { default: [5, 4], min: [5, 4], max: [10, 6] },
       needs: inShip,
       elements: [
-        { kind: 'readout', at: [0, 0, 24, 14], signal: 'ship.g', format: '1dp', unit: 'G', label: 'Now', tones: [{ above: 9, tone: 'danger' }, { above: 6, tone: 'warn' }] },
-        { kind: 'readout', at: [0, 14, 24, 10], signal: 'ship.g_peak', format: '1dp', unit: 'G', label: 'Peak' },
+        { ...gDial, at: [0, 0, 24, 18] },
+        { ...peak, at: [0, 18, 24, 6] },
       ],
+      shapes: {
+        wide: { elements: [{ ...gDial, at: [0, 0, 15, 24] }, { ...peak, size: 'l', at: [15, 4, 9, 16] }] },
+        strip: { elements: [{ ...gDial, at: [0, 0, 13, 24] }, { ...peak, size: 'l', at: [13, 0, 11, 24] }] },
+      },
+    },
+    'builtin-boost': {
+      name: 'Boost',
+      title: 'Boost',
+      size: { default: [6, 4], min: [5, 3], max: [12, 8] },
+      needs: inShip,
+      elements: [{ ...boost, label: 'Left', size: 'l', at: [0, 0, 14, 24] }, burn([15, 3, 9, 18], 'l')],
+      shapes: {
+        tall: { elements: [{ ...boost, label: 'Left', size: 'l', at: [0, 0, 24, 16] }, burn([0, 17, 24, 7], 'l')] },
+        column: { elements: [{ ...boost, label: 'Left', size: 'l', at: [0, 0, 24, 14] }, burn([0, 15, 24, 7], 'l')] },
+      },
     },
     'builtin-assists': {
       name: 'Flight assists',
       title: 'Assists',
-      size: { default: [8, 4], min: [6, 3], max: [16, 8] },
+      size: { default: [8, 4], min: [6, 3], max: [16, 6] },
       needs: inShip,
-      elements: [
-        {
-          kind: 'lamps',
-          at: [0, 0, 24, 24],
-          columns: 2,
-          items: [
-            { signal: 'control.master_mode', label: 'Mode' },
-            { signal: 'control.ifcs.g_safe', label: 'G-safe' },
-            { signal: 'control.ifcs.esp', label: 'ESP' },
-            { signal: 'control.ifcs.decoupled', label: 'Coupling', map: { COUPLED: 'Coupled', DECOUPLED: 'Decoupled' } },
-          ],
-        },
-      ],
+      elements: assists(2),
+      shapes: { column: { elements: assists(1) } },
+    },
+    'builtin-flight-large': {
+      name: 'Flight, large',
+      title: 'Flight',
+      size: { default: [15, 7], min: [14, 7], max: [24, 12] },
+      needs: inShip,
+      elements: FLIGHT.main,
+      shapes: shapesOf(FLIGHT),
+    },
+    'builtin-flight-live': {
+      name: 'Flight that turns to landing',
+      title: 'Flight',
+      size: { default: [15, 7], min: [14, 7], max: [24, 12] },
+      needs: inShip,
+      elements: live('main'),
+      shapes: { strip: { elements: live('strip') }, desk: { elements: live('desk') }, tall: { elements: live('tall') }, column: { elements: live('column') } },
+    },
+    'builtin-landing': {
+      name: 'Landing',
+      title: 'Landing',
+      size: { default: [14, 6], min: [9, 5], max: [24, 12] },
+      needs: inShip,
+      elements: LANDING.main,
+      shapes: shapesOf(LANDING),
     },
   },
 });

@@ -61,7 +61,9 @@
     return i;
   });
   const seen = $derived(lines.filter((l) => l.ok).flatMap((l) => (data?.series[l.it.signal] ?? []).slice(from)));
-  const any = $derived(seen.some((v) => v !== null));
+  /** A line needs a little past: with none yet it says so, and draws once there is some. */
+  const any = $derived(seen.filter((v) => v !== null).length > 5 * lines.length);
+  const waits = $derived(!any && lines.some((l) => !isMissing(l.r)));
   const range = $derived(chartRange(seen, first, el.limits));
 
   const px = $derived(Math.max(11, Math.min(labelPx * 0.92, 18)));
@@ -104,7 +106,7 @@
 <div class="cp-chart" bind:clientWidth={w} bind:clientHeight={h}>
   <span class="cp-sr">{lines.map((l) => `${l.name} ${l.text}`).join(', ')}, the last {agoText(span / 1000).slice(1)}</span>
   {#if !any}
-    <span class="cp-chart-none"><span class="cp-label" aria-hidden="true">{lines[0]!.name}</span><MissingFace r={lost} /></span>
+    <span class="cp-chart-none"><span class="cp-label" aria-hidden="true">{waits ? 'No history yet' : lines[0]!.name}</span>{#if !waits}<MissingFace r={lost} />{/if}</span>
   {:else}
     {#if legend}
       <span class="cp-chart-legend" data-stack={!legendFits || undefined} aria-hidden="true" style:height="{legend}px" style:font-size="{px}px">

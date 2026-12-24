@@ -1401,6 +1401,12 @@ export function buttonsOf(panel: Panel, opts: { dangerous?: readonly string[] } 
   return out;
 }
 
+/** Drawn without its title and plate: page keys alone, or a message line that was given no title. */
+export function isBare(p: Pick<Panel, 'elements' | 'title'>): boolean {
+  if (!p.elements.length) return false;
+  return p.elements.every((e) => e.kind === 'page') || (!p.title && p.elements.every((e) => e.kind === 'banner'));
+}
+
 /** Every signal id the panel reads (bindings, button states, rules), once each, in order of first use. */
 export function signalsOf(panel: Panel): string[] {
   const out: string[] = [];

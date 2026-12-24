@@ -62,7 +62,7 @@
  * blocks continue the strip below the turn. Drawn by ::before under the title and the body.
  */
 .cp[data-frame='elbow'] {
-  --eh: calc(var(--look-edge-width) * 3 + 8px);
+  --eh: max(calc(var(--look-edge-width) * 3 + 8px), calc(var(--look-label-size) * 1.25 + 4px));
   --ew: 10px;
   --er: calc(var(--look-radius) * 0.6 + 4px);
   border-color: transparent;
@@ -267,6 +267,15 @@
   flex: none;
   color: var(--look-accent);
 }
+.cp-value,
+.cp-lamp-word,
+.cp-kf-word,
+.cp-dial-number,
+.cp-chart-text,
+.cp-face-text {
+  /* Figures and state words may have a plainer face than the names. */
+  font-family: var(--look-value-face, var(--look-face));
+}
 .cp-value {
   color: var(--look-text);
   font-size: min(var(--look-value-size), 55cqh, 22cqw);
@@ -274,6 +283,8 @@
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  /* The tails of g, p and y: inside the box, which cuts what it does not hold (fit.ts counts 1.15). */
+  padding-bottom: 0.1em;
   /* A value is never cut with an ellipsis: elements size it to fit (lib/designer/fit.ts). */
   overflow: hidden;
   text-overflow: clip;
@@ -349,6 +360,18 @@
     font-size: min(var(--look-label-size), 40cqh);
   }
 }
+/* Beside a bar's name the words need more room than alone. */
+@container (max-width: 140px) {
+  .cp .cp-bar .cp-missing {
+    font-size: 0;
+    border-color: transparent;
+    padding: 0;
+  }
+  .cp .cp-bar .cp-missing::before {
+    content: '\2013';
+    font-size: min(var(--look-label-size), 40cqh);
+  }
+}
 .cp-missing[data-missing='no_ship'] {
   border-style: dotted;
 }
@@ -384,14 +407,20 @@
   justify-items: center;
   text-align: center;
 }
+.cp-readout[data-align='center'] .cp-missing,
+.cp-shield > .cp-missing {
+  justify-self: center;
+}
 .cp-readout[data-align='end'] {
   justify-items: end;
   text-align: end;
 }
 /* What the variant's own frame takes from the cell's width. */
 .cp[data-readout='boxed'] .cp-readout {
+  /* A quiet plate: the figure is what is seen, not a frame round every one. */
   --cp-inset: 16px;
-  border: var(--look-edge-width) solid var(--look-edge);
+  border: var(--look-edge-width) solid color-mix(in srgb, var(--look-edge) 35%, transparent);
+  background: color-mix(in srgb, var(--look-text) 4%, var(--look-surface));
   border-radius: var(--look-radius);
   padding: 2px 6px;
 }
@@ -477,6 +506,20 @@
 .cp-bar[data-tone='warn'] .cp-fill {
   background: var(--look-warn);
 }
+/* Too low: the whole track says so, not only the sliver that is left; the value large beside its name. */
+.cp-bar[data-tone='danger'] .cp-track {
+  background: color-mix(in srgb, var(--look-danger) 34%, var(--look-surface));
+}
+@container (min-width: 150px) and (min-height: 52px) {
+  .cp-bar[data-tone='danger'] .cp-bar-head {
+    align-items: center;
+  }
+  .cp-bar[data-tone='danger'] .cp-value-sm {
+    font-size: calc(var(--look-label-size) * 1.6);
+    font-weight: 800;
+    line-height: 1;
+  }
+}
 .cp-bar[data-tone='danger'] .cp-fill {
   background: var(--look-danger);
 }
@@ -561,6 +604,10 @@
 }
 .cp-gauge-mid .cp-label {
   font-size: min(max(var(--look-label-size), 7cqmin), 12cqmin, max(11px, calc(58cqmin / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+}
+.cp-gauge-mid .cp-missing,
+.cp-gauge > .cp-missing {
+  justify-self: center;
 }
 .cp-shield:has(.cp-shield-total) {
   grid-template-rows: minmax(0, 1fr) auto;
@@ -690,9 +737,10 @@
   border: 1px solid var(--look-edge);
   background: transparent;
 }
+/* On is a plain filled dot: the accent is for keys that are on, a colour for what is wrong. */
 .cp-lamp[data-lit] .cp-lamp-dot {
-  background: var(--look-accent);
-  border-color: var(--look-accent);
+  background: var(--look-text);
+  border-color: var(--look-text);
 }
 .cp-lamp[data-tone='warn'] .cp-lamp-dot {
   background: var(--look-warn);
@@ -706,7 +754,8 @@
   border-style: dashed;
 }
 .cp-lamp-word {
-  font-size: min(var(--look-label-size), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.76 * var(--cp-face, 1)))));
+  /* A large lamp gets large words: they grow with the cell, as a ring's figure does. */
+  font-size: min(max(var(--look-label-size), min(21cqh, calc(var(--look-label-size) * 1.4))), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.8 * var(--cp-face, 1)))));
   font-weight: 700;
   color: var(--look-text);
   letter-spacing: 0.03em;
@@ -724,7 +773,7 @@
   color: var(--look-muted);
 }
 .cp-lamp > .cp-label {
-  font-size: min(var(--look-label-size), 30cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  font-size: min(max(var(--look-label-size), min(18cqh, calc(var(--look-label-size) * 1.2))), 30cqh, max(9.5px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
 }
 .cp-lamp > .cp-missing {
   font-size: min(var(--look-label-size), 34cqh, calc((100cqw - 20px * var(--cp-k, 1)) * 0.135));
@@ -738,17 +787,20 @@
 .cp[data-lamp='tile'] .cp-lamp-dot {
   display: none;
 }
-.cp[data-lamp='tile'] .cp-lamp[data-lit] {
-  border-color: var(--look-accent);
-  background: color-mix(in srgb, var(--look-accent) 14%, transparent);
+/* Fine: a dark tile with a quiet outline. Only caution and fault light it. */
+.cp[data-lamp='tile'] .cp-lamp:not([data-tone='warn'], [data-tone='danger']) {
+  border-color: color-mix(in srgb, var(--look-edge) 45%, transparent);
+}
+.cp[data-lamp='tile'] .cp-lamp:not([data-lit], [data-tone='warn'], [data-tone='danger']) .cp-lamp-word {
+  color: var(--look-muted);
 }
 .cp[data-lamp='tile'] .cp-lamp[data-tone='warn'] {
   border-color: var(--look-warn);
-  background: color-mix(in srgb, var(--look-warn) 14%, transparent);
+  background: color-mix(in srgb, var(--look-warn) 26%, transparent);
 }
 .cp[data-lamp='tile'] .cp-lamp[data-tone='danger'] {
   border-color: var(--look-danger);
-  background: color-mix(in srgb, var(--look-danger) 14%, transparent);
+  background: color-mix(in srgb, var(--look-danger) 34%, transparent);
 }
 .cp[data-lamp='tile'] .cp-lamp[data-unverified] {
   border-style: dashed;
@@ -863,10 +915,65 @@
   border-radius: var(--look-radius);
 }
 
+.cp.cp[data-bare] {
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+.cp[data-bare]::before,
+.cp[data-bare]::after,
+.cp[data-bare] > .cp-rail {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .cp *,
   .cp {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* Nothing read: a dash in every tile, the scales dimmed, and one line for the panel beside its title. */
+.cp-lamp > .cp-missing[data-dash] {
+  font-size: max(11px, calc(var(--look-label-size) * 0.9));
+}
+.cp-missing[data-dash] {
+  border-color: transparent;
+  padding: 0;
+  color: var(--look-muted);
+}
+.cp-nodata {
+  margin-left: auto;
+  color: var(--look-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-outline {
+  position: relative;
+}
+.cp-outline > svg {
+  opacity: 0.5;
+}
+.cp-outline > .cp-missing {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: max-content;
+  height: max-content;
+  background: var(--look-surface);
+  padding: 0 0.4em;
+}
+
+/* Underline: no box, a hairline under the title. */
+.cp[data-frame='underline'] {
+  border-color: transparent;
+}
+.cp[data-frame='underline'] .cp-head:not(.cp-sr) {
+  border-bottom: 1px solid var(--look-edge);
+  padding-bottom: 3px;
 }

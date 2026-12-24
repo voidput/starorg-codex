@@ -336,20 +336,20 @@ export interface KeyFit {
 }
 
 /** Room a bold word of `n` characters takes at 1 px. */
-const run = (n: number, wide: number, em = 0.68) => n * em * wide;
+const run = (n: number, wide: number, em = 0.7) => n * em * wide;
 /** A state is in capitals: wider. */
 const CAPS = 0.82;
 
 /**
  * The parts of a key in a tile of `w` by `h` (inside its padding): the state word larger than the
  * name, the icon as large as the rest leaves. A low tile puts them in one line. The icon goes first,
- * then the note; the name and the state stay, 11 px at least, 9 where a word would be cut otherwise.
+ * then the note; the name and the state stay, 11 px at least, 9.5 where a word would be cut otherwise.
  */
 export function keyFit(i: { w: number; h: number; label: number; word: number; sub: number; icon: boolean; px: number; wide?: number; /** The name's longest word, when it has several. */ longest?: number }): KeyFit {
   const wide = i.wide ?? 1;
   const [w, h] = [Math.max(1, i.w), Math.max(1, i.h)];
-  // 11 px where it fits; a narrow tile goes to 9 before a word is cut.
-  const fit = (n: number, want: number, room: number, em?: number) => (n ? Math.max(9, Math.min(Math.max(want, 11), room / run(n, wide, em))) : 0);
+  // 11 px where it fits; a narrow tile goes to 9.5 before a word is cut.
+  const fit = (n: number, want: number, room: number, em?: number) => (n ? Math.max(9.5, Math.min(Math.max(want, 11), room / run(n, wide, em))) : 0);
   const lines = (i.label ? 1 : 0) + (i.word ? 1 : 0);
   const LH = 1.2;
   const two = !!i.longest && i.longest < i.label && run(i.label, wide) * 11 > w && h >= (lines + 1) * 11 * LH + 2;
@@ -365,7 +365,8 @@ export function keyFit(i: { w: number; h: number; label: number; word: number; s
   const big = Math.max(i.px, Math.min(w, h) * 0.13);
   let label = fit(two ? i.longest! : i.label, i.word ? big * 0.92 : big * 1.1, w);
   let word = fit(i.word, big * 1.45, w, CAPS);
-  let sub = i.sub ? Math.max(11, Math.min(i.px * 0.8, 15)) : 0;
+  // A note of long words has no place in a very narrow tile: it stays for screen readers.
+  let sub = i.sub && w >= 52 ? Math.max(11, Math.min(i.px * 0.8, 15)) : 0;
   const words = () => (label * (two ? 2 : 1) + word) * LH + (sub ? sub * 1.25 * Math.ceil((run(i.sub, wide) * sub) / w) + 2 : 0);
   /** Down to `floor`, never up to it. */
   const shrink = (floor: number) => {
@@ -377,7 +378,7 @@ export function keyFit(i: { w: number; h: number; label: number; word: number; s
   shrink(11);
   // The note goes before the name and the state get small.
   if (words() > h + 0.5) sub = 0;
-  shrink(9);
+  shrink(9.5);
   const left = h - words() - 6;
   let icon = i.icon ? Math.min(left, w * 0.5, Math.max(big * 2.4, h * 0.34)) : 0;
   if (icon < 15) icon = 0;

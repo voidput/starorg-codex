@@ -6,13 +6,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LISTS, generate, outFile } from '../scripts/gen-builtins.ts';
+import { pageHeight } from '../src/lib/designer/fit.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
 import { LOOK_FILES } from '../src/lib/designer/builtins/looks.gen.ts';
 import { PANEL_FILES } from '../src/lib/designer/builtins/panels.gen.ts';
 import { PAGE_ROWS, designLookRefs, parseDesign } from '../src/lib/designer/designs.ts';
 import { BUILTIN_LOOKS, checkLook, colourDistance, isBuiltinLookId, parseLook } from '../src/lib/designer/look.ts';
-import { buttonsOf, parsePanel, signalsOf, walk, type Panel } from '../src/lib/designer/panel.ts';
+import { buttonsOf, isBare, parsePanel, signalsOf, walk, type Panel } from '../src/lib/designer/panel.ts';
 import { ruleSignals } from '../src/lib/designer/rules.ts';
 import { SHAPES, touchIssues } from '../src/lib/designer/shapes.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
@@ -42,7 +43,7 @@ test('ids: unique over all groups, of the layouts file, and the first sixteen st
 });
 
 /** A panel's body on a tile, without its title and padding (the largest any look takes). */
-const inside = (w: number, h: number) => ({ w: w - 24, h: h - 44 });
+const inside = (w: number, h: number, bare = false) => ({ w: w - 24, h: h - (bare ? 4 : 44) });
 /** The gap round a page's cells, and the page's own edge. */
 const GAP = 8;
 
@@ -79,7 +80,7 @@ for (const g of PANEL_GROUPS) {
 
     test(`panel ${id}: buttons of 44 px at its default place on a tablet`, () => {
       const [w, h] = panel.size.default;
-      assert.deepEqual(touchIssues(panel, inside((1024 / 24) * w - GAP, (768 / PAGE_ROWS) * Math.max(h, 3) - GAP)), []);
+      assert.deepEqual(touchIssues(panel, inside((1024 / 24) * w - GAP, (768 / PAGE_ROWS) * Math.max(h, 3) - GAP, isBare(panel))), []);
     });
   }
 }
@@ -124,12 +125,13 @@ for (const b of BUILTIN_DESIGNS) {
   test(`design ${d.id}: buttons of 44 px on every touch screen, a phone included`, () => {
     for (const [f, fr] of Object.entries(FRAMES)) {
       if (fr.input !== 'touch') continue;
-      const shape = f === 'phone' ? 'wide' : f.endsWith('-up') ? 'tall' : (f as (typeof SHAPES)[number]);
-      const h = fr.h - 12 - (d.pages.length > 1 ? TABS_PX : 0);
+      const shape = f === 'phone' ? 'desk' : f.endsWith('-up') ? 'tall' : (f as (typeof SHAPES)[number]);
+      // A phone lying down keeps the page's height and scrolls (fit.ts `pageHeight`).
+      const h = pageHeight(fr.w, fr.h - (d.pages.length > 1 ? TABS_PX : 0)) - 12;
       for (const p of d.pages) {
         for (const it of p.forms[shape] ?? []) {
           const panel = BUILTIN_PANELS[p.panels.find((x) => x.id === it.p)!.panel]!;
-          const tile = inside(((fr.w - 12) / 24) * it.w - GAP, (h / PAGE_ROWS) * it.h - GAP);
+          const tile = inside(((fr.w - 12) / 24) * it.w - GAP, (h / PAGE_ROWS) * it.h - GAP, isBare(panel));
           assert.deepEqual(touchIssues(panel, tile).map((i) => `${f} ${p.id} ${it.p} ${i.path} ${i.w}x${i.h}`), []);
         }
       }

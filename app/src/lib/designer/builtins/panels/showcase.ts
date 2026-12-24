@@ -3,8 +3,8 @@
  * (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). Read-only data; one author at a time
  * owns this file.
  */
-import type { Choice, Element, Enabled, StepsEl } from '../../panel.ts';
-import { inShip, panels } from '../_panels.ts';
+import type { Choice, Element, Enabled } from '../../panel.ts';
+import { JUMP_STEPS, inShip, panels } from '../_panels.ts';
 
 const inSeat: Enabled = { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' };
 const LOW = [{ below: 0.15, tone: 'danger' }, { below: 0.3, tone: 'warn' }] as const;
@@ -15,15 +15,6 @@ const reserves = [
   { signal: 'ship.shield', label: 'Shields', tones: [...LOW] },
   { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [...LOW] },
   { signal: 'ship.fuel.quantum', label: 'Quantum', tones: [...LOW] },
-];
-
-const jump: StepsEl['steps'] = [
-  { label: 'Idle', when: { signal: 'ship.quantum.state', is: 'idle' } },
-  { label: 'Spool', when: { all: [{ signal: 'ship.quantum.state', is: 'aligning' }, { signal: 'ship.quantum.spool', below: 1 }] } },
-  { label: 'Align', when: { all: [{ signal: 'ship.quantum.state', is: 'aligning' }, { signal: 'ship.quantum.calibration', below: 1 }] } },
-  { label: 'Ready', when: { signal: 'ship.quantum.state', is: 'aligning' }, tone: 'ok' },
-  { label: 'Jump', when: { signal: 'ship.quantum.state', is: 'traveling' } },
-  { label: 'Cool', when: { signal: 'ship.quantum.state', is: 'cooldown' } },
 ];
 
 /** The same keys under each other, for a tall tile and a column. */
@@ -112,7 +103,7 @@ export default panels({
       title: 'Quantum drive',
       size: { default: [12, 3], min: [10, 2], max: [24, 6] },
       needs: inShip,
-      elements: [{ kind: 'steps', at: [0, 0, 24, 24], steps: jump, trail: true }],
+      elements: [{ kind: 'steps', at: [0, 0, 24, 24], steps: JUMP_STEPS, trail: true }],
     },
     'builtin-jump-progress': {
       name: 'Jump progress',
@@ -259,7 +250,7 @@ export default panels({
     'builtin-page-keys': {
       name: 'Page keys',
       title: 'Pages',
-      size: { default: [10, 2], min: [8, 2], max: [24, 4] },
+      size: { default: [10, 2], min: [9, 1], max: [24, 4] },
       elements: pageKeys,
       shapes: under(pageKeys, [8, 8, 8]),
     },

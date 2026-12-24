@@ -1,7 +1,7 @@
 /** Which tiles a request draws: panels at real tile sizes, designs on real screens. Pure. */
 import { BUILTIN_DESIGNS } from '../../src/lib/designer/builtins/designs.ts';
 import { PANEL_GROUPS } from '../../src/lib/designer/builtins/index.ts';
-import { surfaceScale } from '../../src/lib/designer/fit.ts';
+import { pageHeight, surfaceScale } from '../../src/lib/designer/fit.ts';
 import { BUILTIN_LOOK_IDS } from '../../src/lib/designer/look.ts';
 import type { InputKind } from '../../src/lib/designer/shapes.ts';
 import type { FollowPage } from '../../src/lib/followPage.ts';
@@ -19,6 +19,8 @@ export interface Job {
   /** Sample names; `auto`: what the panel or the page is for. */
   samples: string[];
   input: InputKind | null;
+  /** One more sheet per screen with every page of the chosen designs, to see the set as one. */
+  overview?: boolean;
 }
 
 export interface Tile {
@@ -76,7 +78,7 @@ export function plan(job: Job): SheetPlan[] {
     for (const [id, p] of Object.entries(g.panels)) {
       if (!want(job.panels, g.id, id)) continue;
       const own = SAMPLE_OF[p.needs?.context[0] ?? (g.id === 'foot' ? 'foot' : g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : 'ship')];
-      const auto = g.id === 'quantum' || id.includes('jump') ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' || /banner|ship-status/.test(id) ? 'combat' : own;
+      const auto = g.id === 'quantum' || id.includes('jump') ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' || /banner|ship-status/.test(id) ? 'ship' : own;
       const cells: [string, string, readonly [number, number]][] = [
         ['wide', 'default', p.size.default],
         ['strip', 'default', p.size.default],
@@ -112,12 +114,30 @@ export function plan(job: Job): SheetPlan[] {
           for (const [f, fr] of Object.entries(FRAMES)) {
             if (!frames(f)) continue;
             const sample = (s === 'auto' ? pageSample(b.sample, pg.id) : s) as SampleName;
-            tiles.push({ title: `${f} ${fr.w}x${fr.h}, ${sample}`, kind: 'design', id, page, look, w: fr.w, h: fr.h - (b.design.pages.length > 1 ? TABS_PX : 0), scale: 1, sample, input: job.input ?? fr.input });
+            tiles.push({ title: `${f} ${fr.w}x${fr.h}${pageHeight(fr.w, fr.h - TABS_PX) > fr.h ? ' (scrolls)' : ''}, ${sample}`, kind: 'design', id, page, look, w: fr.w, h: pageHeight(fr.w, fr.h - (b.design.pages.length > 1 ? TABS_PX : 0)), scale: 1, sample, input: job.input ?? fr.input });
           }
           out.push({ name: `design-${id.replace('builtin-design-', '')}-${pg.id}-${s}${look ? `-${look}` : ''}`, zoom: 0.6, width: 2400, tiles });
         }
       }
     });
+  }
+  if (job.overview) out.push(...overview(job, frames));
+  return out;
+}
+
+/** Every page of every chosen design on one screen, in the order of the ready-made list. */
+function overview(job: Job, frames: (id: string) => boolean): SheetPlan[] {
+  const out: SheetPlan[] = [];
+  for (const [f, fr] of Object.entries(FRAMES)) {
+    if (!frames(f)) continue;
+    const tiles: Tile[] = BUILTIN_DESIGNS.filter((b) => want(job.designs, b.design.id, b.design.id.replace('builtin-design-', ''))).flatMap((b) =>
+      b.design.pages.map((pg, page) => ({
+        title: `${f}, ${b.design.name}${b.design.pages.length > 1 ? `: ${pg.name}` : ''}`, kind: 'design' as const, id: b.design.id, page, look: null, w: fr.w, h: pageHeight(fr.w, fr.h - (b.design.pages.length > 1 ? TABS_PX : 0)), scale: 1, sample: pageSample(b.sample, pg.id), input: job.input ?? fr.input,
+      })),
+    );
+    // Four to a row on a lying screen, more of an upright one; never larger than life.
+    const across = fr.w >= fr.h ? 4 : 8;
+    if (tiles.length) out.push({ name: `overview-${f}`, zoom: Math.min(1, (3200 - 32 - 18 * across) / across / fr.w), width: 3200, tiles });
   }
   return out;
 }
