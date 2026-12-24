@@ -13,8 +13,10 @@
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
   import { Button } from '@/components/ui/button';
+  import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
+  import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { SHAPE_LABEL } from '@/lib/designer/designs';
   import { shapeOf } from '@/lib/designer/shapes';
@@ -25,14 +27,32 @@
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
+  import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
+  import { controls } from '@/lib/stores/controls.svelte';
+  import { localPad, mainReady } from '@/lib/actionsPad';
+  import { telemetryApi } from '@/lib/contract/telemetry';
   import '@/components/designer/designer.css';
 
   designer.ensure();
   // Live signals: the stream starts (or is joined) when the page opens and is let go when it
   // closes, as on the Live telemetry page; the display window keeps it if it holds it too.
-  createTelemetryView({ autoStart: true, missionsPollMs: () => 0 });
+  const tv = createTelemetryView({ autoStart: true, missionsPollMs: () => 0 });
   onDestroy(() => void telemetry.release());
+  // Buttons: the Live telemetry page's gate and press book (lib/stores/controls.svelte.ts):
+  // "Allow game actions", no replay; dangerous actions ask in this page's dialog. A question
+  // still open when the page closes is dropped, never shown later on another page.
+  controls.configure({ transport: localPad(telemetryApi), listWhen: 'always' });
+  const ready = $derived(mainReady({ settings: tv.st?.settings, replay: !!tv.replay }));
+  $effect(() => {
+    const r = ready;
+    const up = tv.connected;
+    untrack(() => controls.sync(r, up));
+  });
+  onDestroy(() => {
+    controls.confirmOpen = false;
+    controls.confirm = null;
+  });
   $effect(() => displayWin.watch());
 
   const uid = $props.id();
@@ -63,18 +83,9 @@
   const context = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
   const shape = $derived(shapeOf(box.w, box.h));
 
-  // Full window: the page behind does not scroll, and focus starts on the way out.
-  let frameEl = $state<HTMLDivElement | null>(null);
-  $effect(() => {
-    if (!full) return;
-    const main = document.getElementById('main');
-    const was = main?.style.overflow ?? '';
-    if (main) main.style.overflow = 'hidden';
-    queueMicrotask(() => frameEl?.querySelector<HTMLButtonElement>('[data-leave-full]')?.focus());
-    return () => {
-      if (main) main.style.overflow = was;
-    };
-  });
+  // Full window: a modal dialog (bits-ui): focus kept inside and starting on the way out, the
+  // page behind inert and not scrolling, Escape leaves, focus back on "Full window".
+  let fullBtn = $state<HTMLButtonElement | null>(null);
 
   function pick(id: string) {
     chosen = id;
@@ -101,13 +112,14 @@
   }
 </script>
 
-<svelte:window onstorage={onStorage} onkeydown={(e) => full && e.key === 'Escape' && !e.defaultPrevented && (full = false)} />
+<svelte:window onstorage={onStorage} />
 
 {#if !designer.loaded}
   <p class="text-muted-foreground text-[13px]">Reading your designs…</p>
 {:else if !design}
   <div class="grid max-w-[60ch] gap-3">
-    <p class="text-[14px]">No screen design yet. Make one in the Designer: pick the screen it is for, then place panels on its pages.</p>
+    <DesignerFileNotice />
+    <p class="text-[14px]">{designer.data.state === 'newer' || designer.data.state === 'damaged' ? 'No screen design can be shown.' : 'No screen design yet.'} Make one in the Designer: pick the screen it is for, then place panels on its pages.</p>
     <div><Button onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button></div>
   </div>
 {:else}
@@ -123,7 +135,7 @@
         <span class="text-[12px] font-medium">This screen is</span>
         <Segmented ariaLabel="Input of this screen" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
-      <Button variant="outline" onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
+      <Button variant="outline" bind:ref={fullBtn} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
       <Button variant="outline" disabled={displayWin.busy} onclick={() => void showOnDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
       {#if onDisplay}
         <div class="grid gap-1">
@@ -139,12 +151,32 @@
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}
       {onDisplay ? ` The display window shows ${designer.designs.find((d) => d.id === onDisplay)?.name ?? 'a design'}.` : ''}
     </p>
-    <div bind:this={frameEl} class={full ? 'fixed inset-0 z-40 bg-black' : 'dz-frame h-[min(70dvh,720px)]'} bind:clientWidth={box.w} bind:clientHeight={box.h} role={full ? 'dialog' : undefined} aria-modal={full ? 'true' : undefined} aria-label={full ? `${design.name}, full window` : undefined}>
-      <DesignViewer {design} win="main" {input} {context}>
-        {#snippet bar()}
-          {#if full}<Button size="sm" variant="secondary" data-leave-full="" onclick={() => (full = false)} aria-keyshortcuts="Escape"><Minimize aria-hidden="true" /> Leave full window</Button>{/if}
-        {/snippet}
-      </DesignViewer>
+    <div class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
+      {#if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}
     </div>
+    <Dialog.Root bind:open={full}>
+      <Dialog.Content
+        showCloseButton={false}
+        class="top-0 left-0 z-50 grid h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 gap-0 rounded-none bg-black p-0 ring-0 sm:max-w-none"
+        aria-label="{design.name}, full window"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          fullBtn?.focus();
+        }}
+      >
+        <Dialog.Title class="sr-only">{design.name}, full window</Dialog.Title>
+        {#key design.id}
+          <DesignViewer {design} win="main" {input} {context}>
+            {#snippet bar()}
+              <Dialog.Close>
+                {#snippet child({ props })}<Button {...props} size="sm" variant="secondary" aria-keyshortcuts="Escape"><Minimize aria-hidden="true" /> Leave full window</Button>{/snippet}
+              </Dialog.Close>
+            {/snippet}
+          </DesignViewer>
+        {/key}
+      </Dialog.Content>
+    </Dialog.Root>
   </div>
 {/if}
+
+<PressConfirm />

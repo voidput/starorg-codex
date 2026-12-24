@@ -222,6 +222,11 @@
 
   // Leaving the screen lets go of the stream: it stops unless the telemetry display holds it.
   onDestroy(() => void telemetry.release());
+  // A dangerous press's question still open when the page closes is dropped, never shown later.
+  onDestroy(() => {
+    controls.confirmOpen = false;
+    controls.confirm = null;
+  });
 
   const frame = $derived(v.frame);
   const hasFrame = $derived(v.hasFrame);

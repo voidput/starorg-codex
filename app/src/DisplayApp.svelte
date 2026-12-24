@@ -77,10 +77,10 @@
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
+  import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, screenInput } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
-  import X from '@lucide/svelte/icons/x';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import '@/components/designer/designer.css';
 
@@ -342,14 +342,38 @@
   <QuickBar surface="display" touch />
 {/snippet}
 
+{#snippet designBar(b: ShellBar)}
+  <!-- The same bar in design mode (handle, Start / Stop, Follow, Mute, mode, Close); the design's own page tabs are under it. -->
+  <DisplayBar
+    page="cockpit"
+    link={b.link}
+    channel={b.channel}
+    now={b.now}
+    place={b.place}
+    {mode}
+    pages={[]}
+    toggle={b.toggle}
+    ontoggle={b.ontoggle}
+    follow={followSetting.on}
+    onfollow={(on) => followSetting.set(on)}
+    onpage={() => {}}
+    onmode={(m) => void pickMode(m)}
+    onclose={() => void closeWindow()}
+    ondrag={() => void startDragging()}
+  />
+{/snippet}
+
 {#if shownDesign}
   <div class="fixed inset-0 flex flex-col bg-black">
-    <DesignViewer design={shownDesign} win="display" input={screenInput(designInput, coarse)} context={designContext}>
-      {#snippet bar()}
-        <button type="button" class="flex min-h-11 items-center gap-1.5 rounded-md border border-white/20 px-3 text-[13px] text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}><LayoutGrid class="size-4" aria-hidden="true" /> Classic pages</button>
-        {#if shows.close}<button type="button" class="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-white/20 text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/70" aria-label="Close the display window" onclick={() => void closeWindow()}><X class="size-4" aria-hidden="true" /></button>{/if}
-      {/snippet}
-    </DesignViewer>
+    <DisplayDesignShell bar={designBar}>
+      {#key shownDesign.id}
+        <DesignViewer design={shownDesign} win="display" input={screenInput(designInput, coarse)} context={designContext}>
+          {#snippet bar()}
+            <button type="button" class="flex min-h-11 items-center gap-1.5 rounded-md border border-white/20 px-3 text-[13px] text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}><LayoutGrid class="size-4" aria-hidden="true" /> Classic pages</button>
+          {/snippet}
+        </DesignViewer>
+      {/key}
+    </DisplayDesignShell>
   </div>
 {:else}
   <DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
