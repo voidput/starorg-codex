@@ -50,7 +50,23 @@ fn save(
         device: device.into(),
         binding: input,
         index,
+        expect: index.map(|i| expect(b, device, i)),
     })
+}
+
+/// The binding at `i` as the screen would name it.
+fn expect(b: &MockBackend, device: &str, i: u32) -> BindingExpect {
+    let l = b.device_bindings(req(device)).unwrap();
+    l.bindings
+        .get(i as usize)
+        .map(|x| BindingExpect {
+            output: x.output.clone(),
+            signal: x.signal.clone(),
+        })
+        .unwrap_or(BindingExpect {
+            output: "led.0".into(),
+            signal: "control.gear".into(),
+        })
 }
 
 use super::types::CmdResult;
@@ -78,6 +94,7 @@ pub(super) fn device_samples() -> Vec<(&'static str, Value)> {
             channel: live(),
             device: PANEL.into(),
             index: 3,
+            expect: Some(expect(&b, PANEL, 3)),
         })
         .unwrap();
     let options = b
@@ -349,6 +366,7 @@ fn save_replace_delete_options_and_forget_write_the_profile_sparse() {
             channel: live(),
             device: PANEL.into(),
             index: 3,
+            expect: Some(expect(&b, PANEL, 3)),
         })
         .unwrap();
     assert_eq!(l.bindings.len(), 3);
@@ -357,6 +375,7 @@ fn save_replace_delete_options_and_forget_write_the_profile_sparse() {
             channel: live(),
             device: PANEL.into(),
             index: 9,
+            expect: Some(expect(&b, PANEL, 9)),
         })
         .is_err()
     );
@@ -387,9 +406,80 @@ fn save_replace_delete_options_and_forget_write_the_profile_sparse() {
     assert!(!text.contains("SN-0003"));
 }
 
+/// Every command that writes, on LIVE.
+fn every_change(b: &MockBackend, token: &str) -> Vec<(&'static str, super::types::AppError)> {
+    let e = |r: CmdResult<DeviceBindings>| r.unwrap_err();
+    vec![
+        (
+            "save",
+            e(save(b, PANEL, one_click("led.6", "control.gear"), None)),
+        ),
+        (
+            "delete",
+            e(b.device_binding_delete(DeviceBindingDeleteRequest {
+                channel: live(),
+                device: PANEL.into(),
+                index: 0,
+                expect: Some(BindingExpect {
+                    output: "led.0".into(),
+                    signal: "control.gear".into(),
+                }),
+            })),
+        ),
+        (
+            "options",
+            b.device_options_save(DeviceOptionsRequest {
+                channel: live(),
+                device: PANEL.into(),
+                label: Some("Mine".into()),
+                idle: DeviceIdle::Off,
+                accept: vec![DeviceSource::Game],
+            })
+            .unwrap_err(),
+        ),
+        ("forget", b.device_forget(req(REMEMBERED)).unwrap_err()),
+        (
+            "copy to it",
+            b.device_bindings_copy(DevicesCopyRequest {
+                from: super::types::ChannelRef {
+                    install: live().install,
+                    channel: "PTU".into(),
+                },
+                to: live(),
+            })
+            .unwrap_err(),
+        ),
+        (
+            "import",
+            b.device_layout_import(DeviceLayoutImportRequest {
+                channel: live(),
+                device: PANEL.into(),
+                token: Some(token.into()),
+            })
+            .unwrap_err(),
+        ),
+    ]
+}
+
+/// A layout of the panel, previewed: its token.
+fn previewed(b: &MockBackend) -> String {
+    let path = b.device_layout_export(req(PANEL)).unwrap().path;
+    b.devices.set_open(path.as_deref());
+    b.device_layout_import(DeviceLayoutImportRequest {
+        channel: live(),
+        device: PANEL.into(),
+        token: None,
+    })
+    .unwrap()
+    .preview
+    .unwrap()
+    .token
+}
+
 #[test]
 fn a_table_from_a_newer_version_is_shown_and_never_changed() {
     let b = MockBackend::default();
+    let token = previewed(&b);
     let mut p = b.devices_profile(&live()).unwrap();
     p["devices"]["format"] = toml::Value::Integer(2);
     b.devices_profile_save(&live(), &p).unwrap();
@@ -397,10 +487,17 @@ fn a_table_from_a_newer_version_is_shown_and_never_changed() {
         .devices_list(DevicesListRequest { channel: live() })
         .unwrap();
     assert!(s.read_only);
-    let e = save(&b, PANEL, one_click("led.6", "control.gear"), None).unwrap_err();
-    assert!(e.message.contains("newer version"));
+    assert!(row(&s, PANEL).remembered, "still shown");
+    for (what, e) in every_change(&b, &token) {
+        assert!(e.message.contains("newer version"), "{what}: {e}");
+    }
+    assert_eq!(b.devices_profile(&live()).unwrap(), p, "not written");
     // A table with an action in it is refused as a whole, and nothing changes it.
-    let mut p = b.devices_profile(&live()).unwrap();
+    let token = {
+        let good = MockBackend::default().devices_profile(&live()).unwrap();
+        b.devices_profile_save(&live(), &good).unwrap();
+        previewed(&b)
+    };
     p["devices"]["format"] = toml::Value::Integer(1);
     p["devices"]["device"][0]["binding"][0]
         .as_table_mut()
@@ -412,37 +509,108 @@ fn a_table_from_a_newer_version_is_shown_and_never_changed() {
         .unwrap();
     assert!(s.load_error.as_deref().unwrap().contains("action"));
     assert!(s.read_only);
-    assert!(save(&b, PANEL, one_click("led.6", "control.gear"), None).is_err());
+    for (what, e) in every_change(&b, &token) {
+        assert!(e.message.contains("action"), "{what}: {e}");
+    }
+    assert_eq!(b.devices_profile(&live()).unwrap(), p, "not written");
 }
 
+/// Off, or in a build that has no device plugin: no device is even looked for.
 #[test]
-fn off_and_not_in_this_build_list_no_device_from_the_registry() {
+fn off_and_not_in_this_build_never_touch_the_transport() {
+    for (on, a) in [
+        (false, DevicesAvailability::Available),
+        (true, DevicesAvailability::NotInThisBuild),
+        (true, DevicesAvailability::StoreBuild),
+    ] {
+        let b = MockBackend::default();
+        b.devices.set_switch(on);
+        b.devices.set_availability(a);
+        let s = b
+            .devices_list(DevicesListRequest { channel: live() })
+            .unwrap();
+        assert_eq!((s.enabled, s.availability), (on, a));
+        let ids: Vec<&str> = s.devices.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids, [PANEL, REMEMBERED], "what the profile remembers");
+        assert!(
+            s.devices
+                .iter()
+                .all(|d| d.state == DeviceStateName::Disconnected)
+        );
+        assert!(
+            b.device_test_output(DeviceTestRequest {
+                device: PANEL.into(),
+                output: "led.0".into(),
+            })
+            .is_err()
+        );
+        b.device_retry(req(PANEL)).unwrap();
+        b.device_outputs(req(PANEL)).unwrap();
+        assert!(!b.devices_runtime().running(), "no engine thread: {a:?}");
+        assert_eq!(b.devices.transport().looked(), (0, 0), "{on} {a:?}");
+    }
+    // The same calls with it on do look.
     let b = MockBackend::default();
-    b.devices.set_switch(false);
-    let s = b
-        .devices_list(DevicesListRequest { channel: live() })
+    b.devices_list(DevicesListRequest { channel: live() })
         .unwrap();
-    assert!(!s.enabled);
-    assert!(
-        s.devices
-            .iter()
-            .all(|d| d.state == DeviceStateName::Disconnected)
-    );
-    assert!(!b.devices_runtime().running(), "no engine thread while off");
-    assert!(
-        b.device_test_output(DeviceTestRequest {
-            device: PANEL.into(),
-            output: "led.0".into(),
+    let (listed, opened) = b.devices.transport().looked();
+    assert!(listed > 0 && opened > 0);
+}
+
+/// An editor left open over another binding, or another window's change, must not overwrite
+/// the binding that is at that index now.
+#[test]
+fn a_change_names_the_binding_it_changes() {
+    let b = MockBackend::default();
+    let before = b.devices_profile(&live()).unwrap();
+    let wrong = |x: Option<BindingExpect>| {
+        let saved = b
+            .device_binding_save(DeviceBindingSaveRequest {
+                channel: live(),
+                device: PANEL.into(),
+                binding: one_click("led.0", "control.lights"),
+                index: Some(0),
+                expect: x.clone(),
+            })
+            .unwrap_err();
+        let deleted = b
+            .device_binding_delete(DeviceBindingDeleteRequest {
+                channel: live(),
+                device: PANEL.into(),
+                index: 0,
+                expect: x,
+            })
+            .unwrap_err();
+        [saved.code, deleted.code]
+    };
+    use super::types::ErrorCode;
+    let other = |o: &str, s: &str| {
+        Some(BindingExpect {
+            output: o.into(),
+            signal: s.into(),
         })
-        .is_err()
-    );
-    let n = MockBackend::default();
-    n.devices.set_availability(DevicesAvailability::StoreBuild);
-    let s = n
-        .devices_list(DevicesListRequest { channel: live() })
-        .unwrap();
-    assert_eq!(s.availability, DevicesAvailability::StoreBuild);
-    assert!(!n.devices_runtime().running());
+    };
+    assert_eq!(wrong(None), [ErrorCode::Invalid; 2]);
+    assert_eq!(wrong(other("led.1", "control.gear")), [ErrorCode::Stale; 2]);
+    assert_eq!(wrong(other("led.0", "control.vtol")), [ErrorCode::Stale; 2]);
+    assert_eq!(b.devices_profile(&live()).unwrap(), before);
+}
+
+/// The preview's count is what the import replaces: a light bound since makes it stale.
+#[test]
+fn an_import_replaces_only_what_its_preview_counted() {
+    let b = MockBackend::default();
+    let token = previewed(&b);
+    save(&b, PANEL, one_click("led.8", "control.lights"), None).unwrap();
+    let e = b
+        .device_layout_import(DeviceLayoutImportRequest {
+            channel: live(),
+            device: PANEL.into(),
+            token: Some(token),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, super::types::ErrorCode::Stale);
+    assert_eq!(b.device_bindings(req(PANEL)).unwrap().bindings.len(), 4);
 }
 
 #[test]
@@ -629,6 +797,7 @@ fn a_layout_goes_out_without_the_serial_and_comes_back_only_on_confirm() {
         channel: live(),
         device: PANEL.into(),
         index: 0,
+        expect: Some(expect(&b, PANEL, 0)),
     })
     .unwrap();
     b.devices.set_open(Some(&path));

@@ -89,7 +89,7 @@
           </ul>
         </div>
       {/if}
-      {#each preview.warnings as w (w)}<p class="text-warning text-[12px]">{w}</p>{/each}
+      {#each preview.warnings as w, i (i)}<p class="text-warning text-[12px]">{w}</p>{/each}
       <Dialog.Footer>
         <Button variant="outline" class="min-h-11" disabled={busy} onclick={() => (preview = null)}>Cancel</Button>
         <Button class="min-h-11" disabled={busy} onclick={() => void confirm()}>Replace the lights</Button>

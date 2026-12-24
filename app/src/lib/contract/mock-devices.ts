@@ -179,6 +179,12 @@ export function createDevicesMock(start: DevicesMockData, fail: (code: T.ErrorCo
     }
   }
 
+  /** The binding at an index, only while it is the one the screen showed there. */
+  function at(b: T.DeviceBindings, index: number, expect: T.BindingExpect | null | undefined): void {
+    const x = b.bindings[index];
+    if (!x || x.output !== expect?.output || x.signal !== expect.signal) fail('stale', 'That binding changed in the meantime; the list was read again.');
+  }
+
   function view(id: string, input: T.BindingInput, index: number): T.DeviceBinding {
     const info = sig(input.signal);
     if (!info) fail('invalid', `unknown signal: ${input.signal}`);
@@ -217,15 +223,17 @@ export function createDevicesMock(start: DevicesMockData, fail: (code: T.ErrorCo
       const b = bindingsOf(req.device);
       const i = req.index ?? null;
       if (i === null) b.bindings.push(view(req.device, req.binding, b.bindings.length));
-      else if (b.bindings[i]) b.bindings[i] = view(req.device, req.binding, i);
-      else fail('invalid', 'That binding is gone; the list was read again.');
+      else {
+        at(b, i, req.expect);
+        b.bindings[i] = view(req.device, req.binding, i);
+      }
       settle(req.device);
       return structuredClone(b);
     },
     device_binding_delete: ({ req }: { req: T.DeviceBindingDeleteRequest }): T.DeviceBindings => {
       writable();
       const b = bindingsOf(req.device);
-      if (!b.bindings[req.index]) fail('invalid', 'That binding is gone; the list was read again.');
+      at(b, req.index, req.expect);
       b.bindings.splice(req.index, 1);
       settle(req.device);
       return structuredClone(b);

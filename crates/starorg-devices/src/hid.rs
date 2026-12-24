@@ -11,17 +11,22 @@ use hidapi::{HidApi, HidDevice, HidError};
 
 use crate::io::{Interface, IoError, MAX_REPORT, RawIo, Transport};
 
-/// The real transport. One per process: `hidapi` keeps one context.
+/// The real transport. One per process: `hidapi` keeps one context. Making it starts nothing:
+/// the library is started by the first [`Transport::enumerate`], so an app with device lights
+/// switched off never lists a device.
+#[derive(Default)]
 pub struct HidTransport {
-    api: Mutex<HidApi>,
+    api: Mutex<Option<HidApi>>,
 }
 
 impl HidTransport {
-    pub fn new() -> Result<HidTransport, IoError> {
-        let api = HidApi::new().map_err(map_err)?;
-        Ok(HidTransport {
-            api: Mutex::new(api),
-        })
+    pub fn new() -> HidTransport {
+        HidTransport::default()
+    }
+
+    /// The library is running (something was listed).
+    pub fn started(&self) -> bool {
+        lock(&self.api).is_some()
     }
 }
 
@@ -53,13 +58,17 @@ fn map_err(e: HidError) -> IoError {
     }
 }
 
-fn lock(m: &Mutex<HidApi>) -> std::sync::MutexGuard<'_, HidApi> {
+fn lock(m: &Mutex<Option<HidApi>>) -> std::sync::MutexGuard<'_, Option<HidApi>> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Transport for HidTransport {
     fn enumerate(&self) -> Result<Vec<Interface>, IoError> {
-        let mut api = lock(&self.api);
+        let mut slot = lock(&self.api);
+        let api = match &mut *slot {
+            Some(api) => api,
+            none => none.insert(HidApi::new().map_err(map_err)?),
+        };
         api.reset_devices().map_err(map_err)?;
         api.add_devices(0, 0).map_err(map_err)?;
         Ok(api
@@ -81,7 +90,11 @@ impl Transport for HidTransport {
 
     fn open(&self, iface: &Interface) -> Result<Box<dyn RawIo>, IoError> {
         let path = CString::new(iface.path.as_bytes()).map_err(|_| IoError::Gone)?;
-        let dev = lock(&self.api).open_path(&path).map_err(map_err)?;
+        // Only a listed interface is opened, so the library runs by now.
+        let dev = match &*lock(&self.api) {
+            Some(api) => api.open_path(&path).map_err(map_err)?,
+            None => return Err(IoError::Gone),
+        };
         Ok(Box::new(HidIo { dev }))
     }
 }
@@ -119,13 +132,18 @@ mod tests {
     #[test]
     #[ignore = "needs real HID devices"]
     fn hid_lists_interfaces() {
-        let t = HidTransport::new().unwrap();
+        let t = HidTransport::new();
         for i in t.enumerate().unwrap() {
             println!(
                 "{:04x}:{:04x} page {:04x} interface {}",
                 i.vendor, i.product, i.usage_page, i.interface
             );
         }
+    }
+
+    #[test]
+    fn making_the_transport_starts_no_library() {
+        assert!(!HidTransport::new().started());
     }
 
     #[test]

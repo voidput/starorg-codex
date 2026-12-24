@@ -788,6 +788,28 @@ App half (D12 to D17, D19)
   `devices/view.rs`, `devices/rules.rs`, `tests/real_devices.rs` (real backend: off by default in
   each flavour, the config key, `profile.toml` shared with `save_profile`), and the host's
   `runner_tests` and `bindings_tables` for the test-light and `ON`/`OFF`.
+- Review fixes (they replace what is said above where the two differ):
+  - The HID library starts at the first scan (`HidTransport`), so nothing is listed while
+    devices are off. Tests give the real backend its registry (`with_device_registry`).
+  - The profile lock is keyed by the install's folder and channel (`devices_channel_key`: an
+    install has another id before it is registered) and taken by every writer of
+    `profile.toml`: binding changes, `save_profile`, `save_ship_names`, setup and the migration
+    on every read. Nothing else in the app replaces the file (a restore puts back game text).
+    It is taken before the fleet lock. The engine gets its table under it, on load and on save,
+    so it never keeps an older one. A file changed by hand or by the command-line tool reaches
+    the engine at the next channel or switch change.
+  - `config.toml` saves share one lock in the app (`RealBackend::config_lock`): the Plugins
+    switches run on the plugin host's thread. Not covered: the relay's own saves, the patch
+    repository commands (their own file lock) and another process.
+  - The hold is asked on a thread of its own (`AppHold`), so the engine never waits for the
+    host; switching off releases every light before the host takes the driver away; stops wait
+    6 s at most and leave a thread that hangs on a device to end by itself.
+  - Events held back by the gap are sent by a timer, engine or not.
+  - A change or removal of a binding names the output and signal it expects at that index
+    (`expect`; `stale` when another one is there). An import replaces only what its preview
+    counted, and skips outputs the screen does not offer (`not_bindable`).
+  - `DevicesStatus.lights_work` (and each device's own) gates every text that says lights follow
+    the game; it is false while `Layout::MEASURED` is `None`.
 - Not built: D2 (Store HID check). Not checked by hand in a window: only the node tests,
   `npm run check`, `npm run build` and headless renders of the mock.
 

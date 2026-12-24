@@ -113,7 +113,7 @@
 <div class="grid max-w-[1200px] gap-4">
   <div class="grid gap-1">
     <p class="text-[13px] font-medium" data-testid="devices-channel">{status ? channelLine(status) : target ? `Lights for ${target.channel}` : 'Pick a game channel first.'}</p>
-    <p class="text-muted-foreground max-w-[90ch] text-[12px]">Experimental. Lights on your own hardware follow the game while it runs and go back to the device's own colours when it stops. Nothing is sent off this PC.</p>
+    <p class="text-muted-foreground max-w-[90ch] text-[12px]">{status?.lights_work ? TEXT.about : TEXT.aboutNoLights}</p>
   </div>
 
   {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
@@ -122,7 +122,7 @@
     {#if view === 'unavailable' || view === 'store' || view === 'off'}
       <Card.Root>
         <Card.Content class="grid gap-3">
-          <p role="status">{view === 'off' ? TEXT.off : view === 'store' ? TEXT.store : TEXT.unavailable}</p>
+          <p role="status">{view === 'off' ? (status.lights_work ? TEXT.off : TEXT.offNoLights) : view === 'store' ? TEXT.store : TEXT.unavailable}</p>
           {#if view === 'off'}<Button class="min-h-11 justify-self-start" onclick={openPlugins}>{TEXT.openPlugins}</Button>{/if}
         </Card.Content>
       </Card.Root>
@@ -148,8 +148,7 @@
             <Card.Title class="text-[15px]">{FIRST_CONNECT.title}</Card.Title>
           </Card.Header>
           <Card.Content class="grid gap-2 text-[13px]">
-            <p>{FIRST_CONNECT.text}</p>
-            <p>{TEXT.noLightsYet}</p>
+            <p>{status.lights_work ? FIRST_CONNECT.text : TEXT.noLightsYet}</p>
             <Button size="sm" variant="outline" class="min-h-11 justify-self-start" onclick={dismissNote}>Got it</Button>
           </Card.Content>
         </Card.Root>
@@ -165,7 +164,9 @@
             {#if target}<CopyLights channel={target} channels={app.channels} readOnly={status.read_only} onchanged={() => void load()} />{/if}
           </div>
           {#if selected && target}
-            <DevicePanel channel={target} device={selected} {status} {signals} {rev} onchanged={() => void load()} />
+            {#key `${targetKey}|${selected}`}
+              <DevicePanel channel={target} device={selected} {status} {signals} {rev} onchanged={() => void load()} />
+            {/key}
           {/if}
         </div>
       {/if}

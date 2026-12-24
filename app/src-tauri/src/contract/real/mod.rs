@@ -1153,7 +1153,7 @@ impl RealBackend {
 
     /// Rewrite a schema-1 `profile.toml` once ([`state::migrate_profile_file`]), saying so
     /// in Activity when it changed a setting. Readers already see the migrated settings,
-    /// so a failure here only leaves the file as it was.
+    /// so a failure here only leaves the file as it was. The caller holds the profile lock.
     fn migrate_profile(&self, f: &Found, ch: &Channel) {
         let data = self.data_dir(f, ch);
         match state::migrate_profile_file(&data) {
@@ -1175,7 +1175,11 @@ impl RealBackend {
     }
 
     fn summary(&self, f: &Found, ch: &Channel) -> ChannelSummary {
-        self.migrate_profile(f, ch);
+        {
+            let l = self.profile_lock(f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+            self.migrate_profile(f, ch);
+        }
         let t = Target::new(&f.install, f.id.clone(), ch);
         let inputs = apply::current_inputs(self.ctx(), &t, None, None);
         let change_key = inputs.as_ref().ok().map(apply::change_key);
@@ -1466,6 +1470,14 @@ impl RealBackend {
     }
 
     fn profile_file(&self, f: &Found, ch: &Channel) -> CmdResult<state::Profile> {
+        let l = self.profile_lock(f, ch);
+        let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+        self.profile_file_held(f, ch)
+    }
+
+    /// [`Self::profile_file`] by a caller that holds the profile lock (every writer: from this
+    /// read to its save).
+    fn profile_file_held(&self, f: &Found, ch: &Channel) -> CmdResult<state::Profile> {
         self.migrate_profile(f, ch);
         state::Profile::load_file(&state::Profile::path(&self.data_dir(f, ch))).map_err(io)
     }
@@ -2602,6 +2614,8 @@ impl Backend for RealBackend {
                 st.setup_time = Some(now());
             }
             st.switch_language = c.switch_language;
+            let l = self.profile_lock(&f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
             // Running setup again (Settings, "Set up PTU") must not wipe a channel's
             // settings: an existing profile.toml is kept as it is.
             if state::Profile::path(&data).is_file() {
@@ -3201,11 +3215,11 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         check_profile(&req.profile)?;
         // The binding commands change `[devices]` of the same file under this lock.
-        let lock = self.profile_lock(&req.target);
+        let lock = self.profile_lock(&f, ch);
         let _locked = lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut file = self.profile_file(&f, ch)?;
+        let mut file = self.profile_file_held(&f, ch)?;
         convert::store_profile(&mut file, &req.profile)?;
         file.save(&self.data_dir(&f, ch)).map_err(io)?;
         self.forget_tables(&f, ch);
@@ -4307,10 +4321,14 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         let new = super::fleet::to_core(&req.settings)?;
         let data = self.data_dir(&f, ch);
-        let mut profile = self.profile_file(&f, ch)?;
-        let before = profile.clone();
         let scope = super::fleet::core_scope(req.scope);
         {
+            // The whole load, change and save: lights are saved into the same file. Before the
+            // fleet lock, which nothing takes first and then this one.
+            let l = self.profile_lock(&f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+            let mut profile = self.profile_file_held(&f, ch)?;
+            let before = profile.clone();
             let _lock = self.fleet_lock()?;
             if scope == fleet_store::Scope::Shared {
                 // An unreadable file is moved aside (`.bad-<stamp>`), never overwritten.

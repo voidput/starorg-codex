@@ -8,11 +8,15 @@ use starorg_codex_app::contract::Backend;
 use starorg_codex_app::contract::devices::*;
 use starorg_codex_app::contract::plugins::*;
 use starorg_codex_app::contract::real::{DialogSlot, RealBackend, RealConfig, SourceFactory};
-use starorg_codex_app::contract::types::{ChannelRef, SaveProfileRequest};
+use starorg_codex_app::contract::telemetry::TelemetryBackend;
+use starorg_codex_app::contract::types::{
+    ChannelRef, FleetViewRequest, SaveProfileRequest, SaveShipNamesRequest, ShipNamesScope,
+};
 use starorg_core::appdirs::AppDirs;
 use starorg_core::apply::Ctx;
 use starorg_core::discovery::{DiscoveryEnv, DiscoveryRequest};
 use starorg_core::source::GameSource;
+use starorg_devices::Registry;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -30,7 +34,14 @@ struct Fake {
     backend: Arc<RealBackend>,
 }
 
+/// No device at all, whatever the build: these tests never list the PC's own.
 fn fake() -> Fake {
+    fake_with(Registry::new(Arc::new(
+        starorg_codex_app::devices::NoDevices,
+    )))
+}
+
+fn fake_with(registry: Registry) -> Fake {
     // Never dial a real game that may be listening on this PC.
     let closed: Vec<u16> = (0..5)
         .map(|_| {
@@ -55,16 +66,19 @@ fn fake() -> Fake {
     .unwrap();
     std::fs::write(d.join("USER.cfg"), "g_language = english\r\n").unwrap();
     let dirs = AppDirs::under(&base.join("app"));
-    let backend = Arc::new(RealBackend::new(RealConfig {
-        ctx: Ctx::new(dirs.clone(), "0.0.0-test", "test"),
-        discovery: DiscoveryRequest {
-            game_dir: Some(lib.clone()),
-            prefix: None,
-        },
-        env: DiscoveryEnv::from_process(),
-        source: Arc::new(NoSource),
-        dialogs: DialogSlot::default(),
-    }));
+    let backend = Arc::new(
+        RealBackend::new(RealConfig {
+            ctx: Ctx::new(dirs.clone(), "0.0.0-test", "test"),
+            discovery: DiscoveryRequest {
+                game_dir: Some(lib.clone()),
+                prefix: None,
+            },
+            env: DiscoveryEnv::from_process(),
+            source: Arc::new(NoSource),
+            dialogs: DialogSlot::default(),
+        })
+        .with_device_registry(registry),
+    );
     Fake {
         _t: t,
         base,
@@ -170,6 +184,7 @@ fn devices_are_off_until_switched_on_and_bindings_share_the_profile() {
                 rules: None,
             },
             index: None,
+            expect: None,
         })
         .unwrap();
     assert_eq!(saved.bindings.len(), 1);
@@ -196,4 +211,147 @@ fn devices_are_off_until_switched_on_and_bindings_share_the_profile() {
     let diag = b.export_diagnostics().unwrap().text;
     assert!(diag.contains("## Devices\nswitch off"), "{diag}");
     assert!(!diag.contains("SN-0001"));
+}
+
+/// Review finding: saving ship names loaded and saved the whole profile without the profile
+/// lock, so a light saved in between was lost, or the ship names were.
+#[test]
+fn ship_names_and_lights_saved_at_once_both_stay() {
+    let f = fake();
+    let ptu = f.ptu();
+    let save = |b: &RealBackend, ch: &ChannelRef, i: usize| {
+        b.device_binding_save(DeviceBindingSaveRequest {
+            channel: ch.clone(),
+            device: "ffff:0001:ff00/SN-0001".into(),
+            binding: BindingInput {
+                output: format!("led.{i}"),
+                signal: "control.gear".into(),
+                enabled: true,
+                priority: None,
+                rules: None,
+            },
+            index: None,
+            expect: None,
+        })
+        .unwrap()
+    };
+    save(&f.backend, &ptu, 0);
+    let ptu = f.ptu();
+    let settings = f
+        .backend
+        .fleet_view(FleetViewRequest {
+            target: ptu.clone(),
+            read_game_data: false,
+        })
+        .unwrap()
+        .settings;
+    let (b, ch) = (f.backend.clone(), ptu.clone());
+    let names = std::thread::spawn(move || {
+        for i in 0..60 {
+            b.save_ship_names(SaveShipNamesRequest {
+                target: ch.clone(),
+                scope: if i % 2 == 0 {
+                    ShipNamesScope::Channel
+                } else {
+                    ShipNamesScope::Off
+                },
+                settings: settings.clone(),
+            })
+            .unwrap();
+        }
+    });
+    for i in 1..=60 {
+        assert_eq!(save(&f.backend, &ptu, i).bindings.len(), i + 1, "light {i}");
+    }
+    names.join().unwrap();
+    let left = f
+        .backend
+        .device_bindings(DeviceRequest {
+            channel: ptu,
+            device: "ffff:0001:ff00/SN-0001".into(),
+        })
+        .unwrap();
+    assert_eq!(left.bindings.len(), 61);
+}
+
+/// The switches of the Plugins list and Settings write the same `config.toml`: none undoes
+/// another's.
+#[test]
+fn config_switches_saved_at_once_all_stay() {
+    let f = fake();
+    f.ptu();
+    for round in 0..40 {
+        let on = round % 2 == 0;
+        std::thread::scope(|s| {
+            s.spawn(|| f.backend.devices_set_switch(on).unwrap());
+            s.spawn(|| {
+                f.backend
+                    .telemetry_bridge_save(starorg_core::config::BridgePrefs {
+                        enabled: on,
+                        ..f.backend.telemetry_bridge_prefs()
+                    })
+                    .unwrap()
+            });
+        });
+        assert_eq!(f.backend.devices_switch(), on, "round {round}");
+        assert_eq!(
+            f.backend.telemetry_bridge_prefs().enabled,
+            on,
+            "round {round}"
+        );
+    }
+}
+
+/// The whole way on and off on the real backend, with the mock transport: nothing is looked for
+/// before the switch, a light is lit while it is on, and switching off gives it back before the
+/// command returns.
+#[cfg(all(feature = "virpil", not(feature = "store")))]
+#[test]
+fn switched_on_it_lights_and_switched_off_it_releases_first() {
+    use starorg_devices::mock::{MockEvent, MockTransport};
+    let t = MockTransport::new();
+    let registry = Registry::new(Arc::new(t.clone()));
+    registry.add_driver(t.driver("mock:devices")).unwrap();
+    let panel = t.plug_panel();
+    let f = fake_with(registry);
+    let b = &f.backend;
+    let ptu = f.ptu();
+    let list = || {
+        b.devices_list(DevicesListRequest {
+            channel: ptu.clone(),
+        })
+        .unwrap()
+    };
+    let shared: Arc<dyn Backend> = b.clone();
+    b.plugins_attach(Arc::downgrade(&shared));
+    assert!(list().devices.is_empty());
+    assert_eq!(t.looked(), (0, 0), "off: nothing is listed or opened");
+    let set = |on: bool| {
+        let r = b
+            .plugin_set_enabled(PluginSetRequest {
+                id: "com.voidput.virpil".into(),
+                enabled: on,
+                confirm: false,
+            })
+            .unwrap();
+        assert_eq!(r.outcome, PluginSetOutcome::Done);
+    };
+    set(true);
+    let s = list();
+    assert!(s.enabled && !s.lights_work);
+    assert_eq!(s.devices[0].state, DeviceStateName::Connected);
+    let id = s.devices[0].id.clone();
+    b.device_test_output(DeviceTestRequest {
+        device: id,
+        output: "led.0".into(),
+    })
+    .unwrap();
+    b.devices_runtime().registry().flush();
+    assert!(!t.frames(&panel).is_empty(), "lit");
+    set(false);
+    assert!(!b.devices_runtime().running());
+    assert!(t.take(&panel).contains(&MockEvent::Release), "given back");
+    let looked = t.looked();
+    list();
+    assert_eq!(t.looked(), looked, "off again: not looked for");
 }

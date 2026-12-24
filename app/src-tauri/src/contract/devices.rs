@@ -172,6 +172,9 @@ pub struct DevicesStatus {
     pub availability: DevicesAvailability,
     /// `[experimental] devices`: the switch of the device plugin.
     pub enabled: bool,
+    /// The device plugin can light anything at all in this version (Virpil's byte layout is not
+    /// measured in yet): while false no text says that lights follow the game.
+    pub lights_work: bool,
     /// Live telemetry, which the lights follow.
     pub provider: DeviceProvider,
     /// The channel whose lights drive the devices now (the streamed one).
@@ -436,6 +439,14 @@ fn yes() -> bool {
     true
 }
 
+/// The binding the screen showed at an index: a change is refused (`stale`) when another one
+/// is there now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BindingExpect {
+    pub output: String,
+    pub signal: String,
+}
+
 /// `device_binding_save`: `index` replaces that binding; `None` adds one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeviceBindingSaveRequest {
@@ -444,6 +455,9 @@ pub struct DeviceBindingSaveRequest {
     pub binding: BindingInput,
     #[serde(default)]
     pub index: Option<u32>,
+    /// With `index`: the binding that is there.
+    #[serde(default)]
+    pub expect: Option<BindingExpect>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -451,6 +465,8 @@ pub struct DeviceBindingDeleteRequest {
     pub channel: ChannelRef,
     pub device: String,
     pub index: u32,
+    #[serde(default)]
+    pub expect: Option<BindingExpect>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -536,12 +552,20 @@ pub struct DevicesCopyRequest {
 pub trait DeviceBackend {
     /// The one device runtime of this backend.
     fn devices_runtime(&self) -> &crate::devices::DevicesRuntime;
-    /// The channel's `profile.toml` as a table (empty when there is none yet).
+    /// What names the channel's `profile.toml` whichever id the caller knows its install by
+    /// (one lock and one engine table a file).
+    fn devices_channel_key(&self, ch: &ChannelRef) -> String {
+        format!("{}/{}", ch.install, ch.channel)
+    }
+    /// The channel's `profile.toml` as a table (empty when there is none yet). The caller holds
+    /// the channel's profile lock.
     fn devices_profile(&self, ch: &ChannelRef) -> CmdResult<toml::Table>;
     /// Writes the channel's `profile.toml` (the caller holds the channel's profile lock).
     fn devices_profile_save(&self, ch: &ChannelRef, table: &toml::Table) -> CmdResult<()>;
     /// Whether this build can light devices.
     fn devices_availability(&self) -> DevicesAvailability;
+    /// Whether the device plugin can light anything in this version.
+    fn devices_lights_work(&self) -> bool;
     /// `[experimental] devices`.
     fn devices_switch(&self) -> bool;
     /// Saves `[experimental] devices` (the Plugins list's switch of Virpil LEDs).
