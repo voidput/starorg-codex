@@ -8,6 +8,7 @@
 //! held, and no plugin code runs under them.
 
 use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{JoinHandle, ThreadId};
@@ -83,6 +84,10 @@ pub(crate) struct Shared {
     pub(crate) logs: Mutex<VecDeque<LogLine>>,
     pub(crate) audit: Mutex<Audit>,
     pub(crate) thread: Mutex<Option<ThreadId>>,
+    /// Where plugin storage lives (H16). `None`: every `storage` call is refused.
+    pub(crate) storage_dir: Option<PathBuf>,
+    /// One per plugin: storage read-change-write runs under it.
+    pub(crate) storage_locks: crate::storage::Locks,
 }
 
 /// A poisoned leaf lock still holds a consistent value: no plugin code runs under it.
@@ -166,6 +171,16 @@ pub(crate) enum Msg {
     },
 }
 
+/// What a host is built with beyond the sealed registry and the bus.
+#[derive(Clone, Default)]
+pub struct HostOptions {
+    /// Unix seconds. `None`: the system clock.
+    pub clock: Option<Clock>,
+    /// The folder for plugin storage (`storage` capability), under the app's data folder.
+    /// `None`: no plugin gets storage.
+    pub storage_dir: Option<PathBuf>,
+}
+
 /// The plugin host. One per app process.
 pub struct Host {
     shared: Arc<Shared>,
@@ -196,15 +211,39 @@ impl Host {
     }
 
     pub fn with_clock(sealed: Sealed, bus: Bus, clock: Clock) -> Host {
-        Host::start(Some(sealed), None, bus, clock)
+        Host::with_options(
+            sealed,
+            bus,
+            HostOptions {
+                clock: Some(clock),
+                ..HostOptions::default()
+            },
+        )
+    }
+
+    pub fn with_options(sealed: Sealed, bus: Bus, options: HostOptions) -> Host {
+        let clock = options.clock.unwrap_or_else(|| Arc::new(system_clock));
+        Host::start(Some(sealed), None, bus, clock, options.storage_dir)
     }
 
     /// A host with no plugins that shows why.
     pub fn refused(errors: SealErrors, bus: Bus) -> Host {
-        Host::start(None, Some(errors.to_string()), bus, Arc::new(system_clock))
+        Host::start(
+            None,
+            Some(errors.to_string()),
+            bus,
+            Arc::new(system_clock),
+            None,
+        )
     }
 
-    fn start(sealed: Option<Sealed>, error: Option<String>, bus: Bus, clock: Clock) -> Host {
+    fn start(
+        sealed: Option<Sealed>,
+        error: Option<String>,
+        bus: Bus,
+        clock: Clock,
+        storage_dir: Option<PathBuf>,
+    ) -> Host {
         let nodes = sealed.map(|s| s.nodes).unwrap_or_default();
         let index: HashMap<PluginId, usize> = nodes
             .iter()
@@ -245,6 +284,8 @@ impl Host {
             logs: Mutex::new(VecDeque::new()),
             audit: Mutex::new(Audit::default()),
             thread: Mutex::new(None),
+            storage_dir,
+            storage_locks: (0..n).map(|_| Mutex::new(())).collect(),
         });
         let (tx, rx) = channel();
         let plugins = nodes.into_iter().map(|n| n.plugin).collect();
@@ -365,6 +406,12 @@ impl Host {
         triggers: crate::actions::TriggersSwitch,
     ) -> Result<crate::actions::ActionService<P>, Denied> {
         crate::actions::service(&self.shared, provider, triggers)
+    }
+
+    /// Deletes a plugin's storage file (uninstall, or the user clearing it). Refused while the
+    /// plugin is started.
+    pub fn remove_storage(&self, id: &str) -> Result<(), String> {
+        crate::storage::remove(&self.shared, id)
     }
 
     /// Recent [`starorg_plugin_api::PluginCtx::log`] lines, oldest first.

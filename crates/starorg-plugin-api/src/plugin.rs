@@ -10,6 +10,7 @@ use crate::state::{
     Availability, Denied, LogLevel, PluginError, PluginState, Readiness, Report, StopReason,
     SwitchOutcome,
 };
+use crate::storage::Storage;
 
 /// A plugin. Synchronous on purpose: this crate has no async runtime, and a plugin that needs
 /// one spawns its own work.
@@ -57,6 +58,10 @@ pub trait CtxBackend: Send + Sync {
     fn dependency(&self, id: &str) -> Result<PluginState, Denied>;
     fn report(&self, r: Report);
     fn log(&self, level: LogLevel, line: &str);
+    /// The plugin's own key-value space. A host without plugin storage refuses.
+    fn storage(&self) -> Result<Storage, Denied> {
+        Err(Denied::new("storage", "this host keeps no plugin storage"))
+    }
 }
 
 /// The only thing a plugin gets from the host: its id and a handle into the host. No raw
@@ -107,5 +112,11 @@ impl PluginCtx {
     /// A line for Activity. No values from signals in it.
     pub fn log(&self, level: LogLevel, line: &str) {
         self.backend.log(level, line)
+    }
+
+    /// This plugin's own key-value space, capped by the manifest's `storage`. `Denied` when
+    /// the manifest has no `storage`. No other plugin can read it.
+    pub fn storage(&self) -> Result<Storage, Denied> {
+        self.backend.storage()
     }
 }

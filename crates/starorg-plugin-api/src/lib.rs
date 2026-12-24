@@ -74,6 +74,7 @@ mod id;
 pub mod manifest;
 mod plugin;
 mod state;
+mod storage;
 
 pub use id::{MAX_ID_LEN, PluginId, Version};
 pub use manifest::{
@@ -85,6 +86,7 @@ pub use state::{
     Availability, Denied, LogLevel, PluginError, PluginRef, PluginState, ProviderState, Readiness,
     Reason, Report, SetupTarget, StopReason, SwitchOutcome, Unavailable, WaitCause,
 };
+pub use storage::{MAX_KEY_LEN, Storage, StorageBackend, StorageError, check_key};
 
 /// The plugin API major this crate implements. A manifest's `api` must equal it.
 pub const API_MAJOR: &str = "1";

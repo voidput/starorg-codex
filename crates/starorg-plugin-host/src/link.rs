@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use starorg_plugin_api::{CtxBackend, Denied, FrameName, LogLevel, PluginId, PluginState, Report};
+use starorg_plugin_api::{
+    CtxBackend, Denied, FrameName, LogLevel, PluginId, PluginState, Report, Storage,
+};
 use starorg_signals::frames::{Frame, FrameClass, FrameTap};
 use starorg_signals::{
     Access, Family, Publisher, Selector, SignalDef, SignalId, SubOptions, Subscription,
@@ -162,6 +164,25 @@ impl CtxBackend for CtxLink {
         if self.live() {
             self.shared.push_log(self.idx, level, line);
         }
+    }
+
+    fn storage(&self) -> Result<Storage, Denied> {
+        if !self.live() {
+            return Err(self.deny("storage", "the plugin is not running"));
+        }
+        let Some(cap) = self.shared.statics[self.idx].manifest.capabilities.storage else {
+            return Err(self.deny("storage", "not in the manifest"));
+        };
+        let Some(dir) = self.shared.storage_dir.clone() else {
+            return Err(Denied::new("storage", "this host keeps no plugin storage"));
+        };
+        Ok(Storage::new(Arc::new(crate::storage::Space {
+            shared: self.shared.clone(),
+            idx: self.idx,
+            run: self.run,
+            dir,
+            cap,
+        })))
     }
 }
 

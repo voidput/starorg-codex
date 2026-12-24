@@ -1,0 +1,232 @@
+//! Per-plugin key-value storage behind the `storage` capability (task H16).
+//!
+//! One file per plugin id, `<storage dir>/<plugin id>.kv`, under the folder the app gives the
+//! host (its data folder). The file is never larger than the manifest's `storage` size: a
+//! change that would make it larger is refused (`Full`), one that makes it smaller always
+//! goes through. The file is chosen from the plugin's own id, so no plugin can name another
+//! one's file. A 1.x build never reads these files.
+//!
+//! Format, one entry per line after a header, keys sorted:
+//!
+//! ```text
+//! starorg-plugin-storage 1
+//! device.ffff-0001=written
+//! ```
+//!
+//! Keys cannot hold `=` and values hold no control character, so no escaping is needed. A file
+//! that does not read in this form is never overwritten: every call fails with `Io`.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use starorg_plugin_api::{StorageBackend, StorageError};
+
+use crate::host::{Shared, lock};
+
+const HEADER: &str = "starorg-plugin-storage 1";
+/// A file is read only up to this size, whatever its cap.
+const READ_LIMIT: u64 = 16 * 1024 * 1024;
+
+pub(crate) fn file(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.kv"))
+}
+
+/// The text of a space; its length in bytes is what the cap counts.
+fn encode(map: &BTreeMap<String, String>) -> String {
+    if map.is_empty() {
+        return String::new();
+    }
+    let mut s = String::from(HEADER);
+    s.push('\n');
+    for (k, v) in map {
+        s.push_str(k);
+        s.push('=');
+        s.push_str(v);
+        s.push('\n');
+    }
+    s
+}
+
+fn unreadable() -> StorageError {
+    StorageError::Io("the stored data is not in the expected form".into())
+}
+
+fn io(e: std::io::Error) -> StorageError {
+    // The kind only: a path is not passed back to the plugin.
+    StorageError::Io(e.kind().to_string())
+}
+
+fn decode(text: &str) -> Result<BTreeMap<String, String>, StorageError> {
+    let mut map = BTreeMap::new();
+    if text.is_empty() {
+        return Ok(map);
+    }
+    let mut lines = text.split_terminator('\n');
+    if lines.next() != Some(HEADER) {
+        return Err(unreadable());
+    }
+    for line in lines {
+        let (k, v) = line.split_once('=').ok_or_else(unreadable)?;
+        starorg_plugin_api::check_key(k).map_err(|_| unreadable())?;
+        if v.chars().any(char::is_control) || map.insert(k.into(), v.into()).is_some() {
+            return Err(unreadable());
+        }
+    }
+    Ok(map)
+}
+
+fn read(path: &Path) -> Result<(BTreeMap<String, String>, u64), StorageError> {
+    use std::io::Read;
+    let f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((BTreeMap::new(), 0)),
+        Err(e) => return Err(io(e)),
+    };
+    let mut bytes = Vec::new();
+    f.take(READ_LIMIT + 1).read_to_end(&mut bytes).map_err(io)?;
+    if bytes.len() as u64 > READ_LIMIT {
+        return Err(unreadable());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| unreadable())?;
+    let map = decode(&text)?;
+    Ok((map, text.len() as u64))
+}
+
+fn write(dir: &Path, path: &Path, map: &BTreeMap<String, String>) -> Result<(), StorageError> {
+    if map.is_empty() {
+        return match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+            _ => Ok(()),
+        };
+    }
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let tmp = path.with_extension("kv.tmp");
+    std::fs::write(&tmp, encode(map)).map_err(io)?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        io(e)
+    })
+}
+
+/// One plugin start's handle on its space. Refuses once that start is over.
+pub(crate) struct Space {
+    pub(crate) shared: Arc<Shared>,
+    pub(crate) idx: usize,
+    pub(crate) run: u64,
+    pub(crate) dir: PathBuf,
+    pub(crate) cap: u64,
+}
+
+impl Space {
+    fn path(&self) -> PathBuf {
+        file(
+            &self.dir,
+            self.shared.statics[self.idx].manifest.id.as_str(),
+        )
+    }
+
+    fn live(&self) -> Result<(), StorageError> {
+        if self.shared.live(self.idx, self.run) {
+            Ok(())
+        } else {
+            Err(StorageError::NotRunning)
+        }
+    }
+
+    /// Reads, changes and writes under the plugin's own lock.
+    fn change(
+        &self,
+        f: impl FnOnce(&mut BTreeMap<String, String>) -> bool,
+    ) -> Result<(), StorageError> {
+        self.live()?;
+        let _guard = lock(&self.shared.storage_locks[self.idx]);
+        let path = self.path();
+        let (mut map, before) = read(&path)?;
+        if !f(&mut map) {
+            return Ok(());
+        }
+        let after = encode(&map).len() as u64;
+        if after > self.cap && after >= before {
+            return Err(StorageError::Full {
+                needed: after,
+                cap: self.cap,
+            });
+        }
+        write(&self.dir, &path, &map)
+    }
+
+    fn snapshot(&self) -> Result<(BTreeMap<String, String>, u64), StorageError> {
+        self.live()?;
+        let _guard = lock(&self.shared.storage_locks[self.idx]);
+        read(&self.path())
+    }
+}
+
+impl StorageBackend for Space {
+    fn get(&self, key: &str) -> Result<Option<String>, StorageError> {
+        Ok(self.snapshot()?.0.remove(key))
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), StorageError> {
+        self.change(|m| m.insert(key.into(), value.into()).as_deref() != Some(value))
+    }
+
+    fn remove(&self, key: &str) -> Result<(), StorageError> {
+        self.change(|m| m.remove(key).is_some())
+    }
+
+    fn keys(&self) -> Result<Vec<String>, StorageError> {
+        Ok(self.snapshot()?.0.into_keys().collect())
+    }
+
+    fn usage(&self) -> Result<(u64, u64), StorageError> {
+        Ok((self.snapshot()?.1, self.cap))
+    }
+}
+
+/// Removes a plugin's file (uninstall, or the user clearing it). Refused while it runs.
+pub(crate) fn remove(shared: &Shared, id: &str) -> Result<(), String> {
+    let idx = starorg_plugin_api::PluginId::parse(id)
+        .ok()
+        .and_then(|p| shared.index.get(&p).copied())
+        .ok_or_else(|| format!("no plugin {id}"))?;
+    if shared.started(idx) {
+        return Err("the plugin is running".into());
+    }
+    let Some(dir) = &shared.storage_dir else {
+        return Ok(());
+    };
+    let _guard = lock(&shared.storage_locks[idx]);
+    match std::fs::remove_file(file(dir, id)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.kind().to_string()),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) type Locks = Vec<Mutex<()>>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encode_and_decode_round_trip_and_odd_files_are_unreadable() {
+        let mut m = BTreeMap::new();
+        m.insert("b".to_string(), "x=y z".to_string());
+        m.insert("a.1".to_string(), String::new());
+        let text = encode(&m);
+        assert_eq!(text, "starorg-plugin-storage 1\na.1=\nb=x=y z\n");
+        assert_eq!(decode(&text).unwrap(), m);
+        assert_eq!(decode("").unwrap(), BTreeMap::new());
+        for bad in [
+            "other 1\na=b\n",
+            "starorg-plugin-storage 1\nnoequals\n",
+            "starorg-plugin-storage 1\nA=b\n",
+            "starorg-plugin-storage 1\na=b\na=c\n",
+            "starorg-plugin-storage 1\na=\u{7}\n",
+        ] {
+            assert!(decode(bad).is_err(), "{bad:?}");
+        }
+    }
+}

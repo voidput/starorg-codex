@@ -1,6 +1,6 @@
 [package]
 name = "starorg-plugin-host"
-description = "Plugin host for the desktop app's 2.x plugin framework: registry and dependency graph, one reconciler thread for plugin states, holds, the capability broker and the audit list. No Tauri, no async runtime, no game knowledge and no file (only the app may depend on this crate)"
+description = "Plugin host for the desktop app's 2.x plugin framework: registry and dependency graph, one reconciler thread for plugin states, holds, the capability broker, the audit list, the action service and plugin storage. No Tauri, no async runtime and no game knowledge (only the app may depend on this crate)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,6 +19,8 @@ starorg-signals.workspace = true
 [dev-dependencies]
 # Frame bodies in the frame-tap tests.
 serde_json.workspace = true
+# Plugin storage tests.
+tempfile.workspace = true
 
 [lints]
 workspace = true
