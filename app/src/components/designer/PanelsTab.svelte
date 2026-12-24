@@ -105,7 +105,7 @@
         <ul class="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
           {#each mine as m (m.id)}
             <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
-              <div class="h-[150px]" inert><CustomPanel panel={m.panel} look={BUILTIN_LOOKS.hud} {sample} input="view" /></div>
+              <div class="h-[150px]" inert><CustomPanel panel={m.panel} look={BUILTIN_LOOKS.hud} {sample} input="pointer" preview /></div>
               <div class="flex items-center gap-1">
                 <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{m.panel.name}</span>
                 <Button size="icon-sm" variant="ghost" aria-label="Edit {m.panel.name}" onclick={() => open(m.id, m.panel)}><Pencil aria-hidden="true" /></Button>
@@ -124,7 +124,7 @@
       <ul class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
         {#each builtins as b (b.id)}
           <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
-            <div class="h-[130px]" inert><CustomPanel panel={b.panel} look={BUILTIN_LOOKS.hud} {sample} input="view" /></div>
+            <div class="h-[130px]" inert><CustomPanel panel={b.panel} look={BUILTIN_LOOKS.hud} {sample} input="pointer" preview /></div>
             <div class="flex items-center gap-1">
               <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{b.panel.name}</span>
               <Button size="icon-sm" variant="ghost" aria-label="Open {b.panel.name} (read-only)" onclick={() => open(null, b.panel, true)}><Eye aria-hidden="true" /></Button>

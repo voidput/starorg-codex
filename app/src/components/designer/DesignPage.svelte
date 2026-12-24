@@ -24,6 +24,7 @@
     shape = undefined,
     gap = 6,
     dropped = $bindable(0),
+    preview = false,
   }: {
     page: DesignPage;
     look: Look;
@@ -36,6 +37,8 @@
     gap?: number;
     /** Panels the arrangement had no room for here (an automatic one on a small screen). */
     dropped?: number;
+    /** The designer's drawings (buttons drawn, never pressable). */
+    preview?: boolean;
   } = $props();
 
   let w = $state(0);
@@ -54,7 +57,7 @@
   {#each arrangement?.items ?? [] as it (it.p)}
     <div class="dz-cell" style:grid-column="{it.x + 1} / span {it.w}" style:grid-row="{it.y + 1} / span {it.h}">
       {#if panelOf(refOf(it.p))}
-        <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} />
+        <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} {preview} />
       {:else}
         <div class="dz-missing">Missing panel: {refOf(it.p)}. It was deleted, or needs a newer version.</div>
       {/if}

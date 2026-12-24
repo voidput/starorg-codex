@@ -25,6 +25,9 @@ press away.
 
 Everything you make is saved in `cockpit-layouts.json` beside the app's settings (`app.json`),
 read and written by the app only. Panels hold signal names and action names, nothing about you.
+Items made by a newer version are kept in the file untouched (the Designer says how many). A
+file that cannot be read is named in the Designer; the first save keeps it beside `app.json` as
+`cockpit-layouts.damaged-<time>.json` and starts a new one, keeping earlier copies.
 
 ## Panels
 

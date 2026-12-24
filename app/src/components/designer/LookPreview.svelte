@@ -19,7 +19,7 @@
   <div class="grid w-full gap-2 p-2" style:background={look.colour.bg.length > 7 ? `${look.colour.bg}` : look.colour.bg} style:height="{height}px" style:grid-template-columns="repeat(24, minmax(0, 1fr))" style:grid-template-rows="repeat(6, minmax(0, 1fr))">
     {#each shown as s (s.panel.name)}
       <div class="min-h-0 min-w-0" style:grid-column="{s.at[0] + 1} / span {s.at[2]}" style:grid-row="{s.at[1] + 1} / span {s.at[3]}">
-        <CustomPanel panel={s.panel} {look} {sample} input="pointer" />
+        <CustomPanel panel={s.panel} {look} {sample} input="pointer" preview />
       </div>
     {/each}
   </div>

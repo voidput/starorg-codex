@@ -116,7 +116,7 @@
           <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
             <div class="dz-frame mx-auto" style:width="{SHAPE_SIZE[d.hints.shape][0] * fit(d.hints.shape)}px" style:height="{SHAPE_SIZE[d.hints.shape][1] * fit(d.hints.shape)}px">
               <div class="origin-top-left" inert style:width="{SHAPE_SIZE[d.hints.shape][0]}px" style:height="{SHAPE_SIZE[d.hints.shape][1]}px" style:transform="scale({fit(d.hints.shape)})">
-                <DesignPage page={d.pages[0]!} look={lookFor(d.pages[0]!.look ?? d.hints.look, designer.data.looks)} {panelOf} {sample} shape={d.hints.shape} input="view" gap={8} />
+                <DesignPage page={d.pages[0]!} look={lookFor(d.pages[0]!.look ?? d.hints.look, designer.data.looks)} {panelOf} {sample} shape={d.hints.shape} input="pointer" gap={8} preview />
               </div>
             </div>
             <div class="min-w-0">

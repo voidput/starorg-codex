@@ -570,7 +570,7 @@ Readings taken and differences from the spec and the cockpit spec:
   kept by Rust: 256 panels, 64 looks, 16 layouts, ids `[A-Za-z0-9_-]{1,64}`, each body an object.
   A stale save is `stale`; a file from a newer version is never written over (`needs-decision`);
   a damaged or oversized file reads as empty (`state: damaged`) and the next save moves it to
-  `cockpit-layouts.damaged.json`. `cockpit-layouts` is emitted after a save, payload
+  `cockpit-layouts.damaged.json` (from step U4: `cockpit-layouts.damaged-<unix ms>.json`, every earlier copy kept). `cockpit-layouts` is emitted after a save, payload
   `{ from, rev }`; no TS listener yet (the next step's designer needs one; the transport has no
   hook for it). The localStorage document of cockpit stages 1-2 is not moved (nothing writes it here).
 - **Stored panels** are parsed with `source: 'stored'` (a dangerous button the user kept stays).
@@ -731,6 +731,49 @@ Branch `feat/v2-designer`, `app/src` only, no Rust.
   against `display-commands.json`), a paired device (not shown: `REMOTE_SERVED` has no
   `telemetry_signals`), the stream overlay (not shown yet); identity and unknown bindings named per
   surface. Lamp items in a `lamps` element still have no `map` editor.
+
+### Built so far: step U4 (review fixes)
+
+Each with a test that failed before it where one could be written (`designersaveflow.test.ts`,
+`designershare.test.ts`, `designerviewer.test.ts`, `designervalues.test.ts`,
+`designerrender.test.ts`; Rust `contract::cockpit` and `commands` tests).
+
+- **Display window in design mode** (`DisplayDesignShell.svelte`): joins the stream the main
+  window runs, or starts and holds the chosen channel when opened alone, exactly as the classic
+  pages do (`joinStep`, `displayStartStep`); its hold keeps the stream when the main window lets go
+  (Cockpit view or Live telemetry closed). The display's own bar stays (handle, Start / Stop,
+  Follow, Mute, mode, Close) with no page tabs; the design's tabs are under it. The bar's Follow is
+  the classic pages' switch; a design follows its own page logic.
+- **Presses in Cockpit view**: the page wires the press book as Live telemetry does
+  (`controls.configure`, `mainReady`, `sync`) and mounts its own `PressConfirm`; a question still
+  open when Cockpit view or Live telemetry closes is dropped.
+- **Nothing unread is lost**: panels and looks this version cannot read (a newer version, or
+  damaged) are kept as they came (`LoadedLayouts.unread`) and written back by every save
+  (`docForSave`); their ids are taken for new items (`panelIdsInUse`, `lookIdsInUse`). The Designer
+  and Cockpit view say how many there are (`DesignerFileNotice.svelte`).
+- **Unknown element kinds** keep their name and their own fields through a save in the user's file
+  (`PlaceholderEl.raw`, written back by `toStored` with the place it has now); a shared file
+  carries only the kind and the place; an import never keeps the raw fields.
+- **A damaged file** is named in the Designer and in Cockpit view before the first save; the save
+  moves it to `cockpit-layouts.damaged-<unix ms>.json` (a counter when that name is taken), never
+  replacing an earlier copy (Rust, `keep_damaged`). `check_envelope` still reads the whole file as
+  damaged for one bad id, one non-object body or a 17th layout: keeping the good entries would need
+  Rust to carry the bad ones and merge them into every save (the TS side cannot hold an id outside
+  the grammar), and the whole file is already kept intact under its own name, so nothing is lost;
+  not changed.
+- Smaller: duplicate page and design ids are renamed to an id nobody has (`unusedId`); a clock
+  stepping back restarts a page change's wait; Full window is a modal dialog (focus kept inside,
+  the page behind inert and not scrolling, focus back on "Full window"); the viewer is keyed by
+  design and the page shown is kept per design (`VIEW_PAGE_KEY(win, design)`); a share code that
+  would pass the import cap is not made (the dialog says to share the file); a look file's panels
+  and a panel file's looks are not read; the canvas measures outside effect tracking with one
+  observer; previews draw buttons as a still drawing (`preview`: no control states read, nothing
+  presses) instead of a live `ActionButton`; the poller times a read out after 3 s (the data
+  reads stale, polling goes on, a late answer is dropped); elements read the clock to the second;
+  inflating a code is fed in 4 KB chunks; the catalogue on touch scrolls up and down and carries
+  on a sideways drag (`touch-action: pan-y`).
+- A Rust test calls `cockpit_layouts_save` from the display window through the real invoke guard
+  (refused, `invalid`, before it runs) and `cockpit_layouts_get` (served).
 
 ## 10. Tests and gates
 

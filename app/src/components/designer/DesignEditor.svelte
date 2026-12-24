@@ -140,11 +140,11 @@
 
   // Catalogue drag onto the page (pointer events).
   let carry = $state<{ label: string; x: number; y: number } | null>(null);
-  let pending: { sx: number; sy: number; ref: string; p: Panel; pid: number } | null = null;
+  let pending: { sx: number; sy: number; ref: string; p: Panel; pid: number; touch: boolean } | null = null;
   let dragged = false;
   function grab(e: PointerEvent, ref: string, p: Panel) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    pending = { sx: e.clientX, sy: e.clientY, ref, p, pid: e.pointerId };
+    pending = { sx: e.clientX, sy: e.clientY, ref, p, pid: e.pointerId, touch: e.pointerType === 'touch' };
     dragged = false;
     window.addEventListener('pointermove', cMove);
     window.addEventListener('pointerup', cUp);
@@ -153,6 +153,8 @@
   function cMove(e: PointerEvent) {
     if (!pending || pending.pid !== e.pointerId) return;
     if (!carry && Math.hypot(e.clientX - pending.sx, e.clientY - pending.sy) < 6) return;
+    // On touch the list scrolls up and down (touch-action: pan-y); a sideways drag carries.
+    if (!carry && pending.touch && Math.abs(e.clientX - pending.sx) < Math.abs(e.clientY - pending.sy)) return cEnd();
     carry = { label: pending.p.name, x: e.clientX, y: e.clientY };
   }
   function cUp(e: PointerEvent) {
@@ -284,7 +286,7 @@
             <li>
               <button
                 type="button"
-                class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-none rounded-md border px-2 py-1 text-left outline-none select-none focus-visible:ring-2"
+                class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-pan-y rounded-md border px-2 py-1 text-left outline-none select-none focus-visible:ring-2"
                 onpointerdown={(e) => grab(e, c.ref, c.panel)}
                 onclick={() => (dragged ? (dragged = false) : add(c.ref, c.panel))}
               >
@@ -360,7 +362,7 @@
             <li class="grid gap-1">
               <div class="dz-frame" style:width="{(f.w / Math.max(f.w, f.h)) * 220}px" style:height="{(f.h / Math.max(f.w, f.h)) * 220}px">
                 <div class="origin-top-left" style:width="{f.w}px" style:height="{f.h}px" style:transform="scale({220 / Math.max(f.w, f.h)})" inert>
-                  <DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} />
+                  <DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} preview />
                 </div>
               </div>
               <span class="text-muted-foreground text-[11px]">{f.label}</span>

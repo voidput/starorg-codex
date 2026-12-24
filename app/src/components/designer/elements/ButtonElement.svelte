@@ -16,7 +16,7 @@
   import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
   import LampFace from './LampFace.svelte';
 
-  let { el, values, pressable }: { el: ButtonEl; values: TelemetrySignals | null; pressable: boolean } = $props();
+  let { el, values, pressable, preview = false }: { el: ButtonEl; values: TelemetrySignals | null; pressable: boolean; preview?: boolean } = $props();
   const def = $derived(el.state ? signalDef(el.state) : undefined);
   const r = $derived<Reading>(el.state ? readSignal(values, el.state) : { t: 'na' });
   const real = $derived(humanName(el.action));
@@ -24,13 +24,17 @@
   const relabelled = $derived(isRelabelled(el.label, el.action));
   // Hold the control states only while a pressable button is drawn.
   $effect(() => {
-    if (!pressable) return;
+    if (!pressable || preview) return;
     return controls.hold();
   });
 </script>
 
 <div class="cp-button" data-view={pressable ? undefined : ''}>
-  {#if pressable}
+  {#if preview}
+    <!-- A drawing of the button (the designer's previews): its look, never pressable, no control states read. -->
+    <span class="cp-ab relative inline-flex min-w-0 items-stretch" aria-hidden="true"><span class="ab-btn relative grid min-w-0 flex-1 content-center justify-items-center rounded-xl border text-center text-[14px] font-medium"><span class="ab-text flex"><span>{label}{r.t === 'state' ? ` · ${r.key}` : ''}</span></span></span></span>
+    <span class="cp-sr">{label}: {real}, preview</span>
+  {:else if pressable}
     {#if relabelled}<span class="cp-label cp-button-real" title={el.action}>{label} → {real}</span>{/if}
     <ActionButton cell={{ kind: 'one', action: el.action }} size="bar" text={label} class="cp-ab" />
   {:else}

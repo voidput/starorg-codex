@@ -25,7 +25,7 @@
   const uid = $props.id();
   function readPage(): number {
     try {
-      const n = Number(localStorage.getItem(VIEW_PAGE_KEY(win)));
+      const n = Number(localStorage.getItem(VIEW_PAGE_KEY(win, design.id)));
       return Number.isInteger(n) && n >= 0 ? n : 0;
     } catch {
       return 0;
@@ -61,7 +61,7 @@
     const id = ids[index]!;
     follow = design.logic ? pickPage(follow, id, design.logic, signals.rule) : { ...follow, shown: id };
     try {
-      localStorage.setItem(VIEW_PAGE_KEY(win), String(index));
+      localStorage.setItem(VIEW_PAGE_KEY(win, design.id), String(index));
     } catch {
       /* remembered while open only */
     }

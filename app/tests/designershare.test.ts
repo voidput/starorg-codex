@@ -153,3 +153,25 @@ test('a design file carries its page logic with page ids as indexes', () => {
   const p = buildPreview(doc);
   assert.ok(p.ok && p.preview.design!.design.logic!.rules.length === 1);
 });
+
+test('every code made decodes; one that would pass the import cap is not made', async () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  for (const n of [0, 10, 1000, 20_000]) {
+    const json = JSON.stringify({ t: Array.from({ length: n }, () => Math.floor(rnd() * 36).toString(36)).join('') });
+    const code = await encodeShareCode(json);
+    assert.ok(code, `${n}`);
+    assert.ok(code.length <= CODE_MAX_CHARS);
+    assert.deepEqual(await decodeShareCode(code), { ok: true, text: json });
+  }
+  const { randomBytes } = await import('node:crypto');
+  const noisy = JSON.stringify({ t: randomBytes(60_000).toString('base64') });
+  assert.equal(await encodeShareCode(noisy), null, 'too long for a code');
+});
+
+test('a file carries only its own kind of item', () => {
+  const look = take(JSON.stringify({ format: SHARE_FORMAT, version: 1, kind: 'look', name: 'L', looks: [BUILTIN_LOOKS.ops], panels: [mine] }));
+  assert.equal(look.panels.length, 0);
+  const panel = take(JSON.stringify({ format: SHARE_FORMAT, version: 1, kind: 'panel', name: 'P', panels: [mine], looks: [BUILTIN_LOOKS.ops] }));
+  assert.equal(panel.looks.length, 0);
+});

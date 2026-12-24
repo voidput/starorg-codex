@@ -134,6 +134,8 @@ export function followStep(s: FollowState, l: PageLogic, values: RuleValues, pag
     if (l.wait_ms <= 0) return { ...s, shown: want, pending: null };
     return { ...s, pending: { page: want, since: now } };
   }
+  // The clock stepped back (a system time change): the wait starts again from now.
+  if (now < s.pending.since) return { ...s, pending: { page: want, since: now } };
   if (now - s.pending.since >= l.wait_ms) return { ...s, shown: want, pending: null };
   return s;
 }

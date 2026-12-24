@@ -2,7 +2,7 @@
 // own (look.ts): each passes checkLook and between them they cover the token ranges of 5.2.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONTEXT_LABEL, SAMPLE_CONTEXTS, lookFor, pageLook, panelFor, parseInputChoice, pickDesign, sampleValues, screenInput, stepPage, swipeStep } from '../src/lib/designer/viewer.ts';
+import { CONTEXT_LABEL, SAMPLE_CONTEXTS, VIEW_PAGE_KEY, lookFor, pageLook, panelFor, parseInputChoice, pickDesign, sampleValues, screenInput, stepPage, swipeStep } from '../src/lib/designer/viewer.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, FRAMES, checkLook, contrastRatio, parseLook } from '../src/lib/designer/look.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { newDesign } from '../src/lib/designer/designs.ts';
@@ -117,4 +117,9 @@ test('no look of our own reuses an overlay theme colour for colour', () => {
     const shared = Object.values(BUILTIN_LOOKS[id].colour).filter((c) => overlay.has(c));
     assert.deepEqual(shared, [], id);
   }
+});
+
+test('the page shown is kept per window and per design', () => {
+  assert.notEqual(VIEW_PAGE_KEY('main', 'a'), VIEW_PAGE_KEY('main', 'b'));
+  assert.notEqual(VIEW_PAGE_KEY('main', 'a'), VIEW_PAGE_KEY('display', 'a'));
 });

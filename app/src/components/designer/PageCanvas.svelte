@@ -124,7 +124,7 @@
 <div class="dz-stage !p-3" bind:clientWidth={stageW}>
   <div class="dz-tile" style:width="{size[0] * scale}px" style:height="{size[1] * scale}px">
     <div class="dz-tile-render" inert style:width="{size[0]}px" style:height="{size[1]}px" style:transform="scale({scale})">
-      <div class="dz-frame h-full w-full !rounded-none"><DesignPage {page} {look} {panelOf} {input} {sample} {shape} gap={8} /></div>
+      <div class="dz-frame h-full w-full !rounded-none"><DesignPage {page} {look} {panelOf} {input} {sample} {shape} gap={8} preview /></div>
     </div>
     <div
       class="dz-overlay"

@@ -15,6 +15,16 @@ export interface PollerDeps<T> {
   hidden(): boolean;
   /** Subscribe to visibility changes; returns the unsubscribe. */
   onVisible(fn: () => void): () => void;
+  /** A read that has not answered after this long counts as failed (the data reads stale) and polling goes on; default 3000. */
+  timeoutMs?: number;
+}
+
+/** A read that did not answer in time. */
+export class PollTimeout extends Error {
+  constructor() {
+    super('No answer in time');
+    this.name = 'PollTimeout';
+  }
 }
 
 export class Poller<T> {
@@ -78,12 +88,19 @@ export class Poller<T> {
     if (this.#reading) return;
     this.#reading = true;
     this.reads++;
+    let guard: unknown = null;
     try {
-      const v = await this.#deps.read();
+      // A call that never settles must not stop polling: it times out, reports an error (the
+      // store then reads stale) and the next read goes ahead; a late answer is dropped.
+      const timedOut = new Promise<never>((_, reject) => {
+        guard = this.#deps.setTimer(() => reject(new PollTimeout()), this.#deps.timeoutMs ?? 3000);
+      });
+      const v = await Promise.race([this.#deps.read(), timedOut]);
       if (this.#refs > 0) this.#onData(v);
     } catch (e) {
       if (this.#refs > 0) this.#onError(e);
     } finally {
+      if (guard !== null) this.#deps.clearTimer(guard);
       this.#reading = false;
       if (this.#refs > 0 && !this.#deps.hidden()) this.#schedule(this.#deps.everyMs);
     }

@@ -180,3 +180,21 @@ test('poller: hidden pauses, visible reads at once; errors are reported and it g
   assert.deepEqual(got, [7]);
   r();
 });
+
+test('poller: a read that never answers times out, reports, and polling goes on', async () => {
+  const { PollTimeout } = await import('../src/lib/designer/poller.ts');
+  let calls = 0;
+  const errs: unknown[] = [];
+  const got: number[] = [];
+  const f = fakeDeps(() => (++calls === 1 ? new Promise<number>(() => {}) : Promise.resolve(5)));
+  const p = new Poller({ ...f.deps, timeoutMs: 1000 }, (v) => got.push(v), (e) => errs.push(e));
+  const r = p.hold();
+  await f.fire(); // the first read starts and hangs; its timeout timer is set
+  assert.deepEqual([...f.timers.values()].map((t) => t.ms), [1000]);
+  await f.fire(); // the timeout fires
+  assert.ok(errs[0] instanceof PollTimeout);
+  assert.deepEqual([...f.timers.values()].map((t) => t.ms), [200], 'the next read is scheduled');
+  await f.fire();
+  assert.deepEqual(got, [5]);
+  r();
+});

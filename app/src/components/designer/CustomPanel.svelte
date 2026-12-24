@@ -50,6 +50,7 @@
     sample = undefined,
     input = 'pointer',
     context = null,
+    preview = false,
     class: klass = '',
   }: {
     panel: Panel;
@@ -58,6 +59,8 @@
     sample?: TelemetrySignals | null;
     input?: InputKind;
     context?: FollowPage | null;
+    /** The designer's drawings: buttons drawn in their look, never pressable, no control states read. */
+    preview?: boolean;
     class?: string;
   } = $props();
 
@@ -81,7 +84,10 @@
 
   const values = $derived(live ? signals.latest : (sample ?? null));
   const rule = $derived(live ? signals.rule : toRuleValues(sample ?? null));
-  const now = $derived(live ? signals.now : (sample?.at_ms ?? Date.now()));
+  // The store's clock moves with every read (5 Hz); elements read it to the second only, so an
+  // unchanged answer redraws a clock or a timer once a second and nothing else.
+  const clock = $derived(live ? signals.now : (sample?.at_ms ?? Date.now()));
+  const now = $derived(Math.floor(clock / 1000) * 1000);
   const stale = $derived(live ? signals.stale : isStale(sample ?? null, sample ? sample.at_ms : null, sample?.at_ms ?? 0));
 
   let w = $state(0);
@@ -173,7 +179,7 @@
           {:else if e.kind === 'list'}
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
           {:else if e.kind === 'button'}
-            <ButtonElement el={e} {values} {pressable} />
+            <ButtonElement el={e} {values} pressable={pressable && !preview} {preview} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

@@ -100,6 +100,15 @@ export const SCREEN_FRAMES: readonly { id: string; label: string; w: number; h: 
   { id: 'phone-up', label: 'Phone upright 390x844', w: 390, h: 844 },
 ];
 
+/** `base`, else `base-2`, `base-3`... : the first id none of `taken` has (within the id grammar's 64). */
+export function unusedId(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const id = `${base.slice(0, 64 - String(n).length - 1)}-${n}`;
+    if (!taken.has(id)) return id;
+  }
+}
+
 function name(v: unknown, fallback: string, path: string, issues: DesignIssue[]): string {
   const t = cleanText(v, MAX_NAME);
   if (v !== undefined && !t) issues.push({ path, what: 'not a name' });
@@ -196,7 +205,7 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
       }
       const p = page(raw[i], `pages.${i}`, issues, d.pages.length);
       if (!p) continue;
-      if (pageIds.has(p.id)) p.id = `page-${d.pages.length + 1}-${i}`;
+      if (pageIds.has(p.id)) p.id = unusedId(`page-${d.pages.length + 1}`, pageIds);
       pageIds.add(p.id);
       d.pages.push(p);
     }
@@ -229,7 +238,7 @@ export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; 
       if (o) others.push(o);
       continue;
     }
-    if (ids.has(r.design.id)) r.design.id = `${r.design.id.slice(0, 56)}-${i}`;
+    if (ids.has(r.design.id)) r.design.id = unusedId(r.design.id.slice(0, 56), ids);
     ids.add(r.design.id);
     designs.push(r.design);
     issues.push(...r.issues.map((x) => ({ ...x, path: `layouts.${i}.${x.path}` })));

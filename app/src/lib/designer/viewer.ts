@@ -47,7 +47,8 @@ export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_00
 /** localStorage keys, per window (`main`, `display`). */
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 export const VIEW_INPUT_KEY = (win: string) => `starorg.cockpit.${win}.input`;
-export const VIEW_PAGE_KEY = (win: string) => `starorg.cockpit.${win}.page`;
+/** The page shown, per window and per design (a design switch never lands on another design's page). */
+export const VIEW_PAGE_KEY = (win: string, design: string) => `starorg.cockpit.${win}.page.${design}`;
 
 /** The design to show: the saved one if it still exists, else the first; null with none. */
 export function pickDesign(designs: readonly Design[], saved: string | null): Design | null {

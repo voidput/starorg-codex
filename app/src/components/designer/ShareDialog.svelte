@@ -16,6 +16,7 @@
   let { file = $bindable(null), what }: { file: ShareFile | null; what: string } = $props();
   const uid = $props.id();
   let code = $state<string | null>(null);
+  let tooLong = $state(false);
 
   async function copy(t: string, label: string) {
     try {
@@ -35,11 +36,12 @@
   async function makeCode() {
     if (!file) return;
     code = await encodeShareCode(minify(file));
-    await copy(code, 'Share code');
+    tooLong = code === null;
+    if (code) await copy(code, 'Share code');
   }
 </script>
 
-<Dialog.Root bind:open={() => file !== null, (v) => !v && ((file = null), (code = null))}>
+<Dialog.Root bind:open={() => file !== null, (v) => !v && ((file = null), (code = null), (tooLong = false))}>
   <Dialog.Content class="sm:max-w-2xl">
     <Dialog.Header>
       <Dialog.Title>Share {what}</Dialog.Title>
@@ -49,6 +51,7 @@
       <p class="mono text-[12px]">{file.fileName}</p>
       <label for="{uid}-text" class="sr-only">File text</label>
       <textarea id="{uid}-text" readonly class="mono bg-background h-56 w-full resize-none rounded-md border p-2 text-[11.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{file.text}</textarea>
+      {#if tooLong}<p class="text-warning text-[12.5px]" role="status">Too big for a code: share the file instead.</p>{/if}
       {#if code}
         <label for="{uid}-code" class="text-[12px] font-medium">Share code ({code.length} characters)</label>
         <textarea id="{uid}-code" readonly class="mono bg-background h-20 w-full resize-none rounded-md border p-2 text-[11px] break-all outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{code}</textarea>

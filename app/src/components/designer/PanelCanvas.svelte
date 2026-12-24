@@ -66,32 +66,38 @@
 
   const scale = $derived(stageW > 0 ? Math.min(1, (stageW - 32) / tile.w, maxHeight / tile.h) : 1);
 
-  // Where the drawn panel's body (its 24 by 24 grid) sits, in unscaled px: measured after each draw.
-  $effect(() => {
-    const r = render;
-    // Re-measure when the drawing or its size changes.
-    void draw;
-    void look;
-    void tile.w;
-    void tile.h;
-    if (!r) return;
-    const measure = () => {
-      const b = r.querySelector<HTMLElement>('.cp-body');
-      if (!b) return;
-      const s = untrack(() => scale) || 1;
+  // Where the drawn panel's body (its 24 by 24 grid) sits, in unscaled px. `measure` reads and
+  // writes outside any effect's tracking (untrack), so measuring never re-runs itself.
+  function measure() {
+    untrack(() => {
+      const r = render;
+      const b = r?.querySelector<HTMLElement>('.cp-body');
+      if (!r || !b) return;
+      const s = scale || 1;
       const rr = r.getBoundingClientRect();
       const br = b.getBoundingClientRect();
       const next = { x: (br.left - rr.left) / s, y: (br.top - rr.top) / s, w: br.width / s, h: br.height / s };
       if (Math.abs(next.x - body.x) + Math.abs(next.y - body.y) + Math.abs(next.w - body.w) + Math.abs(next.h - body.h) > 0.5) body = next;
-    };
-    measure();
+    });
+  }
+  // One observer for the canvas's life: the drawing's own size changes.
+  $effect(() => {
+    const r = render;
+    if (!r) return;
     const ro = new ResizeObserver(measure);
     ro.observe(r);
+    return () => ro.disconnect();
+  });
+  // A new drawing, look or tile: measure again once it has drawn.
+  $effect(() => {
+    void draw;
+    void look;
+    void tile.w;
+    void tile.h;
+    void scale;
+    measure();
     const t = setTimeout(measure, 60);
-    return () => {
-      ro.disconnect();
-      clearTimeout(t);
-    };
+    return () => clearTimeout(t);
   });
 
   const pct = (v: number) => `${(v / 24) * 100}%`;
@@ -191,7 +197,7 @@
 <div class="dz-stage" data-frame={frame} bind:clientWidth={stageW}>
   <div class="dz-tile" style:width="{tile.w * scale}px" style:height="{tile.h * scale}px">
     <div class="dz-tile-render" bind:this={render} inert style:width="{tile.w}px" style:height="{tile.h}px" style:transform="scale({scale})">
-      <CustomPanel panel={draw} {look} {sample} {input} />
+      <CustomPanel panel={draw} {look} {sample} {input} preview />
     </div>
     <div
       class="dz-overlay"

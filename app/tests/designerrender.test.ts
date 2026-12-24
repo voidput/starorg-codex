@@ -22,7 +22,9 @@ test('styles come only from the look: no app theme colour in the renderer', () =
 test('no new way to press: buttons are the existing ActionButton; nothing calls a trigger', () => {
   assert.match(read('elements/ButtonElement.svelte'), /import ActionButton from '@\/components\/telemetry\/controls\/ActionButton.svelte'/);
   assert.doesNotMatch(all, /telemetryApi|\.trigger\(|controls\.tap\(|invoke\(/);
-  assert.match(read('elements/ButtonElement.svelte'), /if \(!pressable\) return;\s*return controls\.hold\(\)/);
+  assert.match(read('elements/ButtonElement.svelte'), /if \(!pressable \|\| preview\) return;\s*return controls\.hold\(\)/);
+  // A preview drawing presses nothing and reads no control state: no ActionButton in its branch.
+  assert.match(read('elements/ButtonElement.svelte'), /\{#if preview\}(?:(?!ActionButton)[\s\S])*\{:else if pressable\}/);
 });
 
 test('one poller: panels hold the signal store; no element reads on its own', () => {
