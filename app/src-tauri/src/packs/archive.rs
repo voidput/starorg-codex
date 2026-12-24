@@ -488,13 +488,38 @@ impl ArchiveReader for FolderReader {
                 return Err(format!("\"{}\" changed while it was read.", shown(&e.name)));
             }
         }
+        let before = std::fs::symlink_metadata(path).ok();
         let f = std::fs::File::open(path)
             .map_err(|err| format!("\"{}\" could not be read ({err}).", shown(&e.name)))?;
+        // The file opened is the one just checked (not a link swapped in between).
+        if !same_file(before.as_ref(), f.metadata().ok().as_ref()) {
+            return Err(format!("\"{}\" changed while it was read.", shown(&e.name)));
+        }
         let mut buf = Vec::new();
         f.take(limit + 1)
             .read_to_end(&mut buf)
             .map_err(|err| format!("\"{}\" could not be read ({err}).", shown(&e.name)))?;
         Ok(buf)
+    }
+}
+
+/// Whether two metadata are of the same regular file (device and inode on Unix; on Windows,
+/// where only an administrator or developer mode makes links, the kind and size).
+fn same_file(a: Option<&std::fs::Metadata>, b: Option<&std::fs::Metadata>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return false;
+    };
+    if !a.file_type().is_file() || !b.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        a.dev() == b.dev() && a.ino() == b.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        a.len() == b.len()
     }
 }
 

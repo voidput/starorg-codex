@@ -71,6 +71,7 @@ use crate::contract::telemetry::{
 use crate::contract::types::ChannelRef;
 use crate::telemetry_dial::{Conn, DialState, DialView, GameDialer, PortPrefs};
 use crate::telemetry_hub::{self, BridgeHub};
+use starorg_core::telemetry::sounds::InstalledPacks;
 use starorg_telemetry::alerts::EventInput;
 use starorg_telemetry::alerts::{
     self, Alert, AlertEngine, AlertSettings, Notifications, SoundSettings, Trigger,
@@ -392,6 +393,8 @@ struct AlertHub {
     notifications: Notifications,
     /// The user's sound choices (each alert's [`Alert::plan`]).
     sounds: SoundSettings,
+    /// Installed content packs with sounds on (a pack sound or voice they name plays).
+    packs: InstalledPacks,
     /// When each Game.log event kind last sounded (engine clock, s): one a second at most.
     event_sounded: HashMap<String, f64>,
     /// Newest first, at most [`RECENT_MAX`].
@@ -406,6 +409,7 @@ impl Default for AlertHub {
             engine: AlertEngine::default(),
             notifications: Notifications::Off,
             sounds: SoundSettings::default(),
+            packs: InstalledPacks::default(),
             event_sounded: HashMap::new(),
             recent: VecDeque::new(),
             epoch: Instant::now(),
@@ -416,13 +420,23 @@ impl Default for AlertHub {
 /// Only what the user asked for: no sound unless "In app + sound", then what the rule's sound
 /// choice says ([`SoundSettings::plan_rule`]; the rules file's tone, `a.sound`, says whether its
 /// severity's default applies). `sound` and `speech` mirror the plan for the bridge.
-fn deliver(mut a: Alert, notifications: Notifications, sounds: &SoundSettings) -> Alert {
+fn deliver(
+    mut a: Alert,
+    notifications: Notifications,
+    sounds: &SoundSettings,
+    packs: &InstalledPacks,
+) -> Alert {
     let plan = if notifications != Notifications::InAppSound {
         None
     } else if a.sound_only {
-        sounds.plan_event(a.rule.strip_prefix("event:").unwrap_or(&a.rule), &a.text)
+        sounds.plan_event_in(
+            packs,
+            a.rule.strip_prefix("event:").unwrap_or(&a.rule),
+            &a.text,
+        )
     } else {
-        sounds.plan_rule(
+        sounds.plan_rule_in(
+            packs,
             &a.rule,
             severity_name(a.severity),
             a.sound.is_some(),
@@ -474,6 +488,15 @@ pub fn alert_test(
     a: &AlertSettings,
     rule: &str,
 ) -> Result<Alert, (crate::contract::types::ErrorCode, String)> {
+    alert_test_with(a, &InstalledPacks::default(), rule)
+}
+
+/// [`alert_test`] with the installed content packs (Test plays exactly what the alert would).
+pub fn alert_test_with(
+    a: &AlertSettings,
+    packs: &InstalledPacks,
+    rule: &str,
+) -> Result<Alert, (crate::contract::types::ErrorCode, String)> {
     use crate::contract::types::ErrorCode;
     if a.notifications == Notifications::Off {
         return Err((
@@ -487,13 +510,13 @@ pub fn alert_test(
             return Err((ErrorCode::NotFound, format!("No Game.log event {kind}")));
         }
         let t = alerts::event_sound(kind, &event_label(kind), now_ms(), true);
-        return Ok(deliver(t, a.notifications, &a.sounds));
+        return Ok(deliver(t, a.notifications, &a.sounds, packs));
     }
     let (rules, _) = alerts::apply_overrides(&alerts::defaults(), &a.overrides);
     let t = AlertEngine::new(rules)
         .test_alert(rule, now_ms())
         .ok_or_else(|| (ErrorCode::NotFound, format!("No alert rule {rule}")))?;
-    Ok(deliver(t, a.notifications, &a.sounds))
+    Ok(deliver(t, a.notifications, &a.sounds, packs))
 }
 
 impl AlertHub {
@@ -516,7 +539,7 @@ impl AlertHub {
             .engine
             .evaluate(&f.raw, now, f.received_ms)
             .into_iter()
-            .map(|a| deliver(a, self.notifications, &self.sounds))
+            .map(|a| deliver(a, self.notifications, &self.sounds, &self.packs))
             .collect();
         for a in &fired {
             self.recent.push_front(a.clone());
@@ -535,7 +558,7 @@ impl AlertHub {
             .engine
             .evaluate_event(ev, now, at_ms)
             .into_iter()
-            .map(|a| deliver(a, self.notifications, &self.sounds))
+            .map(|a| deliver(a, self.notifications, &self.sounds, &self.packs))
             .collect();
         for a in &fired {
             self.recent.push_front(a.clone());
@@ -572,6 +595,7 @@ impl AlertHub {
             alerts::event_sound(&ev.kind, &text, at_ms, false),
             self.notifications,
             &self.sounds,
+            &self.packs,
         );
         self.event_sounded.insert(ev.kind.clone(), now);
         a.plan.is_some().then_some(a)
@@ -944,8 +968,11 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
     out.sounds
         .events
         .retain(|_, c| *c != alerts::SoundChoice::Silent);
+    // A bundled voice, or a well-formed pack id: an installed voice pack, or one removed since
+    // (kept, and spoken by the default voice until it is back).
     if let Some(v) = snd.voice.as_deref()
         && !starorg_core::telemetry::voice::valid_voice(v)
+        && !starorg_core::telemetry::sounds::valid_pack_ref(v)
     {
         errors.push(format!("{v}: no such voice"));
     }
@@ -1420,6 +1447,12 @@ impl TelemetryHost {
         h.notifications = a.notifications;
         h.sounds = a.sounds.clone();
         warnings
+    }
+
+    /// The installed content packs with sounds on, for the plans of the alerts to come
+    /// (`crate::packs`; set at start, and after every install, remove or kind switch).
+    pub fn set_installed_packs(&self, packs: InstalledPacks) {
+        lock(&self.state).alerts.packs = packs;
     }
 
     /// Stop any stream or replay and start a new session for `target` (`None`: a replay);

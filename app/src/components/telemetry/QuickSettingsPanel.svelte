@@ -25,7 +25,11 @@
    * its overlays and privacy switches stay on their cards too.
    */
   import { untrack } from 'svelte';
-  import { effectiveVoice, SYSTEM_VOICE, voiceGroups } from '@/lib/voicePacks';
+  import { SYSTEM_VOICE, voiceGroups } from '@/lib/voicePacks';
+  import PackVoiceOptions from '@/components/settings/sounds/PackVoiceOptions.svelte';
+  import { effectiveVoiceIn } from '@/lib/soundPlan';
+  import { soundIndex, voiceSelectValue } from '@/lib/packSounds';
+  import { packs } from '@/lib/stores/packs.svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
@@ -186,7 +190,7 @@
           <select
             id="{uid}-voice"
             class="border-input bg-background text-foreground focus-visible:ring-ring h-8 max-w-full min-w-0 rounded-md border px-2 text-[12px] focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-            value={effectiveVoice(sounds.voice)}
+            value={voiceSelectValue(sounds.voice, soundIndex(packs.status), effectiveVoiceIn(sounds.voice, soundIndex(packs.status)))}
             disabled={busy}
             onchange={(e) => {
               const v = e.currentTarget.value;
@@ -199,6 +203,7 @@
                 {#each g.packs as p (p.id)}<option value={p.id}>{p.name}{p.explicit ? ' (explicit language)' : ''}</option>{/each}
               </optgroup>
             {/each}
+            <PackVoiceOptions shown={voiceSelectValue(sounds.voice, soundIndex(packs.status), effectiveVoiceIn(sounds.voice, soundIndex(packs.status)))} effective={effectiveVoiceIn(sounds.voice, soundIndex(packs.status))} />
           </select>
         </div>
         <button type="button" class={LINK} onclick={() => openSettings('tele-sounds-h')}>Alert sounds, per alert and per event <ArrowRight class="size-3" aria-hidden="true" /></button>

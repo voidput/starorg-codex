@@ -10,6 +10,9 @@
   import type { TelemetrySoundChoice, TelemetrySoundFile } from '@/lib/contract/telemetry';
   import { TONE_LABELS } from '@/lib/alertTones';
   import { choiceKey, choiceLabel, packLabel, packUnavailable, parseChoiceKey, ruleVoiceGroups } from '@/lib/soundPlan';
+  import { packNameOf, packSoundGroups, soundIndex } from '@/lib/packSounds';
+  import { alertWords } from '@/lib/packs';
+  import { packs } from '@/lib/stores/packs.svelte';
 
   let {
     id,
@@ -42,15 +45,22 @@
     onchange: (c: TelemetrySoundChoice | null) => void;
   } = $props();
 
+  packs.ensure();
+  /** Packs added in Settings -> Add-ons with their sounds on: each a group of its sounds. */
+  const idx = $derived(soundIndex(packs.status));
+  const packGroups = $derived(packSoundGroups(idx));
+  const nameOf = (pack: string) => packNameOf(packs.status, pack);
+  /** A saved pack sound whose pack is gone or switched off: shown, playing the default. */
+  const strayPack = $derived(value?.kind === 'pack_sound' && packUnavailable(value, rule ?? '', idx) ? `${choiceLabel(value, {}, idx, nameOf)} (plays the default)` : null);
   const key = $derived(value ? choiceKey(value) : 'default');
   const missing = $derived(value?.kind === 'file' && !files.some((f) => f.id === (value as { file: string }).file));
-  const voices = $derived(rule ? ruleVoiceGroups(rule) : []);
+  const voices = $derived(rule ? ruleVoiceGroups(rule, idx) : []);
   const tone = $derived(comboTone ?? 'info');
   /** The saved pack choice when no entry below names it: gone, no line, or another tone. */
   const strayVoice = $derived.by(() => {
     if (!rule || !value || (value.kind !== 'voice' && value.kind !== 'tone_voice')) return null;
-    if (packUnavailable(value, rule)) return `${choiceLabel(value)} (no line for this alert: plays the default)`;
-    return value.kind === 'tone_voice' && value.tone !== tone ? choiceLabel(value) : null;
+    if (packUnavailable(value, rule, idx)) return `${choiceLabel(value, {}, idx, nameOf)} (no line for this alert: plays the default)`;
+    return value.kind === 'tone_voice' && value.tone !== tone ? choiceLabel(value, {}, idx, nameOf) : null;
   });
 
   function pick(k: string) {
@@ -91,6 +101,12 @@
     </optgroup>
   {/if}
   {#if strayVoice}<option value={key}>{strayVoice}</option>{/if}
+  {#each packGroups as g (g.id)}
+    <optgroup label="Pack: {g.name}">
+      {#each g.sounds as snd (snd)}<option value={`pack:${g.id}:${snd}`}>{g.name}: {alertWords(snd)}</option>{/each}
+    </optgroup>
+  {/each}
+  {#if strayPack}<option value={key}>{strayPack}</option>{/if}
   {#if files.length || missing}
     <optgroup label="Your sounds">
       {#each files as f (f.id)}<option value={`file:${f.id}`}>Own: {f.name}</option>{/each}

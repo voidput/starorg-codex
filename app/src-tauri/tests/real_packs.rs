@@ -184,11 +184,26 @@ fn a_pack_file_is_previewed_installed_handed_over_removed_and_an_export_reads_ba
         })
         .unwrap();
     assert_eq!(plan.dangling.len(), 1, "{:?}", plan.dangling);
+    // The diagnostics report names the pack by id, version and kinds only.
+    let d = starorg_codex_app::contract::Backend::export_diagnostics(&b).unwrap();
+    assert!(
+        d.text
+            .contains("example.night-flight 1.0.0 (sounds, look, panel)"),
+        "{}",
+        d.text
+    );
+    assert!(!d.text.contains("Night flight") && !d.text.contains("Dim red"));
+    let before_remove = snapshot(&root);
     b.packs_remove(PackRef {
         id: "example.night-flight".into(),
     })
     .unwrap();
     assert!(!dirs.data.join("packs/example.night-flight").exists());
+    assert_eq!(
+        snapshot(&root),
+        before_remove,
+        "remove writes only <data>/packs"
+    );
     assert_eq!(
         std::fs::read_to_string(dirs.config.join("cockpit-layouts.json")).unwrap(),
         layouts

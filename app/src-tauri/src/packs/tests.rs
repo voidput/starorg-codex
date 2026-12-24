@@ -694,3 +694,196 @@ fn export_writes_only_the_allowlisted_fields_and_reads_back() {
     }];
     assert!(export::build(&meta, &not_sound).is_err());
 }
+
+// ---- step 2: the trust boundary, again ---------------------------------------------------------
+
+#[test]
+fn a_tampered_installed_json_names_no_file_outside_the_pack() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path().join("packs"));
+    store.install(&contents(), PackOrigin::File, false).unwrap();
+    let path = store.root().join(store::INSTALLED);
+    let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    v["packs"][0]["sounds"][0]["alert"] = "../../../secret".into();
+    v["packs"][0]["docs"][0]["file"] = "../x".into();
+    v["packs"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"id": "..", "version": "1"}));
+    std::fs::write(&path, serde_json::to_vec(&v).unwrap()).unwrap();
+    let list = store.list();
+    assert_eq!(list.len(), 1);
+    assert!(list[0].sounds.is_empty());
+    assert_eq!(list[0].docs.len(), 1);
+    assert!(
+        store
+            .sound("example.night-flight", "../../../secret")
+            .is_err()
+    );
+}
+
+#[test]
+fn a_changed_look_on_disk_is_not_handed_over() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path().join("packs"));
+    let p = store.install(&contents(), PackOrigin::File, false).unwrap();
+    let d = p.docs.iter().find(|d| d.kind == PackKind::Look).unwrap();
+    let f = store
+        .root()
+        .join("example.night-flight/1.0.0/looks/dim-red.json");
+    let mut perm = std::fs::metadata(&f).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&f, perm).unwrap();
+    std::fs::write(&f, br#"{"name":"Swapped"}"#).unwrap();
+    assert!(
+        store
+            .doc_text(&p, d)
+            .unwrap_err()
+            .contains("changed on disk")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dev_file_swapped_for_a_link_between_listing_and_reading_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("p");
+    for (n, b) in good_files() {
+        let p = root.join(&n);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b).unwrap();
+    }
+    let mut r = FolderReader::open(&root).unwrap();
+    let i = (0..r.count())
+        .find(|&i| r.entry(i).unwrap().name == "looks/dim-red.json")
+        .unwrap();
+    let target = tmp.path().join("outside.json");
+    std::fs::write(&target, b"{\"secret\":1}").unwrap();
+    std::fs::remove_file(root.join("looks/dim-red.json")).unwrap();
+    std::os::unix::fs::symlink(&target, root.join("looks/dim-red.json")).unwrap();
+    assert!(
+        r.read(i, JSON_MAX)
+            .unwrap_err()
+            .contains("changed while it was read")
+    );
+    // A file that grew past its cap after listing: the read stops one byte past it.
+    std::fs::remove_file(root.join("looks/dim-red.json")).unwrap();
+    std::fs::write(root.join("looks/dim-red.json"), vec![b' '; 300]).unwrap();
+    assert_eq!(r.read(i, 100).unwrap().len(), 101);
+}
+
+#[test]
+fn installs_racing_on_one_store_leave_one_consistent_entry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("packs");
+    let mut versions = Vec::new();
+    for v in ["1.0.0", "1.1.0", "1.2.0", "1.3.0"] {
+        let mut files = good_files();
+        let mut m: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+        m["pack_version"] = v.into();
+        files[0].1 = serde_json::to_vec(&m).unwrap();
+        versions.push(read_bytes(zip_of(&files), None).unwrap());
+    }
+    let handles: Vec<_> = versions
+        .into_iter()
+        .map(|c| {
+            let root = root.clone();
+            std::thread::spawn(move || Store::new(root).install(&c, PackOrigin::File, true).is_ok())
+        })
+        .collect();
+    let ok = handles
+        .into_iter()
+        .filter(|_| true)
+        .map(|h| h.join().unwrap())
+        .filter(|ok| *ok)
+        .count();
+    assert_eq!(ok, 4);
+    let store = Store::new(root.clone());
+    let list = store.list();
+    assert_eq!(list.len(), 1);
+    // Exactly the installed version's folder is left, and no staging or trash folder.
+    let vers: Vec<String> = std::fs::read_dir(root.join("example.night-flight"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(vers, vec![list[0].version.clone()]);
+    let stray = std::fs::read_dir(&root)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with('.')
+        })
+        .count();
+    assert_eq!(stray, 0);
+    assert!(
+        store
+            .sound("example.night-flight", "missile_locked")
+            .is_ok()
+    );
+}
+
+#[test]
+fn the_sound_index_has_only_packs_with_sounds_on_and_older_lines_words() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path().join("packs"));
+    store.install(&contents(), PackOrigin::File, false).unwrap();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/assets/voice/sedona");
+    let (sedona, _) = read_path(&dir).unwrap();
+    store.install(&sedona, PackOrigin::Folder, false).unwrap();
+    let idx = store.sound_index();
+    assert!(idx.has_sound("example.night-flight", "missile_locked"));
+    assert!(!idx.is_voice("example.night-flight"));
+    assert!(idx.is_voice("sedona"));
+    let bundled = starorg_core::telemetry::voice::pack("sedona").unwrap();
+    assert_eq!(
+        idx.packs["sedona"].sounds["missile_locked"],
+        bundled.lines["missile_locked"]
+    );
+    store
+        .set_kind("example.night-flight", PackKind::Sounds, false)
+        .unwrap();
+    assert!(
+        !store
+            .sound_index()
+            .packs
+            .contains_key("example.night-flight")
+    );
+}
+
+#[test]
+fn diagnostics_name_ids_versions_and_kinds_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::new(tmp.path().join("packs"));
+    let mut files = good_files();
+    let mut m: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+    m["name"] = "Pilot42's pack".into();
+    m["author"] = "SECRET_HANDLE".into();
+    m["about"] = "Made at C:/Users/secret".into();
+    files[0].1 = serde_json::to_vec(&m).unwrap();
+    store
+        .install(
+            &read_bytes(zip_of(&files), None).unwrap(),
+            PackOrigin::File,
+            false,
+        )
+        .unwrap();
+    std::fs::create_dir_all(store.root().join("dev/SECRET_FOLDER")).unwrap();
+    let text = store.diagnostics().join("\n");
+    assert_eq!(
+        text,
+        "example.night-flight 1.0.0 (sounds, look, panel)\n1 local pack folder(s) in packs/dev"
+    );
+    for secret in [
+        "Pilot42",
+        "SECRET",
+        "Users",
+        "Dim red",
+        tmp.path().to_str().unwrap(),
+    ] {
+        assert!(!text.contains(secret), "{secret}");
+    }
+}

@@ -143,4 +143,9 @@ impl PacksBackend for MockBackend {
     fn packs_layouts(&self) -> Option<String> {
         None
     }
+
+    fn packs_changed(&self) {
+        self.telemetry
+            .set_installed_packs(self.packs_store().sound_index());
+    }
 }

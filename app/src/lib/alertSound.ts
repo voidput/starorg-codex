@@ -560,15 +560,24 @@ async function startVoice(pack: string, rule: string, gain: number, notBefore: n
   const first = audio();
   if (!first || first.state !== 'running') throw new Error('audio is not running');
   const url = voiceUrl?.(pack, rule);
-  if (!url) throw new Error('no such voice line');
   const gen = generation;
-  const key = `voice:${pack}/${rule}`;
-  let buf = decoded.get(key);
-  if (buf) {
-    decoded.delete(key);
-    decoded.set(key, buf);
+  let buf: AudioBuffer;
+  if (!url) {
+    // A voice pack added in Settings -> Add-ons: its line through the file loader, as a pack
+    // sound (the PC's windows only; elsewhere there is no loader and the words are spoken).
+    // Only where the bundled lines are known (`voiceUrl` set) and this pack is not one of them.
+    if (!voiceUrl || !loader || !/^[a-z0-9._-]{1,64}$/.test(pack) || !/^[a-z0-9_]{1,48}$/.test(rule)) throw new Error('no such voice line');
+    buf = await decode(first, `pack:${pack}:${rule}`);
   } else {
-    buf = await loadVoice(first, url, key);
+    const key = `voice:${pack}/${rule}`;
+    const hit = decoded.get(key);
+    if (hit) {
+      decoded.delete(key);
+      decoded.set(key, hit);
+      buf = hit;
+    } else {
+      buf = await loadVoice(first, url, key);
+    }
   }
   if (gen !== generation) return { ms: 0, end: null };
   const c = audio() ?? first;

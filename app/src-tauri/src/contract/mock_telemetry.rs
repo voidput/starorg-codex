@@ -617,6 +617,9 @@ impl TelemetryBackend for MockBackend {
         let rec = self.tele().settings.record_active();
         self.telemetry.set_record(rec);
         let alerts = self.tele().alerts.clone();
+        self.telemetry.set_installed_packs(
+            crate::contract::packs::PacksBackend::packs_store(self).sound_index(),
+        );
         self.telemetry.set_alerts(&alerts);
         self.telemetry
             .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
@@ -853,7 +856,9 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         let a = self.tele().alerts.clone();
-        crate::telemetry::alert_test(&a, &req.rule).map_err(|(c, m)| AppError::new(c, m))
+        let packs = crate::contract::packs::PacksBackend::packs_store(self).sound_index();
+        crate::telemetry::alert_test_with(&a, &packs, &req.rule)
+            .map_err(|(c, m)| AppError::new(c, m))
     }
 
     fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {

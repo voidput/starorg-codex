@@ -221,7 +221,9 @@ struct Pending {
 }
 
 const PENDING_MAX: usize = 4;
-const PENDING_ALL_MAX: usize = 32;
+const PENDING_ALL_MAX: usize = 16;
+/// Longest voice line accepted from the window for an export (base64 of the 2 MB sound cap).
+const VOICE_B64_MAX: usize = 3 * 1024 * 1024;
 
 static PENDING: Mutex<Vec<Pending>> = Mutex::new(Vec::new());
 
@@ -367,6 +369,30 @@ pub fn dangling(p: &Installed, sounds: &SoundSettings, layouts: Option<&str>) ->
             }
         }
     }
+    // Pack sounds chosen for an alert, a severity or a Game.log event (by this pack's id,
+    // bundled or not: a pack sound always comes from an installed pack).
+    let names_sound = |c: &SoundChoice| c.pack_sound().is_some_and(|(pk, _)| pk == p.id);
+    for (sev, c) in [
+        ("info", &sounds.info),
+        ("warn", &sounds.warn),
+        ("critical", &sounds.critical),
+    ] {
+        if names_sound(c) {
+            out.push(format!(
+                "The default {sev} sound is from {}: it plays the {sev} tone instead.",
+                p.info.name
+            ));
+        }
+    }
+    for (id, c) in sounds.rules.iter().chain(sounds.events.iter()) {
+        if names_sound(c) {
+            out.push(format!(
+                "\"{}\" plays a sound from {}: it plays its default sound instead.",
+                alert_label(id),
+                p.info.name
+            ));
+        }
+    }
     if let Some(text) = layouts {
         for d in &p.docs {
             let Some(id) = &d.id else { continue };
@@ -487,6 +513,9 @@ pub trait PacksBackend {
     fn packs_own_sound(&self, id: &str) -> Option<Vec<u8>>;
     /// The saved layouts file's text (`cockpit-layouts.json`), when there is one.
     fn packs_layouts(&self) -> Option<String>;
+    /// After an install, remove or kind switch: the alert sounds learn what is installed now
+    /// (`TelemetryHost::set_installed_packs`).
+    fn packs_changed(&self);
 
     fn packs_list(&self) -> CmdResult<PacksStatus> {
         Ok(status_of(&self.packs_store()))
@@ -577,6 +606,7 @@ pub trait PacksBackend {
             Err(InstallError::Io(e)) => return Err(io(e)),
         }
         pending().retain(|p| p.token != req.token);
+        self.packs_changed();
         Ok(status_of(&store))
     }
 
@@ -608,6 +638,7 @@ pub trait PacksBackend {
                 format!("No pack {}", req.id),
             ));
         }
+        self.packs_changed();
         Ok(status_of(&store))
     }
 
@@ -623,6 +654,7 @@ pub trait PacksBackend {
                     format!("No pack {} with {}", req.id, req.kind.word()),
                 )
             })?;
+        self.packs_changed();
         Ok(status_of(&store))
     }
 
@@ -727,8 +759,12 @@ pub trait PacksBackend {
                         return Err(invalid(format!("{pack} has no line for {}", s.alert)));
                     }
                     use base64::Engine;
+                    let data = s.data.as_deref().unwrap_or("");
+                    if data.len() > VOICE_B64_MAX {
+                        return Err(invalid("The voice line is larger than a sound may be."));
+                    }
                     base64::engine::general_purpose::STANDARD
-                        .decode(s.data.as_deref().unwrap_or(""))
+                        .decode(data)
                         .map_err(|_| invalid("The voice line's bytes did not arrive."))?
                 }
             };

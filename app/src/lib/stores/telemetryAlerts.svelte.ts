@@ -32,6 +32,8 @@ import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
 import { topFired, type FrameFire } from '@/lib/alertFrame';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
 import { sampleLine } from '@/lib/voicePacks';
+import { packsApi } from '@/lib/contract/packs';
+import { parsePackFileId } from '@/lib/packSounds';
 import { canPlay, ensureRunning, forgetFile, keepAudioAlive, onAudioState, playSteps, prepare, rest, setFileLoader, stopAll, unlock, warmVoices } from '@/lib/alertSound';
 import { dismiss, toast } from './toast.svelte';
 
@@ -80,7 +82,12 @@ class TelemetryAlertsState {
   private followingAlerts = false;
 
   constructor() {
-    setFileLoader(async (id) => bytesOf((await telemetryApi.soundData(id)).data));
+    // Own library files by id; a content pack's sound (`pack:<pack>:<sound>`, Settings ->
+    // Add-ons) by its pack and sound ids, through the same decode, cap and fallback.
+    setFileLoader(async (id) => {
+      const p = parsePackFileId(id);
+      return bytesOf(p ? (await packsApi.soundData(p.pack, p.sound, null)).data : (await telemetryApi.soundData(id)).data);
+    });
   }
 
   /** Whether this window may play sound (the choice is "In app + sound"). */
@@ -401,13 +408,14 @@ class TelemetryAlertsState {
    * one), or a sample sentence in this computer's voice, at this window's spoken-callout volume.
    * Returns why nothing played, or null.
    */
-  async previewVoice(voice: string): Promise<string | null> {
+  /** `rule`: a line of a voice pack added in Settings -> Add-ons (bundled packs pick their own sample). */
+  async previewVoice(voice: string, rule?: string | null): Promise<string | null> {
     unlock();
     // The click's resume finishes before the line plays (the first click after launch used to miss it).
     await ensureRunning();
     const s = this.view?.settings.sounds;
     const base = s ? prefsOf(s) : DEFAULT_PREFS;
-    const line = sampleLine(voice);
+    const line = rule ? { rule, text: 'Voice test' } : sampleLine(voice);
     const plan = { tone: null, speech: line?.text ?? 'Missile inbound', file: null, fallback_tone: 'critical', voice: line ? { pack: voice, rule: line.rule } : null };
     const { steps, silence } = playbackSteps(plan, 'critical', { ...base, muted: false, critical_only: false });
     if (silence === 'volume') return 'The volume is at 0.';

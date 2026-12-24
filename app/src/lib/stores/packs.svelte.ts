@@ -21,7 +21,17 @@ class Packs {
   private watchers = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
+  private asked = false;
+
+  /** Read the list once (the sound pickers name installed packs); `load` reads it again. */
+  ensure(): void {
+    if (this.asked) return;
+    this.asked = true;
+    void this.load();
+  }
+
   async load(): Promise<void> {
+    this.asked = true;
     try {
       this.status = await packsApi.list();
     } catch (e) {

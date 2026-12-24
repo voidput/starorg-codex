@@ -60,6 +60,11 @@ impl PacksBackend for RealBackend {
         self.own_library().read(id).ok().map(|(_, b)| b)
     }
 
+    fn packs_changed(&self) {
+        self.telemetry
+            .set_installed_packs(self.packs_store().sound_index());
+    }
+
     fn packs_layouts(&self) -> Option<String> {
         starorg_core::fsutil::read_limited(
             &self.dirs().config.join("cockpit-layouts.json"),

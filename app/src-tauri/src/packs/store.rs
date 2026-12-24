@@ -61,6 +61,15 @@ pub struct Installed {
     pub has_icon: bool,
     #[serde(default)]
     pub has_license: bool,
+    /// An older voice pack's words per line (`LINES.md`), for the words of a recorded callout.
+    #[serde(default)]
+    pub lines: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RawIndex {
+    #[serde(default)]
+    packs: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -117,7 +126,15 @@ impl Store {
         fsutil::read_limited(&self.root.join(INSTALLED), INSTALLED_MAX)
             .ok()
             .flatten()
-            .and_then(|b| serde_json::from_slice::<Index>(&b).ok())
+            .and_then(|b| serde_json::from_slice::<RawIndex>(&b).ok())
+            .map(|r| Index {
+                // One broken entry leaves the others readable.
+                packs: r
+                    .packs
+                    .into_iter()
+                    .filter_map(|v| serde_json::from_value(v).ok())
+                    .collect(),
+            })
             .map(|mut i| {
                 // Our own file, but in a folder the user can edit: ids and versions are folder
                 // names, so an entry that breaks their rules is left out.
@@ -129,6 +146,14 @@ impl Store {
                     };
                     id && p.info.id == p.id && super::manifest::valid_version(&p.version)
                 });
+                // Names of stored files come from these: only ids this code would have written.
+                for p in &mut i.packs {
+                    p.sounds.retain(|s| {
+                        super::archive::alert_name(&s.alert)
+                            && matches!(s.format.as_str(), "wav" | "ogg" | "mp3")
+                    });
+                    p.docs.retain(|d| super::archive::doc_name(&d.file));
+                }
                 i
             })
             .unwrap_or_default()
@@ -215,6 +240,11 @@ impl Store {
             skipped: c.skipped.clone(),
             has_icon: c.icon.is_some(),
             has_license: c.license_text.is_some(),
+            lines: c
+                .legacy
+                .as_ref()
+                .map(|l| l.lines.clone())
+                .unwrap_or_default(),
         };
 
         // Files: a staging folder, then renamed into place.
@@ -290,6 +320,69 @@ impl Store {
         let out = p.clone();
         self.save(&idx)?;
         Ok(Some(out))
+    }
+
+    /// The diagnostics report's lines: id, version and the kinds switched on of each installed
+    /// pack, and how many dev folders there are. Never a name, author, text, file or path.
+    pub fn diagnostics(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .list()
+            .iter()
+            .map(|p| {
+                let on: Vec<&str> = p.kinds_on.iter().map(|k| k.word()).collect();
+                format!(
+                    "{} {} ({})",
+                    p.id,
+                    p.version,
+                    if on.is_empty() {
+                        "all off".to_string()
+                    } else {
+                        on.join(", ")
+                    }
+                )
+            })
+            .collect();
+        let dev = std::fs::read_dir(self.root.join(DEV))
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .filter(|e| e.path().is_dir())
+                    .count()
+            })
+            .unwrap_or(0);
+        if dev > 0 {
+            out.push(format!("{dev} local pack folder(s) in packs/dev"));
+        }
+        out
+    }
+
+    /// The installed packs with their sounds switched on, as the alert sound resolution needs
+    /// them (`starorg_core::telemetry::sounds::InstalledPacks`). A pack whose sounds are off,
+    /// or that is not installed, is not in it: a choice naming it plays the default.
+    pub fn sound_index(&self) -> starorg_core::telemetry::sounds::InstalledPacks {
+        use starorg_core::telemetry::sounds::{InstalledPack, InstalledPacks};
+        let mut out = InstalledPacks::default();
+        for p in self.list() {
+            if !p.kinds_on.contains(&PackKind::Sounds) || p.sounds.is_empty() {
+                continue;
+            }
+            let name = super::text::clean(&p.info.name, super::manifest::NAME_MAX);
+            out.packs.insert(
+                p.id.clone(),
+                InstalledPack {
+                    name,
+                    voice: p.info.sounds_kind == "voice",
+                    sounds: p
+                        .sounds
+                        .iter()
+                        .map(|s| {
+                            let words = p.lines.get(&s.alert).cloned().unwrap_or_default();
+                            (s.alert.clone(), super::text::clean(&words, 200))
+                        })
+                        .collect(),
+                },
+            );
+        }
+        out
     }
 
     /// The bytes of sound `alert` of installed pack `id`, checked against its checksum.

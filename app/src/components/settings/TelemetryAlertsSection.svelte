@@ -23,6 +23,8 @@
   import TelemetrySoundsSection from '@/components/settings/sounds/TelemetrySoundsSection.svelte';
   import SoundChoiceSelect from '@/components/settings/sounds/SoundChoiceSelect.svelte';
   import { choiceLabel, ruleChoice, voiceComboTone, withRuleChoice } from '@/lib/soundPlan';
+  import { packNameOf, soundIndex } from '@/lib/packSounds';
+  import { packs } from '@/lib/stores/packs.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
@@ -132,7 +134,7 @@
                   id={`snd-${r.id}`}
                   label={`Sound of ${r.id}`}
                   value={snd.own ? snd.choice : null}
-                  defaultLabel={`Default (${choiceLabel(dflt, fileNames)})`}
+                  defaultLabel={`Default (${choiceLabel(dflt, fileNames, soundIndex(packs.status), (id) => packNameOf(packs.status, id))})`}
                   rule={r.id}
                   comboTone={voiceComboTone(snd.own ? snd.choice : null, dflt, r.severity)}
                   tones={v.tones}

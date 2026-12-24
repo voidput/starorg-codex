@@ -592,3 +592,199 @@ fn nothing_pack_related_in_the_cli_or_mcp_server() {
         }
     }
 }
+
+// ---- step 2: pack sounds in the alert sounds, and a pack as hostile input ----------------------
+
+#[test]
+fn a_preview_token_is_spent_by_install_or_cancel_and_cannot_be_guessed() {
+    let b = MockBackend::default();
+    let p = previewed(&b);
+    // Guessed, or right but for another pack: nothing.
+    for (tok, pack) in [("0".repeat(32), SAMPLE_ID), (p.token.clone(), "other.pack")] {
+        let e = b
+            .packs_sound_data(PackSoundRef {
+                pack: pack.into(),
+                alert: "missile_locked".into(),
+                preview: Some(tok.clone()),
+            })
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::NotFound);
+        let e = b
+            .packs_install(PackInstallRequest {
+                token: "0".repeat(32),
+                replace: true,
+            })
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::Stale);
+    }
+    assert_eq!(p.token.len(), 32, "128 random bits");
+    b.packs_cancel_preview(PackPreviewRef {
+        token: p.token.clone(),
+    })
+    .unwrap();
+    let e = b
+        .packs_install(PackInstallRequest {
+            token: p.token.clone(),
+            replace: false,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Stale);
+    assert!(
+        b.packs_sound_data(PackSoundRef {
+            pack: SAMPLE_ID.into(),
+            alert: "missile_locked".into(),
+            preview: Some(p.token),
+        })
+        .is_err()
+    );
+    // A token of another store (another backend) installs nothing here.
+    let other = MockBackend::default();
+    let q = previewed(&other);
+    let e = b
+        .packs_install(PackInstallRequest {
+            token: q.token,
+            replace: false,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Stale);
+    assert!(b.packs_list().unwrap().packs.is_empty());
+}
+
+#[test]
+fn two_previews_of_one_pack_install_once() {
+    let b = MockBackend::default();
+    let a = previewed(&b);
+    let c = previewed(&b);
+    b.packs_install(PackInstallRequest {
+        token: a.token,
+        replace: false,
+    })
+    .unwrap();
+    // The second, taken before the first was added: the same bytes, refused.
+    let e = b
+        .packs_install(PackInstallRequest {
+            token: c.token,
+            replace: true,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    assert_eq!(b.packs_list().unwrap().packs.len(), 1);
+}
+
+fn alert_plan(b: &MockBackend, rule: &str) -> starorg_core::telemetry::sounds::SoundPlan {
+    b.telemetry_alert_test(super::telemetry::TelemetryAlertTestRequest { rule: rule.into() })
+        .unwrap()
+        .plan
+        .expect("a plan")
+}
+
+#[test]
+fn a_pack_sound_plays_while_installed_and_falls_back_when_off_or_removed() {
+    let b = MockBackend::default();
+    {
+        let mut t = b.tele();
+        t.alerts.notifications = starorg_core::telemetry::Notifications::InAppSound;
+        t.alerts.sounds.rules.insert(
+            "hull_half".into(),
+            SoundChoice::PackSound {
+                pack: SAMPLE_ID.into(),
+                sound: "missile_locked".into(),
+            },
+        );
+    }
+    // Not installed yet: the rule's default (its severity's tone), never silent.
+    let p = alert_plan(&b, "hull_half");
+    assert_eq!((p.file, p.tone.as_deref()), (None, Some("warn")));
+    let settings = b.tele().alerts.clone();
+    installed(&b);
+    assert_eq!(b.tele().alerts, settings, "install changes no setting");
+    let p = alert_plan(&b, "hull_half");
+    let file = p.file.unwrap();
+    assert_eq!(file, format!("pack:{SAMPLE_ID}:missile_locked"));
+    // The window loads exactly that by ids.
+    assert!(
+        b.packs_sound_data(PackSoundRef {
+            pack: SAMPLE_ID.into(),
+            alert: "missile_locked".into(),
+            preview: None,
+        })
+        .is_ok()
+    );
+    // Switched off: the default again; the choice is kept.
+    b.packs_set_kind(PackKindRequest {
+        id: SAMPLE_ID.into(),
+        kind: PackKind::Sounds,
+        on: false,
+    })
+    .unwrap();
+    assert_eq!(alert_plan(&b, "hull_half").tone.as_deref(), Some("warn"));
+    b.packs_set_kind(PackKindRequest {
+        id: SAMPLE_ID.into(),
+        kind: PackKind::Sounds,
+        on: true,
+    })
+    .unwrap();
+    // The remove dialog names it; removing (while a sound may still be playing) keeps settings.
+    let plan = b
+        .packs_remove_plan(PackRef {
+            id: SAMPLE_ID.into(),
+        })
+        .unwrap();
+    assert!(
+        plan.dangling.iter().any(|d| d.contains("Hull half")),
+        "{:?}",
+        plan.dangling
+    );
+    b.packs_remove(PackRef {
+        id: SAMPLE_ID.into(),
+    })
+    .unwrap();
+    assert_eq!(b.tele().alerts, settings, "remove changes no setting");
+    let p = alert_plan(&b, "hull_half");
+    assert_eq!((p.file, p.tone.as_deref()), (None, Some("warn")));
+    // A late load of the removed sound: not found (the player plays the fallback tone).
+    let e = b
+        .packs_sound_data(PackSoundRef {
+            pack: SAMPLE_ID.into(),
+            alert: "missile_locked".into(),
+            preview: None,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
+}
+
+#[test]
+fn an_installed_voice_pack_is_a_callout_voice_and_saves_like_a_bundled_one() {
+    use super::telemetry::*;
+    let b = MockBackend::default();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/assets/voice/butler");
+    let (mut c, _) = crate::packs::read_path(&dir).unwrap();
+    // Under an id no bundled pack has, so it is the installed copy that speaks.
+    c.info.id = "my_butler".into();
+    let p = b.packs_hold(c, PackOrigin::Folder);
+    b.packs_install(PackInstallRequest {
+        token: p.token,
+        replace: false,
+    })
+    .unwrap();
+    let mut a = b.tele().alerts.clone();
+    a.notifications = starorg_core::telemetry::Notifications::InAppSound;
+    a.sounds.voice = Some("my_butler".into());
+    a.sounds.info = SoundChoice::ToneSpeech {
+        tone: "info".into(),
+    };
+    a.sounds.warn = SoundChoice::ToneSpeech {
+        tone: "warn".into(),
+    };
+    b.telemetry_alerts_configure(a).unwrap();
+    let plan = alert_plan(&b, "hull_half");
+    assert_eq!(plan.voice.map(|v| v.pack).as_deref(), Some("my_butler"));
+    // Removed: kept in the settings, spoken by this computer's voice.
+    b.packs_remove(PackRef {
+        id: "my_butler".into(),
+    })
+    .unwrap();
+    assert_eq!(b.tele().alerts.sounds.voice.as_deref(), Some("my_butler"));
+    let plan = alert_plan(&b, "hull_half");
+    assert!(plan.voice.is_none() && plan.speech.is_some());
+}

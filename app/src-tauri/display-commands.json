@@ -16,6 +16,7 @@
     "telemetry_alerts",
     "telemetry_alerts_mute",
     "telemetry_sound_data",
+    "packs_sound_data",
     "telemetry_missions",
     "telemetry_mission_cooldowns",
     "telemetry_mission_history",
