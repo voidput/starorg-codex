@@ -3,9 +3,11 @@ import type { BuiltinDesign } from './_designs.ts';
 import f_flight from './designs/flight.ts';
 import f_landing from './designs/landing.ts';
 import f_on_foot from './designs/on-foot.ts';
+import f_systems from './designs/systems.ts';
 
 export const DESIGN_FILES: readonly BuiltinDesign[] = [
   f_flight,
   f_landing,
   f_on_foot,
+  f_systems,
 ];
