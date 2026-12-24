@@ -93,7 +93,9 @@ owned blueprint counts only while mission text can show ownership (missions on, 
 **Older channels are hidden.** A channel other than LIVE whose game version is older than
 LIVE's (an old PTU or TECH-PREVIEW install left behind after LIVE moved on; the build number
 decides when the versions are equal) is left out of the channel switcher, Home's other
-channels, the channel lists and Diff. Nothing is deleted and launch hooks still see it.
+channels, the channel lists and Diff. A HOTFIX on exactly the same version and build as LIVE is
+left out too: it is the same game twice. It comes back by itself when a newer hotfix is
+installed. Nothing is deleted and launch hooks still see it.
 Settings -> Game -> **Show older channels** shows them again; the line under that switch names
 each hidden channel and why ("PTU hidden: older than LIVE (4.9.1 < 4.10.0)").
 
