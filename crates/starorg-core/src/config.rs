@@ -462,8 +462,18 @@ impl RelayGroupPrefs {
 /// the room password or invite live in the OS keyring (the app's `tokens.rs`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RelayPrefs {
+    /// `plugin`: the Telemetry relay is part of the user's app (its switch in the Plugins list).
+    /// Off, also for every 1.x file: nothing of the relay runs, asks the keyring or shows.
+    pub plugin: bool,
     /// `enabled`: the user's own switch for sharing (off unless set to true).
     pub enabled: bool,
+    /// `consent`: the version of the question the user answered with Start sharing
+    /// ([`RELAY_CONSENT`]); 0: none. Written only with `enabled`, gone when it is off. 1.x never
+    /// wrote it, so a switch left on there does not count here ([`RelayPrefs::sharing`]).
+    pub consent: u32,
+    /// `was_on`: sharing was on before an update and was switched off for it; the app asks once
+    /// whether to start it again.
+    pub was_on: bool,
     /// `address`: the relay origin the user typed (validated by the app); empty: none.
     pub address: String,
     /// `room`: the room name; empty: none.
@@ -472,6 +482,26 @@ pub struct RelayPrefs {
     pub member_name: Option<String>,
     /// `[relay.groups]`.
     pub groups: RelayGroupPrefs,
+}
+
+/// What [`RelayPrefs::consent`] must be for sharing to run: 2, the 2.x Start sharing.
+pub const RELAY_CONSENT: u32 = 2;
+
+impl RelayPrefs {
+    /// Sharing is on by the user's own Start sharing in this major version.
+    pub fn sharing(&self) -> bool {
+        self.enabled && self.consent >= RELAY_CONSENT
+    }
+
+    /// Switched on or off by the user: on carries the consent, off ends it.
+    pub fn switched(self, on: bool) -> Self {
+        Self {
+            enabled: on,
+            consent: if on { RELAY_CONSENT } else { 0 },
+            was_on: false,
+            ..self
+        }
+    }
 }
 
 /// The `[relay]` settings (a missing or mistyped key is off or empty).
@@ -493,6 +523,16 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
     let member = text("member_name");
     RelayPrefs {
         enabled: get("enabled")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        consent: get("consent")
+            .and_then(toml::Value::as_integer)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0),
+        plugin: get("plugin")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        was_on: get("was_on")
             .and_then(toml::Value::as_bool)
             .unwrap_or(false),
         address: text("address"),
@@ -559,6 +599,21 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
         t.insert("enabled".into(), toml::Value::Boolean(true));
     } else {
         t.remove("enabled");
+    }
+    if p.enabled && p.consent > 0 {
+        t.insert("consent".into(), toml::Value::Integer(i64::from(p.consent)));
+    } else {
+        t.remove("consent");
+    }
+    if p.plugin {
+        t.insert("plugin".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("plugin");
+    }
+    if p.was_on {
+        t.insert("was_on".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("was_on");
     }
     let g = t
         .entry("groups")
@@ -1017,12 +1072,38 @@ mod tests {
         assert_eq!(t.keys().collect::<Vec<_>>(), ["future"], "{t:?}");
     }
 
+    /// 1.x wrote `enabled` and no consent, and kept keys it did not know.
+    #[test]
+    fn only_a_consent_of_this_version_makes_the_relay_switch_count() {
+        let of = |t: &str| relay_prefs(&toml::from_str::<Config>(t).unwrap());
+        for (text, sharing) in [
+            ("[relay]\nenabled = true\n", false),
+            ("[relay]\nenabled = true\nconsent = 1\n", false),
+            ("[relay]\nenabled = true\nconsent = \"2\"\n", false),
+            ("[relay]\nenabled = true\nconsent = -2\n", false),
+            ("[relay]\nconsent = 2\n", false),
+            ("[relay]\nenabled = true\nconsent = 2\n", true),
+        ] {
+            assert_eq!(of(text).sharing(), sharing, "{text}");
+        }
+        // Off ends the consent in the file too: a 1.x build that switches it on again later
+        // leaves none behind.
+        let mut c = toml::from_str("[relay]\nenabled = true\nconsent = 2\n").unwrap();
+        let off = relay_prefs(&c).switched(false);
+        set_relay_prefs(&mut c, &off);
+        assert!(!toml::to_string(&c).unwrap().contains("consent"));
+        assert!(off.switched(true).sharing());
+    }
+
     #[test]
     fn relay_prefs_are_off_and_empty_unless_set() {
         let mut c = Config::default();
         assert_eq!(relay_prefs(&c), RelayPrefs::default());
         let p = RelayPrefs {
             enabled: true,
+            consent: RELAY_CONSENT,
+            plugin: true,
+            was_on: false,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
             member_name: Some("Test Pilot".into()),
@@ -1122,6 +1203,9 @@ mod tests {
         let dirs = AppDirs::under(t.path());
         let on = RelayPrefs {
             enabled: true,
+            consent: RELAY_CONSENT,
+            plugin: true,
+            was_on: false,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
             member_name: None,
@@ -1144,6 +1228,7 @@ mod tests {
             relay_prefs(&now),
             RelayPrefs {
                 enabled: false,
+                consent: 0,
                 ..on.clone()
             }
         );

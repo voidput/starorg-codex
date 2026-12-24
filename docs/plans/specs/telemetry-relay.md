@@ -349,13 +349,20 @@ screen = blueprints | mining | commodities | loot | wikelo | shops | missions
 `com.voidput.relay` (`app/src-tauri/src/plugins/relay/`) is a thin wrapper over
 `crate::relay::RelayHost`, like the bridge's. What is sent did not change by one field.
 
-- **Switch**: `[relay] enabled`. On and off run `set_relay_settings`, the command behind Start and
-  Stop sharing, so the list and the Sharing screen cannot disagree. Off keeps the token.
-- **Consent**: with an address, room, password or invite, sign-in or group missing, or the keyring
-  not read yet, `set_enabled(true)` changes nothing and answers `needs_setup` (`tele-relay`); the
-  window opens the setup wizard at the first missing step. With nothing missing the window asks
-  first, naming the relay's host and the groups.
-- **State**: the host's `Running` is the publisher's `Connected` and nothing else. Every other
+- **Switch** (owner, 2026-12-24; before that it was Start / Stop sharing itself): `[relay] plugin`,
+  "the relay is part of my app", off by default and for every 1.x file. `RelayHost::set_plugin` is
+  the only writer besides an accepted join link. Off: `RelayHost::on` gates every connection,
+  request, renewal, keyring and marks read, `relay_status` says `plugin: false`, the commands are
+  refused, and the window shows `PluginOff` on the Sharing page and no relay part elsewhere. Turning
+  it off stops sharing at once and keeps the address, room, door, token and groups; turning it on
+  never starts sharing.
+- **Start sharing** is the window's command (`set_relay_settings`), after a question naming the relay,
+  the kinds of data and who reads them (`RelayStartDialog.svelte`, `relay.askStart`); with something
+  missing the setup wizard opens there instead.
+- **UI**: one self-contained component, `components/telemetry/RelayPanel.svelte` (the Sharing block
+  always open, then the `PluginSection`s Relay and room, Sign-in, What is sent), plus the short
+  controls in the plugin's row (`RelayPluginRow.svelte`).
+- **State**: the host's `Running` is the publisher's `Connected`, or sharing not started. Every other
   state is `Waiting` with its own reason: `no_address`, `no_room`, `no_door`, `signed_out`,
   `no_groups`, `waiting_for_game`, `starting`, `connecting`, `in_lobby`, `sign_in_expired`,
   `error_replaced`, `error_refused`, `error_unreachable`. `Failed` is not used: it is sticky in the
@@ -367,6 +374,12 @@ screen = blueprints | mining | commodities | loot | wikelo | shops | missions
 - **Address change**: saving another relay origin while sharing is on stops it and turns the switch
   off. Token, password and invite are kept per relay (the last two per room), so none is ever read
   for another address.
+- **Consent**: the switch counts only with `[relay] consent = 2` (`RelayPrefs::sharing`), which only
+  Start sharing in 2.x writes and every switch-off removes. `RelayHost::load_prefs` reads a switch
+  without it as off, so nothing can start before `settle_update` turned it off at start (`was_on`
+  keeps the question until the next change). Sign out switches sharing off as well.
+- **Backoff**: only a connection that held for 60 s starts it over; renewed sign-ins the relay
+  refuses again wait for it too. Every send ends after 10 s, and at once on a stop.
 - **Left-on switch**: at start, `[relay] enabled` with neither a password or invite for that room
   nor a sign-in to that relay on this PC goes off (`RelayHost::settle_left_on`): it cannot be told
   that the user started sharing here. An unreadable keyring leaves it (nothing starts without the

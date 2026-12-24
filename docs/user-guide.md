@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # User guide
@@ -93,7 +93,9 @@ owned blueprint counts only while mission text can show ownership (missions on, 
 **Older channels are hidden.** A channel other than LIVE whose game version is older than
 LIVE's (an old PTU or TECH-PREVIEW install left behind after LIVE moved on; the build number
 decides when the versions are equal) is left out of the channel switcher, Home's other
-channels, the channel lists and Diff. Nothing is deleted and launch hooks still see it.
+channels, the channel lists and Diff. A HOTFIX on exactly the same version and build as LIVE is
+left out too: it is the same game twice. It comes back by itself when a newer hotfix is
+installed. Nothing is deleted and launch hooks still see it.
 Settings -> Game -> **Show older channels** shows them again; the line under that switch names
 each hidden channel and why ("PTU hidden: older than LIVE (4.9.1 < 4.10.0)").
 
@@ -1967,8 +1969,9 @@ Credit: the colours, border shapes and weights of each maker's HUD were pulled f
 of your live data you choose, so the team sees each other on the relay's page. It sends
 nothing until all of these are true:
 
+- the **Telemetry relay** plugin is on ([Plugins](#plugins); off by default);
 - Live telemetry is on and streaming the game (never the practice stream or a replay);
-- you started sharing (**Start sharing**, or the switch in the [Plugins](#plugins) list);
+- you clicked **Start sharing** and answered its question;
 - a relay address is entered (`wss://relay.example.org`; the field is empty and suggests
   nothing);
 - a room is set, with its password, or an invite from a join link;
@@ -1976,27 +1979,34 @@ nothing until all of these are true:
   browser; or paste a client token from the relay's page);
 - at least one data group is on.
 
-The relay's settings are on the **Live telemetry** page, not in Settings, because you change
-them while you play: click **Relay settings** (the gear button in the status strip, next to the
-connection state) to open or close the relay drawer. On a wide window it docks on the right and
-the page makes room, so the cockpit stays in view; on a narrower one it covers the page (Esc,
-the X or a click beside it closes it). The drawer starts with the connection state and what is
-still missing, then three numbered steps, **Join** (link or address, room, password, your name),
-**Sign in** and **What is sent**, each ticked when done, and ends with **Start sharing** (grey
-until nothing is missing) or **Stop sharing**. Stopping keeps your sign-in and choices; **Sign
-out** removes the sign-in. Settings → Live telemetry → Relay only has a button that takes you there.
+With the plugin off, the Sharing page only says "Telemetry relay is off." with a link to its
+switch, and the relay is nowhere else in the app. With it on, the same relay panel is on
+**Cockpit -> Sharing** and behind **Relay settings** on the **Live telemetry** page (the gear button
+in the status strip; the drawer docks on the right of a wide window and covers a narrower one; Esc,
+the X or a click beside it closes it), so you can change it while you play:
+
+- On top, always open: whether it shares and why not, with **Start sharing** (grey until nothing is
+  missing; it asks first) or **Stop sharing**. Stopping keeps your sign-in and choices.
+- **Relay and room**: a join link, or the address, room, password and your name.
+- **Sign-in**: **Sign out** removes the sign-in and stops sharing.
+- **What is sent**: one switch per kind of data, with its exact fields.
+
+The three parts are closed, each with a line that says what is set; the first one that still needs
+something is open.
 
 #### Set up the relay
 
 You need a relay your team runs, a room on it and its password (or a join link), and a Discord
 account that relay lets in. Then:
 
-1. **Settings -> Add-ons -> Plugins -> Telemetry relay -> Set up** (or **Set up relay sharing** in
-   the relay drawer). It opens at the first thing still missing.
-2. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
+1. **Settings -> Add-ons -> Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
+   the app and sends nothing.
+2. **Set up** in the same row (or **Set up step by step** on the Sharing page). It opens at the
+   first thing still missing.
+3. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
    before that.
-3. To stop, click **Stop sharing** in the same row or on the Sharing page. Both are the same
-   switch.
+4. To stop, click **Stop sharing** in the same row or on the Sharing page. Turning the plugin off
+   stops too.
 
 If something stops it, the row, the Sharing page and the setup say the same thing and what to do:
 
@@ -2010,8 +2020,7 @@ If something stops it, the row, the Sharing page and the setup say the same thin
 | Waiting for someone in the room to let you in | They have to let you in; nothing to do here |
 | Waiting for the game | Start the game with Live telemetry on |
 
-**Set up relay sharing** at the top of that panel walks you through it in five steps. Once an
-address and room are saved it reads **Change relay setup**.
+The setup has five steps:
 
 1. **Relay**: type the address, or paste a join link and click **Check link**. The link's
    relay host is shown large with its room; only **Use this relay** fills them in.
@@ -2046,7 +2055,8 @@ ends it.
 A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog with the
 relay's host and room; **Use this relay** saves the address, room and invite and opens the setup
 at what is still missing. It never turns on
-Live telemetry, the relay or a group, and never signs you in: you still do each yourself. If
+Live telemetry, sharing or a group, and never signs you in: you still do each yourself. If the
+Telemetry relay plugin is off, the dialog says that accepting turns it on too. If
 sharing is on and the link names another relay or room, accepting it turns sharing off (the
 dialog says so first): turn it on again to share in the new room.
 ([privacy](privacy.md#telemetry-relay-off-by-default))
@@ -2550,8 +2560,7 @@ Settings has seven categories on the left, one shown at a time: **Game** (instal
 data and recording, display window, relay, alerts and sounds, bridge, LAN view, stream overlay), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Add-ons**
 ([Plugins](#plugins), [content packs](content-packs.md)), **Storage and
-help** (storage, diagnostics) and **Advanced** (Developer mode, the local
-MCP server, the command line). The list is a tree: the arrow beside a category shows its sections, and a
+help** (storage, diagnostics) and **Advanced** (Developer mode, the command line). The list is a tree: the arrow beside a category shows its sections, and a
 section takes you to it on that category's page; the section in view is marked. Which
 categories are open is kept for the next start. With the keyboard: Up and Down move, Right
 opens a category or steps into it, Left closes it or steps back up, Home and End, Enter opens.
@@ -2599,8 +2608,9 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   Clear, or a folder you choose).
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
   ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
-- **Advanced -> Local MCP server** (experimental, off): read-only game data tools for Claude
-  Code or Claude Desktop ([mcp](mcp.md)).
+- **Add-ons -> Plugins -> Local MCP server** (experimental, off): read-only game data tools for
+  Claude Code or Claude Desktop ([mcp](mcp.md)). Its row holds the switch, the address and
+  token while it runs, and **How to connect**.
 - **Live telemetry** (experimental, off; its own category): your vitals, ship and shields while
   you play, from the game's own local service, for 5.0 builds ([below](#live-telemetry));
   Record sessions, Read Game.log events, People, Shard history, Notifications and the bridge
@@ -2616,7 +2626,9 @@ lights, [Devices](#devices-experimental); "Not in this version" in a build witho
 support) and the **Telemetry relay** ([set it up](#set-up-the-relay)). All of them are part of the app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
 section, in the same place in `config.toml` as before (`[experimental] telemetry`, `[bridge]
 enabled`; the MCP server's switch is never saved). Turn one on or off in either place and the
-other follows. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,
+other follows. The Local MCP server has no other section: its row is where you switch it on
+(after a note about the memory its workers use), copy its address and token, and find **How
+to connect**. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,
 and links to its own settings; **Details** shows its id, version and what it may do while its
 switch is on.
 
@@ -2633,12 +2645,15 @@ A row is in one of five states:
   by itself.
 - **Not in this version**: the plugin is not part of this build; its switch cannot be used.
 
-**Telemetry relay.** Its switch is **Start sharing** and **Stop sharing**: the row and the
-Sharing page always agree. The row says what is sent and to which relay, whether you are signed
-in, and has **Set up**, **Change address**, **Sign in with Discord** / **Sign out**, **Choose what
-is sent** and **Start sharing** / **Stop sharing**. Turning it on asks first, naming the relay and the data; if something is
-missing, the setup opens there instead and nothing is sent. Turning it off keeps your sign-in.
-Another address stops sharing until you start it again.
+**Telemetry relay.** Its switch puts the relay into the app and never starts sharing. Off (the
+default, also after an update from 1.x), nothing of the relay runs, shows or reads your keyring. On,
+the row says to which relay, whether you are signed in and what would be sent, and has **Set up**,
+**Change address**, **Sign in with Discord** / **Sign out**, **Choose what is sent** and **Start
+sharing** / **Stop sharing**. Starting asks first, naming the relay, the data and who can read it.
+Turning the plugin off while it shares asks too, stops at once and keeps the address, room, sign-in
+and choices. Another address stops sharing until you start it again. If sharing was on in 1.x, the
+row and the Sharing page ask "Start it again?" once. **Sign out** stops sharing; signing in again
+does not start it.
 
 **Pausing.** Turning off a plugin others need asks first ("Turn off Live telemetry? This also
 pauses: Telemetry bridge."). Paused plugins keep their switches and start again by themselves

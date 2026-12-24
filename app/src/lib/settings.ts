@@ -8,6 +8,8 @@
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
+import { pluginOfAnchor } from './plugins.ts';
+
 export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
 
 /** One section of a category: a child in the rail. `anchor` is the DOM id on the page. */
@@ -84,6 +86,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     desc: 'Plugins that run inside the app, and packs of sounds, looks and panels you add. A pack is data only: nothing in it runs.',
     children: [
       { id: 'plugins', label: 'Plugins', anchor: 'plugins' },
+      { id: 'mcp', label: 'Local MCP server', anchor: 'mcp-server', fallback: 'plugins' },
       { id: 'packs', label: 'Packs', anchor: 'packs' },
       { id: 'pack-export', label: 'Export a pack', anchor: 'pack-export' },
     ],
@@ -100,10 +103,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'advanced',
     name: 'Advanced',
-    desc: 'Developer mode, the local MCP server and the command line.',
+    desc: 'Developer mode and the command line.',
     children: [
       { id: 'dev-mode', label: 'Developer mode', anchor: 'advanced' },
-      { id: 'mcp', label: 'Local MCP server', anchor: 'experimental' },
       { id: 'cli', label: 'Command line', anchor: 'cli' },
     ],
   },
@@ -145,7 +147,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'install', cat: 'game', sec: 'Install', label: 'Game folder and channels', one: 'Where the game is installed and which channels are set up.', words: 'path install folder lug helper wine prefix channel live ptu hotfix status', anchor: 'game' },
   { id: 'default-channel', cat: 'game', sec: 'Install', label: 'Default channel', one: 'The channel the app opens with.', anchor: 'set-default-channel', fallback: 'game' },
   { id: 'auto-apply', cat: 'game', sec: 'Install', label: 'Always apply automatically when needed', one: 'Re-applies a channel by itself when its game closes, at app start and after a game update.', words: 'auto apply automatic reapply re-apply game closes close exit update patch queue when game closes', anchor: 'set-auto-apply', fallback: 'game' },
-  { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE in the switcher, on Home and in Diff.', words: 'channel switcher tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
+  { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE, and a HOTFIX that is the same as LIVE.', words: 'channel switcher hotfix same duplicate tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
   { id: 'setup-again', cat: 'game', sec: 'Install', label: 'Run setup again', one: 'Opens the setup wizard to add a channel or change your choices.', words: 'wizard', anchor: 'set-setup-again', fallback: 'game' },
   { id: 'rescan', cat: 'game', sec: 'Install', label: 'Re-scan for installs', one: 'Looks for game installs again.', words: 'rescan find install', anchor: 'set-rescan', fallback: 'game' },
   { id: 'hooks', cat: 'game', sec: 'Launch hooks', label: 'Launch hooks', one: 'Re-apply before launch and import blueprints after you quit (LUG Helper on Linux).', words: 'prelaunch postexit sc-prelaunch.sh sc-postexit.sh install update remove script', anchor: 'hooks' },
@@ -214,7 +216,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
   { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause', anchor: 'plugins' },
-  { id: 'mcp', cat: 'advanced', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental', anchor: 'mcp-server' },
+  { id: 'mcp', cat: 'addons', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server', fallback: 'plugins' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
 
@@ -228,11 +230,17 @@ const SECTION_ALIASES: Record<string, SettingsCat> = {
   'telemetry-on': 'telemetry',
   'telemetry-notifications': 'telemetry',
   'tele-sounds-h': 'telemetry',
+  // The MCP server's card in Advanced (2.0: its row in Plugins).
+  experimental: 'addons',
 };
+
+/** Old anchors that moved: where they land now. */
+const ANCHOR_MOVES: Record<string, string> = { experimental: 'mcp-server' };
 
 /** The category that shows this section or setting anchor; null when unknown. */
 export function categoryOfSection(id: string | null | undefined): SettingsCat | null {
   if (!id) return null;
+  if (pluginOfAnchor(id)) return 'addons';
   return (
     SETTINGS_CATEGORIES.find((c) => c.children.some((ch) => ch.anchor === id))?.id ??
     SECTION_ALIASES[id] ??
@@ -249,7 +257,7 @@ export function categoryOfSection(id: string | null | undefined): SettingsCat | 
  */
 export function revealChain(anchor: string): string[] {
   const out: string[] = [];
-  let cur: string | undefined = anchor;
+  let cur: string | undefined = ANCHOR_MOVES[anchor] ?? anchor;
   while (cur && !out.includes(cur) && out.length < 6) {
     out.push(cur);
     const entry = SETTINGS_INDEX.find((e) => e.id === cur || e.anchor === cur);

@@ -10,8 +10,50 @@ import type { StatusTone } from './format';
 /** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
 export const RELAY_PLUGIN = 'com.voidput.relay';
 
+/** The local MCP server's plugin id: its row holds the connection details (McpPluginRow.svelte). */
+export const MCP_PLUGIN = 'com.voidput.mcp';
+
+/** The MCP server's row in the Plugins list: its settings anchor (`MCP_SETUP` in plugins/mod.rs). */
+export const MCP_ROW = 'mcp-server';
+
+/** The element id of a plugin's row when the row is its settings (the MCP server's), else null. */
+export function ownRow(id: string): string | null {
+  return id === MCP_PLUGIN ? MCP_ROW : null;
+}
+
 /** Live telemetry's plugin id: switching it on is never one click. */
 export const TELEMETRY_PLUGIN = 'com.voidput.telemetry';
+
+/** The telemetry bridge's and Virpil LEDs' plugin ids. */
+export const BRIDGE_PLUGIN = 'com.voidput.bridge';
+export const VIRPIL_PLUGIN = 'com.voidput.virpil';
+
+/**
+ * What a page needs to know about a plugin:
+ * - `loading`: not known yet; draw nothing for it (never on first and off a moment later).
+ * - `on`: its switch is on, whatever its state; its parts show as they are.
+ * - `off`: its switch is off; its parts are gone or one line (PluginOff.svelte).
+ * - `unavailable`: not in this version; only its row in Settings says why.
+ * - `unknown`: the list could not be read or does not have it; its parts show as they are.
+ */
+export type PluginPhase = 'loading' | 'on' | 'off' | 'unavailable' | 'unknown';
+
+export function pluginPhase(list: PluginList | null, id: string, failed = false): PluginPhase {
+  if (!list) return failed ? 'unknown' : 'loading';
+  const p = Array.isArray(list.plugins) ? list.plugins.find((x) => x.id === id) : undefined;
+  if (!p) return 'unknown';
+  if (p.state.state === 'unavailable') return 'unavailable';
+  return p.enabled ? 'on' : 'off';
+}
+
+/** The DOM id of a plugin's switch, and the section other screens ask for (`app.settingsSection`). */
+export const pluginAnchor = (id: string): string => `plugin-${id}`;
+
+/** The plugin a section id names (`plugin-com.voidput.bridge`), or null. */
+export function pluginOfAnchor(anchor: string): string | null {
+  const m = /^plugin-([a-z0-9]+(?:[.-][a-z0-9]+)+)$/.exec(anchor);
+  return m && m[1]!.includes('.') ? m[1]! : null;
+}
 
 export interface Chip {
   label: string;

@@ -16,7 +16,9 @@ use super::super::{PluginRuntime, RELAY_ID, TELEMETRY_ID, TELEMETRY_MANIFEST, ap
 use super::*;
 use crate::contract::Backend;
 use crate::contract::mock::MockBackend;
-use crate::contract::relay::{RelayBackend, RelayGroups, RelaySettings, RelayTokenRequest};
+use crate::contract::relay::{
+    RelayBackend, RelayGroups, RelaySettings, RelaySettingsRequest, RelayTokenRequest,
+};
 use crate::relay::fake::{self, FakeAuth, FakeRelay, TOKEN};
 use crate::relay::{MemoryConfig, NetAuth, RelayConfigStore, RelayDeps, RelayHost, tauri_spawn};
 use crate::telemetry::RelayFeed;
@@ -135,6 +137,8 @@ impl App {
                 r.code
             }
             PluginState::Waiting(WaitCause::Provider { id, .. }) => format!("needs {id}"),
+            // The plugin is on and sharing is not started.
+            PluginState::Running if !self.h().facts().settings.enabled => "idle".into(),
             s => s.name().into(),
         }
     }
@@ -147,13 +151,23 @@ impl App {
         }
     }
 
+    /// Start sharing or Stop sharing, as the row and the Sharing page do.
+    fn share(&self, on: bool) {
+        let settings = RelaySettings {
+            enabled: on,
+            ..self.b.relay_status().unwrap().settings
+        };
+        self.save(settings, None);
+    }
+
+    /// The plugin's own switch.
     fn switch(&self, on: bool) -> SetOutcome {
         self.rt.host().set_enabled(RELAY_ID, on, false).outcome
     }
 
-    /// The list and the Sharing screen name the same switch.
+    /// The plugin stays on; sharing is started or not.
     fn agree(&self, on: bool) {
-        assert_eq!(self.row().enabled, on);
+        assert!(self.row().enabled);
         assert_eq!(self.b.relay_status().unwrap().settings.enabled, on);
     }
 }
@@ -164,19 +178,18 @@ fn fakes() -> (App, FakeRelay) {
     (a, relay)
 }
 
-fn needs_setup(o: &SetOutcome) -> bool {
-    matches!(o, SetOutcome::NeedsSetup(t) if t.as_str() == RELAY_SETUP)
-}
-
 #[test]
-fn the_switch_is_start_and_stop_sharing() {
+fn the_row_follows_start_and_stop_sharing() {
     let (a, relay) = fakes();
     a.game_streams();
     a.set_up();
-    assert_eq!(a.state(), "off");
+    assert_eq!(a.state(), "idle");
+    assert_eq!(
+        a.row().activity.as_deref(),
+        Some("Not sharing. Nothing is sent")
+    );
     assert_eq!(relay.seen().spawned, 0, "set up is not started");
-    // Start sharing, from the list.
-    assert_eq!(a.switch(true), SetOutcome::Done);
+    a.share(true);
     a.until("running");
     a.agree(true);
     assert_eq!(relay.seen().spawned, 1);
@@ -185,73 +198,141 @@ fn the_switch_is_start_and_stop_sharing() {
         Some("Sharing with relay.example.org: ship, pilot")
     );
     // Stop sharing: the sign-in, the password and the choices stay.
-    assert_eq!(a.switch(false), SetOutcome::Done);
+    a.share(false);
+    a.until("idle");
     a.agree(false);
     let st = a.b.relay_status().unwrap();
     assert!(!a.h().is_running() && st.sign_in.signed_in && st.door.is_some());
-    // The Sharing screen's buttons: the row follows by itself.
-    a.save(settings(true), None);
-    a.until("running");
-    a.save(settings(false), None);
-    a.until("off");
-    a.agree(false);
 }
 
+/// The plugin's switch: off by default, also for a 1.x file; on shows the parts and starts
+/// nothing; off stops sharing at once and keeps everything the user filled in.
 #[test]
-fn the_list_starts_nothing_until_everything_is_filled_in() {
+fn the_plugin_switch_never_starts_sharing_and_off_stops_it() {
+    let relay = FakeRelay::default();
+    let reads = Arc::new(AtomicU32::new(0));
+    let base = fake::deps(&relay, Arc::new(FakeAuth::default()));
+    let (config, tokens) = (base.config.clone(), base.tokens.clone());
+    let restart = || {
+        app(
+            RelayDeps {
+                config: config.clone(),
+                tokens: Arc::new(Counting(tokens.clone(), reads.clone())),
+                ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+            },
+            true,
+        )
+    };
+    let a = restart();
+    a.set_up();
+    drop(a);
+    // As 1.x left it: everything there and on, no plugin key and no consent.
+    let mut old = settings(true).prefs();
+    (old.plugin, old.consent) = (false, 0);
+    config.save(&old).unwrap();
+    reads.store(0, Ordering::SeqCst);
+    let a = restart();
+    a.h().settle_update();
+    a.h().settle_left_on();
+    a.game_streams();
+    a.rt.host().refresh();
+    assert_eq!(a.row().state, PluginState::Off);
+    let st = a.b.relay_status().unwrap();
+    assert!(st.available && !st.plugin && !st.settings.enabled && st.was_on);
+    assert_eq!(st.host.as_deref(), Some("relay.example.org"));
+    // Every command but an accepted link is refused, and nothing was read.
+    assert!(a.b.relay_sign_in().is_err() && a.b.relay_sign_out().is_err());
+    assert!(
+        a.b.relay_paste_token(RelayTokenRequest {
+            token: TOKEN.into()
+        })
+        .is_err()
+    );
+    let start = RelaySettingsRequest {
+        settings: settings(true),
+        password: None,
+    };
+    assert!(a.b.set_relay_settings(start).is_err());
+    a.b.relay_retry().unwrap();
+    a.b.relay_cancel_sign_in().unwrap();
+    assert_eq!((reads.load(Ordering::SeqCst), relay.seen().spawned), (0, 0));
+
+    // On: the parts, the sign-in and password as they were, sharing off.
+    assert_eq!(a.switch(true), SetOutcome::Done);
+    a.until("idle");
+    let st = a.b.relay_status().unwrap();
+    assert!(st.plugin && st.was_on && st.sign_in.signed_in && st.door.is_some());
+    a.game_streams();
+    a.agree(false);
+    assert_eq!(relay.seen().spawned, 0);
+    a.share(true);
+    a.until("running");
+    // Off while sharing: stopped by the time the switch answers.
+    assert_eq!(a.switch(false), SetOutcome::Done);
+    assert!(!a.h().is_running());
+    a.until("off");
+    reads.store(0, Ordering::SeqCst);
+    a.game_streams();
+    a.b.relay_status().unwrap();
+    drop(a);
+    let a = restart();
+    a.h().settle_left_on();
+    a.game_streams();
+    a.until("off");
+    assert_eq!((reads.load(Ordering::SeqCst), relay.seen().spawned), (0, 1));
+    // On again: kept, and still not sharing.
+    a.switch(true);
+    a.until("idle");
+    let st = a.b.relay_status().unwrap();
+    assert!(st.sign_in.signed_in && st.door.is_some() && st.settings.groups.pilot);
+    assert_eq!(st.settings.room, ROOM);
+    assert_eq!(relay.seen().spawned, 1);
+}
+
+/// A join link while the plugin is off says it turns it on, and starts nothing.
+#[test]
+fn a_join_link_turns_the_plugin_on_and_nothing_else() {
+    const LINK: &str = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef";
     let (a, relay) = fakes();
     a.game_streams();
-    let refused = |what: &str| {
-        // As the window does: the status is read first, so the keyring is known.
-        a.b.relay_status().unwrap();
-        assert!(needs_setup(&a.switch(true)), "{what}");
-        a.agree(false);
-    };
-    refused("nothing");
-    let mut s = settings(false);
-    s.room = String::new();
-    a.save(s, None);
-    refused("no room");
-    a.save(settings(false), None);
-    refused("no password");
-    a.save(settings(false), Some(PASSWORD));
-    refused("no sign-in");
-    a.sign_in();
-    let mut s = settings(false);
-    s.groups = RelayGroups::none();
-    a.save(s, None);
-    refused("no data");
-    a.save(settings(false), None);
-    a.b.relay_sign_out().unwrap();
-    refused("signed out");
+    a.set_up();
+    let link = || crate::contract::relay::RelayLinkRequest { link: LINK.into() };
+    assert!(
+        !a.b.relay_parse_link(link())
+            .unwrap()
+            .join
+            .unwrap()
+            .turns_plugin_on
+    );
+    a.switch(false);
+    let j = a.b.relay_parse_link(link()).unwrap().join.unwrap();
+    assert!(j.turns_plugin_on && !j.turns_sharing_off);
+    a.until("off");
+    let st = a.b.relay_accept_join(link()).unwrap();
+    assert!(st.plugin && !st.settings.enabled && st.settings.room == "alpha");
+    assert!(st.door.is_some() && st.sign_in.signed_in);
+    a.until("idle");
+    a.game_streams();
     assert_eq!(relay.seen().spawned, 0);
 }
 
-/// What only the keyring knows is not guessed: the switch opens the setup instead.
+/// The row never opens the keyring by itself.
 #[test]
-fn an_unread_keyring_is_never_opened_for_the_row_nor_taken_as_set_up() {
+fn an_unread_keyring_is_never_opened_for_the_row() {
     let relay = FakeRelay::default();
-    let deps = fake::deps(&relay, Arc::new(FakeAuth::default()));
     let reads = Arc::new(AtomicU32::new(0));
-    let (config, tokens) = (deps.config.clone(), deps.tokens.clone());
-    let first = app(deps, true);
-    first.set_up();
-    drop(first);
+    let deps = fake::deps(&relay, Arc::new(FakeAuth::default()));
+    let tokens = deps.tokens.clone();
     let a = app(
         RelayDeps {
-            config,
             tokens: Arc::new(Counting(tokens, reads.clone())),
-            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+            ..deps
         },
         true,
     );
     a.rt.host().refresh();
-    assert_eq!(a.state(), "off");
-    assert!(needs_setup(&a.switch(true)));
+    assert_eq!(a.state(), "idle");
     assert_eq!(reads.load(Ordering::SeqCst), 0);
-    a.b.relay_status().unwrap();
-    assert_eq!(a.switch(true), SetOutcome::Done);
-    a.agree(true);
 }
 
 struct Counting(Arc<dyn TokenStore>, Arc<AtomicU32>);
@@ -290,10 +371,10 @@ fn the_host_never_starts_a_share_by_itself() {
         a.rt.host().refresh();
         a.rt.host().retry(RELAY_ID);
     }
-    assert_eq!((a.state().as_str(), relay.seen().spawned), ("off", 0));
+    assert_eq!((a.state().as_str(), relay.seen().spawned), ("idle", 0));
     // Started, then telemetry off: it stops, keeps its switch and shares again with it, as
     // the Sharing screen does today.
-    a.switch(true);
+    a.share(true);
     a.until("running");
     a.telemetry.store(false, Ordering::SeqCst);
     a.h().set_telemetry_on(false);
@@ -331,13 +412,13 @@ fn the_host_never_starts_a_share_by_itself() {
     a.until("running");
     assert_eq!(relay.seen().spawned, 3);
     // Stopped, then a restart: it stays stopped.
-    a.switch(false);
+    a.share(false);
     drop(a);
     let a = restart();
     a.h().settle_left_on();
     a.game_streams();
     a.rt.host().refresh();
-    assert_eq!((a.state().as_str(), relay.seen().spawned), ("off", 3));
+    assert_eq!((a.state().as_str(), relay.seen().spawned), ("idle", 3));
 }
 
 /// `[relay] enabled` left in a file with no password, invite or sign-in on this PC: nobody can
@@ -352,7 +433,7 @@ fn a_switch_left_on_without_anything_behind_it_goes_off() {
         deps.config.save(&s.prefs()).unwrap();
         let a = app(deps, true);
         a.h().settle_left_on();
-        a.until("off");
+        a.until("idle");
         a.agree(false);
         a.game_streams();
         a.set_up();
@@ -365,6 +446,96 @@ fn a_switch_left_on_without_anything_behind_it_goes_off() {
     a.agree(true);
     assert_eq!(a.state(), "signed_out");
     assert_eq!(relay.seen().spawned, 0);
+}
+
+/// Sharing left on in 1.x (no consent of this version): never resumes by itself, whatever
+/// streams, and is asked about once. The sign-in, password and choices stay, so one start is
+/// enough; a restart of this version then goes on.
+#[test]
+fn sharing_left_on_before_the_update_waits_for_the_user() {
+    let relay = FakeRelay::default();
+    let deps = || fake::deps(&relay, Arc::new(FakeAuth::default()));
+    let first = deps();
+    let (config, tokens) = (first.config.clone(), first.tokens.clone());
+    let restart = || {
+        app(
+            RelayDeps {
+                config: config.clone(),
+                tokens: tokens.clone(),
+                ..deps()
+            },
+            true,
+        )
+    };
+    let a = app(first, true);
+    a.set_up();
+    drop(a);
+    // As 1.x left it: on, with everything there.
+    let mut old = settings(true).prefs();
+    old.consent = 0;
+    config.save(&old).unwrap();
+
+    // The stream comes first (the bridge started it before the check): still nothing.
+    let a = restart();
+    a.game_streams();
+    a.until("idle");
+    assert_eq!(relay.seen().spawned, 0);
+    a.h().settle_update();
+    a.h().settle_left_on();
+    a.h().settle_update();
+    a.game_streams();
+    a.agree(false);
+    let st = a.b.relay_status().unwrap();
+    assert!(st.was_on && st.sign_in.signed_in && st.door.is_some() && st.settings.groups.ship);
+    let log = a.h().take_log();
+    let told: Vec<_> = log
+        .iter()
+        .filter(|(_, l)| l.contains("before the update"))
+        .collect();
+    assert_eq!(told.len(), 1, "{log:?}");
+    assert!(told[0].1.contains("relay.example.org"));
+    assert_eq!(relay.seen().spawned, 0);
+    // Still asked after a restart, if it was not answered.
+    drop(a);
+    let a = restart();
+    a.h().settle_update();
+    a.game_streams();
+    assert!(a.b.relay_status().unwrap().was_on);
+    assert!(a.h().take_log().is_empty());
+    // One start; the question is gone.
+    a.share(true);
+    a.until("running");
+    assert!(!a.b.relay_status().unwrap().was_on);
+    // This version's own restart goes on as before.
+    drop(a);
+    let a = restart();
+    a.h().settle_update();
+    a.h().settle_left_on();
+    a.game_streams();
+    a.until("running");
+    // "Not now" is any save.
+    config.save(&old).unwrap();
+    let a = restart();
+    a.h().settle_update();
+    a.save(settings(false), None);
+    assert!(!a.b.relay_status().unwrap().was_on);
+}
+
+/// Sign out switches sharing off: signing in later starts nothing, from any screen.
+#[test]
+fn a_sign_in_after_a_sign_out_starts_nothing() {
+    let (a, relay) = fakes();
+    a.game_streams();
+    a.set_up();
+    a.share(true);
+    a.until("running");
+    a.b.relay_sign_out().unwrap();
+    a.until("idle");
+    a.agree(false);
+    a.sign_in();
+    a.game_streams();
+    a.b.relay_sign_in().unwrap();
+    assert_eq!((a.state().as_str(), relay.seen().spawned), ("idle", 1));
 }
 
 /// Another address: sharing stops and stays off, and the new relay is given nothing of the
@@ -393,23 +564,22 @@ fn a_new_address_stops_sharing_and_gets_nothing_of_the_old_one() {
     let a = app(deps, true);
     a.game_streams();
     a.set_up();
-    a.switch(true);
+    a.share(true);
     a.until("running");
     let mut moved = settings(true);
     moved.address = "wss://other.example.net".into();
     a.save(moved.clone(), None);
     assert!(!a.h().is_running());
-    a.until("off");
+    a.until("idle");
     a.agree(false);
     let st = a.b.relay_status().unwrap();
     assert!(st.door.is_none() && !st.sign_in.signed_in);
-    assert!(needs_setup(&a.switch(true)));
     // Filled in for the new relay: still off until it is started.
     moved.enabled = false;
     a.save(moved, Some("the-other-pass"));
     a.sign_in();
     assert_eq!(relay.seen().spawned, 1);
-    a.switch(true);
+    a.share(true);
     a.until("running");
     assert_eq!(
         *log.0.lock().unwrap(),
@@ -433,7 +603,7 @@ fn the_row_follows_the_connection_and_every_state_has_a_next_step() {
     let (a, relay) = fakes();
     a.game_streams();
     a.set_up();
-    a.switch(true);
+    a.share(true);
     a.until("running");
     for (status, code) in [
         (S::Connecting, "connecting"),
@@ -465,8 +635,8 @@ fn the_row_follows_the_connection_and_every_state_has_a_next_step() {
     });
     a.until("running");
     a.b.relay_sign_out().unwrap();
-    a.until("signed_out");
-    a.agree(true);
+    a.until("idle");
+    a.agree(false);
 }
 
 /// Screens read the status all the time; the row must not miss a change because of it.
@@ -475,7 +645,7 @@ fn a_status_read_at_the_same_moment_does_not_leave_the_row_behind() {
     let (a, _relay) = fakes();
     a.game_streams();
     a.set_up();
-    a.switch(true);
+    a.share(true);
     a.until("running");
     let stop = Arc::new(AtomicBool::new(false));
     let polls: Vec<_> = (0..3)
@@ -491,8 +661,9 @@ fn a_status_read_at_the_same_moment_does_not_leave_the_row_behind() {
         .collect();
     for _ in 0..40 {
         a.b.relay_sign_out().unwrap();
-        a.until("signed_out");
+        a.until("idle");
         a.sign_in();
+        a.share(true);
         a.until("running");
     }
     stop.store(true, Ordering::SeqCst);
@@ -507,7 +678,7 @@ fn the_row_the_audit_and_the_diagnostics_name_nobody() {
     let (a, relay) = fakes();
     a.game_streams();
     a.set_up();
-    a.switch(true);
+    a.share(true);
     a.until("running");
     let mut text = String::new();
     let mut add = |a: &App| {
@@ -516,19 +687,26 @@ fn the_row_the_audit_and_the_diagnostics_name_nobody() {
         text += &super::super::diagnostics_section(a.rt.host());
     };
     add(&a);
+    relay.seen().close_code = Some(1008);
     for s in [
         S::Refused {
             reason: "CANARY-reason".into(),
+        },
+        S::Unreachable {
+            reason: "CANARY-reason".into(),
+            retry_in_s: 4,
         },
         S::NeedsSignIn,
     ] {
         relay.set_status(s.clone());
         if matches!(s, S::Refused { .. }) {
             a.until("error_refused");
+        } else if matches!(s, S::Unreachable { .. }) {
+            a.until("error_unreachable");
         }
         add(&a);
     }
-    a.switch(false);
+    a.share(false);
     add(&a);
     let mut log = String::new();
     for (_, l) in a.h().take_log() {
@@ -538,8 +716,9 @@ fn the_row_the_audit_and_the_diagnostics_name_nobody() {
     for secret in ["CANARY", "Test Pilot", "100000000000000001", &TOKEN[..40]] {
         assert!(!text.contains(secret), "{secret}");
     }
-    // Activity (and so a diagnostics report) as before: the relay's own reason, no more.
-    for secret in [PASSWORD, ROOM, MEMBER, "Test Pilot", &TOKEN[..40]] {
+    // Activity (and so a diagnostics report): the code, never the relay's own words.
+    assert!(log.contains("(code 1008)"), "{log}");
+    for secret in ["CANARY", PASSWORD, ROOM, MEMBER, "Test Pilot", &TOKEN[..40]] {
         assert!(!log.contains(secret), "{secret}");
     }
 }
@@ -595,7 +774,7 @@ fn at_exit_sharing_stops_once() {
     let (a, relay) = fakes();
     a.game_streams();
     a.set_up();
-    a.switch(true);
+    a.share(true);
     a.until("running");
     a.h().take_log();
     a.h().shutdown();
@@ -819,14 +998,13 @@ fn the_whole_path_against_a_relay_on_this_pc() {
     assert!(a.b.relay_sign_in().is_err());
     let st = a.b.relay_status().unwrap();
     assert!(st.sign_in.error.is_some() && !st.sign_in.signed_in && !st.sign_in.in_progress);
-    assert!(needs_setup(&a.switch(true)));
 
     // Finished; started from the list; the relay lets us in.
     *relay.login.lock().unwrap() = Login::Allow;
     let st = a.b.relay_sign_in().unwrap();
     assert!(st.sign_in.signed_in && st.sign_in.error.is_none());
-    assert_eq!(a.state(), "off");
-    assert_eq!(a.switch(true), SetOutcome::Done);
+    assert_eq!(a.state(), "idle");
+    a.share(true);
     a.until("running");
     a.agree(true);
 
@@ -842,8 +1020,8 @@ fn the_whole_path_against_a_relay_on_this_pc() {
     // The sign-in ends while sharing and cannot be renewed: sign in again, and it goes on.
     *relay.close.lock().unwrap() = Some((4401, "token expired"));
     a.b.relay_retry().unwrap();
-    a.switch(false);
-    a.switch(true);
+    a.share(false);
+    a.share(true);
     a.until("sign_in_expired");
     a.agree(true);
     *relay.close.lock().unwrap() = None;
@@ -852,8 +1030,10 @@ fn the_whole_path_against_a_relay_on_this_pc() {
 
     // Sign out, and sign in again.
     a.b.relay_sign_out().unwrap();
-    a.until("signed_out");
+    a.until("idle");
     a.b.relay_sign_in().unwrap();
+    assert_eq!(a.state(), "idle");
+    a.share(true);
     a.until("running");
 
     // The relay is gone.
@@ -862,9 +1042,9 @@ fn the_whole_path_against_a_relay_on_this_pc() {
         format!("ws://127.0.0.1:{}", l.local_addr().unwrap().port())
     };
     a.save(s.clone(), Some(PASSWORD));
-    a.until("off");
+    a.until("idle");
     a.sign_in();
-    a.switch(true);
+    a.share(true);
     a.until("error_unreachable");
     a.h().shutdown();
 }
@@ -927,5 +1107,5 @@ fn a_sign_in_that_does_not_finish_leaves_the_way_open() {
     assert!(a.b.relay_status().unwrap().sign_in.error.is_some());
     auth.0.store(true, Ordering::SeqCst);
     assert!(a.b.relay_sign_in().unwrap().sign_in.error.is_none());
-    assert_eq!((a.state().as_str(), relay.seen().spawned), ("off", 0));
+    assert_eq!((a.state().as_str(), relay.seen().spawned), ("idle", 0));
 }

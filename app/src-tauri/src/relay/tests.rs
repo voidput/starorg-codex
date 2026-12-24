@@ -1298,6 +1298,9 @@ fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
     })
     .unwrap();
     assert!(h.status().sign_in.signed_in);
+    // Signed in, not started.
+    assert!(!h.is_running());
+    save(&h, settings(true, RELAY, "alpha", ship()), None);
     assert!(h.is_running());
     assert!(!lock(&marks.0).iter().any(|m| m == ORIGIN || m == "*"));
 }
@@ -1428,6 +1431,9 @@ fn a_sign_out_the_keyring_and_the_data_folder_both_refused_survives_a_restart() 
         token: TOKEN.into(),
     })
     .unwrap();
+    // Signed in, not started.
+    assert!(!h.is_running());
+    save(&h, settings(true, RELAY, "alpha", ship()), None);
     assert!(h.is_running());
     assert!(
         !t.path()
@@ -1670,6 +1676,9 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
         auth: Arc::new(FakeAuth::default()),
         browser: Arc::new(|_| Ok(())),
     });
+    // A new config.toml: the plugin is off until the user turns it on.
+    assert!(!h.on());
+    h.set_plugin(true).unwrap();
     ready(&h);
     h.reconcile();
     assert!(h.is_running());
@@ -3221,4 +3230,63 @@ fn racing_live_telemetry_switches_end_as_the_switch_is_saved() {
     off.join().unwrap();
     assert!(!h.state().telemetry_on, "on, with the switch saved off");
     assert!(!h.is_running());
+}
+
+/// A relay that comes and goes: each kind of line once, then one count per window.
+#[test]
+fn a_flapping_relay_gives_a_summary_not_a_flood() {
+    let mut l = LinkLines::default();
+    let t = Instant::now();
+    let s = Duration::from_secs;
+    let mut lines = 0;
+    for i in 0..60 {
+        let at = t + s(i * 30);
+        lines += u32::from(l.flush(at, false).is_some());
+        lines += u32::from(l.note(LinkLine::Connected, "relay.example.org", at));
+        lines += u32::from(l.note(LinkLine::Lost, "relay.example.org", at));
+    }
+    // Half an hour: the first two, and a summary at 10 and at 20 minutes.
+    assert_eq!(lines, 4);
+    let last = l.flush(t + s(1800), true).unwrap();
+    assert!(
+        last.contains("relay.example.org") && last.contains("connected 20"),
+        "{last}"
+    );
+    assert!(l.flush(t + s(1800), true).is_none());
+    // A quiet window starts over, and another relay is not counted with this one.
+    assert!(l.note(LinkLine::Lost, "relay.example.org", t + s(1800)));
+    assert!(l.flush(t + s(2500), false).is_none());
+    assert!(l.note(LinkLine::Lost, "relay.example.org", t + s(2500)));
+    assert!(l.note(LinkLine::Lost, "other.example.net", t + s(2501)));
+
+    // The same through the host, up to the summary at the stop.
+    let (h, relay, _) = host();
+    ready(&h);
+    settle();
+    relay.seen().close_code = Some(1001);
+    for i in 0..8u32 {
+        relay.set_status(if i % 2 == 0 {
+            Status::Unreachable {
+                reason: format!("CANARY {i}"),
+                retry_in_s: 1,
+            }
+        } else {
+            Status::Connected {
+                room: "alpha".into(),
+                member: None,
+                members: None,
+            }
+        });
+        let end = Instant::now() + s(5);
+        while h.status().publisher != relay.status_now() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    save(&h, settings(false, RELAY, "alpha", ship()), None);
+    let log: Vec<String> = h.take_log().into_iter().map(|(_, l)| l).collect();
+    let n = |w: &str| log.iter().filter(|l| l.contains(w)).count();
+    assert_eq!(n("connected to relay.example.org"), 1, "{log:?}");
+    assert_eq!(n("closed the connection (code 1001)"), 1, "{log:?}");
+    assert_eq!(n("connected 3 and lost 3 more times"), 1, "{log:?}");
+    assert_eq!(n("CANARY"), 0, "{log:?}");
 }

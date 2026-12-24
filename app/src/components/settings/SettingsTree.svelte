@@ -38,7 +38,7 @@
   const ICONS = { game: Gamepad, telemetry: Gauge, look: Palette, online: Globe, addons: Puzzle, storage: Database, advanced: Wrench } as const;
 
   let listEl = $state<HTMLElement | null>(null);
-  const relayOn = $derived(relay.available);
+  const relayOn = $derived(relay.on);
   const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
   const currentChildren = $derived(visibleChildren(current.id, relayOn, lan.available));
   lan.ensure();

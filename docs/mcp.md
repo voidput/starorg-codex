@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Local MCP server (experimental)
@@ -16,7 +16,7 @@ Three ways to run it, same tools:
 
 | | Command line, stdio | Command line, HTTP | App |
 |---|---|---|---|
-| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Advanced -> **Local MCP server** |
+| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Add-ons -> Plugins -> **Local MCP server** |
 | Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`; a free port unless `--port` | streamable HTTP on `127.0.0.1`, a free port |
 | Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start unless `STARORG_MCP_TOKEN` gives one | bearer token, new at every start |
 | Stops | when the client closes stdin | Ctrl+C | when switched off, and when the app exits |
@@ -29,17 +29,18 @@ Code reads it from `STARORG_MCP_CLIENT_TOKEN` (see [Connect a client](#connect-a
 address and token stay the same from start to start, so a client you connected once keeps
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
-The app's server is also a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
-`com.voidput.mcp` ([user guide](user-guide.md#plugins)). The row and this card share one switch,
-still never saved; nothing else changed: same tools, same token rules. The command-line server
-is not a plugin and is not in that list.
+The app's server is a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
+`com.voidput.mcp` ([user guide](user-guide.md#plugins)). That row is its only place in Settings:
+its switch (still never saved; turning it on asks about memory first), and under it the
+address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
+command-line server is not a plugin and is not in that list.
 
 ## Let Claude set it up
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
 adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
---setup-prompt` prints the same text, and Settings -> Advanced -> Local MCP server has it
-under **Prompt for Claude Code**.
+--setup-prompt` prints the same text, and the Local MCP server's row in Settings -> Add-ons -> Plugins has
+it under **How to connect** -> **Prompt for Claude Code**.
 
 ```text
 Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
@@ -108,6 +109,31 @@ claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
 ```
 
 When UEX refuses the token (expired or mistyped), each request is asked once more without it, so the public endpoints keep working; only the endpoints that need a token then fail, with the token error.
+
+Shop answers (`where_to_buy`, `shop_inventory`, the shop lines of `how_to_obtain`) read the
+same UEX files the app downloads. Under `--online` a server fetches them in the background
+into `<cache>/mcp/online/uex-market/` when they are missing or older than 6 hours, one server
+at a time (a lock file with its process id); until they are there, shop answers say there is
+no shop data.
+
+Ships and ground vehicles: the game files do not say who sells them (the server sets shop
+stock), so `--online` also fetches UEX's vehicle purchase and rental prices
+(`uex-vehicle-prices.json`, same folder and schedule; the app does not download it). When the
+name asked is a ship or vehicle, with or without its maker (`ATLS GEO`, `Drake Cutlass Black`,
+`ARGO_ATLS_GEO`), `where_to_buy` and `how_to_obtain` add a `vehicle` block: the sellers to buy
+(`buy`) and to rent (`rent`) at, cheapest first, each with `shopsElsewhere` and
+`cheapestElsewhere` for a place. Items then count only when their name is exactly the one
+asked, so the vehicle's seats, doors and toys are left out. Without the file, a vehicle the
+game data knows gets a note that there is no vehicle shop data rather than an empty list.
+
+The list of published builds is saved in `<cache>/mcp/online/dump-channels.json`. A server
+started within 10 minutes of the last listing uses it without asking GitHub (a gateway starts
+one server per session, and GitHub allows an address about 60 unsigned API calls an hour).
+When the API refuses (its unsigned limit), the repository's releases feed
+(`github.com/voidput/sc-gamedata-dumps/releases.atom`, not counted against that limit) is
+asked instead; it only says which builds exist, and every file still comes through the
+verified API. When neither answers, a saved listing of any age is used, with a line on
+stderr; only with none saved does the server stop.
 
 What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
 are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`

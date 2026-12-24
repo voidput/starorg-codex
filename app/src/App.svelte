@@ -33,6 +33,7 @@
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
   import RelayJoinDialog from '@/components/settings/RelayJoinDialog.svelte';
   import RelayWizard from '@/components/settings/RelayWizard.svelte';
+  import RelayStartDialog from '@/components/settings/RelayStartDialog.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
@@ -246,6 +247,7 @@
   {#if relay.available}
     <RelayJoinDialog />
     <RelayWizard />
+    <RelayStartDialog />
   {/if}
   <Toaster />
   <span class="sr-only" aria-live="polite">{app.scaleNote}</span>

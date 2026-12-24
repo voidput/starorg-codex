@@ -3,8 +3,10 @@
    * Settings > Add-ons > Plugins (docs/plans/specs/v2-plugin-host.md, section 10): one row per
    * plugin in start order, with its state as words, its switch, what it needs and what uses
    * it, a link to its own settings and, behind Details, its id, tier, version and what it may
-   * do. Live telemetry, the bridge and the MCP server keep their own sections; a row links to
-   * them and copies nothing. Hidden when there is no plugin and no error.
+   * do. Live telemetry and the bridge keep their own sections; a row links to them and copies
+   * nothing. The relay's row (RelayPluginRow.svelte) and the local MCP server's row
+   * (McpPluginRow.svelte, anchor `mcp-server`) hold their own controls. Hidden when there is no
+   * plugin and no error.
    *
    * The two confirms: switching off a provider that others need (the host answers
    * `needs_confirm`), and switching on a plugin whose provider is off (its switch is saved,
@@ -20,12 +22,13 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import RelayPluginRow from '@/components/settings/RelayPluginRow.svelte';
+  import McpPluginRow from '@/components/settings/McpPluginRow.svelte';
+  import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import { getTransport, toContractError } from '@/lib/contract/client';
   import { pluginsApi, type PluginAudit, type PluginInfo, type PluginList, type PluginRef } from '@/lib/contract/plugins';
-  import { auditKindText, cardShown, chipOf, grantText, holdsText, offProvider, pauseConfirm, providerConfirm, refsText, RELAY_PLUGIN, SESSION_ONLY_TEXT, stateLine, type ConfirmText } from '@/lib/plugins';
-  import { setupBlock } from '@/lib/relay';
-  import { startConfirm } from '@/lib/relayplugin';
+  import { auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, offProvider, ownRow, pauseConfirm, providerConfirm, refsText, RELAY_PLUGIN, SESSION_ONLY_TEXT, stateLine, type ConfirmText } from '@/lib/plugins';
+  import { offConfirm } from '@/lib/relayplugin';
   import { relay } from '@/lib/stores/relay.svelte';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { SETTINGS_CATEGORIES } from '@/lib/settings';
@@ -40,8 +43,8 @@
   /** The open confirm: what it says and what its button does. */
   let confirm = $state<{ text: ConfirmText; run: () => Promise<void> } | null>(null);
   let confirmBusy = $state(false);
-  /** The open confirm is the relay's. */
-  let relayAsked = false;
+  /** The MCP server's row asks the memory question before it starts (addendum 7.18). */
+  let mcpAsk = $state<PluginInfo | null>(null);
 
   async function load() {
     try {
@@ -75,29 +78,30 @@
     void revealSetting(cat, anchor);
   }
 
-  /** The relay sends data off this PC: what is missing opens its setup, else it asks first. */
-  async function askRelay(p: PluginInfo) {
-    const s = await relay.load(true);
-    if (!s || setupBlock(s.blocked_by)) relay.openWizard('missing');
-    else {
-      relayAsked = true;
-      confirm = { text: startConfirm(s), run: () => set(p, true, true) };
+  /** `ok`: the pause confirm was answered; `asked`: the memory question was. */
+  async function set(p: PluginInfo, on: boolean, ok = false, asked = false) {
+    if (on && !asked && p.id === MCP_PLUGIN) {
+      mcpAsk = p;
+      return;
     }
-  }
-
-  async function set(p: PluginInfo, on: boolean, ok = false) {
     busy.add(p.id);
     error = null;
     try {
-      if (on && !ok && p.id === RELAY_PLUGIN) return await askRelay(p);
+      if (!on && !ok && p.id === RELAY_PLUGIN) {
+        const s = await relay.load(true);
+        if (s?.settings.enabled) {
+          confirm = { text: offConfirm(s), run: () => set(p, false, true) };
+          return;
+        }
+      }
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       list = r.list;
+      if (p.id === RELAY_PLUGIN) await relay.load(true);
       if (r.outcome === 'needs_confirm') {
         const pauses: PluginRef[] = r.pauses;
         confirm = { text: pauseConfirm(p, pauses), run: () => set(p, false, true) };
       } else if (r.outcome === 'needs_setup' && r.setup) {
-        if (p.id === RELAY_PLUGIN) relay.openWizard('missing');
-        else open(r.setup);
+        open(r.setup);
       } else if (r.outcome === 'refused') {
         error = r.message;
       } else if (on) {
@@ -131,7 +135,7 @@
     confirmBusy = true;
     try {
       await c.run();
-      // A run may ask the next question (the relay started with Live telemetry off).
+      // A run may ask the next question.
       if (confirm === c) confirm = null;
     } finally {
       confirmBusy = false;
@@ -172,12 +176,12 @@
             {@const needs = refsText('Needs', p.requires)}
             {@const usedBy = refsText('Used by', p.used_by)}
             {@const holds = list ? holdsText(p, list) : null}
-            <li class="grid gap-1.5 rounded-md border px-3 py-2.5" data-plugin={p.id}>
+            <li id={ownRow(p.id) ?? undefined} class="grid scroll-mt-4 gap-1.5 rounded-md border px-3 py-2.5" data-plugin={p.id}>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <label class="flex min-h-11 items-center gap-2.5" for="plugin-{p.id}">
                   <Switch
                     id="plugin-{p.id}"
-                    bind:checked={() => p.enabled, (v) => void set(p, v)}
+                    bind:checked={() => p.enabled || mcpAsk?.id === p.id, (v) => void set(p, v)}
                     disabled={p.state.state === 'unavailable' || busy.has(p.id)}
                     aria-describedby="plugin-{p.id}-state"
                   />
@@ -192,7 +196,10 @@
                 {#if p.session_only}<p class="text-muted-foreground">{SESSION_ONLY_TEXT}</p>{/if}
               </div>
               {#if p.id === RELAY_PLUGIN && p.state.state !== 'unavailable'}
-                <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden={p.state.state === 'waiting' && p.state.cause.kind === 'provider'} busy={busy.has(p.id)} onswitch={(on) => void set(p, on)} />
+                <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden={p.state.state === 'waiting' && p.state.cause.kind === 'provider'} busy={busy.has(p.id)} />
+              {/if}
+              {#if p.id === MCP_PLUGIN && p.state.state !== 'unavailable'}
+                <McpPluginRow stamp={JSON.stringify([p.enabled, p.state])} />
               {/if}
               {#if (line?.link && line.link.anchor !== p.setup) || line?.retry || (line?.link && p.id !== RELAY_PLUGIN)}
                 <div class="flex flex-wrap gap-2">
@@ -204,7 +211,7 @@
                 <p class="text-muted-foreground text-[12px]">{[needs, usedBy].filter(Boolean).join(' · ')}</p>
               {/if}
               <div class="flex flex-wrap items-center gap-3">
-                {#if p.setup && p.id !== RELAY_PLUGIN}{@const s = p.setup}<Button size="sm" variant="link" class="min-h-11 px-0" onclick={() => open(s)}>Settings</Button>{/if}
+                {#if p.setup && p.id !== RELAY_PLUGIN && p.setup !== ownRow(p.id)}{@const s = p.setup}<Button size="sm" variant="link" class="min-h-11 px-0" onclick={() => open(s)}>Settings</Button>{/if}
                 <DetailsToggle controls="plugin-{p.id}-details" class="min-h-11" bind:open={() => details[p.id] ?? false, (v) => (details[p.id] = v)} />
               </div>
               <DetailsPanel id="plugin-{p.id}-details" open={details[p.id] ?? false}>
@@ -244,18 +251,17 @@
   </Card.Root>
 {/if}
 
+<MemoryWarningDialog
+  bind:open={() => mcpAsk !== null, (v) => { if (!v) mcpAsk = null; }}
+  what="mcp"
+  onconfirm={async () => {
+    const p = mcpAsk;
+    if (p) await set(p, true, false, true);
+  }}
+/>
+
 <Dialog.Root open={confirm !== null} onOpenChange={(v) => { if (!v && !confirmBusy) confirm = null; }}>
-  <Dialog.Content
-    class="sm:max-w-lg"
-    showCloseButton={!confirmBusy}
-    onCloseAutoFocus={(e: Event) => {
-      // Start sharing took the button that opened this away: the row's switch has the focus.
-      if (!relayAsked) return;
-      relayAsked = false;
-      e.preventDefault();
-      document.getElementById(`plugin-${RELAY_PLUGIN}`)?.focus();
-    }}
-  >
+  <Dialog.Content class="sm:max-w-lg" showCloseButton={!confirmBusy}>
     {#if confirm}
       <Dialog.Header>
         <Dialog.Title>{confirm.text.title}</Dialog.Title>

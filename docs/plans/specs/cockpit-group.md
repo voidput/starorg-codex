@@ -56,7 +56,7 @@ User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#
 | Connection, Data and recording, Alerts and sounds | Settings > Live telemetry | Quick settings drawer (some) | unchanged |
 | Bridge | `BridgeSection` over `lib/stores/bridge` | Settings > Live telemetry and Cockpit > Sharing | the same component, the same store |
 | LAN view (incl. pairing, QR) | `LanSection` (a titled card) and the "Pair a device" drawer (`PairDrawer`), both over `lib/stores/lan` | Settings > Live telemetry, Cockpit > Sharing, the Live page's and Sharing's "Pair a device" drawer | one store (reads Rust every 2 s while shown), one `PairingPanel` for the window and the accept prompt |
-| Relay | `RelaySection` over `lib/stores/relay` | the Live page's Relay settings drawer and Cockpit > Sharing | the same component, the same store; Settings' "Open relay settings" now opens Sharing |
+| Relay | `RelayPanel` over `lib/stores/relay` | the Live page's Relay settings drawer and Cockpit > Sharing | the same component, the same store; Settings' "Open relay settings" now opens Sharing |
 | Display window mode | `DisplayModeSetting` (Rust + `starorg.telemetry.display.frame`) | Settings > Live telemetry and Cockpit > Display window | the same component (`label` prop: "Window mode" on the page) |
 | Display window monitor, fullscreen at open | Cockpit > Display window only | Settings links there | `starorg.telemetry.display.window` (the display's own saved geometry) |
 | Display window page | the display's own tabs and Cockpit > Display window | | `starorg.telemetry.display.page`; the open display follows the `storage` event and says what it shows now under `starorg.telemetry.display.shown` (following included) |

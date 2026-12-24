@@ -1,18 +1,18 @@
 //! The telemetry relay as a built-in plugin (docs/plans/specs/telemetry-relay.md, "As a
 //! plugin").
 //!
-//! A wrapper over the relay host, as the bridge's: the switch is `[relay] enabled`, and
-//! changing it here is Start sharing and Stop sharing, the same command the Sharing screen
-//! calls (`set_relay_settings`). `start` and `stop` change nothing: what is sent, when and
-//! whether at all stays with [`crate::relay::RelayHost`], so the host's own passes can never
-//! start a share.
+//! A wrapper over the relay host. The switch is `[relay] plugin`: whether the relay is part of
+//! the user's app at all ([`crate::relay::RelayHost::set_plugin`]). Start sharing and Stop
+//! sharing are the window's own commands (`set_relay_settings`), never this switch and never
+//! the plugin host's passes.
 //!
-//! - Switching on needs what Start sharing needs (address, room, its password or invite, a
-//!   sign-in, a kind of data). While anything is missing, or not known without opening the
-//!   keyring, the answer is "needs setup" and nothing changes.
-//! - The row's state is the relay's own ([`RelayFacts`]): `running` only while connected,
-//!   every other state a reason with a fixed text. The relay's words, the room, the names and
-//!   every secret stay out; the address's host and the kinds of data are named.
+//! - On starts nothing: it shows the relay's parts. Off stops sharing at once and keeps the
+//!   address, the room, the password, the sign-in and the groups; nothing of the relay runs or
+//!   opens the keyring until it is on again.
+//! - The row's state is the relay's own ([`RelayFacts`]): `running` while connected or while
+//!   sharing is not started, every other state a reason with a fixed text. The relay's words,
+//!   the room, the names and every secret stay out; the address's host and the kinds of data
+//!   are named.
 //! - Without the `relay` feature the plugin is unavailable and reads nothing.
 
 use std::sync::mpsc;
@@ -24,7 +24,7 @@ use starorg_plugin_api::{
 };
 
 use super::{BackendLink, RELAY_MANIFEST, RELAY_SETUP, backend};
-use crate::contract::relay::{RelayBlock, RelaySettingsRequest};
+use crate::contract::relay::RelayBlock;
 use crate::relay::RelayFacts;
 
 /// The longest the switch waits for a save. A stop has ended the connection by then; only the
@@ -127,6 +127,10 @@ pub fn readiness_of(f: &RelayFacts) -> Readiness {
         }
         S::Off => {}
     }
+    // On, and the user has not started sharing: nothing to wait for.
+    if !f.settings.enabled {
+        return Readiness::Ready;
+    }
     let missing = missing(f);
     if let Some((code, _)) = missing.first() {
         let words: Vec<&str> = missing.iter().map(|(_, w)| *w).collect();
@@ -158,29 +162,21 @@ impl Plugin for RelayPlugin {
     }
 
     fn enabled(&self) -> bool {
-        self.facts().is_some_and(|f| f.settings.enabled)
+        self.facts().is_some_and(|f| f.plugin)
     }
 
     fn set_enabled(&self, on: bool) -> Result<SwitchOutcome, PluginError> {
-        let (Some(f), Some(b)) = (self.facts(), backend(&self.link)) else {
+        if !self.available {
+            return Ok(SwitchOutcome::Done);
+        }
+        let Some(b) = backend(&self.link) else {
             return Ok(SwitchOutcome::Done);
         };
-        if f.settings.enabled == on {
-            return Ok(SwitchOutcome::Done);
-        }
-        if on && (!f.secrets_known || !missing(&f).is_empty()) {
-            return Ok(SwitchOutcome::NeedsSetup(SetupTarget::new(RELAY_SETUP)));
-        }
-        let mut settings = f.settings;
-        settings.enabled = on;
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("starorg-relay-switch".into())
             .spawn(move || {
-                let _ = tx.send(b.set_relay_settings(RelaySettingsRequest {
-                    settings,
-                    password: None,
-                }));
+                let _ = tx.send(b.relay_host().set_plugin(on));
             })
             .map_err(|_| PluginError::new("the app could not start the save; try again"))?;
         match rx.recv_timeout(SAVE_WAIT) {
@@ -202,6 +198,9 @@ impl Plugin for RelayPlugin {
 
     fn activity(&self) -> Option<String> {
         let f = self.facts()?;
+        if !f.settings.enabled {
+            return Some("Not sharing. Nothing is sent".into());
+        }
         Some(format!(
             "Sharing with {}: {}",
             f.host.as_deref().unwrap_or("the relay"),
