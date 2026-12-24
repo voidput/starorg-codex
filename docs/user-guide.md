@@ -1995,8 +1995,8 @@ account that relay lets in. Then:
    the relay drawer). It opens at the first thing still missing.
 2. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
    before that.
-3. To stop, click **Stop** in the same row or **Stop sharing** on the Sharing page. Both are the
-   same switch.
+3. To stop, click **Stop sharing** in the same row or on the Sharing page. Both are the same
+   switch.
 
 If something stops it, the row, the Sharing page and the setup say the same thing and what to do:
 
@@ -2004,10 +2004,10 @@ If something stops it, the row, the Sharing page and the setup say the same thin
 |---|---|
 | Sign in again / your sign-in ended | **Sign in**: your browser opens the relay's Discord sign-in |
 | The sign-in was not allowed | Try again and allow it in the browser; if the relay itself says no, ask who runs it |
-| The relay refused the connection | Check the room name and password in the setup, then **Try again** |
+| The relay refused the connection | **Check room and password**, then **Try again** |
 | The relay cannot be reached | Check the address; the app keeps trying by itself |
-| Another copy took over | You share from another PC or app with the same name; **Try again** takes it back |
-| Waiting for the room's host | The host has to let you in; nothing to do here |
+| Another connection took over | You share from another PC or app with the same account and name; **Try again** takes it back |
+| Waiting for someone in the room to let you in | They have to let you in; nothing to do here |
 | Waiting for the game | Start the game with Live telemetry on |
 
 **Set up relay sharing** at the top of that panel walks you through it in five steps. Once an
@@ -2044,7 +2044,8 @@ service keeps the connection for about 15 seconds; longer, or closing the stream
 ends it.
 
 A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog with the
-relay's host and room; **Use this relay** saves the address, room and invite. It never turns on
+relay's host and room; **Use this relay** saves the address, room and invite and opens the setup
+at what is still missing. It never turns on
 Live telemetry, the relay or a group, and never signs you in: you still do each yourself. If
 sharing is on and the link names another relay or room, accepting it turns sharing off (the
 dialog says so first): turn it on again to share in the new room.
@@ -2631,8 +2632,8 @@ A row is in one of five states:
 
 **Telemetry relay.** Its switch is **Start sharing** and **Stop sharing**: the row and the
 Sharing page always agree. The row says what is sent and to which relay, whether you are signed
-in, and has **Set up**, **Change address**, **Sign in** / **Sign out**, **Choose what is sent** and
-**Start** / **Stop**. Turning it on asks first, naming the relay and the data; if something is
+in, and has **Set up**, **Change address**, **Sign in with Discord** / **Sign out**, **Choose what
+is sent** and **Start sharing** / **Stop sharing**. Turning it on asks first, naming the relay and the data; if something is
 missing, the setup opens there instead and nothing is sent. Turning it off keeps your sign-in.
 Another address stops sharing until you start it again.
 
