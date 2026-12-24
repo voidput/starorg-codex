@@ -191,6 +191,28 @@ fn gone_mid_session_no_access_and_busy_are_told_apart() {
     assert_eq!(state(&strip_id()), DeviceState::Connected);
 }
 
+/// The worker may find the unit gone before it reaches the flush asked of it, and end with the
+/// ask unanswered: that is an unplugged device, not a driver that hangs.
+#[test]
+fn a_unit_found_gone_during_an_ask_is_disconnected_and_not_hung() {
+    for _ in 0..200 {
+        let (t, r, _) = setup();
+        let audit = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen = audit.clone();
+        r.set_audit(Arc::new(move |_, what| {
+            seen.lock().unwrap().push(what.to_string())
+        }));
+        let p = t.plug_panel();
+        r.scan().unwrap();
+        r.flush();
+        t.fail_io(&p, Some(IoError::Gone));
+        r.set_outputs(&panel_id(), &[(o("led.0"), RED)]);
+        r.flush();
+        assert_eq!(r.devices()[0].state, DeviceState::Disconnected);
+        assert_eq!(*audit.lock().unwrap(), Vec::<String>::new());
+    }
+}
+
 #[test]
 fn three_other_errors_in_a_row_put_a_device_in_error_until_try_again() {
     let (t, r, _) = setup();

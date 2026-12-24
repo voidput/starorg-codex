@@ -891,18 +891,24 @@ impl Registry {
                 let tx = i.tx.as_ref()?;
                 let (reply, answer) = channel();
                 self.inner.posted.fetch_add(1, Ordering::SeqCst);
-                tx.send(make(reply)).ok().map(|_| (i.path.clone(), answer))
+                tx.send(make(reply)).ok()?;
+                // The flag is one worker's own: a unit opened again on this path has another.
+                Some((i.dirty.clone(), answer))
             })
             .collect();
         let until = std::time::Instant::now() + self.inner.ask_timeout();
-        let mut hung = Vec::new();
-        for (path, a) in answers {
+        let (mut hung, mut ended) = (Vec::new(), Vec::new());
+        for (worker, a) in answers {
             let left = until.saturating_duration_since(std::time::Instant::now());
-            if a.recv_timeout(left).is_err() {
-                hung.push(path);
+            match a.recv_timeout(left) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout) => hung.push(worker),
+                // The worker stopped before it reached this ask, and set the unit's state on
+                // its way out (`disconnected` for one unplugged): that state stands.
+                Err(RecvTimeoutError::Disconnected) => ended.push(worker),
             }
         }
-        if hung.is_empty() {
+        if hung.is_empty() && ended.is_empty() {
             return;
         }
         // A worker that did not answer: marked `error` and detached; its thread ends when
@@ -911,7 +917,12 @@ impl Registry {
             let mut devices = lock(&self.inner.devices);
             devices
                 .iter_mut()
-                .filter(|d| hung.contains(&d.path))
+                .filter(|d| {
+                    let is = |w: &Arc<AtomicBool>| Arc::ptr_eq(w, &d.dirty);
+                    // Ended without a word (its thread died): still `connected`, so an error.
+                    hung.iter().any(is)
+                        || (d.state == DeviceState::Connected && ended.iter().any(is))
+                })
                 .map(|d| {
                     d.state = DeviceState::Error;
                     d.tx = None;
@@ -920,6 +931,9 @@ impl Registry {
                 })
                 .collect()
         };
+        if owners.is_empty() {
+            return;
+        }
         for o in owners {
             self.inner.audit(&o, "driver:hung");
         }
