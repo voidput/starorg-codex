@@ -141,5 +141,5 @@ Do not include the Star Citizen logo or game art.
 - Website: <https://github.com/voidput/starorg-codex>
 - Support contact: <https://github.com/voidput/starorg-codex/issues>
 - Price: free; no in-app purchases
-- Copyright: (c) voidput, MIT licence
+- Copyright: (c) StarOrg Tools, MIT licence
 - Age rating: see [windows](windows.md#microsoft-store) (IARC questionnaire answers)

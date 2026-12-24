@@ -10,7 +10,7 @@ edition = "2024"
 rust-version = "1.94"
 license = "MIT"
 repository = "https://github.com/voidput/starorg-codex"
-authors = ["voidput"]
+authors = ["StarOrg Tools"]
 publish = false
 
 [workspace.dependencies]
