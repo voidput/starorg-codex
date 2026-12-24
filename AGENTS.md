@@ -48,7 +48,10 @@ cargo test --release --locked -p starorg-cli --test worker    # release profile,
 (cd app/src-tauri && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 (cd app/src-tauri && cargo clippy --all-targets --locked --features store -- -D warnings \
   && cargo test --locked --features store --lib -- update plugins)   # Microsoft Store flavour
-cargo deny --workspace check
+(cd app/src-tauri && cargo clippy --all-targets --locked --features virpil -- -D warnings \
+  && cargo test --locked --features virpil --lib)   # Virpil lights (HID on); then the device crates:
+cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features starorg-devices/hid,starorg-plugin-virpil/hid
+cargo deny --workspace --all-features check
 scripts/gen-notices.sh --check   # warning only in CI; needs cargo-about and npm ci in app/
 
 cd app && npm ci && npm run check && npm test && npm run build
@@ -64,11 +67,11 @@ build needs it.
   dependencies need a licence allowed in `deny.toml`.
 - New workspace crate? Add its `Cargo.lock` entry to `release-please-config.json`; CI checks it
   ([docs/release.md](docs/release.md)).
-- App feature `virpil` (off by default): links `starorg-plugin-virpil` and `hidapi`. CI does
-  not build it yet; when touching `src/devices/` or the Virpil crate run
-  `cargo clippy --all-targets --locked --features virpil -- -D warnings` and its tests in
-  `app/src-tauri` by hand. The default and `store` builds must never link `hidapi`
-  (`cargo tree -p starorg-codex-app -e normal | grep hidapi` prints nothing).
+- App feature `virpil` (off by default): links `starorg-plugin-virpil` and `hidapi`. CI builds it
+  with warnings denied and runs its tests (the `Virpil feature (HID on)` step of the `rust` job,
+  Windows included on `main`); `cargo deny` runs with `--all-features` so `hidapi` is checked. The
+  default and `store` builds must never link `hidapi`: the `cli-deps` job fails if
+  `cargo tree -p starorg-codex-app -e normal | grep hidapi` prints anything.
 - Linux needs the WebKitGTK packages from the `Tauri system libraries` step in `ci.yml`.
 - Windows: CI covers it. A local try under Wine is in [docs/windows.md](docs/windows.md)
   (throwaway `WINEPREFIX` only).
