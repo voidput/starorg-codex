@@ -14,7 +14,7 @@ export { TONES, tonePattern, type TonePattern } from './alertTones.ts';
 /** The notifications choice (Settings -> Add-ons -> Live telemetry -> Alerts and sounds, and the Live page's quick settings). */
 export const NOTIFICATION_MODES: { id: TelemetryNotifications; label: string; hint: string }[] = [
   { id: 'off', label: 'Off', hint: 'No alerts are checked.' },
-  { id: 'in_app', label: 'In app', hint: 'A toast and the Alerts panel on the Live telemetry screen. Silent.' },
+  { id: 'in_app', label: 'In app', hint: 'A toast and the Alerts panel on the Live telemetry page. Silent.' },
   { id: 'in_app_sound', label: 'In app + sound', hint: 'Also a sound: a tone made by the app, a spoken callout or your own file, chosen under Sounds.' },
 ];
 

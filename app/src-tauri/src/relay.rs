@@ -2094,7 +2094,7 @@ impl RelayHost {
                         match code {
                             Some(c) => format!(
                                 "Telemetry relay: {host} refused the connection (code {c}); its \
-                                 answer is on the Sharing page"
+                                 answer is on the Team relay page"
                             ),
                             None => {
                                 format!("Telemetry relay: {host} refused the connection: {reason}")

@@ -49,8 +49,8 @@ export const JOIN_ONLY_FILLS = 'Accepting only fills in the address and room. It
 
 /** Why nothing is sent, one sentence each. */
 export const BLOCK_TEXT: Record<RelayBlock, string> = {
-  telemetry_off: 'Live telemetry is off: turn it on in Settings, Live telemetry.',
-  not_live: 'The game is not streaming: open the Live telemetry screen while you play.',
+  telemetry_off: 'Live telemetry is off: turn it on in Settings, Add-ons, Plugins.',
+  not_live: 'The game is not streaming: open the Live telemetry page while you play.',
   relay_off: 'Sharing is off.',
   no_address: 'Enter the relay address.',
   no_room: 'Enter the room.',

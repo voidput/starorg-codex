@@ -116,6 +116,19 @@ The telemetry relay is in the default build from 2.0 (the installers and the Sto
 - Sharing left on in 1.x is off after the update; the app asks once whether to start it again. The
   sign-in, password and choices are kept.
 
+## Release notes by hand
+
+release-please writes the changelog from commit titles. A release that needs words for players has
+them in `docs/release-notes-<version>.md`, between `<!-- notes start -->` and `<!-- notes end -->`:
+[2.0.0](release-notes-2.0.0.md). Fill or delete its `PLACE` lines, put the text above the list in
+the release pull request's `CHANGELOG.md` entry, and after publishing check that the GitHub release
+starts with it (the app's **What's new** reads that body, 40 lines at most). release-please rewrites
+its pull request on every push to `main`: add the text last, right before merging, or edit the
+published release.
+
+`feat!:` or `BREAKING CHANGE:` since 1.13.0 is what makes release-please pick 2.0.0
+(`feat(plugins)!: built-in plugin ids move ...` has it). Check the version in the pull request's title.
+
 ## Secrets and variables
 
 The signing secrets (the updater key and password, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,

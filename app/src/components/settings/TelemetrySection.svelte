@@ -177,7 +177,7 @@
     error = null;
     try {
       await telemetry.setRecord(on);
-      toast('success', on ? 'Record sessions on' : 'Record sessions off', on ? 'Each stream is saved on this computer from its first frame; replay it on the Live telemetry screen.' : 'A recording in progress was closed.');
+      toast('success', on ? 'Record sessions on' : 'Record sessions off', on ? 'Each stream is saved on this computer from its first frame; replay it in Missions & stats, Recordings.' : 'A recording in progress was closed.');
     } catch (e) {
       error = toContractError(e).message;
     }
@@ -209,7 +209,7 @@
     <Skeleton class="h-24 w-full" />
   {:else}
     {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
-    <PluginSection id="telemetry" title="Connection" summary={connSummary} {attention} open={!st.settings.enabled}>
+    <PluginSection id="telemetry" title="Connection" summary={connSummary} {attention}>
     <div class="grid gap-1.5" id="telemetry-on">
       <div class="flex flex-wrap items-center gap-3">
         <span class="text-[13px] font-medium">Live telemetry</span>
@@ -342,7 +342,7 @@
             id="tele-record"
             size="sm"
             label="Record sessions"
-            hint="Saves each live stream so you can replay it on the Live telemetry screen."
+            hint="Saves each live stream so you can replay it in Missions & stats, Recordings."
             checked={st.settings.record}
             disabled={telemetry.busy}
             onchange={(v) => void setRecord(v)}
@@ -358,7 +358,7 @@
             disabled={telemetry.busy}
             onchange={(v) => void save({ gamelog: v, people: v ? st.settings.people : false, sessions: v ? st.settings.sessions : false, missions: v ? st.settings.missions : false })}
           >
-            {#snippet details()}<p>While the Live telemetry screen is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. {gamelogNote(lan.sharing)}</p>{/snippet}
+            {#snippet details()}<p>While the Live telemetry page is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. {gamelogNote(lan.sharing)}</p>{/snippet}
           </SwitchRow>
           <SwitchRow
             id="tele-people"
@@ -404,14 +404,14 @@
       </PluginSection>
       <PluginSection title="Display window" summary={followSetting.on ? "Follows what you're doing" : 'Window mode and following'}>
         <DisplayModeSetting>
-          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Cockpit → Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
+          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Screens → Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
         </DisplayModeSetting>
         <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-follow" data-setting-row>
           <SwitchRow
             id="tele-follow-switch"
             size="sm"
             label="Follow what I'm doing"
-            hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Cockpit → Display window and the display's bar."
+            hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Screens → Display window and the display's bar."
             checked={followSetting.on}
             onchange={pickFollow}
           />

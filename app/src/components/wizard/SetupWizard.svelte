@@ -222,6 +222,8 @@
   }
 
   onMount(() => {
+    // The keyboard starts in the wizard, not in the page behind it.
+    void focusStep();
     void (async () => {
       await scan();
       if (jump) {

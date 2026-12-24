@@ -1115,7 +1115,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });
       if (!triggersOn()) return refuse('disabled', 'game action triggers are off');
-      if (!streaming) return { action: req.action, outcome: null, refused: null, error: 'live telemetry is not running; open the Live telemetry screen' };
+      if (!streaming) return { action: req.action, outcome: null, refused: null, error: 'live telemetry is not running; open the Live telemetry page' };
       if (!validActionName(req.action)) return refuse('invalid_name', 'action names are 1-64 characters of a-z, 0-9 and _');
       if (req.hold_ms !== null && (req.hold_ms < 1 || req.hold_ms > 10_000)) return refuse('invalid_hold', 'a hold is 1-10000 ms');
       const a = data.actions.actions.find((x) => x.action_name === req.action);

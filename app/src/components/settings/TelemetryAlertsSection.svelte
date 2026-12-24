@@ -92,7 +92,7 @@
     <DetailsToggle controls="tele-alerts-more" bind:open={more} />
   </p>
   <DetailsPanel id="tele-alerts-more" open={more}>
-    <p>Also shield faces, health and proximity warnings. A separate choice, off unless you turn it on: Metrics alone never shows or plays an alert. In app shows a toast and the Alerts panel on the Live telemetry screen; In app + sound adds a sound per alert (Sounds, below).</p>
+    <p>Also shield faces, health and proximity warnings. A separate choice, off unless you turn it on: Metrics alone never shows or plays an alert. In app shows a toast and the Alerts panel on the Live telemetry page; In app + sound adds a sound per alert (Sounds, below).</p>
     {#if !enabled}<p>They are checked only while Live telemetry is on and its screen is open.</p>{/if}
   </DetailsPanel>
   {#if v && s && s.notifications === 'in_app_sound'}

@@ -1378,15 +1378,17 @@ const subContrast = (arg) => {
     await ctx.close();
   }
 
-  // Settings > Add-ons > Live telemetry > Connection: the display window's mode (closed:
+  // Settings > Add-ons > Live telemetry > Display window: its mode (closed:
   // Windowed and Borderless; a first-ever user sees Windowed).
   if (wanted('main') || wanted('settings')) {
     for (const theme of ['dark', 'light']) {
       const tag = `settings-display-mode-${theme}`;
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
+      await page.addInitScript(() => localStorage.setItem('starorg:settings-tree', JSON.stringify(['addons', 'addons/plugins'])));
       await page.goto(`${BASE}?backend=mock&state=ready&screen=settings&telemetry=missions&theme=${theme}`);
-      await page.locator('[data-cat="telemetry"]').click();
+      await page.locator('[data-tree-node="addons/plugins/tools.starorg.telemetry"]:visible').click();
+      await page.locator('[data-plugin-section] > h3 > button', { hasText: 'Display window' }).click();
       await page.locator('#tele-display-mode').waitFor();
       await page.evaluate(() => {
         const m = document.getElementById('main');

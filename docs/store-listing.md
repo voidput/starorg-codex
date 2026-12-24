@@ -1,7 +1,7 @@
 ---
 title: Microsoft Store listing (draft)
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Microsoft Store listing (draft)
@@ -41,6 +41,15 @@ More in game
 - Fixes for known text bugs, and your own edits to any line.
 - Your ships first in game ship lists, in your order and with your names.
 
+While you play (experimental, off until you turn it on, for game version 5.0 and newer)
+- Live telemetry shows your health, ship, shields and fuel, your contracts and play time, read
+  from the game on your own PC, with alerts you can hear.
+- Screens: use the built-in cockpit in its own window on a second monitor, or make your own panels
+  and screens in the Designer.
+- PLACE: ready-made screens and new elements (add only when they are in the build).
+- On a stream: overlays for OBS on the same PC.
+- Packs: add sounds, looks and panels from a file, and share your own. A pack is data only.
+
 For the curious: Developer mode adds an item finder over the game's records, data tables and a
 diff between builds, a game file browser, sounds and model export.
 
@@ -53,14 +62,14 @@ How it works
 - Writes only the game's localization text file and one line in USER.cfg, and checks the result.
 - Never changes files while the game is running, and Remove puts everything back.
 
-Privacy: no account, no telemetry, no analytics. With the default settings the app makes two
+Privacy: no account, and the app reports nothing about you or how you use it. With the default settings the app makes two
 kinds of request, both to public GitHub repositories: a prebuilt copy of game data for your
 exact game build, and text fixes from patch repositories. Each has its own switch; with both
 off, the app makes no request.
 
-Optional, each off until you turn it on: LAN view shows Live telemetry on your own phone or
+Optional, each off until you turn it on. LAN view shows Live telemetry on your own phone or
 tablet on your home network (plain HTTP, paired devices only, and Windows may ask to allow it
-on private networks), and the stream overlay serves OBS Browser Sources on this PC only. The
+on private networks). The stream overlay serves OBS Browser Sources on this PC only. The
 telemetry relay sends the live data you choose to a relay server your team runs, after you enter
 its address, sign in there with Discord and start sharing; whoever runs that relay and everyone
 in the room can read it.
@@ -87,7 +96,8 @@ Requires a Star Citizen installation.
 - Automatic backup of the existing text file; one-click restore
 - Works with LIVE, PTU, EPTU, HOTFIX and other channels
 - Skips changes while the game or a launcher update is running
-- No account, no telemetry; network only for prebuilt game data and text fixes, each with its own switch
+- Experimental live telemetry from your own game (5.0 and newer), with your own panels and screens for a second display (off by default)
+- No account and no usage reports; by default network only for prebuilt game data and text fixes, each with its own switch
 - Optional LAN view for your phone or tablet, an OBS stream overlay, and sharing with your team's own telemetry relay (all off by default)
 
 ## Search terms

@@ -139,7 +139,7 @@
         {/if}
       {/if}
       {#if sel && x.id !== ALL}<span class="bg-primary absolute top-1 bottom-1 left-0 w-0.5 rounded-full" aria-hidden="true"></span>{/if}
-      <span class={cn('min-w-0 flex-1 truncate', x.level === 1 && 'font-medium', x.id === ALL && 'text-muted-foreground')}>{x.label}</span>
+      <span class={cn('min-w-0 flex-1 truncate', x.level === 1 && 'font-medium', x.id === ALL && 'text-muted-foreground')} title={x.label}>{x.label}</span>
       {#if x.edited}<span class="text-warning mono shrink-0 text-[10.5px]" title="{int(x.edited)} edited" aria-hidden="true">✎{compact(x.edited)}</span>{/if}
       {#if x.enhanced}<span class="text-primary mono shrink-0 text-[10.5px]" title="{int(x.enhanced)} enhanced" aria-hidden="true">+{compact(x.enhanced)}</span>{/if}
       <span class="text-muted-foreground mono w-12 shrink-0 text-right text-[11px] tabular-nums" aria-hidden="true">{int(x.count)}</span>

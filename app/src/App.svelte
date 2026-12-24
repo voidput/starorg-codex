@@ -263,7 +263,7 @@
     <FooterBar />
   </div>
   {#if app.wizard}
-    <SetupWizard onclose={() => { app.wizard = false; void app.refresh(); }} />
+    <SetupWizard onclose={() => { app.wizard = false; void app.refresh(); void tick().then(() => main?.focus()); }} />
   {/if}
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />

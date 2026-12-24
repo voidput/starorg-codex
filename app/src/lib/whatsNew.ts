@@ -23,7 +23,7 @@ export const WHATS_NEW: readonly NewLine[] = [
   // PLACE: ready-made screens. When they are merged, add "or start from a ready-made one".
   { label: 'Designer', text: 'Make your own panels and screens for a second monitor, a tablet or a touch strip.', to: { screen: 'tele-designer' } },
   { label: 'Packs', text: 'Add sounds, looks and panels from a file, and share your own.', to: { setting: 'packs' } },
-  { label: 'Telemetry relay', text: 'Share live data you choose with your team. It is off, also if it was on before.', to: { setting: pluginAnchor(RELAY_PLUGIN) } },
+  { label: 'Telemetry relay', text: 'Share the live data you choose with your team. Nothing is sent until you start it.', to: { setting: pluginAnchor(RELAY_PLUGIN) } },
 ];
 
 /** What to do at app start: show it, or mark it seen (a first run), or nothing. */

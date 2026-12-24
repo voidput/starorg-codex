@@ -221,6 +221,8 @@
   const fuelText = (v: number | null) => (seen.blind ? 'unknown' : pct(v));
   const boost = $derived(ship?.boost ?? null);
   const faces = $derived(shields.faces);
+  /** The screen passes it only when it wins over the hero and the live body (`awayShown`); menu and loading never over a ship. */
+  const awayNow = $derived(away && (away.kind === 'closed' || !ship) ? away : null);
   /** Damage on Hull and Shields (lib/cockpit/damageFlash.ts): a fall of 3 points or more flashes
    *  the part lost; the hull going under 25 % blinks and stays critical until 30 %. Baselines
    *  (nothing flashes): the first frame, another ship or seat or recording, the first frame after
@@ -245,8 +247,6 @@
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
-  /** The screen passes it only when it wins over the hero and the live body (`awayShown`); menu and loading never over a ship. */
-  const awayNow = $derived(away && (away.kind === 'closed' || !ship) ? away : null);
   const chip = $derived(arenaChip(arena));
   /** The record of the current ship's 3D model (the frame's class, else the context's); null: unknown. */
   const modelWhat = $derived(shipModelWhat(ship?.class_name, context?.ship));
