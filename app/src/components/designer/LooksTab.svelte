@@ -45,7 +45,7 @@
     phosphor: 'One green hue, grid and corner marks',
     ops: 'Operations board: cyan, orange for what matters',
     bulkhead: 'Cut corners, double orange edge',
-    console: 'Band and rail of colour blocks, pills',
+    conduit: 'Slate and teal: a band into a rail, pills',
   };
 
   function open(id: string | null, start: Look, readonly = false) {

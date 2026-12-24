@@ -22,7 +22,7 @@ test('failures sit beside both tokens of a pair; Save waits for them', () => {
   assert.ok(by.surface?.length);
   assert.ok(by.warn?.some((w) => /too alike/.test(w)) && by.danger?.length);
   assert.equal(lookSaveBlocked(bad), true);
-  assert.equal(lookSaveBlocked(BUILTIN_LOOKS.console), false);
+  assert.equal(lookSaveBlocked(BUILTIN_LOOKS.conduit), false);
   assert.match(failureWords({ kind: 'floor', token: 'surface', alpha: 0.4, need: 0.6 }), /40 %/);
 });
 

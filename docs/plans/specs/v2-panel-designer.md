@@ -618,7 +618,7 @@ Branch `feat/v2-designer`. No Rust change: everything is `app/src`. User guide:
 | Signal and action catalogue for the pickers (identity never offered; the game's action list or the known ones) | `lib/designer/catalog.ts` | `designercatalog.test.ts` |
 | Screen designs in the `layouts` array (`kind: 'design'`), parser by allowlist with caps, page editor operations, arrangements per shape | `lib/designer/designs.ts`; `layouts.ts` (`putPanel`, `dropPanel`, `putLook`, `dropLook`, `designsOf`, `putDesign`, `dropDesign`) | `designerdesigns.test.ts` |
 | Look editor model: token edits, failures beside their tokens, figures, the sample page (every kind, every tone) | `lib/designer/lookEdit.ts` | `designerlookedit.test.ts` |
-| Four built-in looks of our own: `phosphor`, `ops`, `bulkhead`, `console` | `lib/designer/look.ts` (`BUILTIN_LOOK_IDS`) | `designerviewer.test.ts` (checkLook, round trip, token ranges covered, no overlay colour reused) |
+| Four built-in looks of our own: `phosphor`, `ops`, `bulkhead`, `conduit` | `lib/designer/look.ts` (`BUILTIN_LOOK_IDS`) | `designerviewer.test.ts` (checkLook, round trip, token ranges covered, no overlay colour reused) |
 | Sharing: files, `SCL1.` / `SCL0.` codes, import preview, apply with fresh ids | `lib/designer/share.ts` | `designershare.test.ts` |
 | Viewer helpers: refs, sample data, per-window keys, page steps, swipe | `lib/designer/viewer.ts` | `designerviewer.test.ts` |
 | Store: item saves (`designer.change`) with stale handling, reload on `cockpit-layouts` | `lib/designer/store.svelte.ts`; `onCockpitLayouts` on every transport (`lib/contract/client.ts`, mock, remote) | through the node tests of the pure parts |
@@ -649,7 +649,7 @@ Readings taken where this spec or the brief is open, and differences:
   and cannot be saved from the editor until fixed. The elbow frame was drawn as a tapered top
   border; it is now a band with a rounded outer corner, an inner fillet and a strip down the rail
   side (`customPanel.css`). The operations board's "heading with a square mark and a hairline" is
-  not a token and is not drawn. No condensed face is bundled: the rail console uses Inter caps.
+  not a token and is not drawn. No condensed face is bundled: Conduit uses Inter caps.
   The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
   the looks.
 - **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,

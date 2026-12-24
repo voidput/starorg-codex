@@ -92,6 +92,8 @@
 
   const vars = $derived(lookToCssVars(look, { reducedMotion: reduced }));
   const style = $derived(Object.entries(vars).map(([k, v]) => `${k}: ${v}`).join('; '));
+  const labelPx = $derived(parseInt(vars['--look-label-size'] ?? '14', 10) || 14);
+  const valuePx = $derived(parseInt(vars['--look-value-size'] ?? '18', 10) || 18);
   const railCount = $derived(Number(vars['--look-rail-count'] ?? '0') || 0);
   const pressable = $derived(canPress(input));
 
@@ -147,7 +149,7 @@
       {#each items as { i, e, b } (i)}
         <div class="cp-el" data-kind={e.kind} style={place(e)}>
           {#if e.kind === 'readout'}
-            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} />
+            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} {labelPx} {valuePx} variant={vars['--look-readout-variant'] ?? 'plain'} />
           {:else if e.kind === 'text'}
             <TextElement el={e} />
           {:else if e.kind === 'bar'}
@@ -155,7 +157,7 @@
           {:else if e.kind === 'gauge'}
             <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} variant={vars['--look-gauge-variant'] ?? 'arc'} />
           {:else if e.kind === 'tape'}
-            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} />
+            <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} {labelPx} />
           {:else if e.kind === 'compass'}
             <CompassElement el={e} r={b.r} def={b.def} wrong={b.wrong} />
           {:else if e.kind === 'lamp'}

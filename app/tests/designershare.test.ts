@@ -69,7 +69,7 @@ test('a design file carries its user panels and look by index; applying gives fr
   let d = newDesign('mine-1', 'Deck', 'wide', 'look-own', 'touch');
   d = addPanel(d, 0, 'wide', 'panel-own', [8, 6], {}, 'p1')!;
   d = addPanel(d, 0, 'wide', 'builtin-speed', [8, 6], {}, 'p2')!;
-  const f = exportDesign(d, '2.0.0', (id) => (id === 'panel-own' ? { ...mine, elements: [mine.elements[0]!] } : null), (id) => (id === 'look-own' ? BUILTIN_LOOKS.console : null));
+  const f = exportDesign(d, '2.0.0', (id) => (id === 'panel-own' ? { ...mine, elements: [mine.elements[0]!] } : null), (id) => (id === 'look-own' ? BUILTIN_LOOKS.conduit : null));
   const doc = JSON.parse(f.text);
   assert.equal(doc.kind, 'mfd');
   assert.equal(doc.layouts[0].hints.look, 'l0');

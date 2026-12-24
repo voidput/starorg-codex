@@ -214,7 +214,7 @@ export function checkLook(look: Look, opts: { backdrop?: string } = {}): LookFai
 // ---- Built-in looks -----------------------------------------------------------------------------
 
 /** The built-in looks' ids, in the order the designer lists them. Read-only; Duplicate to edit. */
-export const BUILTIN_LOOK_IDS = ['hud', 'dark', 'light', 'phosphor', 'ops', 'bulkhead', 'console'] as const;
+export const BUILTIN_LOOK_IDS = ['hud', 'dark', 'light', 'phosphor', 'ops', 'bulkhead', 'conduit'] as const;
 export type BuiltinLookId = (typeof BUILTIN_LOOK_IDS)[number];
 
 export function isBuiltinLookId(v: unknown): v is BuiltinLookId {
@@ -298,10 +298,12 @@ export const BUILTIN_LOOKS: Readonly<Record<BuiltinLookId, Look>> = {
  *   matters (`warn`); square boxes, boxed readouts, segmented bars, tile lamps.
  * - `bulkhead`: heavy industrial: cut corners, a double orange edge with glow on the edges only,
  *   ring gauges, legend buttons, wide face.
- * - `console`: a flat black console whose band runs into a side rail of colour blocks with filler
- *   marks, the title set in the band, pill buttons, segmented gauges and row readouts.
+ * - `conduit`: slate and teal: a narrow band whose small rounded corner turns into a side rail of
+ *   graduated teal and slate blocks in a long-short rhythm with one rust marker, the title in the
+ *   band, pill buttons, segmented gauges and row readouts. It shows the elbow, rail and pill
+ *   tokens in a palette and proportion of its own (not a copy of any screen style).
  */
-function ownLooks(): Record<'phosphor' | 'ops' | 'bulkhead' | 'console', Look> {
+function ownLooks(): Record<'phosphor' | 'ops' | 'bulkhead' | 'conduit', Look> {
   const look = (name: string, colour: Record<ColourToken, string>, parts: Omit<Look, 'format' | 'version' | 'name' | 'colour' | 'floor'>): Look => ({ format: LOOK_FORMAT, version: LOOK_VERSION, name, colour, ...parts, floor: 'on' });
   return {
     phosphor: look(
@@ -337,15 +339,15 @@ function ownLooks(): Record<'phosphor' | 'ops' | 'bulkhead' | 'console', Look> {
         variants: { bar: 'segments', gauge: 'ring', readout: 'boxed', lamp: 'tile', button: 'legend', tape: 'ticks' },
       },
     ),
-    console: look(
-      'Rail console',
-      { bg: '#000000', surface: '#050505', edge: '#d6a24a', heading: '#d6a24a', muted: '#a9a39a', text: '#f1ede6', accent: '#d6a24a', on_accent: '#140e03', track: '#d6a24a33', ok: '#7cc4a8', warn: '#f2d15c', danger: '#e86a5a' },
+    conduit: look(
+      'Conduit',
+      { bg: '#06090c', surface: '#0b1116', edge: '#2f9e8f', heading: '#7fd8c8', muted: '#93a7b3', text: '#e6eef2', accent: '#2f9e8f', on_accent: '#03110e', track: '#2f9e8f33', ok: '#5fd39a', warn: '#f0c75e', danger: '#ff6b6b' },
       {
-        shape: { corner: 'round', radius: 18, edge_width: 6, pad: 10, gap: 6 },
+        shape: { corner: 'round', radius: 8, edge_width: 3, pad: 8, gap: 6 },
         type: { face: 'inter', label_size: 11, value_size: 22, caps: true },
         effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
-        frame: { frame: 'elbow', title_at: 'bar', rail: 'left', rail_colors: ['#d6a24a', '#7fa7c9', '#c9876b', '#9d93c7'], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
-        variants: { bar: 'segments', gauge: 'segments', readout: 'row', lamp: 'tile', button: 'pill', tape: 'ladder' },
+        frame: { frame: 'elbow', title_at: 'bar', rail: 'left', rail_colors: ['#2f9e8f', '#24706a', '#3b5566', '#2f9e8f', '#c4553f'], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
+        variants: { bar: 'segments', gauge: 'segments', readout: 'row', lamp: 'dot', button: 'pill', tape: 'ladder' },
       },
     ),
   };

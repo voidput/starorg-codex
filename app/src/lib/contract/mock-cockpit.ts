@@ -33,7 +33,7 @@ export function envelopeProblem(d: C.CockpitDoc): string | null {
  * the user's own, all synthetic.
  */
 export function demoCockpitDoc(): C.CockpitDoc {
-  let d = newDesign('design-demo0001', 'Flight deck', 'wide', 'console', 'touch');
+  let d = newDesign('design-demo0001', 'Flight deck', 'wide', 'conduit', 'touch');
   const add = (pi: number, ref: string, size: [number, number]) => {
     d = addPanel(d, pi, 'wide', ref, size, {}, nextPanelId(d.pages[pi]!)) ?? d;
   };

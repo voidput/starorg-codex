@@ -169,6 +169,10 @@
 .cp[data-rail='right'] .cp-rail {
   right: 0;
 }
+/* The rail's rhythm: long and short blocks in turn. */
+.cp-rail-block:nth-child(odd) {
+  grid-row: span 2;
+}
 .cp[data-rail-marks='on'] .cp-rail-block {
   background-image: linear-gradient(transparent 45%, color-mix(in srgb, var(--look-bg) 60%, transparent) 45% 55%, transparent 55%) !important;
   background-blend-mode: multiply;
@@ -237,7 +241,6 @@
   display: grid;
   overflow: hidden;
 }
-.cp-el[data-kind='button'],
 .cp-el[data-kind='list'] {
   container-type: normal;
 }
@@ -270,8 +273,9 @@
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  /* A value is never cut with an ellipsis: elements size it to fit (lib/designer/fit.ts). */
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
 }
 .cp-value-sm {
   font-size: min(var(--look-label-size), 40cqh);
@@ -288,7 +292,8 @@
   letter-spacing: 0.06em;
 }
 [data-tone='ok'] .cp-tone-word,
-[data-tone='ok'] > .cp-value {
+[data-tone='ok'] > .cp-value,
+[data-tone='ok'] > .cp-readout-line > .cp-value {
   color: var(--look-ok);
 }
 [data-tone='warn'] .cp-tone-word,
@@ -340,6 +345,18 @@
   align-content: center;
   gap: 2px;
   min-width: 0;
+}
+.cp-readout-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.cp-readout[data-align='center'] .cp-readout-line {
+  justify-content: center;
+}
+.cp-readout[data-align='end'] .cp-readout-line {
+  justify-content: flex-end;
 }
 .cp-readout[data-align='center'] {
   justify-items: center;
@@ -502,8 +519,14 @@
 .cp-gauge-mid .cp-value {
   font-size: min(var(--look-value-size), 22cqh, 18cqw);
 }
+.cp-shield:has(.cp-shield-total) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+/* The total sits under the ring, never on its stroke or on the ship. */
 .cp-shield-total {
-  place-self: end center;
+  grid-area: 2 / 1;
+  place-self: center;
+  line-height: 1.1;
 }
 .cp-compass-value,
 .cp-shield-total {
@@ -548,30 +571,43 @@
   grid-area: 1 / 1;
   position: relative;
 }
+/* Across: the pointer value in a box on the top row, the scale labels on the row under it. */
 .cp-tape-label {
   position: absolute;
-  top: 2px;
+  top: calc(var(--tape-px) * 1.45 + 4px);
   transform: translateX(-50%);
-  font-size: min(10px, 30cqh);
+  font-size: min(10px, var(--tape-px));
+  line-height: 1;
   color: var(--look-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .cp-tape[data-ladder] {
   border-top: 0;
   border-right: 1px solid var(--look-edge);
 }
+/* Up and down: the value in a box on the mark at the left, the labels at the right of the ladder. */
 .cp-tape[data-ladder] .cp-tape-label {
   top: auto;
   left: auto;
   right: 32%;
   transform: translateY(-50%);
+  padding-right: 4px;
 }
 .cp-tape-value {
   grid-area: 1 / 1;
   place-self: start center;
-  font-size: min(var(--look-label-size), 40cqh);
+  font-size: var(--tape-px);
+  line-height: 1.2;
   background: var(--look-surface);
-  padding: 0 4px;
+  border: 1px solid var(--look-accent);
+  border-radius: calc(var(--look-radius) / 2);
+  padding: 0 5px;
+  position: relative;
+  z-index: 1;
+}
+.cp-tape[data-ladder] .cp-tape-value {
+  place-self: center start;
 }
 
 /* ---- lamps: dot or tile ---- */
@@ -666,6 +702,26 @@
 .cp[data-lamp='tile'] .cp-lamp[data-unverified] {
   border-style: dashed;
 }
+/* A low cell: label and state on one line; very small, the state alone (the label stays for screen readers in the word's title). */
+@container (max-height: 34px) {
+  .cp-lamp {
+    grid-template-rows: auto;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .cp-lamp-dot {
+    grid-row: auto;
+  }
+  .cp[data-lamp='tile'] .cp-lamp {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-block: 0;
+  }
+}
+@container (max-height: 34px) and (max-width: 96px) {
+  .cp-lamp > .cp-label {
+    display: none;
+  }
+}
 /* Settling: a still hatch band, never a blink. */
 .cp-hatch {
   position: absolute;
@@ -748,9 +804,6 @@
   gap: 2px;
   min-width: 0;
 }
-.cp-button-real {
-  white-space: normal;
-}
 .cp .cp-ab {
   width: 100%;
 }
@@ -775,6 +828,70 @@
 }
 .cp[data-input='touch'] .cp-button {
   min-height: 44px;
+}
+/*
+ * A button fits its cell: one line of label, cut with an ellipsis inside its padding; the status
+ * line ("Game actions off", "Asks first") on its own row, and left out when the cell is too low
+ * for two rows. Never two lines over each other.
+ */
+.cp .cp-ab .ab-btn {
+  overflow: hidden;
+  padding-inline: max(8px, calc(var(--look-radius) / 2), calc(var(--look-pad) / 2));
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  align-content: center;
+  line-height: 1.15;
+}
+.cp .cp-ab .ab-btn > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  justify-self: center;
+}
+.cp .cp-ab .ab-btn .ab-text {
+  display: flex;
+  justify-content: center;
+  overflow-wrap: normal;
+}
+.cp .cp-ab .ab-btn .ab-text > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp .cp-ab .ab-btn .ab-text > svg {
+  flex: none;
+}
+.cp-button-real {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* With a pointer (or view only) a button fills its cell, however low; on touch it keeps 44 px. */
+.cp-el[data-kind='button'] > .cp-button {
+  height: 100%;
+}
+.cp:not([data-input='touch']) .cp-ab {
+  height: 100%;
+}
+.cp:not([data-input='touch']) .cp-ab .ab-btn {
+  min-height: 0;
+  height: 100%;
+  padding-block: 0;
+  font-size: min(14px, 42cqh);
+}
+@container (max-height: 58px) {
+  .cp .cp-ab .ab-btn [data-sub],
+  .cp .cp-button-real {
+    display: none;
+  }
+}
+@container (max-width: 72px) {
+  .cp .cp-ab .ab-btn [data-sub] {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

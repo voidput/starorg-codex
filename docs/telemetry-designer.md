@@ -71,7 +71,7 @@ asked whether to write yours over it or keep theirs.
 A look styles your screen designs only, never the app's own screens. Built-in looks: HUD, Dark
 and Light (the stream overlay's), and Phosphor (one green hue, grid, corner marks), Operations
 (near-black blue, cyan, orange for what matters), Bulkhead (cut corners, a double orange edge with
-glow) and Rail console (a band that turns into a side rail of colour blocks, pill buttons). They
+glow) and Conduit (slate and teal: a narrow band that turns into a side rail of blocks, pill buttons). They
 are read-only; Duplicate one to make your own.
 
 The look editor has every token on the left (colour, shape, type, effects, frame, variants per

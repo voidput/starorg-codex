@@ -3,9 +3,10 @@
   import type { TapeEl } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
+  import { tapeGap } from '@/lib/designer/fit';
   import MissingFace from './MissingFace.svelte';
 
-  let { el, r, def, wrong = false, variant }: { el: TapeEl; r: Reading; def: SignalDef | undefined; wrong?: boolean; variant: string } = $props();
+  let { el, r, def, wrong = false, variant, labelPx = 12 }: { el: TapeEl; r: Reading; def: SignalDef | undefined; wrong?: boolean; variant: string; labelPx?: number } = $props();
   const unit = $derived(def && def.kind.t === 'number' ? def.kind.unit : '');
   const span = $derived(el.span ?? (unit === 'deg' ? 90 : unit === 'm' ? 1000 : 200));
   const step = $derived(el.step ?? span / 8);
@@ -20,14 +21,25 @@
       const shown = unit === 'deg' ? ((Math.round(t) % 360) + 360) % 360 : Math.round(t);
       out.push({ at: ((t - lo) / span) * 100, label: String(shown) });
     }
-    // At most about six labels, none under the value at the mark.
+    // At most about six labels, none under the pointer value's box at the mark.
     const every = Math.max(1, Math.ceil(out.length / 6));
-    return out.map((t, i) => ({ ...t, labelled: i % every === 0 && Math.abs(t.at - 50) > 12 }));
+    return out.map((t, i) => ({ ...t, labelled: i % every === 0 && Math.abs(t.at - 50) > gap && t.at > edge && t.at < 100 - edge }));
   });
   const ladder = $derived(variant === 'ladder');
+  let w = $state(0);
+  let h = $state(0);
+  const text = $derived(v === null ? '' : readingText(r, def));
+  /** The pointer value's size: the label size, within the tape's height. */
+  const px = $derived(Math.max(9, Math.min(labelPx, (ladder ? h / 4 : h / 2.6) || labelPx)));
+  // Labels keep clear of the value's box: across, by its width; up and down, by its height.
+  const gap = $derived(ladder ? Math.min(50, ((px * 0.75 + 8) / Math.max(1, h)) * 100) : tapeGap(w, text.length, px));
+  /** Labels keep off the ends, where half of one would be cut. */
+  const edge = $derived(ladder ? ((px * 0.6) / Math.max(1, h)) * 100 : ((px * 1.6) / Math.max(1, w)) * 100);
+  /** Room for a band of scale labels at all (across: under the value's row). */
+  const labelsFit = $derived(ladder ? w >= text.length * px * 0.6 + 40 : h >= px * 2.6 + 10);
 </script>
 
-<div class="cp-tape" data-ladder={ladder || undefined}>
+<div class="cp-tape" data-ladder={ladder || undefined} bind:clientWidth={w} bind:clientHeight={h} style:--tape-px="{px}px">
   {#if wrong || isMissing(r) || v === null}
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
   {:else}
@@ -46,10 +58,10 @@
       {/if}
     </svg>
     <span class="cp-tape-labels" aria-hidden="true">
-      {#each ticks.filter((t) => t.labelled) as t (t.label + t.at)}
+      {#each labelsFit ? ticks.filter((t) => t.labelled) : [] as t (t.label + t.at)}
         <span class="cp-tape-label" style={ladder ? `top: ${100 - t.at}%` : `left: ${t.at}%`}>{t.label}</span>
       {/each}
     </span>
-    <span class="cp-value cp-tape-value">{readingText(r, def)}</span>
+    <span class="cp-value cp-tape-value">{text}</span>
   {/if}
 </div>

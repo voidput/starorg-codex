@@ -15,10 +15,10 @@ test('refs: user panels and looks first, built-ins next, the hud look for anythi
   assert.equal(panelFor('constructor', {}), null);
   assert.equal(lookFor('ops', {}), BUILTIN_LOOKS.ops);
   assert.equal(lookFor('__proto__', {}), BUILTIN_LOOKS.hud);
-  const d = newDesign('d', 'D', 'wide', 'console');
+  const d = newDesign('d', 'D', 'wide', 'conduit');
   d.pages[0]!.look = 'phosphor';
   assert.equal(pageLook(d, 0, {}), BUILTIN_LOOKS.phosphor);
-  assert.equal(pageLook(d, 5, {}), BUILTIN_LOOKS.console);
+  assert.equal(pageLook(d, 5, {}), BUILTIN_LOOKS.conduit);
 });
 
 test('sample data: synthetic, never an identity signal, every context labelled', () => {
@@ -49,7 +49,7 @@ test('the design a window shows, its input kind, page steps and swipes', () => {
 });
 
 test('the four looks of our own pass checkLook, round-trip, and cover the token ranges', () => {
-  const own = ['phosphor', 'ops', 'bulkhead', 'console'] as const;
+  const own = ['phosphor', 'ops', 'bulkhead', 'conduit'] as const;
   assert.deepEqual(BUILTIN_LOOK_IDS.slice(3), [...own]);
   for (const id of own) {
     const l = BUILTIN_LOOKS[id];
@@ -64,7 +64,7 @@ test('the four looks of our own pass checkLook, round-trip, and cover the token 
   for (const f of FRAMES.filter((f) => f !== 'none')) assert.ok(frames.has(f), f);
   assert.deepEqual(new Set(looks.map((l) => l.effects.backdrop)), new Set(['grid', 'dots', 'none']));
   assert.deepEqual(new Set(looks.map((l) => l.shape.corner)), new Set(['square', 'cut', 'round']));
-  const rail = BUILTIN_LOOKS.console;
+  const rail = BUILTIN_LOOKS.conduit;
   assert.equal(rail.frame.title_at, 'bar');
   assert.equal(rail.frame.rail_marks, 'on');
   assert.ok(rail.frame.rail_colors.length >= 3);
@@ -94,6 +94,16 @@ test('the four looks of our own pass checkLook, round-trip, and cover the token 
     const h = mx === r ? ((g! - b!) / d) % 6 : mx === g ? (b! - r!) / d + 2 : (r! - g!) / d + 4;
     return Math.round(h * 60 + 360) % 360;
   };
+  // Conduit keeps to its own palette: a teal band and slate and teal rail blocks (one rust
+  // marker), never an amber band with pastel blocks.
+  const c = BUILTIN_LOOKS.conduit;
+  const ch = hue(c.colour.accent)!;
+  assert.ok(ch > 150 && ch < 200, `conduit accent teal (${ch})`);
+  const warmOrPastel = c.frame.rail_colors.filter((x) => {
+    const h = hue(x);
+    return h !== null && (h < 60 || h > 250);
+  });
+  assert.ok(warmOrPastel.length <= 1, 'one warm marker block at most');
   const p = BUILTIN_LOOKS.phosphor.colour;
   for (const t of [p.ok, p.warn, p.danger, p.text, p.accent]) {
     const h = hue(t);
@@ -103,7 +113,7 @@ test('the four looks of our own pass checkLook, round-trip, and cover the token 
 
 test('no look of our own reuses an overlay theme colour for colour', () => {
   const overlay = new Set(['hud', 'dark', 'light'].flatMap((k) => Object.values(BUILTIN_LOOKS[k as 'hud'].colour)));
-  for (const id of ['phosphor', 'ops', 'bulkhead', 'console'] as const) {
+  for (const id of ['phosphor', 'ops', 'bulkhead', 'conduit'] as const) {
     const shared = Object.values(BUILTIN_LOOKS[id].colour).filter((c) => overlay.has(c));
     assert.deepEqual(shared, [], id);
   }
