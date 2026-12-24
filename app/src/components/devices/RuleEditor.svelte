@@ -6,6 +6,7 @@
    * defaults" stores no map, so better defaults in a later version reach it. Keyboard: every
    * control is a button or a field; the swatch grid opens for one rule at a time.
    */
+  import { untrack } from 'svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Trash from '@lucide/svelte/icons/trash-2';
@@ -43,12 +44,15 @@
   const bindingKey = $derived(binding ? `${binding.index}|${binding.signal}|${open}` : '');
 
   $effect(() => {
-    // A fresh draft each time the editor opens for a binding.
-    if (!bindingKey || !open || !binding) return;
-    rules = draftRules(binding);
-    priority = binding.priority === null ? '' : String(binding.priority);
-    enabled = binding.enabled;
-    picking = null;
+    // A fresh draft each time the editor opens for a binding (a primitive key).
+    if (!bindingKey) return;
+    untrack(() => {
+      if (!open || !binding) return;
+      rules = draftRules(binding);
+      priority = binding.priority === null ? '' : String(binding.priority);
+      enabled = binding.enabled;
+      picking = null;
+    });
   });
 
   const choices = $derived(whenChoices(signal));

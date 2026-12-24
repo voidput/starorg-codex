@@ -10,7 +10,7 @@
    * The list is read every 2 s while the screen is open (that is also what keeps the app
    * looking for devices), and again on the window's `devices` event.
    */
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import DeviceList from '@/components/devices/DeviceList.svelte';
@@ -64,9 +64,11 @@
   // The channel changed (a primitive key): read now, then every 2 s while the screen is open.
   $effect(() => {
     if (!targetKey) return;
-    selected = null;
-    last = '';
-    void load();
+    untrack(() => {
+      selected = null;
+      last = '';
+      void load();
+    });
     const timer = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(timer);
   });

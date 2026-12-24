@@ -7,6 +7,7 @@
    * Options: the user's name, what the lights show while the game is closed, and whether replays
    * and the test generator may light it. Every dot says its state in words too.
    */
+  import { untrack } from 'svelte';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
@@ -81,16 +82,20 @@
 
   // Read again when the device, the channel or the list's revision changes (a primitive key).
   $effect(() => {
-    void load(key);
+    const k = key;
+    untrack(() => void load(k));
   });
 
   // The options form starts from what is saved, when another device opens.
   const optionsKey = $derived(detail ? `${detail.device.id}|${detail.options.label ?? ''}|${detail.options.idle}|${detail.options.accept.join(',')}` : '');
   $effect(() => {
-    if (!optionsKey || !detail) return;
-    label = detail.options.label ?? '';
-    idle = detail.options.idle;
-    tests = acceptsTests(detail.options.accept);
+    if (!optionsKey) return;
+    untrack(() => {
+      if (!detail) return;
+      label = detail.options.label ?? '';
+      idle = detail.options.idle;
+      tests = acceptsTests(detail.options.accept);
+    });
   });
 
   // A new device: no light picked.
