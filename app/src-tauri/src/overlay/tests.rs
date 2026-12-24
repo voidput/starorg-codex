@@ -900,7 +900,7 @@ fn no_action_in_the_overlay_sources() {
 
 const MANIFEST_JSON: &str = r#"{
  "overlay.html": {"file": "assets/overlay-a1.js", "css": ["assets/overlay-b2.css"], "imports": ["_shared-c3.js"]},
- "_shared-c3.js": {"file": "assets/shared-c3.js"},
+ "_shared-c3.js": {"file": "assets/shared-c3.js", "assets": ["assets/v-1.ogg"]},
  "remote.html": {"file": "assets/remote-d4.js", "imports": ["_shared-c3.js"]},
  "index.html": {"file": "assets/index-e5.js"}
 }"#;
@@ -913,6 +913,7 @@ fn assets() -> Arc<MemoryAssets> {
         f("assets/overlay-a1.js", "js"),
         f("assets/overlay-b2.css", "css"),
         f("assets/shared-c3.js", "shared"),
+        f("assets/v-1.ogg", "voice"),
         f("assets/remote-d4.js", "remote"),
         f("assets/index-e5.js", "main"),
         f("index.html", "<html>main</html>"),
@@ -1088,6 +1089,13 @@ fn serves_the_page_and_its_closure_only_with_its_headers() {
         200,
         "shared chunks belong to both"
     );
+    // A voice line: read on its first request, then the same bytes.
+    for _ in 0..2 {
+        let v = get(port, "/assets/v-1.ogg");
+        assert_eq!(v.status, 200);
+        assert_eq!(v.header("content-type").as_deref(), Some("audio/ogg"));
+        assert_eq!(v.body, b"voice");
+    }
     for p in [
         "/assets/index-e5.js",
         "/assets/remote-d4.js",

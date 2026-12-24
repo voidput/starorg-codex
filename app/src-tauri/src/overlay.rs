@@ -379,6 +379,26 @@ fn routes(core: &Arc<Core>) -> Router {
         });
         r = r.get(&format!("/o/{id}/probe"), |_| Reply::new(204));
     }
+    let assets = lock(&core.assets).clone();
+    for f in page.as_ref().map(|p| p.lazy.clone()).unwrap_or_default() {
+        let Some(a) = assets.clone() else { break };
+        // Read once, on the first request (a voice line the overlay plays), then kept.
+        let cell: Arc<std::sync::OnceLock<Option<Arc<Vec<u8>>>>> = Arc::default();
+        let cache = if f.immutable {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-store"
+        };
+        r = r.get(&f.route, move |_| {
+            match cell.get_or_init(|| a.get(&f.path).map(|(b, _)| Arc::new(b))) {
+                Some(b) => Reply::new(200)
+                    .header("Content-Type", &f.content_type)
+                    .header("Cache-Control", cache)
+                    .body(b.as_ref().clone()),
+                None => empty(404),
+            }
+        });
+    }
     for f in page.map(|p| p.files).unwrap_or_default() {
         let cache = if f.immutable {
             "public, max-age=31536000, immutable"
