@@ -16,6 +16,7 @@ publish.workspace = true
 [dependencies]
 # Family names, sources and pattern checks against the catalogue. Never the frame classes.
 starorg-signals.workspace = true
+thiserror.workspace = true
 # The manifest is TOML; it is parsed by hand from a `toml::Table` so every error names its key.
 toml.workspace = true
 
