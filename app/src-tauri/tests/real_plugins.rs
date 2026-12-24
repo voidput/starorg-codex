@@ -268,3 +268,15 @@ fn telemetry_off_from_the_list_removes_the_user_cfg_line() {
     assert_eq!(r.outcome, PluginSetOutcome::NeedsSetup);
     assert!(!f.user_cfg().contains("server.game.telemetry"));
 }
+
+/// H13: the report lists each plugin's state and audit counts, by id only.
+#[test]
+fn diagnostics_list_the_plugins() {
+    let f = fake();
+    f.set_up_as_1x();
+    f.attach();
+    let d = f.backend.export_diagnostics().unwrap();
+    assert!(d.text.contains("## Plugins\napi 1\n"), "{}", d.text);
+    assert!(d.text.contains("com.voidput.telemetry: running, switch on; audit: granted"));
+    assert!(d.text.contains("com.voidput.mcp: off, switch off"));
+}

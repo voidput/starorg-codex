@@ -3554,6 +3554,7 @@ impl Backend for MockBackend {
             }
             text.push('\n');
         }
+        text.push_str(&crate::plugins::diagnostics_section(self.plugins.host()));
         text.push_str("## Recent log\n");
         let s = self.lock();
         for e in s.log.iter().rev().take(50) {

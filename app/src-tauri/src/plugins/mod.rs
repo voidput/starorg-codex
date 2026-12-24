@@ -122,6 +122,60 @@ impl PluginRuntime {
     }
 }
 
+/// The diagnostics report's Plugins section (spec section 7, H13): per plugin its id, its
+/// switch, its state name with only a fixed code (a reason's code, the provider's id), and its
+/// audit counts by kind. Never a failure's text, an activity line, a reason's text, a grant's
+/// scope beyond the manifest, a value or a path: nothing a player or this PC can be found by.
+pub fn diagnostics_section(host: &Host) -> String {
+    use starorg_plugin_api::{PluginState, WaitCause};
+    use std::collections::BTreeMap;
+    use std::fmt::Write as _;
+    let list = host.list();
+    let mut out = format!("## Plugins\napi {}\n", list.api);
+    if list.error.is_some() {
+        out.push_str("host refused the compiled-in plugins (nothing runs)\n");
+    }
+    let mut counts: BTreeMap<(String, &'static str), u64> = BTreeMap::new();
+    for e in host.audit() {
+        *counts
+            .entry((e.plugin.to_string(), e.kind.as_str()))
+            .or_default() += u64::from(e.count);
+    }
+    for p in &list.plugins {
+        let state = match &p.state {
+            PluginState::Waiting(WaitCause::Own(r)) => format!("waiting ({})", code(&r.code)),
+            PluginState::Waiting(WaitCause::Provider { id, .. }) => format!("waiting for {id}"),
+            s => s.name().to_owned(),
+        };
+        let switch = if p.enabled { "on" } else { "off" };
+        let _ = write!(out, "{}: {state}, switch {switch}", p.id);
+        let audit: Vec<String> = counts
+            .iter()
+            .filter(|((id, _), _)| *id == p.id)
+            .map(|((_, kind), n)| format!("{kind} {n}"))
+            .collect();
+        if !audit.is_empty() {
+            let _ = write!(out, "; audit: {}", audit.join(", "));
+        }
+        out.push('\n');
+    }
+    out.push('\n');
+    out
+}
+
+/// A reason code as the report shows it: snake case only, anything else a placeholder.
+fn code(c: &str) -> &str {
+    if !c.is_empty()
+        && c.len() <= 40
+        && c.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        c
+    } else {
+        "other"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +294,104 @@ mod tests {
             code(telemetry::readiness_of(&st, Some(&r), &ok, false)),
             "ready"
         );
+    }
+
+    /// H13: the report's section, golden from the mock's scripted plugins.
+    #[test]
+    fn diagnostics_section_golden_from_the_mock() {
+        use crate::contract::plugins::PluginBackend;
+        let b = crate::contract::mock::MockBackend::default();
+        let text = diagnostics_section(b.plugins_host());
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/plugins/diagnostics-section.txt");
+        if std::env::var_os("UPDATE_CONTRACT_SAMPLES").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &text).unwrap();
+        }
+        let want = std::fs::read_to_string(&path).unwrap_or_default();
+        assert_eq!(
+            text,
+            want,
+            "{} is out of date: run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app",
+            path.display()
+        );
+        assert!(
+            crate::contract::Backend::export_diagnostics(&b)
+                .unwrap()
+                .text
+                .contains("## Plugins\napi 1\n")
+        );
+    }
+
+    /// H13: whatever a plugin's texts hold (a handle, a path, a balance, a token), the section
+    /// carries none of it.
+    #[test]
+    fn diagnostics_section_holds_no_player_data() {
+        use starorg_plugin_api::{
+            Plugin, PluginCtx, PluginError, Reason, StopReason, SwitchOutcome,
+        };
+        const SECRETS: [&str; 5] = [
+            "Syn_Pilot_42",
+            "/home/synthetic-user/StarCitizen",
+            "1234567 aUEC",
+            "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+            "Port 8765",
+        ];
+        struct Leaky {
+            manifest: &'static str,
+            blocked: bool,
+        }
+        impl Plugin for Leaky {
+            fn manifest(&self) -> &'static str {
+                self.manifest
+            }
+            fn enabled(&self) -> bool {
+                true
+            }
+            fn set_enabled(&self, _: bool) -> Result<SwitchOutcome, PluginError> {
+                Ok(SwitchOutcome::Done)
+            }
+            fn readiness(&self) -> Readiness {
+                if self.blocked {
+                    Readiness::Blocked(Reason::new(
+                        "Syn_Pilot_42 /home/synthetic-user/StarCitizen",
+                        SECRETS.join(" "),
+                    ))
+                } else {
+                    Readiness::Ready
+                }
+            }
+            fn start(&self, _: PluginCtx) -> Result<(), PluginError> {
+                Err(PluginError::new(SECRETS.join(" ")))
+            }
+            fn stop(&self, _: StopReason) {}
+            fn activity(&self) -> Option<String> {
+                Some(SECRETS.join(" "))
+            }
+        }
+        let mut r = app_registry();
+        r.register_builtin(Arc::new(Leaky {
+            manifest: "[plugin]\nid = \"com.example.failing\"\nname = \"Failing\"\n\
+                       description = \"Fails.\"\nversion = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n",
+            blocked: false,
+        }));
+        r.register_builtin(Arc::new(Leaky {
+            manifest: "[plugin]\nid = \"com.example.blocked\"\nname = \"Blocked\"\n\
+                       description = \"Waits.\"\nversion = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n",
+            blocked: true,
+        }));
+        let rt = PluginRuntime::new(r, Bus::new(), BackendLink::default());
+        let text = diagnostics_section(rt.host());
+        assert!(
+            text.contains("com.example.failing: failed, switch on"),
+            "{text}"
+        );
+        assert!(
+            text.contains("com.example.blocked: waiting (other)"),
+            "{text}"
+        );
+        for s in SECRETS {
+            assert!(!text.contains(s), "{s} in {text}");
+        }
     }
 }
