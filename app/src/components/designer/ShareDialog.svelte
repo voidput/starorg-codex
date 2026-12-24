@@ -54,7 +54,7 @@
   <Dialog.Content class="sm:max-w-2xl">
     <Dialog.Header>
       <Dialog.Title>Share {what}</Dialog.Title>
-      <Dialog.Description>A file or a code for a friend. It holds the {what} only: no name of yours, no date, nothing about your screens. Importing it always asks first and never writes over anything.</Dialog.Description>
+      <Dialog.Description>A file or a code for a friend. It holds {what} only: no name of yours, no date, nothing about your screens. Importing it always asks first and never writes over anything.</Dialog.Description>
     </Dialog.Header>
     {#if out}
       {#if packs.length}
