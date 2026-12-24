@@ -57,6 +57,7 @@
   import { normalizeUiScale } from '@/lib/uiscale';
 
   let storage = $state<StorageStatus | null>(null);
+  let pageEl = $state<HTMLElement | null>(null);
   let findEl = $state<HTMLInputElement | null>(null);
 
   // The Live telemetry summary says so while LAN view listens.
@@ -140,8 +141,13 @@
       if (!raf) raf = requestAnimationFrame(spy);
     };
     main.addEventListener('scroll', onScroll, { passive: true });
+    // Measured again whenever the page grows or shrinks: a section that arrives after its data
+    // is read (Add-ons > Plugins) moves the others without a scroll.
+    const grown = pageEl && typeof ResizeObserver === 'function' ? new ResizeObserver(onScroll) : null;
+    if (pageEl) grown?.observe(pageEl);
     onScroll();
     return () => {
+      grown?.disconnect();
       main.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
@@ -201,7 +207,7 @@
 
       <div class="@container/content min-w-0">
         <div class="grid items-start gap-6 @min-[1060px]/content:grid-cols-[minmax(0,48rem)_17rem]">
-          <div class="grid min-w-0 gap-4">
+          <div class="grid min-w-0 gap-4" bind:this={pageEl}>
             {#if searching}
               <SettingsSearchResults query={settingsNav.query} onclear={() => clearFind()} />
             {:else}
