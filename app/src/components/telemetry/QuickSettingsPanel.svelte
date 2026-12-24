@@ -279,7 +279,7 @@
         <span class="sr-only" role="status">{copied ? `${view.name} link copied` : ''}</span>
       {/if}
       {#if overlay.error}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{overlay.error}</p>{/if}
-      <button type="button" class={LINK} onclick={() => openSettings('stream-overlay')}>Stream overlay settings: overlays, privacy and port <ArrowRight class="size-3" aria-hidden="true" /></button>
+      <button type="button" class={LINK} onclick={() => ((telePanels.quickOpen = false), app.go('share-overlay'))}>Stream overlay: overlays, privacy and port <ArrowRight class="size-3" aria-hidden="true" /></button>
     </section>
   {/if}
 

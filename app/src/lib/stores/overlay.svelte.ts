@@ -1,6 +1,6 @@
 /**
  * The stream overlay's state in the app window (docs/plans/specs/obs-overlay.md): the card on
- * COCKPIT > Sharing and Settings > LAN view and overlay (OverlaySection) and the Live page's
+ * Cockpit > Stream overlay (OverlaySection) and the Live page's
  * Telemetry settings drawer (QuickSettingsPanel). `overlay_status` says `available` only in a build with
  * the app's `overlay` cargo feature (every shipped one). `watch()` keeps `status` fresh every
  * 2 s while the card shows, and stops asking in a build without it (which answers the same

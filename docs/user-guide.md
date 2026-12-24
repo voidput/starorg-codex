@@ -103,7 +103,8 @@ each hidden channel and why ("PTU hidden: older than LIVE (4.9.1 < 4.10.0)").
 the game of that channel is running or while the launcher installs it; it says so and waits for
 you.
 
-**Apply when the game closes.** While the game of the channel runs, the Apply button at the top
+**Apply when the game closes.** While the game of the channel runs and something waits to be
+applied, the Apply button at the top
 right turns yellow and says **Apply when game closes**. Click it and it says **Will apply when
 LIVE closes**; click again to cancel. A few seconds after the game has closed, StarOrg Codex
 applies once, exactly as if you had clicked Apply (same checks, a backup first, the progress at
@@ -998,7 +999,7 @@ lists every channel and why one is not offered (an older version, or no build ma
 Nothing leaves the computer unless you share it: the app talks to `127.0.0.1` only, refuses
 any other address, records nothing unless you turn on **Record sessions**, and sends nothing
 anywhere ([privacy](privacy.md)) until you turn on a way of sharing (LAN view, the stream
-overlay for OBS on this PC, or the relay in a build with it; Cockpit > Sharing). The screen and its Settings section say it in one line:
+overlay for OBS on this PC, or the relay in a build with it; the Cockpit group). The screen and its Settings section say it in one line:
 "Live data comes from your own game on this PC, through the game's local telemetry API new in
 5.0. Nothing leaves this PC." The Game.log panels and settings add the same for Game.log: "Read
 from the game's own log file on this PC. Nothing leaves this PC." While LAN view is on, these
@@ -1670,7 +1671,8 @@ ended. Arena Commander matches and seat time are not counted yet.
 The sidebar's **Cockpit** group, after Game, is a small tree:
 
 - **Live telemetry** > Missions & stats
-- **Sharing** > Programs on this PC, Team relay, Phone or tablet, Stream overlay
+- **Sharing** > Programs on this PC, Team relay, Phone or tablet
+- **Stream overlay**
 - **Screens** > Designer, Cockpit view, Display window
 - **Devices**, only while the **Virpil LEDs** plugin is on
 - **Joysticks**, only while the **Joystick slots** plugin is on: under Devices, or on its own while
@@ -1681,8 +1683,8 @@ leaving the page you are on; what is open is kept for the next start, and going 
 the branch it is in, or its own. A way of sharing that is off stays in the list, dimmed. With the keyboard: Up
 and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
 End. Collapsed to icons, only the top pages show; one with pages under it opens them as a menu
-when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Stream
-overlay**.
+when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Team
+relay**.
 
 **While Live telemetry is off** the group is one entry, **Live telemetry** (and Joysticks, which
 does not need it). Its page says so in one
@@ -1696,9 +1698,9 @@ mentions what is off ([Plugins](#plugins)).
 - **Sharing**: the ways the live data leaves this window, one short row each: whether it is on,
   off or needs attention, what it does, and **Open** for its own page. **Programs on this PC** is
   the telemetry bridge ([below](#telemetry-bridge)), **Team relay** the relay for your team (a
-  build with the relay only, [below](#share-with-a-relay)), **Phone or tablet** LAN view, with
-  pairing and its QR code ([below](#lan-view-phone-or-tablet)), and **Stream overlay** the overlay
-  for OBS on this PC ([below](#stream-overlay-obs)). Each is off until you turn it on. While it is
+  build with the relay only, [below](#share-with-a-relay)), and **Phone or tablet** LAN view, with
+  pairing and its QR code ([below](#lan-view-phone-or-tablet)). **Stream overlay**, for OBS on this
+  PC ([below](#stream-overlay-obs)), is its own entry under Sharing. Each is off until you turn it on. While it is
   off its page is short: the bridge and the relay are plugins, so one line links to the switch in
   Settings; LAN view and the overlay have their switch there.
   **Pair a device** (on Phone or tablet and in the Live telemetry strip) opens a
@@ -1782,8 +1784,7 @@ mentions what is off ([Plugins](#plugins)).
   desktop places windows.
 
 **One setting, one place to save it.** The pages under Sharing show the same sections as Settings
-(the bridge and the relay on their plugins' pages, LAN view and the overlay under **LAN view and
-overlay**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
+(the bridge and the relay on their plugins' pages, LAN view under **LAN view**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
 Display window; the monitor and the first page are set on Display window only (Settings links
 there). Settings search and links into Settings land where they did; a relay join link still
 opens Relay settings on the Live telemetry page.
@@ -2184,8 +2185,7 @@ bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-defa
 
 LAN view shows the Live telemetry display (Cockpit, Missions, Session) in the browser of your
 own phone or tablet on the same home network. Nothing to install on the device. It is **off
-until you turn it on**, under COCKPIT > Sharing > **Phone or tablet** or Settings > **LAN view
-and overlay** (the same card, just its switch until then), or with the switch under **Telemetry settings** on the Live
+until you turn it on**, under COCKPIT > Sharing > **Phone or tablet** or Settings > **LAN view** (the same card, just its switch until then), or with the switch under **Telemetry settings** on the Live
 telemetry page.
 
 1. Turn on Live telemetry, then **Turn on** on the LAN view card. It listens only while both
@@ -2235,8 +2235,7 @@ transparent **Browser Source** in OBS on the same PC. It is served only on `127.
 PC); other computers cannot reach it, and it can never press a key or change anything in the
 game.
 
-1. Under COCKPIT > Sharing > **Stream overlay** (the same card is under Settings > **LAN view and
-   overlay**, just its switch until it is on; the switch is also under **Telemetry settings** on the Live
+1. Under Cockpit > **Stream overlay** (just its switch until it is on; the switch is also under **Telemetry settings** on the Live
    telemetry page), turn on **Stream overlay**. It listens
    while Live telemetry is on: **Listening on 127.0.0.1:8768**, **Waiting for Live telemetry**,
    **Port in use** (another program holds the port: close it or pick another; the app never
@@ -2679,8 +2678,7 @@ sent: [privacy](privacy.md#network).
 ## Settings worth knowing
 
 Settings has seven categories on the left, one shown at a time: **Game** (install, channels,
-**Show older channels**, launch hooks, game data), **LAN view and overlay** (a phone or tablet, and
-OBS on this PC), **Look and window**, **Online and
+**Show older channels**, launch hooks, game data), **LAN view** (a phone or tablet), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Add-ons**
 ([Plugins](#plugins), [content packs](content-packs.md)), **Storage and
 help** (storage, diagnostics) and **Advanced** (Developer mode, the command line). The list is a

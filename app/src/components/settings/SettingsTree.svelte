@@ -28,7 +28,7 @@
   import PluginMark from '@/components/settings/plugins/PluginMark.svelte';
   import { missingProvider, pluginMark, pluginTree, type PluginNode } from '@/lib/plugins';
   import { stepTree } from '@/lib/navTree';
-  import { PLUGINS_KEY, SETTINGS_CATEGORIES, parseTreeKey, pluginKey, stepCategory, treeKey, visibleChildren, visibleNodes, type SettingsCat, type TreeKey } from '@/lib/settings';
+  import { PLUGINS_KEY, SETTINGS_CATEGORIES, parseTreeKey, pluginKey, stepCategory, treeKey, railChildren, visibleNodes, type SettingsCat, type TreeKey } from '@/lib/settings';
   import { settingsNav } from '@/lib/settingsNav.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
@@ -46,7 +46,7 @@
 
   let listEl = $state<HTMLElement | null>(null);
   const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
-  const currentChildren = $derived(visibleChildren(current.id, lan.available));
+  const currentChildren = $derived(railChildren(current.id, lan.available));
   lan.ensure();
   void plugins.ensure();
 
@@ -139,7 +139,7 @@
       {@const on = !searching && settingsNav.cat === c.id}
       {@const page = on && !settingsNav.plugin}
       {@const open = settingsNav.isExpanded(c.id)}
-      {@const kids = visibleChildren(c.id, lan.available)}
+      {@const kids = railChildren(c.id, lan.available)}
       <li class="relative shrink-0">
         <button
           type="button"

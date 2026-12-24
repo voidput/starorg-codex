@@ -615,7 +615,7 @@ pub trait OverlayBackend {
         };
         if !prefs.enabled {
             message.push_str(if crate::designer::panel_overlay::is_panel_slot(&req.id) {
-                " Turn on Stream overlay (Cockpit > Sharing) so it shows something."
+                " Turn on Stream overlay (Cockpit > Stream overlay) so it shows something."
             } else {
                 " Turn on Stream overlay above so it shows something."
             });

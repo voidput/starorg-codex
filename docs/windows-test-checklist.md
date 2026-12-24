@@ -167,7 +167,7 @@ Needs a phone on the same home Wi-Fi as the PC, and the game running for the act
 
 - [ ] Settings > Network & internet -> your connection: note the **Network profile type**. It
       should be **Private**.
-- [ ] Turn on Live telemetry. On Settings > LAN view and overlay > **LAN view**, press **Turn on**.
+- [ ] Turn on Live telemetry. On Settings > **LAN view**, press **Turn on**.
       The card shows "Address in use: 192.168.x.x (private address), automatic" and the port
       (8766). Activity says `LAN view: listening (port 8766)`.
 - [ ] Firewall prompt: the first time it listens, Windows Defender Firewall asks about
@@ -203,7 +203,7 @@ Needs a phone on the same home Wi-Fi as the PC, and the game running for the act
 
 Needs OBS Studio on the same PC.
 
-- [ ] Turn on Live telemetry. On COCKPIT > Sharing > **Stream overlay (OBS)** turn the switch
+- [ ] Turn on Live telemetry. On Cockpit > **Stream overlay** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page". No firewall
       question appears.
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press

@@ -44,7 +44,8 @@ pub fn readiness_of(
     link: &LinkStatus,
     port_question: bool,
 ) -> Readiness {
-    if streaming.is_none() && crate::telemetry::background_target(&st.channels, None).is_none() {
+    if streaming.is_none() && crate::telemetry::background_target(&st.channels, None, &[]).is_none()
+    {
         // A channel carries the line but is not offered (older than 5.0), or none does.
         let too_old = st
             .channels
@@ -100,7 +101,7 @@ impl Plugin for TelemetryPlugin {
         let target = b
             .telemetry_host()
             .target()
-            .or_else(|| crate::telemetry::background_target(&st.channels, None));
+            .or_else(|| crate::telemetry::background_target(&st.channels, None, &[]));
         let settings = crate::contract::telemetry::TelemetrySettings {
             enabled: false,
             ..st.settings

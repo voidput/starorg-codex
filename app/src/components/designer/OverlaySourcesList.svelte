@@ -59,7 +59,7 @@
 {#if list.length}
   <section aria-labelledby="dz-ov-h" class="grid gap-2">
     <h2 id="dz-ov-h" class="text-[15px] font-semibold">On the stream overlay <span class="text-muted-foreground text-[12.5px] font-normal">({list.length} of {PANEL_SLOTS.length})</span></h2>
-    {#if status && !status.enabled}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Cockpit > Sharing): these URLs show nothing until it is on.</p>{/if}
+    {#if status && !status.enabled}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Cockpit > Stream overlay): these URLs show nothing until it is on.</p>{/if}
     <ul class="grid gap-1.5">
       {#each list as { slot, src } (slot)}
         <li class="dz-box flex flex-wrap items-center gap-2 px-3 py-2">

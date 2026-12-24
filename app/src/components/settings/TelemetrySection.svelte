@@ -133,8 +133,8 @@
     error = null;
     try {
       const r: TelemetryConfigureResult = await telemetry.configure({ target: target ? ref(target) : null, settings, replace_other: replaceOther });
-      // Already on: a displayinfo line added now counts from the next game start.
-      if (wasOn && settings.enabled && r.displayinfo_line?.outcome === 'written') toast('success', 'USER.cfg line added', 'Restart the game: it reads the displayinfo line at start.');
+      // Already on: a line added now counts from the next game start.
+      if (wasOn && settings.enabled && [r.telemetry_line, r.displayinfo_line, r.triggers_line].some((l) => l?.outcome === 'written')) toast('success', 'USER.cfg line added', 'Restart the game: it reads USER.cfg at start.');
       const ask = [r.telemetry_line, r.triggers_line].find((l) => l?.outcome === 'needs-decision');
       decision = ask ? { line: ask.line, value: ask.value ?? '' } : null;
       for (const w of r.warnings) toast('warning', 'USER.cfg not changed', w);
@@ -199,8 +199,8 @@
     other: { tone: 'warning', label: 'Another value' },
   };
   const LINE_HINTS = ['while Live telemetry is on', 'with it: your fps and frame time (your own value stays)', 'only with Metrics + actions'];
-  /** On, the telemetry line there, the displayinfo line missing (set up before the app wrote it): one click adds it. */
-  const addDisplayinfo = $derived(!!st?.settings.enabled && target?.telemetry_line.state === 'set' && (target.displayinfo_line.state === 'missing' || target.displayinfo_line.state === 'no-file'));
+  /** On, and a line it needs is not in USER.cfg (set up by an older version, taken out by hand, a new USER.cfg): one click adds what is missing. */
+  const canAdd = (l: TelemetryCfgLine, i: number) => !!st?.settings.enabled && (i < 2 || st.settings.triggers) && (l.state === 'missing' || l.state === 'no-file');
   const lineBadge = (l: TelemetryCfgLine) => (l.state === 'other' ? { ...lineState.other, label: `Set to ${l.value ?? '?'}` } : lineState[l.state]);
 </script>
 
@@ -278,7 +278,7 @@
               <span class="mono">{l.line}</span>
               <ToneBadge tone={b.tone} label={b.label} />
               <span class="text-muted-foreground">{LINE_HINTS[i]}</span>
-              {#if i === 1 && addDisplayinfo}<Button size="xs" variant="outline" disabled={telemetry.busy} onclick={() => void save({})}>Add it</Button>{/if}
+              {#if canAdd(l, i)}<Button size="xs" variant="outline" disabled={telemetry.busy} onclick={() => void save({})}>Add it</Button>{/if}
             </div>
           {/each}
           <p class="text-muted-foreground">Taken out again when you switch off (unless you changed it since). Other lines stay as they are. The game reads USER.cfg at start: restart it after a change.</p>

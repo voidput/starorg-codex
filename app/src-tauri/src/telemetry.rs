@@ -368,6 +368,9 @@ struct Running {
     /// device) wants streamed with the screen closed ([`TelemetryHost::set_background`]);
     /// `None`: no stream without the screen.
     background: Option<ChannelRef>,
+    /// The channel a window streamed last: what a background consumer wants once that stream is
+    /// gone ([`background_target`]). Memory only.
+    last_seen: Option<ChannelRef>,
     /// The app is quitting: nothing starts or stays for the bridge any more.
     closed: bool,
     /// What the running game stream's dialer shows (`None`: no game stream).
@@ -727,6 +730,7 @@ impl Default for Running {
             gamelog: None,
             context: LiveContext::default(),
             background: None,
+            last_seen: None,
             closed: false,
             dial_view: None,
             redial: None,
@@ -1116,27 +1120,46 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
 /// The channel streamed with the screen closed (telemetry bridge, stream overlay, held LAN
 /// view device): `running` whenever it is an offered channel, whatever its `USER.cfg` line
 /// reads (the screen streams it, so it is the one the user wants; a screen's release then
-/// keeps it), else the first offered
-/// channel whose `USER.cfg` carries the telemetry line (the app keeps the line in one channel
-/// only). A channel that was never set up is never started from here.
+/// keeps it), else the first of `prefer`, else the first in the list, that is offered and whose
+/// `USER.cfg` carries the telemetry line. More than one channel can carry it (a line the user
+/// wrote is never taken out), so the list's order alone says nothing: `prefer` names the game
+/// that runs, the channel streamed last and the app's default
+/// (`TelemetryBackend::telemetry_background_pick`). A channel that was never set up is never
+/// started from here.
 pub fn background_target(
     channels: &[crate::contract::telemetry::TelemetryChannel],
     running: Option<&ChannelRef>,
+    prefer: &[ChannelRef],
 ) -> Option<ChannelRef> {
-    use crate::contract::telemetry::CvarState;
-    let as_ref = |c: &crate::contract::telemetry::TelemetryChannel| ChannelRef {
-        install: c.install.clone(),
-        channel: c.channel.clone(),
+    let is = |c: &crate::contract::telemetry::TelemetryChannel, r: &ChannelRef| {
+        c.install == r.install && c.channel == r.channel
     };
-    let offered = || channels.iter().filter(|c| c.offered);
     running
-        .filter(|r| offered().any(|c| as_ref(c) == **r))
+        .filter(|r| channels.iter().any(|c| c.offered && is(c, r)))
         .cloned()
         .or_else(|| {
-            offered()
-                .find(|c| c.telemetry_line.state == CvarState::Set)
-                .map(as_ref)
+            let set = set_up_channels(channels);
+            prefer
+                .iter()
+                .find(|p| set.contains(p))
+                .or(set.first())
+                .cloned()
         })
+}
+
+/// The offered channels whose `USER.cfg` carries the telemetry line, in the list's order.
+pub fn set_up_channels(
+    channels: &[crate::contract::telemetry::TelemetryChannel],
+) -> Vec<ChannelRef> {
+    use crate::contract::telemetry::CvarState;
+    channels
+        .iter()
+        .filter(|c| c.offered && c.telemetry_line.state == CvarState::Set)
+        .map(|c| ChannelRef {
+            install: c.install.clone(),
+            channel: c.channel.clone(),
+        })
+        .collect()
 }
 
 /// The dangerous actions, sorted (they always need a confirmation).
@@ -2315,6 +2338,9 @@ impl TelemetryHost {
     pub fn stop(&self) {
         self.dial.clear_typed();
         let mut r = lock(&self.state);
+        if r.sink.is_some() && r.target.is_some() {
+            r.last_seen = r.target.clone();
+        }
         if let Some(t) = r.task.take() {
             t.stop();
         }
@@ -2362,6 +2388,18 @@ impl TelemetryHost {
     /// The channel a background consumer wants streamed with the screen closed.
     pub fn background(&self) -> Option<ChannelRef> {
         lock(&self.state).background.clone()
+    }
+
+    /// The channel a window streamed last (`None`: none since the app started).
+    pub fn last_seen(&self) -> Option<ChannelRef> {
+        lock(&self.state).last_seen.clone()
+    }
+
+    /// The running stream is one to keep: a window shows it, or it is connected to its game. One
+    /// that only waits for its game gives way when another channel's game runs.
+    pub fn settled(&self) -> bool {
+        let r = lock(&self.state);
+        r.target.is_some() && (r.sink.is_some() || matches!(r.link, LinkStatus::Connected))
     }
 
     /// A screen is attached to the running stream or replay (its sink gets the events).
@@ -2426,6 +2464,9 @@ impl TelemetryHost {
             return false;
         }
         r.sink = None;
+        if own.is_none() {
+            r.last_seen = r.target.clone();
+        }
         lock(&self.rec).finish();
         true
     }

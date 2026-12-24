@@ -34,11 +34,11 @@
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
  * LAN view (off, no device paired, by default): `&lan=on` or `&lan=pairing` (a pairing window
- * open with its QR code: the Settings > LAN view and overlay card), `&lan=disabled` (LAN
+ * open with its QR code: the Settings > LAN view card), `&lan=disabled` (LAN
  * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
- * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
+ * Cockpit > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):

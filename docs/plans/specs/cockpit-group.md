@@ -23,7 +23,7 @@ User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#
 Where a section below differs, this one is right.
 
 - **Tree** (`COCKPIT_GROUP` in `nav.ts`): `telemetry` › `tele-missions`; `tele-sharing` ›
-  `share-bridge`, `share-relay`, `share-lan`, `share-overlay`; `tele-screens` › `tele-designer`,
+  `share-bridge`, `share-relay`, `share-lan`; `share-overlay` on its own (owner, 2026-12-24); `tele-screens` › `tele-designer`,
   `tele-view`, `tele-display`; `devices` only while its plugin is on. Two levels, no more. App stays
   flat (two short entries read better than a branch). A way of sharing this build does not have is
   left out (`CockpitParts.without`).
@@ -36,7 +36,7 @@ Where a section below differs, this one is right.
 - **Live telemetry off**: the group is the one entry Live telemetry. Every page of the group but the
   Designer shows `TelemetryOff.svelte` (the texts are in `lib/cockpitOff.ts`). While the status is
   not read yet nothing is drawn, so nothing goes from on to off.
-- **Sharing** (`SharingScreen.svelte`): four rows with a state and one line (`lib/share.ts`,
+- **Sharing** (`SharingScreen.svelte`): three rows with a state and one line (`lib/share.ts`,
   `stores/shareState`). Each page is `SharePage.svelte` with the same component as in Settings. Off:
   `PluginOff` for the bridge and the relay, the switch and one line for LAN view and the overlay.
 - **Screens** (`ScreensOverviewScreen.svelte`): your designs with Open, Edit and Show on display, then the
@@ -44,7 +44,7 @@ Where a section below differs, this one is right.
   (`lib/designer/show.ts`, shared with Cockpit view); the summary is the Designer's
   (`DesignSummary.svelte`).
 - Every older id, `?screen=` value and open link still names its page (`tests/nav.test.ts`). The
-  palette names the parent ("Sharing: Stream overlay", `fullLabel`).
+  palette names the parent ("Sharing: Team relay", `fullLabel`).
 
 ## Sidebar
 

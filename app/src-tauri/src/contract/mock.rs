@@ -610,6 +610,15 @@ impl MockBackend {
         });
     }
 
+    /// Tests: the build of a channel is this game version.
+    #[cfg(test)]
+    pub(crate) fn set_game_version(&self, r: &ChannelRef, version: &str) {
+        let _ = self.with_channel(r, |c, _| {
+            c.summary.build.game_version = Some(version.into());
+            Ok(())
+        });
+    }
+
     // Accessors for mock_dev.rs (Developer mode).
     pub(crate) fn dev_mode_on(&self) -> bool {
         self.lock().settings.advanced.developer_mode

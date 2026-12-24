@@ -47,11 +47,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   },
   {
     id: 'telemetry',
-    name: 'LAN view and overlay',
-    desc: 'Show the live data on your phone or tablet, or in OBS. Both follow Live telemetry, a plugin with its own page under Add-ons.',
+    name: 'LAN view',
+    desc: 'Show the live data on your phone or tablet. It follows Live telemetry, a plugin with its own page under Add-ons.',
     children: [
       { id: 'lan', label: 'LAN view', anchor: 'lan-view', lan: true },
-      { id: 'overlay', label: 'Stream overlay', anchor: 'stream-overlay' },
     ],
   },
   {
@@ -108,6 +107,11 @@ export function visibleChildren(cat: SettingsCat, lan = false): readonly Setting
   return (c?.children ?? []).filter((ch) => lan || !ch.lan);
 }
 
+/** The children worth a branch in the rail: none for a category that is one section. */
+export function railChildren(cat: SettingsCat, lan = false): readonly SettingsChild[] {
+  return (SETTINGS_CATEGORIES.find((x) => x.id === cat)?.children.length ?? 0) > 1 ? visibleChildren(cat, lan) : [];
+}
+
 export function isSettingsCat(v: unknown): v is SettingsCat {
   return typeof v === 'string' && SETTINGS_CATEGORIES.some((c) => c.id === v);
 }
@@ -133,6 +137,8 @@ export interface SettingEntry {
   lan?: boolean;
   anchor: string;
   fallback?: string;
+  /** Not in Settings but on this page of the app: picking it goes there. */
+  page?: 'share-overlay';
 }
 
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
@@ -168,9 +174,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'bridge-keys', cat: 'addons', sec: 'Telemetry bridge', plugin: BRIDGE_PLUGIN, label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry page offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
   { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port pair qr', lan: true, anchor: 'lan-view' },
   { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code qr scan camera accept decline remove devices', lan: true, anchor: 'lan-view' },
-  { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay' },
-  { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay' },
-  { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay' },
+  { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay', page: 'share-overlay' },
+  { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay', page: 'share-overlay' },
+  { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay', page: 'share-overlay' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -244,7 +250,7 @@ export function pluginOfSection(id: string | null | undefined): string | null {
 export function categoryOfSection(id: string | null | undefined): SettingsCat | null {
   if (!id) return null;
   if (pluginOfSection(id)) return 'addons';
-  return SETTINGS_CATEGORIES.find((c) => c.children.some((ch) => ch.anchor === id))?.id ?? SETTINGS_INDEX.find((e) => e.anchor === id || e.id === id)?.cat ?? null;
+  return SETTINGS_CATEGORIES.find((c) => c.children.some((ch) => ch.anchor === id))?.id ?? SETTINGS_INDEX.find((e) => !e.page && (e.anchor === id || e.id === id))?.cat ?? null;
 }
 
 /**
@@ -391,9 +397,9 @@ export function addonsSummary(packs: number, dev = 0, plugins = ''): string {
   return dev > 0 ? `${n(packs)}, ${dev} local` : n(packs);
 }
 
-/** LAN view and the overlay in one line; nothing for a part not known yet or not in this build. */
-export function shareSummary(lanOn: boolean | null, overlayOn: boolean | null): string {
-  return [lanOn === null ? '' : `LAN ${lanOn ? 'on' : 'off'}`, overlayOn === null ? '' : `overlay ${overlayOn ? 'on' : 'off'}`].filter(Boolean).join(' · ');
+/** LAN view in one line; nothing while it is not known yet or not in this build. */
+export function lanSummary(on: boolean | null): string {
+  return on === null ? '' : on ? 'On' : 'Off';
 }
 
 export function advancedSummary(devMode: boolean): string {
@@ -475,9 +481,9 @@ export function visibleNodes(expanded: readonly TreeKey[], lan = false, plugins:
     }
   };
   for (const c of SETTINGS_CATEGORIES) {
-    out.push({ key: c.id, parent: null, kids: c.children.length > 0 });
+    out.push({ key: c.id, parent: null, kids: c.children.length > 1 });
     if (!expanded.includes(c.id)) continue;
-    for (const ch of visibleChildren(c.id, lan)) {
+    for (const ch of railChildren(c.id, lan)) {
       const key = treeKey(c.id, ch.id);
       const branch = key === PLUGINS_KEY && plugins.length > 0;
       out.push({ key, parent: c.id, kids: branch });

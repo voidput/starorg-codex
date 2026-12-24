@@ -24,8 +24,8 @@
   {#if status && !status.enabled}
     <p class="text-warning text-[12.5px]" role="status">
       The stream overlay is off: nothing is served until you turn it on.
-      <Button size="xs" variant="link" class="h-auto p-0" onclick={() => (onleave(), app.go('tele-sharing'))}>Open Cockpit > Sharing</Button>
+      <Button size="xs" variant="link" class="h-auto p-0" onclick={() => (onleave(), app.go('share-overlay'))}>Open Stream overlay</Button>
     </p>
   {/if}
-  <div class="max-h-[60dvh] overflow-y-auto text-[12.5px]"><OverlayObsSetup {view} overlayOn={status?.enabled ?? false} where="in Cockpit > Sharing" /></div>
+  <div class="max-h-[60dvh] overflow-y-auto text-[12.5px]"><OverlayObsSetup {view} overlayOn={status?.enabled ?? false} where="in Cockpit > Stream overlay" /></div>
 {/if}

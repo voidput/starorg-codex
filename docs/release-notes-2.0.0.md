@@ -37,9 +37,9 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 
 ### Where things moved
 
-- The sidebar has a Cockpit group: Live telemetry, Sharing (programs on this PC, team relay, phone or tablet, stream overlay) and Screens (Designer, Cockpit view, Display window). With Live telemetry off it is one entry.
+- The sidebar has a Cockpit group: Live telemetry, Sharing (programs on this PC, team relay, phone or tablet), Stream overlay and Screens (Designer, Cockpit view, Display window). With Live telemetry off it is one entry.
 - The local MCP server moved from Settings > Advanced to Settings > Add-ons > Plugins.
-- Live telemetry's settings moved to its page under Plugins. LAN view and the stream overlay have their own place in Settings: LAN view and overlay.
+- Live telemetry's settings moved to its page under Plugins. LAN view has its own place in Settings. The stream overlay for OBS has its own page in the sidebar.
 - A HOTFIX channel with the same version as LIVE is hidden. Show older channels in Settings > Game brings it back.
 
 ### Good to know

@@ -144,7 +144,7 @@ impl DeviceBackend for RealBackend {
         self.telemetry.target().or_else(|| {
             self.telemetry_status()
                 .ok()
-                .and_then(|st| crate::telemetry::background_target(&st.channels, None))
+                .and_then(|st| self.telemetry_background_pick(&st))
         })
     }
 

@@ -424,7 +424,7 @@ Tick each box; when something differs, note what you saw.
 
 ### LAN view
 
-- [ ] Turn on Live telemetry. On Settings > LAN view and overlay > **LAN view**, press **Turn on**.
+- [ ] Turn on Live telemetry. On Settings > **LAN view**, press **Turn on**.
       The card shows "Address in use: 192.168.x.x (private address), automatic" and the port
       (8766). Activity says `LAN view: listening (port 8766)`.
 - [ ] Firewall: with ufw or firewalld blocking incoming connections, the phone cannot load the
@@ -457,7 +457,7 @@ Tick each box; when something differs, note what you saw.
 
 ### Stream overlay (OBS)
 
-- [ ] Turn on Live telemetry. On COCKPIT > Sharing > **Stream overlay (OBS)** turn the switch
+- [ ] Turn on Live telemetry. On Cockpit > **Stream overlay** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page".
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
       **Copy OBS URL** on Ship status bar and paste it into **URL** (Local file unticked), enter
