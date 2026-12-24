@@ -2,7 +2,7 @@
 title: "2.x devices and bindings (P3)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # 2.x devices and bindings (P3)
@@ -622,6 +622,27 @@ Guard (D6)
   newest frame.
 - Refusals reach the audit through `Registry::set_audit(owner, what)` as
   `hid:<reason> vvvv:pppp report 0xNN` (no bytes); drops are counted, not audited.
+- `ONLY` (added with the Virpil driver): on an interface whose vendor and usage page it
+  lists, only the listed report shapes pass; anything else is refused as `never_send`
+  before the grant. It lists the Virpil LED interface (report `0x02`, bodies 36 to 38 bytes,
+  reads up to 38), since the flash report's bytes are in no spec. Report id 0 (an
+  unnumbered report) is refused for every tier.
+
+Security review fixes (registry and guard)
+
+- `add_driver`, `remove_driver` and `shutdown` take the scan lock; `open` keeps a unit only
+  if its owner still has a driver; a scan releases and closes units whose owner has none.
+- Every driver call runs under `catch_unwind` (audited `driver:panic <call>`); every worker
+  exit not asked to skip it sends a best-effort release unless the last frame was all
+  released.
+- Asks and closes wait at most 5 s (`ASK_TIMEOUT`); a worker that does not answer is marked
+  `error` and detached (`driver:hung`). Dirty marks are coalesced (one queued at most). A
+  path whose thread still hangs is not opened again (`MAX_THREADS_PER_PATH` = 1).
+- The seen list and the wanted states are capped at 64 (`MAX_DEVICES`), an id with no open
+  unit giving its place. Two owners whose matches can take one interface: `add_driver`
+  refuses the second (`hid:match_conflict`).
+- The token bucket saturates on a clock jump.
+- `DeviceDriver::opened(&DeviceId)` is called before `describe` (default no-op).
 
 Profile schema 4 (D7)
 
