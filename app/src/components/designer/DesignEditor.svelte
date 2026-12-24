@@ -29,6 +29,7 @@
   import PageCanvas from './PageCanvas.svelte';
   import DesignPage from './DesignPage.svelte';
   import ShareDialog from './ShareDialog.svelte';
+  import LookOptions from './LookOptions.svelte';
   import PageLogicEditor from './PageLogicEditor.svelte';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
   import {
@@ -56,7 +57,7 @@
   } from '@/lib/designer/designs';
   import { SHAPES, INPUT_KINDS, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { MAX_NAME, type Panel } from '@/lib/designer/panel';
-  import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, type Look } from '@/lib/designer/look';
+  import { lookThere, missingLabel, withPackNames } from '@/lib/designer/packItems';
   import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
@@ -90,24 +91,25 @@
   let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
 
   const page = $derived(d.pages[Math.min(pi, d.pages.length - 1)]!);
-  const panelOf = (ref: string) => panelFor(ref, designer.data.panels);
+  const panelOf = (ref: string) => panelFor(ref, designer.panels);
+  const missing = (ref: string) => missingLabel(d, ref);
   const ranges = $derived(rangesFor(page, (ref) => panelOf(ref)?.size ?? null));
   const arrangement = $derived(shapeArrangement(page, shape, ranges));
   const automatic = $derived(!page.forms[shape]);
   const left = $derived(page.panels.filter((p) => !arrangement.items.some((it) => it.p === p.id)));
-  const looks = $derived<{ id: string; look: Look; own: boolean }[]>([...BUILTIN_LOOK_IDS.map((k) => ({ id: k, look: BUILTIN_LOOKS[k], own: false })), ...Object.entries(designer.data.looks).map(([k, l]) => ({ id: k, look: l, own: true }))]);
-  const look = $derived(lookFor(page.look ?? d.hints.look, designer.data.looks));
+  const look = $derived(lookFor(page.look ?? d.hints.look, designer.looks));
   const sample = sampleValues('ship', 40);
   const dirty = $derived(savedId === null ? canUndo(hist) : !sameJson(d, origin));
   const DRAFT = 'This design';
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
   const names = (pid: string) => {
     const ref = page.panels.find((p) => p.id === pid)?.panel ?? '';
-    return panelOf(ref)?.name ?? `Missing: ${ref}`;
+    return panelOf(ref)?.name ?? missing(ref);
   };
   const catalogue = $derived([
-    ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, own: true })),
-    ...Object.entries(BUILTIN_PANELS).map(([k, p]) => ({ ref: k, panel: p, own: false })),
+    ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, from: 'yours' })),
+    ...Object.entries(BUILTIN_PANELS).map(([k, p]) => ({ ref: k, panel: p, from: 'built-in' })),
+    ...designer.packItems.flatMap((it) => (it.panel && !Object.hasOwn(designer.data.panels, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: `pack: ${it.packName}` }] : [])),
   ]);
 
   function commit(next: Design | null, words = '', key: string | null = null): boolean {
@@ -115,7 +117,8 @@
       say = words || 'No room there: it would overlap another panel.';
       return false;
     }
-    hist = record(hist, next, key);
+    // The names of the pack items it uses, for the day their pack is gone.
+    hist = record(hist, withPackNames(next, designer.packItems), key);
     if (words) say = words;
     return true;
   }
@@ -197,7 +200,7 @@
       toast('error', 'Not saved', 'You have 16 designs: delete one first.');
       return;
     }
-    const value: Design = { ...d, id: savedId ?? freshId('design', all.designs.map((x) => x.id)) };
+    const value: Design = withPackNames({ ...d, id: savedId ?? freshId('design', all.designs.map((x) => x.id)) }, designer.packItems);
     saving = true;
     try {
       await designer.change((l) => putDesign(l, value), (fresh) => {
@@ -263,7 +266,7 @@
     <Button variant="ghost" size="sm" disabled={!canUndo(hist)} onclick={() => (hist = undo(hist))}><Undo2 aria-hidden="true" /> Undo</Button>
     <Button variant="ghost" size="sm" disabled={!canRedo(hist)} onclick={() => (hist = redo(hist))}><Redo2 aria-hidden="true" /> Redo</Button>
     <Button variant="outline" size="sm" onclick={() => ((dupName = `${d.name}, ${shape === 'tall' ? 'wide' : 'tall'}`.slice(0, MAX_NAME)), (dupShape = shape === 'tall' ? 'wide' : 'tall'), (dupOpen = true))}><Copy aria-hidden="true" /> Copy for another screen</Button>
-    <Button variant="outline" size="sm" onclick={() => (share = exportDesign(d, app.overview?.app_version ?? '', (r) => designer.data.panels[r]?.panel ?? null, (r) => designer.data.looks[r] ?? null))}><Share2 aria-hidden="true" /> Share</Button>
+    <Button variant="outline" size="sm" onclick={() => (share = exportDesign(d, app.overview?.app_version ?? '', (r) => designer.panels[r]?.panel ?? null, (r) => designer.looks[r] ?? null))}><Share2 aria-hidden="true" /> Share</Button>
     <Button variant="outline" size="sm" disabled={!savedId || dirty} title={!savedId || dirty ? 'Save first' : undefined} onclick={viewLive}><Play aria-hidden="true" /> View live</Button>
     <Button size="sm" disabled={saving || (!dirty && savedId !== null)} onclick={() => void save()}><Save aria-hidden="true" /> Save</Button>
   </div>
@@ -290,8 +293,8 @@
                 onpointerdown={(e) => grab(e, c.ref, c.panel)}
                 onclick={() => (dragged ? (dragged = false) : add(c.ref, c.panel))}
               >
-                <span class="block truncate text-[12.5px] font-medium">{c.panel.name}{c.own ? '' : ''}</span>
-                <span class="text-muted-foreground block text-[10.5px]">{c.own ? 'yours' : 'built-in'} · {c.panel.size.default[0]}x{c.panel.size.default[1]}</span>
+                <span class="block truncate text-[12.5px] font-medium">{c.panel.name}</span>
+                <span class="text-muted-foreground block truncate text-[10.5px]">{c.from} · {c.panel.size.default[0]}x{c.panel.size.default[1]}</span>
               </button>
             </li>
           {/each}
@@ -324,6 +327,7 @@
         {names}
         {look}
         {panelOf}
+        {missing}
         input={previewInput}
         {sample}
         {selected}
@@ -341,7 +345,7 @@
           <ul class="grid gap-1">
             {#each left as p (p.id)}
               <li class="flex items-center gap-2 text-[12.5px]">
-                <span class="min-w-0 flex-1 truncate">{panelOf(p.panel)?.name ?? p.panel}</span>
+                <span class="min-w-0 flex-1 truncate">{panelOf(p.panel)?.name ?? missing(p.panel)}</span>
                 <Button size="sm" variant="outline" onclick={() => commit(putBack(d, pi, shape, p.id, panelOf(p.panel)?.size.default ?? [6, 4], ranges), `${panelOf(p.panel)?.name ?? 'Panel'} put back.`)}><Undo aria-hidden="true" /> Put back</Button>
               </li>
             {/each}
@@ -362,7 +366,7 @@
             <li class="grid gap-1">
               <div class="dz-frame" style:width="{(f.w / Math.max(f.w, f.h)) * 220}px" style:height="{(f.h / Math.max(f.w, f.h)) * 220}px">
                 <div class="origin-top-left" style:width="{f.w}px" style:height="{f.h}px" style:transform="scale({220 / Math.max(f.w, f.h)})" inert>
-                  <DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} preview />
+                  <DesignPage {page} {look} {panelOf} input={previewInput} {sample} gap={8} preview {missing} />
                 </div>
               </div>
               <span class="text-muted-foreground text-[11px]">{f.label}</span>
@@ -400,8 +404,9 @@
   <div class="grid gap-1">
     <label for="{uid}-look" class="text-[12px] font-medium">Look</label>
     <select id="{uid}-look" class={sel} value={d.hints.look} onchange={(e) => commit({ ...d, hints: { ...d.hints, look: e.currentTarget.value } })}>
-      {#each looks as l (l.id)}<option value={l.id}>{l.look.name}{l.own ? ' (yours)' : ''}</option>{/each}
+      <LookOptions current={d.hints.look} design={d} />
     </select>
+    {#if !lookThere(d.hints.look, designer.looks)}<p class="text-warning text-[11.5px]" role="status">{missingLabel(d, d.hints.look)}. Drawn in the HUD look until it is back or you pick another.</p>{/if}
   </div>
   <h3 class="mt-2 border-t pt-3 text-[14px] font-semibold">This page</h3>
   <p class="text-muted-foreground text-[12px]">{page.panels.length} of {MAX_PAGE_PANELS} panels. Select one on the page to size it, leave it out of this shape, or take it off the page.</p>
@@ -413,8 +418,9 @@
     <label for="{uid}-plook" class="text-[12px] font-medium">Look</label>
     <select id="{uid}-plook" class={sel} value={page.look ?? ''} onchange={(e) => commit({ ...d, pages: d.pages.map((p, k) => (k === pi ? (e.currentTarget.value ? { ...p, look: e.currentTarget.value } : (({ look: _l, ...rest }) => rest)(p)) : p)) })}>
       <option value="">The design's look</option>
-      {#each looks as l (l.id)}<option value={l.id}>{l.look.name}</option>{/each}
+      <LookOptions current={page.look ?? ''} design={d} />
     </select>
+    {#if page.look && !lookThere(page.look, designer.looks)}<p class="text-warning text-[11.5px]" role="status">{missingLabel(d, page.look)}. Drawn in the HUD look until it is back or you pick another.</p>{/if}
   </div>
   <div class="flex flex-wrap items-center gap-1">
     <Button size="sm" variant="outline" aria-label="Move page earlier" disabled={pi === 0} onclick={() => commit(movePage(d, pi, -1)) && pi--}><ChevronLeft aria-hidden="true" /> Earlier</Button>

@@ -17,11 +17,12 @@
   import { Input } from '@/components/ui/input';
   import { Label } from '@/components/ui/label';
   import { Switch } from '@/components/ui/switch';
-  import type { OverlayViewInfo } from '@/lib/contract/overlay';
   import { obsPortValue, obsSourceName } from '@/lib/overlayCard';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
-  let { view, overlayOn }: { view: OverlayViewInfo; overlayOn: boolean } = $props();
+  /** What is put into OBS: a preset or custom overlay (its `OverlayViewInfo`), or a panel overlay source of the designer. */
+  type ObsTarget = { id: string; name: string; url: string; cosmetics: { w: number; h: number }; sound: { play: boolean }; widgets: { alerts: boolean } };
+  let { view, overlayOn, where = 'above' }: { view: ObsTarget; overlayOn: boolean; /** Where its switch is. */ where?: string } = $props();
 
   onMount(() => void overlay.loadObs());
 
@@ -96,7 +97,7 @@
     The password is in OBS under Tools &gt; WebSocket Server Settings &gt; Show Connect Info. Leave it empty if OBS has none. {remember ? 'Kept in this PC\'s secure store once OBS takes it, never in the settings file; Forget password, or switching this off and adding again, removes it.' : 'Used for this one connection only and not kept.'}
   </p>
   {#if overlay.obsResult}<p class={overlay.obsResult.ok ? 'text-success' : 'text-destructive'} role={overlay.obsResult.ok ? 'status' : 'alert'}>{overlay.obsResult.text}</p>{/if}
-  {#if !overlayOn}<p class="text-muted-foreground">Stream overlay is off: the source stays empty until you turn it on above.</p>{/if}
+  {#if !overlayOn}<p class="text-muted-foreground">Stream overlay is off: the source stays empty until you turn it on {where}.</p>{/if}
 
   <details class="grid gap-1">
     <summary class="cursor-pointer font-medium">Or add it by hand</summary>
@@ -114,7 +115,7 @@
       {#if plays}
         <li>Tick <b>Control audio via OBS</b>, so OBS mixes this overlay's alert sounds into your stream. Its level is then in OBS's Audio Mixer.</li>
       {:else}
-        <li>Leave <b>Control audio via OBS</b> unticked: this overlay plays no sound. Tick it if you turn on "Play alert sounds in the overlay".</li>
+        <li>Leave <b>Control audio via OBS</b> unticked: this overlay plays no sound.{view.widgets.alerts ? ' Tick it if you turn on "Play alert sounds in the overlay".' : ''}</li>
       {/if}
       <li>Leave <b>Custom CSS</b> as OBS fills it in. The page has a transparent background.</li>
       <li>Recommended: tick <b>Shutdown source when not visible</b> and <b>Refresh browser when scene becomes active</b>. With <b>Use custom frame rate</b>, set 30.</li>

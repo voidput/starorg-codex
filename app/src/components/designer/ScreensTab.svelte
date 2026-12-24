@@ -22,7 +22,8 @@
   import ShareDialog from './ShareDialog.svelte';
   import { MAX_DESIGNS, SHAPE_LABEL, SHAPE_SIZE, duplicateDesign, newDesign, type Design } from '@/lib/designer/designs';
   import { INPUT_KINDS, SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
-  import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS } from '@/lib/designer/look';
+  import { lookThere, missingLabel, withPackNames } from '@/lib/designer/packItems';
+  import LookOptions from './LookOptions.svelte';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, dropDesign, putDesign } from '@/lib/designer/layouts';
@@ -50,11 +51,10 @@
   const all = $derived(designsOf(designer.data));
   const designs = $derived(all.designs);
   const full = $derived(all.designs.length + all.others.length >= MAX_DESIGNS);
-  const panelOf = (ref: string) => panelFor(ref, designer.data.panels);
+  const panelOf = (ref: string) => panelFor(ref, designer.panels);
   /** The card preview's scale: the shape's representative size into 260 by 160. */
   const fit = (s: Shape) => Math.min(260 / SHAPE_SIZE[s][0], 160 / SHAPE_SIZE[s][1]);
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
-  const looks = $derived([...BUILTIN_LOOK_IDS.map((k) => ({ id: k as string, name: BUILTIN_LOOKS[k].name })), ...Object.entries(designer.data.looks).map(([k, l]) => ({ id: k, name: `${l.name} (yours)` }))]);
 
   function open(id: string | null, start: Design) {
     editing = { id, start, key: ++keySeq };
@@ -70,7 +70,7 @@
   function create() {
     const d = newDesign(freshId('design', designs.map((x) => x.id)), nName.trim().slice(0, MAX_NAME) || copyName('My screen', designs.map((x) => x.name)), nShape, nLook, nInput);
     creating = false;
-    open(null, d);
+    open(null, withPackNames(d, designer.packItems));
   }
   function duplicate(d: Design) {
     open(null, duplicateDesign(d, freshId('design', designs.map((x) => x.id)), copyName(d.name, designs.map((x) => x.name))));
@@ -116,19 +116,19 @@
           <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
             <div class="dz-frame mx-auto" style:width="{SHAPE_SIZE[d.hints.shape][0] * fit(d.hints.shape)}px" style:height="{SHAPE_SIZE[d.hints.shape][1] * fit(d.hints.shape)}px">
               <div class="origin-top-left" inert style:width="{SHAPE_SIZE[d.hints.shape][0]}px" style:height="{SHAPE_SIZE[d.hints.shape][1]}px" style:transform="scale({fit(d.hints.shape)})">
-                <DesignPage page={d.pages[0]!} look={lookFor(d.pages[0]!.look ?? d.hints.look, designer.data.looks)} {panelOf} {sample} shape={d.hints.shape} input="pointer" gap={8} preview />
+                <DesignPage page={d.pages[0]!} look={lookFor(d.pages[0]!.look ?? d.hints.look, designer.looks)} {panelOf} {sample} shape={d.hints.shape} input="pointer" gap={8} preview missing={(r) => missingLabel(d, r)} />
               </div>
             </div>
             <div class="min-w-0">
               <h3 class="truncate text-[13.5px] font-semibold">{d.name}</h3>
-              <p class="text-muted-foreground text-[11.5px]">{SHAPE_LABEL[d.hints.shape]} · made for {d.made_for ?? 'pointer'} · {lookFor(d.hints.look, designer.data.looks).name} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}</p>
+              <p class="text-muted-foreground text-[11.5px]">{SHAPE_LABEL[d.hints.shape]} · made for {d.made_for ?? 'pointer'} · {lookThere(d.hints.look, designer.looks) ? lookFor(d.hints.look, designer.looks).name : missingLabel(d, d.hints.look)} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}</p>
             </div>
             <div class="flex flex-wrap items-center gap-1">
               <Button size="sm" variant="outline" onclick={() => open(d.id, d)}><Pencil aria-hidden="true" /> Edit</Button>
               <Button size="sm" variant="outline" onclick={() => view(d)}><Play aria-hidden="true" /> View live</Button>
               <span class="flex-1"></span>
               <Button size="icon-sm" variant="ghost" aria-label="Duplicate {d.name}" disabled={full} onclick={() => duplicate(d)}><Copy aria-hidden="true" /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label="Share {d.name}" onclick={() => (share = exportDesign(d, app.overview?.app_version ?? '', (r) => designer.data.panels[r]?.panel ?? null, (r) => designer.data.looks[r] ?? null))}><Share2 aria-hidden="true" /></Button>
+              <Button size="icon-sm" variant="ghost" aria-label="Share {d.name}" onclick={() => (share = exportDesign(d, app.overview?.app_version ?? '', (r) => designer.panels[r]?.panel ?? null, (r) => designer.looks[r] ?? null))}><Share2 aria-hidden="true" /></Button>
               <Button size="icon-sm" variant="ghost" aria-label="Delete {d.name}" onclick={() => void remove(d)}><Trash2 aria-hidden="true" /></Button>
             </div>
           </li>
@@ -161,7 +161,7 @@
     <div class="grid gap-1">
       <label for="{uid}-l" class="text-[12px] font-medium">Look</label>
       <select id="{uid}-l" class={sel} bind:value={nLook}>
-        {#each looks as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+        <LookOptions current={nLook} />
       </select>
     </div>
     <Dialog.Footer>

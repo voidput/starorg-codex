@@ -36,6 +36,7 @@
   import ElementInspector from './ElementInspector.svelte';
   import CustomPanel from './CustomPanel.svelte';
   import ShareDialog from './ShareDialog.svelte';
+  import LookOptions from './LookOptions.svelte';
   import PanelOverlayDialog from './PanelOverlayDialog.svelte';
   import Cast from '@lucide/svelte/icons/cast';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
@@ -91,6 +92,7 @@
     id,
     start,
     readonly = false,
+    from = 'built-in',
     onclose,
     onsaved,
     onduplicate,
@@ -98,8 +100,10 @@
     /** The user panel's id; null for a new one (an id is made on the first save). */
     id: string | null;
     start: Panel;
-    /** A built-in: look only, Duplicate to edit. */
+    /** A built-in or a pack's: look only, Duplicate to edit. */
     readonly?: boolean;
+    /** Whose a read-only one is: built-in, or a content pack's. */
+    from?: string;
     onclose: () => void;
     onsaved: (id: string) => void;
     onduplicate: (p: Panel) => void;
@@ -144,6 +148,7 @@
   const looks = $derived<{ id: string; look: Look; own: boolean }[]>([
     ...BUILTIN_LOOK_IDS.map((k) => ({ id: k, look: BUILTIN_LOOKS[k], own: false })),
     ...Object.entries(designer.data.looks).map(([k, l]) => ({ id: k, look: l, own: true })),
+    ...designer.packItems.flatMap((it) => (it.look && !Object.hasOwn(designer.data.looks, it.ref) ? [{ id: it.ref, look: it.look.look, own: false }] : [])),
   ]);
   const look = $derived(looks.find((l) => l.id === lookId)?.look ?? BUILTIN_LOOKS.hud);
   const dirty = $derived(!readonly && (savedId === null ? canUndo(hist) : !sameJson(panel, origin)));
@@ -219,7 +224,7 @@
 
   function add(kind: ElementKind, signal?: string, at?: { x: number; y: number }) {
     if (readonly || automatic) {
-      say = readonly ? 'A built-in panel: Duplicate it to edit.' : `Customise ${SHAPE_LABEL[arr as Shape]} first.`;
+      say = readonly ? 'Read-only: Duplicate it to edit.' : `Customise ${SHAPE_LABEL[arr as Shape]} first.`;
       return;
     }
     const r = addElement(panel, ref, kind, { signal, ...(at ? rel(at.x, at.y) : {}) });
@@ -428,7 +433,7 @@
   <!-- Top bar: back, name, history, save -->
   <div class="flex flex-wrap items-center gap-2">
     <Button variant="ghost" size="sm" onclick={close}><ArrowLeft aria-hidden="true" /> Panels</Button>
-    <h2 class="min-w-[10rem] flex-1 truncate text-[16px] font-semibold">{panel.name}{#if readonly}<span class="text-muted-foreground ml-2 text-[12px] font-normal">built-in, read-only</span>{:else if dirty}<span class="text-warning ml-2 text-[12px] font-normal">unsaved</span>{/if}</h2>
+    <h2 class="min-w-[10rem] flex-1 truncate text-[16px] font-semibold">{panel.name}{#if readonly}<span class="text-muted-foreground ml-2 text-[12px] font-normal">{from}, read-only</span>{:else if dirty}<span class="text-warning ml-2 text-[12px] font-normal">unsaved</span>{/if}</h2>
     {#if !readonly}
       <Button variant="ghost" size="sm" disabled={!canUndo(hist)} onclick={doUndo} aria-keyshortcuts="Control+Z"><Undo2 aria-hidden="true" /> Undo</Button>
       <Button variant="ghost" size="sm" disabled={!canRedo(hist)} onclick={doRedo} aria-keyshortcuts="Control+Shift+Z"><Redo2 aria-hidden="true" /> Redo</Button>
@@ -575,7 +580,7 @@
         <div class="grid gap-1">
           <label for="{uid}-look" class="text-[11.5px] font-medium">Look</label>
           <select id="{uid}-look" class="border-input bg-background h-8 rounded-md border px-2 text-[12.5px]" bind:value={lookId}>
-            {#each looks as l (l.id)}<option value={l.id}>{l.look.name}{l.own ? ' (yours)' : ''}</option>{/each}
+            <LookOptions current={lookId} />
           </select>
         </div>
         <div class="grid gap-1">
@@ -690,7 +695,7 @@
 {#if carry}<div class="dz-carry" style:left="{carry.x}px" style:top="{carry.y}px" aria-hidden="true">{carry.label}</div>{/if}
 
 <ShareDialog bind:file={share} what="this panel" />
-<PanelOverlayDialog bind:open={overlayOpen} panelId={readonly ? null : savedId} panel={readonly ? panel : origin} />
+<PanelOverlayDialog bind:open={overlayOpen} panelId={readonly ? null : savedId} from={readonly ? from : null} panel={readonly ? panel : origin} />
 
 <Dialog.Root bind:open={conflict}>
   <Dialog.Content class="sm:max-w-md">

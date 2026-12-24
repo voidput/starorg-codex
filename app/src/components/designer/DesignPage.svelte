@@ -8,6 +8,7 @@
    */
   import CustomPanel from './CustomPanel.svelte';
   import { pageArrangement, rangesFor, shapeArrangement, type DesignPage } from '@/lib/designer/designs';
+  import { missingLabel } from '@/lib/designer/packItems';
   import type { Look } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
   import type { InputKind, Shape } from '@/lib/designer/shapes';
@@ -25,6 +26,7 @@
     gap = 6,
     dropped = $bindable(0),
     preview = false,
+    missing = (ref) => missingLabel(null, ref),
   }: {
     page: DesignPage;
     look: Look;
@@ -39,6 +41,8 @@
     dropped?: number;
     /** The designer's drawings (buttons drawn, never pressable). */
     preview?: boolean;
+    /** What to call a panel that is not there (a design knows its packs' items by name). */
+    missing?: (ref: string) => string;
   } = $props();
 
   let w = $state(0);
@@ -59,7 +63,7 @@
       {#if panelOf(refOf(it.p))}
         <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} {preview} />
       {:else}
-        <div class="dz-missing">Missing panel: {refOf(it.p)}. It was deleted, or needs a newer version.</div>
+        <div class="dz-missing"><span><strong class="font-semibold">{missing(refOf(it.p))}</strong><br />It was deleted, its pack was removed or switched off, or it needs a newer version.</span></div>
       {/if}
     </div>
   {/each}
