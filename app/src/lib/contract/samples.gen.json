@@ -26934,20 +26934,6 @@
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
-        "kind": "failed",
-        "plugin": "com.example.overlay",
-        "what": "start"
-      },
-      {
-        "at": "2026-12-23T04:26:40Z",
-        "count": 1,
-        "kind": "stopped",
-        "plugin": "com.example.overlay",
-        "what": "failed"
-      },
-      {
-        "at": "2026-12-23T04:26:40Z",
-        "count": 1,
         "kind": "started",
         "plugin": "com.example.clock",
         "what": "start"
@@ -27129,14 +27115,14 @@
       },
       {
         "at": "2026-12-23T04:26:40Z",
-        "count": 1,
+        "count": 2,
         "kind": "failed",
         "plugin": "com.example.overlay",
         "what": "start"
       },
       {
         "at": "2026-12-23T04:26:40Z",
-        "count": 1,
+        "count": 2,
         "kind": "stopped",
         "plugin": "com.example.overlay",
         "what": "failed"
