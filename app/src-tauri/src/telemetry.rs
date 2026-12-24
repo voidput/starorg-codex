@@ -72,6 +72,7 @@ use crate::contract::types::ChannelRef;
 use crate::telemetry_dial::{Conn, DialState, DialView, GameDialer, PortPrefs};
 use crate::telemetry_hub::{self, BridgeHub};
 use starorg_core::telemetry::sounds::InstalledPacks;
+use starorg_core::telemetry::watches::LogWatch;
 use starorg_telemetry::alerts::EventInput;
 use starorg_telemetry::alerts::{
     self, Alert, AlertEngine, AlertSettings, Notifications, SoundSettings, Trigger,
@@ -93,6 +94,7 @@ use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
 use starorg_telemetry::history::{History, HistoryView};
 use starorg_telemetry::live::{self, LinkStatus, LiveEvent, LiveOptions};
 use starorg_telemetry::mock::{self, MockGame};
+use starorg_telemetry::publish::LogSignals;
 use starorg_telemetry::qtfloor::{QtFloors, QtHold};
 use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
@@ -474,9 +476,36 @@ pub fn event_label(kind: &str) -> String {
         "vehicle_destroyed" => "Vehicle destroyed nearby",
         "spawned" => "Spawned",
         "respawned" => "Respawned",
-        other => other,
+        other => {
+            if let Some(n) = other.strip_prefix("watch") {
+                return format!("Game log watch {n}");
+            }
+            gamelog::marks::Mark::ALL
+                .into_iter()
+                .find(|m| m.key() == other)
+                .map_or(other, |m| m.words())
+        }
     }
     .to_string()
+}
+
+/// Whether a [`starorg_telemetry::publish::LogFired`] event has no Game.log event kind that
+/// already went through the event rules under the same name.
+fn own_event(event: &str) -> bool {
+    !matches!(
+        event,
+        "spawned"
+            | "respawned"
+            | "ship_destroyed"
+            | "ship_lost"
+            | "quantum_routed"
+            | "quantum_arrived"
+            | "armistice_left"
+            | "refinery_done"
+            | "session_joined"
+            | "session_left"
+            | "disconnected"
+    )
 }
 
 /// Least seconds between two sounds of one Game.log event kind (a burst plays once).
@@ -772,6 +801,8 @@ pub struct TelemetryHost {
     sessions: Arc<Mutex<Store>>,
     /// The long-term totals beside it (`usage.json`; same switch and Clear, package D).
     usage: Arc<Mutex<UsageStore>>,
+    /// The user's Game.log watches, for this reader and the next ([`Self::set_log_watches`]).
+    log_watches: Arc<Mutex<Vec<LogWatch>>>,
     /// The mission run history ("Missions"; a file in the data folder, memory on the mock).
     mission_runs: Arc<Mutex<RunStore>>,
     /// The latest frame (live or replay), when it came and the replay session it came from
@@ -1123,6 +1154,7 @@ impl TelemetryHost {
             rec: Arc::new(Mutex::new(RecSlot::new(recordings))),
             usage: Arc::new(Mutex::new(UsageStore::new(sessions.clone()))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
+            log_watches: Arc::default(),
             mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
             relay: Arc::default(),
@@ -2749,6 +2781,16 @@ impl TelemetryHost {
         Duration::from_secs_f64(ms as f64 / 1000.0 / replay::clamp_speed(speed))
     }
 
+    /// The user's Game.log watches ("Game log watches" in Settings): the running reader takes
+    /// them from its next line on, and so does the next one.
+    pub fn set_log_watches(&self, watches: Vec<LogWatch>) {
+        let r = lock(&self.state);
+        if let Some(g) = &r.gamelog {
+            lock(&g.shared).log.set_watches(&watches);
+        }
+        *lock(&self.log_watches) = watches;
+    }
+
     /// Follow `source` for the current stream (`None` stops the reader). `people`: keep the
     /// handles Game.log names; `sessions`: "Shard history", ended stints go to the history file
     /// and `logbackups/` is read in; `missions`: follow the contracts in memory
@@ -2774,6 +2816,7 @@ impl TelemetryHost {
         if let Some(g) = r.gamelog.take() {
             g.stop();
             self.hub.set_gamelog(None, &[]);
+            self.signals.log_off(r.session, now_ms());
         }
         let Some(source) = source else {
             return;
@@ -2790,6 +2833,7 @@ impl TelemetryHost {
             f
         });
         let mut log = GameLog::new(people);
+        log.set_watches(&lock(&self.log_watches));
         if let Some(m) = &fold {
             log.set_hook(Box::new(m.clone()));
         }
@@ -2941,6 +2985,8 @@ impl TelemetryHost {
         let mut last_ready: Option<Instant> = None;
         // `mission.*` on the signal bus, from the same fold and cooldowns the panels read.
         let mut last_mission_signals: Option<Instant> = None;
+        // `game.log.*` on the signal bus: counts, times and states only.
+        let mut log_signals = LogSignals::default();
         while !stop.load(Ordering::Relaxed) {
             let more = match &mut tail {
                 Some(t) => {
@@ -3040,6 +3086,48 @@ impl TelemetryHost {
                     let now = now_ms() as i64;
                     let (v, c, _) = Self::farm(m, runs, inputs, now);
                     signals.missions(session, Some(&v), Some(&c), now_ms());
+                }
+            }
+            // Not while a long log is still read in: what it says then is the past.
+            if !more {
+                let (log_now, written, found) = {
+                    let g = lock(shared);
+                    (g.log.log_now(), g.log.written_ms(), g.found)
+                };
+                let live = lock(state).context.last_frame.is_some_and(|t| {
+                    t.elapsed().as_secs_f64() <= starorg_telemetry::controls::STALE_S
+                });
+                let closed = !found || gamelog::missions::game_closed(written, live, now());
+                let contracts = missions.as_ref().map(SharedMissions::marks);
+                let (batch, fired) = log_signals.step(&log_now, contracts.as_ref(), closed, now());
+                if let Some(b) = batch {
+                    signals.log(session, stop, b, now_ms());
+                }
+                let alerts: Vec<Alert> = if fired.is_empty() {
+                    Vec::new()
+                } else {
+                    let mut r = lock(state);
+                    if stop.load(Ordering::Relaxed) || r.session != session {
+                        return;
+                    }
+                    let at = now_ms();
+                    fired
+                        .iter()
+                        // The others have an event of their own, which sounds below.
+                        .filter(|f| own_event(&f.event))
+                        .flat_map(|f| {
+                            r.alerts
+                                .event(&EventInput::from_mark(f), at as f64 / 1000.0, at)
+                        })
+                        .collect()
+                };
+                if !alerts.is_empty() {
+                    let sink = lock(state).sink.clone();
+                    if sink.is_some() || lan_on(lan) {
+                        let mut e = TelemetryEvent::of_alerts(session);
+                        e.alerts = alerts;
+                        deliver_event(lan, sink.as_ref(), e);
+                    }
                 }
             }
             let rev = lock(store).revision;
@@ -3720,6 +3808,112 @@ mod tests {
         assert!(host.replay_control(Some(true), None, None).is_err());
         host.delete_recording(&rec.name).unwrap();
         assert!(host.recordings().is_empty());
+    }
+
+    /// The reader thread fills `game.log.*`; a watch set while it runs counts from the next line;
+    /// nothing of it is in what the bridge, the LAN view or a window's Game.log view gets.
+    #[test]
+    fn the_reader_fills_the_log_signals_and_a_watch_only_counts() {
+        let host = TelemetryHost::default();
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let out = seen.clone();
+        host.start_mock(
+            ChannelRef {
+                install: "a".into(),
+                channel: "PTU".into(),
+            },
+            Arc::new(move |e| {
+                lock(&out).push(serde_json::to_string(&e).unwrap());
+            }),
+        );
+        let get = |id: &str| {
+            host.signal_bus()
+                .latest(
+                    starorg_signals::SignalId::of(id).unwrap(),
+                    starorg_signals::Sources::ALL,
+                )
+                .value
+        };
+        let until = |what: &str, f: &dyn Fn() -> bool| {
+            let t = Instant::now();
+            while !f() {
+                assert!(t.elapsed() < Duration::from_secs(20), "timed out: {what}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let watch = |slot| LogWatch {
+            slot,
+            name: "SECRET-NAME".into(),
+            pattern: "|CSCItemNavigation".into(),
+            active_s: 60,
+        };
+        host.set_log_watches(vec![watch(2)]);
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, true);
+        use starorg_signals::Value as V;
+        until("in game", &|| get("game.log.in_session") == V::Bool(true));
+        assert!(matches!(get("game.log.session_joined.since"), V::Number(_)));
+        assert!(matches!(
+            get("game.log.contract_accepted.since"),
+            V::Number(_)
+        ));
+        assert!(matches!(get("game.log.watch2.count"), V::Count(_)));
+        assert_eq!(get("game.log.watch3.count"), V::NotAvailable);
+        host.set_log_watches(vec![watch(3)]);
+        until("the other slot", &|| {
+            get("game.log.watch3.count") == V::Count(0)
+        });
+        assert_eq!(get("game.log.watch2.count"), V::NotAvailable);
+        assert_eq!(host.signal_bus().rejected(), 0);
+        let all = lock(&seen).join("\n") + &serde_json::to_string(&host.gamelog_view()).unwrap();
+        assert!(!all.contains("SECRET-NAME") && !all.contains("watch3"));
+        // The reader stops: no data, and nothing late.
+        host.set_gamelog(None, false, false, false);
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(get("game.log.watch3.count"), V::NoData);
+        assert_eq!(get("game.log.in_session"), V::NoData);
+        host.stop();
+    }
+
+    /// A watch and a contract have a sound of their own, through the same choice, guard and gap
+    /// as the other Game.log events; the text holds the watch's number only.
+    #[test]
+    fn a_watch_and_a_contract_can_sound() {
+        use starorg_core::telemetry::sounds::SoundChoice;
+        use starorg_telemetry::publish::LogFired;
+        let mut a = AlertHub {
+            notifications: Notifications::InAppSound,
+            ..AlertHub::default()
+        };
+        for k in ["watch3", "contract_completed"] {
+            a.sounds.events.insert(
+                k.into(),
+                SoundChoice::Tone {
+                    tone: "rise".into(),
+                },
+            );
+        }
+        let ev = |k: &str, w: &str, t_ms| {
+            EventInput::from_mark(&LogFired {
+                event: k.into(),
+                words: w.into(),
+                t_ms,
+            })
+        };
+        let r = a.event(&ev("watch3", "Game log watch 3", 100_000), 101.0, 101_000);
+        assert_eq!(r.len(), 1);
+        assert!(r[0].sound_only && r[0].plan.is_some());
+        assert_eq!(
+            (r[0].rule.as_str(), r[0].text.as_str()),
+            ("event:watch3", "Game log watch 3")
+        );
+        let c = ev("contract_completed", "Contract completed", 100_000);
+        assert_eq!(a.event(&c, 101.0, 101_000).len(), 1);
+        // Not chosen, or old: silent.
+        assert!(a.event(&ev("watch4", "x", 100_000), 101.0, 1).is_empty());
+        assert!(a.event(&ev("watch3", "x", 100_000), 200.0, 1).is_empty());
+        for k in alerts::EVENT_SOUND_KINDS {
+            assert_ne!(event_label(k), k, "{k} has a plain name");
+        }
     }
 
     #[test]

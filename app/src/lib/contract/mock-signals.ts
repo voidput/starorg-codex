@@ -29,6 +29,8 @@ export interface MockSignalsInput {
   now: number;
   /** A counter that goes up with each answer that changed something. */
   seq: number;
+  /** Slots of the Game.log watches that are set up; left out (a designer's sample): all of them. */
+  watches?: readonly number[];
 }
 
 const NA = { special: 'na' } as const;
@@ -175,6 +177,31 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   }
   v['alert.active.count'] = i.replay ? NA : active;
   v['alert.active.severity'] = i.replay ? NA : state(active ? 'warn' : 'none');
+
+  // Game.log: each event some time ago (never the same for two), one that comes every 20 seconds.
+  const LOG_EVERY = 20;
+  let ago = 45;
+  for (const d of SIGNALS) {
+    if (d.id.startsWith('game.log.watch') || !d.id.startsWith('game.log.')) continue;
+    if (d.id.endsWith('.since')) v[d.id] = d.id === 'game.log.quantum_routed.since' ? r0(t) % LOG_EVERY : r0(t) + (ago += 37);
+  }
+  v['game.log.quantum_routed'] = { count: Math.floor(t / LOG_EVERY) };
+  v['game.log.last_event'] = `Quantum route set (${1 + Math.floor(t / LOG_EVERY)})`;
+  v['game.log.in_session'] = true;
+  v['game.log.place'] = state('game');
+  v['game.log.session_time'] = 47 * 60 + r0(t);
+  v['game.log.queue_position'] = NA;
+  v['game.log.ships_nearby'] = 6;
+  v['game.log.disconnects'] = 1;
+  for (let n = 1; n <= 8; n++) {
+    const set = i.watches?.includes(n) ?? true;
+    // A watch that is not set up reads N/A, as in Rust.
+    const since = (r0(t) + n * 7) % 60;
+    v[`game.log.watch${n}`] = { count: set ? Math.floor((t + n * 7) / 60) : 0 };
+    v[`game.log.watch${n}.count`] = set ? Math.floor((t + n * 7) / 60) : NA;
+    v[`game.log.watch${n}.since`] = set ? since : NA;
+    v[`game.log.watch${n}.active`] = set ? since < 10 : NA;
+  }
 
   v['mission.active.count'] = 2;
   v['mission.tracked.objectives_done'] = 1;

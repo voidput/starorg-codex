@@ -8,12 +8,14 @@
 //! a handle, a balance, a ship's name, a shard or a contract title never enters a batch.
 
 use serde_json::Value as Json;
+use starorg_core::telemetry::watches::WATCHES;
 use starorg_signals::{Batch, Family, Kind, SignalId, State, Value};
 
 use crate::alerts::{Alert, Rule, Severity};
 use crate::context::{ContextView, Mode};
 use crate::controls::{self, GroupState, Index};
 use crate::frames::{Frame, LAMP_KEYS, LampLevel, QuantumState, Ship, num};
+use crate::gamelog::marks::{self, LogNow, LogPlace, Mark, Marks, Slot};
 use crate::gamelog::missions::MissionsView;
 use crate::gamelog::missions::cooldowns::{MissionCooldowns, ReadyStage, ready_stage};
 use crate::gamelog::missions::health::{HealthLevel, ServerNet};
@@ -58,7 +60,7 @@ pub const CONTROL_SIGNALS: [(&str, &str); 35] = [
 ];
 
 /// The families [`frame_batch`] fills. A stale stream clears these and leaves the mission
-/// signals, which come from Game.log.
+/// and `game.log.*` signals, which come from Game.log (`Publisher::frames_stale`).
 pub const FRAME_FAMILIES: [Family; 5] = [
     Family::Control,
     Family::Ship,
@@ -774,6 +776,156 @@ pub fn mission_batch(
             set("mission.cooldown.running.count", Value::NotAvailable);
             set("mission.cooldown.next_ready_at", Value::NotAvailable);
         }
+    }
+    batch
+}
+
+// ---- game.log -----------------------------------------------------------------------------
+
+/// An event the log told just now (`event`: a mark's key or `watch<n>`), for the event sounds.
+/// `words` are fixed: a mark's, or "Game log watch 3".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogFired {
+    pub event: String,
+    pub words: String,
+    pub t_ms: i64,
+}
+
+/// An event older than this (log time) counts and has its time, but is no pulse: a log read
+/// from its start is not news ([`crate::alerts::EVENT_MAX_AGE_S`]).
+const LOG_NEWS_MS: i64 = crate::alerts::EVENT_MAX_AGE_S as i64 * 1000;
+
+/// The `game.log.*` signals of one Game.log reader. One per reader, stepped once a poll: at most
+/// one pulse a signal each time, however many lines matched (`.count` has them all).
+#[derive(Debug, Default)]
+pub struct LogSignals {
+    marks: [u64; marks::MARKS],
+    watches: [u64; WATCHES],
+    last: Vec<(SignalId, Value)>,
+}
+
+impl LogSignals {
+    /// `contracts`: the missions fold's marks (`None`: "Missions" is off, those read `N/A`).
+    /// `closed`: the game is gone (`gamelog::missions::game_closed`): counts stay, states and
+    /// times read `N/A`. The batch is `None` when nothing changed.
+    pub fn step(
+        &mut self,
+        now: &LogNow,
+        contracts: Option<&Marks>,
+        closed: bool,
+        now_ms: i64,
+    ) -> (Option<Batch>, Vec<LogFired>) {
+        let mut out: Vec<(SignalId, Value)> = Vec::with_capacity(64);
+        let mut batch = Batch::new();
+        let mut fired = Vec::new();
+        let mut set = |id: &str, v: Value| out.push((sig(id), v));
+        let since = |s: Slot| {
+            number(
+                s.last_ms
+                    .filter(|_| !closed)
+                    .map(|t| ((now_ms - t).max(0) / 1000) as f64),
+            )
+        };
+        let news = |s: Slot| s.last_ms.filter(|t| !closed && now_ms - t <= LOG_NEWS_MS);
+        for (i, m) in Mark::ALL.into_iter().enumerate() {
+            let key = m.key();
+            let from = if m.from_missions() {
+                contracts
+            } else {
+                Some(&now.marks)
+            };
+            let slot = from.map(|f| f.get(m)).unwrap_or_default();
+            set(&format!("game.log.{key}.since"), since(slot));
+            if slot.total > self.marks[i]
+                && let Some(t_ms) = news(slot)
+            {
+                batch.pulse(sig(&format!("game.log.{key}")));
+                fired.push(LogFired {
+                    event: key.into(),
+                    words: m.words().into(),
+                    t_ms,
+                });
+            }
+            self.marks[i] = slot.total;
+        }
+        let here = now.place.filter(|_| !closed);
+        let on = matches!(here, Some(LogPlace::Game | LogPlace::Arena));
+        set("game.log.in_session", flag((!closed).then_some(on)));
+        set(
+            "game.log.place",
+            match here {
+                Some(p) => state_value(sig("game.log.place"), p.key(), None, false, false),
+                None => Value::NotAvailable,
+            },
+        );
+        set(
+            "game.log.session_time",
+            number(
+                now.joined_ms
+                    .filter(|_| on)
+                    .map(|t| ((now_ms - t).max(0) / 1000) as f64),
+            ),
+        );
+        set(
+            "game.log.queue_position",
+            count(now.queue_position.filter(|_| !closed)),
+        );
+        set(
+            "game.log.ships_nearby",
+            count(on.then_some(now.ships_nearby)),
+        );
+        set("game.log.disconnects", Value::Count(now.disconnects));
+        let last = [Some(&now.marks), contracts]
+            .into_iter()
+            .flatten()
+            .filter_map(Marks::last)
+            .max_by_key(|l| l.2);
+        // The number tells two of the same apart: a list shows a line for each.
+        let words = last.map(|(m, n, _)| format!("{} ({n})", m.words()));
+        set("game.log.last_event", text(words.as_deref()));
+        for (i, w) in now.watches.iter().enumerate() {
+            let id = format!("game.log.watch{}", i + 1);
+            // Not set up: `count` reads `N/A`, which is how a panel knows ("Needs a log watch").
+            let slot = w.map(|w| w.hits).unwrap_or_default();
+            set(&format!("{id}.count"), count(w.map(|w| w.hits.count)));
+            set(&format!("{id}.since"), since(slot));
+            set(
+                &format!("{id}.active"),
+                flag(w.map(|w| {
+                    !closed
+                        && w.hits
+                            .last_ms
+                            .is_some_and(|t| now_ms - t < i64::from(w.active_s) * 1000)
+                })),
+            );
+            if slot.total > self.watches[i]
+                && let Some(t_ms) = news(slot)
+            {
+                batch.pulse(sig(&id));
+                fired.push(LogFired {
+                    event: format!("watch{}", i + 1),
+                    words: format!("Game log watch {}", i + 1),
+                    t_ms,
+                });
+            }
+            self.watches[i] = slot.total;
+        }
+        if batch.is_empty() && out == self.last {
+            return (None, fired);
+        }
+        for (id, v) in &out {
+            batch.set(*id, v.clone());
+        }
+        self.last = out;
+        (Some(batch), fired)
+    }
+}
+
+/// Every `game.log.*` value back to "no data": the reader stopped.
+pub fn log_off_batch() -> Batch {
+    let mut batch = Batch::new();
+    for id in SignalId::all().filter(|id| id.def().from_log() && !id.def().kind.is_pulse()) {
+        batch.set(id, Value::NoData);
     }
     batch
 }

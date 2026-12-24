@@ -23,6 +23,7 @@
 //! bounded read per poll, rotation and truncation detected). Tests use synthetic lines with
 //! fake ids and handles only.
 
+pub mod marks;
 pub mod missions;
 pub mod mock;
 pub mod people;
@@ -31,9 +32,12 @@ pub mod signals;
 pub mod stints;
 pub mod tail;
 pub mod usage;
+pub mod watch;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_marks;
 #[cfg(test)]
 mod tests_port;
 
@@ -238,6 +242,12 @@ pub struct GameLog {
     /// A line that spans two reads.
     partial: Vec<u8>,
     hook: Option<Box<dyn LineHook>>,
+    /// What happened, as counts and times (the `game.log.*` signals).
+    marks: marks::Marks,
+    place: Option<marks::LogPlace>,
+    /// The last jurisdiction entered on this shard (only to tell that it changed).
+    jurisdiction: Option<String>,
+    watches: watch::Watches,
 }
 
 /// A line longer than this is not a log line we know: it is dropped.
@@ -259,6 +269,10 @@ impl GameLog {
             written_ms: None,
             partial: Vec::new(),
             hook: None,
+            marks: marks::Marks::default(),
+            place: None,
+            jurisdiction: None,
+            watches: watch::Watches::default(),
         }
     }
 
@@ -308,6 +322,10 @@ impl GameLog {
             h.reset();
         }
         self.events.clear();
+        self.marks.reset();
+        self.watches.reset();
+        self.place = None;
+        self.jurisdiction = None;
         self.last_t = None;
         self.partial.clear();
         self.version += 1;
@@ -328,6 +346,54 @@ impl GameLog {
             .as_ref()
             .map(|p| p.all_names())
             .unwrap_or_default()
+    }
+
+    /// The user's watches, from the next line on.
+    pub fn set_watches(&mut self, defs: &[starorg_core::telemetry::watches::LogWatch]) {
+        self.watches.set(defs);
+    }
+
+    /// Counts, times and states only ([`marks`]): nothing of it names anything.
+    pub fn log_now(&self) -> marks::LogNow {
+        let s = self.session.brief();
+        marks::LogNow {
+            place: self.place,
+            joined_ms: s
+                .joined_ms
+                .filter(|_| self.place == Some(marks::LogPlace::Game)),
+            queue_position: s.queue_position,
+            ships_nearby: self.signals.nearby_count(),
+            disconnects: s.disconnects,
+            marks: self.marks.clone(),
+            watches: self.watches.now(),
+        }
+    }
+
+    fn mark(&mut self, kept: &[LogEvent]) {
+        use marks::LogPlace;
+        for e in kept {
+            if let Some(m) = marks::Mark::of(e) {
+                self.marks.hit(m, e.t_ms);
+            }
+            self.place = match (e.kind, &e.data) {
+                (EventKind::LogStarted, _) => None,
+                (EventKind::SessionJoin, _) => Some(LogPlace::Game),
+                // A match server's shard is not the Persistent Universe.
+                (EventKind::SessionShardChange, _) if self.place != Some(LogPlace::Arena) => {
+                    Some(LogPlace::Game)
+                }
+                (EventKind::SessionSystem, Some(EventData::Arena { .. })) => Some(LogPlace::Arena),
+                (EventKind::SessionSystem, _) if e.detail == "Main menu" => Some(LogPlace::Menu),
+                (
+                    EventKind::SessionLeave
+                    | EventKind::SessionDisconnect
+                    | EventKind::SessionDropped,
+                    _,
+                ) => Some(LogPlace::Menu),
+                _ => continue,
+            };
+            self.jurisdiction = None;
+        }
     }
 
     /// Number and keep `evs`; returns them as kept.
@@ -392,6 +458,7 @@ impl GameLog {
         }
         self.stints.saw(t);
         self.usage.saw(t);
+        self.watches.line(body, t.or(self.last_t));
         // Before the session fold: a disconnect line's node belongs to the stint it ends.
         if let Some(h) = stints::node_hash(body) {
             self.stints.node(h, t);
@@ -405,6 +472,7 @@ impl GameLog {
                     p.reset();
                 }
                 self.signals.reset_log();
+                self.marks.reset();
             } else if evs.iter().any(|e| {
                 matches!(
                     e.kind,
@@ -420,6 +488,7 @@ impl GameLog {
             }
             self.version += 1;
             let kept = self.push(evs);
+            self.mark(&kept);
             self.usage
                 .session(&kept, self.session.view().log_started.as_deref());
             if !kept.is_empty()
@@ -431,13 +500,27 @@ impl GameLog {
         }
         if missions::is_join_match(body) {
             self.usage.join_match(t);
+            self.place = Some(marks::LogPlace::Arena);
         }
         if let Some(h) = &mut self.hook {
             changed |= h.line(body, t, &OwnShipTest(&self.signals));
         }
+        let calls = self.signals.atc_calls();
         if let Some(evs) = self.signals.apply(body, t) {
             self.version += 1;
             let kept = self.push(evs);
+            self.mark(&kept);
+            if self.signals.atc_calls() != calls {
+                self.marks.hit(marks::Mark::AtcCalled, t);
+            }
+            if let Some(j) = self.signals.jurisdiction()
+                && self.jurisdiction.as_deref() != Some(j)
+            {
+                // The first one of a shard is where you are, not a change.
+                if self.jurisdiction.replace(j.to_owned()).is_some() {
+                    self.marks.hit(marks::Mark::JurisdictionChanged, t);
+                }
+            }
             self.usage.signal(&kept);
             if !kept.is_empty()
                 && let Some(h) = &mut self.hook

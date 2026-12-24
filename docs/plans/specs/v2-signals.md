@@ -362,6 +362,35 @@ grow; what it lacks is read from the frame's own JSON in `publish.rs`, so no str
 | `mission.tracked.present` | Bool | the tracked contract |
 | `mission.session.play_time`, `.accepted`, `.completed`, `.not_completed`, `.deaths`, `.disconnects`, `.blueprints`, `.ships_lost` | s, Counts | the session card's counts. No amount: wallet changes stay out |
 
+**Version 3** (`CATALOGUE_VERSION` 3, 81 signals, all plain, appended): Game.log as events, times,
+counts and states, `game.log.*`. The folds already read every line behind them; nothing new is
+parsed. They read `NoData` while "Read Game.log events" is off, and the contract and blueprint ones
+`N/A` while "Missions" is off.
+
+| Signals | Kind | Source |
+|---|---|---|
+| `game.log.contract_accepted`, `.contract_completed`, `.contract_failed`, `.contract_shared`, `.blueprint_received` | Pulse | the missions fold; failed is only what the game calls failed (not given up, withdrawn or out of time) |
+| `game.log.spawned`, `.respawned`, `.ship_destroyed`, `.ship_lost` | Pulse | the spawn and `Vehicle Destroyed` lines; lost is a ship you flew, disabled counts as neither |
+| `game.log.quantum_routed`, `.quantum_arrived` | Pulse | your own route and arrival |
+| `game.log.armistice_entered`, `.armistice_left`, `.monitored_entered`, `.monitored_left`, `.jurisdiction_changed`, `.refinery_done` | Pulse | the HUD notices; the first jurisdiction on a server is no change |
+| `game.log.session_joined`, `.session_left`, `.disconnected`, `.atc_called` | Pulse | the session fold; lines to one ATC within 10 s are one call |
+| each of those 21 with `.since` | s | since the newest one, by the log's time; `N/A` before the first |
+| `game.log.in_session`, `.place`, `.session_time` | Bool; State `menu`, `game`, `arena`; s | the session fold |
+| `game.log.queue_position`, `.ships_nearby`, `.disconnects` | Count | login queue (`N/A` outside it); ships streamed in, no class; disconnects in this Game.log |
+| `game.log.last_event` | Text 40 | one of 21 fixed phrases and its number: `Contract accepted (3)` |
+| `game.log.watch1` to `watch8`, each with `.count`, `.since`, `.active` | Pulse, Count, s, Bool | the user's log watches; `.count` reads `N/A` when the watch is not set up |
+
+- `gamelog/marks.rs` turns kept events into marks (which, how often, when), `gamelog/watch.rs`
+  matches the watches, `publish::LogSignals` makes the batch, once a poll (500 ms) and only when
+  something changed. A signal has at most one pulse a poll; `.count` has every match.
+- A pulse is news: an event more than 30 s old (a log read from its start) has its time and count
+  but no pulse. While a long log is caught up nothing is published. With the game closed, times
+  and states read `N/A`; counts stay.
+- They do not come from a frame, so a stale stream leaves them (`Publisher::frames_stale`). They
+  are in `game.*`, so a wildcard for that family matches them; none can name anything.
+- Nothing of it is in the Game.log view the windows, the bridge, the LAN view and the relay get, so
+  no stream golden changed.
+
 The family `actor` is the seventh. A plugin that reads `game.*` does not get it: it is its own grant.
 
 ### 5. The bus

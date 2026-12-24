@@ -1460,7 +1460,16 @@ fn event_sound_kinds_are_every_unwatched_log_event() {
         })
         .filter(|k| !watched.contains(k))
         .collect();
+    // And what the log tells without an event kind of its own: marks and the user's watches.
+    unwatched.extend(
+        crate::gamelog::marks::Mark::ALL
+            .into_iter()
+            .map(|m| m.key().to_owned())
+            .filter(|k| EVENT_SOUND_KINDS.contains(&k.as_str())),
+    );
+    unwatched.extend((1..=8).map(|n| format!("watch{n}")));
     unwatched.sort();
+    unwatched.dedup();
     let mut kinds: Vec<String> = EVENT_SOUND_KINDS.iter().map(|k| (*k).to_owned()).collect();
     kinds.sort();
     assert_eq!(kinds, unwatched);

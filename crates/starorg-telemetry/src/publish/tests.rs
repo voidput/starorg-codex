@@ -237,6 +237,7 @@ fn a_mock_frame_fills_the_frame_families() {
         let def = id.def();
         let from_frame = FRAME_FAMILIES.contains(&def.family)
             && !def.kind.is_pulse()
+            && !def.from_log()
             && !["game.link", "game.running", "game.channel"].contains(&def.id);
         if from_frame {
             assert_ne!(rig.get(def.id), Value::NoData, "{}", def.id);

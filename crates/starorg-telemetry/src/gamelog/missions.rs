@@ -50,6 +50,7 @@
 //!
 //! Tests use synthetic lines with fake ids and handles only.
 
+use super::marks::{Mark, Marks};
 use super::{EventData, EventKind, LineHook, LogEvent, OwnShipTest, between};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -686,6 +687,8 @@ pub struct MissionsState {
     health: health::Health,
     /// The session card's state (package C).
     summary: summary::Summary,
+    /// Kept across a Clear; reset with the log.
+    marks: Marks,
     /// The newest log time read (the play time's end when the game is closed).
     last_t: Option<i64>,
     /// [`Self::game_closed`] ran and no line came since.
@@ -878,6 +881,7 @@ impl MissionsState {
         self.summary.new_session();
         self.wallet.reset();
         self.health.new_launch();
+        self.marks.reset();
         self.version += 1;
     }
 
@@ -1180,7 +1184,13 @@ impl MissionsState {
                 }
             }
             Line::JoinMatch => self.enter_arena(t),
-            Line::Blueprint { name } => return self.summary.blueprint(t, &name),
+            Line::Blueprint { name } => {
+                let new = self.summary.blueprint(t, &name);
+                if new {
+                    self.marks.hit(Mark::BlueprintReceived, t);
+                }
+                return new;
+            }
             Line::Place { place } => {
                 // Only on a shard (sc-telemetry: a location inventory off a shard is not a place).
                 if self.place != MissionPlace::Pu {
@@ -1188,7 +1198,10 @@ impl MissionsState {
                 }
                 return self.summary.place(&place);
             }
-            Line::Shared { title } => self.shared = Some((t, title)),
+            Line::Shared { title } => {
+                self.shared = Some((t, title));
+                self.marks.hit(Mark::ContractShared, t);
+            }
             Line::Accept {
                 mid,
                 title,
@@ -1196,6 +1209,7 @@ impl MissionsState {
             } => {
                 if self.active.get(&mid).is_none_or(|m| m.title.is_none()) {
                     self.session.counts.accepted += 1;
+                    self.marks.hit(Mark::ContractAccepted, t);
                     self.session.visit_touched += 1;
                     if self.place == MissionPlace::Pu {
                         self.summary.accepted(t, &title);
@@ -1296,6 +1310,12 @@ impl MissionsState {
                     shared: m.shared,
                 };
                 *self.session.counts.result(result) += 1;
+                match result {
+                    MissionResult::Complete => self.marks.hit(Mark::ContractCompleted, t),
+                    MissionResult::Fail => self.marks.hit(Mark::ContractFailed, t),
+                    // Given up, taken back or out of time: not a failure the game named.
+                    _ => {}
+                }
                 self.session.visit_touched += 1;
                 if self.place == MissionPlace::Pu {
                     self.summary
@@ -1408,6 +1428,11 @@ impl SharedMissions {
     /// See [`MissionsState::on_net`].
     pub fn on_net(&self, net: health::ServerNet, now_ms: i64) {
         self.with(|m| m.on_net(net, now_ms));
+    }
+
+    /// Contracts and blueprints as counts and times ([`super::marks`]).
+    pub fn marks(&self) -> Marks {
+        self.with(|m| m.marks.clone())
     }
 
     pub fn version(&self) -> u64 {

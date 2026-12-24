@@ -276,8 +276,9 @@ pub const EVENT_MAX_AGE_S: f64 = 30.0;
 /// Game.log event kinds ([`crate::gamelog::EventKind`], serde names) the user can give a sound
 /// of its own (docs/plans/specs/alert-sounds.md): what the reader detects today, minus every
 /// kind an alert rule already watches (those sound through their rule; one event never plays
-/// twice). Silent unless chosen.
-pub const EVENT_SOUND_KINDS: [&str; 10] = [
+/// twice), then the marks of the log with no kind of their own and the user's log watches
+/// ([`crate::publish::LogFired`]). Silent unless chosen.
+pub const EVENT_SOUND_KINDS: [&str; 28] = [
     "log_started",
     "session_leave",
     "session_system",
@@ -288,6 +289,24 @@ pub const EVENT_SOUND_KINDS: [&str; 10] = [
     "vehicle_destroyed",
     "spawned",
     "respawned",
+    "contract_accepted",
+    "contract_completed",
+    "contract_failed",
+    "contract_shared",
+    "blueprint_received",
+    "armistice_entered",
+    "monitored_entered",
+    "monitored_left",
+    "jurisdiction_changed",
+    "atc_called",
+    "watch1",
+    "watch2",
+    "watch3",
+    "watch4",
+    "watch5",
+    "watch6",
+    "watch7",
+    "watch8",
 ];
 
 /// The rule id of an event sound ([`Alert::sound_only`]): `event:<kind>`.
@@ -872,6 +891,17 @@ pub struct EventInput {
 }
 
 impl EventInput {
+    /// An event of the `game.log.*` signals: its key and its fixed words, nothing of the line.
+    pub fn from_mark(f: &crate::publish::LogFired) -> Self {
+        let mut fields = Map::new();
+        fields.insert("detail".into(), f.words.clone().into());
+        Self {
+            kind: f.event.clone(),
+            t_s: Some(f.t_ms as f64 / 1000.0),
+            fields,
+        }
+    }
+
     /// A Game.log event: its kind, its log time and every field it carries besides `seq`,
     /// `kind` and `t_ms` (a nested object of typed fields is lifted one level). A zone event
     /// also says `armistice`: `true` entering one, `false` leaving one (codex's own zone

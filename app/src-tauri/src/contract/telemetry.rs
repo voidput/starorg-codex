@@ -823,6 +823,48 @@ pub struct TelemetrySoundRef {
     pub id: String,
 }
 
+/// One of the user's Game.log watches (`starorg_core::telemetry::watches`).
+pub type TelemetryLogWatch = starorg_core::telemetry::watches::LogWatch;
+
+/// The user's Game.log watches (`config.toml` on this computer; no design, pack, page or
+/// diagnostics text holds them).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetryLogWatches {
+    /// By slot.
+    pub watches: Vec<TelemetryLogWatch>,
+    pub max: u32,
+    pub pattern_min: u32,
+    pub pattern_max: u32,
+    pub active_max_s: u32,
+}
+
+impl TelemetryLogWatches {
+    pub fn of(watches: Vec<TelemetryLogWatch>) -> Self {
+        use starorg_core::telemetry::watches as w;
+        Self {
+            watches,
+            max: w::WATCHES as u32,
+            pattern_min: w::PATTERN_MIN as u32,
+            pattern_max: w::PATTERN_MAX as u32,
+            active_max_s: w::ACTIVE_MAX_S,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryLogWatchRef {
+    pub slot: u8,
+}
+
+/// `telemetry_log_watch_test`: a pattern against the Game.log there is now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryLogWatchTest {
+    pub pattern: String,
+}
+
+/// The one place where matching lines are handed out: this window, on request, never kept.
+pub type TelemetryLogWatchResult = starorg_telemetry::gamelog::watch::Scan;
+
 /// `telemetry_alerts_mute`: the quick Mute's new state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetryAlertsMute {
@@ -1285,6 +1327,19 @@ pub trait TelemetryBackend {
     fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary>;
     /// A library sound's bytes by id (never a path).
     fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData>;
+    /// The user's Game.log watches.
+    fn telemetry_log_watches(&self) -> CmdResult<TelemetryLogWatches>;
+    /// Add the watch of a slot, or replace it. The running reader takes it from its next line on.
+    fn telemetry_log_watch_save(&self, req: TelemetryLogWatch) -> CmdResult<TelemetryLogWatches>;
+    fn telemetry_log_watch_remove(
+        &self,
+        req: TelemetryLogWatchRef,
+    ) -> CmdResult<TelemetryLogWatches>;
+    /// Reads the Game.log there is now once, read-only; nothing of the answer is kept.
+    fn telemetry_log_watch_test(
+        &self,
+        req: TelemetryLogWatchTest,
+    ) -> CmdResult<TelemetryLogWatchResult>;
     /// The Game.log view now (`None` while the reader does not run).
     fn telemetry_gamelog(&self) -> CmdResult<Option<GameLogView>> {
         Ok(self.telemetry_host().gamelog_view())
@@ -1892,6 +1947,10 @@ telemetry_commands! {
     telemetry_sound_import() -> TelemetrySoundLibrary;
     telemetry_sound_rename(req: TelemetrySoundRename) -> TelemetrySoundLibrary;
     telemetry_sound_data(req: TelemetrySoundRef) -> TelemetrySoundData;
+    telemetry_log_watches() -> TelemetryLogWatches;
+    telemetry_log_watch_save(req: TelemetryLogWatch) -> TelemetryLogWatches;
+    telemetry_log_watch_remove(req: TelemetryLogWatchRef) -> TelemetryLogWatches;
+    telemetry_log_watch_test(req: TelemetryLogWatchTest) -> TelemetryLogWatchResult;
     telemetry_gamelog() -> Option<GameLogView>;
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
@@ -2368,6 +2427,10 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_sound_rename",
     "telemetry_sound_delete",
     "telemetry_sound_data",
+    "telemetry_log_watches",
+    "telemetry_log_watch_save",
+    "telemetry_log_watch_remove",
+    "telemetry_log_watch_test",
     "telemetry_gamelog",
     "telemetry_people_clear",
     "telemetry_sessions",
