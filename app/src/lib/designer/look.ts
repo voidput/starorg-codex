@@ -174,23 +174,30 @@ export function checkLook(look: Look, opts: { backdrop?: string } = {}): LookFai
   const out: LookFailure[] = [];
   const bg = parseColour(c.bg) ?? [0, 0, 0, 1];
   const under = parseColour(opts.backdrop ?? '');
-  // What a panel sits on: the surface over the bg, the bg over the backdrop (or itself, opaque).
-  const bgSeen = over(bg, under ? [under[0], under[1], under[2], 1] : [bg[0], bg[1], bg[2], 1]);
   const surf = parseColour(c.surface) ?? [0, 0, 0, 1];
-  const floorAlpha = bg[3] < 1 && !under && look.floor === 'on' ? Math.max(surf[3], SURFACE_FLOOR) : surf[3];
-  const surfSeen = over([surf[0], surf[1], surf[2], floorAlpha], under ? bgSeen : [surf[0], surf[1], surf[2], 1]);
+  // The surface's alpha as lookToCssVars draws it: floored at 60 % over a see-through bg while
+  // `floor` is on, with or without a known backdrop.
+  const alpha = bg[3] < 1 && look.floor === 'on' ? Math.max(surf[3], SURFACE_FLOOR) : surf[3];
   const hex = (x: Rgba) => `#${x.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-  const surface = hex(surfSeen);
+  const surfaceOver = (base: Rgba) => hex(over([surf[0], surf[1], surf[2], alpha], over(bg, base)));
+  // The surface as seen: over the bg actually seen (opaque bg, or a known backdrop under it); a
+  // see-through bg over an unknown background is measured as the surface made opaque, and with
+  // `floor` off a clear surface is measured over black and over white, the worse of the two.
+  const bases: string[] = [];
+  if (under) bases.push(surfaceOver([under[0], under[1], under[2], 1]));
+  else if (bg[3] >= 1) bases.push(surfaceOver([bg[0], bg[1], bg[2], 1]));
+  else if (look.floor === 'off' && surf[3] < 1) bases.push(surfaceOver([0, 0, 0, 1]), surfaceOver([255, 255, 255, 1]));
+  else bases.push(hex([surf[0], surf[1], surf[2], 1]));
   const large = look.type.value_size >= LARGE_PX;
-  const pair = (fg: ColourToken, on: ColourToken, base: string, need: number) => {
-    const ratio = contrastRatio(c[fg], base);
+  const pair = (fg: ColourToken, on: ColourToken, need: number, against: string[]) => {
+    const ratio = Math.min(...against.map((b) => contrastRatio(c[fg], b)));
     if (ratio < need) out.push({ kind: 'contrast', fg, bg: on, ratio: Math.round(ratio * 100) / 100, need });
   };
-  pair('text', 'surface', surface, MIN_TEXT_CONTRAST);
-  pair('heading', 'surface', surface, MIN_TEXT_CONTRAST);
-  pair('muted', 'surface', surface, MIN_TEXT_CONTRAST);
-  pair('on_accent', 'accent', c.accent, MIN_TEXT_CONTRAST);
-  for (const t of ['ok', 'warn', 'danger'] as const) pair(t, 'surface', surface, large ? MIN_LARGE_CONTRAST : MIN_TEXT_CONTRAST);
+  pair('text', 'surface', MIN_TEXT_CONTRAST, bases);
+  pair('heading', 'surface', MIN_TEXT_CONTRAST, bases);
+  pair('muted', 'surface', MIN_TEXT_CONTRAST, bases);
+  pair('on_accent', 'accent', MIN_TEXT_CONTRAST, [c.accent]);
+  for (const t of ['ok', 'warn', 'danger'] as const) pair(t, 'surface', large ? MIN_LARGE_CONTRAST : MIN_TEXT_CONTRAST, bases);
   const tones = ['ok', 'warn', 'danger'] as const;
   for (let i = 0; i < tones.length; i++) {
     for (let j = i + 1; j < tones.length; j++) {

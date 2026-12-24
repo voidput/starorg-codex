@@ -175,3 +175,29 @@ test('lookToCssVars: every token as a flat --look-* property; effects off when t
   assert.equal(lookToCssVars(l, { performance: true })['--look-backdrop'], 'none');
   assert.equal(lookToCssVars(l, { device: true, deviceEffects: true })['--look-glow'], '0.6');
 });
+
+test('review: a see-through surface over an opaque bg is measured over that bg', () => {
+  const l = structuredClone(BUILTIN_LOOKS.dark);
+  l.colour.bg = '#ffffff';
+  l.colour.surface = '#00000000';
+  l.colour.text = '#ffffff';
+  l.colour.heading = '#ffffff';
+  const f = checkLook(l);
+  assert.ok(f.some((x) => x.kind === 'contrast' && x.fg === 'text'), JSON.stringify(f));
+});
+
+test('review: with a backdrop and floor on, the floored alpha is measured (as drawn)', () => {
+  const l = structuredClone(BUILTIN_LOOKS.hud);
+  l.colour.surface = '#06101a1a'; // 10 %: drawn at 60 %
+  const fl = checkLook(l, { backdrop: '#ffffff' }).filter((x) => x.kind === 'contrast' && x.fg === 'text');
+  // At 10 % over white, white text would fail badly; at the 60 % floor it reads.
+  assert.deepEqual(fl, []);
+});
+
+test('review: floor off and a clear surface over a see-through bg: the worst of black and white', () => {
+  const l = structuredClone(BUILTIN_LOOKS.hud);
+  l.floor = 'off';
+  l.colour.surface = '#06101a00';
+  const f = checkLook(l);
+  assert.ok(f.some((x) => x.kind === 'contrast' && x.fg === 'text'), 'white text over a white stream frame');
+});
