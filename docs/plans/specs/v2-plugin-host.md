@@ -10,7 +10,7 @@ updated: 2026-12-22
 Phase P2 of [the 2.x framework](v2-plugin-framework.md). Covers the two crates
 `starorg-plugin-api` and `starorg-plugin-host`: the manifest, the trait a built-in implements,
 the dependency graph, the five states, holds, the capability broker, the contract commands and
-the Plugins section in Settings. Draft; nothing here is built.
+the Plugins section in Settings. Draft; H1 to H8 are built (see "Built so far" under Tasks).
 
 ## Scope and non-goals
 
@@ -668,6 +668,105 @@ No new third-party dependency, so `deny.toml` and `THIRD_PARTY_NOTICES.md` do no
 H1 to H8 change no behaviour and can merge one at a time. H9 and H10 add commands nobody
 calls yet. H11 is the step that puts the three features under the host and needs the sibling
 specs' work done.
+
+### Built so far
+
+H1 to H8 are built in `crates/starorg-plugin-api` and `crates/starorg-plugin-host`. Nothing
+registers a plugin and nothing in the app links either crate yet, so behaviour is unchanged.
+Both crates have the six edits of section 11; the crate-lint test (T16) is
+`crates/starorg-plugin-api/tests/workspace_lints.rs`. The Store test filter edit waits for H11,
+as section 11 says. The code differs from the sketches above in these points.
+
+Crates
+
+- No `serde` in either crate: nothing is serialized before H9, whose contract types live in
+  the app. The API crate takes `starorg-signals`, `toml` and `thiserror`; the host takes the
+  API crate and `starorg-signals`, plus `serde_json` (already in the workspace) as a
+  dev-dependency for frame bodies in tests. No new third-party crate.
+
+Manifest (H2)
+
+- `description` is required, as section 2 shows it. The sibling specs' manifest sketches
+  leave it out; H11's `plugin.toml` files must add it.
+- Every error carries the dotted key (`capabilities.net`, `settings.port.default`) and a
+  `Rule`. The parser stops at the first problem in one manifest; `seal()` still lists every
+  manifest's problem.
+- Stricter than the table, where it said nothing: an id label does not start or end with `-`;
+  `version` and `min_app` take no leading zeros and no suffix; `name` and `description` are
+  one line with no leading or trailing space; a value listed twice in any list is refused;
+  `signal_sources = []` is refused (leave the key out for game only).
+- `publish` takes whole families only (`control.*`). The bus gives one publisher per family,
+  so `TwoOwners` compares families; `ship.fuel.*` is refused.
+- `net` also refuses `localhost`, `*.localhost`, a name whose last label starts with a digit
+  (`127.1` reads as an address), and anything with a port, scheme or path. The address-class
+  check after resolution stays P5's.
+- `storage` takes `B`, `KiB` or `MiB`; zero is refused; there is no upper bound yet (H16).
+- `hid` entries take exactly `vendor`, `usage_page` and a non-empty `feature_reports`.
+- `[settings]`: a field name is snake_case, at most 32 characters; `label` is required (one
+  line, at most 40), `help` one line; `default` is required; `min` and `max` are for `int`
+  and `port` only, `options` for `enum` only.
+- `keyring` (Open 14) is not added: it is refused like any unknown `trusted` name.
+- `holds` without `requires` and `device` with `signals` are refused by the parser; `seal()`
+  reports those two as `KindRule` and every other parse error as `BadManifest`.
+
+Trait and types (H3)
+
+- `Unavailable` has a fourth variant, `Provider(PluginRef)`, set by the host on a dependent
+  of an unavailable plugin, so the row can name the provider (section 12).
+- `PluginCtx` wraps an `Arc<dyn CtxBackend>`; `PluginCtx::new` is public because the host is
+  another crate. A context made elsewhere reaches only the backend it was made with.
+- `ctx.publisher` takes `"control"` or `"control.*"`.
+
+Registry (H5)
+
+- `Registry::for_app(version)` also refuses a manifest whose `min_app` is newer
+  (`BadManifest`); `Registry::new()` skips that check.
+- `PluginOrigin::Loaded` exists for the built-in-only rules; only a crate-internal
+  `register` (used by tests) makes one. A loaded plugin with a `com.voidput.` id is refused
+  (R10). `PluginOrigin::tier()` gives the R12 text.
+- A cycle is reported once per cycle, as a path that repeats its first id.
+
+Host (H6, H7)
+
+- Extra calls beyond section 5: `Host::refresh()` runs a pass and waits (a plugin that is not
+  running has no context to report through, so the app's own commands that change its
+  conditions call this); `sync()` waits for queued reports; `set_hold(provider,
+  "host:<name>", on)` is the binding engine's hold; `set_sink` takes the `plugins` event;
+  `from_registry` and `refused` give a host that runs nothing and carries the `seal()` text.
+  `Host::new` returns after the first pass. A command sent from the host thread itself (a
+  sink calling back) is refused instead of waiting on itself.
+- "Nothing changed since" (step 5) is read as: the failure is forgotten when the evaluation
+  reaches the switch being off, a required plugin not running, or the plugin's own readiness
+  being blocked. A `ReadinessChanged` report with readiness unchanged does not retry (Open 9:
+  no retry by themselves).
+- A failed or panicking `start` is followed by one `stop(Failed)`, so a half-started plugin
+  can release what it took.
+- A panic's own message is never shown; the row reads "the plugin stopped on an internal
+  error".
+- The switch is read before availability, so an unavailable row still shows it; it decides
+  nothing before step 2.
+- Session-only: at host start, a session-only plugin that reports its switch on is switched
+  off once.
+- `demand` is told only to a started provider: after its start if it is held, then on every
+  change; a stop resets it without a call.
+- The pause confirm lists dependents through any number of `requires` hops.
+
+Broker and audit (H8)
+
+- `subscribe` refuses a signal whose family no registered plugin lists in `publish`. Until
+  H11 registers telemetry (which publishes every family), that is every signal.
+- A grant is in force while the switch is on and the plugin is not unavailable, waiting
+  included. `in_use` means the plugin is running; subscriptions are not counted one by one.
+- `Host::frame_tap(id, class)` returns a `FrameReader` fixed to that class. It can be taken
+  at registration and reads nothing while the plugin is not started.
+- An audit entry names ids, capability names and counts. A pattern that is not a signal
+  pattern is recorded as `<not a signal pattern>`; a failure is recorded by where it came
+  from (`start`, `panic`, `report`), its text stays in the row. Merged entries keep the
+  newest time.
+- `PluginCtx::log` lines go to a 200-line ring (`Host::log_lines`), control characters
+  removed, at most 200 characters each. Where Activity shows them is H9's.
+- Not built here, as planned: `setup` and the provider's confirm `note` of the row data (H9),
+  `ActionService` (H15), storage (H16).
 
 ## Tests and gates
 
