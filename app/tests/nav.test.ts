@@ -4,9 +4,12 @@
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COCKPIT_SCREENS, findNav, isCockpitScreen, isScreen, isTelemetryScreen, navGroups, navItems } from '../src/lib/nav.ts';
+import { COCKPIT_SCREENS, SHARE_SCREENS, findNav, fullLabel, isCockpitScreen, isScreen, isTelemetryScreen, navGroups, navItems, parentOf, parseOpenBranches, shownItems, type CockpitParts } from '../src/lib/nav.ts';
+import { stepTree } from '../src/lib/navTree.ts';
+import { OPEN_SCREEN_ID } from '../src/lib/openlink.ts';
 
-const layout = (dev: boolean, telemetry: boolean | null = null, devices = false) => navGroups(dev, telemetry, devices).map((g) => [g.label, g.items.map((i) => `${i.id}:${i.key}`)]);
+const DEVICES: CockpitParts = { devices: true, without: [] };
+const layout = (dev: boolean, telemetry: boolean | null = null, parts?: CockpitParts) => navGroups(dev, telemetry, parts).map((g) => [g.label, g.items.map((i) => `${i.id}:${i.key}${i.children ? `(${i.children.map((c) => c.id).join(' ')})` : ''}`)]);
 
 test('Game reads the game; Backups and Activity sit with Settings', () => {
   assert.deepEqual(layout(false), [
@@ -33,13 +36,13 @@ test('Developer mode adds Dev before App and moves only Settings to Alt+0', () =
 test('the Cockpit group sits between Game and Dev, one entry while Live telemetry is off, without keys', () => {
   for (const dev of [false, true]) {
     assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'), 'nothing while its state is not read');
-    assert.deepEqual(layout(dev, false, true)[3], ['Cockpit', ['telemetry:']], 'off: the one entry that says how to turn it on');
+    assert.deepEqual(layout(dev, false, DEVICES)[3], ['Cockpit', ['telemetry:']], 'off: the one entry that says how to turn it on');
   }
-  const cockpit = ['Cockpit', ['telemetry:', 'tele-missions:', 'tele-sharing:', 'tele-display:', 'tele-designer:', 'tele-view:', 'devices:']];
-  assert.deepEqual(layout(false, true, true)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
-  assert.deepEqual(layout(false, true, true)[3], cockpit);
-  assert.deepEqual(layout(false, true, true).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
-  const withDev = layout(true, true, true);
+  const cockpit = ['Cockpit', ['telemetry:(tele-missions)', 'tele-sharing:(share-bridge share-relay share-lan share-overlay)', 'tele-screens:(tele-designer tele-view tele-display)', 'devices:']];
+  assert.deepEqual(layout(false, true, DEVICES)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
+  assert.deepEqual(layout(false, true, DEVICES)[3], cockpit);
+  assert.deepEqual(layout(false, true, DEVICES).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
+  const withDev = layout(true, true, DEVICES);
   assert.deepEqual(withDev.map((g) => g[0]), [null, 'Customize', 'Game', 'Cockpit', 'Dev', 'App']);
   assert.deepEqual(withDev[3], cockpit);
   assert.deepEqual(withDev.at(-1), ['App', ['backups:7', 'activity:8', 'settings:0']]);
@@ -50,7 +53,7 @@ test('the Cockpit group sits between Game and Dev, one entry while Live telemetr
 
 test('Live telemetry keeps its id and Experimental badge; the pages have labels and icons-only names', () => {
   const items = navItems(false, true).filter((i) => isCockpitScreen(i.id));
-  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Display window', 'Designer', 'Cockpit view']);
+  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Programs on this PC', 'Team relay', 'Phone or tablet', 'Stream overlay', 'Screens', 'Designer', 'Cockpit view', 'Display window']);
   assert.equal(items[0]!.badge, 'Experimental');
   assert.ok(items.slice(1).every((i) => !i.badge));
   assert.ok(items.every((i) => i.description.length > 0));
@@ -62,4 +65,47 @@ test('Live telemetry keeps its id and Experimental badge; the pages have labels 
   assert.equal(findNav('telemetry').label, 'Live telemetry');
   assert.ok(isTelemetryScreen('telemetry') && isTelemetryScreen('tele-missions'));
   assert.ok(!isTelemetryScreen('tele-sharing') && !isTelemetryScreen('tele-display'));
+});
+
+test('every older page id still names a page, and an open link’s screens too', () => {
+  for (const id of ['telemetry', 'tele-missions', 'tele-sharing', 'tele-display', 'tele-designer', 'tele-view', 'devices', ...Object.values(OPEN_SCREEN_ID)]) {
+    assert.ok(isScreen(id), id);
+    assert.equal(findNav(id).id, id);
+  }
+  assert.ok(!isScreen('sharing') && !isScreen(null));
+});
+
+test('the palette names the page a page is under', () => {
+  const by = (id: string) => fullLabel(navItems(false, true).find((i) => i.id === id)!);
+  assert.equal(by('share-overlay'), 'Sharing: Stream overlay');
+  assert.equal(by('tele-designer'), 'Screens: Designer');
+  assert.equal(by('tele-sharing'), 'Sharing');
+  assert.equal(parentOf('tele-view'), 'tele-screens');
+  assert.equal(parentOf('tele-sharing'), null);
+});
+
+test('a way of sharing this build does not have is left out; the others stay', () => {
+  const ids = navItems(false, true, { devices: false, without: ['share-lan'] }).map((i) => i.id);
+  assert.deepEqual(SHARE_SCREENS.filter((s) => ids.includes(s)), ['share-bridge', 'share-relay', 'share-overlay']);
+});
+
+test('open branches: saved ones are read defensively, the keys walk what is shown', () => {
+  assert.deepEqual(parseOpenBranches(null), []);
+  assert.deepEqual(parseOpenBranches('{nope'), []);
+  assert.deepEqual(parseOpenBranches('["tele-screens","home","share-lan",3,"tele-sharing"]'), ['tele-sharing', 'tele-screens'], 'only pages that hold others');
+  const groups = navGroups(false, true, DEVICES);
+  const closed = shownItems(groups, []);
+  assert.ok(!closed.some((x) => x.key === 'share-bridge'));
+  assert.deepEqual(stepTree(closed, 'tele-sharing', 'ArrowRight'), { expand: 'tele-sharing' });
+  assert.deepEqual(stepTree(closed, 'tele-sharing', 'ArrowDown'), { focus: 'tele-screens' });
+  const open = shownItems(groups, ['tele-sharing']);
+  assert.deepEqual(stepTree(open, 'tele-sharing', 'ArrowRight'), { focus: 'share-bridge' });
+  assert.deepEqual(stepTree(open, 'share-lan', 'ArrowLeft'), { focus: 'tele-sharing' });
+  assert.deepEqual(stepTree(open, 'tele-sharing', 'ArrowLeft'), { collapse: 'tele-sharing' });
+  assert.deepEqual(stepTree(open, 'home', 'End'), { focus: 'settings' });
+  assert.equal(stepTree(open, 'shops', 'ArrowRight'), null);
+  // As icons only: the parents alone, and Right has nothing to open.
+  const rail = shownItems(groups, ['tele-sharing'], true);
+  assert.ok(!rail.some((x) => x.key === 'share-bridge'));
+  assert.equal(stepTree(rail, 'tele-sharing', 'ArrowRight'), null);
 });

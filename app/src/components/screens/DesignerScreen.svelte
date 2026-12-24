@@ -26,7 +26,10 @@
   type Tab = 'panels' | 'looks' | 'screens';
   const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
   const want = params.get('dtab');
-  let tab = $state<Tab>(want === 'looks' || want === 'screens' ? want : 'panels');
+  // Screens > Edit: that design, in the Screens tab.
+  const asked = designer.editNext;
+  designer.editNext = null;
+  let tab = $state<Tab>(asked ? 'screens' : want === 'looks' || want === 'screens' ? want : 'panels');
   const edit = params.get('dedit');
 
   designer.ensure();
@@ -60,7 +63,7 @@
     {:else if tab === 'looks'}
       <LooksTab initial={want === 'looks' ? edit : null} />
     {:else}
-      <ScreensTab initial={want === 'screens' ? edit : null} />
+      <ScreensTab initial={asked ?? (want === 'screens' ? edit : null)} />
     {/if}
   </div>
 </div>

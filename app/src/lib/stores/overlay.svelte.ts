@@ -28,6 +28,14 @@ class OverlayView {
   /** Polls and changes are numbered; an older answer never overwrites a newer one. */
   private order = new AnswerOrder();
 
+  private asked = false;
+  /** Read the status once (the sidebar and Sharing say whether it is on); `watch` keeps it fresh. */
+  ensure(): void {
+    if (this.asked) return;
+    this.asked = true;
+    if (!this.status) void this.read();
+  }
+
   watch(): () => void {
     this.watchers++;
     if (this.watchers === 1) this.start();

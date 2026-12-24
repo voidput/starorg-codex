@@ -96,8 +96,10 @@ test('a monitor pick centres the saved size on it, never larger than it', () => 
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
-test('Sharing embeds the same sections as Settings, and the stream overlay card', () => {
-  const sharing = src('components/screens/SharingScreen.svelte');
+test('each way of sharing has the same section as Settings, on a page of its own', () => {
+  const sharing = src('components/screens/SharePage.svelte');
+  // The Sharing page itself is the four rows: no settings on it.
+  assert.ok(!/<(Bridge|Relay|Lan|Overlay)\w*(Section|Panel)/.test(src('components/screens/SharingScreen.svelte')));
   const settings = src('components/settings/TelemetryCategory.svelte');
   // Sharing's LAN view card hands its pairing to the page's "Pair a device" drawer (`drawer`).
   assert.ok(sharing.includes('<LanSection drawer />') && settings.includes('<LanSection />'));

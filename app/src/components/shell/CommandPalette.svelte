@@ -9,7 +9,7 @@
    */
   import * as Dialog from '@/components/ui/dialog';
   import { Input } from '@/components/ui/input';
-  import { navGroups, type ScreenId } from '@/lib/nav';
+  import { flatItems, fullLabel, navGroups, type ScreenId } from '@/lib/nav';
   import { app } from '@/lib/stores/app.svelte';
   import { dev } from '@/lib/stores/dev.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -17,6 +17,7 @@
   import { whereToBuyLabel } from '@/lib/shops';
   import { shopsState } from '@/lib/stores/shops.svelte';
   import { cn } from '@/lib/utils';
+  import { share } from '@/lib/stores/shareState.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { VIRPIL_PLUGIN } from '@/lib/plugins';
   import { zoomTarget } from '@/lib/uiscale';
@@ -50,8 +51,9 @@
   });
   const cmds = $derived<Cmd[]>([
     // Hint: the shortcut, else the badge, else the sidebar group (only Dev screens read "Developer").
-    ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, plugins.phase(VIRPIL_PLUGIN) === 'on').flatMap((g) =>
-      g.items.map((n) => ({ id: `go-${n.id}`, label: `Go to ${n.label}`, hint: n.key ? `Alt+${n.key}` : (n.badge ?? (g.label === 'Dev' ? 'Developer' : (g.label ?? 'Screen'))), run: () => go(n.id) })),
+    ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, { devices: plugins.phase(VIRPIL_PLUGIN) === 'on', without: share.without }).flatMap((g) =>
+      // A page under another carries that one's name ("Sharing: Stream overlay").
+      flatItems([g]).map((n) => ({ id: `go-${n.id}`, label: `Go to ${fullLabel(n)}`, hint: n.key ? `Alt+${n.key}` : (n.badge ?? (g.label === 'Dev' ? 'Developer' : (g.label ?? 'Screen'))), run: () => go(n.id) })),
     ),
     ...app.channels.map((c) => ({ id: `ch-${c.channel}`, label: `Switch to ${c.channel}`, hint: 'Channel', run: () => app.selectChannel(c.channel) })),
     ...(app.channel?.set_up && !app.blocked ? [{ id: 'apply', label: `Apply to ${app.channel.channel}`, hint: 'Action', run: () => app.requestApply() }] : []),
