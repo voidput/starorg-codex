@@ -1,27 +1,33 @@
 /**
  * Display sets (docs/plans/specs/telemetry-interactive-cockpit.md section 7): a named list of up
  * to three displays, each with the cockpit screen it shows, the monitor it goes to and its mode,
- * so one click opens a whole multi-monitor setup. Pure rules, unit-tested in
+ * and of up to eight paired phones and tablets, each with its screen, so one click opens a whole
+ * setup. Pure rules, unit-tested in
  * tests/displaysets.test.ts; lib/stores/displays.svelte.ts carries them out.
  *
  * - Kept in this PC's localStorage ([`DISPLAY_SETS_KEY`]), never in the cockpit layouts file that
  *   can be exported: a monitor's name and place are this PC's.
  * - Read as untrusted: a damaged value is no sets, a damaged set or line is left out, everything
  *   has a limit. A value written by a newer app is shown as such and never written over.
- * - A line has a `kind`. Today only `window`, a display window on this PC; another kind (a paired
- *   phone or tablet) is left out by this version, not guessed at.
- * - Line n of a set is display n: its size is the display's own last one, no larger than the
+ * - A line has a `kind`: `window`, a display window on this PC, or `device`, a phone or tablet
+ *   paired with LAN view (one line each). Another kind is left out, not guessed at. A build
+ *   without LAN view keeps the device lines and says they are not available.
+ * - Windows come first, then devices. Window line n of a set is display n: its size is the display's own last one, no larger than the
  *   monitor. A monitor that is not there: that display opens windowed, where the desktop puts it.
  */
+import type { LanDevice, LanStatus } from './contract/lan';
 import type { DisplayOpenRequest, DisplayWindow } from './contract/telemetry';
 import { DISPLAY_MODES, DISPLAY_SLOTS, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo } from './display.ts';
+import { lanStateText } from './lanView.ts';
 
 export const DISPLAY_SETS_KEY = 'starorg.telemetry.displaySets';
 export const MAX_SETS = 12;
 export const MAX_SET_NAME = 40;
 /** One line per display window. */
 export const MAX_SET_WINDOWS = DISPLAY_SLOTS.length;
-const MAX_JSON = 64 * 1024;
+/** One line per paired device (`lan/devices.rs` `MAX_DEVICES`). */
+export const MAX_SET_DEVICES = 8;
+const MAX_JSON = 128 * 1024;
 const MAX_REF = 200;
 
 /** A monitor by name and place (physical px): two of one model differ by their place. */
@@ -46,8 +52,19 @@ export interface WindowEntry {
   /** Fullscreen only with a monitor. */
   mode: DisplayMode;
 }
-/** One line of a set. A paired device becomes a second member of this union. */
-export type SetEntry = WindowEntry;
+/** A paired phone or tablet: the screen it is asked to open (`lan_device_screen`). */
+export interface DeviceEntry {
+  kind: 'device';
+  /** The paired device's id (`LanDevice.id`); paired again it has another one. */
+  device: string;
+  /** Its name when it was picked: what is said once it is no longer paired. */
+  device_name: string | null;
+  /** A ready-made screen or one of yours; a device cannot open a pack's. */
+  screen: string;
+  screen_name: string | null;
+}
+/** One line of a set. */
+export type SetEntry = WindowEntry | DeviceEntry;
 
 export interface DisplaySet {
   id: string;
@@ -62,6 +79,16 @@ export interface DisplaySets {
 }
 
 export const newEntry = (): WindowEntry => ({ kind: 'window', screen: null, screen_name: null, monitor: null, mode: 'windowed' });
+
+type Lines = { entries: readonly SetEntry[] };
+/** The display windows of a set, in order: the n-th is display n. */
+export const windowsOf = (s: Lines): WindowEntry[] => s.entries.filter((e) => e.kind === 'window');
+export const devicesOf = (s: Lines): DeviceEntry[] => s.entries.filter((e) => e.kind === 'device');
+/** "2 displays, 1 device". */
+export function countText(s: Lines): string {
+  const n = (k: number, one: string) => (k ? [`${k} ${one}${k === 1 ? '' : 's'}`] : []);
+  return [...n(windowsOf(s).length, 'display'), ...n(devicesOf(s).length, 'device')].join(', ');
+}
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
@@ -82,8 +109,16 @@ function parseMonitor(v: unknown): MonitorRef | null {
   return { name, x: n[0]!, y: n[1]!, width: n[2]!, height: n[3]! };
 }
 
+/** An id as LAN view takes them (`lan/screens.rs` `valid_ref`). */
+const idOf = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : null);
+
 function parseEntry(v: unknown): SetEntry | null {
   const o = obj(v);
+  if (o?.kind === 'device') {
+    const device = idOf(o.device);
+    const screen = idOf(o.screen);
+    return device && screen ? { kind: 'device', device, device_name: text(o.device_name, 64) || null, screen, screen_name: text(o.screen_name, 120) || null } : null;
+  }
   if (o?.kind !== 'window') return null;
   const screen = typeof o.screen === 'string' && o.screen.length > 0 && o.screen.length <= MAX_REF ? o.screen : null;
   const monitor = parseMonitor(o.monitor);
@@ -112,10 +147,10 @@ export function parseSets(json: string | null | undefined): DisplaySets {
     const id = typeof s?.id === 'string' && /^[a-z0-9-]{1,40}$/.test(s.id) ? s.id : null;
     const name = cleanName(s?.name);
     if (!s || !id || ids.has(id) || !name || !Array.isArray(s.entries)) continue;
-    const entries = s.entries
-      .slice(0, 32)
-      .flatMap((e) => parseEntry(e) ?? [])
-      .slice(0, MAX_SET_WINDOWS);
+    const lines = { entries: s.entries.slice(0, 32).flatMap((e) => parseEntry(e) ?? []) };
+    // The first line of each device counts.
+    const devices = [...new Map(devicesOf(lines).reverse().map((e) => [e.device, e])).values()].reverse();
+    const entries: SetEntry[] = [...windowsOf(lines).slice(0, MAX_SET_WINDOWS), ...devices.slice(0, MAX_SET_DEVICES)];
     if (!entries.length) continue;
     ids.add(id);
     sets.push({ id, name, entries });
@@ -141,7 +176,7 @@ export function setProblem(set: DisplaySet, sets: readonly DisplaySet[]): string
 
 /** The sets with `set` saved: in its place, or at the end. */
 export function putSet(sets: readonly DisplaySet[], set: DisplaySet): DisplaySet[] {
-  const s = { ...set, name: cleanName(set.name) };
+  const s = { ...set, name: cleanName(set.name), entries: [...windowsOf(set), ...devicesOf(set)] };
   return sets.some((x) => x.id === s.id) ? sets.map((x) => (x.id === s.id ? s : x)) : [...sets, s];
 }
 
@@ -212,7 +247,7 @@ export function staysPut(w: Pick<DisplayWindow, 'mode' | 'monitor'>, p: Placed, 
 }
 
 /** "Save what is open now as a set": the open displays in order, with what each shows. */
-export function entriesFromOpen(open: readonly DisplayWindow[], shows: (slot: DisplaySlot) => { id: string; name: string } | null): SetEntry[] {
+export function entriesFromOpen(open: readonly DisplayWindow[], shows: (slot: DisplaySlot) => { id: string; name: string } | null): WindowEntry[] {
   return [...open]
     .sort((a, b) => a.slot - b.slot)
     .slice(0, MAX_SET_WINDOWS)
@@ -221,6 +256,78 @@ export function entriesFromOpen(open: readonly DisplayWindow[], shows: (slot: Di
       const monitor = w.monitor ? refOf(w.monitor) : null;
       return { kind: 'window', screen: s?.id ?? null, screen_name: s?.name ?? null, monitor, mode: w.mode === 'fullscreen' && !monitor ? 'windowed' : w.mode };
     });
+}
+
+// ---- Paired phones and tablets ------------------------------------------------------------------
+
+type LanNow = Pick<LanStatus, 'available' | 'settings' | 'state' | 'telemetry_on' | 'devices'>;
+/** What the Designer has: `read` false while (or when) that is not known, so nothing is called missing. */
+export interface ScreensNow {
+  read: boolean;
+  /** One of yours or a ready-made one. */
+  has: (id: string) => boolean;
+  fromPack: (id: string) => boolean;
+}
+
+/** Why a device line cannot be carried out now. `lan`: LAN view's settings are where to change it. */
+export interface DeviceStop {
+  why: 'no-lan' | 'lan-off' | 'unpaired' | 'screens-off' | 'pack' | 'missing';
+  text: string;
+  lan: boolean;
+}
+
+export const pairedDevice = (e: DeviceEntry, lan: Pick<LanStatus, 'devices'> | null): LanDevice | null => (Array.isArray(lan?.devices) ? lan.devices.find((d) => d.id === e.device) : undefined) ?? null;
+
+/** The device's name now, else as it was picked. */
+export const deviceName = (e: DeviceEntry, lan: Pick<LanStatus, 'devices'> | null): string => pairedDevice(e, lan)?.name ?? e.device_name ?? 'A phone or tablet';
+
+export function deviceStop(e: DeviceEntry, lan: LanNow, screens: ScreensNow): DeviceStop | null {
+  if (!lan.available) return { why: 'no-lan', text: 'Not available: this build has no LAN view.', lan: false };
+  const d = pairedDevice(e, lan);
+  if (!d) return { why: 'unpaired', text: 'It is no longer paired. Pair it again, then pick it in the set.', lan: true };
+  if (!lan.settings.enabled || lan.state === 'off') return { why: 'lan-off', text: 'LAN view is off.', lan: true };
+  // Waiting for the live data is no fault: the device opens the screen when it comes back.
+  if (lan.state !== 'listening' && lan.state !== 'waiting_for_telemetry') return { why: 'lan-off', text: lanStateText(lan), lan: true };
+  if (!d.screens) return { why: 'screens-off', text: '"Screens on this device" is off.', lan: true };
+  if (!screens.read || screens.has(e.screen)) return null;
+  const name = e.screen_name ? `"${e.screen_name}"` : 'The screen';
+  if (screens.fromPack(e.screen)) return { why: 'pack', text: `${name} is from a pack. Duplicate it in the Designer first, then pick the copy.`, lan: false };
+  return { why: 'missing', text: `${name} is missing.`, lan: false };
+}
+
+/** What sending a set's device lines came to. */
+export interface DevicesSent {
+  /** One line per device. */
+  notes: string[];
+  failed: number;
+  /** LAN view's settings are where a line that failed is put right. */
+  lan: boolean;
+}
+
+/**
+ * The device lines of a set, one after the other; one that cannot be carried out never stops the
+ * next. `lan` null: it could not be read. `send` gives why it was refused, or whether the device is
+ * connected now.
+ */
+export async function sendDevices(entries: readonly DeviceEntry[], lan: LanNow | null, screens: ScreensNow, nameOf: (id: string) => string | null, send: (e: DeviceEntry) => Promise<{ refused: string } | { connected: boolean }>): Promise<DevicesSent> {
+  const out: DevicesSent = { notes: [], failed: 0, lan: false };
+  for (const e of entries) {
+    const name = deviceName(e, lan);
+    const stop = lan ? deviceStop(e, lan, screens) : { text: 'LAN view could not be read.', lan: false };
+    const r = stop ? { refused: stop.text } : await send(e);
+    if ('refused' in r) {
+      out.failed++;
+      out.lan ||= !!stop?.lan;
+      out.notes.push(`${name}: ${r.refused}`);
+    } else out.notes.push(`${name}: ${nameOf(e.screen) ?? e.screen_name ?? 'its screen'} opens ${r.connected ? 'now' : 'when it comes back'}.`);
+  }
+  return out;
+}
+
+/** "Save what is open now as a set": the devices whose screen was set on this PC. */
+export function entriesFromDevices(lan: Pick<LanStatus, 'available' | 'devices'> | null, nameOf: (id: string) => string | null): DeviceEntry[] {
+  if (!lan?.available || !Array.isArray(lan.devices)) return [];
+  return lan.devices.flatMap((d): DeviceEntry[] => (d.screens && d.screen ? [{ kind: 'device', device: d.id, device_name: d.name, screen: d.screen, screen_name: nameOf(d.screen) }] : [])).slice(0, MAX_SET_DEVICES);
 }
 
 // ---- The "Open telemetry display" button --------------------------------------------------------
@@ -243,15 +350,16 @@ export type ButtonDoes = { kind: 'open'; slot: DisplaySlot; label: string } | { 
 /**
  * With displays open it closes: all of them when a set was opened last, else the last one used (or
  * the highest open one). With none open it opens what was used last; a set since deleted: display 1.
+ * A set of devices only opens nothing here that could be closed: a click sends it again.
  */
 export function buttonDoes(last: LastOpened, open: readonly DisplaySlot[], sets: readonly DisplaySet[]): ButtonDoes {
   const n = (slot: DisplaySlot, always: boolean) => (always || slot > 1 ? ` ${slot}` : '');
-  if (open.length) {
+  const set = 'set' in last ? sets.find((s) => s.id === last.set) : undefined;
+  if (open.length && !(set && !windowsOf(set).length)) {
     if ('set' in last) return { kind: 'close', slots: [...open], label: open.length > 1 ? 'Close telemetry displays' : 'Close telemetry display' };
     const slot = open.includes(last.slot) ? last.slot : ([...open].sort((a, b) => b - a)[0] as DisplaySlot);
     return { kind: 'close', slots: [slot], label: `Close telemetry display${n(slot, open.length > 1)}` };
   }
-  const set = 'set' in last ? sets.find((s) => s.id === last.set) : undefined;
   if (set) return { kind: 'open-set', set, label: `Open displays: ${set.name}` };
   const slot = 'slot' in last ? last.slot : 1;
   return { kind: 'open', slot, label: `Open telemetry display${n(slot, false)}` };

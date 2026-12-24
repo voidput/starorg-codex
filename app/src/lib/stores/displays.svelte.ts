@@ -6,6 +6,8 @@
  * - `shows`: the screen design each display has (null: the classic pages), its own localStorage
  *   key, followed when the display changes it ("Classic pages").
  * - Sets and what was opened last are this PC's (localStorage), never in the layouts file.
+ * - A set's phones and tablets go through LAN view (`lan.deviceScreen`), as in the device's row.
+ *   Nothing is turned on for them here: a line that cannot be carried out says why.
  * - One thing at a time (`displayWin.busy`), and nothing throws: what went wrong is a toast.
  */
 import { toContractError } from '@/lib/contract/client';
@@ -19,22 +21,33 @@ import {
   DISPLAY_LAST_KEY,
   DISPLAY_SETS_KEY,
   buttonDoes,
+  devicesOf,
+  entriesFromDevices,
   entriesFromOpen,
   freeSlot,
   lastValue,
   parseLast,
+  pairedDevice,
   parseSets,
   placeEntry,
   putSet,
+  sendDevices,
   setsJson,
   staysPut,
+  windowsOf,
+  type DeviceEntry,
+  type DevicesSent,
   type DisplaySet,
   type DisplaySets,
   type LastOpened,
+  type ScreensNow,
   type SetEntry,
+  type WindowEntry,
 } from '@/lib/displaySets';
 import { readSaved, savedFrame, savePlaced } from '@/lib/displayWindow';
+import { app } from '@/lib/stores/app.svelte';
 import { displayWin } from '@/lib/stores/displayWin.svelte';
+import { lan } from '@/lib/stores/lan.svelte';
 import { toast } from '@/lib/stores/toast.svelte';
 
 function get(key: string): string | null {
@@ -84,6 +97,13 @@ class Displays {
   nameOf(id: string): string | null {
     return (designer.shown.find((d) => d.id === id) ?? builtinDesignOf(id))?.name ?? null;
   }
+
+  /** What a device line's screen is looked up in. */
+  screensNow = $derived<ScreensNow>({
+    read: designer.loaded && !designer.error,
+    has: (id) => !!builtinDesignOf(id) || designer.designs.some((d) => d.id === id),
+    fromPack: (id) => designer.packItems.some((it) => it.ref === id && !!it.screen),
+  });
 
   #remember(l: LastOpened): void {
     this.last = l;
@@ -140,17 +160,37 @@ class Displays {
   }
 
   /**
-   * Open a set: line n is display n, moved there if it is open; displays the set does not list
-   * close. Says what is not as the set wants it. Returns the displays it opened.
+   * Open a set: window line n is display n, moved there if it is open; displays the set does not
+   * list close (a set of devices only leaves them alone). Then its phones and tablets; others are
+   * left alone. Every line is tried, and what is not as the set wants it is said. Returns the
+   * displays it opened.
    */
   async openSet(set: DisplaySet, focus = true): Promise<DisplaySlot[]> {
     const done = await this.#run(async () => {
+      const windows = windowsOf(set);
+      const devices = devicesOf(set);
+      const w = await this.#openWindows(windows, focus);
+      const d = await this.#sendDevices(devices);
+      this.#remember({ set: set.id });
+      const notes = [...w.notes, ...d.notes].join('\n');
+      const settings = d.lan ? { label: 'LAN view settings', run: () => { app.settingsSection = 'lan-view'; app.go('settings'); } } : undefined;
+      if (w.failed + d.failed) toast('error', `${set.name}: not every display opened`, notes, settings);
+      else if (w.notes.length) toast('warning', `${set.name} is open`, notes);
+      else if (d.notes.length) toast('success', windows.length ? `${set.name} is open` : `${set.name} is sent`, notes);
+      return w.used;
+    });
+    return done ?? [];
+  }
+
+  async #openWindows(entries: readonly WindowEntry[], focus: boolean): Promise<{ used: DisplaySlot[]; notes: string[]; failed: number }> {
+    const used: DisplaySlot[] = [];
+    const notes: string[] = [];
+    let failed = 0;
+    if (!entries.length) return { used, notes, failed };
+    try {
       const [mons, open] = await Promise.all([telemetryApi.displayMonitors(), telemetryApi.displayWindows()]);
       const list = Array.isArray(mons.monitors) ? mons.monitors : [];
-      const used: DisplaySlot[] = [];
-      const notes: string[] = [];
-      let failed = 0;
-      for (const [i, e] of set.entries.entries()) {
+      for (const [i, e] of entries.entries()) {
         const slot = DISPLAY_SLOTS[i];
         if (!slot) break;
         used.push(slot);
@@ -170,12 +210,24 @@ class Displays {
         }
       }
       for (const s of displayWin.openSlots) if (!used.includes(s)) await displayWin.closeSlot(s);
-      this.#remember({ set: set.id });
-      if (failed) toast('error', `${set.name}: not every display opened`, notes.join(' '));
-      else if (notes.length) toast('warning', `${set.name} is open`, notes.join(' '));
-      return used;
+    } catch (err) {
+      failed++;
+      notes.push(`Displays on this PC: ${toContractError(err).message}`);
+    }
+    return { used, notes, failed };
+  }
+
+  async #sendDevices(entries: readonly DeviceEntry[]): Promise<DevicesSent> {
+    if (!entries.length) return { notes: [], failed: 0, lan: false };
+    designer.ensure();
+    if (!designer.loaded) await designer.loadPacks().then(() => designer.load());
+    return sendDevices(entries, await lan.refresh(), this.screensNow, (id) => this.nameOf(id), async (e) => {
+      if (await lan.deviceScreen(e.device, e.screen)) return { connected: !!pairedDevice(e, lan.status)?.connected };
+      const refused = lan.error ?? 'Not sent.';
+      // Said in the set's result; the LAN view card has nothing to add.
+      lan.error = null;
+      return { refused };
     });
-    return done ?? [];
   }
 
   /** What the button would open, without taking the focus (the open when the game starts). Throws the contract error; returns the displays opened. */
@@ -200,10 +252,14 @@ class Displays {
 
   /** The lines of "Save what is open now as a set". Throws the contract error. */
   async openNow(): Promise<SetEntry[]> {
-    return entriesFromOpen(await telemetryApi.displayWindows(), (slot) => {
-      const id = this.shows[slot];
-      return id ? { id, name: this.screenName(slot).replace(/^missing: /, '') } : null;
-    });
+    const [windows, now] = await Promise.all([telemetryApi.displayWindows(), lan.refresh()]);
+    return [
+      ...entriesFromOpen(windows, (slot) => {
+        const id = this.shows[slot];
+        return id ? { id, name: this.screenName(slot).replace(/^missing: /, '') } : null;
+      }),
+      ...entriesFromDevices(now, (id) => this.nameOf(id)),
+    ];
   }
 }
 

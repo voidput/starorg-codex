@@ -366,7 +366,8 @@ A paired device can show screen designs (`lan/screens.rs`, `lib/remote/screens.t
   user wrote is the user's. The page then runs the parsers it uses for the app's own file.
 - **Set from the PC, per device** (owner, 2026-12-24: a paired device has a cockpit selection of its
   own, independent of the PC and of other devices). `lan_device_screen { id, screen: string | null }`
-  from the device's row ("Cockpit screen"); a display set can use the same command. A new choice wins once:
+  from the device's row ("Cockpit screen"); a display set uses the same command for its device lines
+  ([display sets](telemetry-display-window.md#several-displays-and-display-sets-20)). A new choice wins once:
   the device compares its number (`screen_rev`) with the last one it followed, for unequal, not for
   greater, so a restored device file or a number that starts again is followed too; a new pairing
   has a new device id and counts from the start. "Open it now" sets the same screen again. The

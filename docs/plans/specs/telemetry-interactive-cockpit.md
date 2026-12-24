@@ -391,7 +391,9 @@ slot. It differs from the plan below in this:
   `place`, which moves an open display by reopening it.
 - A monitor that is not there: the display opens windowed where the desktop puts it (not always the
   main one) and a message says so.
-- Not built: pop-outs, keep on top, paired devices in a set (the entry's `kind` has room for them).
+- Paired phones and tablets are lines of a set (`kind: 'device'`), beside the three windows or on
+  their own: [how](telemetry-display-window.md#several-displays-and-display-sets-20).
+- Not built: pop-outs, keep on top.
 
 The plan, as written before (one window then): one window, label `telemetry-display`, one capability file, one reopen slot, keys without
 a slot. For N:
