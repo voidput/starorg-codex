@@ -8,6 +8,7 @@
 //! code while held, and neither is held while the other side's `state` lock is wanted, so a
 //! call from under `TelemetryHost`'s state lock is as safe as a push to the bridge hub.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value as Json;
@@ -38,6 +39,8 @@ struct Cut {
     log_armistice: Option<bool>,
     /// The frame signals were cleared and no frame came since.
     cleared: bool,
+    /// How far the jump under way is.
+    jump: publish::JumpProgress,
 }
 
 impl Default for SignalFeed {
@@ -56,6 +59,7 @@ impl Default for SignalFeed {
                 channel: None,
                 log_armistice: None,
                 cleared: true,
+                jump: publish::JumpProgress::default(),
             }),
         }
     }
@@ -96,6 +100,7 @@ impl SignalFeed {
             channel: channel.map(str::to_owned),
             log_armistice: None,
             cleared: true,
+            jump: publish::JumpProgress::default(),
         };
         self.publisher.publish(
             epoch,
@@ -107,7 +112,7 @@ impl SignalFeed {
 
     fn clear(&self, c: &mut Cut, epoch: Epoch, link: Link, at_ms: u64) {
         if !c.cleared {
-            self.publisher.stale(epoch, &FRAME_FAMILIES, at_ms);
+            self.publisher.frames_stale(epoch, &FRAME_FAMILIES, at_ms);
             c.cleared = true;
         }
         self.publisher.publish(
@@ -144,6 +149,19 @@ impl SignalFeed {
     pub fn log_armistice(&self, session: u64) -> Option<bool> {
         let c = self.cut();
         c.log_armistice.filter(|_| c.session == session)
+    }
+
+    /// How much of the jump under way is done, after this frame; call it once a frame.
+    pub fn jump(
+        &self,
+        session: u64,
+        ship: Option<&starorg_telemetry::frames::Ship>,
+    ) -> Option<f64> {
+        let mut c = self.cut();
+        if c.session != session {
+            return None;
+        }
+        c.jump.step(ship)
     }
 
     pub fn set_log_armistice(&self, session: u64, armistice: Option<bool>) {
@@ -221,6 +239,28 @@ impl SignalFeed {
         };
         let batch = publish::mission_batch(missions, cooldowns, at_ms as i64);
         self.publisher.publish(epoch, c.source, at_ms, batch);
+    }
+
+    /// The `game.log.*` signals of the reader whose stop flag is `stop`: dropped once it is set
+    /// (looked at under the feed's lock, so nothing of a stopped reader comes after
+    /// [`Self::log_off`]).
+    pub fn log(&self, session: u64, stop: &AtomicBool, batch: Batch, at_ms: u64) {
+        let c = self.cut();
+        let Some(epoch) = c.epoch.filter(|_| c.session == session) else {
+            return;
+        };
+        if !stop.load(Ordering::SeqCst) {
+            self.publisher.publish(epoch, c.source, at_ms, batch);
+        }
+    }
+
+    /// The Game.log reader stopped (its stop flag is set).
+    pub fn log_off(&self, session: u64, at_ms: u64) {
+        let c = self.cut();
+        if let Some(epoch) = c.epoch.filter(|_| c.session == session) {
+            self.publisher
+                .publish(epoch, c.source, at_ms, publish::log_off_batch());
+        }
     }
 
     /// The stream stopped: every signal goes back to its first value, then `game.link` reads

@@ -187,11 +187,49 @@ fn version_1_has_151_signals() {
     assert_eq!((levels, pulses), (39, 12));
 }
 
-/// Free text can hold a name. Every text signal is identity class, except these three,
+#[test]
+fn version_2_adds_36_plain_signals() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 2).collect();
+    let count = |f: Family| added.iter().filter(|d| d.family == f).count();
+    assert_eq!(count(Family::Actor), 11);
+    assert_eq!(count(Family::Ship), 16);
+    assert_eq!(count(Family::Mission), 9);
+    assert_eq!(added.len(), 36);
+    // Numbers, counts and switches: no text, so nothing that can hold a name or a place.
+    for d in added {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!matches!(d.kind, Kind::Text { .. }), "{}", d.id);
+    }
+}
+
+#[test]
+fn version_3_adds_81_plain_log_signals() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 3).collect();
+    assert_eq!(added.len(), 81);
+    for d in &added {
+        assert!(d.from_log() && d.family == Family::Game, "{}", d.id);
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+    }
+    assert_eq!(signals().iter().filter(|d| d.from_log()).count(), 81);
+    // The only text is one of a fixed list of words.
+    let texts: Vec<_> = added
+        .iter()
+        .filter(|d| matches!(d.kind, Kind::Text { .. }))
+        .map(|d| d.id)
+        .collect();
+    assert_eq!(texts, ["game.log.last_event"]);
+}
+
+/// Free text can hold a name. Every text signal is identity class, except these four,
 /// whose values come from a closed or build-defined list (spec Open 9; threat model R19).
 #[test]
 fn text_signals_are_identity_unless_listed() {
-    const PLAIN_TEXT: &[&str] = &["ship.class", "game.channel", "game.locomotion"];
+    const PLAIN_TEXT: &[&str] = &[
+        "ship.class",
+        "game.channel",
+        "game.locomotion",
+        "game.log.last_event",
+    ];
     for def in signals() {
         if matches!(def.kind, Kind::Text { .. }) {
             assert_eq!(

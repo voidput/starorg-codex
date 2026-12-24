@@ -1,5 +1,7 @@
-//! Catalogue version 1: 151 signals (control 35, ship 30, alert 54, mission 10, game 15,
-//! identity 7). Append only: a new signal goes at the end with `since` set to the bumped
+//! Catalogue version 3: 268 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
+//! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
+//! (`game.log.*`), all plain. Append only: a new signal goes at the end with `since` set to the bumped
 //! [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
@@ -63,6 +65,9 @@ const LAMP: Kind = Kind::State {
     keys: &["off", "nominal", "minor", "major", "unknown"],
 };
 
+/// A power switch as the frame has it.
+const SWITCH: Kind = Kind::State { keys: OFF_ON };
+
 // --- alert -----------------------------------------------------------------------------
 
 const fn level(id: &'static str, severity: Severity) -> SignalDef {
@@ -86,6 +91,26 @@ const fn mission(id: &'static str, kind: Kind) -> SignalDef {
 const fn game(id: &'static str, kind: Kind) -> SignalDef {
     def(id, Family::Game, kind)
 }
+
+/// The player's body and surroundings: numbers only, never a name or a place.
+const fn actor(id: &'static str, kind: Kind) -> SignalDef {
+    def(id, Family::Actor, kind)
+}
+
+/// Added in catalogue version 2.
+const fn v2(d: SignalDef) -> SignalDef {
+    SignalDef { since: 2, ..d }
+}
+
+/// Added in catalogue version 3, from Game.log.
+const fn log(id: &'static str, kind: Kind) -> SignalDef {
+    SignalDef {
+        since: 3,
+        ..game(id, kind)
+    }
+}
+
+const SECONDS: Kind = number(Unit::Seconds, Some(0.0), None, 1.0);
 
 const fn unverified(d: SignalDef) -> SignalDef {
     SignalDef {
@@ -368,4 +393,173 @@ pub(crate) static TABLE: &[SignalDef] = &[
     ident("identity.shard", text(16)),
     ident("identity.shard_id", text(64)),
     ident("identity.location", text(48)),
+    // ---- version 2 ----
+    // actor (11): `actor.vitals` and `actor.environment` of the frame.
+    v2(actor("actor.health", RATIO)),
+    v2(actor("actor.oxygen", RATIO)),
+    v2(actor(
+        "actor.heart_rate",
+        number(Unit::BeatsPerMinute, Some(0.0), None, 1.0),
+    )),
+    v2(actor(
+        "actor.body_temperature",
+        number(Unit::Celsius, None, None, 0.1),
+    )),
+    v2(actor("actor.gravity", number(Unit::G, None, None, 0.1))),
+    // 1 is full, as the game's own meters.
+    v2(actor("actor.food", RATIO)),
+    v2(actor("actor.drink", RATIO)),
+    v2(unverified(actor("actor.intoxication", Kind::Count))),
+    v2(actor(
+        "actor.environment.temperature",
+        number(Unit::Celsius, None, None, 1.0),
+    )),
+    v2(unverified(actor(
+        "actor.environment.radiation",
+        number(Unit::None, Some(0.0), None, 0.1),
+    ))),
+    v2(actor("actor.environment.breathable", Kind::Bool)),
+    // ship (16). `ship.altitude` is the datum's height, or the radar's without one; this is
+    // always the height over the ground below.
+    v2(ship(
+        "ship.altitude_radar",
+        number(Unit::Meters, None, None, 1.0),
+    )),
+    v2(ship(
+        "ship.atmosphere",
+        number(Unit::KilogramsPerCubicMeter, Some(0.0), None, 0.01),
+    )),
+    v2(ship("ship.landed", Kind::Bool)),
+    v2(ship("ship.boost.engaged", Kind::Bool)),
+    // The reserve is spent and has to refill.
+    v2(ship("ship.boost.critical", Kind::Bool)),
+    v2(ship("ship.guns.total", Kind::Count)),
+    // Ready to fire and not without power.
+    v2(ship("ship.guns.ready", Kind::Count)),
+    // The power switches no control group reads.
+    v2(ship("ship.power.coolers", SWITCH)),
+    v2(unverified(ship("ship.power.life_support", SWITCH))),
+    v2(ship("ship.power.sensors", SWITCH)),
+    v2(ship("ship.power.shield_emitters", SWITCH)),
+    v2(ship("ship.power.gravity_generators", SWITCH)),
+    v2(unverified(ship(
+        "ship.quantum.distance",
+        number(Unit::Meters, Some(0.0), None, 1000.0),
+    ))),
+    // Of the longest distance seen in this jump: the game sends only what is left.
+    v2(unverified(ship("ship.quantum.progress", RATIO))),
+    // Over or under the estimated lowest altitude for quantum travel. The height itself is
+    // left out: with the altitude it names the body, and a place is identity class.
+    v2(unverified(ship(
+        "ship.quantum.floor",
+        Kind::State {
+            keys: &["clear", "low"],
+        },
+    ))),
+    v2(unverified(ship("ship.cruise", Kind::Bool))),
+    // mission (9): counts of the Game.log fold. No amount: a wallet change stays out.
+    v2(mission("mission.tracked.present", Kind::Bool)),
+    v2(mission(
+        "mission.session.play_time",
+        number(Unit::Seconds, Some(0.0), None, 1.0),
+    )),
+    v2(mission("mission.session.accepted", Kind::Count)),
+    v2(mission("mission.session.completed", Kind::Count)),
+    v2(mission("mission.session.not_completed", Kind::Count)),
+    v2(mission("mission.session.deaths", Kind::Count)),
+    v2(mission("mission.session.disconnects", Kind::Count)),
+    v2(mission("mission.session.blueprints", Kind::Count)),
+    v2(mission("mission.session.ships_lost", Kind::Count)),
+    // ---- version 3 ----
+    // game.log (81): the Game.log fold as events, times, counts and states, all plain. Each
+    // event is a pulse and the seconds since the newest one; none says who, where, which ship
+    // or which contract. A stale stream leaves them: they do not come from a frame.
+    log("game.log.contract_accepted", Kind::Pulse),
+    log("game.log.contract_accepted.since", SECONDS),
+    log("game.log.contract_completed", Kind::Pulse),
+    log("game.log.contract_completed.since", SECONDS),
+    log("game.log.contract_failed", Kind::Pulse),
+    log("game.log.contract_failed.since", SECONDS),
+    log("game.log.contract_shared", Kind::Pulse),
+    log("game.log.contract_shared.since", SECONDS),
+    log("game.log.blueprint_received", Kind::Pulse),
+    log("game.log.blueprint_received.since", SECONDS),
+    log("game.log.spawned", Kind::Pulse),
+    log("game.log.spawned.since", SECONDS),
+    log("game.log.respawned", Kind::Pulse),
+    log("game.log.respawned.since", SECONDS),
+    log("game.log.ship_destroyed", Kind::Pulse),
+    log("game.log.ship_destroyed.since", SECONDS),
+    log("game.log.ship_lost", Kind::Pulse),
+    log("game.log.ship_lost.since", SECONDS),
+    log("game.log.quantum_routed", Kind::Pulse),
+    log("game.log.quantum_routed.since", SECONDS),
+    log("game.log.quantum_arrived", Kind::Pulse),
+    log("game.log.quantum_arrived.since", SECONDS),
+    log("game.log.armistice_entered", Kind::Pulse),
+    log("game.log.armistice_entered.since", SECONDS),
+    log("game.log.armistice_left", Kind::Pulse),
+    log("game.log.armistice_left.since", SECONDS),
+    log("game.log.monitored_entered", Kind::Pulse),
+    log("game.log.monitored_entered.since", SECONDS),
+    log("game.log.monitored_left", Kind::Pulse),
+    log("game.log.monitored_left.since", SECONDS),
+    log("game.log.jurisdiction_changed", Kind::Pulse),
+    log("game.log.jurisdiction_changed.since", SECONDS),
+    log("game.log.refinery_done", Kind::Pulse),
+    log("game.log.refinery_done.since", SECONDS),
+    log("game.log.session_joined", Kind::Pulse),
+    log("game.log.session_joined.since", SECONDS),
+    log("game.log.session_left", Kind::Pulse),
+    log("game.log.session_left.since", SECONDS),
+    log("game.log.disconnected", Kind::Pulse),
+    log("game.log.disconnected.since", SECONDS),
+    log("game.log.atc_called", Kind::Pulse),
+    log("game.log.atc_called.since", SECONDS),
+    log("game.log.in_session", Kind::Bool),
+    log(
+        "game.log.place",
+        Kind::State {
+            keys: &["menu", "game", "arena"],
+        },
+    ),
+    log("game.log.session_time", SECONDS),
+    log("game.log.queue_position", Kind::Count),
+    log("game.log.ships_nearby", Kind::Count),
+    log("game.log.disconnects", Kind::Count),
+    // One of a fixed list of words and its number ("Contract accepted (3)").
+    log("game.log.last_event", text(40)),
+    // The user's own watches (8): what matched is never here, only that, how often and when.
+    log("game.log.watch1", Kind::Pulse),
+    log("game.log.watch1.count", Kind::Count),
+    log("game.log.watch1.since", SECONDS),
+    log("game.log.watch1.active", Kind::Bool),
+    log("game.log.watch2", Kind::Pulse),
+    log("game.log.watch2.count", Kind::Count),
+    log("game.log.watch2.since", SECONDS),
+    log("game.log.watch2.active", Kind::Bool),
+    log("game.log.watch3", Kind::Pulse),
+    log("game.log.watch3.count", Kind::Count),
+    log("game.log.watch3.since", SECONDS),
+    log("game.log.watch3.active", Kind::Bool),
+    log("game.log.watch4", Kind::Pulse),
+    log("game.log.watch4.count", Kind::Count),
+    log("game.log.watch4.since", SECONDS),
+    log("game.log.watch4.active", Kind::Bool),
+    log("game.log.watch5", Kind::Pulse),
+    log("game.log.watch5.count", Kind::Count),
+    log("game.log.watch5.since", SECONDS),
+    log("game.log.watch5.active", Kind::Bool),
+    log("game.log.watch6", Kind::Pulse),
+    log("game.log.watch6.count", Kind::Count),
+    log("game.log.watch6.since", SECONDS),
+    log("game.log.watch6.active", Kind::Bool),
+    log("game.log.watch7", Kind::Pulse),
+    log("game.log.watch7.count", Kind::Count),
+    log("game.log.watch7.since", SECONDS),
+    log("game.log.watch7.active", Kind::Bool),
+    log("game.log.watch8", Kind::Pulse),
+    log("game.log.watch8.count", Kind::Count),
+    log("game.log.watch8.since", SECONDS),
+    log("game.log.watch8.active", Kind::Bool),
 ];

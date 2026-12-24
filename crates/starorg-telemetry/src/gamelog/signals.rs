@@ -51,6 +51,8 @@ pub const ROUTE_TIMEOUT_MS: i64 = 10 * 60_000;
 const TEXT_MAX: usize = 120;
 /// An ATC hint this old (log time) is no longer shown: you have likely moved on.
 pub const ATC_HINT_MAX_MS: i64 = 30 * 60_000;
+/// Lines to the same ATC this close together are one call.
+const ATC_AGAIN_MS: i64 = 10_000;
 /// Longest station name read from a refinery notice (characters).
 pub const STATION_MAX: usize = 80;
 
@@ -185,6 +187,8 @@ pub struct SignalsState {
     respawns: u32,
     destroyed: u32,
     atc: Option<AtcHint>,
+    /// ATC calls read since the reader started (kept across resets).
+    atc_calls: u32,
 }
 
 /// HUD notice text -> (kind, text, armistice on/off, jurisdiction) or `None` when it is not
@@ -324,9 +328,23 @@ impl SignalsState {
     /// A new launch or a new Game.log: everything but the telemetry vehicle starts over.
     pub fn reset_log(&mut self) {
         let (tele, stamp) = (std::mem::take(&mut self.tele), self.stamp);
+        let calls = self.atc_calls;
         *self = Self::default();
+        self.atc_calls = calls;
         self.tele = tele;
         self.stamp = stamp;
+    }
+
+    pub(super) fn atc_calls(&self) -> u32 {
+        self.atc_calls
+    }
+
+    pub(super) fn jurisdiction(&self) -> Option<&str> {
+        self.jurisdiction.as_deref()
+    }
+
+    pub(super) fn nearby_count(&self) -> u32 {
+        self.ships.len() as u32
     }
 
     /// An entity id you flew (seat release, telemetry vehicle, adopted route line).
@@ -573,6 +591,17 @@ impl SignalsState {
                 .split_whitespace()
                 .next()?;
             let name = atc_name(module)?;
+            // One call logs a line for each side of it.
+            let again = self.atc.as_ref().is_some_and(|a| {
+                a.name == name
+                    && match (a.since_ms, t) {
+                        (Some(s), Some(now)) => (0..ATC_AGAIN_MS).contains(&(now - s)),
+                        _ => false,
+                    }
+            });
+            if !again {
+                self.atc_calls += 1;
+            }
             self.atc = Some(AtcHint { name, since_ms: t });
             return Some(out);
         }

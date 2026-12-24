@@ -72,6 +72,7 @@
   import { parsePanel, toStored, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { SHAPE_LABEL, SCREEN_FRAMES } from '@/lib/designer/designs';
+  import { surfaceScale } from '@/lib/designer/fit';
   import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, type Look } from '@/lib/designer/look';
   import { kindWords, pickableSignals, signalWords } from '@/lib/designer/catalog';
   import { signalDef } from '@/lib/designer/signals';
@@ -555,6 +556,7 @@
         issues={blocking}
         frame={frameId === 'overlay' ? 'overlay' : 'screen'}
         maxHeight={stageMax}
+        textScale={frameId === 'overlay' ? 1 : surfaceScale(frame.w, frame.h)}
         onselect={(i) => (selected = i)}
         onmove={move}
         onresize={size}

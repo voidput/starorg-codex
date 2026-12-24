@@ -1,5 +1,4 @@
-<script lang="ts">
-  /** A panel icon by its allowlisted name (lib/designer/panel.ts ICONS): a file never brings one. */
+<script lang="ts" module>
   import IAlarmClock from '@lucide/svelte/icons/alarm-clock';
   import IArrowDown from '@lucide/svelte/icons/arrow-down';
   import IArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -50,9 +49,8 @@
   import IVolumeX from '@lucide/svelte/icons/volume-x';
   import IWrench from '@lucide/svelte/icons/wrench';
   import IZap from '@lucide/svelte/icons/zap';
+  import type { Component } from 'svelte';
   import type { IconName } from '@/lib/designer/panel';
-
-  let { name, class: klass = '' }: { name: IconName; class?: string } = $props();
 
   const ICON = {
     'alarm-clock': IAlarmClock,
@@ -106,7 +104,17 @@
     'wrench': IWrench,
     'zap': IZap,
   } as const;
-  const Icon = $derived(ICON[name] ?? null);
+
+  /** The icon a name stands for, for a part that draws it itself (ButtonElement); null for none. */
+  export function iconOf(name: IconName | undefined): Component<{ class?: string; 'aria-hidden'?: 'true' | boolean }> | null {
+    return name && Object.hasOwn(ICON, name) ? ICON[name] : null;
+  }
+</script>
+
+<script lang="ts">
+  /** A panel icon by its allowlisted name (lib/designer/panel.ts ICONS): a file never brings one. */
+  let { name, class: klass = '' }: { name: IconName; class?: string } = $props();
+  const Icon = $derived(iconOf(name));
 </script>
 
 {#if Icon}<Icon class={klass} aria-hidden="true" />{/if}

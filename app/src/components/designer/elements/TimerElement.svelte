@@ -12,7 +12,7 @@
 </script>
 
 <div class="cp-timer" data-done={done || undefined}>
-  <span class="cp-label"><TimerIcon class="cp-icon" aria-hidden="true" />{el.label ?? ''}</span>
+  <span class="cp-label" style:--n={(el.label ?? '').length + 2}><TimerIcon class="cp-icon" aria-hidden="true" />{el.label ?? ''}</span>
   {#if wrong || isMissing(r) || left === null}
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
   {:else if done}

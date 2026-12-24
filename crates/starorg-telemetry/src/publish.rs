@@ -8,12 +8,14 @@
 //! a handle, a balance, a ship's name, a shard or a contract title never enters a batch.
 
 use serde_json::Value as Json;
+use starorg_core::telemetry::watches::WATCHES;
 use starorg_signals::{Batch, Family, Kind, SignalId, State, Value};
 
 use crate::alerts::{Alert, Rule, Severity};
 use crate::context::{ContextView, Mode};
 use crate::controls::{self, GroupState, Index};
-use crate::frames::{Frame, LAMP_KEYS, LampLevel, QuantumState, Ship};
+use crate::frames::{Frame, LAMP_KEYS, LampLevel, QuantumState, Ship, num};
+use crate::gamelog::marks::{self, LogNow, LogPlace, Mark, Marks, Slot};
 use crate::gamelog::missions::MissionsView;
 use crate::gamelog::missions::cooldowns::{MissionCooldowns, ReadyStage, ready_stage};
 use crate::gamelog::missions::health::{HealthLevel, ServerNet};
@@ -58,9 +60,14 @@ pub const CONTROL_SIGNALS: [(&str, &str); 35] = [
 ];
 
 /// The families [`frame_batch`] fills. A stale stream clears these and leaves the mission
-/// signals, which come from Game.log.
-pub const FRAME_FAMILIES: [Family; 4] =
-    [Family::Control, Family::Ship, Family::Alert, Family::Game];
+/// and `game.log.*` signals, which come from Game.log (`Publisher::frames_stale`).
+pub const FRAME_FAMILIES: [Family; 5] = [
+    Family::Control,
+    Family::Ship,
+    Family::Alert,
+    Family::Game,
+    Family::Actor,
+];
 
 /// The map's label for a part that is moving (VTOL, transform); the signal key is `MOVING`.
 pub const MOVING_LABEL: &str = "...";
@@ -154,7 +161,7 @@ fn controls(batch: &mut Batch, index: &Index, raw: Option<&Json>) {
 
 // ---- ship ---------------------------------------------------------------------------------
 
-const SHIP_SIGNALS: [&str; 30] = [
+const SHIP_SIGNALS: [&str; 46] = [
     "ship.speed",
     "ship.vertical_speed",
     "ship.heading",
@@ -185,7 +192,212 @@ const SHIP_SIGNALS: [&str; 30] = [
     "ship.quantum.spool",
     "ship.quantum.calibration",
     "ship.quantum.eta",
+    "ship.altitude_radar",
+    "ship.atmosphere",
+    "ship.landed",
+    "ship.boost.engaged",
+    "ship.boost.critical",
+    "ship.guns.total",
+    "ship.guns.ready",
+    "ship.power.coolers",
+    "ship.power.life_support",
+    "ship.power.sensors",
+    "ship.power.shield_emitters",
+    "ship.power.gravity_generators",
+    "ship.quantum.distance",
+    "ship.quantum.progress",
+    "ship.quantum.floor",
+    "ship.cruise",
 ];
+
+/// The [`crate::frames::POWER_KEYS`] with no control group of their own.
+const POWER_SIGNALS: [&str; 5] = [
+    "coolers",
+    "life_support",
+    "sensors",
+    "shield_emitters",
+    "gravity_generators",
+];
+
+/// How much of a quantum jump is done. The game sends only the distance left, so it counts
+/// from the longest distance seen while traveling; a jump already under way when the stream
+/// began counts from there. One per stream, stepped once a frame.
+#[derive(Debug, Clone, Default)]
+pub struct JumpProgress {
+    longest: Option<f64>,
+}
+
+impl JumpProgress {
+    /// 0..1 while traveling with a distance; `None` otherwise (and the next jump starts anew).
+    pub fn step(&mut self, ship: Option<&Ship>) -> Option<f64> {
+        let left = ship
+            .and_then(|s| s.quantum.as_ref())
+            .filter(|q| q.state == QuantumState::Traveling)
+            .and_then(|q| q.distance_m);
+        let Some(left) = left else {
+            // A frame of the jump without its distance keeps the start.
+            let traveling = ship
+                .and_then(|s| s.quantum.as_ref())
+                .is_some_and(|q| q.state == QuantumState::Traveling);
+            if !traveling {
+                self.longest = None;
+            }
+            return None;
+        };
+        let longest = self.longest.map_or(left, |l| l.max(left));
+        self.longest = Some(longest);
+        (longest > 0.0).then(|| (1.0 - left / longest).clamp(0.0, 1.0))
+    }
+}
+
+/// Over or under the body's estimated quantum floor; `None` where the cockpit shows nothing
+/// either (no body, no altitude, not a spaceship, a jump aligning or under way).
+fn quantum_floor(frame: &Frame) -> Option<&'static str> {
+    let s = frame.snapshot.ship.as_ref()?;
+    if s.vehicle_type.as_deref().is_some_and(|t| t != "ship") {
+        return None;
+    }
+    if s.quantum
+        .as_ref()
+        .is_some_and(|q| matches!(q.state, QuantumState::Aligning | QuantumState::Traveling))
+    {
+        return None;
+    }
+    let floor = frame.qt_floor.as_ref()?.floor_m;
+    let altitude = crate::qtfloor::altitude_of(&frame.raw)?;
+    (floor.is_finite() && floor > 0.0).then_some(if altitude >= floor { "clear" } else { "low" })
+}
+
+/// The ship values the snapshot does not hold, read from the frame itself (the snapshot goes to
+/// the screens and the bridge as it is, so it did not grow for these).
+fn ship_more(batch: &mut Batch, frame: &Frame, jump: Option<f64>) {
+    let mut set = |id: &str, v: Value| {
+        batch.set(sig(id), v);
+    };
+    let raw = &frame.raw;
+    let vs = &raw["vehicle"]["state"];
+    let ins = &vs["flight"]["instruments"];
+    set("ship.altitude_radar", number(num(ins, &["radar_altitude"])));
+    set(
+        "ship.atmosphere",
+        number(num(ins, &["atmospheric_density"]).filter(|d| *d >= 0.0)),
+    );
+    set(
+        "ship.landed",
+        flag(vs["flight"]["state"]["is_landed"].as_bool()),
+    );
+    set(
+        "ship.boost.engaged",
+        flag(ins["boost"]["engaged"].as_bool()),
+    );
+    set(
+        "ship.boost.critical",
+        flag(ins["boost"]["critical"].as_bool()),
+    );
+    // Some seats send an empty list: not reported, not "no guns".
+    let guns = raw["weapons"]["weapons"]
+        .as_array()
+        .filter(|l| !l.is_empty());
+    set(
+        "ship.guns.total",
+        count(guns.map(|l| l.len().min(u32::MAX as usize) as u32)),
+    );
+    let ready = guns
+        .filter(|l| l.iter().any(|g| g["ready_to_fire"].is_boolean()))
+        .map(|l| {
+            l.iter()
+                .filter(|g| {
+                    g["ready_to_fire"].as_bool() == Some(true)
+                        && g["is_powered"].as_bool() != Some(false)
+                })
+                .count() as u32
+        });
+    set("ship.guns.ready", count(ready));
+    for key in POWER_SIGNALS {
+        let id = sig(&format!("ship.power.{key}"));
+        let value = match vs["power"][key].as_bool() {
+            // Off is worth a look, as for the switches the map holds; many ships have no
+            // gravity generator and always send false for it.
+            Some(on) => state_value(
+                id,
+                if on { "ON" } else { "OFF" },
+                Some(on),
+                !on && key != "gravity_generators",
+                false,
+            ),
+            None => Value::NotAvailable,
+        };
+        set(id.as_str(), value);
+    }
+    let distance = frame
+        .snapshot
+        .ship
+        .as_ref()
+        .and_then(|s| s.quantum.as_ref())
+        .and_then(|q| q.distance_m);
+    set("ship.quantum.distance", number(distance));
+    set("ship.quantum.progress", number(jump));
+    set(
+        "ship.quantum.floor",
+        match quantum_floor(frame) {
+            Some(key) => state_value(sig("ship.quantum.floor"), key, None, key == "low", false),
+            None => Value::NotAvailable,
+        },
+    );
+    let cruise = &vs["flight"]["settings"]["ifcs_cruise_mode"];
+    set(
+        "ship.cruise",
+        flag(
+            match (cruise["active"].as_bool(), cruise["enabled"].as_bool()) {
+                (Some(true), _) => Some(true),
+                (_, Some(false)) => Some(false),
+                (active, _) => active,
+            },
+        ),
+    );
+}
+
+// ---- actor --------------------------------------------------------------------------------
+
+/// The player's body and the air around it. The handle, the balance, the seat's name and the
+/// place are never read here.
+fn actor(batch: &mut Batch, frame: &Frame) {
+    let mut set = |id: &str, v: Value| {
+        batch.set(sig(id), v);
+    };
+    let v = &frame.snapshot.vitals;
+    let ratio = |x: Option<f64>| number(x.map(|x| x.clamp(0.0, 1.0)));
+    // 0..100 in the frame; oxygen is 0..1 already.
+    set("actor.health", ratio(v.health.map(|h| h / 100.0)));
+    set("actor.oxygen", ratio(v.oxygen));
+    set("actor.heart_rate", number(v.heart_rate));
+    set("actor.body_temperature", number(v.body_temperature));
+    set("actor.gravity", number(v.gravity));
+    set("actor.food", ratio(v.hunger));
+    set("actor.drink", ratio(v.thirst));
+    let a = &frame.raw["actor"];
+    set(
+        "actor.intoxication",
+        count(
+            a["vitals"]["intoxication_level"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok()),
+        ),
+    );
+    let env = &a["environment"];
+    set(
+        "actor.environment.temperature",
+        number(num(env, &["external_temperature"])),
+    );
+    set(
+        "actor.environment.radiation",
+        number(num(env, &["ambient_radiation_rate"]).map(|r| r.max(0.0))),
+    );
+    set(
+        "actor.environment.breathable",
+        flag(env["breathable_atmosphere"].as_bool()),
+    );
+}
 
 fn ship(batch: &mut Batch, ship: Option<&Ship>) {
     let Some(s) = ship else {
@@ -430,15 +642,21 @@ pub struct FrameInput<'a> {
     /// The Game.log armistice flag, used when the frame has no location block. `None`: the
     /// Game.log reader is off.
     pub log_armistice: Option<bool>,
+    /// [`JumpProgress::step`] of this frame.
+    pub jump: Option<f64>,
 }
 
-/// Every `control.*` and `ship.*` signal, every `alert.*` level, and the frame part of
+/// Every `control.*`, `ship.*` and `actor.*` signal, every `alert.*` level, and the frame part of
 /// `game.*` (all but link, running and channel: [`link_batch`]).
 pub fn frame_batch(index: &Index, input: FrameInput<'_>) -> Batch {
     let mut batch = Batch::new();
     let raw = Some(&input.frame.raw).filter(|r| !r.is_null());
     controls(&mut batch, index, raw);
     ship(&mut batch, input.frame.snapshot.ship.as_ref());
+    if input.frame.snapshot.ship.is_some() {
+        ship_more(&mut batch, input.frame, input.jump);
+    }
+    actor(&mut batch, input.frame);
     alerts(&mut batch, input.alerts);
     game(&mut batch, input.frame, input.context, input.log_armistice);
     batch
@@ -489,6 +707,28 @@ pub fn mission_batch(
                     Value::Number(f64::from(m.health.score))
                 },
             );
+            // Counts only: the names, the places and the amounts of the session stay out.
+            set("mission.tracked.present", Value::Bool(t.present));
+            let s = &m.summary;
+            let c = &m.session.counts;
+            set("mission.session.play_time", number(s.play_s));
+            for (id, n) in [
+                ("accepted", c.accepted),
+                ("completed", c.complete),
+                (
+                    "not_completed",
+                    c.fail
+                        .saturating_add(c.abandon)
+                        .saturating_add(c.withdrawn)
+                        .saturating_add(c.expired),
+                ),
+                ("deaths", s.deaths),
+                ("disconnects", s.disconnects),
+                ("blueprints", s.blueprints),
+                ("ships_lost", s.ships_lost),
+            ] {
+                set(&format!("mission.session.{id}"), Value::Count(n));
+            }
         }
         None => {
             for id in [
@@ -498,6 +738,15 @@ pub fn mission_batch(
                 "mission.tracked.ends_at",
                 "mission.server.health",
                 "mission.server.score",
+                "mission.tracked.present",
+                "mission.session.play_time",
+                "mission.session.accepted",
+                "mission.session.completed",
+                "mission.session.not_completed",
+                "mission.session.deaths",
+                "mission.session.disconnects",
+                "mission.session.blueprints",
+                "mission.session.ships_lost",
             ] {
                 set(id, Value::NotAvailable);
             }
@@ -527,6 +776,156 @@ pub fn mission_batch(
             set("mission.cooldown.running.count", Value::NotAvailable);
             set("mission.cooldown.next_ready_at", Value::NotAvailable);
         }
+    }
+    batch
+}
+
+// ---- game.log -----------------------------------------------------------------------------
+
+/// An event the log told just now (`event`: a mark's key or `watch<n>`), for the event sounds.
+/// `words` are fixed: a mark's, or "Game log watch 3".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogFired {
+    pub event: String,
+    pub words: String,
+    pub t_ms: i64,
+}
+
+/// An event older than this (log time) counts and has its time, but is no pulse: a log read
+/// from its start is not news ([`crate::alerts::EVENT_MAX_AGE_S`]).
+const LOG_NEWS_MS: i64 = crate::alerts::EVENT_MAX_AGE_S as i64 * 1000;
+
+/// The `game.log.*` signals of one Game.log reader. One per reader, stepped once a poll: at most
+/// one pulse a signal each time, however many lines matched (`.count` has them all).
+#[derive(Debug, Default)]
+pub struct LogSignals {
+    marks: [u64; marks::MARKS],
+    watches: [u64; WATCHES],
+    last: Vec<(SignalId, Value)>,
+}
+
+impl LogSignals {
+    /// `contracts`: the missions fold's marks (`None`: "Missions" is off, those read `N/A`).
+    /// `closed`: the game is gone (`gamelog::missions::game_closed`): counts stay, states and
+    /// times read `N/A`. The batch is `None` when nothing changed.
+    pub fn step(
+        &mut self,
+        now: &LogNow,
+        contracts: Option<&Marks>,
+        closed: bool,
+        now_ms: i64,
+    ) -> (Option<Batch>, Vec<LogFired>) {
+        let mut out: Vec<(SignalId, Value)> = Vec::with_capacity(64);
+        let mut batch = Batch::new();
+        let mut fired = Vec::new();
+        let mut set = |id: &str, v: Value| out.push((sig(id), v));
+        let since = |s: Slot| {
+            number(
+                s.last_ms
+                    .filter(|_| !closed)
+                    .map(|t| ((now_ms - t).max(0) / 1000) as f64),
+            )
+        };
+        let news = |s: Slot| s.last_ms.filter(|t| !closed && now_ms - t <= LOG_NEWS_MS);
+        for (i, m) in Mark::ALL.into_iter().enumerate() {
+            let key = m.key();
+            let from = if m.from_missions() {
+                contracts
+            } else {
+                Some(&now.marks)
+            };
+            let slot = from.map(|f| f.get(m)).unwrap_or_default();
+            set(&format!("game.log.{key}.since"), since(slot));
+            if slot.total > self.marks[i]
+                && let Some(t_ms) = news(slot)
+            {
+                batch.pulse(sig(&format!("game.log.{key}")));
+                fired.push(LogFired {
+                    event: key.into(),
+                    words: m.words().into(),
+                    t_ms,
+                });
+            }
+            self.marks[i] = slot.total;
+        }
+        let here = now.place.filter(|_| !closed);
+        let on = matches!(here, Some(LogPlace::Game | LogPlace::Arena));
+        set("game.log.in_session", flag((!closed).then_some(on)));
+        set(
+            "game.log.place",
+            match here {
+                Some(p) => state_value(sig("game.log.place"), p.key(), None, false, false),
+                None => Value::NotAvailable,
+            },
+        );
+        set(
+            "game.log.session_time",
+            number(
+                now.joined_ms
+                    .filter(|_| on)
+                    .map(|t| ((now_ms - t).max(0) / 1000) as f64),
+            ),
+        );
+        set(
+            "game.log.queue_position",
+            count(now.queue_position.filter(|_| !closed)),
+        );
+        set(
+            "game.log.ships_nearby",
+            count(on.then_some(now.ships_nearby)),
+        );
+        set("game.log.disconnects", Value::Count(now.disconnects));
+        let last = [Some(&now.marks), contracts]
+            .into_iter()
+            .flatten()
+            .filter_map(Marks::last)
+            .max_by_key(|l| l.2);
+        // The number tells two of the same apart: a list shows a line for each.
+        let words = last.map(|(m, n, _)| format!("{} ({n})", m.words()));
+        set("game.log.last_event", text(words.as_deref()));
+        for (i, w) in now.watches.iter().enumerate() {
+            let id = format!("game.log.watch{}", i + 1);
+            // Not set up: `count` reads `N/A`, which is how a panel knows ("Needs a log watch").
+            let slot = w.map(|w| w.hits).unwrap_or_default();
+            set(&format!("{id}.count"), count(w.map(|w| w.hits.count)));
+            set(&format!("{id}.since"), since(slot));
+            set(
+                &format!("{id}.active"),
+                flag(w.map(|w| {
+                    !closed
+                        && w.hits
+                            .last_ms
+                            .is_some_and(|t| now_ms - t < i64::from(w.active_s) * 1000)
+                })),
+            );
+            if slot.total > self.watches[i]
+                && let Some(t_ms) = news(slot)
+            {
+                batch.pulse(sig(&id));
+                fired.push(LogFired {
+                    event: format!("watch{}", i + 1),
+                    words: format!("Game log watch {}", i + 1),
+                    t_ms,
+                });
+            }
+            self.watches[i] = slot.total;
+        }
+        if batch.is_empty() && out == self.last {
+            return (None, fired);
+        }
+        for (id, v) in &out {
+            batch.set(*id, v.clone());
+        }
+        self.last = out;
+        (Some(batch), fired)
+    }
+}
+
+/// Every `game.log.*` value back to "no data": the reader stopped.
+pub fn log_off_batch() -> Batch {
+    let mut batch = Batch::new();
+    for id in SignalId::all().filter(|id| id.def().from_log() && !id.def().kind.is_pulse()) {
+        batch.set(id, Value::NoData);
     }
     batch
 }

@@ -24,6 +24,7 @@
     input = 'pointer',
     context = null,
     preview = false,
+    scale = 1,
     class: klass = '',
   }: {
     panel: Panel;
@@ -34,6 +35,8 @@
     context?: FollowPage | null;
     /** The designer's drawings: buttons drawn in their look, never pressable, no control states read. */
     preview?: boolean;
+    /** The screen's type scale (lib/designer/fit.ts `surfaceScale`); 1 for a panel on its own. */
+    scale?: number;
     class?: string;
   } = $props();
 
@@ -61,4 +64,4 @@
   <SparkElement el={e} {wrong} />
 {/snippet}
 
-<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {button} {spark} class={klass} />
+<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {button} {spark} class={klass} />

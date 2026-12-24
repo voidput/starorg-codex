@@ -80,6 +80,7 @@
   import { missingScreen } from '@/lib/designer/show';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
   import { designer } from '@/lib/designer/store.svelte';
+  import { builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, screenInput } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -178,7 +179,7 @@
   $effect(() => {
     if (designId) designer.ensure();
   });
-  const shownDesign = $derived(designId ? (designer.shown.find((d) => d.id === designId) ?? null) : null);
+  const shownDesign = $derived(designId ? (designer.shown.find((d) => d.id === designId) ?? builtinDesignOf(designId)) : null);
   /** A pack's screen whose pack is gone or switched off: said in its place. */
   const goneScreen = $derived(missingScreen('display', designId));
   const designContext = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));

@@ -19,6 +19,7 @@
   import DesignEditor from './DesignEditor.svelte';
   import DesignPage from './DesignPage.svelte';
   import ImportDialog from './ImportDialog.svelte';
+  import ReadyMade from './ReadyMade.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import { MAX_DESIGNS, SHAPE_LABEL, SHAPE_SIZE, duplicateDesign, newDesign, type Design } from '@/lib/designer/designs';
   import { INPUT_KINDS, SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
@@ -110,7 +111,7 @@
     </div>
 
     {#if !designs.length}
-      <p class="text-muted-foreground text-[13px]">No design yet. Start one with New design: pick the screen it is for, then place panels on its pages.</p>
+      <p class="text-muted-foreground text-[13px]">No design of your own yet. Open or duplicate a ready-made one below, or start with New design: pick the screen it is for, then place panels on its pages.</p>
     {:else}
       <ul class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
         {#each designs as d (d.id)}
@@ -128,6 +129,9 @@
         {/each}
       </ul>
     {/if}
+
+    <ReadyMade {full} onopen={view} onduplicate={duplicate} />
+
     <PackScreens {sample} {full} onopen={(it) => it.screen && view(it.screen.design)} onduplicate={(it) => void duplicatePack(it)} />
   </div>
 {/if}

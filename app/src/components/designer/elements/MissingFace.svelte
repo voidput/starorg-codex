@@ -20,6 +20,8 @@
             ? 'This ship or build does not have it'
             : r.t === 'unknown_signal'
               ? 'This signal is not in this version of the app'
+              : r.t === 'no_watch'
+                ? 'Set this watch up in Settings, Live telemetry, Game log watches'
               : r.t === 'identity'
                 ? 'Names and the wallet are never shown in a panel'
                 : 'Not a value this version can read',

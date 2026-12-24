@@ -19,7 +19,7 @@
   import ImportDialog from './ImportDialog.svelte';
   import PackItems from './PackItems.svelte';
   import ShareDialog from './ShareDialog.svelte';
-  import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, checkLook, type Look } from '@/lib/designer/look';
+  import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_NOTES, isBuiltinLookId, checkLook, type Look } from '@/lib/designer/look';
   import { copyName } from '@/lib/designer/editor';
   import { designsOf, dropLook, putLook } from '@/lib/designer/layouts';
   import { exportLook, type ShareFile } from '@/lib/designer/share';
@@ -39,15 +39,6 @@
   const sample = sampleValues('ship', 42);
   const mine = $derived(Object.entries(designer.data.looks).map(([id, look]) => ({ id, look })));
   const names = $derived(mine.map((m) => m.look.name));
-  const NOTE: Record<string, string> = {
-    hud: 'The stream overlay: see-through, cyan',
-    dark: 'The overlay, dark plate',
-    light: 'The overlay, light plate',
-    phosphor: 'One green hue, grid and corner marks',
-    ops: 'Operations board: cyan, orange for what matters',
-    bulkhead: 'Cut corners, double orange edge',
-    conduit: 'Slate and teal: a band into a rail, pills',
-  };
 
   function open(id: string | null, start: Look, readonly = false, from = 'built-in') {
     editing = { id, start, readonly, from, key: ++keySeq };
@@ -57,7 +48,7 @@
     if (opened || !initial || !designer.loaded) return;
     opened = true;
     if (Object.hasOwn(designer.data.looks, initial)) open(initial, designer.data.looks[initial]!);
-    else if ((BUILTIN_LOOK_IDS as readonly string[]).includes(initial)) open(null, BUILTIN_LOOKS[initial as keyof typeof BUILTIN_LOOKS], true);
+    else if (isBuiltinLookId(initial)) open(null, BUILTIN_LOOKS[initial]!, true);
   });
 
   function duplicate(l: Look) {
@@ -116,24 +107,29 @@
 
     <PackItems kind="look" {sample} onopen={(it) => it.look && open(null, it.look.look, true, `from the pack ${it.packName}`)} onduplicate={(it) => it.look && duplicate(it.look.look)} />
 
-    <section aria-labelledby="dz-lbuilt-h" class="grid gap-2">
-      <h2 id="dz-lbuilt-h" class="text-[15px] font-semibold">Built-in looks <span class="text-muted-foreground text-[12.5px] font-normal">read-only: Duplicate to change one</span></h2>
-      <ul class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
-        {#each BUILTIN_LOOK_IDS as k (k)}
-          <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
-            <LookPreview look={BUILTIN_LOOKS[k]} {sample} height={130} compact />
-            <div class="flex items-center gap-1">
-              <span class="min-w-0 flex-1">
-                <span class="block truncate text-[13px] font-semibold">{BUILTIN_LOOKS[k].name}</span>
-                <span class="text-muted-foreground block truncate text-[11.5px]">{NOTE[k]}</span>
-              </span>
-              <Button size="icon-sm" variant="ghost" aria-label="Open {BUILTIN_LOOKS[k].name} (read-only)" onclick={() => open(null, BUILTIN_LOOKS[k], true)}><Eye aria-hidden="true" /></Button>
-              <Button size="sm" variant="outline" aria-label="Duplicate {BUILTIN_LOOKS[k].name}" onclick={() => duplicate(BUILTIN_LOOKS[k])}><Copy aria-hidden="true" /> Duplicate</Button>
-            </div>
-          </li>
-        {/each}
-      </ul>
-    </section>
+    {#each [{ id: 'built', title: 'Built-in looks', keys: BUILTIN_LOOK_IDS.filter((k) => !k.startsWith('maker-')) }, { id: 'maker', title: 'Ship makers', keys: BUILTIN_LOOK_IDS.filter((k) => k.startsWith('maker-')) }] as g (g.id)}
+      {#if g.keys.length}
+        <section aria-labelledby="dz-l{g.id}-h" class="grid gap-2">
+          <h2 id="dz-l{g.id}-h" class="text-[15px] font-semibold">{g.title} <span class="text-muted-foreground text-[12.5px] font-normal">read-only: Duplicate to change one</span></h2>
+          <ul class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+            {#each g.keys as k (k)}
+              {@const l = BUILTIN_LOOKS[k]!}
+              <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
+                <LookPreview look={l} {sample} height={130} compact />
+                <div class="flex items-center gap-1">
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[13px] font-semibold">{l.name}</span>
+                    <span class="text-muted-foreground block truncate text-[11.5px]">{LOOK_NOTES[k]}</span>
+                  </span>
+                  <Button size="icon-sm" variant="ghost" aria-label="Open {l.name} (read-only)" onclick={() => open(null, l, true)}><Eye aria-hidden="true" /></Button>
+                  <Button size="sm" variant="outline" aria-label="Duplicate {l.name}" onclick={() => duplicate(l)}><Copy aria-hidden="true" /> Duplicate</Button>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+    {/each}
   </div>
 {/if}
 
