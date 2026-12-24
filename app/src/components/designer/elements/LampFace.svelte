@@ -14,10 +14,12 @@
   let { label, icon, map, r, def, tone, wrong = false }: { label: string; icon?: IconName; map?: Record<string, string>; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean } = $props();
   const unverified = $derived(!!def && def.family === 'control' && !def.verified);
   const lit = $derived(!unverified && ((r.t === 'state' && (r.on === true || (r.on === null && !['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED'].includes(r.key)))) || (r.t === 'bool' && r.v) || (r.t === 'alert' && r.active)));
+  /** The state's length in characters: the word shrinks to fit its cell (customPanel.css). */
+  const wordLength = $derived(wrong || isMissing(r) ? 7 : unverified ? 7 : readingText(r, def, { map }).length);
   const pending = $derived(!unverified && r.t === 'state' && r.pending);
 </script>
 
-<span class="cp-lamp" data-lit={lit || undefined} data-tone={unverified ? undefined : (tone ?? undefined)} data-unverified={unverified || undefined}>
+<span class="cp-lamp" data-lit={lit || undefined} data-alert={r.t === 'alert' || undefined} data-tone={unverified ? undefined : (tone ?? undefined)} data-unverified={unverified || undefined} style:--n={label.length + (icon ? 2 : 0)} style:--m={wordLength}>
   <span class="cp-lamp-dot" aria-hidden="true"></span>
   <span class="cp-label">{#if icon}<PanelIcon name={icon} class="cp-icon" />{/if}{label}</span>
   {#if wrong || isMissing(r)}

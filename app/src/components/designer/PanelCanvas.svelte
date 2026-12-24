@@ -33,6 +33,7 @@
     issues,
     frame = 'screen',
     maxHeight = 520,
+    textScale = 1,
     onselect,
     onmove,
     onresize,
@@ -53,6 +54,8 @@
     issues: ReadonlySet<number>;
     frame?: 'screen' | 'overlay';
     maxHeight?: number;
+    /** The screen's type scale (lib/designer/fit.ts `surfaceScale`). */
+    textScale?: number;
     onselect: (i: number | null) => void;
     onmove: (i: number, x: number, y: number) => boolean;
     onresize: (i: number, w: number, h: number) => boolean;
@@ -197,7 +200,7 @@
 <div class="dz-stage" data-frame={frame} bind:clientWidth={stageW}>
   <div class="dz-tile" style:width="{tile.w * scale}px" style:height="{tile.h * scale}px">
     <div class="dz-tile-render" bind:this={render} inert style:width="{tile.w}px" style:height="{tile.h}px" style:transform="scale({scale})">
-      <CustomPanel panel={draw} {look} {sample} {input} preview />
+      <CustomPanel panel={draw} {look} {sample} {input} preview scale={textScale} />
     </div>
     <div
       class="dz-overlay"

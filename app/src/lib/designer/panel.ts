@@ -72,6 +72,11 @@ export const TEXT_ROLES = ['title', 'label', 'note'] as const;
 export type TextRole = (typeof TEXT_ROLES)[number];
 export const BAR_DIRS = ['right', 'up'] as const;
 export const GAUGE_SWEEPS = [180, 240, 270] as const;
+/** The kinds with a text size (`size`): those that draw words or figures. */
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list'];
+/** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
+export const SIZES = ['m', 'l', 'xl'] as const;
+export type TextSize = (typeof SIZES)[number];
 export const FRAME_EDGES = ['box', 'top', 'bottom', 'left', 'right'] as const;
 export const CONTEXTS: readonly FollowPage[] = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage'];
 
@@ -123,6 +128,8 @@ export type ToneRule = { tone: Tone } & ({ above: number } | { below: number } |
 interface Base {
   at: Rect;
   show?: Rule;
+  /** SIZED_KINDS only. */
+  size?: TextSize;
 }
 
 export interface ReadoutEl extends Base {
@@ -609,7 +616,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     if (!r) return null;
     show = r;
   }
-  const base = show ? { at, show } : { at };
+  const textSize = SIZED_KINDS.includes(kind) ? pick(o, 'size', SIZES, path, ctx) : undefined;
+  const base = { at, ...(show ? { show } : {}), ...(textSize ? { size: textSize } : {}) };
   const label = () => text(o, 'label', MAX_LABEL, path, ctx);
   const sig = (use: Parameters<typeof accepts>[0]) => signal(o, 'signal', use, path, ctx);
   const set = <T extends object>(el: T, extra: Record<string, unknown>): T => {
@@ -932,7 +940,9 @@ const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}_
 export function isRelabelled(label: string | undefined, action: string): boolean {
   if (!label) return false;
   const l = norm(label);
-  return l !== norm(humanName(action)) && l !== norm(action);
+  const name = humanName(action);
+  // "Emote: Wave" may be shown as "Wave": the group's word left out says nothing else.
+  return l !== norm(name) && l !== norm(name.slice(name.indexOf(': ') + 1)) && l !== norm(action);
 }
 
 function buttonEntry(b: ButtonEl, path: string, dangerous: readonly string[]): ButtonEntry {
