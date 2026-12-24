@@ -9,6 +9,7 @@ pub mod gpu;
 pub mod lan;
 pub mod mcp;
 pub mod overlay;
+pub mod packs;
 pub mod relay;
 pub mod served_assets;
 pub mod signal_feed;

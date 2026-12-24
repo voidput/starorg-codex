@@ -63,6 +63,10 @@ starorg-lan.workspace = true
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 sha2.workspace = true
 base64 = "0.22"
+# Content packs (src/packs/, docs/plans/specs/v2-content-packs.md): reads and writes
+# `.codexpack` archives (zip). The same zip and deflate starorg-data already links (no new
+# crate in the lock file).
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
 # Only with the `lan` feature below (in `default`, so in every shipped build) and in tests.
 qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }

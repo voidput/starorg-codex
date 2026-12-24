@@ -4758,6 +4758,7 @@ dependencies = [
  "tungstenite",
  "windows",
  "windows-registry",
+ "zip",
 ]
 
 [[package]]
