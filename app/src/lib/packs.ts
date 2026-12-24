@@ -13,9 +13,9 @@ export function kindLabel(k: PackKind): string {
   return k === 'sounds' ? 'Sounds' : k === 'look' ? 'Looks' : 'Panels';
 }
 
-/** Where each kind shows up once switched on. */
+/** What a kind's switch means while it is on (sounds reach the alert pickers in a later version). */
 export function kindHint(k: PackKind): string {
-  return k === 'sounds' ? 'Offered in the alert sound pickers' : k === 'look' ? 'Offered in the look picker' : 'Offered in the panel catalogue';
+  return k === 'sounds' ? 'On; the alert sound pickers list pack sounds in a later version' : k === 'look' ? 'On; offered to the designer as a look' : 'On; offered to the designer as a panel';
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -93,7 +93,7 @@ export function installAction(p: PackPreview): InstallAction {
 export function previewNotes(p: PackPreview): string[] {
   const out = p.pack.skipped.map((s) => `Skipped ${s.file}: ${s.reason}`);
   if (p.unknown_kinds.length) out.push(`Not in this version: ${p.unknown_kinds.join(', ')}.`);
-  out.push('Adding it changes nothing you use now: each kind is offered in its picker, and nothing is picked for you.');
+  out.push('Adding it changes nothing you use now: nothing is picked for you.');
   return out;
 }
 

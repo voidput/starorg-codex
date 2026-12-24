@@ -64,7 +64,7 @@
           <li class="flex items-center gap-2.5 pointer-coarse:min-h-11">
             <Switch id="pack-{p.info.id}-{k}" checked={p.kinds_on.includes(k)} disabled={packs.busy} onCheckedChange={(v) => void packs.setKind(p.info.id, k, v)} aria-describedby="pack-{p.info.id}-{k}-hint" />
             <label for="pack-{p.info.id}-{k}" class="text-[13px]">{kindLabel(k)}</label>
-            <span id="pack-{p.info.id}-{k}-hint" class="text-muted-foreground text-[12px]">{p.kinds_on.includes(k) ? kindHint(k) : 'Not offered'}</span>
+            <span id="pack-{p.info.id}-{k}-hint" class="text-muted-foreground text-[12px]">{p.kinds_on.includes(k) ? kindHint(k) : 'Off; not offered'}</span>
           </li>
         {/each}
       </ul>
