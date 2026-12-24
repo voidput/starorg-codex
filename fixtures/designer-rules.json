@@ -1,0 +1,971 @@
+{
+  "about": "Shared cases for the panel designer rule (docs/plans/specs/v2-panel-designer.md 3.2). Read by app/tests/designerrules.test.ts; a Rust twin reads the same file. Synthetic values only. A missing key in `values` (or null) is no value: no leaf holds on it, `not` included.",
+  "limits": {
+    "depth": 4,
+    "leaves": 16,
+    "text": 64,
+    "signal_id": 64
+  },
+  "valid": [
+    {
+      "name": "is: a state key",
+      "rule": {
+        "signal": "control.gear",
+        "is": "DOWN"
+      },
+      "cases": [
+        {
+          "values": {
+            "control.gear": "DOWN"
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "control.gear": "UP"
+          },
+          "holds": false
+        },
+        {
+          "values": {},
+          "holds": false
+        },
+        {
+          "values": {
+            "control.gear": null
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "is: type and value exactly",
+      "rule": {
+        "signal": "game.crime_stat",
+        "is": 1
+      },
+      "cases": [
+        {
+          "values": {
+            "game.crime_stat": 1
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "game.crime_stat": "1"
+          },
+          "holds": false
+        },
+        {
+          "values": {
+            "game.crime_stat": true
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "is: a boolean",
+      "rule": {
+        "signal": "game.in_ship",
+        "is": true
+      },
+      "cases": [
+        {
+          "values": {
+            "game.in_ship": true
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "game.in_ship": false
+          },
+          "holds": false
+        },
+        {
+          "values": {
+            "game.in_ship": "true"
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "not: a missing value does not hold",
+      "rule": {
+        "signal": "control.lights",
+        "not": "ON"
+      },
+      "cases": [
+        {
+          "values": {
+            "control.lights": "OFF"
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "control.lights": "ON"
+          },
+          "holds": false
+        },
+        {
+          "values": {},
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "above is strict",
+      "rule": {
+        "signal": "ship.speed",
+        "above": 900
+      },
+      "cases": [
+        {
+          "values": {
+            "ship.speed": 901
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "ship.speed": 900
+          },
+          "holds": false
+        },
+        {
+          "values": {
+            "ship.speed": "950"
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "below is strict",
+      "rule": {
+        "signal": "ship.hull",
+        "below": 0.5
+      },
+      "cases": [
+        {
+          "values": {
+            "ship.hull": 0.49
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "ship.hull": 0.5
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "between is inclusive",
+      "rule": {
+        "signal": "ship.fuel.quantum",
+        "between": [
+          0.25,
+          0.5
+        ]
+      },
+      "cases": [
+        {
+          "values": {
+            "ship.fuel.quantum": 0.25
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "ship.fuel.quantum": 0.5
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "ship.fuel.quantum": 0.51
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "between with equal ends",
+      "rule": {
+        "signal": "game.crime_stat",
+        "between": [
+          2,
+          2
+        ]
+      },
+      "cases": [
+        {
+          "values": {
+            "game.crime_stat": 2
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "game.crime_stat": 3
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "the spec example",
+      "rule": {
+        "any": [
+          {
+            "signal": "control.gear",
+            "is": "DOWN"
+          },
+          {
+            "all": [
+              {
+                "signal": "ship.altitude",
+                "below": 100
+              },
+              {
+                "signal": "ship.speed",
+                "below": 40
+              }
+            ]
+          }
+        ]
+      },
+      "cases": [
+        {
+          "values": {
+            "control.gear": "DOWN"
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "control.gear": "UP",
+            "ship.altitude": 50,
+            "ship.speed": 20
+          },
+          "holds": true
+        },
+        {
+          "values": {
+            "control.gear": "UP",
+            "ship.altitude": 50,
+            "ship.speed": 60
+          },
+          "holds": false
+        },
+        {
+          "values": {
+            "ship.altitude": 50
+          },
+          "holds": false
+        }
+      ]
+    },
+    {
+      "name": "an id this build does not know never holds",
+      "rule": {
+        "signal": "ship.future_reading",
+        "above": 0
+      },
+      "cases": [
+        {
+          "values": {},
+          "holds": false
+        },
+        {
+          "values": {
+            "ship.future_reading": 5
+          },
+          "holds": true
+        }
+      ]
+    },
+    {
+      "name": "unknown keys are dropped",
+      "rule": {
+        "signal": "ship.speed",
+        "above": 3,
+        "note": "x",
+        "style": "<b>"
+      },
+      "rebuilt": {
+        "signal": "ship.speed",
+        "above": 3
+      },
+      "cases": [
+        {
+          "values": {
+            "ship.speed": 4
+          },
+          "holds": true
+        }
+      ]
+    },
+    {
+      "name": "four levels is the limit",
+      "rule": {
+        "any": [
+          {
+            "any": [
+              {
+                "any": [
+                  {
+                    "signal": "ship.speed",
+                    "above": 1
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "cases": [
+        {
+          "values": {
+            "ship.speed": 2
+          },
+          "holds": true
+        }
+      ]
+    },
+    {
+      "name": "sixteen leaves is the limit",
+      "rule": {
+        "any": [
+          {
+            "signal": "ship.speed",
+            "above": 0
+          },
+          {
+            "signal": "ship.speed",
+            "above": 1
+          },
+          {
+            "signal": "ship.speed",
+            "above": 2
+          },
+          {
+            "signal": "ship.speed",
+            "above": 3
+          },
+          {
+            "signal": "ship.speed",
+            "above": 4
+          },
+          {
+            "signal": "ship.speed",
+            "above": 5
+          },
+          {
+            "signal": "ship.speed",
+            "above": 6
+          },
+          {
+            "signal": "ship.speed",
+            "above": 7
+          },
+          {
+            "signal": "ship.speed",
+            "above": 8
+          },
+          {
+            "signal": "ship.speed",
+            "above": 9
+          },
+          {
+            "signal": "ship.speed",
+            "above": 10
+          },
+          {
+            "signal": "ship.speed",
+            "above": 11
+          },
+          {
+            "signal": "ship.speed",
+            "above": 12
+          },
+          {
+            "signal": "ship.speed",
+            "above": 13
+          },
+          {
+            "signal": "ship.speed",
+            "above": 14
+          },
+          {
+            "signal": "ship.speed",
+            "above": 15
+          }
+        ]
+      },
+      "cases": [
+        {
+          "values": {
+            "ship.speed": 0
+          },
+          "holds": false
+        },
+        {
+          "values": {
+            "ship.speed": 0.5
+          },
+          "holds": true
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "name": "not an object",
+      "rule": "ship.speed > 3"
+    },
+    {
+      "name": "null",
+      "rule": null
+    },
+    {
+      "name": "a list",
+      "rule": [
+        {
+          "signal": "ship.speed",
+          "above": 1
+        }
+      ]
+    },
+    {
+      "name": "no operator",
+      "rule": {
+        "signal": "ship.speed"
+      }
+    },
+    {
+      "name": "two operators",
+      "rule": {
+        "signal": "ship.speed",
+        "above": 1,
+        "below": 9
+      }
+    },
+    {
+      "name": "unknown operator only",
+      "rule": {
+        "signal": "ship.speed",
+        "matches": ".*"
+      }
+    },
+    {
+      "name": "no signal",
+      "rule": {
+        "above": 1
+      }
+    },
+    {
+      "name": "a signal id with markup",
+      "rule": {
+        "signal": "<img src=x>",
+        "is": "ON"
+      }
+    },
+    {
+      "name": "a signal id with capitals",
+      "rule": {
+        "signal": "Ship.Speed",
+        "above": 1
+      }
+    },
+    {
+      "name": "a signal id without a family",
+      "rule": {
+        "signal": "speed",
+        "above": 1
+      }
+    },
+    {
+      "name": "above takes a number",
+      "rule": {
+        "signal": "ship.speed",
+        "above": "900"
+      }
+    },
+    {
+      "name": "between reversed",
+      "rule": {
+        "signal": "ship.speed",
+        "between": [
+          9,
+          1
+        ]
+      }
+    },
+    {
+      "name": "between with three numbers",
+      "rule": {
+        "signal": "ship.speed",
+        "between": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "name": "is with an object",
+      "rule": {
+        "signal": "control.gear",
+        "is": {
+          "key": "DOWN"
+        }
+      }
+    },
+    {
+      "name": "is with a long text",
+      "rule": {
+        "signal": "control.gear",
+        "is": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "name": "is with a control character",
+      "rule": {
+        "signal": "control.gear",
+        "is": "DO\u0007WN"
+      }
+    },
+    {
+      "name": "an empty all",
+      "rule": {
+        "all": []
+      }
+    },
+    {
+      "name": "an empty any",
+      "rule": {
+        "any": []
+      }
+    },
+    {
+      "name": "all and any together",
+      "rule": {
+        "all": [
+          {
+            "signal": "ship.speed",
+            "above": 1
+          }
+        ],
+        "any": [
+          {
+            "signal": "ship.speed",
+            "above": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "a group with a signal",
+      "rule": {
+        "all": [
+          {
+            "signal": "ship.speed",
+            "above": 1
+          }
+        ],
+        "signal": "ship.speed"
+      }
+    },
+    {
+      "name": "five levels",
+      "rule": {
+        "any": [
+          {
+            "any": [
+              {
+                "any": [
+                  {
+                    "any": [
+                      {
+                        "signal": "ship.speed",
+                        "above": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "fifty levels",
+      "rule": {
+        "all": [
+          {
+            "all": [
+              {
+                "all": [
+                  {
+                    "all": [
+                      {
+                        "all": [
+                          {
+                            "all": [
+                              {
+                                "all": [
+                                  {
+                                    "all": [
+                                      {
+                                        "all": [
+                                          {
+                                            "all": [
+                                              {
+                                                "all": [
+                                                  {
+                                                    "all": [
+                                                      {
+                                                        "all": [
+                                                          {
+                                                            "all": [
+                                                              {
+                                                                "all": [
+                                                                  {
+                                                                    "all": [
+                                                                      {
+                                                                        "all": [
+                                                                          {
+                                                                            "all": [
+                                                                              {
+                                                                                "all": [
+                                                                                  {
+                                                                                    "all": [
+                                                                                      {
+                                                                                        "all": [
+                                                                                          {
+                                                                                            "all": [
+                                                                                              {
+                                                                                                "all": [
+                                                                                                  {
+                                                                                                    "all": [
+                                                                                                      {
+                                                                                                        "all": [
+                                                                                                          {
+                                                                                                            "all": [
+                                                                                                              {
+                                                                                                                "all": [
+                                                                                                                  {
+                                                                                                                    "all": [
+                                                                                                                      {
+                                                                                                                        "all": [
+                                                                                                                          {
+                                                                                                                            "all": [
+                                                                                                                              {
+                                                                                                                                "all": [
+                                                                                                                                  {
+                                                                                                                                    "all": [
+                                                                                                                                      {
+                                                                                                                                        "all": [
+                                                                                                                                          {
+                                                                                                                                            "all": [
+                                                                                                                                              {
+                                                                                                                                                "all": [
+                                                                                                                                                  {
+                                                                                                                                                    "all": [
+                                                                                                                                                      {
+                                                                                                                                                        "all": [
+                                                                                                                                                          {
+                                                                                                                                                            "all": [
+                                                                                                                                                              {
+                                                                                                                                                                "all": [
+                                                                                                                                                                  {
+                                                                                                                                                                    "all": [
+                                                                                                                                                                      {
+                                                                                                                                                                        "all": [
+                                                                                                                                                                          {
+                                                                                                                                                                            "all": [
+                                                                                                                                                                              {
+                                                                                                                                                                                "all": [
+                                                                                                                                                                                  {
+                                                                                                                                                                                    "all": [
+                                                                                                                                                                                      {
+                                                                                                                                                                                        "all": [
+                                                                                                                                                                                          {
+                                                                                                                                                                                            "all": [
+                                                                                                                                                                                              {
+                                                                                                                                                                                                "all": [
+                                                                                                                                                                                                  {
+                                                                                                                                                                                                    "all": [
+                                                                                                                                                                                                      {
+                                                                                                                                                                                                        "all": [
+                                                                                                                                                                                                          {
+                                                                                                                                                                                                            "signal": "ship.speed",
+                                                                                                                                                                                                            "above": 1
+                                                                                                                                                                                                          }
+                                                                                                                                                                                                        ]
+                                                                                                                                                                                                      }
+                                                                                                                                                                                                    ]
+                                                                                                                                                                                                  }
+                                                                                                                                                                                                ]
+                                                                                                                                                                                              }
+                                                                                                                                                                                            ]
+                                                                                                                                                                                          }
+                                                                                                                                                                                        ]
+                                                                                                                                                                                      }
+                                                                                                                                                                                    ]
+                                                                                                                                                                                  }
+                                                                                                                                                                                ]
+                                                                                                                                                                              }
+                                                                                                                                                                            ]
+                                                                                                                                                                          }
+                                                                                                                                                                        ]
+                                                                                                                                                                      }
+                                                                                                                                                                    ]
+                                                                                                                                                                  }
+                                                                                                                                                                ]
+                                                                                                                                                              }
+                                                                                                                                                            ]
+                                                                                                                                                          }
+                                                                                                                                                        ]
+                                                                                                                                                      }
+                                                                                                                                                    ]
+                                                                                                                                                  }
+                                                                                                                                                ]
+                                                                                                                                              }
+                                                                                                                                            ]
+                                                                                                                                          }
+                                                                                                                                        ]
+                                                                                                                                      }
+                                                                                                                                    ]
+                                                                                                                                  }
+                                                                                                                                ]
+                                                                                                                              }
+                                                                                                                            ]
+                                                                                                                          }
+                                                                                                                        ]
+                                                                                                                      }
+                                                                                                                    ]
+                                                                                                                  }
+                                                                                                                ]
+                                                                                                              }
+                                                                                                            ]
+                                                                                                          }
+                                                                                                        ]
+                                                                                                      }
+                                                                                                    ]
+                                                                                                  }
+                                                                                                ]
+                                                                                              }
+                                                                                            ]
+                                                                                          }
+                                                                                        ]
+                                                                                      }
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "seventeen leaves",
+      "rule": {
+        "any": [
+          {
+            "signal": "ship.speed",
+            "above": 0
+          },
+          {
+            "signal": "ship.speed",
+            "above": 1
+          },
+          {
+            "signal": "ship.speed",
+            "above": 2
+          },
+          {
+            "signal": "ship.speed",
+            "above": 3
+          },
+          {
+            "signal": "ship.speed",
+            "above": 4
+          },
+          {
+            "signal": "ship.speed",
+            "above": 5
+          },
+          {
+            "signal": "ship.speed",
+            "above": 6
+          },
+          {
+            "signal": "ship.speed",
+            "above": 7
+          },
+          {
+            "signal": "ship.speed",
+            "above": 8
+          },
+          {
+            "signal": "ship.speed",
+            "above": 9
+          },
+          {
+            "signal": "ship.speed",
+            "above": 10
+          },
+          {
+            "signal": "ship.speed",
+            "above": 11
+          },
+          {
+            "signal": "ship.speed",
+            "above": 12
+          },
+          {
+            "signal": "ship.speed",
+            "above": 13
+          },
+          {
+            "signal": "ship.speed",
+            "above": 14
+          },
+          {
+            "signal": "ship.speed",
+            "above": 15
+          },
+          {
+            "signal": "ship.speed",
+            "above": 16
+          }
+        ]
+      }
+    },
+    {
+      "name": "seventeen leaves across groups",
+      "rule": {
+        "any": [
+          {
+            "all": [
+              {
+                "signal": "ship.speed",
+                "above": 0
+              },
+              {
+                "signal": "ship.speed",
+                "above": 1
+              },
+              {
+                "signal": "ship.speed",
+                "above": 2
+              },
+              {
+                "signal": "ship.speed",
+                "above": 3
+              },
+              {
+                "signal": "ship.speed",
+                "above": 4
+              },
+              {
+                "signal": "ship.speed",
+                "above": 5
+              },
+              {
+                "signal": "ship.speed",
+                "above": 6
+              },
+              {
+                "signal": "ship.speed",
+                "above": 7
+              },
+              {
+                "signal": "ship.speed",
+                "above": 8
+              }
+            ]
+          },
+          {
+            "all": [
+              {
+                "signal": "ship.speed",
+                "above": 0
+              },
+              {
+                "signal": "ship.speed",
+                "above": 1
+              },
+              {
+                "signal": "ship.speed",
+                "above": 2
+              },
+              {
+                "signal": "ship.speed",
+                "above": 3
+              },
+              {
+                "signal": "ship.speed",
+                "above": 4
+              },
+              {
+                "signal": "ship.speed",
+                "above": 5
+              },
+              {
+                "signal": "ship.speed",
+                "above": 6
+              },
+              {
+                "signal": "ship.speed",
+                "above": 7
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
