@@ -17,6 +17,7 @@ mod assets;
 mod caches;
 pub(crate) mod convert;
 mod dev;
+mod devices;
 mod diag;
 pub mod dialogs;
 mod first_seen;
@@ -542,6 +543,8 @@ pub struct RealBackend {
     store_notes: Arc<Mutex<Vec<String>>>,
     /// The plugin host (real/plugins.rs), on the telemetry host's signal bus.
     plugins: crate::plugins::PluginRuntime,
+    /// Device lights (real/devices.rs): the registry and the binding engine, on the same bus.
+    devices: crate::devices::DevicesRuntime,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -721,7 +724,8 @@ impl RealBackend {
                 cfg.ctx.dirs.config.join("starorg-tokens"),
             )),
         );
-        let plugins = plugins::runtime(&telemetry);
+        let devices = devices::runtime(&telemetry);
+        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs);
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
@@ -744,6 +748,7 @@ impl RealBackend {
             first_seen: first_seen::FirstSeenHost::default(),
             store_notes: Arc::default(),
             plugins,
+            devices,
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b
@@ -3177,6 +3182,11 @@ impl Backend for RealBackend {
         self.register(&mut f)?;
         let ch = f.channel(&req.target.channel)?;
         check_profile(&req.profile)?;
+        // The binding commands change `[devices]` of the same file under this lock.
+        let lock = self.profile_lock(&req.target);
+        let _locked = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut file = self.profile_file(&f, ch)?;
         convert::store_profile(&mut file, &req.profile)?;
         file.save(&self.data_dir(&f, ch)).map_err(io)?;

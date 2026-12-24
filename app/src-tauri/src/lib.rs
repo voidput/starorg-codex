@@ -4,6 +4,7 @@ pub mod bridge;
 pub mod commands;
 pub mod contract;
 pub mod deeplink;
+pub mod devices;
 pub mod display;
 pub mod gpu;
 pub mod lan;
@@ -70,6 +71,9 @@ fn backend() -> (
         let state = BackendState::new(b);
         {
             state.0.plugins_attach(std::sync::Arc::downgrade(&state.0));
+            // Device lights (crate::devices): the tick starts; nothing lights while the
+            // devices switch is off.
+            devices_attach(&state.0);
         }
         (
             state,
@@ -95,6 +99,9 @@ fn backend() -> (
             use contract::plugins::PluginBackend;
             let shared: std::sync::Arc<dyn contract::Backend> = b.clone();
             b.plugins_attach(std::sync::Arc::downgrade(&shared));
+            // Device lights (crate::devices): the tick starts; nothing lights while the
+            // devices switch is off.
+            devices_attach(&shared);
         }
         let host = b.update_host();
         let feed = b.job_feed();
@@ -125,6 +132,13 @@ fn backend() -> (
         });
         (BackendState(b), slot, host, feed, tray, background)
     }
+}
+
+/// Device lights reach the shared backend from now on (`crate::devices`).
+fn devices_attach(b: &std::sync::Arc<dyn contract::Backend>) {
+    let link = crate::plugins::BackendLink::default();
+    let _ = link.set(std::sync::Arc::downgrade(b));
+    b.devices_runtime().attach(link);
 }
 
 /// What the app says, in a message box, when started as root or elevated.
@@ -254,6 +268,18 @@ pub fn run() {
                 },
             ));
         }
+        // Device lights (crate::devices): a device came, went or changed state, or a light's
+        // shown state changed; the window reads the list again.
+        {
+            use tauri::Emitter;
+            let b = app.state::<BackendState>().0.clone();
+            let handle = app.handle().clone();
+            b.devices_runtime().set_sink(std::sync::Arc::new(
+                move |e: &contract::devices::DevicesEvent| {
+                    let _ = handle.emit(contract::devices::DEVICES_EVENT, e);
+                },
+            ));
+        }
         // The telemetry bridge's stream with the screen closed (off by default): starts here
         // only when Live telemetry and the bridge switch were both left on. Off the start-up
         // path (a first stream of a build reads the schema from the exe).
@@ -339,6 +365,9 @@ pub fn run() {
             use tauri::Manager;
             let b = app.state::<BackendState>().0.clone();
             contract::relay::RelayBackend::relay_host(b.as_ref()).shutdown();
+            // Device lights release every device before the plugin host stops Live telemetry
+            // and the device plugin (devices spec D18).
+            contract::devices::DeviceBackend::devices_runtime(b.as_ref()).shutdown();
             // The plugin host stops its plugins in reverse start order (MCP, the bridge, Live
             // telemetry), each once, and starts nothing again. The calls below stay: they are
             // no-ops for what the host already stopped and cover a plugin it never started.

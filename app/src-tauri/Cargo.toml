@@ -47,6 +47,13 @@ starorg-signals.workspace = true
 # Settings. Only this crate may depend on them: the CLI and the MCP server never link them.
 starorg-plugin-api.workspace = true
 starorg-plugin-host.workspace = true
+# Device lights (docs/plans/specs/v2-devices-and-bindings.md, src/devices/): the registry, the
+# write guard and the mock device. Its HID transport (`hidapi`) is off here: only the `virpil`
+# feature below turns it on, so the default and the Store builds never link it. Only this crate
+# may depend on these: the CLI and the MCP server never link them (ci.yml cli-deps).
+starorg-devices.workspace = true
+# Virpil LEDs (docs/plans/specs/v2-virpil-leds.md): only with the `virpil` feature below.
+starorg-plugin-virpil = { workspace = true, optional = true }
 # The telemetry relay (Settings -> Live telemetry -> "Share with a relay";
 # docs/plans/specs/telemetry-relay.md): off by default, publishes only the data groups the
 # user switched on to the address the user typed. Only this crate may depend on it: the CLI
@@ -150,6 +157,13 @@ lan = ["dep:qrcode"]
 # server, and the window's card says the overlay is not in this build. The code and its tests
 # build and run either way (tests build hosts with availability set).
 overlay = []
+# Virpil LEDs (src/plugins/virpil.rs, docs/plans/specs/v2-virpil-leds.md). Off by default: a
+# build without it shows "Device lights are not part of this version", links no HID library and
+# opens no device. With it the HID transport (hidapi, pure-Rust hidraw and Windows backends; no
+# libusb) is compiled in, and the device plugin is still off until the user turns
+# `[experimental] devices` on. Unavailable in the Store flavour whatever this says. Until the
+# owner measures the byte layout in (`Layout::MEASURED`), Virpil lights do nothing.
+virpil = ["dep:starorg-plugin-virpil", "starorg-devices/hid"]
 
 [dev-dependencies]
 tauri = { version = "2.13.1", features = ["test"] }

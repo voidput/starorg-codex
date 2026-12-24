@@ -2400,6 +2400,7 @@ export type * from './relay';
 export type * from './lan';
 export type * from './overlay';
 export type * from './plugins';
+export type * from './devices';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
 /** One HTTP request the local MCP server answered. */

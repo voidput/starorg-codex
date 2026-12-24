@@ -220,7 +220,11 @@ impl MockBackend {
     /// The compiled-in plugins over this mock instead of the scripted ones (tests: the old
     /// Settings paths and the Plugins list agree). Attach the shared backend after.
     pub fn with_builtin_plugins(mut self) -> Self {
-        self.plugins = PluginRuntime::builtins(self.telemetry.signal_bus().clone());
+        // As a new config: the devices switch off too.
+        self.devices.set_switch(false);
+        let bus = self.telemetry.signal_bus().clone();
+        let devices = crate::contract::devices::DeviceBackend::devices_runtime(&self);
+        self.plugins = PluginRuntime::builtins(bus, devices, None);
         self
     }
 }

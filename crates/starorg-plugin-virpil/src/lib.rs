@@ -174,6 +174,17 @@ impl VirpilPlugin {
         self.shared().set_tried(id, on);
     }
 
+    /// Whether "Try this device" was answered yes for this device in this run.
+    pub fn tried(&self, id: &DeviceId) -> bool {
+        self.shared().tried(id)
+    }
+
+    /// Whether the driver can send anything at all: false until the owner moves the measured
+    /// byte layout in ([`Layout::MEASURED`]). Until then no Virpil light changes.
+    pub fn lights_work(&self) -> bool {
+        self.layout.is_some()
+    }
+
     /// The diagnostics lines, one per device, without serials.
     pub fn diagnostics(&self) -> Vec<(String, Diag)> {
         self.shared().diagnostics()

@@ -41,6 +41,8 @@
  * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Advanced): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
+ * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
+ * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
@@ -72,6 +74,7 @@ import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { createPluginsMock, pluginsMockFor } from './mock-plugins';
+import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -175,6 +178,19 @@ const SAMPLES = samples as unknown as {
   /** Absent from samples written before the Plugins list. */
   plugins_list?: T.PluginList;
   plugins_audit?: T.PluginAudit;
+  /** Absent from samples written before device lights. */
+  devices_list?: T.DevicesStatus;
+  devices_list_off?: T.DevicesStatus;
+  devices_list_unavailable?: T.DevicesStatus;
+  devices_list_provider_waiting?: T.DevicesStatus;
+  device_outputs?: T.DeviceDetail;
+  device_outputs_strip?: T.DeviceDetail;
+  device_outputs_remembered?: T.DeviceDetail;
+  device_outputs_no_access?: T.DeviceDetail;
+  device_outputs_untested?: T.DeviceDetail;
+  device_outputs_unknown?: T.DeviceDetail;
+  device_bindings?: T.DeviceBindings;
+  signals_catalogue?: T.SignalsCatalogue;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -1125,6 +1141,20 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // Plugins list (mock-plugins.ts): the Rust sample's rows; `&plugins=none` (no plugin: the
   // card is hidden), `&plugins=error` (the host refused the compiled-in set).
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit);
+  // Device lights (mock-devices.ts): the Rust samples (mock device, made-up Virpil-like
+  // devices); `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error`.
+  const devicesMock = createDevicesMock(
+    devicesMockFor(params.get('devices'), {
+      list: SAMPLES.devices_list ?? { channel: { install: '', channel: 'LIVE' }, availability: 'not_in_this_build', enabled: false, provider: { state: 'off', reason: null, setup: null }, driving: null, read_only: false, load_error: null, warnings: [], devices: [] },
+      off: SAMPLES.devices_list_off,
+      unavailable: SAMPLES.devices_list_unavailable,
+      waiting: SAMPLES.devices_list_provider_waiting,
+      outputs: [SAMPLES.device_outputs, SAMPLES.device_outputs_strip, SAMPLES.device_outputs_remembered, SAMPLES.device_outputs_no_access, SAMPLES.device_outputs_untested, SAMPLES.device_outputs_unknown].filter((x): x is T.DeviceDetail => !!x),
+      bindings: SAMPLES.device_bindings ? [SAMPLES.device_bindings] : [],
+      catalogue: SAMPLES.signals_catalogue ?? { version: 1, signals: [] },
+    }),
+    (c, m) => fail(c, m),
+  );
 
   const h: Handlers = {
     ...dev.handlers,
@@ -1134,6 +1164,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...lan.handlers,
     ...overlayMock.handlers,
     ...pluginsMock.handlers,
+    ...devicesMock.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;

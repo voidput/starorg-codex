@@ -14,6 +14,7 @@ import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
+import type { DeviceCommandMap } from './devices';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -34,7 +35,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, DeviceCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -395,6 +396,17 @@ export const COMMANDS = [
   'plugin_set_enabled',
   'plugin_retry',
   'plugins_audit',
+  'devices_list',
+  'device_outputs',
+  'device_bindings',
+  'device_binding_save',
+  'device_binding_delete',
+  'device_options_save',
+  'device_forget',
+  'device_test_output',
+  'device_retry',
+  'device_try',
+  'signals_catalogue',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.

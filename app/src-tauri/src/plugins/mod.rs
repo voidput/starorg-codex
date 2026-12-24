@@ -17,6 +17,7 @@ use crate::contract::Backend;
 pub mod bridge;
 pub mod mcp;
 pub mod telemetry;
+pub mod virpil;
 
 /// Live telemetry's plugin id (fixed: grants and bindings refer to it).
 pub const TELEMETRY_ID: &str = "com.voidput.telemetry";
@@ -56,13 +57,15 @@ pub fn app_registry() -> Registry {
     }
 }
 
-/// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge
-/// and the MCP server, each over `link`.
-pub fn builtin_registry(link: &BackendLink) -> Registry {
+/// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
+/// the MCP server and Virpil LEDs (a stand-in without the `virpil` feature), each over
+/// `link`; Virpil's driver goes into `devices`' registry.
+pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
     r.register_builtin(Arc::new(telemetry::TelemetryPlugin::new(link.clone())));
     r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
     r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
+    virpil::register(&mut r, link, devices);
     r
 }
 
@@ -93,10 +96,32 @@ impl PluginRuntime {
         Self { host, link }
     }
 
-    /// The compiled-in plugins over `bus`. They read as off until [`Self::attach`].
-    pub fn builtins(bus: Bus) -> Self {
+    /// The compiled-in plugins over `bus`. They read as off until [`Self::attach`]. Plugin
+    /// storage (Virpil's "written to" marker) goes to `storage_dir`; without one the device
+    /// plugin cannot start. The host removes a stopped plugin's device drivers from
+    /// `devices`' registry.
+    pub fn builtins(
+        bus: Bus,
+        devices: &crate::devices::DevicesRuntime,
+        storage_dir: Option<std::path::PathBuf>,
+    ) -> Self {
         let link = BackendLink::default();
-        Self::new(builtin_registry(&link), bus, link)
+        let rt = Self::with_options(
+            builtin_registry(&link, devices),
+            bus,
+            link,
+            HostOptions {
+                storage_dir,
+                ..HostOptions::default()
+            },
+        );
+        rt.host.set_devices(devices.registry().clone());
+        rt
+    }
+
+    /// The link the built-ins read the backend through.
+    pub fn link(&self) -> &BackendLink {
+        &self.link
     }
 
     /// A host with no plugin: an empty list, and the Plugins card stays hidden.
@@ -186,11 +211,16 @@ mod tests {
     #[test]
     fn compiled_in_manifests_are_valid() {
         let link = BackendLink::default();
-        let r = builtin_registry(&link);
-        assert_eq!(r.len(), 3);
+        let devices =
+            crate::devices::DevicesRuntime::new(crate::devices::system_registry(), Bus::new());
+        let r = builtin_registry(&link, &devices);
+        assert_eq!(r.len(), 4);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
-        assert_eq!(order, [TELEMETRY_ID, BRIDGE_ID, MCP_ID]);
+        assert_eq!(
+            order,
+            [TELEMETRY_ID, BRIDGE_ID, MCP_ID, crate::devices::VIRPIL_ID]
+        );
     }
 
     /// B8 and LT5: what each built-in asks for, pinned.

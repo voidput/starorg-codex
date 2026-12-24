@@ -6,9 +6,18 @@ use super::RealBackend;
 use crate::contract::plugins::PluginBackend;
 use crate::plugins::PluginRuntime;
 
-/// The real backend's plugin host: Live telemetry, the bridge and the MCP server.
-pub(super) fn runtime(telemetry: &crate::telemetry::TelemetryHost) -> PluginRuntime {
-    PluginRuntime::builtins(telemetry.signal_bus().clone())
+/// The real backend's plugin host: Live telemetry, the bridge, the MCP server and Virpil LEDs
+/// (its storage, the "written to" marker, under `<data>/plugins`).
+pub(super) fn runtime(
+    telemetry: &crate::telemetry::TelemetryHost,
+    devices: &crate::devices::DevicesRuntime,
+    dirs: &starorg_core::appdirs::AppDirs,
+) -> PluginRuntime {
+    PluginRuntime::builtins(
+        telemetry.signal_bus().clone(),
+        devices,
+        Some(dirs.data.join("plugins")),
+    )
 }
 
 impl PluginBackend for RealBackend {

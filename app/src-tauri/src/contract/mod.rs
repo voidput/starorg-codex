@@ -13,6 +13,7 @@
 
 pub mod assets;
 pub mod dev;
+pub mod devices;
 pub mod finder;
 pub mod fleet;
 pub mod lan;
@@ -24,6 +25,8 @@ pub mod mock_assets;
 pub mod mock_commodities;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_dev;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_devices;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_finder;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -71,7 +74,8 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half; the Plugins list the [`plugins::PluginBackend`] half.
+/// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// [`devices::DeviceBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -80,6 +84,7 @@ pub trait Backend:
     + lan::LanBackend
     + overlay::OverlayBackend
     + plugins::PluginBackend
+    + devices::DeviceBackend
     + Send
     + Sync
     + 'static
@@ -758,6 +763,17 @@ macro_rules! contract_handler {
             $crate::contract::plugins::plugin_set_enabled,
             $crate::contract::plugins::plugin_retry,
             $crate::contract::plugins::plugins_audit,
+            $crate::contract::devices::devices_list,
+            $crate::contract::devices::device_outputs,
+            $crate::contract::devices::device_bindings,
+            $crate::contract::devices::device_binding_save,
+            $crate::contract::devices::device_binding_delete,
+            $crate::contract::devices::device_options_save,
+            $crate::contract::devices::device_forget,
+            $crate::contract::devices::device_test_output,
+            $crate::contract::devices::device_retry,
+            $crate::contract::devices::device_try,
+            $crate::contract::devices::signals_catalogue,
         ]
     };
 }
@@ -1006,6 +1022,17 @@ pub const COMMAND_NAMES: &[&str] = &[
     "plugin_set_enabled",
     "plugin_retry",
     "plugins_audit",
+    "devices_list",
+    "device_outputs",
+    "device_bindings",
+    "device_binding_save",
+    "device_binding_delete",
+    "device_options_save",
+    "device_forget",
+    "device_test_output",
+    "device_retry",
+    "device_try",
+    "signals_catalogue",
 ];
 
 #[cfg(test)]
@@ -1014,6 +1041,8 @@ mod tests;
 mod tests_assets;
 #[cfg(test)]
 mod tests_dev;
+#[cfg(test)]
+mod tests_devices;
 #[cfg(test)]
 mod tests_lan;
 #[cfg(test)]

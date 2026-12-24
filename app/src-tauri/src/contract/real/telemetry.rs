@@ -828,6 +828,10 @@ impl TelemetryBackend for RealBackend {
         )
     }
 
+    fn telemetry_devices_wants(&self) -> bool {
+        self.devices.wants_stream()
+    }
+
     /// Same source as [`Self::telemetry_ship_caps`]: loaded or cached game data only.
     fn telemetry_ship_display_name(&self, class_name: &str) -> Option<String> {
         use starorg_telemetry::shipcaps::class_of;

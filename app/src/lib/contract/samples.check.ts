@@ -321,6 +321,26 @@ interface Samples {
   plugin_set_enabled_refused: T.PluginSetResult;
   plugin_retry: T.PluginList;
   plugins_audit: T.PluginAudit;
+  devices_list: T.DevicesStatus;
+  devices_list_off: T.DevicesStatus;
+  devices_list_unavailable: T.DevicesStatus;
+  devices_list_provider_waiting: T.DevicesStatus;
+  device_outputs: T.DeviceDetail;
+  device_outputs_strip: T.DeviceDetail;
+  device_outputs_remembered: T.DeviceDetail;
+  device_outputs_no_access: T.DeviceDetail;
+  device_outputs_untested: T.DeviceDetail;
+  device_outputs_unknown: T.DeviceDetail;
+  device_bindings: T.DeviceBindings;
+  device_binding_save: T.DeviceBindings;
+  device_binding_delete: T.DeviceBindings;
+  device_options_save: T.DeviceDetail;
+  device_forget: T.DevicesStatus;
+  device_test_output: null;
+  device_try: null;
+  device_retry: T.DevicesStatus;
+  signals_catalogue: T.SignalsCatalogue;
+  devices_event: T.DevicesEvent;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

@@ -1517,6 +1517,11 @@ pub trait TelemetryBackend {
     fn telemetry_overlay_wants(&self) -> bool {
         false
     }
+    /// The device lights' binding engine holds the stream with the Live page closed (a
+    /// binding sits on an open device: `crate::devices::DevicesRuntime::wants_stream`).
+    fn telemetry_devices_wants(&self) -> bool {
+        false
+    }
     /// A ship class's display name from the streamed channel's game data (`None`: not
     /// loaded, or not a known class). The stream overlay shows it instead of the ship's own
     /// name.
@@ -1810,7 +1815,7 @@ fn background_choice<B: TelemetryBackend + ?Sized>(
         st.settings.enabled,
         bridge_ok,
         lan_want,
-        b.telemetry_overlay_wants(),
+        b.telemetry_overlay_wants() || b.telemetry_devices_wants(),
     )
     .then(|| crate::telemetry::background_target(&st.channels, running.as_ref()))
     .flatten();

@@ -1,0 +1,152 @@
+//! Device lights on the real backend (docs/plans/specs/v2-devices-and-bindings.md, D12): the
+//! channel's `profile.toml`, `[experimental] devices` in `config.toml`, Live telemetry's row
+//! from the plugin host, and the native dialogs for layout files.
+
+use std::path::PathBuf;
+
+use starorg_core::config::Config;
+use starorg_plugin_api::{PluginState, ProviderState, WaitCause};
+
+use super::dialogs::FileFilter;
+use super::{RealBackend, io};
+use crate::contract::devices::*;
+use crate::contract::plugins::PluginBackend;
+use crate::contract::types::{ChannelRef, CmdResult};
+use crate::devices::DevicesRuntime;
+use crate::plugins::{TELEMETRY_ID, TELEMETRY_SETUP};
+
+const LAYOUT_FILTER: FileFilter = FileFilter {
+    name: "Light layout",
+    extensions: &["toml"],
+};
+
+/// The real backend's device runtime over the system's HID devices (none without the
+/// `virpil` feature), on the telemetry host's signal bus.
+pub(super) fn runtime(telemetry: &crate::telemetry::TelemetryHost) -> DevicesRuntime {
+    DevicesRuntime::new(
+        crate::devices::system_registry(),
+        telemetry.signal_bus().clone(),
+    )
+}
+
+/// Live telemetry's plugin row as the device screen shows it.
+pub fn provider_of(host: &starorg_plugin_host::Host) -> DeviceProvider {
+    let list = host.list();
+    let Some(row) = list.plugins.iter().find(|p| p.id == TELEMETRY_ID) else {
+        return DeviceProvider {
+            state: DeviceProviderState::Off,
+            reason: None,
+            setup: Some(TELEMETRY_SETUP.into()),
+        };
+    };
+    let (state, reason) = match &row.state {
+        PluginState::Running => (DeviceProviderState::Running, None),
+        PluginState::Off => (DeviceProviderState::Off, None),
+        PluginState::Waiting(WaitCause::Own(r)) => {
+            (DeviceProviderState::Waiting, Some(r.text.clone()))
+        }
+        PluginState::Waiting(WaitCause::Provider { state, reason, .. }) => (
+            match state {
+                ProviderState::Off => DeviceProviderState::Off,
+                ProviderState::Failed => DeviceProviderState::Failed,
+                ProviderState::Unavailable => DeviceProviderState::Unavailable,
+                ProviderState::Waiting => DeviceProviderState::Waiting,
+            },
+            reason.as_ref().map(|r| r.text.clone()),
+        ),
+        PluginState::Failed { text } => (DeviceProviderState::Failed, Some(text.clone())),
+        PluginState::Unavailable(_) => (DeviceProviderState::Unavailable, None),
+    };
+    DeviceProvider {
+        state,
+        reason,
+        setup: Some(TELEMETRY_SETUP.into()),
+    }
+}
+
+impl DeviceBackend for RealBackend {
+    fn devices_runtime(&self) -> &DevicesRuntime {
+        &self.devices
+    }
+
+    fn devices_profile(&self, ch: &ChannelRef) -> CmdResult<toml::Table> {
+        let f = self.resolve(ch)?;
+        let c = f.channel(&ch.channel)?;
+        Ok(self.profile_file(&f, c)?.table)
+    }
+
+    fn devices_profile_save(&self, ch: &ChannelRef, table: &toml::Table) -> CmdResult<()> {
+        let mut f = self.resolve(ch)?;
+        self.register(&mut f)?;
+        let c = f.channel(&ch.channel)?;
+        // The file as it is now, with `[devices]` from `table`: every other key stays.
+        let mut file = self.profile_file(&f, c)?;
+        match table.get("devices") {
+            Some(d) => {
+                file.table.insert("devices".into(), d.clone());
+            }
+            None => {
+                file.table.remove("devices");
+            }
+        }
+        file.save(&self.data_dir(&f, c)).map_err(io)
+    }
+
+    fn devices_availability(&self) -> DevicesAvailability {
+        crate::devices::availability_name(&crate::devices::availability())
+    }
+
+    fn devices_switch(&self) -> bool {
+        crate::devices::switch_of(&self.config())
+    }
+
+    fn devices_set_switch(&self, on: bool) -> CmdResult<()> {
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        crate::devices::set_switch(&mut cfg, on);
+        cfg.save(self.dirs()).map_err(io)
+    }
+
+    fn devices_provider(&self) -> DeviceProvider {
+        provider_of(self.plugins_host())
+    }
+
+    fn devices_engine_channel(&self) -> Option<ChannelRef> {
+        use crate::contract::telemetry::TelemetryBackend;
+        self.telemetry.target().or_else(|| {
+            self.telemetry_status()
+                .ok()
+                .and_then(|st| crate::telemetry::background_target(&st.channels, None))
+        })
+    }
+
+    #[cfg(feature = "virpil")]
+    fn devices_support(&self, id: &starorg_devices::DeviceId) -> Option<DeviceSupport> {
+        crate::devices::virpil_support(&self.devices, id)
+    }
+
+    #[cfg(feature = "virpil")]
+    fn devices_set_tried(&self, id: &starorg_devices::DeviceId, on: bool) -> CmdResult<()> {
+        crate::devices::virpil_set_tried(&self.devices, id, on)
+    }
+
+    fn devices_pick_save(&self, file_name: &str) -> Option<PathBuf> {
+        self.cfg
+            .dialogs
+            .get()?
+            .save_file("Export the light layout", file_name, LAYOUT_FILTER)
+    }
+
+    fn devices_pick_open(&self) -> Option<PathBuf> {
+        self.cfg
+            .dialogs
+            .get()?
+            .pick_file("Import a light layout", LAYOUT_FILTER)
+    }
+}
+
+/// `save_profile` and the binding commands take the same lock per channel.
+impl RealBackend {
+    pub(super) fn profile_lock(&self, ch: &ChannelRef) -> std::sync::Arc<std::sync::Mutex<()>> {
+        self.devices.profile_lock(ch)
+    }
+}

@@ -168,6 +168,8 @@ pub struct MockBackend {
     pub(crate) relay: crate::relay::RelayHost,
     /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
     pub(crate) plugins: crate::plugins::PluginRuntime,
+    /// Device lights over the mock device (mock_devices.rs), made on first use.
+    pub(crate) devices: super::mock_devices::MockDevices,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -536,6 +538,7 @@ impl MockBackend {
             telemetry_cfg: Mutex::new(Default::default()),
             relay,
             plugins: super::mock_plugins::scripted_runtime(),
+            devices: Default::default(),
         };
         me.log(
             LogLevel::Info,
@@ -3555,6 +3558,7 @@ impl Backend for MockBackend {
             text.push('\n');
         }
         text.push_str(&crate::plugins::diagnostics_section(self.plugins.host()));
+        text.push_str(&crate::devices::diagnostics_section(self));
         text.push_str("## Recent log\n");
         let s = self.lock();
         for e in s.log.iter().rev().take(50) {

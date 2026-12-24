@@ -676,6 +676,7 @@ pub fn diagnostics(b: &RealBackend) -> Diagnostics {
     text.push_str(&crate::plugins::diagnostics_section(
         b.plugins_runtime().host(),
     ));
+    text.push_str(&crate::devices::diagnostics_section(b));
     text.push_str("## Recent log\n");
     for e in b.mem().log.iter().rev().take(50) {
         text.push_str(&format!("{} {} {}\n", e.time, kebab(&e.level), e.message));
