@@ -15,6 +15,7 @@ const FORBIDDEN: &[&str] = &[
     "starorg-lan",
     "starorg-signals",
     "starorg-plugin-api",
+    "starorg-plugin-host",
     "tungstenite",
     "tokio-tungstenite",
     "ureq",

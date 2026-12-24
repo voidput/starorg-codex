@@ -4834,6 +4834,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "starorg-plugin-host"
+version = "1.12.0"
+dependencies = [
+ "starorg-plugin-api",
+ "starorg-signals",
+]
+
+[[package]]
 name = "starorg-relay"
 version = "1.12.0"
 dependencies = [
