@@ -4825,6 +4825,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "starorg-plugin-api"
+version = "1.12.0"
+dependencies = [
+ "toml",
+]
+
+[[package]]
 name = "starorg-relay"
 version = "1.12.0"
 dependencies = [

@@ -2,7 +2,7 @@
 exclude = ["fuzz"]
 resolver = "3"
 # app/src-tauri inherits [workspace.package], so the GUI carries the single workspace version.
-members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "app/src-tauri"]
+members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "app/src-tauri"]
 
 [workspace.package]
 version = "1.12.0"
@@ -31,6 +31,9 @@ starorg-lan = { path = "crates/starorg-lan" }
 # Signal catalogue and bus (2.x plugin framework, docs/plans/specs/v2-signals.md): the desktop
 # app and starorg-telemetry only, never the CLI or the MCP server.
 starorg-signals = { path = "crates/starorg-signals" }
+# Plugin manifest, trait and state types (2.x plugin framework, docs/plans/specs/v2-plugin-host.md):
+# the desktop app only, never the CLI or the MCP server.
+starorg-plugin-api = { path = "crates/starorg-plugin-api" }
 # StarBreaker: our mirror of diogotr7/StarBreaker (no changes of ours), pinned to the commit
 # tested in spec 3.3. Bump only together with STARBREAKER_COMMIT in starorg-data.
 starbreaker-p4k = { git = "https://github.com/voidput/StarBreaker", rev = "041e559215e18e1b13b124cab0e3ecb0f3aa50d4" }
