@@ -24,7 +24,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 use tungstenite::protocol::CloseFrame;
@@ -50,6 +50,13 @@ const ANSWER_TIMEOUT: Duration = if cfg!(test) {
     Duration::from_millis(800)
 } else {
     Duration::from_secs(5)
+};
+/// The whole call, WebSocket handshake included: a listener that keeps sending something
+/// (pings, unknown messages, one header line at a time) cannot hold the button past it.
+const SESSION_DEADLINE: Duration = if cfg!(test) {
+    Duration::from_millis(2500)
+} else {
+    Duration::from_secs(15)
 };
 
 /// The password the user typed for OBS's WebSocket server. Never printed.
@@ -95,7 +102,19 @@ pub enum Added {
     /// A new source named `name` in this scene.
     Created { scene: String, name: String },
     /// This overlay's own source (named `name` in OBS) existed; its settings were replaced.
-    Updated { name: String },
+    /// `added_to`: the current scene it was not in yet and now is.
+    Updated {
+        name: String,
+        added_to: Option<String>,
+    },
+}
+
+/// A finished Add to OBS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Done {
+    pub added: Added,
+    /// OBS asked for a password and took the one given: only then is it worth remembering.
+    pub password_checked: bool,
 }
 
 /// The name of an overlay's Browser Source: "StarOrg Codex: <display name>", with control
@@ -170,6 +189,10 @@ pub enum ObsError {
     )]
     TooOld,
     #[error(
+        "Something on port {0} took the connection but did not answer as OBS 28 or newer does. Check the port in OBS: Tools > WebSocket Server Settings. OBS 27 and older: add the source by hand with the steps below."
+    )]
+    NoHello(u16),
+    #[error(
         "OBS already has a source named \"{0}\" that is not this overlay's. Rename that source in OBS, then try again."
     )]
     NameTaken(String),
@@ -197,31 +220,80 @@ pub fn add_source(
     addr: SocketAddr,
     password: Option<&ObsPassword>,
     spec: &SourceSpec,
-) -> Result<Added, ObsError> {
+) -> Result<Done, ObsError> {
     if !addr.ip().is_loopback() {
         return Err(ObsError::NotLoopback);
     }
     let port = addr.port();
+    let until = Instant::now() + SESSION_DEADLINE;
     let tcp = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT)
         .map_err(|_| ObsError::NotRunning(port))?;
     let _ = tcp.set_nodelay(true);
-    tcp.set_read_timeout(Some(ANSWER_TIMEOUT))
-        .and_then(|()| tcp.set_write_timeout(Some(ANSWER_TIMEOUT)))
+    tcp.set_write_timeout(Some(ANSWER_TIMEOUT))
         .map_err(|_| ObsError::NotRunning(port))?;
-    let (ws, _) = tungstenite::client(format!("ws://{addr}/"), tcp).map_err(|e| match e {
+    let stream = Timed { tcp, until };
+    let (ws, _) = tungstenite::client(format!("ws://{addr}/"), stream).map_err(|e| match e {
         tungstenite::HandshakeError::Failure(tungstenite::Error::Io(io)) if timed_out(&io) => {
             ObsError::Timeout
         }
+        // `Timed` never says WouldBlock, so this is not reached by a slow server.
+        tungstenite::HandshakeError::Interrupted(_) => ObsError::Timeout,
         _ => ObsError::NotObs(port),
     })?;
-    let mut s = Session { ws, next_id: 0 };
+    let mut s = Session {
+        ws,
+        next_id: 0,
+        authed: false,
+        port,
+    };
     let r = s.run(password, spec, port);
     s.close();
-    r
+    r.map(|added| Done {
+        added,
+        password_checked: s.authed,
+    })
 }
 
 fn timed_out(e: &std::io::Error) -> bool {
     matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+}
+
+/// The connection with the call's one deadline: each read waits at most until the deadline (and
+/// at most [`ANSWER_TIMEOUT`]), and past it every read fails as `TimedOut`, on every OS (a read
+/// timeout is `WouldBlock` on Linux and `TimedOut` on Windows; it is always `TimedOut` here).
+struct Timed {
+    tcp: TcpStream,
+    until: Instant,
+}
+
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        self.tcp.set_read_timeout(Some(left.min(ANSWER_TIMEOUT)))?;
+        self.tcp.read(buf).map_err(|e| {
+            if timed_out(&e) {
+                ErrorKind::TimedOut.into()
+            } else {
+                e
+            }
+        })
+    }
+}
+
+impl Write for Timed {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if Instant::now() >= self.until {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        self.tcp.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.tcp.flush()
+    }
 }
 
 /// What one read gave.
@@ -232,8 +304,11 @@ enum Got {
 }
 
 struct Session {
-    ws: WebSocket<TcpStream>,
+    ws: WebSocket<Timed>,
     next_id: u64,
+    /// OBS asked for a password and identified us with it.
+    authed: bool,
+    port: u16,
 }
 
 impl Session {
@@ -260,12 +335,32 @@ impl Session {
             "reroute_audio": spec.audio,
         });
         if let Some(name) = self.own_source(&spec.id).map_err(|f| f.into_error(port))? {
-            self.request(
+            match self.request(
                 "SetInputSettings",
                 json!({"inputName": name, "inputSettings": settings, "overlay": true}),
-            )
-            .map_err(|f| f.into_error(port))?;
-            return Ok(Added::Updated { name });
+            ) {
+                Ok(_) => {}
+                Err(Failed::Status(602, _)) => return Err(ObsError::NameTaken(name)),
+                Err(f) => return Err(f.into_error(port)),
+            }
+            // Not in the scene shown now (made in another scene, or removed from this one):
+            // put it there too, as a new source would be.
+            let added_to = match self.request(
+                "GetSceneItemId",
+                json!({"sceneName": scene, "sourceName": name}),
+            ) {
+                Ok(_) => None,
+                Err(Failed::Status(600, _)) => {
+                    self.request(
+                        "CreateSceneItem",
+                        json!({"sceneName": scene, "sourceName": name, "sceneItemEnabled": true}),
+                    )
+                    .map_err(|f| f.into_error(port))?;
+                    Some(scene)
+                }
+                Err(f) => return Err(f.into_error(port)),
+            };
+            return Ok(Added::Updated { name, added_to });
         }
         // A name held by anything else (another overlay's source, another kind) is never
         // touched: one more try with the overlay's id in the name.
@@ -287,7 +382,8 @@ impl Session {
                         name: name.clone(),
                     });
                 }
-                Err(Failed::Status(601, _)) => continue,
+                // 601: an input or a scene has that name; 602: it is not an input.
+                Err(Failed::Status(601 | 602, _)) => continue,
                 Err(f) => return Err(f.into_error(port)),
             }
         }
@@ -328,14 +424,16 @@ impl Session {
     /// Hello, then Identify (with the password's hash when OBS asks), then Identified.
     fn identify(&mut self, password: Option<&ObsPassword>, port: u16) -> Result<(), ObsError> {
         // obs-websocket 4 (OBS before 28) says nothing first: no Hello in time is an old OBS.
+        // A busy or silent server, or text that is not JSON, is not called old: it may not be
+        // OBS at all.
         let hello = match self.read() {
             Ok(Got::Json(v)) => v,
-            Ok(Got::Closed(_)) => return Err(ObsError::NotObs(port)),
-            Err(ObsError::Timeout) => return Err(ObsError::TooOld),
+            Ok(Got::Closed(_)) | Err(ObsError::NotObs(_)) => return Err(ObsError::NotObs(port)),
+            Err(ObsError::Timeout) => return Err(ObsError::NoHello(port)),
             Err(e) => return Err(e),
         };
         if hello["op"].as_u64() != Some(0) {
-            return Err(ObsError::TooOld);
+            return Err(ObsError::NoHello(port));
         }
         let d = &hello["d"];
         if d["rpcVersion"].as_u64().is_none_or(|v| v < RPC_VERSION) {
@@ -352,10 +450,14 @@ impl Session {
             };
             identify["authentication"] = Value::from(auth_string(p, salt, challenge));
         }
+        let asked = identify.get("authentication").is_some();
         self.send(&json!({"op": 1, "d": identify}))?;
         loop {
             match self.read()? {
-                Got::Json(v) if v["op"].as_u64() == Some(2) => return Ok(()),
+                Got::Json(v) if v["op"].as_u64() == Some(2) => {
+                    self.authed = asked;
+                    return Ok(());
+                }
                 Got::Json(_) => continue,
                 Got::Closed(Some(4009)) => return Err(ObsError::WrongPassword),
                 Got::Closed(Some(4010)) => return Err(ObsError::TooOld),
@@ -403,11 +505,15 @@ impl Session {
 
     fn read(&mut self) -> Result<Got, ObsError> {
         loop {
+            // Checked here too: frames already buffered never reach `Timed`.
+            if Instant::now() >= self.ws.get_ref().until {
+                return Err(ObsError::Timeout);
+            }
             match self.ws.read() {
                 Ok(Message::Text(t)) => {
                     return serde_json::from_str(t.as_str())
                         .map(Got::Json)
-                        .map_err(|_| ObsError::TooOld);
+                        .map_err(|_| ObsError::NotObs(self.port));
                 }
                 Ok(Message::Close(f)) => {
                     return Ok(Got::Closed(f.map(|f: CloseFrame| u16::from(f.code))));

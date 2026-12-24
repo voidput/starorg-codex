@@ -28,6 +28,15 @@ fn overlay(id: &str, display: &str, audio: bool) -> SourceSpec {
     }
 }
 
+/// What OBS did (the password flag is checked where it matters).
+fn add(
+    addr: SocketAddr,
+    password: Option<&ObsPassword>,
+    spec: &SourceSpec,
+) -> Result<Added, ObsError> {
+    add_source(addr, password, spec).map(|d| d.added)
+}
+
 fn pw() -> ObsPassword {
     ObsPassword::new(PW).unwrap()
 }
@@ -210,7 +219,7 @@ fn creates_the_browser_source_in_the_program_scene_with_auth() {
         (id, create)
     });
     assert_eq!(
-        add_source(addr, Some(&pw()), &spec(true)),
+        add(addr, Some(&pw()), &spec(true)),
         Ok(Added::Created {
             scene: "Flying".into(),
             name: "StarOrg Codex: Alert pop-ups".into(),
@@ -242,10 +251,9 @@ fn no_password_asked_sends_no_authentication() {
         let create = answer(&mut ws, "CreateInput", true, 100, "", json!({}));
         (id, create)
     });
-    assert!(matches!(
-        add_source(addr, None, &spec(false)),
-        Ok(Added::Created { .. })
-    ));
+    let done = add_source(addr, None, &spec(false)).unwrap();
+    assert!(matches!(done.added, Added::Created { .. }));
+    assert!(!done.password_checked, "no password asked, none checked");
     let (id, create) = h.join().unwrap();
     assert!(id.get("authentication").is_none(), "{id}");
     assert_eq!(create["inputSettings"]["reroute_audio"], false);
@@ -274,12 +282,25 @@ fn adding_the_same_overlay_again_updates_its_own_source_only() {
             ],
         );
         let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
+        let item = answer(
+            &mut ws,
+            "GetSceneItemId",
+            true,
+            100,
+            "",
+            json!({"sceneItemId": 3}),
+        );
+        assert_eq!(
+            item,
+            json!({"sceneName": "Flying", "sourceName": "StarOrg Codex: Alert pop-ups"})
+        );
         (asked, set, rest(&mut ws))
     });
     assert_eq!(
-        add_source(addr, None, &spec(true)),
+        add(addr, None, &spec(true)),
         Ok(Added::Updated {
-            name: "StarOrg Codex: Alert pop-ups".into()
+            name: "StarOrg Codex: Alert pop-ups".into(),
+            added_to: None,
         })
     );
     let (asked, set, more) = h.join().unwrap();
@@ -297,7 +318,11 @@ fn adding_the_same_overlay_again_updates_its_own_source_only() {
         "http://127.0.0.1:8768/o/alerts"
     );
     assert_eq!(set["inputSettings"]["reroute_audio"], true);
-    assert!(more.iter().all(|m| !m.contains("CreateInput")), "{more:?}");
+    assert!(
+        more.iter()
+            .all(|m| !m.contains("CreateInput") && !m.contains("CreateSceneItem")),
+        "{more:?}"
+    );
 }
 
 #[test]
@@ -317,7 +342,7 @@ fn adding_overlay_b_never_changes_overlay_a_source() {
         (create, rest(&mut ws))
     });
     assert_eq!(
-        add_source(addr, None, &overlay("ship-bar", "Ship status bar", false)),
+        add(addr, None, &overlay("ship-bar", "Ship status bar", false)),
         Ok(Added::Created {
             scene: "Flying".into(),
             name: "StarOrg Codex: Ship status bar".into(),
@@ -351,15 +376,37 @@ fn a_renamed_overlay_or_source_is_found_by_its_address() {
             ],
         );
         let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
-        (set, rest(&mut ws))
+        // Not in the scene shown now: put there too.
+        answer(
+            &mut ws,
+            "GetSceneItemId",
+            false,
+            600,
+            "No scene items were found.",
+            json!({}),
+        );
+        let item = answer(
+            &mut ws,
+            "CreateSceneItem",
+            true,
+            100,
+            "",
+            json!({"sceneItemId": 4}),
+        );
+        (set, item, rest(&mut ws))
     });
     assert_eq!(
-        add_source(addr, None, &overlay("my-1", "New name", false)),
+        add(addr, None, &overlay("my-1", "New name", false)),
         Ok(Added::Updated {
-            name: "StarOrg Codex: Old name".into()
+            name: "StarOrg Codex: Old name".into(),
+            added_to: Some("Flying".into()),
         })
     );
-    let (set, more) = h.join().unwrap();
+    let (set, item, more) = h.join().unwrap();
+    assert_eq!(
+        item,
+        json!({"sceneName": "Flying", "sourceName": "StarOrg Codex: Old name", "sceneItemEnabled": true})
+    );
     assert_eq!(set["inputName"], "StarOrg Codex: Old name");
     assert_eq!(set["inputSettings"]["url"], "http://127.0.0.1:8768/o/my-1");
     assert!(more.iter().all(|m| !m.contains("CreateInput")), "{more:?}");
@@ -378,7 +425,7 @@ fn a_name_held_by_another_source_is_left_alone() {
         (create, rest(&mut ws))
     });
     assert_eq!(
-        add_source(addr, None, &spec(false)),
+        add(addr, None, &spec(false)),
         Ok(Added::Created {
             scene: "Flying".into(),
             name: "StarOrg Codex: Alert pop-ups (alerts)".into(),
@@ -394,7 +441,8 @@ fn a_name_held_by_another_source_is_left_alone() {
         scene(&mut ws);
         no_sources(&mut ws);
         answer(&mut ws, "CreateInput", false, 601, "", json!({}));
-        answer(&mut ws, "CreateInput", false, 601, "", json!({}));
+        // A scene of that name: not an input.
+        answer(&mut ws, "CreateInput", false, 602, "", json!({}));
         rest(&mut ws)
     });
     let e = add_source(addr, None, &spec(false)).unwrap_err();
@@ -518,9 +566,12 @@ fn only_loopback_is_ever_contacted() {
 
 #[test]
 fn an_old_obs_is_named_as_too_old() {
-    // obs-websocket 4 says nothing first.
+    // obs-websocket 4 says nothing first: not called old outright (a silent server may not
+    // be OBS at all), the message names both.
     let (addr, _h) = fake(|mut ws| while ws.read().is_ok() {});
-    assert_eq!(add_source(addr, None, &spec(false)), Err(ObsError::TooOld));
+    let e = add_source(addr, None, &spec(false)).unwrap_err();
+    assert_eq!(e, ObsError::NoHello(addr.port()));
+    assert!(e.to_string().contains("OBS 27 and older"), "{e}");
     // A Hello with an RPC version below 1.
     let (addr, _h) = fake(|mut ws| {
         say(&mut ws, json!({"op": 0, "d": {"rpcVersion": 0}}));
@@ -583,19 +634,69 @@ fn the_password_is_never_printed() {
     let p = pw();
     assert_eq!(format!("{p:?}"), "ObsPassword(..)");
     assert!(ObsPassword::new("").is_none());
-    for e in [
-        ObsError::NotLoopback,
-        ObsError::NotRunning(4455),
-        ObsError::PasswordNeeded,
-        ObsError::WrongPassword,
-        ObsError::TooOld,
-        ObsError::NameTaken("StarOrg Codex: Alert pop-ups".into()),
-        ObsError::Timeout,
-        ObsError::Dropped,
-        ObsError::Refused("CreateInput: code 600".into()),
-        ObsError::NotObs(4455),
-    ] {
-        let t = format!("{e} {e:?}");
+    // Every way a call with the password can end: what comes back (Display and Debug) never
+    // holds it.
+    type Script = fn(Ws);
+    let scripts: [Script; 6] = [
+        // Taken.
+        |mut ws| {
+            hello(&mut ws, true);
+            identified(&mut ws);
+            scene(&mut ws);
+            no_sources(&mut ws);
+            answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+            while ws.read().is_ok() {}
+        },
+        // Wrong password.
+        |mut ws| {
+            hello(&mut ws, true);
+            let _ = recv(&mut ws);
+            let _ = ws.close(Some(CloseFrame {
+                code: 4009.into(),
+                reason: "Authentication failed.".into(),
+            }));
+            let _ = ws.flush();
+            while ws.read().is_ok() {}
+        },
+        // OBS refuses, echoing what it was sent (a hostile listener could).
+        |mut ws| {
+            hello(&mut ws, true);
+            let id = identified(&mut ws);
+            answer(
+                &mut ws,
+                "GetCurrentProgramScene",
+                false,
+                600,
+                &id.to_string(),
+                json!({}),
+            );
+            while ws.read().is_ok() {}
+        },
+        // Both names held.
+        |mut ws| {
+            hello(&mut ws, true);
+            identified(&mut ws);
+            scene(&mut ws);
+            no_sources(&mut ws);
+            answer(&mut ws, "CreateInput", false, 601, "", json!({}));
+            answer(&mut ws, "CreateInput", false, 601, "", json!({}));
+            while ws.read().is_ok() {}
+        },
+        // Not JSON.
+        |mut ws| {
+            say_raw(&mut ws, "hello there");
+            while ws.read().is_ok() {}
+        },
+        // Silent.
+        |mut ws| while ws.read().is_ok() {},
+    ];
+    for script in scripts {
+        let (addr, _h) = fake(script);
+        let r = add_source(addr, Some(&p), &spec(true));
+        let t = match &r {
+            Ok(d) => format!("{d:?}"),
+            Err(e) => format!("{e} {e:?}"),
+        };
         assert!(!t.contains(PW), "{t}");
         // Plain wording: no em dash in what the card shows.
         assert!(!t.contains('\u{2014}'), "{t}");
@@ -606,5 +707,93 @@ fn the_password_is_never_printed() {
         src.matches("password.0").count(),
         1,
         "only auth_string reads it"
+    );
+}
+
+fn say_raw(ws: &mut Ws, t: &str) {
+    ws.send(Message::text(t.to_owned())).unwrap();
+}
+
+#[test]
+fn only_a_password_obs_asked_for_and_took_counts_as_checked() {
+    let taken = |auth: bool| {
+        let (addr, _h) = fake(move |mut ws| {
+            hello(&mut ws, auth);
+            identified(&mut ws);
+            scene(&mut ws);
+            no_sources(&mut ws);
+            answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+            while ws.read().is_ok() {}
+        });
+        add_source(addr, Some(&pw()), &spec(false))
+            .unwrap()
+            .password_checked
+    };
+    assert!(taken(true));
+    assert!(
+        !taken(false),
+        "OBS without a password never checked the typed one"
+    );
+}
+
+#[test]
+fn text_that_is_not_json_is_not_called_an_old_obs() {
+    let (addr, _h) = fake(|mut ws| {
+        say_raw(&mut ws, "<html>not obs</html>");
+        while ws.read().is_ok() {}
+    });
+    assert_eq!(
+        add_source(addr, None, &spec(false)),
+        Err(ObsError::NotObs(addr.port()))
+    );
+}
+
+#[test]
+fn a_listener_that_keeps_pinging_cannot_hold_the_call() {
+    let (addr, _h) = fake(|mut ws| {
+        // Hello, then pings and unknown messages, each well within one answer's wait.
+        hello(&mut ws, false);
+        let _ = recv(&mut ws);
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(8) {
+            if ws.send(Message::Ping(vec![1].into())).is_err()
+                || ws.send(Message::text(r#"{"op":5,"d":{}}"#)).is_err()
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    });
+    let t = Instant::now();
+    assert_eq!(add_source(addr, None, &spec(false)), Err(ObsError::Timeout));
+    assert!(
+        t.elapsed() < SESSION_DEADLINE + Duration::from_secs(1),
+        "{:?}",
+        t.elapsed()
+    );
+}
+
+#[test]
+fn a_listener_that_drips_its_handshake_cannot_hold_the_call() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let mut buf = [0u8; 1024];
+        let _ = std::io::Read::read(&mut s, &mut buf);
+        let _ = std::io::Write::write_all(&mut s, b"HTTP/1.1 101 Switching Protocols\r\n");
+        for i in 0..40 {
+            std::thread::sleep(Duration::from_millis(200));
+            if std::io::Write::write_all(&mut s, format!("X-Slow-{i}: 1\r\n").as_bytes()).is_err() {
+                break;
+            }
+        }
+    });
+    let t = Instant::now();
+    assert_eq!(add_source(addr, None, &spec(false)), Err(ObsError::Timeout));
+    assert!(
+        t.elapsed() < SESSION_DEADLINE + Duration::from_secs(1),
+        "{:?}",
+        t.elapsed()
     );
 }

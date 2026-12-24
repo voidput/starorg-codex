@@ -792,6 +792,14 @@ fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
             ],
         );
         let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
+        answer(
+            &mut ws,
+            "GetSceneItemId",
+            true,
+            100,
+            "",
+            json!({"sceneItemId": 1}),
+        );
         (id, set)
     });
     let r = b
@@ -803,6 +811,7 @@ fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
         })
         .unwrap();
     assert!(!r.created && r.message.contains("Alert pop-ups"), "{r:?}");
+    assert_eq!(r.scene, None, "it was in the scene already");
     assert_eq!(r.source_name, "StarOrg Codex: Alert pop-ups");
     let (id, set) = h.join().unwrap();
     assert_eq!(id["authentication"], expected_auth());
@@ -837,6 +846,116 @@ fn add_to_obs_creates_then_updates_and_remembers_only_when_asked() {
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn add_to_obs_writes_only_the_port_into_the_settings_as_they_are_then() {
+    use crate::overlay::obs::tests::{answer, fake, hello, identified, no_sources, scene};
+    let b = std::sync::Arc::new(MockBackend::default().with_overlay_available(true));
+    // While OBS answers, the overlay is turned on and a privacy switch changes.
+    let b2 = b.clone();
+    let (addr, h) = fake(move |mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        let mut p = b2.overlay_prefs();
+        p.enabled = true;
+        b2.overlay_save(&p).unwrap();
+        b2.overlay_view_update(OverlayViewUpdate {
+            id: "alerts".into(),
+            widgets: None,
+            cosmetics: None,
+            privacy: Some(json!({"location": true})),
+            alerts: None,
+            sound: None,
+        })
+        .unwrap();
+        scene(&mut ws);
+        no_sources(&mut ws);
+        answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+    });
+    b.overlay_obs_add(OverlayObsAddRequest {
+        id: "alerts".into(),
+        port: addr.port(),
+        password: None,
+        remember: false,
+    })
+    .unwrap();
+    h.join().unwrap();
+    let p = b.overlay_prefs();
+    assert_eq!(p.obs_port, addr.port());
+    assert!(p.enabled, "the switch turned on meanwhile is kept");
+    let v = b
+        .overlay_views()
+        .unwrap()
+        .into_iter()
+        .find(|v| v.id == "alerts")
+        .unwrap();
+    assert!(
+        v.privacy.location,
+        "the privacy switch changed meanwhile is kept"
+    );
+}
+
+#[test]
+fn a_password_obs_never_asked_for_is_not_remembered_and_a_kept_one_stays() {
+    use crate::overlay::obs::tests::{PW, answer, fake, hello, identified, no_sources, scene};
+    use crate::tokens::Slot;
+    let b = MockBackend::default().with_overlay_available(true);
+    let ok = |auth: bool| {
+        fake(move |mut ws| {
+            hello(&mut ws, auth);
+            identified(&mut ws);
+            scene(&mut ws);
+            no_sources(&mut ws);
+            answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+        })
+    };
+    // A good one, taken by OBS: remembered.
+    let (addr, _h) = ok(true);
+    b.overlay_obs_add(OverlayObsAddRequest {
+        id: "alerts".into(),
+        port: addr.port(),
+        password: Some(PW.into()),
+        remember: true,
+    })
+    .unwrap();
+    assert!(b.overlay_obs_info().unwrap().password_saved);
+    // A typo while OBS asks for none: nothing remembered, the kept one stays, the card says so.
+    let (addr, _h) = ok(false);
+    let r = b
+        .overlay_obs_add(OverlayObsAddRequest {
+            id: "alerts".into(),
+            port: addr.port(),
+            password: Some("typo".into()),
+            remember: true,
+        })
+        .unwrap();
+    assert!(
+        r.message
+            .contains("OBS asked for no password, so nothing was remembered"),
+        "{r:?}"
+    );
+    let kept = b.overlay_tokens().unwrap().get(Slot::ObsWebSocket).unwrap();
+    assert_eq!(kept.map(|(v, _)| v).as_deref(), Some(PW));
+    assert!(r.info.password_saved);
+}
+
+#[test]
+fn is_one_saved_comes_from_the_apps_record_not_the_secret_store() {
+    use crate::contract::types::TokenStoreKind;
+    // The record says kept, the (mock) store holds nothing: the record answers, so a store that
+    // cannot be read (a locked keyring) never shows as "not saved".
+    let b = MockBackend::default().with_overlay_available(true);
+    b.overlay_obs_saved_put(Some(TokenStoreKind::Keyring))
+        .unwrap();
+    let i = b.overlay_obs_info().unwrap();
+    assert!(i.password_saved);
+    assert_eq!(i.password_store, Some(TokenStoreKind::Keyring));
+    assert!(!b.overlay_obs_forget().unwrap().password_saved);
+    let src = include_str!("overlay.rs");
+    let info = &src[src.find("fn overlay_obs_info").unwrap()..];
+    let info = &info[..info.find("\n    }\n").unwrap()];
+    assert!(!info.contains(".get("), "{info}");
 }
 
 #[test]

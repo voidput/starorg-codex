@@ -234,13 +234,19 @@ impl std::fmt::Debug for OverlayObsAddRequest {
 pub struct OverlayObsAdded {
     /// A new source (`false`: this overlay's own source was updated).
     pub created: bool,
-    /// The scene the new source went into.
+    /// The scene the source went into: the new one's, or the scene an existing source was
+    /// added to because it was not in it (`None`: it was there already).
     pub scene: Option<String>,
     /// The source's name in OBS (an updated one keeps the name it has there).
     pub source_name: String,
     /// One sentence for the card.
     pub message: String,
     pub info: OverlayObsInfo,
+}
+
+/// A name from OBS as the card shows it: control characters dropped, at most 160 characters.
+fn shown(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(160).collect()
 }
 
 fn invalid(msg: impl Into<String>) -> AppError {
@@ -451,17 +457,24 @@ pub trait OverlayBackend {
         None
     }
 
-    /// OBS's WebSocket port and whether its password is remembered (one read of the secret
-    /// store; the value never leaves the backend).
+    /// Where a remembered OBS password is kept (`app.json`, no value), as the telemetry
+    /// passphrase does: "is one saved" never reads the secret. `None` by default (nothing kept).
+    fn overlay_obs_saved(&self) -> Option<TokenStoreKind> {
+        None
+    }
+
+    /// Record where the OBS password is kept (`None`: nothing is).
+    fn overlay_obs_saved_put(&self, _store: Option<TokenStoreKind>) -> CmdResult<()> {
+        Ok(())
+    }
+
+    /// OBS's WebSocket port and whether its password is remembered (from the app's own record:
+    /// the secret store is not read).
     fn overlay_obs_info(&self) -> CmdResult<OverlayObsInfo> {
         if !self.overlay_host().available() {
             return Err(crate::overlay::not_available());
         }
-        let store = self
-            .overlay_tokens()
-            .and_then(|t| t.get(crate::tokens::Slot::ObsWebSocket).ok().flatten())
-            .filter(|(v, _)| !v.is_empty())
-            .map(|(_, k)| k);
+        let store = self.overlay_obs_saved();
         Ok(OverlayObsInfo {
             port: self.overlay_prefs().obs_port,
             password_saved: store.is_some(),
@@ -470,7 +483,7 @@ pub trait OverlayBackend {
         })
     }
 
-    /// Forget the remembered OBS password.
+    /// Forget the remembered OBS password. A refused delete is said, and the record stays.
     fn overlay_obs_forget(&self) -> CmdResult<OverlayObsInfo> {
         if !self.overlay_host().available() {
             return Err(crate::overlay::not_available());
@@ -479,14 +492,19 @@ pub trait OverlayBackend {
             t.delete(crate::tokens::Slot::ObsWebSocket)
                 .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
         }
+        self.overlay_obs_saved_put(None)?;
         self.overlay_obs_info()
     }
 
     /// "Add to OBS": the overlay's own Browser Source updated in OBS (found by its address), or
-    /// created in OBS's current scene as "StarOrg Codex: <overlay name>", over OBS's WebSocket server on
-    /// 127.0.0.1 only ([`crate::overlay::obs::add_source`]). The address and size are the
-    /// overlay's; "Control audio via OBS" is ticked while it plays alert sounds. The port is
-    /// saved for next time; the password only when `remember` (else any kept one is forgotten).
+    /// created in OBS's current scene as "StarOrg Codex: <overlay name>", over OBS's WebSocket
+    /// server on 127.0.0.1 only ([`crate::overlay::obs::add_source`]). The address and size
+    /// are the overlay's; "Control audio via OBS" is ticked while it plays alert sounds.
+    ///
+    /// Afterwards only `[overlay] obs_port` is written, into the settings as they are then (a
+    /// switch changed while OBS answered is kept). The typed password is remembered only when
+    /// `remember` and OBS asked for a password and took it; with `remember` off any kept one is
+    /// forgotten.
     fn overlay_obs_add(&self, req: OverlayObsAddRequest) -> CmdResult<OverlayObsAdded> {
         use crate::overlay::obs::{self, Added, ObsPassword};
         use crate::tokens::Slot;
@@ -496,30 +514,42 @@ pub trait OverlayBackend {
         if req.port == 0 {
             return Err(invalid("OBS's WebSocket port is a number from 1 to 65535."));
         }
-        let mut prefs = self.overlay_prefs();
-        let v = views::find(&prefs.views, &req.id).ok_or_else(unknown_view)?;
-        let spec = obs::SourceSpec {
-            id: v.id.clone(),
-            name: obs::source_name(&v.id, &v.name),
-            url: views::url(prefs.port, &v.id, &v.config, false),
-            width: u32::from(v.config.cosmetics.w),
-            height: u32::from(v.config.cosmetics.h),
-            audio: v.config.plays_sound(),
+        let (spec, view_name) = {
+            let prefs = self.overlay_prefs();
+            let v = views::find(&prefs.views, &req.id).ok_or_else(unknown_view)?;
+            let spec = obs::SourceSpec {
+                id: v.id.clone(),
+                name: obs::source_name(&v.id, &v.name),
+                url: views::url(prefs.port, &v.id, &v.config, false),
+                width: u32::from(v.config.cosmetics.w),
+                height: u32::from(v.config.cosmetics.h),
+                audio: v.config.plays_sound(),
+            };
+            (spec, v.name.clone())
         };
         let tokens = self.overlay_tokens();
         let typed = req.password.as_deref().and_then(ObsPassword::new);
-        let kept = || {
-            tokens
-                .as_ref()
-                .and_then(|t| t.get(Slot::ObsWebSocket).ok().flatten())
-                .and_then(|(v, _)| ObsPassword::new(&v))
+        let password = match &typed {
+            Some(p) => Some(p.clone()),
+            None if req.remember && self.overlay_obs_saved().is_some() => match &tokens {
+                Some(t) => t
+                    .get(Slot::ObsWebSocket)
+                    .map_err(|_| {
+                        AppError::new(
+                            ErrorCode::Internal,
+                            "The remembered OBS password could not be read from this PC's secure store. Type it again.",
+                        )
+                    })?
+                    .and_then(|(v, _)| ObsPassword::new(&v)),
+                None => None,
+            },
+            None => None,
         };
-        let password = typed
-            .clone()
-            .or_else(|| if req.remember { kept() } else { None });
         let addr = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, req.port));
-        let added = obs::add_source(addr, password.as_ref(), &spec)
+        let done = obs::add_source(addr, password.as_ref(), &spec)
             .map_err(|e| AppError::new(ErrorCode::Invalid, e.to_string()))?;
+        // The settings as they are now: only the port changes.
+        let mut prefs = self.overlay_prefs();
         if prefs.obs_port != req.port {
             prefs.obs_port = req.port;
             self.overlay_save(&prefs)?;
@@ -527,24 +557,36 @@ pub trait OverlayBackend {
         let mut note = String::new();
         if let Some(t) = &tokens {
             if !req.remember {
-                if t.delete(Slot::ObsWebSocket).is_err() {
-                    note = " The remembered password could not be removed.".into();
+                if self.overlay_obs_saved().is_some() || typed.is_some() {
+                    match t.delete(Slot::ObsWebSocket) {
+                        Ok(()) => self.overlay_obs_saved_put(None)?,
+                        Err(_) => note = " The remembered password could not be removed.".into(),
+                    }
                 }
-            } else if let Some(p) = &typed
-                && t.set(Slot::ObsWebSocket, p.reveal_for_secret_store())
-                    .is_err()
-            {
-                note = " The password could not be remembered.".into();
+            } else if let Some(p) = &typed {
+                if !done.password_checked {
+                    note = " OBS asked for no password, so nothing was remembered.".into();
+                } else {
+                    match t.set(Slot::ObsWebSocket, p.reveal_for_secret_store()) {
+                        Ok(kind) => self.overlay_obs_saved_put(Some(kind))?,
+                        Err(_) => note = " The password could not be remembered.".into(),
+                    }
+                }
             }
         }
-        let (created, scene, source_name, mut message) = match added {
+        let (created, scene, source_name, mut message) = match done.added {
             Added::Created { scene, name } => {
+                let (scene, name) = (shown(&scene), shown(&name));
                 let m = format!("Added \"{name}\" to the scene \"{scene}\" in OBS.");
                 (true, Some(scene), name, m)
             }
-            Added::Updated { name } => {
-                let m = format!("Updated \"{name}\" in OBS to show {}.", v.name);
-                (false, None, name, m)
+            Added::Updated { name, added_to } => {
+                let (name, added_to) = (shown(&name), added_to.as_deref().map(shown));
+                let mut m = format!("Updated \"{name}\" in OBS to show {view_name}.");
+                if let Some(sc) = &added_to {
+                    m.push_str(&format!(" It is now in the scene \"{sc}\" too."));
+                }
+                (false, added_to, name, m)
             }
         };
         if !prefs.enabled {

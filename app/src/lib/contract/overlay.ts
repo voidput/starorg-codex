@@ -166,6 +166,7 @@ export interface OverlayObsAddRequest {
 export interface OverlayObsAdded {
   /** A new source; false: this overlay's own source (found by its address) was updated. */
   created: boolean;
+  /** The scene the source went into (a new one's, or the scene an existing one was added to); null: it was there. */
   scene: string | null;
   /** The source's name in OBS (an updated one keeps the name it has there). */
   source_name: string;
