@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Local MCP server (experimental)
@@ -209,14 +209,14 @@ previous page as `cursor`. Answers are compact JSON.
 | Tool | Asks | Reads |
 |---|---|---|
 | `search` | items, ship weapons and components, and ships by name, class, maker, type (fuzzy, typos allowed) | `game-search-index` (from item-tags + ships), ship-components |
-| `item` | one item or ship: identity, tags, loot eligibility, stats | item-tags; the stats dataset of its type (fps-weapons, weapons, armor, ship-components, consumables) or ships |
+| `item` | one item or ship: identity, tags, loot eligibility, stats (an FPS weapon: game-weapons' full stats joined with fps-weapons); `crafted` for an item a blueprint makes (below) | item-tags; the stats dataset of its type (weapons + fps-weapons, armor, ship-components, consumables) or ships; blueprints |
 | `where_to_buy` | shops for an item (cheapest first), or what a place sells | item-tags + UEX files, if there |
 | `shop_inventory` | everything one shop sells (`terminal`: a UEX terminal name or id), by category, with buy and sell prices, the day UEX last confirmed each row and the class name when linked; `category` keeps one category. A name several shops fit (a place) answers their list with ids | UEX files; item-tags (+ ship-components) to name and link rows |
-| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy` |
-| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares) | mining-spawns, item-sources, commodities |
-| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy` |
+| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below); `harvested`: where a plant or other harvestable grows (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares). A harvestable asked here (not an ore) gets `harvested` | mining-spawns, item-sources, commodities; bodies |
+| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
 | `mission` | missions and contracts by name, giver, type, with the blueprints and items contracts award | missions, blueprints, item-sources |
-| `compare` | 2 to 4 items or ships side by side, every numeric stat they share | as `item` |
+| `compare` | 2 to 4 items or ships side by side, every numeric stat they share (FPS weapons with the joined stats) | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
 | `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`) | that dataset, twice |
 | `status` | channels, cached builds and datasets, what extracting each cost, server memory | nothing |
@@ -266,6 +266,42 @@ name spells, see [enemy drops](enemy-drops.md)) and up to five example `classes`
 in all; `where`, which always says the data ties no NPC to a place or mission; and
 `assumptions`. Unlootable and test actors are left out. The field is missing while the NPC
 loadouts are not read for the build.
+
+### Harvestables
+
+A plant, fungus or the like picked by hand (item-tags subType `Harvestable`) is not a rock, so
+`where_mined` has no ore for it. `where_found` and `how_to_obtain` add `harvested`: one row per
+planet or moon, `body` (display name), `system`, `key`, and `from`:
+
+- `spawn table`: a provider preset entry of `game-mining-spawns` `locations[]` (no `rock`),
+  with `spawnShare` (its weight, summed over entries; comparable only between spawn-table rows)
+  and `patch` (fewest and most placed in one spawn);
+- `planet file`: rows of the body's planet file (`source: planetFile`), with `grounds` and the
+  highest `density` the file gives (unit not stated);
+- `resource library`: only `game-bodies` `planetResources[]` (`minable: false`) names the body.
+
+No record links the item to a preset or a library entry: the join is by name (lower case,
+`harvestable_` / `plant_` dropped, letters and digits only, and a looser match without `the`).
+When a name fits the plant's commodity boxes first, the plant is answered as a fourth result.
+`where_mined` asked for a harvestable answers the same rows under `harvested`; a hand-mined
+mineral (`Harvestable_Mineral_...`) is pointed at `where_mined` (`seeAlso`).
+
+### Crafted stats
+
+`item` adds `crafted` to an item a blueprint makes (`game-blueprints` `produces`):
+`blueprint` (name, record), `properties[]` and, when the item's stats record has the fields,
+`stats[]`. Each property is the blueprint's slot modifiers combined: `slots`, `kind` (`factor`
+or `additive`), `q0` and `q1000` (every slot at that material quality), `min` and `max` (any mix
+of slot qualities), and `noRange` for slots whose modifier records no range (left out). `stats`
+applies the factors to the base stats: `alpha`, `fireRate`, `dps` (`base`, `q0`, `q1000`,
+`min`, `max`, `from`). The game data states only the per-slot ranges (quality 0 to 1000, start
+and end values, a `Linear` or `LinearIntegerAdditive` range type). What the answer adds is
+inferred and says so in `rules` and `statsNote`: linear inside a range, slots multiplying
+(factors) or adding (steps), and the property-to-stat link read from the names
+(`gpp_weapon_damage` to alpha, `gpp_weapon_firerate` to fire rate, both to dps). A quality
+outside every range (the 500 / 501 gap of two-range modifiers) has no value. Local extraction
+reads the modifiers (`modifiers[]` on cost nodes, `slot` on choices, `summary.withModifiers`),
+with sc-gamedata's field names; a dataset written before that answers a note instead.
 
 ### Shop prices
 

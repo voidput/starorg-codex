@@ -54,7 +54,8 @@ impl Server {
             instructions: format!(
                 "Read-only Star Citizen game data from this computer's install (channels: {}; default {default}). \
                  Start with `search` to find keys, then `item`, `how_to_obtain`, `where_found`, `where_mined`, `where_to_buy`, \
-                 `mission`, `compare`, `string` or `diff`. The first question about a build extracts the datasets \
+                 `mission`, `compare`, `string` or `diff`. `where_found` also covers harvestables (plants: where they grow) \
+                 and `item` gives a craftable item's stat range by material quality (`crafted`). The first question about a build extracts the datasets \
                  it needs from Data.p4k (seconds to a minute, once per build). Shop prices are UEX data (player-reported) \
                  and only present when the UEX files are in the app cache.",
                 tools.store.channel_names().join(", ")

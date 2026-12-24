@@ -27,7 +27,17 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Verdict LMG", "className": "ksar_lmg_energy_01", "id": "id-verdict", "type": "WeaponPersonal",
              "tags": [CAN, "LootGeneration/LootRarity/Common", "Manufacturer/KastakArms", "Weapon/FPS/Stocked/LMG/Verdict"]},
             {"name": "FS-9 Magazine", "className": "behr_lmg_ballistic_01_mag", "id": "id-mag", "type": "WeaponAttachment", "subType": "Magazine", "tags": ["Manufacturer/Behring"]},
-            {"name": "Door", "className": "door_01", "id": "id-door", "type": "Door", "tags": []}
+            {"name": "Door", "className": "door_01", "id": "id-door", "type": "Door", "tags": []},
+            // Synthetic harvestables and a craftable rifle (names and numbers invented).
+            {"name": "Zz Bogleaf", "className": "Harvestable_ZzBogleaf", "id": "id-bogleaf", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Mirecap", "className": "Carryable_1SCU_Zz_Mirecap", "id": "id-mirecap-1", "type": "Cargo", "tags": []},
+            {"name": "Zz Mirecap", "className": "Carryable_2SCU_Zz_Mirecap", "id": "id-mirecap-2", "type": "Cargo", "tags": []},
+            {"name": "Zz Mirecap", "className": "Carryable_4SCU_Zz_Mirecap", "id": "id-mirecap-4", "type": "Cargo", "tags": []},
+            {"name": "Zz Mirecap", "className": "Harvestable_ZzMirecap", "id": "id-mirecap", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Glowreed", "className": "Harvestable_ZzGlowreed", "id": "id-glowreed", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Grit", "className": "Harvestable_Mineral_1H_ZzGrit", "id": "id-grit", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Test Rifle", "className": "zz_rifle_test_01", "id": "id-zzrifle", "type": "WeaponPersonal", "subType": "Medium", "tags": []},
+            {"name": "Zz Test Knife", "className": "zz_knife_test_01", "id": "id-zzknife", "type": "WeaponPersonal", "subType": "Knife", "tags": []}
         ]}),
     );
     d.insert(
@@ -41,7 +51,9 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         "game-fps-weapons",
         json!({"weapons": [
             {"name": fs9_name, "recordName": "EntityClassDefinition.behr_lmg_ballistic_01", "id": "id-fs9", "kind": "ranged", "damagePerShot": 18, "fireRate": 750},
-            {"name": "Verdict LMG", "recordName": "EntityClassDefinition.ksar_lmg_energy_01", "id": "id-verdict", "kind": "ranged", "damagePerShot": 12, "fireRate": 900}
+            {"name": "Verdict LMG", "recordName": "EntityClassDefinition.ksar_lmg_energy_01", "id": "id-verdict", "kind": "ranged", "damagePerShot": 12, "fireRate": 900},
+            {"name": "Zz Test Rifle", "recordName": "EntityClassDefinition.zz_rifle_test_01", "id": "id-zzrifle", "kind": "ranged", "size": 2},
+            {"name": "Zz Test Knife", "recordName": "EntityClassDefinition.zz_knife_test_01", "id": "id-zzknife", "kind": "melee", "size": 1}
         ]}),
     );
     d.insert(
@@ -51,7 +63,10 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Deadbolt III Cannon", "recordName": "EntityClassDefinition.KRIG_BallisticCannon_S3", "id": "id-deadbolt", "class": "ship", "type": "WeaponGun", "subType": "Gun", "size": 3, "manufacturer": "KRIG", "dps": 512.5, "range": 2200},
             {"name": "Acme Mining Laser S1", "recordName": "EntityClassDefinition.Mining_Laser_ACME_S1", "id": "id-ml1", "class": "ship", "type": "WeaponMining", "subType": "Gun", "size": 1,
              "modes": [{"name": "Beam", "kind": "beam", "dps": 2000}, {"name": "Beam", "kind": "beam", "dps": 1500}]}
-        ], "fpsWeapons": [], "missiles": []}),
+        ], "fpsWeapons": [
+            {"name": "Zz Test Rifle", "recordName": "EntityClassDefinition.zz_rifle_test_01", "id": "id-zzrifle", "class": "fps", "type": "WeaponPersonal", "size": 2,
+             "dps": 100, "alpha": 10, "fireRate": 600, "range": 500, "ammoCapacity": 30, "ammo": {"damagePerShot": 10, "capacity": 30}}
+        ], "missiles": []}),
     );
     d.insert(
         "game-npc-loadouts",
@@ -112,8 +127,21 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         json!({"blueprints": [
             {"name": "BP_FS9", "recordName": "CraftingBlueprintRecord.BP_FS9", "id": "bp-fs9", "displayName": "FS-9 LMG", "produces": "behr_lmg_ballistic_01",
              "rewardedBy": [{"mission": "Eliminate the Boss", "contract": "Bounty_Elite_Stanton", "pool": "BP_REWARDS_A", "chance": 1}]},
-            {"name": "BP_Verdict", "recordName": "CraftingBlueprintRecord.BP_Verdict", "id": "bp-verdict", "displayName": "Verdict LMG", "produces": "ksar_lmg_energy_01"}
-        ]}),
+            {"name": "BP_Verdict", "recordName": "CraftingBlueprintRecord.BP_Verdict", "id": "bp-verdict", "displayName": "Verdict LMG", "produces": "ksar_lmg_energy_01"},
+            {"name": "Zz Test Rifle", "recordName": "CraftingBlueprintRecord.BP_ZZ_RIFLE", "id": "bp-zzrifle", "displayName": "Zz Test Rifle", "produces": "zz_rifle_test_01",
+             "tiers": [{"craftTimeSeconds": 60, "costs": [{"kind": "choice", "count": 3, "label": "ASPECTS", "slot": "ASPECTS", "options": [
+                {"kind": "choice", "count": 1, "label": "Frame", "slot": "FRAME", "modifiers": [
+                    {"property": "gpp_weapon_recoil_kick", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 1.25, "atEnd": 0.75}]}],
+                 "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.01}]},
+                {"kind": "choice", "count": 1, "label": "Stock", "slot": "STOCK:", "modifiers": [
+                    {"property": "gpp_weapon_recoil_kick", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 1.25, "atEnd": 0.75}]}],
+                 "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.01}]},
+                {"kind": "choice", "count": 1, "label": "Barrel", "slot": "BARREL:", "modifiers": [
+                    {"property": "gpp_weapon_damage", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 0.9, "atEnd": 1.1}]},
+                    {"property": "gpp_weapon_firerate", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 0.8, "atEnd": 1.2}]}],
+                 "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.01}]}
+             ]}]}]}
+        ], "summary": {"blueprints": 3, "withModifiers": 1}}),
     );
     d.insert("game-wikelo-trades", json!({"trades": []}));
     d.insert(
@@ -125,15 +153,25 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"ore": "quantainium_raw", "location": "Stanton1", "system": "Stanton", "body": "Hurston",
              "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.12}
         ], "locations": [
-            {"key": "Stanton1", "starmapRecord": "StarMapObject.Stanton1", "bodySize": 999000, "entries": []}
+            {"key": "Stanton1", "starmapRecord": "StarMapObject.Stanton1", "bodySize": 999000, "entries": []},
+            {"key": "Zeta1", "system": "Zeta", "body": "Zeta Prime", "entries": [
+                {"group": "Harvestables", "harvestable": "plant_zzbogleaf", "spawnShare": 7.5,
+                 "cluster": {"preset": "Cluster_Zz", "probability": 1, "minSize": 2, "maxSize": 4, "meanSize": 3, "sizes": []}}]},
+            {"key": "Zeta3", "system": "Zeta", "body": "Zeta III", "source": "planetFile", "entries": [
+                {"group": "PlanetResources", "harvestable": "zz_mirecap", "ground": "Zz Marsh", "density": 50}]}
         ]}),
     );
     d.insert(
         "game-bodies",
         json!({"_schema": "game-bodies@1", "bodies": [
             {"key": "stanton1", "starmapRecord": "StarMapObject.Stanton1", "radius": 1000000, "gravity": -9.81,
-             "atmosphere": {"height": 80000, "pressure": 0.9, "stateSource": "template", "model": {"surfaceDensity": 0.9831}}}
-        ], "summary": {"bodies": 1, "withModel": 1}}),
+             "atmosphere": {"height": 80000, "pressure": 0.9, "stateSource": "template", "model": {"surfaceDensity": 0.9831}}},
+            {"key": "zeta3", "name": "Zeta III", "system": "Zeta", "atmosphere": {}},
+            {"key": "zeta4", "name": "Zeta IV", "system": "Zeta", "atmosphere": {}}
+        ], "planetResources": [
+            {"name": "zz_mirecap", "minable": false, "resource": "g-1", "bodies": ["zeta3"]},
+            {"name": "zz_glowreed", "minable": false, "resource": "g-2", "bodies": ["zeta4"]}
+        ], "summary": {"bodies": 3, "withModel": 1}}),
     );
     d.insert(
         "game-commodities",
@@ -2420,4 +2458,156 @@ fn three_dev_builds_in_a_row_leave_an_idle_installed_version_alone() {
             "installed hints gone after three dev builds, 2 h idle"
         );
     });
+}
+
+/// Harvestables: where_found, how_to_obtain and where_mined join the spawn tables, the
+/// planet files and the resource library, with body names.
+#[test]
+fn harvestables_are_found_where_they_grow() {
+    let w = World::new();
+    let s = w.server();
+    // In a spawn table only.
+    let f = ok(&s, "where_found", json!({"item": "Zz Bogleaf"}));
+    let h = &f["results"][0]["harvested"];
+    assert_eq!(h.as_array().unwrap().len(), 1, "{f}");
+    assert_eq!(h[0]["body"], "Zeta Prime");
+    assert_eq!(h[0]["system"], "Zeta");
+    assert_eq!(h[0]["from"], "spawn table");
+    assert_eq!(h[0]["spawnShare"], 7.5);
+    assert_eq!(
+        (h[0]["patch"][0].as_f64(), h[0]["patch"][1].as_f64()),
+        (Some(2.0), Some(4.0))
+    );
+    // In a planet file and the library: one row. Asked by a name its commodity boxes share,
+    // the harvestable is answered too.
+    let f = ok(&s, "where_found", json!({"item": "Zz Mirecap"}));
+    let r = f["results"].as_array().unwrap();
+    assert_eq!(r.len(), 4, "three boxes, then the plant: {f}");
+    let plant = r
+        .iter()
+        .find(|x| x["item"]["key"] == "Harvestable_ZzMirecap")
+        .expect("the plant is answered");
+    assert!(
+        r.iter()
+            .filter(|x| x["item"]["key"] != "Harvestable_ZzMirecap")
+            .all(|x| x.get("harvested").is_none())
+    );
+    let h = &plant["harvested"];
+    assert_eq!(h.as_array().unwrap().len(), 1, "{f}");
+    assert_eq!(h[0]["body"], "Zeta III");
+    assert_eq!(h[0]["from"], "planet file");
+    assert_eq!(h[0]["grounds"], json!(["Zz Marsh"]));
+    // In the library only: the body name comes from game-bodies.
+    let f = ok(&s, "how_to_obtain", json!({"item": "Zz Glowreed"}));
+    let h = &f["results"][0]["harvested"];
+    assert_eq!(h[0]["body"], "Zeta IV", "{f}");
+    assert_eq!(h[0]["from"], "resource library");
+    // where_mined answers a plant too.
+    let m = ok(&s, "where_mined", json!({"ore": "Zz Bogleaf"}));
+    assert_eq!(m["matches"], 0);
+    assert_eq!(m["harvested"][0]["body"], "Zeta Prime", "{m}");
+    // A hand-mined mineral points to where_mined; a weapon has no harvested key.
+    let g = ok(&s, "where_found", json!({"item": "Zz Grit"}));
+    assert!(g["results"][0].get("harvested").is_none());
+    assert!(
+        g["results"][0]["seeAlso"]
+            .as_str()
+            .unwrap()
+            .starts_with("where_mined")
+    );
+    let fs9 = ok(&s, "where_found", json!({"item": "FS-9 LMG"}));
+    assert!(fs9["results"][0].get("harvested").is_none());
+    // An ore keeps its answer without harvested.
+    let q = ok(&s, "where_mined", json!({"ore": "quantainium"}));
+    assert!(q.get("harvested").is_none());
+}
+
+/// item: an FPS weapon joins game-weapons' stats with game-fps-weapons'; a craftable item
+/// has `crafted` with the combined slot modifiers and the stats they change.
+#[test]
+fn fps_weapon_stats_and_crafted_ranges() {
+    let w = World::new();
+    let s = w.server();
+    let it = ok(&s, "item", json!({"key": "Zz Test Rifle"}));
+    let st = &it["stats"];
+    assert_eq!(st["dataset"], "game-weapons");
+    assert_eq!(st["collection"], "fpsWeapons");
+    assert_eq!(st["record"]["dps"], 100);
+    assert_eq!(st["record"]["ammo"]["capacity"], 30);
+    assert_eq!(
+        st["record"]["kind"], "ranged",
+        "joined from game-fps-weapons"
+    );
+    assert_eq!(st["joined"][0]["dataset"], "game-fps-weapons");
+    let c = &it["crafted"];
+    assert_eq!(
+        c["blueprint"]["record"],
+        "CraftingBlueprintRecord.BP_ZZ_RIFLE"
+    );
+    let prop = |p: &str| {
+        c["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["property"] == p)
+            .cloned()
+            .unwrap()
+    };
+    let kick = prop("gpp_weapon_recoil_kick");
+    assert_eq!(kick["slots"], json!(["Frame", "Stock"]));
+    assert_eq!(
+        (kick["q0"].as_f64(), kick["q1000"].as_f64()),
+        (Some(1.5625), Some(0.5625))
+    );
+    let stat = |k: &str| {
+        c["stats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["stat"] == k)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(
+        (stat("alpha")["min"].as_f64(), stat("alpha")["max"].as_f64()),
+        (Some(9.0), Some(11.0))
+    );
+    assert_eq!(stat("fireRate")["q1000"].as_f64(), Some(720.0));
+    assert_eq!(
+        (stat("dps")["min"].as_f64(), stat("dps")["max"].as_f64()),
+        (Some(72.0), Some(132.0))
+    );
+    assert!(
+        c["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r.as_str().unwrap().starts_with("inferred"))
+    );
+    assert!(c["statsNote"].as_str().unwrap().starts_with("inferred"));
+    // A weapon only game-fps-weapons holds keeps that record; no blueprint, no crafted.
+    let knife = ok(&s, "item", json!({"key": "zz_knife_test_01"}));
+    assert_eq!(knife["stats"]["dataset"], "game-fps-weapons");
+    assert!(knife["stats"].get("joined").is_none());
+    assert!(knife.get("crafted").is_none());
+    // A blueprint without modifiers says so.
+    let fs9 = ok(&s, "item", json!({"key": "behr_lmg_ballistic_01"}));
+    assert_eq!(
+        fs9["crafted"]["note"],
+        "the blueprint records no quality modifiers"
+    );
+    // compare shares the joined stats.
+    let cmp = ok(
+        &s,
+        "compare",
+        json!({"keys": ["zz_rifle_test_01", "behr_lmg_ballistic_01"], "all": true}),
+    );
+    assert!(
+        cmp["rows"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["field"] == "fireRate"),
+        "{cmp}"
+    );
 }

@@ -7,18 +7,18 @@
 //! | Tool | Datasets it loads |
 //! |---|---|
 //! | `search` | `game-search-index` (from item-tags + ships) + ship-components |
-//! | `item` | item-tags; ships, or the one detail dataset of the item's type |
+//! | `item` | item-tags; ships, or the detail dataset of the item's type (FPS weapons: game-weapons joined with fps-weapons); blueprints for `crafted` |
 //! | `where_to_buy` | item-tags + the user's UEX files, if any |
 //! | `shop_inventory` | the user's UEX files; item-tags (+ ship-components) to name and link rows |
-//! | `where_found` | item-tags, loot, item-sources |
-//! | `where_mined` | mining-spawns, item-sources, commodities |
+//! | `where_found` | item-tags, loot, item-sources; mining-spawns and bodies for a harvestable |
+//! | `where_mined` | mining-spawns, item-sources, commodities; bodies for a harvestable |
 //!
 //! `game-item-tags` lists only the ship weapons and components that carry loot tags (7 of
 //! 241 ship guns on LIVE 4.10), so a name it does not hold is looked up in
 //! `game-ship-components` too (see [`Ctx::extra_items`]). A name matched only by fuzzy
 //! ranking (a typo, or no such item) is answered with an `inexact` object: what was asked,
 //! what was used, and the next closest names.
-//! | `how_to_obtain` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store |
+//! | `how_to_obtain` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; mining-spawns and bodies for a harvestable |
 //! | `mission` | missions, blueprints, item-sources |
 //! | `compare` | as `item`, per compared key |
 //! | `string` | strings-english; the channel's applied `global.ini` |
@@ -144,7 +144,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "item",
             "Item or ship details",
-            "One item or ship: identity, tags, loot eligibility, and its stats from the matching dataset (weapons, armor, ship components, consumables, ships).",
+            "One item or ship: identity, tags, loot eligibility, and its stats from the matching dataset (weapons, armor, ship components, consumables, ships; an FPS weapon has the full game-weapons stats: dps, alpha, fire rate, range, ammo, fire modes). An item a blueprint makes also has `crafted`: per property the blueprint's slot modifiers over material quality 0 to 1000 combined (q0 and q1000 with every slot at that quality, min and max over any mix), and the base stats they change (alpha, fireRate, dps) at those qualities. How slots combine, the curve inside a range and which stat a property changes are not in the game data: `rules` and `statsNote` say what was inferred; repeat that when quoting the numbers.",
             schema(
                 channels,
                 json!({"key": {"type": "string", "description": "Class name, ship key or name (from search). A name not found is matched to the closest one and the answer carries `inexact`."}}),
@@ -186,7 +186,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "where_found",
             "Where it is found",
-            "Loot spawns of an item: best areas with the container, spawn share and rough odds per box, fixed racks, loot tables no area uses, and `carriedBy`: the NPC groups (gang, company or faction) whose bodies can hold it, worn, in their loot table or by their record's name, with an estimated chance per body (where NPCs spawn is not in the data).",
+            "Where an item is found in the world. Loot spawns: best areas with the container, spawn share and rough odds per box, fixed racks, loot tables no area uses. `carriedBy`: the NPC groups (gang, company or faction) whose bodies can hold it, worn, in their loot table or by their record's name, with an estimated chance per body (where NPCs spawn is not in the data). `harvested`, for a plant or other harvestable picked by hand: the planets and moons where it grows, from their spawn tables (spawn share, patch size) or planet files (the ground it grows on). Ores and hand-mined minerals: use where_mined.",
             schema(
                 channels,
                 merge(json!({"item": item_arg.clone()}), paging()),
@@ -196,7 +196,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "where_mined",
             "Where it is mined",
-            "Where an ore is mined: the bodies and belts whose spawn tables roll a rock holding it (most common first; kind ship, vehicle or hand), and the loot areas (caves, asteroid bases, events such as the Rock Cracker) whose spawn slots place such a rock. Some ores (Sadaryx) come only from those spots. Also the quality it comes in: range, place overrides, and the values the game shows with estimated shares.",
+            "Where an ore is mined: the bodies and belts whose spawn tables roll a rock holding it (most common first; kind ship, vehicle or hand), and the loot areas (caves, asteroid bases, events such as the Rock Cracker) whose spawn slots place such a rock. Some ores (Sadaryx) come only from those spots. Also the quality it comes in: range, place overrides, and the values the game shows with estimated shares. A plant or other harvestable asked here (not an ore) is answered under `harvested`, as where_found does.",
             schema(
                 channels,
                 merge(
@@ -209,7 +209,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "how_to_obtain",
             "How to obtain",
-            "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot, and `carriedBy`: NPC groups whose bodies can hold it (estimated chance per body; no places).",
+            "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot, `harvested`: for a plant or other harvestable, the planets and moons where it grows, and `carriedBy`: NPC groups whose bodies can hold it (estimated chance per body; no places).",
             schema(
                 channels,
                 json!({
@@ -1059,6 +1059,26 @@ impl Ctx<'_> {
         })
     }
 
+    /// `game-blueprints` as the crafted stats read it (blueprints with their modifiers).
+    fn craft(&self) -> ToolResult<Arc<starorg_gamedata::query::craft::CraftData>> {
+        self.store.typed(&self.dir, "craft", || {
+            serde_json::from_value((*self.json("game-blueprints")?).clone())
+                .map_err(|e| ToolError(format!("game-blueprints: {e}")))
+        })
+    }
+
+    /// Where the harvestable `names` name grows (`game-mining-spawns` and `game-bodies`, each
+    /// used when it can be read).
+    fn harvested(&self, names: &[&str]) -> Vec<starorg_gamedata::query::harvest::HarvestPlace> {
+        let spawns = self.mining_spawns().ok();
+        let bodies = self.bodies().ok();
+        starorg_gamedata::query::harvest::where_harvested(
+            spawns.as_deref(),
+            bodies.as_deref(),
+            names,
+        )
+    }
+
     /// `game-bodies` as the Mining tab reads it (a place's radius, gravity and air).
     fn bodies(&self) -> ToolResult<Arc<GameBodies>> {
         self.store.typed(&self.dir, "bodies", || {
@@ -1337,7 +1357,9 @@ fn search(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
 fn detail_datasets(ty: Option<&str>) -> &'static [&'static str] {
     let ty = ty.unwrap_or("");
     if ty == "WeaponPersonal" {
-        &["game-fps-weapons", "game-weapons"]
+        // game-weapons `fpsWeapons` has the full stats (dps, alpha, fire rate, range, ammo,
+        // modes); game-fps-weapons adds what it lacks (melee `kind`) and covers the rest.
+        &["game-weapons", "game-fps-weapons"]
     } else if ty.starts_with("Char_Armor") || ty.starts_with("Char_Clothing") {
         &["game-armor"]
     } else if matches!(
@@ -1523,16 +1545,84 @@ fn describe(ctx: &Ctx<'_>, t: &Thing) -> ToolResult<(Value, Option<Value>)> {
                 "tags": i.tags,
                 "ammoItems": i.ammo_items,
             });
-            let mut stats = None;
+            let mut stats: Option<Value> = None;
+            // FPS weapons: every detail dataset is joined, the first one's fields winning.
+            let join = i.ty.as_deref() == Some("WeaponPersonal");
             for ds in detail_datasets(i.ty.as_deref()) {
-                if let Some((coll, rec)) = find_detail(&*ctx.json(ds)?, &i.id, &i.class_name) {
-                    stats = Some(json!({"dataset": ds, "collection": coll, "record": rec}));
+                let Some((coll, rec)) = find_detail(&*ctx.json(ds)?, &i.id, &i.class_name) else {
+                    continue;
+                };
+                match stats.as_mut() {
+                    None => stats = Some(json!({"dataset": ds, "collection": coll, "record": rec})),
+                    Some(s) => join_record(s, ds, &coll, rec),
+                }
+                if !join {
                     break;
                 }
             }
             Ok((ident, stats))
         }
     }
+}
+
+/// Fields of `rec` (from dataset `ds`) the stats record lacks, added to it; `joined` names
+/// the dataset when it added any.
+fn join_record(stats: &mut Value, ds: &str, coll: &str, rec: Value) {
+    let Value::Object(more) = rec else { return };
+    let Some(base) = stats.get_mut("record").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let mut added = false;
+    for (k, v) in more {
+        if !base.contains_key(&k) {
+            base.insert(k, v);
+            added = true;
+        }
+    }
+    if added && let Some(o) = stats.as_object_mut() {
+        let list = o.entry("joined").or_insert_with(|| json!([]));
+        if let Some(l) = list.as_array_mut() {
+            l.push(json!({"dataset": ds, "collection": coll}));
+        }
+    }
+}
+
+/// `crafted` of an item answer: the item's blueprint modifiers combined per property over
+/// material quality 0 to 1000, and the base stats of `record` they change, with the rules
+/// used. `None` when no blueprint makes the item.
+fn crafted(ctx: &Ctx<'_>, class: &str, record: Option<&Value>) -> Option<Value> {
+    use starorg_gamedata::query::craft;
+    let data = match ctx.craft() {
+        Ok(d) => d,
+        Err(e) => return Some(json!({"unavailable": e.0})),
+    };
+    let bps = craft::blueprints_for(&data, class);
+    let bp = bps.first()?;
+    let mut v = json!({"blueprint": {"name": bp.display_name.as_deref().unwrap_or(&bp.name), "record": bp.record_name}});
+    if bps.len() > 1 {
+        v["otherBlueprints"] = json!(bps[1..].iter().map(|b| &b.record_name).collect::<Vec<_>>());
+    }
+    let effects = craft::effects(bp, &data.properties);
+    if effects.is_empty() {
+        v["note"] = json!(if data.summary.with_modifiers.is_none() {
+            "this build's game-blueprints has no modifier data (extracted before modifiers were read): read the game data again"
+        } else {
+            "the blueprint records no quality modifiers"
+        });
+        return Some(v);
+    }
+    let stats = record
+        .map(|r| craft::stat_ranges(&effects, r))
+        .unwrap_or_default();
+    v["properties"] = json!(effects);
+    if !stats.is_empty() {
+        v["stats"] = json!(stats);
+        v["statsNote"] = json!(
+            "inferred: alpha from gpp_weapon_damage, fireRate from gpp_weapon_firerate, dps from both (by name; no record links a property to a stat). Other properties (recoil and the like) have no stat field in this data: only their factor is given"
+        );
+    }
+    v["rules"] = json!(craft::RULES);
+    Some(v)
 }
 
 fn item(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
@@ -1542,8 +1632,19 @@ fn item(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     if let Some(m) = marker {
         out["inexact"] = m;
     }
+    let made = match &t {
+        Thing::Item(i) => crafted(
+            ctx,
+            &i.class_name,
+            stats.as_ref().and_then(|s| s.get("record")),
+        ),
+        Thing::Ship(_) => None,
+    };
     if let Some(s) = stats {
         out["stats"] = compact(&s, 0);
+    }
+    if let Some(c) = made {
+        out["crafted"] = c;
     }
     Ok(out)
 }
@@ -1653,10 +1754,18 @@ fn first_report(
     at: Option<&str>,
 ) -> ToolResult<(usize, Vec<ObtainReport>, Option<Value>)> {
     let found = resolve(ctx, q)?;
-    let reports = found
-        .items
-        .iter()
-        .take(3)
+    let mut shown: Vec<&ItemTags> = found.items.iter().take(3).collect();
+    // A plant shares its name with its commodity boxes, which can fill the first three: the
+    // harvestable of that name is answered too (it is the one with places to find it).
+    if !shown.iter().any(|i| is_harvestable(i))
+        && let Some(h) = found.items.iter().skip(3).find(|i| {
+            is_harvestable(i) && shown.iter().any(|s| s.name.eq_ignore_ascii_case(&i.name))
+        })
+    {
+        shown.push(h);
+    }
+    let reports = shown
+        .into_iter()
         .map(|i| {
             obtain(
                 &corpus.d,
@@ -1686,6 +1795,7 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "otherTables": camel(serde_json::to_value(&l.tables).unwrap_or_default()),
             "otherTableCount": l.table_total,
         }));
+        add_harvested(ctx, &r.item, out.last_mut());
         add_carried(ctx, &r.item.class_name, out.last_mut());
     }
     let mut v = with_header(
@@ -1696,6 +1806,32 @@ fn where_found(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         v["inexact"] = m;
     }
     Ok(v)
+}
+
+/// A harvestable item: a plant, fungus or the like picked by hand (item-tags subType
+/// `Harvestable`, or a `Harvestable_` class).
+fn is_harvestable(i: &ItemTags) -> bool {
+    i.sub_type.as_deref() == Some("Harvestable")
+        || i.class_name.to_ascii_lowercase().starts_with("harvestable")
+}
+
+/// `harvested` on an item's answer: the bodies where a harvestable grows (left out for other
+/// items, and when no spawn table or planet file names it). A hand-mined mineral or ore
+/// points to `where_mined` instead.
+fn add_harvested(ctx: &Ctx<'_>, i: &ItemTags, v: Option<&mut Value>) {
+    let Some(v) = v else { return };
+    if !is_harvestable(i) {
+        return;
+    }
+    let rows = ctx.harvested(&[&i.class_name, &i.name]);
+    if !rows.is_empty() {
+        v["harvested"] = json!(rows);
+    } else {
+        let c = i.class_name.to_ascii_lowercase();
+        if c.contains("_mineral_") || c.contains("_ore_") {
+            v["seeAlso"] = json!("where_mined: a hand-mined mineral");
+        }
+    }
 }
 
 /// NPC groups an answer lists per item before the rest are only counted.
@@ -1731,14 +1867,34 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "quality": camel(json!(quality.first())),
         }));
     }
-    Ok(with_header(
+    let mut v = with_header(
         ctx,
         json!({
             "matches": out.len(),
             "results": out,
             "note": "belt spawnShare is a weight comparable only between rows of one kind; spots are loot areas whose slots can place the rock; quality steps are the values the game shows, with shares estimated from a normal curve cut to min-max",
         }),
-    ))
+    );
+    // Not an ore: a plant or other harvestable asked here is answered as where_found does.
+    if reports.is_empty() {
+        let items = ctx.items()?;
+        let mut names: Vec<&str> = vec![q];
+        for i in items.list.iter().filter(|i| {
+            is_harvestable(i)
+                && (i.name.eq_ignore_ascii_case(q.trim())
+                    || i.class_name.eq_ignore_ascii_case(q.trim()))
+        }) {
+            names.push(&i.class_name);
+        }
+        let rows = ctx.harvested(&names);
+        if !rows.is_empty() {
+            v["harvested"] = json!(rows);
+            v["note"] = json!(
+                "not an ore: a harvestable picked by hand, with the bodies where it grows (where_found answers it too). spawnShare is a weight comparable only between spawn-table rows; a planet file gives the ground and a density (unit not stated) instead"
+            );
+        }
+    }
+    Ok(v)
 }
 
 /// Object keys from `snake_case` (the app contract's types) to `camelCase` (every tool's
@@ -1795,6 +1951,7 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             v["blueprints"] = json!(bps);
         }
         out.push(v);
+        add_harvested(ctx, &r.item, out.last_mut());
         add_carried(ctx, &r.item.class_name, out.last_mut());
     }
     let mut v = with_header(ctx, json!({"matches": n, "results": out}));
