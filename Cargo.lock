@@ -4828,6 +4828,7 @@ dependencies = [
 name = "starorg-plugin-api"
 version = "1.12.0"
 dependencies = [
+ "starorg-signals",
  "toml",
 ]
 

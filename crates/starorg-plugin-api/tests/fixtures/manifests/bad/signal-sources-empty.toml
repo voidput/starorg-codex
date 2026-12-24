@@ -1,0 +1,11 @@
+# expect: capabilities.signal_sources SignalSources
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[capabilities]
+signal_sources = []

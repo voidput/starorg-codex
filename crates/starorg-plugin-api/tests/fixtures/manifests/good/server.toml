@@ -1,0 +1,37 @@
+# A server: session only, every settings field type, empty [provides].
+[plugin]
+id = "com.example.server"
+name = "Example local server"
+description = "Serves a local client on loopback."
+version = "1.0.0"
+api = "1"
+kind = ["server", "sink"]
+session_only = true
+
+[capabilities]
+frames = ["bridge-v1"]
+trusted = ["listen-loopback", "press", "services"]
+
+[settings.enabled_extra]
+type = "bool"
+label = "Extra routes"
+default = false
+
+[settings.mode]
+type = "enum"
+label = "Mode"
+default = "fast"
+options = ["fast", "slow"]
+
+[settings.port]
+type = "port"
+label = "Port"
+default = 8765
+min = 1024
+
+[settings.title]
+type = "string"
+label = "Title"
+default = ""
+
+[provides]

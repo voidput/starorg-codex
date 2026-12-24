@@ -1,0 +1,14 @@
+# expect: settings.mode.placeholder UnknownKey
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[settings.mode]
+type = "string"
+label = "Mode"
+default = ""
+placeholder = "x"

@@ -1,0 +1,7 @@
+# expect: plugin.version Missing
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+api = "1"
+kind = ["sink"]

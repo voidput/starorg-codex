@@ -1,0 +1,1231 @@
+//! The plugin manifest and its strict parser (spec section 2).
+//!
+//! One TOML text per plugin. Parsing is strict: an unknown key or table is an error, and every
+//! error names the key it is about, so a typo fails a test and not a user's session. The same
+//! parser reads a built-in's embedded `plugin.toml` at start-up and in the graph test.
+//!
+//! Rules that need the whole set of plugins (unique ids, known dependencies, cycles, one owner
+//! per family, built-in-only keys) are checked by the host's registry, not here.
+
+use std::fmt;
+
+use starorg_signals::{Family, Selector, SelectorError, Source, Sources};
+use toml::{Table, Value};
+
+use crate::API_MAJOR;
+use crate::id::{PluginId, Version};
+
+/// Longest `name`, in characters.
+pub const MAX_NAME_CHARS: usize = 40;
+/// Longest `description`, in characters.
+pub const MAX_DESCRIPTION_CHARS: usize = 120;
+/// Longest settings field key, in characters.
+pub const MAX_SETTING_KEY_CHARS: usize = 32;
+
+/// Which rule a manifest broke. Tests match on it; the text is in [`ManifestError::why`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Rule {
+    /// Not TOML at all.
+    Syntax,
+    /// A key or table this API does not know.
+    UnknownKey,
+    /// A required key is absent.
+    Missing,
+    /// A value of the wrong TOML type.
+    Type,
+    Id,
+    Name,
+    Description,
+    Version,
+    Api,
+    Kind,
+    /// `source` or `panel`: names reserved for a later API.
+    KindReserved,
+    MinApp,
+    Depends,
+    /// `holds = true` with no `requires`.
+    HoldsWithoutRequires,
+    Signals,
+    /// `kind = ["device"]` with `signals`.
+    DeviceSignals,
+    SignalSources,
+    Net,
+    Storage,
+    Hid,
+    Publish,
+    Frames,
+    Trusted,
+    Settings,
+    Provides,
+}
+
+impl Rule {
+    pub const ALL: [Rule; 25] = [
+        Rule::Syntax,
+        Rule::UnknownKey,
+        Rule::Missing,
+        Rule::Type,
+        Rule::Id,
+        Rule::Name,
+        Rule::Description,
+        Rule::Version,
+        Rule::Api,
+        Rule::Kind,
+        Rule::KindReserved,
+        Rule::MinApp,
+        Rule::Depends,
+        Rule::HoldsWithoutRequires,
+        Rule::Signals,
+        Rule::DeviceSignals,
+        Rule::SignalSources,
+        Rule::Net,
+        Rule::Storage,
+        Rule::Hid,
+        Rule::Publish,
+        Rule::Frames,
+        Rule::Trusted,
+        Rule::Settings,
+        Rule::Provides,
+    ];
+}
+
+/// Why a manifest was refused. `key` is the dotted path of the key (`capabilities.net`,
+/// `settings.brightness.default`); empty only for a TOML syntax error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ManifestError {
+    pub key: String,
+    pub rule: Rule,
+    pub why: String,
+}
+
+impl fmt::Display for ManifestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.key.is_empty() {
+            write!(f, "{}", self.why)
+        } else {
+            write!(f, "{}: {}", self.key, self.why)
+        }
+    }
+}
+
+impl std::error::Error for ManifestError {}
+
+fn err(key: impl Into<String>, rule: Rule, why: impl Into<String>) -> ManifestError {
+    ManifestError {
+        key: key.into(),
+        rule,
+        why: why.into(),
+    }
+}
+
+/// What a plugin is. A plugin has one or more kinds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PluginKind {
+    /// Fills signals.
+    Provider,
+    /// Takes signals out of the app.
+    Sink,
+    /// Drives a device; gets output values from the binding engine, never signals.
+    Device,
+    /// Serves a local client.
+    Server,
+}
+
+impl PluginKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            PluginKind::Provider => "provider",
+            PluginKind::Sink => "sink",
+            PluginKind::Device => "device",
+            PluginKind::Server => "server",
+        }
+    }
+
+    fn parse(text: &str) -> Option<PluginKind> {
+        Some(match text {
+            "provider" => PluginKind::Provider,
+            "sink" => PluginKind::Sink,
+            "device" => PluginKind::Device,
+            "server" => PluginKind::Server,
+            _ => return None,
+        })
+    }
+}
+
+/// Kind names kept for a later API and refused in api `"1"`.
+pub const RESERVED_KINDS: [&str; 2] = ["source", "panel"];
+
+/// A frame class a built-in reads (`frames`). Mirrors the signal crate's frame classes by
+/// name only: this crate never reaches a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum FrameName {
+    Raw,
+    BridgeV1,
+}
+
+impl FrameName {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            FrameName::Raw => "raw",
+            FrameName::BridgeV1 => "bridge-v1",
+        }
+    }
+
+    fn parse(text: &str) -> Option<FrameName> {
+        Some(match text {
+            "raw" => FrameName::Raw,
+            "bridge-v1" => FrameName::BridgeV1,
+            _ => return None,
+        })
+    }
+}
+
+/// A built-in-only capability (`trusted`). For a built-in this is a declaration: the code is
+/// compiled in and reviewed. The same names are refused for anything loaded later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Trusted {
+    /// Reads the game install folder.
+    Install,
+    /// Adds and removes its own line in `USER.cfg`.
+    UserCfg,
+    /// Reads `Game.log` and `logbackups/`.
+    GameLog,
+    /// Reads the schema from `StarCitizen.exe`.
+    GameExe,
+    /// Connects to the game's loopback service.
+    GamePort,
+    /// Reads and writes the app's data folders.
+    AppData,
+    /// Asks the app's game data queries.
+    GameData,
+    /// Opens a server on `127.0.0.1`.
+    ListenLoopback,
+    /// Calls the host's action service.
+    Press,
+    /// Calls typed first-party service traits.
+    Services,
+}
+
+impl Trusted {
+    pub const ALL: [Trusted; 10] = [
+        Trusted::Install,
+        Trusted::UserCfg,
+        Trusted::GameLog,
+        Trusted::GameExe,
+        Trusted::GamePort,
+        Trusted::AppData,
+        Trusted::GameData,
+        Trusted::ListenLoopback,
+        Trusted::Press,
+        Trusted::Services,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Trusted::Install => "install",
+            Trusted::UserCfg => "user-cfg",
+            Trusted::GameLog => "game-log",
+            Trusted::GameExe => "game-exe",
+            Trusted::GamePort => "game-port",
+            Trusted::AppData => "app-data",
+            Trusted::GameData => "game-data",
+            Trusted::ListenLoopback => "listen-loopback",
+            Trusted::Press => "press",
+            Trusted::Services => "services",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Trusted> {
+        Trusted::ALL.into_iter().find(|t| t.as_str() == text)
+    }
+}
+
+/// One `hid` entry (shape owned by v2-devices-and-bindings.md).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HidEntry {
+    pub vendor: u16,
+    pub usage_page: u16,
+    pub feature_reports: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Depends {
+    /// Cannot run without these.
+    pub requires: Vec<PluginId>,
+    /// Used when running, never waited for.
+    pub optional: Vec<PluginId>,
+    /// Keeps each `requires` plugin's stream running while this plugin runs.
+    pub holds: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Capabilities {
+    /// Signal patterns to read, as written (`control.*`, `identity.shard`).
+    pub signals: Vec<String>,
+    /// Sources this plugin accepts values from. Default: the game only.
+    pub signal_sources: Sources,
+    /// Host names. Empty: no network.
+    pub net: Vec<String>,
+    /// Bytes of its own key-value space. `None`: none.
+    pub storage: Option<u64>,
+    /// May raise input events (P4).
+    pub actions: bool,
+    pub hid: Vec<HidEntry>,
+    /// Signal families this plugin fills. Built-in only.
+    pub publish: Vec<Family>,
+    /// Frame classes this plugin reads. Built-in only.
+    pub frames: Vec<FrameName>,
+    /// Built-in only.
+    pub trusted: Vec<Trusted>,
+    selector: Selector,
+}
+
+impl Default for Capabilities {
+    fn default() -> Self {
+        Capabilities {
+            signals: Vec::new(),
+            signal_sources: Sources::GAME,
+            net: Vec::new(),
+            storage: None,
+            actions: false,
+            hid: Vec::new(),
+            publish: Vec::new(),
+            frames: Vec::new(),
+            trusted: Vec::new(),
+            selector: Selector::of(Vec::new()),
+        }
+    }
+}
+
+impl Capabilities {
+    /// Every catalogue signal `signals` names: wildcards expanded, identity signals only where
+    /// named one by one.
+    pub fn selector(&self) -> &Selector {
+        &self.selector
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingType {
+    Bool,
+    Int,
+    String,
+    Enum,
+    /// A TCP port, 1 to 65535.
+    Port,
+}
+
+impl SettingType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            SettingType::Bool => "bool",
+            SettingType::Int => "int",
+            SettingType::String => "string",
+            SettingType::Enum => "enum",
+            SettingType::Port => "port",
+        }
+    }
+
+    fn parse(text: &str) -> Option<SettingType> {
+        Some(match text {
+            "bool" => SettingType::Bool,
+            "int" => SettingType::Int,
+            "string" => SettingType::String,
+            "enum" => SettingType::Enum,
+            "port" => SettingType::Port,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SettingValue {
+    Bool(bool),
+    Int(i64),
+    String(String),
+}
+
+/// One declared settings field. The form renderer comes in P3; P2 parses and checks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingField {
+    pub key: String,
+    pub ty: SettingType,
+    pub label: String,
+    pub help: Option<String>,
+    pub default: SettingValue,
+    pub min: Option<i64>,
+    pub max: Option<i64>,
+    /// Enum only.
+    pub options: Vec<String>,
+}
+
+/// A parsed, checked manifest.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Manifest {
+    pub id: PluginId,
+    pub name: String,
+    pub description: String,
+    pub version: Version,
+    /// Always [`API_MAJOR`] once parsed.
+    pub api: String,
+    pub kinds: Vec<PluginKind>,
+    pub experimental: bool,
+    /// The switch is never saved: the plugin starts off at every app start.
+    pub session_only: bool,
+    pub min_app: Option<Version>,
+    pub depends: Depends,
+    pub capabilities: Capabilities,
+    /// In key order.
+    pub settings: Vec<SettingField>,
+}
+
+impl Manifest {
+    /// Parses and checks one manifest text against every rule of spec section 2 that a single
+    /// manifest can break. Stops at the first problem.
+    pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
+        let doc: Table = text
+            .parse()
+            .map_err(|e: toml::de::Error| err("", Rule::Syntax, e.message().to_string()))?;
+        allow_keys(
+            &doc,
+            "",
+            &["plugin", "depends", "capabilities", "settings", "provides"],
+        )?;
+
+        let plugin = table(&doc, "", "plugin")?
+            .ok_or_else(|| err("plugin", Rule::Missing, "the [plugin] table is required"))?;
+        allow_keys(
+            plugin,
+            "plugin",
+            &[
+                "id",
+                "name",
+                "description",
+                "version",
+                "api",
+                "kind",
+                "experimental",
+                "session_only",
+                "min_app",
+            ],
+        )?;
+
+        let id_text = required_str(plugin, "plugin", "id")?;
+        let id = PluginId::parse(id_text).map_err(|why| err("plugin.id", Rule::Id, why))?;
+
+        let name = required_str(plugin, "plugin", "name")?;
+        check_line(name, "plugin.name", Rule::Name, MAX_NAME_CHARS)?;
+
+        let description = required_str(plugin, "plugin", "description")?;
+        check_line(
+            description,
+            "plugin.description",
+            Rule::Description,
+            MAX_DESCRIPTION_CHARS,
+        )?;
+
+        let version = Version::parse(required_str(plugin, "plugin", "version")?)
+            .map_err(|why| err("plugin.version", Rule::Version, why))?;
+
+        let api = required_str(plugin, "plugin", "api")?;
+        if api != API_MAJOR {
+            return Err(err(
+                "plugin.api",
+                Rule::Api,
+                format!("this app runs plugin API {API_MAJOR:?}, not {api:?}"),
+            ));
+        }
+
+        let kinds = parse_kinds(plugin)?;
+        let experimental = opt_bool(plugin, "plugin", "experimental")?.unwrap_or(false);
+        let session_only = opt_bool(plugin, "plugin", "session_only")?.unwrap_or(false);
+        let min_app = match opt_str(plugin, "plugin", "min_app")? {
+            Some(text) => {
+                Some(Version::parse(text).map_err(|why| err("plugin.min_app", Rule::MinApp, why))?)
+            }
+            None => None,
+        };
+
+        let depends = parse_depends(table(&doc, "", "depends")?, &id)?;
+        let capabilities = parse_capabilities(table(&doc, "", "capabilities")?)?;
+        if kinds.contains(&PluginKind::Device) && !capabilities.signals.is_empty() {
+            return Err(err(
+                "capabilities.signals",
+                Rule::DeviceSignals,
+                "a device plugin gets no signals: the binding engine feeds it output values",
+            ));
+        }
+        let settings = parse_settings(table(&doc, "", "settings")?)?;
+
+        if let Some(provides) = table(&doc, "", "provides")?
+            && let Some(key) = provides.keys().next()
+        {
+            return Err(err(
+                format!("provides.{key}"),
+                Rule::Provides,
+                format!("[provides] is reserved and must be empty in plugin API {API_MAJOR:?}"),
+            ));
+        }
+
+        Ok(Manifest {
+            id,
+            name: name.to_string(),
+            description: description.to_string(),
+            version,
+            api: api.to_string(),
+            kinds,
+            experimental,
+            session_only,
+            min_app,
+            depends,
+            capabilities,
+            settings,
+        })
+    }
+
+    /// False when `min_app` names a newer app than `app`.
+    pub fn fits_app(&self, app: Version) -> bool {
+        self.min_app.is_none_or(|min| min <= app)
+    }
+
+    /// Best effort: the `[plugin] id` string of a text that may not parse, for naming a
+    /// broken manifest in an error list.
+    pub fn id_hint(text: &str) -> Option<String> {
+        let doc: Table = text.parse().ok()?;
+        Some(doc.get("plugin")?.get("id")?.as_str()?.to_string())
+    }
+}
+
+fn path(parent: &str, key: &str) -> String {
+    if parent.is_empty() {
+        key.to_string()
+    } else {
+        format!("{parent}.{key}")
+    }
+}
+
+fn type_name(v: &Value) -> &'static str {
+    match v {
+        Value::String(_) => "a string",
+        Value::Integer(_) => "an integer",
+        Value::Float(_) => "a float",
+        Value::Boolean(_) => "a boolean",
+        Value::Datetime(_) => "a date",
+        Value::Array(_) => "an array",
+        Value::Table(_) => "a table",
+    }
+}
+
+fn wrong_type(key: String, want: &str, got: &Value) -> ManifestError {
+    err(
+        key,
+        Rule::Type,
+        format!("must be {want}, not {}", type_name(got)),
+    )
+}
+
+fn allow_keys(t: &Table, at: &str, known: &[&str]) -> Result<(), ManifestError> {
+    match t.keys().find(|k| !known.contains(&k.as_str())) {
+        Some(k) => Err(err(
+            path(at, k),
+            Rule::UnknownKey,
+            "unknown key: this plugin API does not have it",
+        )),
+        None => Ok(()),
+    }
+}
+
+fn table<'a>(t: &'a Table, at: &str, key: &str) -> Result<Option<&'a Table>, ManifestError> {
+    match t.get(key) {
+        None => Ok(None),
+        Some(Value::Table(inner)) => Ok(Some(inner)),
+        Some(other) => Err(wrong_type(path(at, key), "a table", other)),
+    }
+}
+
+fn opt_str<'a>(t: &'a Table, at: &str, key: &str) -> Result<Option<&'a str>, ManifestError> {
+    match t.get(key) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s)),
+        Some(other) => Err(wrong_type(path(at, key), "a string", other)),
+    }
+}
+
+fn required_str<'a>(t: &'a Table, at: &str, key: &str) -> Result<&'a str, ManifestError> {
+    opt_str(t, at, key)?.ok_or_else(|| err(path(at, key), Rule::Missing, "this key is required"))
+}
+
+fn opt_bool(t: &Table, at: &str, key: &str) -> Result<Option<bool>, ManifestError> {
+    match t.get(key) {
+        None => Ok(None),
+        Some(Value::Boolean(b)) => Ok(Some(*b)),
+        Some(other) => Err(wrong_type(path(at, key), "true or false", other)),
+    }
+}
+
+fn opt_array<'a>(t: &'a Table, at: &str, key: &str) -> Result<Option<&'a [Value]>, ManifestError> {
+    match t.get(key) {
+        None => Ok(None),
+        Some(Value::Array(a)) => Ok(Some(a)),
+        Some(other) => Err(wrong_type(path(at, key), "an array", other)),
+    }
+}
+
+/// An array of strings; `rule` is used for a duplicate.
+fn str_list<'a>(
+    t: &'a Table,
+    at: &str,
+    key: &str,
+    rule: Rule,
+) -> Result<Option<Vec<&'a str>>, ManifestError> {
+    let Some(items) = opt_array(t, at, key)? else {
+        return Ok(None);
+    };
+    let mut out: Vec<&str> = Vec::with_capacity(items.len());
+    for item in items {
+        let Value::String(s) = item else {
+            return Err(wrong_type(path(at, key), "an array of strings", item));
+        };
+        if out.contains(&s.as_str()) {
+            return Err(err(path(at, key), rule, format!("{s:?} is listed twice")));
+        }
+        out.push(s);
+    }
+    Ok(Some(out))
+}
+
+/// One line of text: not empty, no leading or trailing space, no control character, at most
+/// `max` characters.
+fn check_line(text: &str, key: &str, rule: Rule, max: usize) -> Result<(), ManifestError> {
+    if text.trim().is_empty() {
+        return Err(err(key, rule, "cannot be empty"));
+    }
+    if text.trim() != text {
+        return Err(err(key, rule, "has a leading or trailing space"));
+    }
+    if text.chars().any(char::is_control) {
+        return Err(err(
+            key,
+            rule,
+            "must be one line, with no control characters",
+        ));
+    }
+    let n = text.chars().count();
+    if n > max {
+        return Err(err(key, rule, format!("is {n} characters; at most {max}")));
+    }
+    Ok(())
+}
+
+fn parse_kinds(plugin: &Table) -> Result<Vec<PluginKind>, ManifestError> {
+    let names = str_list(plugin, "plugin", "kind", Rule::Kind)?
+        .ok_or_else(|| err("plugin.kind", Rule::Missing, "this key is required"))?;
+    if names.is_empty() {
+        return Err(err("plugin.kind", Rule::Kind, "needs at least one kind"));
+    }
+    let mut kinds = Vec::with_capacity(names.len());
+    for name in names {
+        if RESERVED_KINDS.contains(&name) {
+            return Err(err(
+                "plugin.kind",
+                Rule::KindReserved,
+                format!("{name:?} is reserved for a later plugin API and refused in {API_MAJOR:?}"),
+            ));
+        }
+        let kind = PluginKind::parse(name).ok_or_else(|| {
+            err(
+                "plugin.kind",
+                Rule::Kind,
+                format!("{name:?} is not a kind: provider, sink, device or server"),
+            )
+        })?;
+        kinds.push(kind);
+    }
+    Ok(kinds)
+}
+
+fn dep_list(t: &Table, key: &str, own: &PluginId) -> Result<Vec<PluginId>, ManifestError> {
+    let at = path("depends", key);
+    let Some(items) = opt_array(t, "depends", key)? else {
+        return Ok(Vec::new());
+    };
+    let mut out: Vec<PluginId> = Vec::with_capacity(items.len());
+    for item in items {
+        let s = match item {
+            Value::String(s) => s,
+            Value::Table(_) => {
+                return Err(err(
+                    at,
+                    Rule::Depends,
+                    format!(
+                        "a table entry is for a later plugin API; {API_MAJOR:?} takes plugin ids only"
+                    ),
+                ));
+            }
+            other => return Err(wrong_type(at, "an array of plugin ids", other)),
+        };
+        let id = PluginId::parse(s).map_err(|why| err(at.clone(), Rule::Depends, why))?;
+        if &id == own {
+            return Err(err(at, Rule::Depends, "a plugin cannot depend on itself"));
+        }
+        if out.contains(&id) {
+            return Err(err(at, Rule::Depends, format!("{s:?} is listed twice")));
+        }
+        out.push(id);
+    }
+    Ok(out)
+}
+
+fn parse_depends(t: Option<&Table>, own: &PluginId) -> Result<Depends, ManifestError> {
+    let Some(t) = t else {
+        return Ok(Depends::default());
+    };
+    allow_keys(t, "depends", &["requires", "optional", "holds"])?;
+    let requires = dep_list(t, "requires", own)?;
+    let optional = dep_list(t, "optional", own)?;
+    if let Some(both) = requires.iter().find(|id| optional.contains(id)) {
+        return Err(err(
+            "depends.optional",
+            Rule::Depends,
+            format!("{both} is in both requires and optional"),
+        ));
+    }
+    let holds = opt_bool(t, "depends", "holds")?.unwrap_or(false);
+    if holds && requires.is_empty() {
+        return Err(err(
+            "depends.holds",
+            Rule::HoldsWithoutRequires,
+            "holds = true needs a plugin in requires: a hold is on a required provider",
+        ));
+    }
+    Ok(Depends {
+        requires,
+        optional,
+        holds,
+    })
+}
+
+fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> {
+    let Some(t) = t else {
+        return Ok(Capabilities::default());
+    };
+    const AT: &str = "capabilities";
+    allow_keys(
+        t,
+        AT,
+        &[
+            "signals",
+            "signal_sources",
+            "net",
+            "storage",
+            "actions",
+            "hid",
+            "publish",
+            "frames",
+            "trusted",
+        ],
+    )?;
+
+    let signals = str_list(t, AT, "signals", Rule::Signals)?.unwrap_or_default();
+    for pattern in &signals {
+        check_signal_pattern(pattern)?;
+    }
+    let selector = Selector::parse(&signals).map_err(|e| {
+        // Each pattern passed above; a failure here would be a bug, reported as the rule.
+        err("capabilities.signals", Rule::Signals, e.to_string())
+    })?;
+
+    let signal_sources = match str_list(t, AT, "signal_sources", Rule::SignalSources)? {
+        None => Sources::GAME,
+        Some(names) => {
+            let mut sources: Option<Sources> = None;
+            for name in names {
+                let source = match name {
+                    "game" => Source::Game,
+                    "replay" => Source::Replay,
+                    "mock" => Source::Mock,
+                    other => {
+                        return Err(err(
+                            "capabilities.signal_sources",
+                            Rule::SignalSources,
+                            format!("{other:?} is not a source: game, replay or mock"),
+                        ));
+                    }
+                };
+                sources = Some(match sources {
+                    None => Sources::only(source),
+                    Some(s) => s.with(source),
+                });
+            }
+            sources.ok_or_else(|| {
+                err(
+                    "capabilities.signal_sources",
+                    Rule::SignalSources,
+                    "cannot be empty; leave the key out for the default, game only",
+                )
+            })?
+        }
+    };
+
+    let net = str_list(t, AT, "net", Rule::Net)?.unwrap_or_default();
+    for host in &net {
+        check_host(host).map_err(|why| err("capabilities.net", Rule::Net, why))?;
+    }
+
+    let storage = match t.get("storage") {
+        None => None,
+        Some(Value::String(s)) => {
+            Some(parse_size(s).map_err(|why| err("capabilities.storage", Rule::Storage, why))?)
+        }
+        Some(other) => {
+            return Err(wrong_type(
+                "capabilities.storage".into(),
+                "a size string such as \"64KiB\"",
+                other,
+            ));
+        }
+    };
+
+    let actions = opt_bool(t, AT, "actions")?.unwrap_or(false);
+    let hid = parse_hid(t)?;
+
+    let mut publish = Vec::new();
+    for entry in str_list(t, AT, "publish", Rule::Publish)?.unwrap_or_default() {
+        let family = entry
+            .strip_suffix(".*")
+            .and_then(|stem| Family::ALL.into_iter().find(|f| f.prefix() == stem))
+            .ok_or_else(|| {
+                err(
+                    "capabilities.publish",
+                    Rule::Publish,
+                    format!(
+                        "{entry:?} is not a whole signal family: one of control.*, ship.*, \
+                         alert.*, mission.*, game.*, identity.*"
+                    ),
+                )
+            })?;
+        publish.push(family);
+    }
+
+    let mut frames = Vec::new();
+    for name in str_list(t, AT, "frames", Rule::Frames)?.unwrap_or_default() {
+        frames.push(FrameName::parse(name).ok_or_else(|| {
+            err(
+                "capabilities.frames",
+                Rule::Frames,
+                format!("{name:?} is not a frame class: raw or bridge-v1"),
+            )
+        })?);
+    }
+
+    let mut trusted = Vec::new();
+    for name in str_list(t, AT, "trusted", Rule::Trusted)?.unwrap_or_default() {
+        trusted.push(Trusted::parse(name).ok_or_else(|| {
+            err(
+                "capabilities.trusted",
+                Rule::Trusted,
+                format!("{name:?} is not a trusted capability name"),
+            )
+        })?);
+    }
+
+    Ok(Capabilities {
+        signals: signals.into_iter().map(str::to_string).collect(),
+        signal_sources,
+        net: net.into_iter().map(str::to_string).collect(),
+        storage,
+        actions,
+        hid,
+        publish,
+        frames,
+        trusted,
+        selector,
+    })
+}
+
+fn check_signal_pattern(pattern: &str) -> Result<(), ManifestError> {
+    let key = "capabilities.signals";
+    if pattern == "*" {
+        return Err(err(
+            key,
+            Rule::Signals,
+            "\"*\" alone is refused: name signal families such as control.*",
+        ));
+    }
+    if pattern == "identity.*" {
+        return Err(err(
+            key,
+            Rule::Signals,
+            "a wildcard never covers identity signals: name each one (identity.shard)",
+        ));
+    }
+    match Selector::parse(&[pattern]) {
+        Ok(_) => Ok(()),
+        Err(SelectorError::Syntax(_)) => Err(err(
+            key,
+            Rule::Signals,
+            format!("{pattern:?} is not a signal pattern (control.* or control.gear)"),
+        )),
+        Err(SelectorError::Unknown(_)) => Err(err(
+            key,
+            Rule::Signals,
+            format!("{pattern:?} is not a signal of the catalogue"),
+        )),
+        Err(SelectorError::MatchesNothing(_)) => Err(err(
+            key,
+            Rule::Signals,
+            format!(
+                "{pattern:?} matches no signal of the catalogue (identity signals are named one by one)"
+            ),
+        )),
+    }
+}
+
+/// A host name for `net`: DNS labels of `a-z`, `0-9` and `-`, no IP literal, no wildcard, no
+/// port, scheme or path. Names that always mean this computer (`localhost`, `*.localhost`)
+/// are refused here too; the address-class check after resolution is P5's.
+fn check_host(host: &str) -> Result<(), String> {
+    if host.contains('*') {
+        return Err(format!(
+            "{host:?}: wildcards are refused; list each host name"
+        ));
+    }
+    if host.parse::<std::net::IpAddr>().is_ok() || host.contains(':') || host.contains('[') {
+        return Err(format!(
+            "{host:?}: IP addresses are refused; give a host name"
+        ));
+    }
+    if host.len() > 253 {
+        return Err(format!("{host:?} is longer than 253 characters"));
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    let label_ok = |l: &&str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    if !labels.iter().all(label_ok) {
+        return Err(format!(
+            "{host:?} is not a host name (lower case letters, digits, '-' and dots; no port, \
+             scheme or path)"
+        ));
+    }
+    // A numeric last label can be read as an address ("127.1", "0x7f.1"); no real top-level
+    // domain starts with a digit.
+    if labels
+        .last()
+        .is_some_and(|l| l.as_bytes()[0].is_ascii_digit())
+    {
+        return Err(format!("{host:?} reads as an address, not a host name"));
+    }
+    if host == "localhost" || host.ends_with(".localhost") {
+        return Err(format!(
+            "{host:?} always means this computer and is refused"
+        ));
+    }
+    Ok(())
+}
+
+/// `"64KiB"`: a positive whole number and a unit, `B`, `KiB` or `MiB`.
+fn parse_size(text: &str) -> Result<u64, String> {
+    let bad = || format!("{text:?} is not a size such as \"64KiB\" (units B, KiB, MiB)");
+    let split = text.find(|c: char| !c.is_ascii_digit()).ok_or_else(bad)?;
+    let (num, unit) = text.split_at(split);
+    if num.is_empty() || (num.len() > 1 && num.starts_with('0')) {
+        return Err(bad());
+    }
+    let n: u64 = num.parse().map_err(|_| bad())?;
+    let mul: u64 = match unit {
+        "B" => 1,
+        "KiB" => 1024,
+        "MiB" => 1024 * 1024,
+        _ => return Err(bad()),
+    };
+    if n == 0 {
+        return Err(format!(
+            "{text:?} is zero; leave the key out for no storage"
+        ));
+    }
+    n.checked_mul(mul).ok_or_else(bad)
+}
+
+fn int_in<T: TryFrom<i64>>(v: &Value, key: &str, what: &str) -> Result<T, ManifestError> {
+    match v {
+        Value::Integer(i) => T::try_from(*i)
+            .map_err(|_| err(key, Rule::Hid, format!("{i} is out of range for {what}"))),
+        other => Err(wrong_type(key.to_string(), "an integer", other)),
+    }
+}
+
+fn parse_hid(t: &Table) -> Result<Vec<HidEntry>, ManifestError> {
+    let Some(items) = opt_array(t, "capabilities", "hid")? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for (i, item) in items.iter().enumerate() {
+        let at = format!("capabilities.hid[{i}]");
+        let Value::Table(entry) = item else {
+            return Err(wrong_type(at, "a table", item));
+        };
+        allow_keys(entry, &at, &["vendor", "usage_page", "feature_reports"])?;
+        let field = |k: &str| {
+            entry
+                .get(k)
+                .ok_or_else(|| err(path(&at, k), Rule::Missing, "this key is required"))
+        };
+        let vendor: u16 = int_in(field("vendor")?, &path(&at, "vendor"), "a vendor id")?;
+        let usage_page: u16 = int_in(
+            field("usage_page")?,
+            &path(&at, "usage_page"),
+            "a usage page",
+        )?;
+        let reports_key = path(&at, "feature_reports");
+        let Value::Array(raw) = field("feature_reports")? else {
+            return Err(wrong_type(
+                reports_key,
+                "an array",
+                field("feature_reports")?,
+            ));
+        };
+        if raw.is_empty() {
+            return Err(err(reports_key, Rule::Hid, "needs at least one report id"));
+        }
+        let mut feature_reports = Vec::with_capacity(raw.len());
+        for r in raw {
+            let id: u8 = int_in(r, &reports_key, "a report id")?;
+            if feature_reports.contains(&id) {
+                return Err(err(
+                    reports_key,
+                    Rule::Hid,
+                    format!("report {id} is listed twice"),
+                ));
+            }
+            feature_reports.push(id);
+        }
+        out.push(HidEntry {
+            vendor,
+            usage_page,
+            feature_reports,
+        });
+    }
+    Ok(out)
+}
+
+fn parse_settings(t: Option<&Table>) -> Result<Vec<SettingField>, ManifestError> {
+    let Some(t) = t else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(t.len());
+    for (key, value) in t {
+        let at = path("settings", key);
+        let key_ok = key.len() <= MAX_SETTING_KEY_CHARS
+            && key.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        if !key_ok {
+            return Err(err(
+                at,
+                Rule::Settings,
+                format!(
+                    "a field name is snake_case (a-z, 0-9, '_'; starts with a letter), at most \
+                     {MAX_SETTING_KEY_CHARS} characters"
+                ),
+            ));
+        }
+        let Value::Table(field) = value else {
+            return Err(wrong_type(at, "a table", value));
+        };
+        out.push(parse_setting(key, &at, field)?);
+    }
+    Ok(out)
+}
+
+fn parse_setting(key: &str, at: &str, f: &Table) -> Result<SettingField, ManifestError> {
+    allow_keys(
+        f,
+        at,
+        &["type", "label", "help", "default", "min", "max", "options"],
+    )?;
+    let ty_text = required_str(f, at, "type")?;
+    let ty = SettingType::parse(ty_text).ok_or_else(|| {
+        err(
+            path(at, "type"),
+            Rule::Settings,
+            format!("{ty_text:?} is not a field type: bool, int, string, enum or port"),
+        )
+    })?;
+    let label = required_str(f, at, "label")?;
+    check_line(label, &path(at, "label"), Rule::Settings, MAX_NAME_CHARS)?;
+    let help = opt_str(f, at, "help")?;
+    if let Some(help) = help {
+        check_line(help, &path(at, "help"), Rule::Settings, 200)?;
+    }
+
+    let numeric = matches!(ty, SettingType::Int | SettingType::Port);
+    let bound = |k: &str| -> Result<Option<i64>, ManifestError> {
+        match f.get(k) {
+            None => Ok(None),
+            Some(_) if !numeric => Err(err(
+                path(at, k),
+                Rule::Settings,
+                format!("{k} is for int and port fields only"),
+            )),
+            Some(Value::Integer(i)) => Ok(Some(*i)),
+            Some(other) => Err(wrong_type(path(at, k), "an integer", other)),
+        }
+    };
+    let min = bound("min")?;
+    let max = bound("max")?;
+    if let (Some(lo), Some(hi)) = (min, max)
+        && lo > hi
+    {
+        return Err(err(
+            path(at, "min"),
+            Rule::Settings,
+            format!("min {lo} is above max {hi}"),
+        ));
+    }
+    if ty == SettingType::Port {
+        for (k, v) in [("min", min), ("max", max)] {
+            if let Some(v) = v
+                && !(1..=65535).contains(&v)
+            {
+                return Err(err(
+                    path(at, k),
+                    Rule::Settings,
+                    format!("{v} is not a port (1 to 65535)"),
+                ));
+            }
+        }
+    }
+
+    let options = match f.get("options") {
+        None => Vec::new(),
+        Some(_) if ty != SettingType::Enum => {
+            return Err(err(
+                path(at, "options"),
+                Rule::Settings,
+                "options are for enum fields only",
+            ));
+        }
+        Some(_) => str_list(f, at, "options", Rule::Settings)?
+            .unwrap_or_default()
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
+    };
+    if ty == SettingType::Enum && options.is_empty() {
+        return Err(err(
+            path(at, "options"),
+            Rule::Settings,
+            "an enum field needs at least one option",
+        ));
+    }
+
+    let dkey = path(at, "default");
+    let raw = f
+        .get("default")
+        .ok_or_else(|| err(dkey.clone(), Rule::Missing, "this key is required"))?;
+    let default = match (ty, raw) {
+        (SettingType::Bool, Value::Boolean(b)) => SettingValue::Bool(*b),
+        (SettingType::Int | SettingType::Port, Value::Integer(i)) => {
+            let i = *i;
+            if ty == SettingType::Port && !(1..=65535).contains(&i) {
+                return Err(err(
+                    dkey,
+                    Rule::Settings,
+                    format!("{i} is not a port (1 to 65535)"),
+                ));
+            }
+            if min.is_some_and(|lo| i < lo) || max.is_some_and(|hi| i > hi) {
+                return Err(err(
+                    dkey,
+                    Rule::Settings,
+                    format!("{i} is outside min and max"),
+                ));
+            }
+            SettingValue::Int(i)
+        }
+        (SettingType::String, Value::String(s)) => SettingValue::String(s.clone()),
+        (SettingType::Enum, Value::String(s)) => {
+            if !options.contains(s) {
+                return Err(err(
+                    dkey,
+                    Rule::Settings,
+                    format!("{s:?} is not one of the options"),
+                ));
+            }
+            SettingValue::String(s.clone())
+        }
+        (_, other) => {
+            return Err(err(
+                dkey,
+                Rule::Settings,
+                format!(
+                    "a {} field needs a default of that type, not {}",
+                    ty.as_str(),
+                    type_name(other)
+                ),
+            ));
+        }
+    };
+
+    Ok(SettingField {
+        key: key.to_string(),
+        ty,
+        label: label.to_string(),
+        help: help.map(str::to_string),
+        default,
+        min,
+        max,
+        options,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hosts() {
+        for good in ["example.com", "api.example-1.org", "a.b.c.example.net"] {
+            assert_eq!(check_host(good), Ok(()), "{good}");
+        }
+        for bad in [
+            "127.0.0.1",
+            "::1",
+            "[::1]",
+            "10.0.0.5",
+            "127.1",
+            "0x7f.0.0.1",
+            "*.example.com",
+            "localhost",
+            "printer.localhost",
+            "example.com:443",
+            "https://example.com",
+            "example.com/x",
+            "Example.com",
+            "",
+            "-a.example.com",
+            "a..example.com",
+        ] {
+            assert!(check_host(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn sizes() {
+        assert_eq!(parse_size("64KiB"), Ok(65536));
+        assert_eq!(parse_size("1MiB"), Ok(1 << 20));
+        assert_eq!(parse_size("100B"), Ok(100));
+        for bad in [
+            "", "KiB", "64", "64kb", "64 KiB", "064KiB", "0KiB", "-1KiB", "1GiB",
+        ] {
+            assert!(parse_size(bad).is_err(), "{bad:?}");
+        }
+    }
+}
