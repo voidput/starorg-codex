@@ -103,7 +103,7 @@ wins), a page for otherwise, and a wait before switching so the page does not fl
 design starts with the same contexts as Follow (quantum travel, mining, salvage, ground vehicle,
 ship, on foot), all showing the first page: point a row at another page to use it. On a screen,
 picking a page yourself pauses following until what you do changes; **Follow again** goes back
-to it at once.
+to it after the usual wait.
 
 ## Cockpit view
 
