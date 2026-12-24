@@ -294,17 +294,22 @@ mineral (`Harvestable_Mineral_...`) is pointed at `where_mined` (`seeAlso`).
 or `additive`), `q0` and `q1000` (every slot at that material quality), `min` and `max` (any mix
 of slot qualities), and `noRange` for slots whose modifier records no range (left out). `stats`
 applies them to the base stats the record has (`base`, `q0`, `q1000`, `min`, `max`, `from`,
-`estimated`): `alpha`, `fireRate`, `dps` of a weapon; `shieldHealth`, `powerOutput` (additive
-steps), `coolantOutput`, `driveSpeed`, `quantumFuelRequirement` and `health` of a ship
-component. `estimated` is true when a property applied sits on two or more slots, so the value
+`estimated`): `alpha`, `fireRate`, `dps` of a weapon, with a row per fire mode (`mode`) when
+it has several; `shieldHealth`, `powerOutput` (additive steps), `coolantOutput`, `driveSpeed`,
+`quantumFuelRequirement` and `health` of a ship component; and for armour `damageTaken` (the
+share of damage let through, one row per value with the damage types in `of`),
+`temperatureMin`, `temperatureMax` and `radiationDissipationRate`. `estimated` is true when a property applied sits on two or more slots, so the value
 rests on the combine rule below; false means one slot each. The game data states only the per-slot ranges (quality 0 to 1000, start
 and end values, a `Linear` or `LinearIntegerAdditive` range type). What the answer adds is
 inferred and says so in `rules` and `statsNote`: linear inside a range, slots multiplying
 (factors) or adding (steps), and the property-to-stat link read from the names
 (`gpp_weapon_damage` to alpha, `gpp_weapon_firerate` to fire rate, both to dps,
-`gpp_shield_maxhealth` to shield health and so on). Armour properties (damage mitigation,
-temperature, radiation) get no stat row: only their factor. A quality
-outside every range (the 500 / 501 gap of two-range modifiers) has no value. Local extraction
+`gpp_shield_maxhealth` to shield health and so on). The armour formulas are inferred too:
+damage mitigation scales the blocked share (`1 - (1 - multiplier) x factor`, not below 0), a
+temperature bound moves away from the middle of the stock range by its factor, radiation
+dissipation is multiplied. A quality outside every range (the 500 / 501 gap of two-range
+modifiers, ranges that start at 500) takes the value at the nearest range end. A recorded
+factor below 0.25 or above 4 is marked `suspect`, shown as recorded and applied to no stat. Local extraction
 reads the modifiers (`modifiers[]` on cost nodes, `slot` on choices, `summary.withModifiers`),
 with sc-gamedata's field names; a dataset written before that answers a note instead.
 

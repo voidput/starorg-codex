@@ -10,8 +10,11 @@
 //!   name; the curve is not stated); slots naming the same property multiply (factors) or add
 //!   (steps), since the modifier and its context hold no operator or weight; which stat a
 //!   property changes is read from its name ([`STAT_PROPERTIES`]), no record links them.
-//! - Left out: a quality outside every range (no value; the 500 / 501 gap of two-range
-//!   modifiers) and modifiers with no range (`rangesNull`), which are listed, not applied.
+//! - Also inferred: a quality outside every range (the 500 / 501 gap of two-range modifiers,
+//!   ranges that start at 500) takes the value at the nearest recorded range end.
+//! - Left out: modifiers with no range (`rangesNull`), which are listed, not applied, and
+//!   a factor far outside what any other blueprint records ([`suspect`]), which is shown as
+//!   recorded and applied to no stat.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -96,7 +99,7 @@ pub const RULES: [&str; 4] = [
     "ranges: the blueprint's recorded per-slot modifier ranges over material quality 0 to 1000 (game-blueprints)",
     "inferred: inside a range the value is linear between its two recorded ends (the range type is named Linear; the curve is not stated)",
     "inferred: slots that name the same property multiply (factors) or add (additive steps); the records do not state how slots combine",
-    "q0 / q1000: every slot at that quality; min / max: any mix of slot qualities. A quality outside every recorded range has no value, and a modifier with no range is listed under noRange and not applied",
+    "q0 / q1000: every slot at that quality; min / max: any mix of slot qualities. Inferred: a quality outside every recorded range takes the nearest range end. A modifier with no range is listed under noRange and not applied; a factor marked suspect is shown as recorded and applied to no stat",
 ];
 
 /// Stats of an item's record a property is taken to change: `(stat, path in the record,
@@ -144,9 +147,25 @@ fn range_at(r: &QualityRange, q: f64) -> Option<f64> {
     Some(a + (b - a) * (q - s) / (e - s))
 }
 
-/// The modifier's value at quality `q`: from the first recorded range that holds `q`.
+/// The modifier's value at quality `q`: from the first recorded range that holds `q`, else
+/// (inferred) the value at the range end nearest to `q`. `None` without a range.
 pub fn value_at(m: &QualityModifier, q: f64) -> Option<f64> {
-    m.ranges.iter().find_map(|r| range_at(r, q))
+    if let Some(v) = m.ranges.iter().find_map(|r| range_at(r, q)) {
+        return Some(v);
+    }
+    m.ranges
+        .iter()
+        .flat_map(|r| [(r.start_quality, r.at_start), (r.end_quality, r.at_end)])
+        .filter_map(|(at, v)| Some((at?, v?)))
+        .min_by(|a, b| (a.0 - q).abs().total_cmp(&(b.0 - q).abs()))
+        .map(|(_, v)| v)
+}
+
+/// A recorded factor no stat is computed from: below 0.25 or above 4, where every other
+/// factor in the data lies between 0.5 and 2 (three armour blueprints record 9 at quality
+/// 0 for damage mitigation).
+pub fn suspect(lo: f64, hi: f64) -> bool {
+    lo < 0.25 || hi > 4.0
 }
 
 /// Lowest and highest value over every recorded range (linear pieces: their ends).
@@ -226,6 +245,10 @@ pub struct PropertyEffect {
     /// Slots whose modifier for this property has no recorded range: not applied.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub no_range: Vec<String>,
+    /// A recorded factor far outside every other ([`suspect`]): shown as recorded, applied
+    /// to no stat.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub suspect: bool,
 }
 
 fn round(x: f64, places: i32) -> f64 {
@@ -298,7 +321,13 @@ pub fn effects(bp: &CraftBlueprint, properties: &[CraftProperty]) -> Vec<Propert
                 None => (None, None),
             };
             let has = !ranged.is_empty();
+            let odd = !additive
+                && ranged
+                    .iter()
+                    .filter_map(|(_, m)| extremes(m))
+                    .any(|(lo, hi)| suspect(lo, hi));
             PropertyEffect {
+                suspect: odd,
                 name: properties
                     .iter()
                     .find(|p| p.property.eq_ignore_ascii_case(&property))
@@ -320,8 +349,14 @@ pub fn effects(bp: &CraftBlueprint, properties: &[CraftProperty]) -> Vec<Propert
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatRange {
-    /// The stat (`alpha`, `shieldHealth`).
+    /// The stat (`alpha`, `shieldHealth`, `damageTaken`).
     pub stat: String,
+    /// A weapon's fire mode, on its per-mode rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// `damageTaken`: the damage types that share this value.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub of: Vec<String>,
     /// The recorded value: the stock item.
     pub base: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -345,33 +380,165 @@ fn round_stat(x: f64) -> f64 {
     round(x, 3 - x.abs().log10().floor() as i32)
 }
 
-/// [`STAT_PROPERTIES`] applied to a stats `record`: each stat whose field the record has
-/// and whose properties have an effect. Factors multiply the base, additive steps are
-/// then added. Inferred (see [`RULES`]).
-pub fn stat_ranges(effects: &[PropertyEffect], record: &Value) -> Vec<StatRange> {
+/// How a combined factor `f` and added steps `a` change a base value. All inferred.
+#[derive(Debug, Clone, Copy)]
+enum Apply {
+    /// `base * f + a`.
+    Scale,
+    /// Armour damage mitigation on a resistance multiplier (the share of damage let
+    /// through): the blocked share is scaled, `1 - (1 - base) * f`, not below 0.
+    Blocked,
+    /// A temperature bound: its distance from the middle of the stock range is scaled,
+    /// `mid + (base - mid) * f`, so a better factor widens the range on both sides.
+    FromMid(f64),
+}
+
+impl Apply {
+    fn at(self, base: f64, f: f64, a: f64) -> f64 {
+        match self {
+            Apply::Scale => base * f + a,
+            Apply::Blocked => (1.0 - (1.0 - base) * f).max(0.0),
+            Apply::FromMid(mid) => mid + (base - mid) * f,
+        }
+    }
+}
+
+/// One stat to compute: where it is, its stock value, the properties and the formula.
+struct Target {
+    stat: &'static str,
+    mode: Option<String>,
+    of: Vec<String>,
+    base: f64,
+    props: &'static [&'static str],
+    apply: Apply,
+}
+
+const DAMAGE: &[&str] = &["gpp_weapon_damage"];
+const RATE: &[&str] = &["gpp_weapon_firerate"];
+const DAMAGE_RATE: &[&str] = &["gpp_weapon_damage", "gpp_weapon_firerate"];
+
+/// The stats of `record` a property may change: [`STAT_PROPERTIES`], a weapon's fire modes
+/// (when it has several, or one that differs from the record's own numbers) and an armour
+/// piece's resistances, temperature range and radiation dissipation.
+fn targets(record: &Value) -> Vec<Target> {
+    let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
     let mut out = Vec::new();
     for (stat, path, props) in STAT_PROPERTIES {
         let field = path.split('.').try_fold(record, |v, k| v.get(k));
-        let Some(base) = field.and_then(Value::as_f64) else {
+        if let Some(base) = field.and_then(Value::as_f64) {
+            out.push(Target {
+                stat,
+                mode: None,
+                of: Vec::new(),
+                base,
+                props,
+                apply: Apply::Scale,
+            });
+        }
+    }
+    let modes = record
+        .get("modes")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    for (i, m) in modes.iter().enumerate() {
+        let name = m
+            .get("name")
+            .and_then(Value::as_str)
+            .map_or_else(|| format!("mode {}", i + 1), str::to_string);
+        for (stat, props) in [("alpha", DAMAGE), ("fireRate", RATE), ("dps", DAMAGE_RATE)] {
+            let Some(base) = num(m, stat) else { continue };
+            if modes.len() == 1 && num(record, stat) == Some(base) {
+                continue;
+            }
+            out.push(Target {
+                stat,
+                mode: Some(name.clone()),
+                of: Vec::new(),
+                base,
+                props,
+                apply: Apply::Scale,
+            });
+        }
+    }
+    // Armour: damage types that let the same share through make one row.
+    let mut shares: Vec<(f64, Vec<String>)> = Vec::new();
+    for (ty, r) in record
+        .get("resistances")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let Some(base) = num(r, "multiplier") else {
             continue;
         };
+        match shares.iter_mut().find(|(b, _)| *b == base) {
+            Some((_, of)) => of.push(ty.clone()),
+            None => shares.push((base, vec![ty.clone()])),
+        }
+    }
+    for (base, of) in shares {
+        out.push(Target {
+            stat: "damageTaken",
+            mode: None,
+            of,
+            base,
+            props: &["gpp_armor_damagemitigation"],
+            apply: Apply::Blocked,
+        });
+    }
+    if let (Some(lo), Some(hi)) = (num(record, "temperatureMin"), num(record, "temperatureMax")) {
+        let mid = (lo + hi) / 2.0;
+        for (stat, base, props) in [
+            ("temperatureMin", lo, &["gpp_armor_temperaturemin"][..]),
+            ("temperatureMax", hi, &["gpp_armor_temperaturemax"][..]),
+        ] {
+            out.push(Target {
+                stat,
+                mode: None,
+                of: Vec::new(),
+                base,
+                props,
+                apply: Apply::FromMid(mid),
+            });
+        }
+    }
+    if let Some(base) = num(record, "radiationDissipationRate") {
+        out.push(Target {
+            stat: "radiationDissipationRate",
+            mode: None,
+            of: Vec::new(),
+            base,
+            props: &["gpp_armor_radiationdissipation"],
+            apply: Apply::Scale,
+        });
+    }
+    out
+}
+
+/// The stats of a `record` the effects change (see [`targets`]): factors of a stat's
+/// properties multiply, additive steps add, then the stat's formula applies. A stat with a
+/// [`suspect`] factor is left out. Inferred (see [`RULES`]).
+pub fn stat_ranges(effects: &[PropertyEffect], record: &Value) -> Vec<StatRange> {
+    let mut out = Vec::new();
+    for t in targets(record) {
         let used: Vec<&PropertyEffect> = effects
             .iter()
-            .filter(|e| props.contains(&e.property.as_str()) && e.min.is_some())
+            .filter(|e| t.props.contains(&e.property.as_str()) && e.min.is_some())
             .collect();
-        if used.is_empty() {
+        if used.is_empty() || used.iter().any(|e| e.suspect) {
             continue;
         }
         let additive = |e: &PropertyEffect| e.kind == "additive";
         let at = |f: fn(&PropertyEffect) -> Option<f64>| -> Option<f64> {
-            let mut v = base;
-            for e in used.iter().filter(|e| !additive(e)) {
-                v *= f(e)?;
+            let (mut mul, mut add) = (1.0, 0.0);
+            for e in &used {
+                if additive(e) {
+                    add += f(e)?;
+                } else {
+                    mul *= f(e)?;
+                }
             }
-            for e in used.iter().filter(|e| additive(e)) {
-                v += f(e)?;
-            }
-            Some(round_stat(v))
+            Some(round_stat(t.apply.at(t.base, mul, add)))
         };
         let pairs = |add: bool| -> Vec<(f64, f64)> {
             used.iter()
@@ -379,15 +546,24 @@ pub fn stat_ranges(effects: &[PropertyEffect], record: &Value) -> Vec<StatRange>
                 .filter_map(|e| Some((e.min?, e.max?)))
                 .collect()
         };
-        let (lo, hi) = fold_extremes(&pairs(false), base, |a, b| a * b);
-        let (add_lo, add_hi) = fold_extremes(&pairs(true), 0.0, |a, b| a + b);
+        let (f_lo, f_hi) = fold_extremes(&pairs(false), 1.0, |a, b| a * b);
+        let (a_lo, a_hi) = fold_extremes(&pairs(true), 0.0, |a, b| a + b);
+        // Every formula is monotone in the factor and in the steps: the corners bound it.
+        let corners = [
+            t.apply.at(t.base, f_lo, a_lo),
+            t.apply.at(t.base, f_lo, a_hi),
+            t.apply.at(t.base, f_hi, a_lo),
+            t.apply.at(t.base, f_hi, a_hi),
+        ];
         out.push(StatRange {
-            stat: stat.to_string(),
-            base,
+            stat: t.stat.to_string(),
+            mode: t.mode,
+            of: t.of,
+            base: t.base,
             q0: at(|e| e.q0),
             q1000: at(|e| e.q1000),
-            min: round_stat(lo + add_lo),
-            max: round_stat(hi + add_hi),
+            min: round_stat(corners.iter().copied().fold(f64::INFINITY, f64::min)),
+            max: round_stat(corners.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
             from: used.iter().map(|e| e.property.clone()).collect(),
             estimated: used.iter().any(|e| e.slots.len() > 1),
         });
@@ -456,7 +632,10 @@ mod tests {
         assert_eq!(value_at(&m, 0.0), Some(0.5));
         assert_eq!(value_at(&m, 250.0), Some(0.75));
         assert_eq!(value_at(&m, 500.0), Some(1.0));
-        assert_eq!(value_at(&m, 500.5), None, "the gap");
+        assert_eq!(value_at(&m, 500.5), Some(1.0), "the gap: the nearest end");
+        let late: QualityModifier =
+            serde_json::from_value(linear("x", &[(500.0, 1000.0, 1.0, 1.3)])).unwrap();
+        assert_eq!(value_at(&late, 0.0), Some(1.0), "before the first range");
         assert_eq!(value_at(&m, 1000.0), Some(2.0));
         assert_eq!(extremes(&m), Some((0.5, 2.0)));
         let none = QualityModifier {
@@ -565,6 +744,78 @@ mod tests {
         );
         // No property for it: the field is left alone.
         assert!(s.iter().all(|x| x.stat != "health"));
+    }
+
+    /// Synthetic armour and a two-mode gun.
+    #[test]
+    fn armour_formulas_modes_and_a_suspect_factor() {
+        let bp = |mods: Value| -> CraftBlueprint {
+            serde_json::from_value(
+                json!({"name": "Zz", "recordName": "R", "tiers": [{"costs": [
+                {"kind": "choice", "label": "A", "modifiers": mods, "options": []}]}]}),
+            )
+            .unwrap()
+        };
+        let armour = json!({"temperatureMin": -50.0, "temperatureMax": 100.0, "radiationDissipationRate": 10.0,
+            "resistances": {"physical": {"multiplier": 0.6}, "energy": {"multiplier": 0.6}, "stun": {"multiplier": 0.4}}});
+        let e = effects(
+            &bp(json!([
+                linear("gpp_armor_damagemitigation", &[(0.0, 1000.0, 0.5, 1.5)]),
+                linear("gpp_armor_temperaturemin", &[(0.0, 1000.0, 0.8, 1.2)]),
+                linear("gpp_armor_temperaturemax", &[(0.0, 1000.0, 0.8, 1.2)]),
+                linear("gpp_armor_radiationdissipation", &[(0.0, 1000.0, 1.0, 2.0)])
+            ])),
+            &[],
+        );
+        let s = stat_ranges(&e, &armour);
+        let taken: Vec<&StatRange> = s.iter().filter(|x| x.stat == "damageTaken").collect();
+        assert_eq!(taken.len(), 2, "one row per share let through");
+        let six = taken.iter().find(|x| x.base == 0.6).unwrap();
+        assert_eq!(six.of, ["physical", "energy"]);
+        // Blocked share 0.4 scaled by 0.5 and 1.5.
+        assert_eq!(
+            (six.q0, six.q1000, six.min, six.max),
+            (Some(0.8), Some(0.4), 0.4, 0.8)
+        );
+        let by = |k: &str| s.iter().find(|x| x.stat == k).unwrap();
+        // Middle 25, half-width 75, scaled by 0.8 and 1.2.
+        assert_eq!(
+            (by("temperatureMin").q0, by("temperatureMin").q1000),
+            (Some(-35.0), Some(-65.0))
+        );
+        assert_eq!(
+            (by("temperatureMax").q0, by("temperatureMax").q1000),
+            (Some(85.0), Some(115.0))
+        );
+        assert_eq!(by("radiationDissipationRate").q1000, Some(20.0));
+        // A recorded 9: shown on the property, applied to no stat.
+        let e = effects(
+            &bp(json!([linear(
+                "gpp_armor_damagemitigation",
+                &[(0.0, 1000.0, 9.0, 1.1)]
+            )])),
+            &[],
+        );
+        assert!(e[0].suspect && e[0].q0 == Some(9.0));
+        assert!(stat_ranges(&e, &armour).is_empty());
+        // Modes: rows per mode when there are several; one equal to the record adds none.
+        let e = effects(
+            &bp(json!([linear(
+                "gpp_weapon_damage",
+                &[(0.0, 1000.0, 0.9, 1.1)]
+            )])),
+            &[],
+        );
+        let gun = json!({"alpha": 10.0, "modes": [{"name": "Single", "alpha": 10.0, "dps": 50.0}, {"name": "Charged", "alpha": 40.0, "dps": 20.0}]});
+        let s = stat_ranges(&e, &gun);
+        let charged = s
+            .iter()
+            .find(|x| x.mode.as_deref() == Some("Charged") && x.stat == "alpha")
+            .unwrap();
+        assert_eq!((charged.q0, charged.q1000), (Some(36.0), Some(44.0)));
+        assert_eq!(s.iter().filter(|x| x.mode.is_some()).count(), 4);
+        let one = json!({"alpha": 10.0, "modes": [{"name": "Single", "alpha": 10.0}]});
+        assert!(stat_ranges(&e, &one).iter().all(|x| x.mode.is_none()));
     }
 
     #[test]

@@ -146,7 +146,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "item",
             "Item or ship details",
-            "One item or ship: identity, tags, loot eligibility, and its stats from the matching dataset (weapons, armor, ship components, consumables, ships; an FPS weapon has the full game-weapons stats: dps, alpha, fire rate, range, ammo, fire modes). An item a blueprint makes also has `crafted`: per property the blueprint's slot modifiers over material quality 0 to 1000 combined (q0 and q1000 with every slot at that quality, min and max over any mix), and the base stats they change (alpha, fireRate, dps) at those qualities. How slots combine, the curve inside a range and which stat a property changes are not in the game data: `rules` and `statsNote` say what was inferred; repeat that when quoting the numbers.",
+            "One item or ship: identity, tags, loot eligibility, and its stats from the matching dataset (weapons, armor, ship components, consumables, ships; an FPS weapon has the full game-weapons stats: dps, alpha, fire rate, range, ammo, fire modes). An item a blueprint makes also has `crafted`: per property the blueprint's slot modifiers over material quality 0 to 1000 combined (q0 and q1000 with every slot at that quality, min and max over any mix), and the base stats they change at those qualities (a weapon's alpha, fireRate, dps, also per fire mode; a ship component's shield health, power or coolant output, quantum speed and fuel, health; armour's damage taken per damage type, temperature range and radiation dissipation), each marked `estimated` when it combines two or more slots. How slots combine, the curve inside a range and which stat a property changes are not in the game data: `rules` and `statsNote` say what was inferred; repeat that when quoting the numbers.",
             schema(
                 channels,
                 json!({"key": {"type": "string", "description": "Class name, ship key or name (from search). A name not found is matched to the closest one and the answer carries `inexact`."}}),
@@ -1620,7 +1620,7 @@ fn crafted(ctx: &Ctx<'_>, class: &str, record: Option<&Value>) -> Option<Value> 
     if !stats.is_empty() {
         v["stats"] = json!(stats);
         v["statsNote"] = json!(
-            "inferred: which stat a property changes is read from its name (each row's `from`); no record links them. `estimated: true`: a property sits on two or more slots, so the value rests on the unverified combine rule; false: one slot each. Properties without a stat row (recoil and the like) have only their factor"
+            "inferred: which stat a property changes is read from its name (each row's `from`); no record links them. `estimated: true`: a property sits on two or more slots, so the value rests on the unverified combine rule; false: one slot each. Armour: damageTaken is the share of damage let through, its blocked share scaled (1 - (1 - base) x factor); a temperature bound moves away from the middle of the stock range by the factor. Properties without a stat row (recoil and the like) have only their factor"
         );
     }
     v["rules"] = json!(craft::RULES);
