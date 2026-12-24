@@ -377,7 +377,8 @@ fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> Option<Valu
     })
 }
 
-fn valid_ref(id: &str) -> bool {
+/// A screen's, panel's or look's id.
+pub(super) fn valid_ref(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()
@@ -398,6 +399,17 @@ fn designs(doc: &CockpitDoc) -> Vec<(&str, &Value)> {
 
 fn pages(design: &Value) -> impl Iterator<Item = &Value> {
     design["pages"].as_array().into_iter().flatten().take(8)
+}
+
+/// The ready-made screens' ids start with this (app/src/lib/designer/builtins/designs.ts; the page
+/// has them, the PC does not; a test reads the file).
+pub(super) const READY_MADE: &str = "builtin-design-";
+
+/// Whether a device can open this screen: a ready-made one or one of the user's. Not a pack's.
+pub(super) fn offered(doc: Option<&CockpitDoc>, id: &str) -> bool {
+    valid_ref(id)
+        && (id.starts_with(READY_MADE)
+            || doc.is_some_and(|d| designs(d).iter().any(|(i, _)| *i == id)))
 }
 
 /// The list: what the page needs to name a screen and to sort by this device's shape.

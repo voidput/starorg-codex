@@ -327,6 +327,10 @@ pub(super) fn me(core: &Core, req: &Request) -> Reply {
     // Only when on: the page shows its Screens tab for it.
     if d.screens {
         v["screens"] = true.into();
+        // The cockpit screen the PC set for this device, and which setting of it this is.
+        if let Some(id) = d.screen {
+            v["screen"] = json!({"id": id, "rev": d.screen_rev});
+        }
     }
     Reply::json(200, &v)
 }

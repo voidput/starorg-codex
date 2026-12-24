@@ -20,7 +20,7 @@
  * `&lan=expiring`: listening, a window with no device asking that runs out 3 s after the page
  * loads (the panel's own countdown, then the PC's "expired").
  * The demo lists a second device, allowed to press, last seen a while ago; Rename, Remove,
- * Remove all and "Allow actions" change the demo's list as the PC would.
+ * Remove all, the switches and the cockpit screen change the demo's list as the PC would.
  */
 import type * as T from './types';
 
@@ -99,7 +99,7 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
       return c;
     };
     let st = fresh(demo.start ?? demo.status, demo.expiresInMs);
-    const second: T.LanDevice = { id: '8899aabbccddeeff', name: 'Test phone', added_ms: Date.now() - 3 * 86_400_000, last_seen_ms: Date.now() - 2 * 3_600_000, allow_actions: true, screens: false, paired_by: 'code', connected: false };
+    const second: T.LanDevice = { id: '8899aabbccddeeff', name: 'Test phone', added_ms: Date.now() - 3 * 86_400_000, last_seen_ms: Date.now() - 2 * 3_600_000, allow_actions: true, screens: false, screen: null, paired_by: 'code', connected: false };
     if (!demo.noDevices) st = { ...st, devices: [...st.devices, second] };
     // The PC's side of a window running out: gone, and said so.
     const now = (): T.LanStatus => {
@@ -141,6 +141,11 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
           const r = a?.req;
           return devices((list) => list.map((d) => (d.id === r?.id ? { ...d, name: r.name?.trim() || d.name, allow_actions: r.allow_actions ?? d.allow_actions, screens: r.screens ?? d.screens } : d)));
         },
+        lan_device_screen: (a?: { req?: T.LanDeviceScreen }) => {
+          const r = a?.req;
+          if (r?.screen && !st.devices.find((d) => d.id === r.id)?.screens) fail('invalid', 'Turn on Screens on this device first.');
+          return devices((list) => list.map((d) => (d.id === r?.id ? { ...d, screen: r.screen } : d)));
+        },
         lan_device_remove: (a?: { req?: T.LanDeviceRef }) => devices((list) => list.filter((d) => d.id !== a?.req?.id)),
         lan_devices_clear: () => devices(() => []),
       },
@@ -158,6 +163,7 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
       lan_pair_cancel: () => status(),
       lan_pair_decide: refuse,
       lan_device_update: refuse,
+      lan_device_screen: refuse,
       lan_device_remove: refuse,
       lan_devices_clear: refuse,
     },

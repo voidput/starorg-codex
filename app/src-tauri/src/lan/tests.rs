@@ -3105,6 +3105,10 @@ fn a_device_never_reaches_the_pc_s_lan_commands() {
     assert_eq!(a.status, 404, "{}", a.body);
     for (name, body) in [
         ("lan_device_remove", json!({"req": {"id": d.id}})),
+        (
+            "lan_device_screen",
+            json!({"req": {"id": d.id, "screen": PHONE_SCREEN}}),
+        ),
         ("lan_devices_clear", json!({})),
         ("lan_pair_begin", json!({})),
         ("lan_configure", json!({})),
@@ -3300,6 +3304,7 @@ fn screens_answer_only_a_paired_device_whose_switch_is_on() {
     for n in [
         "telemetry_signals",
         "lan_device_update",
+        "lan_device_screen",
         "cockpit_layouts_get",
         "cockpit_layouts_save",
         "packs_documents",
@@ -3874,4 +3879,199 @@ fn activity_says_that_a_device_was_paired_with_screens() {
         let a = lan.b.activity(1_000).unwrap();
         assert!(a.iter().any(|e| e.message == line), "{line}");
     }
+}
+
+// ---- the cockpit screen the PC sets for a device --------------------------------------------
+
+const PHONE_SCREEN: &str = "builtin-design-dashboard-phone";
+
+impl Lan {
+    fn set_screen(&self, d: &Dev, screen: Option<&str>) -> Result<LanStatus, AppError> {
+        self.b
+            .lan_device_screen(crate::contract::lan::LanDeviceScreen {
+                id: d.id.clone(),
+                screen: screen.map(str::to_owned),
+            })
+    }
+}
+
+fn my_screen(d: &mut Dev) -> Value {
+    d.signed("/api/me", &json!({})).json()["screen"].clone()
+}
+
+#[test]
+fn a_device_hears_the_screen_the_pc_set_for_it_and_no_other_device_does() {
+    let lan = Lan::new();
+    lan.save_layouts();
+    let (mut d, mut other) = (lan.pair("Test phone"), lan.pair("Test tablet"));
+    lan.screens(&d, true);
+    lan.screens(&other, true);
+    let nudged = |s: &str| s.contains("event: me\ndata: {}\n\n");
+    let (mut stream, _) = d.events();
+    let (mut other_stream, _) = other.events();
+    assert!(my_screen(&mut d).is_null(), "the device chooses");
+
+    // Connected: its stream says at once that something changed, and `/api/me` what.
+    let s = lan.set_screen(&d, Some(PHONE_SCREEN)).unwrap();
+    let of = |s: &LanStatus, d: &Dev| {
+        let x = s.devices.iter().find(|x| x.id == d.id).unwrap();
+        x.screen.clone()
+    };
+    assert_eq!(of(&s, &d).as_deref(), Some(PHONE_SCREEN));
+    assert_eq!(of(&s, &other), None);
+    let (got, _) = read_until(&mut stream, nudged);
+    assert!(nudged(&got), "{got}");
+    assert!(!got.contains(PHONE_SCREEN), "the stream says nothing of it");
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 1}));
+
+    // The same one again is a new one to open; so is one of the user's own.
+    lan.set_screen(&d, Some(PHONE_SCREEN)).unwrap();
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 2}));
+    lan.set_screen(&d, Some("mine")).unwrap();
+    assert_eq!(my_screen(&mut d), json!({"id": "mine", "rev": 3}));
+
+    // The other device heard nothing, on its stream or when it asks.
+    let quiet = read_for(&mut other_stream, Duration::from_millis(1500));
+    assert!(!nudged(&quiet), "{quiet}");
+    let a = other.signed("/api/me", &json!({}));
+    assert!(
+        !a.body.contains("mine") && !a.body.contains("\"screen\""),
+        "{}",
+        a.body
+    );
+
+    // Away while the PC sets one: it is there in a new session.
+    drop(stream);
+    lan.set_screen(&d, Some(PHONE_SCREEN)).unwrap();
+    d.open();
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 4}));
+
+    // Screens off: not told, and none can be set; on again: the same setting, nothing new.
+    lan.screens(&d, false);
+    assert!(my_screen(&mut d).is_null());
+    let e = lan.set_screen(&d, Some("mine")).unwrap_err();
+    assert_eq!(e.message, SCREENS_ARE_OFF);
+    lan.screens(&d, true);
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 4}));
+
+    // The device chooses again.
+    lan.set_screen(&d, None).unwrap();
+    assert!(my_screen(&mut d).is_null());
+    let lines: Vec<String> = lan
+        .b
+        .activity(1_000)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    for l in [
+        "LAN view: cockpit screen set for Test phone",
+        "LAN view: Test phone chooses its cockpit screen",
+    ] {
+        assert!(lines.iter().any(|x| x == l), "{l}: {lines:?}");
+    }
+}
+
+#[test]
+fn only_a_screen_a_device_can_open_is_set() {
+    let lan = Lan::new();
+    lan.save_layouts();
+    let d = lan.pair("Test phone");
+    lan.screens(&d, true);
+    // Not there, a layout that is no design, a pack's screen, no id at all.
+    for id in ["gone", "other", "pack-sample-mfd-night-desk", "../x", ""] {
+        let e = lan.set_screen(&d, Some(id)).unwrap_err();
+        assert_eq!(e.message, SCREEN_NOT_OFFERED, "{id}");
+    }
+    assert_eq!(lan.status().devices[0].screen, None);
+    let nobody = crate::contract::lan::LanDeviceScreen {
+        id: "ffffffffffffffff".into(),
+        screen: Some(PHONE_SCREEN.into()),
+    };
+    assert_eq!(
+        lan.b.lan_device_screen(nobody).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    // Every ready-made screen's id has the prefix the PC knows them by.
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/lib/designer/builtins/designs"
+    );
+    let mut n = 0;
+    for f in std::fs::read_dir(dir).unwrap() {
+        let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+        for l in text.lines().filter_map(|l| l.strip_prefix("  id: '")) {
+            assert!(l.starts_with(screens::READY_MADE), "{l}");
+            n += 1;
+        }
+    }
+    assert!(n >= 10, "{n} ready-made screens found");
+}
+
+#[test]
+fn a_set_screen_is_kept_old_files_read_fine_and_junk_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lan-devices.json");
+    let store = || Arc::new(crate::tokens::MemoryStore::default());
+    let open = || devices::Devices::new(Some(path.clone()), store());
+    let dev = |id: &str, rest: &str| {
+        format!(
+            r#"{{"id":"{id}","name":"D","added_ms":1,"last_seen_ms":null,"allow_actions":false,"paired_by":"qr"{rest}}}"#
+        )
+    };
+    let ids: Vec<String> = (0..7).map(|i| format!("{i:016x}")).collect();
+    let list = [
+        dev(&ids[0], ""),
+        dev(&ids[1], r#","screens":true,"screen":"mine","screen_rev":7"#),
+        dev(&ids[2], r#","screen":"../x","screen_rev":-1"#),
+        dev(&ids[3], r#","screen":5,"screen_rev":"x""#),
+        dev(&ids[4], r#","screen":{"a":[1]},"screen_rev":null"#),
+        dev(&ids[5], r#","screen":null,"screen_rev":99999999999"#),
+        dev(&ids[6], r#","screen":"mine","screen_rev":4294967295"#),
+    ];
+    std::fs::write(
+        &path,
+        format!(r#"{{"version":1,"devices":[{}]}}"#, list.join(",")),
+    )
+    .unwrap();
+    let mut v = open();
+    let got: Vec<(Option<String>, u32)> = v
+        .list()
+        .into_iter()
+        .map(|d| (d.screen, d.screen_rev))
+        .collect();
+    let mine = || Some("mine".to_owned());
+    assert_eq!(
+        got,
+        [
+            (None, 0),
+            (mine(), 7),
+            (None, 0),
+            (None, 0),
+            (None, 0),
+            (None, 0),
+            (mine(), u32::MAX)
+        ],
+        "no device is lost over a bad value"
+    );
+    // Each setting has a new number, the same screen and "the device chooses" too.
+    let mut rev = |id: &str, s: Option<String>| v.set_screen(id, s).unwrap().unwrap().screen_rev;
+    assert_eq!(rev(&ids[1], mine()), 8);
+    assert_eq!(rev(&ids[1], None), 9);
+    assert_eq!(rev(&ids[1], mine()), 10);
+    assert_eq!(
+        rev(&ids[6], mine()),
+        1,
+        "a new number past the last one too"
+    );
+    assert_eq!(v.set_screen("ffffffffffffffff", None), Ok(None));
+    // After a restart it is all there.
+    let d = open().get(&ids[1]).unwrap();
+    assert_eq!((d.screen, d.screen_rev), (mine(), 10));
+    // Not saved: as it was.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(v.set_screen(&ids[1], None).is_err());
+    let d = v.get(&ids[1]).unwrap();
+    assert_eq!((d.screen, d.screen_rev), (mine(), 10));
 }

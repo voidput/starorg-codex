@@ -71,6 +71,7 @@ pub const REMOTE_NEVER: &[&str] = &[
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",
+    "lan_device_screen",
     "lan_device_remove",
     "lan_devices_clear",
 ];

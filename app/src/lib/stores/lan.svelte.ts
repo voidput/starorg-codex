@@ -169,6 +169,11 @@ class LanView {
     return this.run(lanApi.screens(id, on));
   }
 
+  /** The cockpit screen of one device (null: it chooses); the same one again opens it there again. */
+  deviceScreen(id: string, screen: string | null) {
+    return this.run(lanApi.deviceScreen(id, screen));
+  }
+
   clear() {
     return this.run(lanApi.clear());
   }

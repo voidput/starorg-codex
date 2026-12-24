@@ -33,6 +33,8 @@ export interface LanDevice {
   allow_actions: boolean;
   /** "Screens on this device": it may list and show screen designs. */
   screens: boolean;
+  /** The cockpit screen the PC set for it (`lan_device_screen`); null: the device chooses. */
+  screen: string | null;
   /** `qr` or `code`. */
   paired_by: string;
   connected: boolean;
@@ -116,6 +118,12 @@ export interface LanDeviceUpdate {
   screens: boolean | null;
 }
 
+export interface LanDeviceScreen {
+  id: string;
+  /** A ready-made screen's id or one of the user's (not a pack's); null: the device chooses. */
+  screen: string | null;
+}
+
 export interface LanDeviceRef {
   id: string;
 }
@@ -129,6 +137,7 @@ export interface LanCommandMap {
   lan_pair_cancel: [Record<string, never>, LanStatus];
   lan_pair_decide: [{ req: LanDecideRequest }, LanStatus];
   lan_device_update: [{ req: LanDeviceUpdate }, LanStatus];
+  lan_device_screen: [{ req: LanDeviceScreen }, LanStatus];
   lan_device_remove: [{ req: LanDeviceRef }, LanStatus];
   lan_devices_clear: [Record<string, never>, LanStatus];
 }
@@ -143,6 +152,7 @@ export const LAN_COMMANDS = [
   'lan_pair_cancel',
   'lan_pair_decide',
   'lan_device_update',
+  'lan_device_screen',
   'lan_device_remove',
   'lan_devices_clear',
 ] as const satisfies readonly (keyof LanCommandMap)[];
@@ -160,6 +170,8 @@ export const lanApi = {
   rename: (id: string, name: string) => call('lan_device_update', { req: { id, name, allow_actions: null, screens: null } }),
   allowActions: (id: string, on: boolean) => call('lan_device_update', { req: { id, name: null, allow_actions: on, screens: null } }),
   screens: (id: string, on: boolean) => call('lan_device_update', { req: { id, name: null, allow_actions: null, screens: on } }),
+  /** Opens that screen on the device at once, or when it comes back; the same one again too. */
+  deviceScreen: (id: string, screen: string | null) => call('lan_device_screen', { req: { id, screen } }),
   remove: (id: string) => call('lan_device_remove', { req: { id } }),
   clear: () => call('lan_devices_clear', none),
 };

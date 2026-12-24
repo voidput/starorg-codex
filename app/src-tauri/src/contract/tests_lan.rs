@@ -30,6 +30,7 @@ fn listening() -> LanStatus {
             last_seen_ms: Some(1_700_000_060_000),
             allow_actions: false,
             screens: true,
+            screen: Some("builtin-design-dashboard-phone".into()),
             paired_by: "qr".into(),
             connected: true,
         }],
@@ -194,6 +195,12 @@ fn not_available_on_the_mock() {
     assert!(b.lan_pair_begin().is_err());
     assert_eq!(b.lan_pair_qr().unwrap(), None, "no window, no code");
     assert!(b.lan_devices_clear().is_err());
+    let screen = LanDeviceScreen {
+        id: "0011223344556677".into(),
+        screen: None,
+    };
+    let e = b.lan_device_screen(screen).unwrap_err();
+    assert_eq!(e.code, super::types::ErrorCode::NotImplemented);
     assert!(
         b.lan_device_remove(LanDeviceRef {
             id: "0011223344556677".into()
@@ -495,6 +502,16 @@ fn ts_mirror_lists_every_variant_and_command() {
     assert!(client.contains(&format!("LAN_EVENT = '{LAN_EVENT}'")));
     for n in LAN_COMMAND_NAMES {
         assert!(super::COMMAND_NAMES.contains(n), "{n}");
+    }
+}
+
+/// Only the PC's own windows manage devices: the telemetry display may call none of these.
+#[test]
+fn the_display_window_may_call_no_lan_command() {
+    use crate::display::{DISPLAY_LABEL, display_may_call};
+    for n in LAN_COMMAND_NAMES {
+        assert!(!display_may_call(DISPLAY_LABEL, n), "{n}");
+        assert!(display_may_call("main", n), "{n}");
     }
 }
 

@@ -221,12 +221,15 @@ test('a paired device line: online or last seen, and when and how it paired', ()
 
 test('the mock demo changes its device list as the PC would', () => {
   const { sample, demo } = lanMockFor('pairing', samples);
-  const h = createLanMock(sample, fail, demo).handlers as unknown as Record<string, (a?: unknown) => { devices: { id: string; name: string; allow_actions: boolean }[] }>;
+  const h = createLanMock(sample, fail, demo).handlers as unknown as Record<string, (a?: unknown) => { devices: { id: string; name: string; allow_actions: boolean; screen: string | null }[] }>;
   const first = h.lan_status().devices;
   assert.equal(first.length, 2);
   const id = first[0].id;
   assert.equal(h.lan_device_update({ req: { id, name: 'Kitchen tablet', allow_actions: null } }).devices[0].name, 'Kitchen tablet');
   assert.equal(h.lan_device_update({ req: { id, name: null, allow_actions: true } }).devices[0].allow_actions, true);
+  assert.equal(h.lan_device_screen({ req: { id, screen: 'mine' } }).devices[0].screen, 'mine');
+  assert.equal(h.lan_device_screen({ req: { id, screen: null } }).devices[0].screen, null);
+  assert.throws(() => h.lan_device_screen({ req: { id: first[1].id, screen: 'mine' } }), /Turn on Screens/, 'its screens are off');
   assert.equal(h.lan_device_remove({ req: { id } }).devices.length, 1);
   assert.equal(h.lan_devices_clear().devices.length, 0);
 });

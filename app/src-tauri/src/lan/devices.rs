@@ -8,8 +8,8 @@
 //!   and never stored on the PC (a MAC key must be recomputable, so hashing at rest does not
 //!   apply).
 //! - The device list is `lan-devices.json` in the app's config folder, written owner-only:
-//!   id, name, when added, when last seen (to the minute), the actions switch and how it was
-//!   paired. No key and no address.
+//!   id, name, when added, when last seen (to the minute), the actions and screens switches, the
+//!   cockpit screen the PC set for it and how it was paired. No key and no address.
 
 use crate::tokens::{Slot, TokenStore};
 use serde::{Deserialize, Serialize};
@@ -37,7 +37,29 @@ pub struct Device {
     /// "Screens on this device" (`super::screens`); off for a device paired before there was one.
     #[serde(default)]
     pub screens: bool,
+    /// The cockpit screen the PC set for it; `None`: the device chooses. A value that is no
+    /// screen's id reads as `None`.
+    #[serde(default, deserialize_with = "screen_or_none")]
+    pub screen: Option<String>,
+    /// Goes up each time the PC sets [`Self::screen`], the same one again included: the device
+    /// opens a choice once per number (0: never set).
+    #[serde(default, deserialize_with = "rev_or_zero")]
+    pub screen_rev: u32,
     pub paired_by: String,
+}
+
+fn screen_or_none<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?
+        .as_str()
+        .filter(|s| super::screens::valid_ref(s))
+        .map(str::to_owned))
+}
+
+fn rev_or_zero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -194,6 +216,8 @@ impl Devices {
             last_seen_ms: None,
             allow_actions: false,
             screens: false,
+            screen: None,
+            screen_rev: 0,
             paired_by: paired_by.to_owned(),
         };
         self.list.push(d.clone());
@@ -258,6 +282,29 @@ impl Devices {
             return Err(e);
         }
         Ok(true)
+    }
+
+    /// Set the cockpit screen of a device (`None`: the device chooses) under a new number;
+    /// `Ok(None)` when there is no such device, else the device as it is now. A failed save
+    /// leaves the choice and its number as they were.
+    pub fn set_screen(
+        &mut self,
+        id: &str,
+        screen: Option<String>,
+    ) -> Result<Option<Device>, String> {
+        self.load();
+        let Some(i) = self.list.iter().position(|d| d.id == id) else {
+            return Ok(None);
+        };
+        let before = self.list[i].clone();
+        let d = &mut self.list[i];
+        d.screen = screen;
+        d.screen_rev = d.screen_rev.checked_add(1).unwrap_or(1);
+        if let Err(e) = self.save() {
+            self.list[i] = before;
+            return Err(e);
+        }
+        Ok(Some(self.list[i].clone()))
     }
 
     /// Remove a device; its name when it was there. A failed save keeps it removed in memory

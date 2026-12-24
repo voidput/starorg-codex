@@ -107,6 +107,9 @@ pub struct LanDevice {
     pub allow_actions: bool,
     /// "Screens on this device": it may list and show screen designs (`crate::lan::screens`).
     pub screens: bool,
+    /// The cockpit screen the PC set for it (`lan_device_screen`); `null`: the device chooses.
+    /// The screen it shows now is not known here.
+    pub screen: Option<String>,
     /// `qr` or `code`: how it was paired.
     pub paired_by: String,
     /// It has an open event stream now.
@@ -263,6 +266,14 @@ pub struct LanDeviceUpdate {
     pub allow_actions: Option<bool>,
     #[serde(default)]
     pub screens: Option<bool>,
+}
+
+/// `lan_device_screen`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LanDeviceScreen {
+    pub id: String,
+    /// A ready-made screen's id or one of the user's; `null`: the device chooses.
+    pub screen: Option<String>,
 }
 
 /// `lan_device_remove`.
@@ -445,6 +456,15 @@ pub trait LanBackend {
         self.lan_status()
     }
 
+    /// Set the cockpit screen of one device; it opens there at once, or when the device comes
+    /// back. The same screen again counts as a new "open it now". Refused (`invalid`) for a
+    /// screen a device cannot open and while the device's screens are off.
+    fn lan_device_screen(&self, req: LanDeviceScreen) -> CmdResult<LanStatus> {
+        let line = self.lan_host().device_screen(&req.id, req.screen)?;
+        self.lan_activity(&line, false);
+        self.lan_status()
+    }
+
     /// Remove one device: its sessions and streams end at once.
     fn lan_device_remove(&self, req: LanDeviceRef) -> CmdResult<LanStatus> {
         if let Some(name) = self.lan_host().device_remove(&req.id)? {
@@ -487,6 +507,7 @@ lan_commands! {
     lan_pair_cancel() -> LanStatus;
     lan_pair_decide(req: LanDecideRequest) -> LanStatus;
     lan_device_update(req: LanDeviceUpdate) -> LanStatus;
+    lan_device_screen(req: LanDeviceScreen) -> LanStatus;
     lan_device_remove(req: LanDeviceRef) -> LanStatus;
     lan_devices_clear() -> LanStatus;
 }
@@ -501,6 +522,7 @@ pub const LAN_COMMAND_NAMES: &[&str] = &[
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",
+    "lan_device_screen",
     "lan_device_remove",
     "lan_devices_clear",
 ];

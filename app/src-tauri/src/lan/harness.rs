@@ -10,8 +10,10 @@
 //!
 //! Commands (write one word to `<dir>/cmd`; it is taken and removed): `open` (a pairing window;
 //! its URL goes to `<dir>/pair.url` and its code to `<dir>/pair.code`, files only), `accept`,
-//! `decline`, `cancel`, `screens` and `actions` (turn that switch on for every device; `actions`
-//! also allows game actions), `noactions`, `layouts` (saves `<dir>/layouts.json` as the cockpit
+//! `decline`, `cancel`, `screens` and `actions` (turn that switch on for every device, `noscreens`
+//! and `noactions` off; `actions`
+//! also allows game actions), `screen <id>` (the PC sets that cockpit screen for every
+//! device; `screen` alone: the device chooses), `layouts` (saves `<dir>/layouts.json` as the cockpit
 //! layouts file), `restart` (a new host over the same device file, like an app restart),
 //! `quit`. `<dir>/state.json` says whether a window is open and what request waits; every
 //! Activity line the host writes goes to `<dir>/activity.log`.
@@ -230,18 +232,26 @@ fn harness() {
                     });
                 eprintln!("harness: layouts -> {:?}", out.map(|v| v.doc.rev));
             }
-            "screens" | "actions" | "noactions" => {
+            "screens" | "noscreens" | "actions" | "noactions" => {
                 let Some(r) = &run else { break };
                 let devices = lock(&h.core.devices).list();
                 for d in devices {
-                    if c == "screens" {
-                        let _ = h.device_screens(&d.id, true);
+                    if c.ends_with("screens") {
+                        let _ = h.device_screens(&d.id, c == "screens");
                     } else {
                         let _ = h.device_update(&d.id, None, Some(c == "actions"));
                     }
                 }
                 if c == "actions" {
                     r.b.tele().settings.triggers = true;
+                }
+            }
+            _ if c == "screen" || c.starts_with("screen ") => {
+                let id = c.strip_prefix("screen ").map(str::to_owned);
+                let devices = lock(&h.core.devices).list();
+                for d in devices {
+                    let out = h.device_screen(&d.id, id.clone());
+                    eprintln!("harness: {c} -> {:?}", out.map_err(|e| e.message));
                 }
             }
             "restart" => {

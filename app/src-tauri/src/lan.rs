@@ -20,7 +20,8 @@
 //! - `GET /api/events`: the window's telemetry events through [`project::remote_event`], at
 //!   most 5 frames a second, a comment line every second;
 //! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`];
-//! - `POST /api/me`: the device's name and whether its actions can press now;
+//! - `POST /api/me`: the device's name, whether its actions can press now, and with its screens
+//!   on the cockpit screen the PC set for it;
 //! - screen designs ([`screens`]): `POST /api/c/cockpit_screens` and
 //!   `/api/c/cockpit_signals`, answered only while the PC's switch for that device is on;
 //! - game actions ([`actions`], stage 5): `POST /api/c/telemetry_actions` and
@@ -428,6 +429,16 @@ impl Core {
         let mut c = lock(&self.clients);
         c.retain(|x| x.device != id);
         self.streams_now(c.len());
+    }
+
+    /// Tell a device's open pages, and no other device's, to ask `/api/me` now instead of at
+    /// their next turn. The event says nothing itself: the answer is behind the signature.
+    fn ask_again(&self, id: &str) {
+        let e = SseEvent::named("me", "{}");
+        for c in lock(&self.clients).iter().filter(|c| c.device == id) {
+            // A stream that is gone: the pump drops it, the page asks when it is back.
+            let _ = c.tx.send(&e);
+        }
     }
 
     /// The number of open device streams is now `n`. The first one, and the last one going,
@@ -1482,6 +1493,7 @@ impl LanHost {
                 last_seen_ms: d.last_seen_ms,
                 allow_actions: d.allow_actions,
                 screens: d.screens,
+                screen: d.screen,
                 paired_by: d.paired_by,
             })
             .collect();
@@ -1646,6 +1658,40 @@ impl LanHost {
         }
     }
 
+    /// Set a device's cockpit screen (only from the PC); `None`: the device chooses. The device
+    /// opens it at once when its page is connected ([`Core::ask_again`]), else when it comes back
+    /// (`/api/me`); the same screen again is a new "open it now". Refused for a screen a device
+    /// cannot open and while the device's screens are off. The Activity line.
+    pub fn device_screen(&self, id: &str, screen: Option<String>) -> Result<String, AppError> {
+        if !self.core.available {
+            return Err(not_available());
+        }
+        let missing = || AppError::new(ErrorCode::NotFound, "No such device.");
+        if let Some(s) = &screen {
+            let doc = self.core.backend().and_then(|b| b.telemetry_cockpit_doc());
+            if !screens::offered(doc.as_ref(), s) {
+                return Err(AppError::new(ErrorCode::Invalid, SCREEN_NOT_OFFERED));
+            }
+        }
+        let r = {
+            let mut d = lock(&self.core.devices);
+            if screen.is_some() && !d.get(id).ok_or_else(missing)?.screens {
+                return Err(AppError::new(ErrorCode::Invalid, SCREENS_ARE_OFF));
+            }
+            d.set_screen(id, screen)
+        };
+        let d = r
+            .map_err(|e| AppError::new(ErrorCode::Internal, e))?
+            .ok_or_else(missing)?;
+        self.core.ask_again(id);
+        self.core.emit();
+        Ok(if d.screen.is_some() {
+            format!("LAN view: cockpit screen set for {}", d.name)
+        } else {
+            format!("LAN view: {} chooses its cockpit screen", d.name)
+        })
+    }
+
     /// Rename a device or flip its "Allow actions" switch (only from the PC: no route on the
     /// LAN changes it). Turning actions off ends the device's sessions and streams at once, so
     /// its next press is refused and the page opens a fresh session. The Activity lines of what
@@ -1751,6 +1797,11 @@ impl LanHost {
 /// device list).
 pub const REMOVE_UNSAVED: &str =
     "Removed for now; the list could not be saved, so it returns after a restart.";
+
+/// `lan_device_screen` with a screen a device cannot open.
+pub const SCREEN_NOT_OFFERED: &str = "A device cannot open this screen: it is not there any more, or it is from a pack (duplicate it in the Designer first).";
+/// `lan_device_screen` for a device that shows no screens.
+pub const SCREENS_ARE_OFF: &str = "Turn on Screens on this device first.";
 
 /// What a paired device never gets, for the PC's card.
 pub const NEVER_SERVED: &[&str] = &[
