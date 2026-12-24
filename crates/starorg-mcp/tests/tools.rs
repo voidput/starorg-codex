@@ -198,6 +198,38 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Deliver Cargo", "recordName": "MissionBrokerEntry.PU_Deliver", "id": "m2", "title": "Deliver Cargo", "giver": "Covalex", "type": "delivery", "reward": 5000, "currency": "UEC", "lawful": true}
         ]}),
     );
+    // Synthetic contracts: three variants of one bounty (two alike, one at another place
+    // that needs another rank), an unlock chain, and one not for release.
+    let bounty = |place: &str, min: &str, rep: f64| {
+        json!({"generator": "Zz_BHG", "handler": "Zz_BHG_Career", "debugName": format!("ZzBounty_{place}_{min}"), "id": format!("c-{place}-{min}"),
+               "title": "Zz Bounty", "contractor": "Zz Hunters Guild", "missionType": "bountyhunter",
+               "availability": {"onceOnly": false, "hasPersonalCooldown": true, "personalCooldownTime": 30},
+               "standing": {"faction": "FactionReputation_Lawful_ZzHuntersGuild", "scope": "ZzScope",
+                            "minStanding": format!("SReputationStandingParams.Zz_{min}"), "maxStanding": "SReputationStandingParams.Zz_Top"},
+               "requires": {"localities": [place], "completedTags": [{"required": ["tag-intro"], "requiredCount": 1}],
+                            "reputation": [{"faction": "FactionReputation_Unlawful_ZzOutlaws", "scope": "ZzScope", "minStanding": "SReputationStandingParams.Zz_Rookie", "exclude": true}]},
+               "results": {"calculatedReward": true, "reputation": [{"faction": "FactionReputation_Lawful_ZzHuntersGuild", "scope": "ZzScope", "amount": rep}],
+                           "items": [{"item": "behr_lmg_ballistic_01", "amount": 1}], "blueprintPools": [{"pool": "BP_REWARDS_A", "chance": 0.5}]}})
+    };
+    d.insert(
+        "game-contracts",
+        json!({"contracts": [
+            bounty("ZzAlpha", "Rookie", 50.0),
+            bounty("ZzBeta", "Rookie", 50.0),
+            bounty("ZzAlpha", "Veteran", 400.0),
+            {"generator": "Zz_BHG", "handler": "Zz_BHG_Intro", "debugName": "ZzIntro", "id": "c-intro", "title": "Zz Intro Course", "contractor": "Zz Hunters Guild",
+             "availability": {"onceOnly": true}, "results": {"fixedReward": {"reward": 1000, "currencyType": "UEC"}, "completionTags": [{"tag": "tag-intro", "count": 1}], "badges": ["ZzBadge"]}},
+            {"generator": "Zz_BHG", "handler": "Zz_Dev", "debugName": "ZzDev", "id": "c-dev", "title": "Zz Bounty", "notForRelease": true, "availability": {}}
+        ], "localities": {}, "summary": {"contracts": 5}}),
+    );
+    d.insert(
+        "game-reputation",
+        json!({"standings": [
+            {"name": "Zz_Rookie", "recordName": "SReputationStandingParams.Zz_Rookie", "id": "s1", "displayName": "Rookie", "organisation": "Zz", "minReputation": 0},
+            {"name": "Zz_Veteran", "recordName": "SReputationStandingParams.Zz_Veteran", "id": "s2", "displayName": "Veteran", "organisation": "Zz", "minReputation": 5000},
+            {"name": "Zz_Top", "recordName": "SReputationStandingParams.Zz_Top", "id": "s3", "displayName": "Top Hunter", "organisation": "Zz", "minReputation": 20000}
+        ], "byOrganisation": {}, "summary": {"standings": 3}}),
+    );
     d.insert(
         "game-strings-english",
         json!({"language": "english", "strings": {
@@ -447,6 +479,7 @@ fn lifecycle_and_schemas() {
             "where_found",
             "where_mined",
             "scan_signature",
+            "contract",
             "reward_pools",
             "how_to_obtain",
             "mission",
@@ -1026,6 +1059,54 @@ fn mission_compare_string_diff_status() {
     assert!(rows.last().unwrap()["note"].is_string());
     assert_eq!(
         ok(&s, "reward_pools", json!({"query": "nothing here"}))["pools"]["total"],
+        0
+    );
+    // Contracts: needs and gives, alike variants merged, sorted by the rank needed.
+    let c = ok(&s, "contract", json!({"query": "zz bounty"}));
+    let rows = c["contracts"]["rows"].as_array().unwrap();
+    assert_eq!(c["contracts"]["total"], 2, "{c}");
+    let first = &rows[0];
+    assert_eq!(first["variants"], 2);
+    assert_eq!(first["where"], json!(["ZzAlpha", "ZzBeta"]));
+    let st = &first["needs"]["standing"];
+    assert_eq!(st["faction"], "Zz Hunters Guild");
+    assert_eq!(st["from"]["rank"], "Rookie");
+    assert_eq!(st["from"]["rep"].as_f64(), Some(0.0));
+    assert_eq!(st["to"]["rank"], "Top Hunter");
+    assert_eq!(first["needs"]["reputation"][0]["faction"], "Zz Outlaws");
+    assert_eq!(first["needs"]["reputation"][0]["not"], true);
+    assert_eq!(
+        first["needs"]["completed"][0],
+        json!({"count": 1, "of": ["Zz Intro Course"]})
+    );
+    assert_eq!(first["gives"]["payout"], "calculated");
+    assert_eq!(
+        first["gives"]["reputation"][0]["amount"].as_f64(),
+        Some(50.0)
+    );
+    assert_eq!(first["gives"]["items"][0]["item"], "FS-9 LMG");
+    assert_eq!(first["gives"]["blueprintPools"][0]["chance"], 0.5);
+    assert_eq!(first["cooldown"], 30);
+    assert_eq!(rows[1]["needs"]["standing"]["from"]["rank"], "Veteran");
+    assert_eq!(
+        rows[1]["gives"]["reputation"][0]["amount"].as_f64(),
+        Some(400.0)
+    );
+    // Matched by contractor; a fixed payout, once only, a badge.
+    let intro = ok(&s, "contract", json!({"query": "intro hunters"}));
+    let row = &intro["contracts"]["rows"][0];
+    assert_eq!(row["gives"]["payout"]["amount"], 1000);
+    assert_eq!(row["onceOnly"], true);
+    assert_eq!(row["gives"]["badges"], json!(["ZzBadge"]));
+    // Not for release only when asked.
+    let all = ok(
+        &s,
+        "contract",
+        json!({"query": "zz bounty", "unreleased": true}),
+    );
+    assert_eq!(all["contracts"]["total"], 3);
+    assert_eq!(
+        ok(&s, "contract", json!({"query": "nothing here"}))["contracts"]["total"],
         0
     );
     let collector = ok(&s, "mission", json!({"query": "collector"}));

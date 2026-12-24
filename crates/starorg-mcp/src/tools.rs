@@ -53,7 +53,7 @@ use starorg_gamedata::query::shops::{
 use starorg_gamedata::query::types::{ContractAward, ItemTags, LootArea};
 use starorg_gamedata::query::where_::where_summary;
 use starorg_gamedata::{search_index, strings};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -219,6 +219,22 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
                     "ore": {"type": "string", "description": "Only the table rows whose names hold this, e.g. \"gold\"."}
                 }),
                 &[],
+            ),
+        ),
+        d(
+            "contract",
+            "Contract requirements and rewards",
+            "What a contract (mobiGlas contract-generator data) needs and gives, by words in its title, contractor, type or codename: `needs` (the standing range with rank names and the reputation each rank starts at, other reputation conditions, crime stat, how many earlier contracts must be done and which ones, buy-in), `gives` (reputation amounts per faction and scope, the payout when the data has one, items, blueprint pools with their chance, badges), cooldown and once-only, and where it is offered. Variants that need and give the same are one row with their places merged; sorted by the rank needed. Unreleased contracts only with `unreleased`. A pool's blueprints: reward_pools.",
+            schema(
+                channels,
+                merge(
+                    json!({
+                        "query": {"type": "string", "description": "Words to match, e.g. \"verified bounty\", \"bounty hunters guild\", \"salvage\"."},
+                        "unreleased": {"type": "boolean", "description": "Include contracts marked not for release or work in progress (default false)."}
+                    }),
+                    paging(),
+                ),
+                &["query"],
             ),
         ),
         d(
@@ -2252,6 +2268,285 @@ fn pool_totals(blueprints: &Value) -> PoolWeights {
         .collect()
 }
 
+/// `FactionReputation_Lawful_BountyHuntersGuild` -> `Bounty Hunters Guild`: the id without
+/// its kind and law prefixes, words split at capitals.
+fn faction_label(id: &str) -> String {
+    let mut s = id;
+    for p in ["FactionReputation_", "Lawful_", "Unlawful_"] {
+        s = s.strip_prefix(p).unwrap_or(s);
+    }
+    let cs: Vec<char> = s.chars().collect();
+    let mut out = String::new();
+    for (i, c) in cs.iter().enumerate() {
+        if *c == '_' {
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+            continue;
+        }
+        let prev = i.checked_sub(1).map(|j| cs[j]);
+        let next_lower = cs.get(i + 1).is_some_and(|n| n.is_lowercase());
+        if c.is_uppercase()
+            && prev.is_some_and(|p| p.is_lowercase() || (p.is_uppercase() && next_lower))
+            && !out.ends_with(' ')
+        {
+            out.push(' ');
+        }
+        out.push(*c);
+    }
+    out
+}
+
+/// Most earlier contracts a row names for a completed-contract condition.
+const MAX_UNLOCKERS: usize = 3;
+
+fn contract(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let w = words(a.need("query")?);
+    let unreleased = a.0.get("unreleased").and_then(Value::as_bool) == Some(true);
+    let data = ctx.json("game-contracts")?;
+    let reputation = ctx.json("game-reputation")?;
+    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    // Standing record name -> (rank name, the reputation it starts at).
+    let ranks: HashMap<String, (String, Option<f64>)> = reputation
+        .get("standings")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            Some((
+                s(r, "recordName")?,
+                (
+                    s(r, "displayName").or_else(|| s(r, "name"))?,
+                    r.get("minReputation").and_then(Value::as_f64),
+                ),
+            ))
+        })
+        .collect();
+    let rank = |record: Option<&Value>| -> Option<Value> {
+        let name = record?.as_str()?;
+        Some(match ranks.get(name) {
+            Some((n, rep)) => json!({"rank": n, "rep": rep}),
+            None => json!({"rank": name.rsplit('.').next().unwrap_or(name)}),
+        })
+    };
+    let standing = |v: &Value| -> Value {
+        let mut o = json!({
+            "faction": v.get("faction").and_then(Value::as_str).map(faction_label),
+            "scope": v.get("scope"),
+            "from": rank(v.get("minStanding")),
+            "to": rank(v.get("maxStanding")),
+        });
+        if v.get("exclude").and_then(Value::as_bool) == Some(true) {
+            o["not"] = json!(true);
+        }
+        compact(&o, 0)
+    };
+    let contracts = data
+        .get("contracts")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let title_of = |c: &Value| {
+        s(c, "title")
+            .or_else(|| s(c, "debugName"))
+            .unwrap_or_default()
+    };
+    // Completion tag -> titles of the contracts that grant it.
+    let mut unlocks: HashMap<String, Vec<String>> = HashMap::new();
+    for c in contracts {
+        for t in c
+            .pointer("/results/completionTags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(tag) = t.get("tag").and_then(Value::as_str) {
+                let titles = unlocks.entry(tag.to_string()).or_default();
+                let title = title_of(c);
+                if !titles.contains(&title) {
+                    titles.push(title);
+                }
+            }
+        }
+    }
+    let item_names: HashMap<String, String> = ctx
+        .items()
+        .ok()
+        .map(|i| {
+            i.list
+                .iter()
+                .map(|x| (x.class_name.to_lowercase(), x.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let item_label = |stem: &str| {
+        item_names
+            .get(&stem.to_lowercase())
+            .cloned()
+            .unwrap_or_else(|| stem.to_string())
+    };
+    // One row per distinct (needs, gives): its places merged.
+    let mut rows: Vec<(String, Value, Vec<String>, usize, f64)> = Vec::new();
+    for c in contracts {
+        let flagged = |k: &str| c.get(k).and_then(Value::as_bool) == Some(true);
+        if !unreleased && (flagged("notForRelease") || flagged("workInProgress")) {
+            continue;
+        }
+        let hay = [
+            "title",
+            "debugName",
+            "contractor",
+            "missionType",
+            "generator",
+            "handler",
+        ]
+        .iter()
+        .filter_map(|k| c.get(*k).and_then(Value::as_str))
+        .chain(c.pointer("/standing/faction").and_then(Value::as_str))
+        .collect::<Vec<_>>()
+        .join(" ");
+        if !all_words(&hay, &w) && !all_words(&faction_label(&hay), &w) {
+            continue;
+        }
+        let rq = c.get("requires").cloned().unwrap_or_default();
+        let rs = c.get("results").cloned().unwrap_or_default();
+        let av = c.get("availability").cloned().unwrap_or_default();
+        let completed: Vec<Value> = rq
+            .get("completedTags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|t| {
+                let tags: Vec<&str> = t
+                    .get("required")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if tags.is_empty() {
+                    return None;
+                }
+                let mut of: Vec<String> = Vec::new();
+                for tag in &tags {
+                    for title in unlocks.get(*tag).into_iter().flatten() {
+                        if !of.contains(title) {
+                            of.push(title.clone());
+                        }
+                    }
+                }
+                let more = of.len().saturating_sub(MAX_UNLOCKERS);
+                of.truncate(MAX_UNLOCKERS);
+                let mut o =
+                    json!({"count": t.get("requiredCount").cloned().unwrap_or(json!(1)), "of": of});
+                if more > 0 {
+                    o["more"] = json!(more);
+                }
+                Some(o)
+            })
+            .collect();
+        let needs = compact(
+            &json!({
+                "standing": c.get("standing").map(standing),
+                "reputation": rq.get("reputation").and_then(Value::as_array).map(|v| v.iter().map(standing).collect::<Vec<_>>()),
+                "crimeStat": rq.get("crimeStat"),
+                "completed": (!completed.is_empty()).then_some(completed),
+                "buyIn": c.get("buyIn"),
+            }),
+            0,
+        );
+        let payout = match rs.get("fixedReward") {
+            Some(f) => {
+                json!({"amount": f.get("reward"), "max": f.get("max"), "currency": f.get("currencyType")})
+            }
+            None if rs.get("calculatedReward").and_then(Value::as_bool) == Some(true) => {
+                json!("calculated")
+            }
+            None => Value::Null,
+        };
+        let gives = compact(
+            &json!({
+                "payout": payout,
+                "reputation": rs.get("reputation").and_then(Value::as_array).map(|v| v.iter().map(|r| json!({
+                    "faction": r.get("faction").and_then(Value::as_str).map(faction_label),
+                    "scope": r.get("scope"),
+                    "amount": r.get("amount"),
+                })).collect::<Vec<_>>()),
+                "items": rs.get("items").and_then(Value::as_array).map(|v| v.iter().map(|i| json!({
+                    "item": i.get("item").and_then(Value::as_str).map(item_label),
+                    "amount": i.get("amount"),
+                    "choice": i.get("choice"),
+                })).collect::<Vec<_>>()),
+                "blueprintPools": rs.get("blueprintPools"),
+                "badges": rs.get("badges"),
+                "scenarioProgress": rs.get("scenarioProgress"),
+            }),
+            0,
+        );
+        let on = |k: &str| av.get(k).and_then(Value::as_bool) == Some(true);
+        let row = compact(
+            &json!({
+                "title": title_of(c),
+                "contractor": c.get("contractor"),
+                "type": c.get("missionType"),
+                "illegal": c.get("illegal").filter(|x| x.as_bool() == Some(true)),
+                "needs": needs,
+                "gives": gives,
+                "onceOnly": on("onceOnly").then_some(true),
+                "cooldown": on("hasPersonalCooldown").then(|| av.get("personalCooldownTime").cloned()).flatten(),
+            }),
+            0,
+        );
+        let key = row.to_string();
+        let places: Vec<String> = rq
+            .get("localities")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        let order = c
+            .pointer("/standing/minStanding")
+            .and_then(Value::as_str)
+            .and_then(|r| ranks.get(r))
+            .and_then(|(_, rep)| *rep)
+            .unwrap_or(f64::MIN);
+        match rows.iter_mut().find(|(k, ..)| *k == key) {
+            Some((_, _, p, n, _)) => {
+                *n += 1;
+                for x in places {
+                    if !p.contains(&x) {
+                        p.push(x);
+                    }
+                }
+            }
+            None => rows.push((key, row, places, 1, order)),
+        }
+    }
+    rows.sort_by(|x, y| {
+        x.4.total_cmp(&y.4)
+            .then_with(|| x.1["title"].as_str().cmp(&y.1["title"].as_str()))
+    });
+    let out: Vec<Value> = rows
+        .into_iter()
+        .map(|(_, mut row, places, n, _)| {
+            if !places.is_empty() {
+                row["where"] = json!(places);
+            }
+            if n > 1 {
+                row["variants"] = json!(n);
+            }
+            row
+        })
+        .collect();
+    Ok(with_header(
+        ctx,
+        json!({
+            "contracts": page(&out, a)?,
+            "note": "standing from/to: the rank range the contract is offered in, rep = the reputation that rank starts at. payout \"calculated\": the server works it out, the records hold no amount. cooldown: as the record states it, no unit given (values fit minutes). completed: earlier contracts to finish first (count of them, `of` the ones that unlock it). where: mission localities",
+        }),
+    ))
+}
+
 /// Blueprints of a pool an answer lists before the rest are only counted.
 const MAX_POOL_BLUEPRINTS: usize = 20;
 /// Contracts of a pool an answer lists before the rest are only counted.
@@ -3657,6 +3952,7 @@ impl Tools {
             "where_mined" => where_mined(&ctx, &a),
             "scan_signature" => scan_signature(&ctx, &a),
             "reward_pools" => reward_pools(&ctx, &a),
+            "contract" => contract(&ctx, &a),
             "how_to_obtain" => how_to_obtain(&ctx, &a),
             "mission" => mission(&ctx, &a),
             "compare" => compare(&ctx, &a),
