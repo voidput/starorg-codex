@@ -878,7 +878,7 @@ impl Store {
         match name.map(str::trim).filter(|n| !n.is_empty()) {
             None => self
                 .default_channel()
-                .ok_or_else(|| ToolError("no Star Citizen channel found on this machine".into())),
+                .ok_or_else(|| ToolError("no Star Citizen channel found on this machine; start the server with --game-dir <the folder that holds LIVE>, or with --online to answer from the published data without the game".into())),
             Some(n) => self
                 .cfg
                 .channels
@@ -1631,8 +1631,12 @@ impl Store {
             }
         }
         let keyed_dir = stamps::data_dir(dir);
-        std::fs::create_dir_all(&keyed_dir)
-            .map_err(|e| ToolError(format!("{}: {e}", keyed_dir.display())))?;
+        std::fs::create_dir_all(&keyed_dir).map_err(|e| {
+            ToolError(format!(
+                "cannot write the data cache {}: {e}",
+                keyed_dir.display()
+            ))
+        })?;
         let build = ch.build.as_deref().unwrap_or("unknown build");
         // A prebuilt copy first, outside the extraction lock (a slow download never holds up
         // another dataset's extraction), into a temp file: the served copy stays until the

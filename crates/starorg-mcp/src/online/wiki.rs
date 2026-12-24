@@ -266,12 +266,54 @@ pub fn scw_record(api: &dyn WikiApi, kind: &str, name: &str) -> Result<Value, St
         return Err(format!("no {kind} is named {name:?}"));
     }
     let v = api.get(&format!("{SCW_API}/{path}/{}", enc(name)))?;
-    let data = v.get("data").cloned().unwrap_or(v);
-    Ok(json!({
+    let mut data = english(v.get("data").cloned().unwrap_or(v));
+    let mut left_out = Vec::new();
+    if let Some(o) = data.as_object_mut() {
+        for k in PART_LISTS {
+            if o.remove(*k).is_some() {
+                left_out.push(*k);
+            }
+        }
+    }
+    let mut out = json!({
         "wiki": "https://star-citizen.wiki",
         "licence": Wiki::Scw.licence(),
         "record": crate::tools::compact(&data, 0),
-    }))
+    });
+    if !left_out.is_empty() {
+        out["leftOut"] = json!(left_out);
+    }
+    Ok(out)
+}
+
+/// Fields of a record that list every part, port and wire of it: most of a ship's 260 KB,
+/// and nothing the tools promise (maker, sizes, crew, speeds, prices). The `item` tool has
+/// the loadout.
+const PART_LISTS: &[&str] = &[
+    "ports",
+    "parts",
+    "relay_network",
+    "mounting_positions",
+    "entity_tag_map",
+];
+
+/// Texts the wiki gives per language (`{"en_EN": ..., "de_DE": ...}`) as their English one.
+fn english(v: Value) -> Value {
+    match v {
+        Value::Object(mut o) => {
+            let per_language = o.contains_key("en_EN")
+                && o.keys().all(|k| {
+                    let b = k.as_bytes();
+                    b.len() == 5 && b[2] == b'_' && b[0].is_ascii_lowercase()
+                });
+            if per_language {
+                return o.remove("en_EN").unwrap_or(Value::Null);
+            }
+            Value::Object(o.into_iter().map(|(k, x)| (k, english(x))).collect())
+        }
+        Value::Array(a) => Value::Array(a.into_iter().map(english).collect()),
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -299,7 +341,9 @@ mod tests {
                     json!({"query": {"pages": {"12": {"title": "Aegis Gladius", "extract": "A light fighter."}}}})
                 }
             } else {
-                json!({"data": {"name": "Gladius", "size": "small"}})
+                json!({"data": {"name": "Gladius", "size": "small",
+                    "description": {"en_EN": "A light fighter.", "de_DE": "Ein Jaeger."},
+                    "ports": [{"name": "hardpoint_a"}], "crew": {"min": 1}}})
             })
         }
     }
@@ -331,6 +375,11 @@ mod tests {
         );
         let r = scw_record(&f, "vehicle", "Gladius").unwrap();
         assert_eq!(r["record"]["size"], "small");
+        // One language, and no part lists (they were 200 KB of a ship's record).
+        assert_eq!(r["record"]["description"], "A light fighter.");
+        assert_eq!(r["record"]["crew"]["min"], 1);
+        assert!(r["record"].get("ports").is_none());
+        assert_eq!(r["leftOut"], json!(["ports"]));
         assert!(r["licence"].as_str().unwrap().contains("NC"));
         assert!(
             f.0.lock()

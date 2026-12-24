@@ -3,8 +3,8 @@
 //! `tools`, so it shares the dispatch's context and helpers.
 
 use super::{
-    Args, Ctx, Thing, ToolResult, all_words, compact, faction_label, find_thing, page, tool_err,
-    with_header, words,
+    Args, Ctx, Thing, ToolResult, all_words, compact, faction_label, find_ship, page, spawn_place,
+    tokens, tool_err, with_header, words,
 };
 use serde_json::{Map, Value, json};
 use starorg_gamedata::query::shops::{UexTerminal, place_matches, terminal_location};
@@ -255,6 +255,53 @@ fn crime_row(c: &Value) -> Value {
     )
 }
 
+/// A jurisdiction's controlled substance classes that hold anything, with their letter. The
+/// record is a plain list of three; it reads as A, B, C because the crimes are named by
+/// class and the lists follow them.
+fn substance_classes(j: &Value) -> impl Iterator<Item = (&'static str, &Value)> {
+    ["A", "B", "C"]
+        .into_iter()
+        .zip(arr(j, "controlledSubstanceClasses"))
+        .filter(|(_, c)| !arr(c, "commodities").is_empty())
+}
+
+/// Where goods whose name holds `q` are controlled or prohibited, one row per jurisdiction
+/// and good. The records spell goods as one word (`gaspingweevileggs`).
+fn goods_named(jurisdictions: &[Value], q: &str) -> Vec<Value> {
+    let squash = |s: &str| {
+        s.to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+    };
+    let want = squash(q);
+    if want.chars().count() < 3 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for j in jurisdictions {
+        let name = j.get("displayName").or_else(|| j.get("name"));
+        let hits = |list: &Value, k: &str| -> Vec<String> {
+            arr(list, k)
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|g| squash(g).contains(&want))
+                .map(str::to_string)
+                .collect()
+        };
+        for (class, c) in substance_classes(j) {
+            for g in hits(c, "commodities") {
+                out.push(json!({"good": g, "jurisdiction": name, "rule": format!("controlled substance, class {class}"),
+                    "maxPossessionScu": c.get("maxPossessionScu")}));
+            }
+        }
+        for g in hits(j, "prohibitedGoods") {
+            out.push(json!({"good": g, "jurisdiction": name, "rule": "prohibited"}));
+        }
+    }
+    out
+}
+
 pub(super) fn law(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let law = ctx.json("game-law")?;
     let crimes = arr(&law, "crimes");
@@ -277,6 +324,11 @@ pub(super) fn law(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             .map(crime_row)
             .collect();
         out.insert("crimes".into(), page(&rows, a)?);
+        // "Is it illegal to carry Widow": the word names a good, not a crime.
+        let goods = goods_named(jurisdictions, q);
+        if !goods.is_empty() {
+            out.insert("goods".into(), json!(goods));
+        }
     }
     let mut juris: Option<String> = a.str("jurisdiction").map(str::to_string);
     if let Some(place) = a.str("at") {
@@ -332,9 +384,8 @@ pub(super) fn law(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                     .unwrap_or_else(|| json!(n))
             })
             .collect();
-        let substances: Vec<Value> = arr(j, "controlledSubstanceClasses")
-            .iter()
-            .map(|c| compact(&json!({"class": c.get("name").or_else(|| c.get("class")), "commodities": c.get("commodities")}), 0))
+        let substances: Vec<Value> = substance_classes(j)
+            .map(|(class, c)| compact(&json!({"class": class, "commodities": c.get("commodities"), "maxPossessionScu": c.get("maxPossessionScu")}), 0))
             .collect();
         out.insert(
             "jurisdiction".into(),
@@ -368,7 +419,7 @@ pub(super) fn law(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     out.insert(
         "note".into(),
-        json!("the records give no fine formula: baseFine is the jurisdiction's, escalatedFineMultiplier the crime's late-payment escalation. lifetime, coolOff and earlyPaymentPeriod carry no unit (168 fits hours). localCrimes: crimes this jurisdiction lists itself; with respectsParentLaws its parent's laws apply too"),
+        json!("the records give no fine formula: baseFine is the jurisdiction's, escalatedFineMultiplier the crime's late-payment escalation. lifetime, coolOff and earlyPaymentPeriod carry no unit (168 fits hours). localCrimes: crimes this jurisdiction lists itself; with respectsParentLaws its parent's laws apply too. controlledSubstances: the class letter is the list's position, not named in the record. goods: jurisdictions whose own lists name it; one that respects its parent's laws also follows the parent's list"),
     );
     Ok(with_header(ctx, Value::Object(out)))
 }
@@ -504,13 +555,23 @@ fn qt_seconds(d: f64, v: f64, acc: f64) -> f64 {
     }
 }
 
+/// A quantum drive, the ship it came with and what to say about the ship's name.
+struct Drive {
+    record: Value,
+    ship: Option<String>,
+    marks: Value,
+}
+
 /// The quantum drive a `drive` name or the ship a `ship` name carries.
-fn quantum_drive(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Option<(Value, Option<String>)>> {
+/// (with the `inexact` and `alsoMatches` marks of the ship's name).
+fn quantum_drive(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Option<Drive>> {
     let comps = ctx.json("game-ship-components")?;
     let drives = arr(&comps, "quantumDrives");
     if let Some(ship) = a.str("ship") {
-        let (thing, _) = find_thing(ctx, ship)?;
-        let Thing::Ship(v) = thing else {
+        let mut found = find_ship(ctx, ship)?;
+        let mut marks = json!({});
+        found.mark(&mut marks);
+        let Thing::Ship(v) = found.thing else {
             return tool_err(format!("{ship:?} is not a ship"));
         };
         let name = v
@@ -537,7 +598,11 @@ fn quantum_drive(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Option<(Value, Optio
                         .is_some_and(|t| t.eq_ignore_ascii_case(&class))
                 })
         });
-        return Ok(d.map(|d| (d.clone(), name)));
+        return Ok(d.map(|d| Drive {
+            record: d.clone(),
+            ship: name,
+            marks,
+        }));
     }
     if let Some(q) = a.str("drive") {
         let w = words(q);
@@ -552,7 +617,11 @@ fn quantum_drive(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Option<(Value, Optio
         let Some(d) = d else {
             return tool_err(format!("no quantum drive matches {q:?}"));
         };
-        return Ok(Some((d.clone(), None)));
+        return Ok(Some(Drive {
+            record: d.clone(),
+            ship: None,
+            marks: json!({}),
+        }));
     }
     Ok(None)
 }
@@ -586,7 +655,15 @@ pub(super) fn travel(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     let d = ((fp.x - tp.x).powi(2) + (fp.y - tp.y).powi(2) + (fp.z - tp.z).powi(2)).sqrt();
     out["distance"] = json!({"km": (d / 1000.0).round(), "gm": (d / 1e9 * 100.0).round() / 100.0});
-    if let Some((drive, ship)) = quantum_drive(ctx, a)? {
+    if let Some(Drive {
+        record: drive,
+        ship,
+        marks,
+    }) = quantum_drive(ctx, a)?
+    {
+        if let (Some(o), Some(m)) = (out.as_object_mut(), marks.as_object()) {
+            o.extend(m.clone());
+        }
         let st = drive.get("stats").cloned().unwrap_or_default();
         let f = |k: &str| st.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let (v, acc, spool) = (f("driveSpeed"), f("stageOneAccelRate"), f("spoolUpTime"));
@@ -616,8 +693,10 @@ pub(super) fn cargo(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let rules = ctx.json("game-cargo").ok();
     let loading = rules.as_ref().and_then(|r| r.get("loading").cloned());
     if let Some(ship) = a.str("ship") {
-        let (thing, marker) = find_thing(ctx, ship)?;
-        let Thing::Ship(v) = thing else {
+        let mut found = find_ship(ctx, ship)?;
+        let mut marks = json!({});
+        found.mark(&mut marks);
+        let Thing::Ship(v) = found.thing else {
             return tool_err(format!("{ship:?} is not a ship"));
         };
         let grids: Vec<Value> = v
@@ -638,8 +717,8 @@ pub(super) fn cargo(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "grids": grids,
             "loading": loading,
         });
-        if let Some(m) = marker {
-            out["inexact"] = m;
+        if let (Some(o), Some(m)) = (out.as_object_mut(), marks.as_object()) {
+            o.extend(m.clone());
         }
         return Ok(with_header(ctx, out));
     }
@@ -892,7 +971,14 @@ pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let spawns = ctx.json("game-mining-spawns")?;
     let locs = arr(&spawns, "locations");
     let body_rows = bodies.as_deref().map_or(&[][..], |b| arr(b, "bodies"));
-    let lname = |l: &Value| s(l, "body").unwrap_or_else(|| s(l, "key").unwrap_or_default());
+    let typed = ctx.mining_spawns()?;
+    let lname = |l: &Value| {
+        spawn_place(
+            &typed,
+            &s(l, "key").unwrap_or_default(),
+            s(l, "body").as_deref(),
+        )
+    };
     let exact = |n: &str| n.eq_ignore_ascii_case(q.trim());
     let loc = locs
         .iter()
@@ -959,7 +1045,15 @@ pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         );
     }
     if let Some(l) = loc {
-        out.insert("spawnLocation".into(), json!(lname(l)));
+        // Several presets read alike ("Lagrange points"): the key tells them apart.
+        let place = lname(l);
+        out.insert(
+            "spawnLocation".into(),
+            json!(match s(l, "key").filter(|_| s(l, "body").is_none()) {
+                Some(key) => format!("{place} ({key})"),
+                None => place,
+            }),
+        );
         let ground_q = a.str("ground").map(words);
         let entries = arr(l, "entries");
         if s(l, "source").as_deref() == Some("planetFile") {
@@ -1037,9 +1131,11 @@ pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let record = body
         .and_then(|b| s(b, "starmapRecord"))
         .or_else(|| loc.and_then(|l| s(l, "starmapRecord")));
-    let system = body
-        .and_then(|b| s(b, "system"))
-        .or_else(|| loc.and_then(|l| s(l, "system")));
+    let system = body.and_then(|b| s(b, "system")).or_else(|| {
+        loc.and_then(|l| {
+            crate::hints::system_name(s(l, "system").as_deref(), &s(l, "key").unwrap_or_default())
+        })
+    });
     let kind = body
         .and_then(|b| s(b, "type"))
         .unwrap_or_default()
@@ -1407,6 +1503,42 @@ fn game_vehicle_named(ctx: &Ctx<'_>, q: &str) -> Option<String> {
         .iter()
         .filter_map(|v| s(v, "name"))
         .find(|n| maker_and(&name_words(n), &qw))
+}
+
+/// Most ships [`vehicles_like`] names.
+const MAX_VEHICLES_LIKE: usize = 8;
+
+/// Ships and vehicles whose name holds every word of `q` without being it: "Cutlass" names
+/// four ships and as many plushies, and the item list alone would answer with the plushies.
+pub(super) fn vehicles_like(ctx: &Ctx<'_>, q: &str) -> Option<Value> {
+    let w = tokens(q);
+    if w.is_empty() {
+        return None;
+    }
+    let mut names: Vec<String> = match ctx.store.uex(VEHICLE_FILE) {
+        Some(f) => ["purchases", "rentals"]
+            .iter()
+            .flat_map(|k| arr(&f, k).to_vec())
+            .filter_map(|r| s(&r, "vehicle_name"))
+            .collect(),
+        None => arr(&*ctx.json("game-ships").ok()?, "vehicles")
+            .iter()
+            .filter_map(|v| s(v, "displayName").or_else(|| s(v, "name")))
+            .collect(),
+    };
+    names.retain(|n| {
+        let have = tokens(n);
+        w.iter().all(|x| have.contains(x))
+    });
+    names.sort();
+    names.dedup();
+    if names.is_empty() {
+        return None;
+    }
+    let total = names.len();
+    names.truncate(MAX_VEHICLES_LIKE);
+    Some(json!({"names": names, "total": total,
+        "note": "ships or vehicles whose names hold these words too; ask again with one of these names for who sells or rents it"}))
 }
 
 /// `YYYY-MM-DD` of a Unix time in seconds.

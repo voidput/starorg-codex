@@ -132,7 +132,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "search",
             "Search items and ships",
-            "Fuzzy search over every item, ship weapon, ship component and ship of the build by name, class name, maker or type. Returns keys for the other tools.",
+            "Fuzzy search over every item, ship weapon, ship component and ship of the build by name, class name, maker or type. Matches words, not numbers: it cannot filter by size, grade or a stat (use `item` or `compare` for those). Returns keys for the other tools.",
             schema(
                 channels,
                 merge(
@@ -152,14 +152,14 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
             "One item or ship: identity, tags, loot eligibility, and its stats from the matching dataset (weapons, armor, ship components, consumables, ships; an FPS weapon has the full game-weapons stats: dps, alpha, fire rate, range, ammo, fire modes). An item a blueprint makes also has `crafted`: per property the blueprint's slot modifiers over material quality 0 to 1000 combined (q0 and q1000 with every slot at that quality, min and max over any mix), and the base stats they change at those qualities (a weapon's alpha, fireRate, dps, also per fire mode; a ship component's shield health, power or coolant output, quantum speed and fuel, health; armour's damage taken per damage type, temperature range and radiation dissipation), each marked `estimated` when it combines two or more slots. `atMaterialLow` / `atMaterialHigh` are the values at the lowest and highest quality the slot materials are recorded to come in (`materials`): the range a player can reach. How slots combine, the curve inside a range and which stat a property changes are not in the game data: `rules` and `statsNote` say what was inferred; repeat that when quoting the numbers.",
             schema(
                 channels,
-                json!({"key": {"type": "string", "description": "Class name, ship key or name (from search). A name not found is matched to the closest one and the answer carries `inexact`."}}),
+                json!({"key": {"type": "string", "description": "Class name, ship key or name (from search). A name not found is matched to the closest one and the answer carries `inexact`; `alsoMatches` lists other things the same words name (a ship and a component can share one)."}}),
                 &["key"],
             ),
         ),
         d(
             "where_to_buy",
             "Where to buy",
-            "Shops selling an item, cheapest first, or what the shops at a place sell. Prices are UEX data (player-reported) and only available when the UEX files are in the app cache (the app downloads them when the user turns that on, or the user puts them there); this tool downloads nothing.",
+            "Shops selling an item, cheapest first, or what the shops at a place sell. A ship or vehicle by its full name: who sells and rents it (`vehicle`); by part of it: `vehicles`, the names to ask with. Not where a commodity is traded (uex_commodity_prices, with --online). Prices are UEX data (player-reported) and only available when the UEX files are in the app cache (the app downloads them when the user turns that on, or the user puts them there); this tool downloads nothing.",
             schema(
                 channels,
                 merge(
@@ -227,7 +227,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "contract",
             "Contract requirements and rewards",
-            "What a contract (mobiGlas contract-generator data) needs and gives, by words in its title, contractor, type or codename: `needs` (the standing range with rank names and the reputation each rank starts at, other reputation conditions, crime stat, how many earlier contracts must be done and which ones, buy-in), `gives` (reputation amounts per faction and scope, the payout when the data has one, items, blueprint pools with their chance, badges), cooldown and once-only, and where it is offered. Variants that need and give the same are one row with their places merged; sorted by the rank needed. Unreleased contracts only with `unreleased`. A pool's blueprints: reward_pools.",
+            "What a contract (mobiGlas contract-generator data) needs and gives, by words in its title, contractor, type or codename: `needs` (the standing range with rank names and the reputation each rank starts at, other reputation conditions, crime stat, how many earlier contracts must be done and which ones, buy-in, and for a Wikelo trade the `handIns`: what to bring), `gives` (reputation amounts per faction and scope, the payout when the data has one, items, blueprint pools with their chance, badges), cooldown and once-only, and where it is offered. Variants that need and give the same are one row with their places merged; sorted by the rank needed. Unreleased contracts only with `unreleased`. A pool's blueprints: reward_pools.",
             schema(
                 channels,
                 merge(
@@ -257,12 +257,12 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "law",
             "Crimes and jurisdictions",
-            "Crimes (felony or not, CrimeStat points, lifetime, cool-off, fine escalation) by name, and jurisdictions (base fine, stolen goods allowed, prohibited goods, controlled substances, local crimes) by name or by a place (`at`: the place's own jurisdiction or its nearest parent's). Without arguments: the jurisdictions.",
+            "Crimes (felony or not, CrimeStat points, lifetime, cool-off, fine escalation) by name, where a drug or good is controlled or prohibited (give its name as `crime`; answered under `goods`), and jurisdictions (base fine, stolen goods allowed, prohibited goods, controlled substances, local crimes) by name or by a place (`at`: the place's own jurisdiction or its nearest parent's). Without arguments: the jurisdictions.",
             schema(
                 channels,
                 merge(
                     json!({
-                        "crime": {"type": "string", "description": "Words in a crime, e.g. \"trespass\", \"assault\"."},
+                        "crime": {"type": "string", "description": "Words in a crime, e.g. \"trespass\", \"assault\", or a good, e.g. \"widow\"."},
                         "jurisdiction": {"type": "string", "description": "Words in a jurisdiction, e.g. \"hurston\"."},
                         "at": {"type": "string", "description": "A place, e.g. \"Lorville\": answers with the jurisdiction it falls under."}
                     }),
@@ -384,7 +384,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "mission",
             "Missions and contracts",
-            "Find missions (mission broker entries) and contracts by name, giver or type, with what contracts award: `blueprints` (each with the reward pool it comes from, the chance the contract awards from that pool, and its weight in the pool against `poolWeight`, the pool's total) and `items`. reward_pools lists a pool's whole content.",
+            "Find missions (mission broker entries) and contracts by name, giver or type, with what contracts award (what a contract needs, pays and unlocks: use contract): `blueprints` (each with the reward pool it comes from, the chance the contract awards from that pool, and its weight in the pool against `poolWeight`, the pool's total) and `items`. reward_pools lists a pool's whole content.",
             schema(
                 channels,
                 merge(
@@ -734,7 +734,7 @@ fn online_def(
         name,
         title,
         description,
-        input_schema: json!({"type": "object", "properties": props, "required": required}),
+        input_schema: json!({"type": "object", "properties": props, "required": required, "additionalProperties": false}),
         // Answers come from a web service: not the same every time.
         annotations: json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}),
     }
@@ -857,7 +857,16 @@ fn uex_tool(store: &Store, name: &str, a: &Args<'_>) -> ToolResult<Value> {
             let inv = a.0.get("investment").and_then(Value::as_u64);
             json!({"routes": page(&uex::routes(api, a.str("commodity"), a.str("from"), a.str("to"), inv).map_err(e)?, a)?})
         }
-        "uex_commodity_ranking" => json!({"ranking": page(&uex::ranking(api).map_err(e)?, a)?}),
+        "uex_commodity_ranking" => {
+            let rows = uex::ranking(api).map_err(e)?;
+            let mut v = json!({"ranking": page(&rows, a)?});
+            if rows.is_empty() {
+                v["notes"] = json!([
+                    "UEX answered with an empty list: this endpoint is deprecated there. uex_trade_routes gives the best routes of a commodity"
+                ]);
+            }
+            v
+        }
         other => return tool_err(format!("unknown tool {other}")),
     };
     let mut v = v;
@@ -925,7 +934,7 @@ impl Args<'_> {
 /// `{ total, rows, nextCursor? }` for one page of `all`.
 fn page<T: Serialize>(all: &[T], args: &Args<'_>) -> ToolResult<Value> {
     let (off, lim) = (args.offset()?, args.limit());
-    let end = (off + lim).min(all.len());
+    let end = off.saturating_add(lim).min(all.len());
     let rows: Vec<&T> = all
         .get(off..end)
         .map(|s| s.iter().collect())
@@ -1446,7 +1455,12 @@ fn resolve(ctx: &Ctx<'_>, q: &str) -> ToolResult<Resolved> {
     let items = ctx.items()?;
     let found = find_items(&items.list, q);
     let exact = |v: &[&ItemTags]| v.first().is_some_and(|i| is_exact(i, q));
-    let owned = |v: Vec<&ItemTags>| v.into_iter().cloned().collect::<Vec<_>>();
+    // Records without a name of their own (props, packaging) after the named ones: an answer
+    // shows the first few, and nobody asks for `Carryable_1H_FL_packaging_medpen_1_a`.
+    let owned = |mut v: Vec<&ItemTags>| {
+        v.sort_by_key(|i| i.name.eq_ignore_ascii_case(&i.class_name));
+        v.into_iter().cloned().collect::<Vec<_>>()
+    };
     if exact(&found) {
         return Ok(Resolved {
             items: owned(found),
@@ -1462,10 +1476,8 @@ fn resolve(ctx: &Ctx<'_>, q: &str) -> ToolResult<Resolved> {
         });
     }
     if !found.is_empty() || !more.is_empty() {
-        let mut v = owned(found);
-        v.extend(owned(more));
         return Ok(Resolved {
-            items: v,
+            items: owned(found.into_iter().chain(more).collect()),
             inexact: None,
         });
     }
@@ -1510,7 +1522,7 @@ fn search(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         Some("ship") => Some(EntryKind::Ship),
         Some(k) => return tool_err(format!("kind must be any, item or ship, not {k}")),
     };
-    let ranked: Vec<&Entry> = fuzzy::rank_entries(&entries, q)
+    let ranked: Vec<&Entry> = ranked(&entries, q)
         .into_iter()
         .filter(|e| kind.is_none_or(|k| e.kind == k))
         .collect();
@@ -1595,35 +1607,172 @@ fn ships(ctx: &Ctx<'_>) -> ToolResult<Arc<Value>> {
     ctx.json("game-ships")
 }
 
+/// What a key or name was resolved to.
+struct Found {
+    thing: Thing,
+    /// Set when nothing of that name exists and `thing` is only the closest.
+    inexact: Option<Value>,
+    /// Other things the words name just as well (`Cutlass`: the Black, the Red...).
+    also: Vec<Value>,
+}
+
+impl Found {
+    fn sure(thing: Thing) -> Self {
+        Self {
+            thing,
+            inexact: None,
+            also: Vec::new(),
+        }
+    }
+
+    /// `inexact` and `alsoMatches` on an answer about this thing.
+    fn mark(&mut self, v: &mut Value) {
+        if let Some(m) = self.inexact.take() {
+            v["inexact"] = m;
+        }
+        if !self.also.is_empty() {
+            v["alsoMatches"] = json!(std::mem::take(&mut self.also));
+        }
+    }
+}
+
+/// A record the game gives no name: its class name stands in.
+fn unnamed(e: &Entry) -> bool {
+    e.name.eq_ignore_ascii_case(&e.key) || e.name.contains("(unnamed:")
+}
+
+/// [`fuzzy::rank_entries`] with the unnamed records after the named ones, except the one
+/// whose key was asked.
+fn ranked<'e>(entries: &'e [Entry], q: &str) -> Vec<&'e Entry> {
+    let mut v = fuzzy::rank_entries(entries, q);
+    v.sort_by_key(|e| unnamed(e) && !e.key.eq_ignore_ascii_case(q.trim()));
+    v
+}
+
+/// Lower-case letter and digit runs: `Vaux-C2 Module` -> `vaux`, `c2`, `module`.
+fn tokens(s: &str) -> Vec<String> {
+    s.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// `name` holds `asked` when spaces, dashes and the like are left out of both, from the start
+/// of one of its words: `multitool` in `Pyro RYT Multi-Tool`, `fs9` in `FS-9 LMG`.
+fn run_together(name: &str, asked: &str) -> bool {
+    let asked = tokens(asked).concat();
+    let name = tokens(name);
+    asked.chars().count() >= 3 && (0..name.len()).any(|i| name[i..].concat().starts_with(&asked))
+}
+
+/// Most names `alsoMatches` lists.
+const MAX_ALSO: usize = 6;
+
+/// Named things other than `pick` whose name holds every word asked as a whole word, ships
+/// first. For a name that is exactly what was asked only the ships: `Eclipse` is a power
+/// plant and an Aegis ship, but `FS-9 LMG` is not a question about its skins.
+fn also_named(entries: &[&Entry], pick: &Entry, q: &str) -> Vec<Value> {
+    let w = tokens(q);
+    let exact = pick.name.trim().eq_ignore_ascii_case(q.trim());
+    let mut seen = vec![pick.name.to_lowercase()];
+    let mut out: Vec<&&Entry> = Vec::new();
+    for e in entries {
+        if unnamed(e) || (exact && e.kind != EntryKind::Ship) {
+            continue;
+        }
+        let have = tokens(&e.name);
+        if w.is_empty()
+            || !w.iter().all(|x| have.contains(x))
+            || seen.contains(&e.name.to_lowercase())
+        {
+            continue;
+        }
+        seen.push(e.name.to_lowercase());
+        out.push(e);
+    }
+    out.sort_by_key(|e| e.kind != EntryKind::Ship);
+    out.iter()
+        .take(MAX_ALSO)
+        .map(|e| {
+            let kind = if e.kind == EntryKind::Ship {
+                "ship"
+            } else {
+                "item"
+            };
+            json!({"key": e.key, "name": e.name, "kind": kind})
+        })
+        .collect()
+}
+
+/// The `game-ships` record of a ship key.
+fn ship_by_key(ctx: &Ctx<'_>, k: &str) -> ToolResult<Option<Value>> {
+    let s = ships(ctx)?;
+    Ok(s.get("vehicles").and_then(Value::as_array).and_then(|v| {
+        v.iter()
+            .find(|x| {
+                x.get("recordName")
+                    .and_then(Value::as_str)
+                    .is_some_and(|r| search_index::ship_key(r).eq_ignore_ascii_case(k))
+            })
+            .cloned()
+    }))
+}
+
+/// A ship by key or name, looked up among ships only: `C2` is the Hercules here, whatever
+/// module or prop carries the same letters. `cargo` and `travel` take nothing else.
+fn find_ship(ctx: &Ctx<'_>, q: &str) -> ToolResult<Found> {
+    let entries = ctx.search_entries(false)?;
+    let ships: Vec<Entry> = entries
+        .iter()
+        .filter(|e| e.kind == EntryKind::Ship)
+        .cloned()
+        .collect();
+    let take = |e: &Entry| -> ToolResult<Thing> {
+        ship_by_key(ctx, &e.key)?
+            .map(Thing::Ship)
+            .ok_or_else(|| ToolError(format!("ship {} not in game-ships", e.key)))
+    };
+    if let Some(e) = ships.iter().find(|e| e.key.eq_ignore_ascii_case(q.trim())) {
+        return Ok(Found::sure(take(e)?));
+    }
+    let ranked = fuzzy::rank_entries(&ships, q);
+    let w = words(q);
+    let Some(best) = ranked
+        .iter()
+        .find(|e| {
+            let have = tokens(&e.name);
+            tokens(q).iter().all(|x| have.contains(x))
+        })
+        .or(ranked.first())
+    else {
+        return tool_err(format!("no ship matches {q:?}; try the search tool"));
+    };
+    let sure = all_words(&format!("{} {}", best.name, best.key), &w);
+    Ok(Found {
+        thing: take(best)?,
+        inexact: (!sure).then(|| inexact(q, &best.key, &best.name, others(&ranked, &best.name))),
+        also: also_named(&ranked, best, q),
+    })
+}
+
 /// A key or name: an item class name, a ship key, an exact name, else the best search hit
 /// (with the `inexact` marker).
-fn find_thing(ctx: &Ctx<'_>, key: &str) -> ToolResult<(Thing, Option<Value>)> {
+fn find_thing(ctx: &Ctx<'_>, key: &str) -> ToolResult<Found> {
     let items = ctx.items()?;
     if let Some(i) = items
         .list
         .iter()
         .find(|i| i.class_name.eq_ignore_ascii_case(key))
     {
-        return Ok((Thing::Item(i.clone()), None));
+        return Ok(Found::sure(Thing::Item(i.clone())));
     }
-    let ship_by_key = |k: &str| -> ToolResult<Option<Value>> {
-        let s = ships(ctx)?;
-        Ok(s.get("vehicles").and_then(Value::as_array).and_then(|v| {
-            v.iter()
-                .find(|x| {
-                    x.get("recordName")
-                        .and_then(Value::as_str)
-                        .is_some_and(|r| search_index::ship_key(r).eq_ignore_ascii_case(k))
-                })
-                .cloned()
-        }))
-    };
     let entries = ctx.search_entries(true)?;
     let exact_ship = entries
         .iter()
         .any(|e| e.kind == EntryKind::Ship && e.key.eq_ignore_ascii_case(key));
-    if exact_ship && let Some(s) = ship_by_key(key)? {
-        return Ok((Thing::Ship(s), None));
+    if exact_ship && let Some(s) = ship_by_key(ctx, key)? {
+        return Ok(Found::sure(Thing::Ship(s)));
     }
     let extra = ctx.extra_items()?;
     if let Some(i) = extra
@@ -1631,18 +1780,47 @@ fn find_thing(ctx: &Ctx<'_>, key: &str) -> ToolResult<(Thing, Option<Value>)> {
         .iter()
         .find(|i| i.class_name.eq_ignore_ascii_case(key))
     {
-        return Ok((Thing::Item(i.clone()), None));
+        return Ok(Found::sure(Thing::Item(i.clone())));
     }
-    let ranked = fuzzy::rank_entries(&entries, key);
+    let mut ranked = ranked(&entries, key);
+    // The words asked run together or apart in the name ("multitool", "fs9") before a hit
+    // that holds them only in its class name.
+    let holds = |e: &Entry| all_words(&e.name, &words(key)) || run_together(&e.name, key);
+    if ranked.first().is_some_and(|e| !holds(e))
+        && let Some(i) = ranked.iter().position(|e| !unnamed(e) && holds(e))
+    {
+        let e = ranked.remove(i);
+        ranked.insert(0, e);
+    }
     let named = |e: &&Entry| e.name.trim().eq_ignore_ascii_case(key.trim());
-    // Every word asked is in the hit's name or key ("gladius" -> Aegis Gladius): a match,
-    // as `find_items`' word matches are; a typo or another item is not.
+    // Every word asked is in the hit's name or a whole part of its key ("gladius" -> Aegis
+    // Gladius, "behr_lmg"): a match, as `find_items`' word matches are; a typo or another item
+    // is not ("atlass" is in the key of Atlasium's cargo box, which spells it Atlassium).
     let w = words(key);
-    let has_words = |e: &&Entry| all_words(&format!("{} {}", e.name, e.key), &w);
+    let has_words = |e: &&Entry| {
+        let (name, k) = (e.name.to_lowercase(), e.key.to_lowercase());
+        let parts = tokens(&k);
+        if run_together(&e.name, key) {
+            return true;
+        }
+        w.iter()
+            .all(|x| name.contains(x) || parts.contains(x) || (x.contains('_') && k.contains(x)))
+    };
+    // A ship whose name holds the words before an item that does: "Cutlass" and "Hornet" are
+    // ships to anyone who asks, though a T-shirt and a kiddie ride rank as well. An item
+    // named exactly so stays (Atlas, a quantum drive).
+    let ship = || {
+        let asked = tokens(key);
+        ranked.iter().copied().find(|e| {
+            let have = tokens(&e.name);
+            e.kind == EntryKind::Ship && !asked.is_empty() && asked.iter().all(|x| have.contains(x))
+        })
+    };
     // The best hit when its name is the one asked (or holds every word asked), else any
     // entry of that exact name, else the best hit marked inexact.
     let (pick, marker) = match ranked.first() {
         Some(e) if named(e) => (Some(*e), None),
+        Some(_) if !entries.iter().any(|x| named(&x)) && ship().is_some() => (ship(), None),
         Some(e) if has_words(e) && !entries.iter().any(|x| named(&x)) => (Some(*e), None),
         first => match entries.iter().find(|e| named(e)) {
             Some(e) => (Some(e), None),
@@ -1653,7 +1831,7 @@ fn find_thing(ctx: &Ctx<'_>, key: &str) -> ToolResult<(Thing, Option<Value>)> {
         },
     };
     let thing = match pick {
-        Some(e) if e.kind == EntryKind::Ship => ship_by_key(&e.key)?
+        Some(e) if e.kind == EntryKind::Ship => ship_by_key(ctx, &e.key)?
             .map(Thing::Ship)
             .ok_or_else(|| ToolError(format!("ship {} not in game-ships", e.key)))?,
         Some(e) => items
@@ -1666,7 +1844,15 @@ fn find_thing(ctx: &Ctx<'_>, key: &str) -> ToolResult<(Thing, Option<Value>)> {
             .ok_or_else(|| ToolError(format!("item {} not in game-item-tags", e.key)))?,
         None => return tool_err(format!("nothing matches {key:?}; try the search tool")),
     };
-    Ok((thing, marker))
+    let also = match pick {
+        Some(e) if marker.is_none() => also_named(&ranked, e, key),
+        _ => Vec::new(),
+    };
+    Ok(Found {
+        thing,
+        inexact: marker,
+        also,
+    })
 }
 
 /// Most entries a loadout category lists before the rest are only counted.
@@ -1900,12 +2086,11 @@ fn magazine(ctx: &Ctx<'_>, item: &ItemTags, stats: &Value) -> Option<Value> {
 }
 
 fn item(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
-    let (t, marker) = find_thing(ctx, a.need("key")?)?;
-    let (ident, stats) = describe(ctx, &t)?;
+    let mut found = find_thing(ctx, a.need("key")?)?;
+    let (ident, stats) = describe(ctx, &found.thing)?;
     let mut out = with_header(ctx, json!({"item": ident}));
-    if let Some(m) = marker {
-        out["inexact"] = m;
-    }
+    found.mark(&mut out);
+    let t = found.thing;
     let made = match &t {
         Thing::Item(i) => crafted(
             ctx,
@@ -1950,6 +2135,26 @@ struct ShopRow {
     not_on_live: Option<bool>,
 }
 
+/// Rows of each shop when a place has several.
+const ITEMS_PER_SHOP: usize = 8;
+
+/// What to add when a commodity was asked and no item shop lists it: an empty list would
+/// read as "nobody trades it".
+fn commodity_note(ctx: &Ctx<'_>, shown: &[&ItemTags]) -> Option<String> {
+    if !shown.iter().any(|i| i.ty.as_deref() == Some("Cargo")) {
+        return None;
+    }
+    let ask = if ctx.store.cfg.uex_api.is_some() {
+        "ask uex_commodity_prices"
+    } else {
+        "a server started with --online answers them (uex_commodity_prices)"
+    };
+    Some(format!(
+        "{} is a commodity: it is traded at commodity kiosks, which this list of item shops does not cover; {ask}",
+        shown[0].name
+    ))
+}
+
 fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let place = a.str("place");
     let Some(q) = a.str("item") else {
@@ -1970,7 +2175,14 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             },
             place,
         );
-        let cut = limit_shop(&report, Some(SHOP_ITEM_LIMIT), Some(MAX_LIMIT));
+        // One shop in full (as far as the answer goes); of several, enough of each to tell
+        // them apart. Thirteen shops at 25 rows each was 26 KB for "what is sold in Orison".
+        let per_shop = if report.terminals.len() > 1 {
+            ITEMS_PER_SHOP
+        } else {
+            SHOP_ITEM_LIMIT
+        };
+        let cut = limit_shop(&report, Some(per_shop), Some(MAX_LIMIT));
         let mut v = with_header(ctx, json!({"place": place, "rows": cut.rows}));
         if cut.list_only == Some(true) {
             v["places"] = json!(cut.places);
@@ -1978,6 +2190,19 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             v["notes"] = json!(["too many terminals match; name one of these places"]);
         } else {
             v["terminals"] = page(&cut.terminals, a)?;
+            if cut
+                .terminals
+                .iter()
+                .any(|t| t.item_count.is_some_and(|n| n > t.items.len()))
+            {
+                v["notes"] = json!([format!(
+                    "at most {per_shop} rows per shop (itemCount is all it sells); shop_inventory with a terminalId lists one shop in full, by category"
+                )]);
+            } else if cut.terminals.is_empty() {
+                v["notes"] = json!([format!(
+                    "no shop at a place named {place:?} in UEX's list; give a station, city, moon, planet or system"
+                )]);
+            }
         }
         v["source"] = json!("UEX (player-reported), not game files");
         return Ok(v);
@@ -1987,9 +2212,14 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     // its seats, doors and toys).
     let vehicle =
         more::vehicle_sellers(ctx, q, place, corpus.d.terminals.as_deref().unwrap_or(&[]));
+    // Ships whose names hold the words asked ("Cutlass"), offered beside the items.
+    let like = match vehicle {
+        Some(_) => None,
+        None => more::vehicles_like(ctx, q),
+    };
     let found = match resolve(ctx, q) {
         Ok(f) => f,
-        Err(_) if vehicle.is_some() => Resolved {
+        Err(_) if vehicle.is_some() || like.is_some() => Resolved {
             items: Vec::new(),
             inexact: None,
         },
@@ -2003,6 +2233,7 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             .collect(),
         None => found.items.iter().take(3).collect(),
     };
+    let shown_items = shown.clone();
     let mut out = Vec::new();
     for i in shown {
         let r = obtain(
@@ -2054,10 +2285,23 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             if let Some(m) = found.inexact {
                 v["inexact"] = m;
             }
+            if let Some(names) = like {
+                v["vehicles"] = names;
+            }
         }
     }
+    let mut notes: Vec<String> = Vec::new();
     if !corpus.shops_loaded {
-        v["notes"] = json!([NO_UEX]);
+        notes.push(NO_UEX.into());
+    }
+    let sold = out
+        .iter()
+        .any(|r| r["shops"]["total"] != json!(0) || r["shopsElsewhere"].is_u64());
+    if !sold && let Some(n) = commodity_note(ctx, &shown_items) {
+        notes.push(n);
+    }
+    if !notes.is_empty() {
+        v["notes"] = json!(notes);
     }
     Ok(v)
 }
@@ -2171,9 +2415,42 @@ fn add_carried(ctx: &Ctx<'_>, class: &str, v: Option<&mut Value>) {
     }
 }
 
+/// `Quantainium (Raw)`, `Gold (Ore)`, `Hephaestanite (R)` -> the ore's plain name.
+fn bare_ore(name: &str) -> &str {
+    let n = name.trim();
+    n.strip_suffix(')')
+        .and_then(|x| x.rsplit_once('('))
+        .filter(|(_, form)| {
+            ["raw", "ore", "r"]
+                .iter()
+                .any(|f| form.eq_ignore_ascii_case(f))
+        })
+        .map_or(n, |(bare, _)| bare.trim_end())
+}
+
+/// Where a spawn location is, readable: its body, else a name from its key
+/// ([`crate::hints::belt_place`]).
+fn spawn_place(spawns: &MiningSpawns, location: &str, body: Option<&str>) -> String {
+    crate::hints::belt_place(location, body, |stem| {
+        spawns
+            .ore_spawns
+            .iter()
+            .find(|s| s.location.eq_ignore_ascii_case(stem))
+            .and_then(|s| s.body.clone())
+    })
+}
+
 fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let q = a.need("ore")?;
     let mut reports = ctx.mined(q)?;
+    // The form of the name other answers and the game's own lists use: "Quantainium (Raw)".
+    let q = match bare_ore(q) {
+        bare if reports.is_empty() && bare != q => {
+            reports = ctx.mined(bare)?;
+            bare
+        }
+        _ => q,
+    };
     // Not an ore: a plant or other harvestable asked here is answered as where_found does.
     let mut harvested = Vec::new();
     let mut marker = None;
@@ -2224,11 +2501,24 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         }
     }
     let mut out = Vec::new();
-    for r in &reports {
+    let spawns = ctx.mining_spawns()?;
+    for r in &mut reports {
+        for b in &mut r.belts {
+            let system = crate::hints::system_name(b.system.as_deref(), &b.location);
+            b.body = Some(spawn_place(&spawns, &b.location, b.body.as_deref()));
+            b.system = system;
+        }
+        let r = &*r;
         let quality = ctx.quality(&r.ore, std::slice::from_ref(r))?;
+        // The game's own spelling where the element's differs ("Sileron" is Stileron).
+        let name = quality
+            .first()
+            .map(|q| bare_ore(&q.name).trim_start_matches("Raw "))
+            .filter(|n| !n.is_empty() && !n.contains(['_', '@']))
+            .unwrap_or(&r.name);
         out.push(json!({
             "ore": r.ore,
-            "name": r.name,
+            "name": name,
             "rocks": r.rocks,
             "belts": camel(page(&r.belts, a)?),
             "spots": camel(page(&r.spots, a)?),
@@ -2236,6 +2526,7 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             "app": more::app_link("mining", &r.name),
         }));
     }
+    let nothing = out.is_empty() && harvested.is_empty();
     let mut v = with_header(
         ctx,
         json!({
@@ -2255,6 +2546,11 @@ fn where_mined(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     if let Some(m) = marker {
         v["inexact"] = m;
+    }
+    if nothing {
+        v["note"] = json!(format!(
+            "no ore, mineral or harvestable named {q:?} in this build's spawn data. That is about the name: try another spelling, or scan_signature without arguments for the rocks there are"
+        ));
     }
     if !harvested.is_empty() {
         v["harvested"] = json!(harvested);
@@ -2347,9 +2643,14 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         a.str("at"),
         corpus.d.terminals.as_deref().unwrap_or(&[]),
     );
+    // Ships whose names hold the words asked ("Cutlass"), offered beside the items.
+    let like = match vehicle {
+        Some(_) => None,
+        None => more::vehicles_like(ctx, q),
+    };
     let (n, mut reports, mut marker) = match first_report(ctx, &corpus, q, a.str("at")) {
         Ok(r) => r,
-        Err(_) if vehicle.is_some() => (0, Vec::new(), None),
+        Err(_) if vehicle.is_some() || like.is_some() => (0, Vec::new(), None),
         Err(e) => return Err(e),
     };
     if vehicle.is_some() {
@@ -2398,6 +2699,9 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     if let Some(m) = marker {
         v["inexact"] = m;
+    }
+    if let Some(names) = like {
+        v["vehicles"] = names;
     }
     if let Some(o) = &owner {
         v["ownedBy"] = json!({"characters": o.characters, "owned": o.count});
@@ -2719,6 +3023,47 @@ fn contract(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             .cloned()
             .unwrap_or_else(|| stem.to_string())
     };
+    // Contract codename -> what a Wikelo trade takes. The contract records do not hold it;
+    // read only when such a contract matches (`handIns` stays away when it cannot be read).
+    let trades: std::cell::OnceCell<HashMap<String, Value>> = std::cell::OnceCell::new();
+    let hand_ins = |c: &Value| -> Option<Value> {
+        if s(c, "contractor").as_deref() != Some("Wikelo") {
+            return None;
+        }
+        trades
+            .get_or_init(|| {
+                let Ok(d) = ctx.json(WIKELO_TRADES) else {
+                    return HashMap::new();
+                };
+                let list = |v: &Value, k: &str| -> Vec<Value> {
+                    v.get(k)
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                };
+                let mut out = HashMap::new();
+                for t in list(&d, "trades") {
+                    let items: Vec<Value> = list(&t, "handIns")
+                        .iter()
+                        .map(|h| {
+                            json!({
+                                "item": s(h, "item").map(|i| item_label(&i)),
+                                "amount": h.get("amount"),
+                                "kind": h.get("kind"),
+                            })
+                        })
+                        .collect();
+                    for name in list(&t, "contracts").iter().filter_map(Value::as_str) {
+                        if !items.is_empty() {
+                            out.insert(name.to_string(), json!(items));
+                        }
+                    }
+                }
+                out
+            })
+            .get(&s(c, "debugName")?)
+            .cloned()
+    };
     // One row per distinct (needs, gives): its places merged.
     let mut rows: Vec<(String, Value, Vec<String>, usize, f64)> = Vec::new();
     for c in contracts {
@@ -2785,6 +3130,7 @@ fn contract(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 "crimeStat": rq.get("crimeStat"),
                 "completed": (!completed.is_empty()).then_some(completed),
                 "buyIn": c.get("buyIn"),
+                "handIns": hand_ins(c),
             }),
             0,
         );
@@ -2914,7 +3260,7 @@ fn contract(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         .collect();
     let mut v = json!({
         "contracts": page(&out, a)?,
-        "note": "standing from/to: the rank range the contract is offered in, rep = the reputation that rank starts at. payout \"calculated\": the server works it out, the records hold no amount. cooldown: as the record states it, no unit given (values fit minutes). completed: earlier contracts to finish first (count of them, `of` the ones that unlock it). where: mission localities",
+        "note": "standing from/to: the rank range the contract is offered in, rep = the reputation that rank starts at. payout \"calculated\": the server works it out, the records hold no amount. cooldown: as the record states it, no unit given (values fit minutes). completed: earlier contracts to finish first (count of them, `of` the ones that unlock it). handIns: what a Wikelo trade takes. where: mission localities",
     });
     if let Some(o) = &owner {
         v["ownedBy"] = owned_summary(o);
@@ -3150,11 +3496,15 @@ fn compare(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     let mut idents = Vec::new();
     let mut markers = Vec::new();
+    let mut also: Vec<Value> = Vec::new();
     let mut nums: Vec<Vec<(String, f64)>> = Vec::new();
     for k in &keys {
-        let (t, marker) = find_thing(ctx, k)?;
-        markers.extend(marker);
-        let (ident, stats) = describe(ctx, &t)?;
+        let f = find_thing(ctx, k)?;
+        markers.extend(f.inexact);
+        if !f.also.is_empty() {
+            also.push(json!({"asked": k, "matches": f.also}));
+        }
+        let (ident, stats) = describe(ctx, &f.thing)?;
         let mut n = Vec::new();
         if let Some(s) = &stats {
             let rec = s.get("record").unwrap_or(s);
@@ -3197,6 +3547,9 @@ fn compare(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     v["rows"] = page(&rows, a)?;
     if !markers.is_empty() {
         v["inexact"] = json!(markers);
+    }
+    if !also.is_empty() {
+        v["alsoMatches"] = json!(also);
     }
     if rows.is_empty() {
         v["notes"] = json!([
@@ -3401,8 +3754,9 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         // A build cached here with this dataset usable wins (it has the descriptions); else,
         // online, the published one.
         Some(b)
-            if published_build(ctx.store, b)?.is_some()
-                && !cached_usable(ctx.store, from_ch, b, &ds) =>
+            // The local copy first: it answers without the network.
+            if !cached_usable(ctx.store, from_ch, b, &ds)
+                && published_build(ctx.store, b)?.is_some() =>
         {
             published_side(ctx.store, b, &ds)?
         }
@@ -3594,9 +3948,12 @@ fn status(store: &Store) -> ToolResult<Value> {
     Ok(json!({
         "channels": channels,
         "server": {"rss": crate::rss::now(), "loaded": store.loaded()},
-        "uexFolder": store.cfg.uex_dir.as_ref().map(|d| d.display().to_string()),
+        "uexFolder": store.cfg.uex_dir.as_ref()
+            .map(|d| crate::arguments::without_home(&d.display().to_string())),
         "uexPresent": store.uex(PRICES_FILE).is_some(),
-        "network": if store.cfg.prebuilt.is_some() {
+        "network": if store.cfg.uex_api.is_some() || store.cfg.wiki_api.is_some() {
+            "online: published game data dumps from GitHub (voidput/sc-gamedata-dumps), prices from UEX (uexcorp.space) and articles from starcitizen.tools and star-citizen.wiki, over HTTPS; only the words of a question that needs them are sent, no data about you"
+        } else if store.cfg.prebuilt.is_some() {
             "online: published game data dumps from GitHub (voidput/sc-gamedata-dumps) over HTTPS; no data about you is sent"
         } else {
             "none: this server makes no network request and listens on this computer only"
@@ -4363,7 +4720,16 @@ impl Tools {
         }
     }
 
+    ///
+    /// Arguments are first read in the types the tool's schema declares
+    /// ([`crate::arguments::checked`]); an error never holds the user's home folder.
     pub fn call(&self, name: &str, args: &Map<String, Value>) -> ToolResult<Value> {
+        self.answer(name, args)
+            .map_err(|e| ToolError(crate::arguments::without_home(&e.0)))
+    }
+
+    fn answer(&self, name: &str, args: &Map<String, Value>) -> ToolResult<Value> {
+        let mut read = None;
         // An argument the tool does not take is an error, not ignored: a misspelt or
         // misheard name would otherwise answer something else without saying so.
         if let Some(def) = self.definitions().into_iter().find(|d| d.name == name) {
@@ -4386,8 +4752,12 @@ impl Tools {
                     takes.join(", ")
                 ));
             }
+            read = Some(
+                crate::arguments::checked(&def.input_schema, args)
+                    .map_err(|e| ToolError(format!("{name}: {e}")))?,
+            );
         }
-        let a = Args(args);
+        let a = Args(read.as_ref().unwrap_or(args));
         if name == "status" {
             return status(&self.store);
         }

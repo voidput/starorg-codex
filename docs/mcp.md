@@ -237,7 +237,9 @@ variable.
 
 Every tool takes an optional `channel` (`LIVE`, `PTU`, ...; default the app's default channel,
 else LIVE). An argument a tool does not take is an error that names it and what the tool takes
-(a misheard name is not ignored).
+(a misheard name is not ignored). A value in another JSON type that says the same thing is taken
+as meant (a shop id as a number, `"500"` for a number, `"true"`); any other wrong type is an error
+that names the argument, and so is a text of more than 500 characters.
 
 **Map links.** `planet`, `travel` (each end), `law` with `at`, and `where_mined` add `map`: a
 link to the StarOrg Labs map (`https://lab.starorg.tools/map.html`) opened on the place (a
@@ -257,18 +259,18 @@ previous page as `cursor`. Answers are compact JSON.
 | Tool | Asks | Reads |
 |---|---|---|
 | `search` | items, ship weapons and components, and ships by name, class, maker, type (fuzzy, typos allowed) | `game-search-index` (from item-tags + ships), ship-components |
-| `item` | one item or ship: identity, tags, loot eligibility, stats (an FPS weapon: game-weapons' full stats joined with fps-weapons); `crafted` for an item a blueprint makes (below); `magazine` (name, key, rounds) for a weapon; a ship's `loadout` as short lines per category and `loadoutPorts`, the parts it holds | item-tags; the stats dataset of its type (weapons + fps-weapons, armor, ship-components, consumables) or ships; blueprints |
-| `where_to_buy` | shops for an item (cheapest first), or what a place sells | item-tags + UEX files, if there |
+| `item` | one item or ship: identity, tags, loot eligibility, stats (an FPS weapon: game-weapons' full stats joined with fps-weapons); `crafted` for an item a blueprint makes (below); `magazine` (name, key, rounds) for a weapon; a ship's `loadout` as short lines per category and `loadoutPorts`, the parts it holds; `alsoMatches`: up to six other things the words name (`Q7` a module and a ship), ships first | item-tags; the stats dataset of its type (weapons + fps-weapons, armor, ship-components, consumables) or ships; blueprints |
+| `where_to_buy` | shops for an item (cheapest first), or what a place sells (of several shops eight rows each, with `itemCount`; `shop_inventory` lists one in full). `vehicles`: ships and vehicles whose names hold the words asked ("Cutlass"), to ask with. A commodity gets a note that kiosks are not item shops | item-tags + UEX files, if there |
 | `shop_inventory` | everything one shop sells (`terminal`: a UEX terminal name or id), by category, with buy and sell prices, the day UEX last confirmed each row and the class name when linked; `category` keeps one category. A name several shops fit (a place) answers their list with ids | UEX files; item-tags (+ ship-components) to name and link rows |
 | `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below); `harvested`: where a plant or other harvestable grows (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
-| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares). A harvestable asked here (not an ore) gets `harvested`; a misspelt ore name (`quantanium`) is answered with the closest ore and `inexact` (a typo only: one edit for 4 to 6 letters and never a replaced letter, two from 7 letters) | mining-spawns, item-sources, commodities; bodies |
+| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares). A harvestable asked here (not an ore) gets `harvested`; a misspelt ore name (`quantanium`) is answered with the closest ore and `inexact` (a typo only: one edit for 4 to 6 letters and never a replaced letter, two from 7 letters). Listed names work too (`Quantainium (Raw)`). `body` reads as a place also for presets without one (`Lagrange points`), and `system` is a star system or absent | mining-spawns, item-sources, commodities; bodies |
 | `scan_signature` | what a mining scan shows: with `signature`, the rocks it can be as a count of one rock's signature (a cluster shows the sum), with mining kind, tier, site and scanner names, or the three closest marked `inexact`; without it, the table of every rock signature, optionally filtered by `ore` | mining-spawns |
-| `contract` | what a contract needs and gives (`unlocks`: contracts finishing it opens; `owned_by`: a pool's blueprints owned, `1/10`), by words in its title, contractor, type or codename: the standing range (rank names and the reputation each starts at), other reputation conditions (`not`: must not hold), crime stat, earlier contracts to finish (count and which grant the unlock), buy-in; reputation amounts per faction and scope, payout (`calculated`: no amount in the records), items, blueprint pools with chance, badges; cooldown (no unit in the records), once only, localities. Variants alike are merged (`variants`, `where` combined); sorted by rank needed; `unreleased` adds not-for-release rows | contracts, reputation, item-tags |
+| `contract` | what a contract needs and gives (`unlocks`: contracts finishing it opens; `owned_by`: a pool's blueprints owned, `1/10`), by words in its title, contractor, type or codename: the standing range (rank names and the reputation each starts at), other reputation conditions (`not`: must not hold), crime stat, earlier contracts to finish (count and which grant the unlock), buy-in, for a Wikelo trade the `handIns` (what to bring); reputation amounts per faction and scope, payout (`calculated`: no amount in the records), items, blueprint pools with chance, badges; cooldown (no unit in the records), once only, localities. Variants alike are merged (`variants`, `where` combined); sorted by rank needed; `unreleased` adds not-for-release rows | contracts, reputation, item-tags; wikelo-trades for a Wikelo contract |
 | `reputation` | a faction's reputation tracks (scopes): ranks in order with the reputation each starts at and its drift, and the rep released contracts give on the track (min, max, examples). Inferred: the ladder is the ranks contracts name plus the ranks of their record-name family; the game's scope records are not extracted | contracts, reputation |
-| `law` | crimes (`crime`: felony, CrimeStat points, lifetime, cool-off, late-fine escalation), jurisdictions (`jurisdiction`, or `at` a place: its own or its nearest parent's) with base fine, stolen goods allowed, prohibited goods, controlled substances, local crimes. No fine formula in the records | law, starmap |
+| `law` | crimes (`crime`: felony, CrimeStat points, lifetime, cool-off, late-fine escalation; a drug or good given there is answered under `goods`: which jurisdictions control or prohibit it), jurisdictions (`jurisdiction`, or `at` a place: its own or its nearest parent's) with base fine, stolen goods allowed, prohibited goods, controlled substances, local crimes. No fine formula in the records | law, starmap |
 | `refine` | refining methods with the game's yield, cost and speed ratings (best yield first), an ore's raw and refined form (`ore`), workload levels and settings. No percentages, prices, durations or stations in the records | refining |
-| `travel` | straight-line distance between two places of one system; with `ship` (its default drive) or `drive`, an estimated quantum time (top speed, stage-one acceleration up and down, spool). A place without a position uses its parent's (`positionOf`); different systems are not routed | starmap, ship-components, ships |
-| `cargo` | a ship's cargo SCU and grids (`ship`), or ships with at least `min_scu`, largest first (variants of one name and capacity merged), with the game's loading rules | ships, cargo |
+| `travel` | straight-line distance between two places of one system; with `ship` (its default drive) or `drive`, an estimated quantum time (top speed, stage-one acceleration up and down, spool; a ship's name is looked up among ships, `inexact` when it was a guess). A place without a position uses its parent's (`positionOf`); different systems are not routed | starmap, ship-components, ships |
+| `cargo` | a ship's cargo SCU and grids (`ship`, looked up among ships only: `C2` is the Hercules; other ships of the same words under `alsoMatches`), or ships with at least `min_scu`, largest first (variants of one name and capacity merged), with the game's loading rules | ships, cargo |
 | `rules` | global settings by `topic`: salvage, quantum, cargo, refining | salvage, quantum, cargo, refining |
 | `planet` | a planet, moon, belt or Lagrange point: atmosphere (pressure, temperature at altitude 0, gases), gravity, day length, weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem layers, the nearest thing to biomes in the data) with the mining rocks (deposit, tier, scan signature, density) and hand pickups on each; others list their spawn-table groups with shares. No creature spawns are extracted | bodies, mining-spawns |
 | `voice_guide` | every player-facing name, for a voice assistant's speech recognition and name matching: ores (the game's commodity name, with mining kinds), harvestables, systems, bodies (with map key), stations, ships, weapons, components, commodities, factions (contractors). Skins folded into the base name (`Vendetta "Snow Camo" HMG` -> `Vendetta HMG`); string keys, class names and test records left out; alphabetical (the data gives no use counts). `spoken` has say-forms for Roman numerals (`Nyx I` -> `Nyx One`). `kinds` picks lists, `limit` caps each. Meant for a program at start-up | mining-spawns, commodities, item-tags, starmap, ships, weapons, contracts |
@@ -293,7 +295,7 @@ default, and `ownedBy.warnings` says so.
 ### Names, typos and ship weapons
 
 An item argument is a class name or a name. An exact name, or a name holding every word asked,
-is a match. Anything else (a typo, or an item that does not exist) is answered about the
+is a match. Records the game gives no name (props, packaging) come after the named ones. Anything else (a typo, or an item that does not exist) is answered about the
 **closest** name, and the answer then carries an `inexact` object: `asked`, `used` (key and
 name), up to four `others`, and a note. A client should tell the user it guessed rather than
 answer as if it had found the item; with nothing close, the tool returns an error pointing at
@@ -709,7 +711,10 @@ in the app shows these numbers first. Details: addendum 7.18.
   `localhost`/`127.0.0.1` (DNS rebinding), caps request bodies at 1 MiB, and answers one
   endpoint, `/mcp`. A request must arrive whole within 10 seconds of its connection, and the
   body is read only after the origin and token checks, so a program without the token cannot
-  hold one of the 8 connections for longer or make the server read more than 16 KiB.
+  hold one of the 8 connections for longer or make the server read more than 16 KiB. A ninth
+  request at the same time waits for a free connection, up to 12 seconds, then gets `503`.
+- Answers and errors write your home folder as `~`, so a path in them does not carry your
+  account's name.
 - Your owned blueprints, character names and fleet are personal data. They are answered only to
   the local client you connected; StarOrg Codex sends them nowhere. What that client (an AI
   assistant) then does with an answer is up to the client and its provider: an assistant that
@@ -730,4 +735,25 @@ JSON-RPC 2.0, MCP revisions 2025-06-18 (preferred), 2025-03-26 and 2024-11-05; `
 `ping`, `tools/list`, `tools/call`. Streamable HTTP: `POST /mcp` answers with one
 `application/json` body (`202` for notifications), `GET` is `405` (no server-initiated stream),
 `DELETE` ends the session; `Mcp-Session-Id` is issued at `initialize`; `MCP-Protocol-Version`
-is checked when sent. Code: `crates/starorg-mcp`; the CLI links it without the `http` feature.
+is checked when sent. Over stdio a line that is no message (broken JSON, not UTF-8, over 1 MiB) is
+answered with an error and the next line is read; only the end of input ends the server. A tool
+that fails inside fails its own call. Requests are answered in order, so a question that reads the
+game holds up the ones after it, and `notifications/cancelled` does not stop a running one. Code:
+`crates/starorg-mcp`; the CLI links it with the `http` feature.
+
+## Checks before a release
+
+`crates/starorg-mcp/tests/tools/hardening.rs` asks every tool the same table of good, odd and
+broken questions on synthetic data (CI). A new tool fails it until it has a row there. Against a
+real install, by hand:
+
+```sh
+git clone --depth 1 -b <LIVE build> https://github.com/voidput/sc-gamedata-dumps .tmp/dump
+STARORG_GAME_DIR="<folder that holds LIVE>" STARORG_DUMP_DIR=$PWD/.tmp/dump \
+  cargo test --release -p starorg-cli --test mcp_real -- --ignored --nocapture
+```
+
+It reads the game only, writes its cache to a temporary folder (`STARORG_MCP_CHECK_DIR` keeps
+one), and checks names as people type them, answers that must agree with each other, and ship,
+weapon, loot, law and planet numbers against the published dump, which sc-gamedata extracted on
+its own. It ends with each tool's largest answer and slowest time.
