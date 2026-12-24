@@ -19,7 +19,7 @@
 
 use crate::collate::compare_names;
 use crate::domain::{Domain, DomainError, ParseContext, field};
-use crate::helpers_world::{js_trim, last_segment, literal_newlines, strip_tags};
+use crate::helpers_world::{group_label, js_trim, last_segment, literal_newlines, phi, strip_tags};
 use crate::localization::{
     LocRefs, Localization, NameStatus, is_placeholder_name, loc_key, loc_refs, localize,
     name_status_field,
@@ -169,7 +169,6 @@ pub fn quality_steps(
     bands: Option<&[QualityBand]>,
     curve: Option<&QualityDistribution>,
 ) -> Option<Vec<QualityStep>> {
-    use crate::query::quality::phi;
     let bands = bands.filter(|b| !b.is_empty())?;
     let lo = curve.and_then(|c| c.min).unwrap_or(0.0);
     let hi = curve.and_then(|c| c.max).unwrap_or(1000.0);
@@ -221,7 +220,6 @@ pub fn with_steps(quality: Option<ResourceQuality>) -> Option<ResourceQuality> {
 
 /// `resourceLinks`: the cross-record fields of each resource (labels, raw links, cargo).
 pub fn resource_links(resources: Vec<ResourceType>, items: &[CommodityItem]) -> Vec<ResourceType> {
-    use crate::query::commodities::group_label;
     let lower = |s: &str| s.to_lowercase();
     let linked: Vec<ResourceType> = resources
         .iter()
