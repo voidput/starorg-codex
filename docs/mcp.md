@@ -110,6 +110,31 @@ claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
 
 When UEX refuses the token (expired or mistyped), each request is asked once more without it, so the public endpoints keep working; only the endpoints that need a token then fail, with the token error.
 
+Shop answers (`where_to_buy`, `shop_inventory`, the shop lines of `how_to_obtain`) read the
+same UEX files the app downloads. Under `--online` a server fetches them in the background
+into `<cache>/mcp/online/uex-market/` when they are missing or older than 6 hours, one server
+at a time (a lock file with its process id); until they are there, shop answers say there is
+no shop data.
+
+Ships and ground vehicles: the game files do not say who sells them (the server sets shop
+stock), so `--online` also fetches UEX's vehicle purchase and rental prices
+(`uex-vehicle-prices.json`, same folder and schedule; the app does not download it). When the
+name asked is a ship or vehicle, with or without its maker (`ATLS GEO`, `Drake Cutlass Black`,
+`ARGO_ATLS_GEO`), `where_to_buy` and `how_to_obtain` add a `vehicle` block: the sellers to buy
+(`buy`) and to rent (`rent`) at, cheapest first, each with `shopsElsewhere` and
+`cheapestElsewhere` for a place. Items then count only when their name is exactly the one
+asked, so the vehicle's seats, doors and toys are left out. Without the file, a vehicle the
+game data knows gets a note that there is no vehicle shop data rather than an empty list.
+
+The list of published builds is saved in `<cache>/mcp/online/dump-channels.json`. A server
+started within 10 minutes of the last listing uses it without asking GitHub (a gateway starts
+one server per session, and GitHub allows an address about 60 unsigned API calls an hour).
+When the API refuses (its unsigned limit), the repository's releases feed
+(`github.com/voidput/sc-gamedata-dumps/releases.atom`, not counted against that limit) is
+asked instead; it only says which builds exist, and every file still comes through the
+verified API. When neither answers, a saved listing of any age is used, with a line on
+stderr; only with none saved does the server stop.
+
 What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
 are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`
 tool says so per channel. The string table and the `string` tool need a game install.

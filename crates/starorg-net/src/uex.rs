@@ -477,6 +477,69 @@ pub fn fetch_market(
     Ok(FetchReport { bytes, ..report })
 }
 
+/// `uex-vehicle-prices.json`: ships and ground vehicles for sale and for rent per terminal,
+/// `{ _source, _fetched, purchases: [...], rentals: [...], summary: { purchases, rentals } }`.
+/// Not one of [`FILES`]: the app does not fetch it; `mcp --online` does.
+pub const VEHICLE_PRICES_FILE: &str = "uex-vehicle-prices.json";
+
+/// The columns a vehicle price row keeps.
+pub const VEHICLE_PRICE_KEYS: &[&str] = &[
+    "id_vehicle",
+    "id_terminal",
+    "vehicle_name",
+    "terminal_name",
+    "price_buy",
+    "price_rent",
+    "date_modified",
+];
+
+/// Fetches `vehicles_purchases_prices_all` and `vehicles_rentals_prices_all` and writes
+/// [`VEHICLE_PRICES_FILE`] into `dir` (atomically). Nothing is written unless both answer
+/// with rows. Returns the purchase and rental row counts.
+pub fn fetch_vehicle_prices(
+    t: &dyn UexTransport,
+    dir: &Path,
+    token: Option<&str>,
+) -> Result<(usize, usize), UexError> {
+    let buy = rows_of(
+        "vehicles_purchases_prices_all",
+        &t.get("vehicles_purchases_prices_all", token)?,
+        token,
+    )?;
+    let rent = rows_of(
+        "vehicles_rentals_prices_all",
+        &t.get("vehicles_rentals_prices_all", token)?,
+        token,
+    )?;
+    if buy.is_empty() || rent.is_empty() {
+        return Err(UexError::Bad(format!(
+            "{} vehicle purchase and {} rental prices; keeping the file there was",
+            buy.len(),
+            rent.len()
+        )));
+    }
+    let trim = |v: &[Value]| -> Vec<Value> {
+        v.iter()
+            .map(|r| trim_nonzero(r, VEHICLE_PRICE_KEYS))
+            .collect()
+    };
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let mut body = file_body(
+        &iso_millis(ms),
+        "purchases",
+        trim(&buy),
+        serde_json::json!({ "purchases": buy.len(), "rentals": rent.len() }),
+    );
+    body["rentals"] = Value::Array(trim(&rent));
+    let b = serde_json::to_vec(&body).map_err(|e| UexError::Io(e.to_string()))?;
+    fsutil::write_atomic(&dir.join(VEHICLE_PRICES_FILE), &b)
+        .map_err(|e| UexError::Io(format!("{VEHICLE_PRICES_FILE}: {e}")))?;
+    Ok((buy.len(), rent.len()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
