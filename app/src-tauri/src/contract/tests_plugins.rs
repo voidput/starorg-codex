@@ -250,7 +250,14 @@ fn old_and_new_paths_agree() {
             "com.voidput.relay"
         ]
     );
-    assert!(l.plugins.iter().all(|p| !p.enabled), "all off by default");
+    // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
+    // default is off (tests/real_plugins.rs).
+    assert!(
+        l.plugins
+            .iter()
+            .all(|p| p.enabled == (p.id == "com.voidput.relay")),
+        "all off by default"
+    );
     // MCP: Settings' card switch, then the list.
     b.set_mcp_enabled(McpToggle { enabled: true }).unwrap();
     let mcp = |b: &MockBackend| row(&b.plugins_list().unwrap(), "com.voidput.mcp").clone();

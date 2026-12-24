@@ -4,10 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { rowActions, rowNote, sentText, signInText, startConfirm } from '../src/lib/relayplugin.ts';
+import { firstNeeded, partSummary, rowActions, rowNote, sentText, signInText, startConfirm } from '../src/lib/relayplugin.ts';
 import { closeText, firstMissingStep, missingFor, initialDraft, nextStep, sendsText, stepDone } from '../src/lib/relaywizard.ts';
-import { JoinQueue, wasOnText } from '../src/lib/relay.ts';
-import { RELAY_DEMO_STATES, createRelayMock, demoStatus } from '../src/lib/contract/mock-relay.ts';
+import { JoinQueue, relayOn, wasOnText } from '../src/lib/relay.ts';
+import { DEMO_JOIN_LINK, RELAY_DEMO_STATES, createRelayMock, demoStatus } from '../src/lib/contract/mock-relay.ts';
 import { createPluginsMock, relayRowState } from '../src/lib/contract/mock-plugins.ts';
 import { RELAY_PLUGIN, chipOf, grantText, stateLine } from '../src/lib/plugins.ts';
 import type { RelayStatus } from '../src/lib/contract/relay.ts';
@@ -124,27 +124,57 @@ test('the row state follows the relay; errors read as errors', () => {
   assert.match(grantText({ capability: 'trusted', scope: 'net-user-address' } as never), /address you enter/);
 });
 
-test('mock: the list and the relay share one switch, and another address stops it', async () => {
+test('mock: the plugin switch shows or hides the relay and never starts sharing', async () => {
   const relay = createRelayMock(
-    { status: samples.relay_status, sharing: samples.relay_status_sharing, demo: 'ready' },
+    { status: samples.relay_status, sharing: samples.relay_status_sharing, demo: 'sharing' },
     { fail: (c, m) => { throw new Error(`${c}: ${m}`); }, log: () => {}, telemetryOn: () => true, changed: () => plugins.changed() },
   );
   const status = () => relay.handlers.relay_status({}) as RelayStatus;
-  const plugins = createPluginsMock(samples.plugins_list, undefined, {
-    relay: status,
-    setRelay: (on) => void relay.handlers.set_relay_settings({ req: { settings: { ...status().settings, enabled: on }, password: null } }),
-    telemetryRuns: true,
-  });
+  const plugins = createPluginsMock(samples.plugins_list, undefined, { relay: status, setRelayPlugin: (on) => relay.setPlugin(on), telemetryRuns: true });
   let seen: PluginList | null = null;
   plugins.onChange((l) => (seen = l));
-  const row = () => plugins.handlers.plugins_list().plugins.find((p) => p.id === RELAY_PLUGIN)!;
-  assert.equal(row().enabled, false);
-  assert.equal(plugins.handlers.plugin_set_enabled({ req: { id: RELAY_PLUGIN, enabled: true, confirm: false } }).outcome, 'done');
-  assert.equal(status().settings.enabled, true);
-  assert.equal(seen!.plugins.find((p) => p.id === RELAY_PLUGIN)!.enabled, true);
+  const row = (l: PluginList = plugins.handlers.plugins_list()) => l.plugins.find((p) => p.id === RELAY_PLUGIN)!;
+  const set = (on: boolean) => plugins.handlers.plugin_set_enabled({ req: { id: RELAY_PLUGIN, enabled: on, confirm: false } }).outcome;
+  assert.ok(row().enabled && status().settings.enabled);
+  assert.equal(set(false), 'done');
+  assert.ok(!row(seen!).enabled && !status().plugin && !status().settings.enabled && status().groups.length === 0);
+  assert.throws(() => relay.handlers.relay_sign_in({}), /is off/);
+  assert.equal(set(true), 'done');
+  assert.ok(status().plugin && status().sign_in.signed_in && status().door && !status().settings.enabled);
+  assert.equal(row().activity, 'Not sharing. Nothing is sent');
+  await relay.handlers.set_relay_settings({ req: { settings: { ...status().settings, enabled: true }, password: null } });
   await relay.handlers.set_relay_settings({ req: { settings: { ...status().settings, address: 'wss://other.example.net' }, password: null } });
-  assert.equal(status().settings.enabled, false);
-  assert.equal(row().enabled, false);
-  assert.ok(!status().sign_in.signed_in && status().door === null);
-  assert.equal(plugins.handlers.plugin_set_enabled({ req: { id: RELAY_PLUGIN, enabled: true, confirm: false } }).outcome, 'needs_setup');
+  assert.ok(!status().settings.enabled && !status().sign_in.signed_in && status().door === null && row().enabled);
+  // A join link says it turns the plugin on, and starts nothing.
+  set(false);
+  const link = { req: { link: DEMO_JOIN_LINK } };
+  assert.equal((await relay.handlers.relay_parse_link(link)).join!.turns_plugin_on, true);
+  await relay.handlers.relay_accept_join(link);
+  assert.ok(status().plugin && !status().settings.enabled);
+});
+
+test('the parts of the page: one line each, the first that needs something', () => {
+  assert.equal(firstNeeded(fresh), 'join');
+  assert.equal(firstNeeded(demo('blocked')), 'join');
+  assert.equal(firstNeeded(demo('signed_out')), 'sign_in');
+  assert.equal(firstNeeded(demo('needs_sign_in')), 'sign_in');
+  assert.equal(firstNeeded(demo('ready')), null);
+  assert.deepEqual(partSummary(demo('ready'), false), { join: 'relay.example.org, room alpha', sign_in: 'Signed in as Test Pilot', data: 'Ship, Location' });
+  assert.deepEqual(partSummary(fresh, false), { join: 'No relay address yet', sign_in: 'Not signed in', data: 'Nothing chosen yet' });
+  assert.match(partSummary(demo('blocked'), false).join, /no password or invite yet/);
+});
+
+test('no relay part shows while its plugin is off', () => {
+  const off = samples.relay_status_plugin_off as RelayStatus;
+  assert.equal(relayOn(off), false);
+  assert.equal(relayOn(demo('ready')), true);
+  assert.equal(relayOn(null), false);
+  assert.equal(relayOn({ ...demo('ready'), available: false }), false);
+  // Every relay part in the window asks for it.
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  for (const f of ['components/screens/TelemetryScreen.svelte', 'components/telemetry/RelayIndicator.svelte', 'components/settings/SettingsSearchResults.svelte', 'components/settings/SettingsTree.svelte']) {
+    assert.match(src(f), /relay\.on\b/, f);
+    assert.doesNotMatch(src(f), /relay\.available/, f);
+  }
+  assert.match(src('components/telemetry/RelayPanel.svelte'), /<PluginOff plugin=\{RELAY_PLUGIN\}/);
 });

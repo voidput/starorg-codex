@@ -1676,6 +1676,9 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
         auth: Arc::new(FakeAuth::default()),
         browser: Arc::new(|_| Ok(())),
     });
+    // A new config.toml: the plugin is off until the user turns it on.
+    assert!(!h.on());
+    h.set_plugin(true).unwrap();
     ready(&h);
     h.reconcile();
     assert!(h.is_running());

@@ -462,6 +462,9 @@ impl RelayGroupPrefs {
 /// the room password or invite live in the OS keyring (the app's `tokens.rs`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RelayPrefs {
+    /// `plugin`: the Telemetry relay is part of the user's app (its switch in the Plugins list).
+    /// Off, also for every 1.x file: nothing of the relay runs, asks the keyring or shows.
+    pub plugin: bool,
     /// `enabled`: the user's own switch for sharing (off unless set to true).
     pub enabled: bool,
     /// `consent`: the version of the question the user answered with Start sharing
@@ -526,6 +529,9 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
             .and_then(toml::Value::as_integer)
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0),
+        plugin: get("plugin")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
         was_on: get("was_on")
             .and_then(toml::Value::as_bool)
             .unwrap_or(false),
@@ -598,6 +604,11 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
         t.insert("consent".into(), toml::Value::Integer(i64::from(p.consent)));
     } else {
         t.remove("consent");
+    }
+    if p.plugin {
+        t.insert("plugin".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("plugin");
     }
     if p.was_on {
         t.insert("was_on".into(), toml::Value::Boolean(true));
@@ -1091,6 +1102,7 @@ mod tests {
         let p = RelayPrefs {
             enabled: true,
             consent: RELAY_CONSENT,
+            plugin: true,
             was_on: false,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
@@ -1192,6 +1204,7 @@ mod tests {
         let on = RelayPrefs {
             enabled: true,
             consent: RELAY_CONSENT,
+            plugin: true,
             was_on: false,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),

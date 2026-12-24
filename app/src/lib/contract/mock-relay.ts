@@ -29,6 +29,8 @@ export interface RelayMockData {
    * dev mode shows each one (`?relay=<state>`, see [`RELAY_DEMO_STATES`]).
    */
   demo?: string | null;
+  /** The plugin is off at start, as in a new install (default: on). */
+  pluginOff?: boolean;
   /** A join link waiting as if it had opened the app (`?relaylink=1`: [`DEMO_JOIN_LINK`]). */
   pendingLink?: string | null;
   /** The status of a build without the relay; used with `demo: 'unavailable'`. */
@@ -190,6 +192,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   if (data.demo === 'unavailable' && data.unavailable) return createUnavailableRelayMock(data.unavailable, ctx);
   let demo = data.sharing ? (data.demo ? demoStatus(data.sharing, data.demo) : data.demoSharing ? data.sharing : null) : null;
   let settings: R.RelaySettings = structuredClone(data.status.settings);
+  let plugin = !data.pluginOff;
   /** The kept door: for this origin and room only. Never the value here. */
   let door: { origin: string; room: string; kind: R.RelayDoorKind } | null = null;
   /** The kept sign-in: its relay and claims only. */
@@ -206,7 +209,26 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     return 'error' in a ? null : a;
   }
 
+  /** With the plugin off: what the settings say, no relay part. */
+  function hidden(): R.RelayStatus {
+    const a = addr();
+    return { ...structuredClone(data.status), plugin: false, was_on: false, settings: { ...structuredClone(settings), enabled: false }, origin: a?.origin ?? null, host: a?.host ?? null, door: null, blocked_by: [], groups: [], preview: null, never_sent: [] };
+  }
+
+  /** As the app: every command but an accepted link is refused while the plugin is off. */
+  function needPlugin(): void {
+    if (!plugin) ctx.fail('invalid', 'The Telemetry relay is off. Turn it on in Settings, Add-ons, Plugins.');
+  }
+
+  function setPlugin(on: boolean): void {
+    leaveDemo();
+    settings = { ...settings, enabled: false };
+    plugin = on;
+    emit();
+  }
+
   function status(): R.RelayStatus {
+    if (!plugin) return hidden();
     const a = addr();
     const room = label(settings.room);
     const telemetryOn = ctx.telemetryOn();
@@ -225,6 +247,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     const parsed = settings.address ? parseAddress(settings.address) : null;
     return {
       available: true,
+      plugin: true,
       was_on: false,
       settings: structuredClone(settings),
       address_error: parsed && 'error' in parsed ? parsed.error : null,
@@ -278,8 +301,9 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   }
 
   const handlers: RelayHandlers = {
-    relay_status: () => (demo ? structuredClone(demo) : status()),
+    relay_status: () => (demo && plugin ? structuredClone(demo) : status()),
     set_relay_settings: ({ req }) => {
+      needPlugin();
       leaveDemo();
       const s = req.settings;
       let origin = '';
@@ -319,6 +343,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       return status();
     },
     relay_sign_in: () => {
+      needPlugin();
       leaveDemo();
       const a = requireAddr('signing in');
       token = { origin: a.origin, name: 'Test Pilot', expires: 4102444800 };
@@ -333,6 +358,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       return status();
     },
     relay_paste_token: ({ req }) => {
+      needPlugin();
       const a = requireAddr('the token');
       const t = req.token.trim().replace(/^Bearer\s+/, '');
       const parts = t.split('.');
@@ -352,6 +378,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       return status();
     },
     relay_sign_out: () => {
+      needPlugin();
       leaveDemo();
       token = null;
       settings = { ...settings, enabled: false };
@@ -373,6 +400,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
           sends: groupInfo.filter((g) => sends(settings.groups, g)).map((g) => g.group),
           replaces: a && a.origin !== j.relay.origin ? a.origin : null,
           turns_sharing_off: turnsSharingOff(j),
+          turns_plugin_on: !plugin,
           signed_in: !!(token && token.origin === j.relay.origin),
         },
         refused: null,
@@ -383,6 +411,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       if ('refused' in j) ctx.fail('invalid', (j as R.RelayLinkCheck).refused!.message);
       const ok = j as { relay: Addr; room: string };
       const paused = turnsSharingOff(ok);
+      plugin = true;
       door = { origin: ok.relay.origin, room: ok.room, kind: 'invite' };
       // Only the address and the room: the groups and the sign-in stay as they are. The switch
       // is never turned on; it is turned off when the link moves sharing to another room.
@@ -407,6 +436,8 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   };
 
   return {
+    /** The plugin's switch in the Plugins list. */
+    setPlugin,
     handlers,
     onRelay(cb: (e: R.RelayEvent) => void): () => void {
       listeners.add(cb);
@@ -444,6 +475,7 @@ function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCt
     relay_dismiss_link: () => null,
   };
   return {
+    setPlugin(_on: boolean): void {},
     handlers,
     onRelay(_cb: (e: R.RelayEvent) => void): () => void {
       return () => {};

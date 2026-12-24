@@ -24,8 +24,7 @@
   import { getTransport, toContractError } from '@/lib/contract/client';
   import { pluginsApi, type PluginAudit, type PluginInfo, type PluginList, type PluginRef } from '@/lib/contract/plugins';
   import { auditKindText, cardShown, chipOf, grantText, holdsText, offProvider, pauseConfirm, providerConfirm, refsText, RELAY_PLUGIN, SESSION_ONLY_TEXT, stateLine, type ConfirmText } from '@/lib/plugins';
-  import { setupBlock } from '@/lib/relay';
-  import { startConfirm } from '@/lib/relayplugin';
+  import { offConfirm } from '@/lib/relayplugin';
   import { relay } from '@/lib/stores/relay.svelte';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { SETTINGS_CATEGORIES } from '@/lib/settings';
@@ -40,8 +39,6 @@
   /** The open confirm: what it says and what its button does. */
   let confirm = $state<{ text: ConfirmText; run: () => Promise<void> } | null>(null);
   let confirmBusy = $state(false);
-  /** The open confirm is the relay's. */
-  let relayAsked = false;
 
   async function load() {
     try {
@@ -75,29 +72,25 @@
     void revealSetting(cat, anchor);
   }
 
-  /** The relay sends data off this PC: what is missing opens its setup, else it asks first. */
-  async function askRelay(p: PluginInfo) {
-    const s = await relay.load(true);
-    if (!s || setupBlock(s.blocked_by)) relay.openWizard('missing');
-    else {
-      relayAsked = true;
-      confirm = { text: startConfirm(s), run: () => set(p, true, true) };
-    }
-  }
-
   async function set(p: PluginInfo, on: boolean, ok = false) {
     busy.add(p.id);
     error = null;
     try {
-      if (on && !ok && p.id === RELAY_PLUGIN) return await askRelay(p);
+      if (!on && !ok && p.id === RELAY_PLUGIN) {
+        const s = await relay.load(true);
+        if (s?.settings.enabled) {
+          confirm = { text: offConfirm(s), run: () => set(p, false, true) };
+          return;
+        }
+      }
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       list = r.list;
+      if (p.id === RELAY_PLUGIN) await relay.load(true);
       if (r.outcome === 'needs_confirm') {
         const pauses: PluginRef[] = r.pauses;
         confirm = { text: pauseConfirm(p, pauses), run: () => set(p, false, true) };
       } else if (r.outcome === 'needs_setup' && r.setup) {
-        if (p.id === RELAY_PLUGIN) relay.openWizard('missing');
-        else open(r.setup);
+        open(r.setup);
       } else if (r.outcome === 'refused') {
         error = r.message;
       } else if (on) {
@@ -131,7 +124,7 @@
     confirmBusy = true;
     try {
       await c.run();
-      // A run may ask the next question (the relay started with Live telemetry off).
+      // A run may ask the next question.
       if (confirm === c) confirm = null;
     } finally {
       confirmBusy = false;
@@ -192,7 +185,7 @@
                 {#if p.session_only}<p class="text-muted-foreground">{SESSION_ONLY_TEXT}</p>{/if}
               </div>
               {#if p.id === RELAY_PLUGIN && p.state.state !== 'unavailable'}
-                <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden={p.state.state === 'waiting' && p.state.cause.kind === 'provider'} busy={busy.has(p.id)} onswitch={(on) => void set(p, on)} />
+                <RelayPluginRow stamp={JSON.stringify([p.enabled, p.state])} hidden={p.state.state === 'waiting' && p.state.cause.kind === 'provider'} busy={busy.has(p.id)} />
               {/if}
               {#if (line?.link && line.link.anchor !== p.setup) || line?.retry || (line?.link && p.id !== RELAY_PLUGIN)}
                 <div class="flex flex-wrap gap-2">
@@ -245,17 +238,7 @@
 {/if}
 
 <Dialog.Root open={confirm !== null} onOpenChange={(v) => { if (!v && !confirmBusy) confirm = null; }}>
-  <Dialog.Content
-    class="sm:max-w-lg"
-    showCloseButton={!confirmBusy}
-    onCloseAutoFocus={(e: Event) => {
-      // Start sharing took the button that opened this away: the row's switch has the focus.
-      if (!relayAsked) return;
-      relayAsked = false;
-      e.preventDefault();
-      document.getElementById(`plugin-${RELAY_PLUGIN}`)?.focus();
-    }}
-  >
+  <Dialog.Content class="sm:max-w-lg" showCloseButton={!confirmBusy}>
     {#if confirm}
       <Dialog.Header>
         <Dialog.Title>{confirm.text.title}</Dialog.Title>

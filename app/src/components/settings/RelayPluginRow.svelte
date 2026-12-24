@@ -2,18 +2,19 @@
   /**
    * The telemetry relay's part of its Plugins row: the relay's address, the sign-in, what is
    * sent, and the next step as a button. It copies nothing: the setup is the wizard
-   * (RelayWizard.svelte), the sign-in the relay store's, Start and Stop the row's own switch.
+   * (RelayWizard.svelte), the sign-in, Start and Stop the relay store's. Nothing while the plugin
+   * is off, but the question about sharing left on before an update.
    * `stamp` is the row's state as text: when it changes, the relay's status is read again.
    */
   import { tick, untrack } from 'svelte';
   import { Button } from '@/components/ui/button';
   import { sentence } from '@/lib/plugins';
-  import { wasOnText } from '@/lib/relay';
+  import { WAS_ON_OFF, wasOnText } from '@/lib/relay';
   import { ACTION_LABEL, rowActions, rowNote, sentText, signInText, type RelayAction } from '@/lib/relayplugin';
   import { app } from '@/lib/stores/app.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
 
-  let { stamp, hidden, busy, onswitch }: { stamp: string; hidden: boolean; busy: boolean; onswitch: (on: boolean) => void } = $props();
+  let { stamp, hidden, busy }: { stamp: string; hidden: boolean; busy: boolean } = $props();
 
   $effect(() => {
     void stamp;
@@ -33,17 +34,17 @@
   const shown = $derived(`${actions.join()} ${!!wasOn}`);
   $effect(() => {
     void shown;
-    if (!acted) return;
+    if (!acted || busy || relay.busy) return;
     acted = false;
     void tick().then(() => {
-      if (document.activeElement === document.body) buttons?.querySelector('button')?.focus();
+      if (document.activeElement === document.body) buttons?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
     });
   });
 
   const run: Record<RelayAction, () => void> = {
     set_up: () => relay.openWizard('missing'),
-    start: () => onswitch(true),
-    stop: () => onswitch(false),
+    start: () => void relay.askStart(),
+    stop: () => void relay.setSharing(false),
     retry: () => void relay.retry(),
     sign_in: () => void relay.signIn(),
     cancel_sign_in: () => void relay.cancelSignIn(),
@@ -54,8 +55,10 @@
   };
 </script>
 
-{#if st?.available}
-  <div class="grid gap-1.5 text-[12px] [overflow-wrap:anywhere]" data-relay-row>
+{#if st?.available && !st.plugin}
+  {#if wasOn}<p class="text-[12px]" role="status" data-relay-was-on>{WAS_ON_OFF(st.host)}</p>{/if}
+{:else if st?.plugin}
+  <div class="grid gap-1.5 text-[12px] [overflow-wrap:anywhere]" data-relay-row data-relay-controls>
     <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
       <dt class="text-muted-foreground">Relay address</dt>
       <dd class="mono">{st.origin ?? 'Not set'}</dd>

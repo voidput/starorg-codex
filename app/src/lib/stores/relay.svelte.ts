@@ -16,9 +16,10 @@
  * dialog calls `relay_accept_join`, which fills in the address and room and turns nothing on
  * (it turns sharing off when the link names another relay or room).
  */
-import { api, toContractError } from '@/lib/contract/client';
+import { api, getTransport, toContractError } from '@/lib/contract/client';
 import { relayApi, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
-import { JoinQueue, StatusGate, cleanLink, relayAvailable, signOutFailure, watchJoinLinks } from '@/lib/relay';
+import { JoinQueue, StatusGate, cleanLink, relayAvailable, relayOn, setupBlock, signOutFailure, watchJoinLinks } from '@/lib/relay';
+import { RELAY_PLUGIN } from '@/lib/plugins';
 import type { WizardStep } from '@/lib/relaywizard';
 import { toast } from './toast.svelte';
 
@@ -41,13 +42,23 @@ class RelayState {
    * every relay control, sentence, search entry, the wizard and the join dialog stay hidden.
    */
   available = $derived(relayAvailable(this.status));
+  /** Its plugin is on too: only then does any relay part show (the join dialog aside). */
+  on = $derived(relayOn(this.status));
 
   private unlisten: Promise<() => void> | null = null;
+  private unplug: Promise<() => void> | null = null;
   private gate = new StatusGate();
   private watchers = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   private listen(): void {
+    // The plugin's switch in the Plugins list, also when another window turned it.
+    this.unplug ??= getTransport().then((t) =>
+      t.onPlugins((l) => {
+        const row = l.plugins.find((p) => p.id === RELAY_PLUGIN);
+        if (row && this.status && row.enabled !== this.status.plugin) void this.load(true);
+      }),
+    );
     this.unlisten ??= api.onRelay((e) => {
       if (this.status) this.status = { ...this.status, publisher: e.publisher, frames_sent: e.frames_sent };
     });
@@ -55,6 +66,11 @@ class RelayState {
 
   private take(s: RelayStatus): RelayStatus {
     this.status = s;
+    if (!relayOn(s)) {
+      this.panelOpen = false;
+      this.wizardOpen = false;
+      this.starting = false;
+    }
     return s;
   }
 
@@ -238,10 +254,39 @@ class RelayState {
   wizardAt = $state<WizardStep | 'missing'>('relay');
 
   openWizard(at: WizardStep | 'missing' = 'relay'): void {
-    if (this.status && !this.available) return;
+    if (this.status && !this.on) return;
     if (!this.status) void this.load(true);
     this.wizardAt = at;
     this.wizardOpen = true;
+  }
+
+  /** The question before sharing starts is open (RelayStartDialog.svelte). */
+  starting = $state(false);
+  private startedFrom: HTMLElement | null = null;
+
+  /** Start sharing: what is missing opens the setup there, else the question. */
+  async askStart(): Promise<void> {
+    this.startedFrom = document.activeElement?.closest<HTMLElement>('[data-relay-controls]') ?? null;
+    const s = await this.load(true);
+    if (!relayOn(s)) return;
+    if (setupBlock(s!.blocked_by)) this.openWizard('missing');
+    else this.starting = true;
+  }
+
+  /** After the question: the first control where it was asked (its Start may be gone). */
+  focusBack(): void {
+    this.startedFrom?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+  }
+
+  /** Start (after the question) and Stop. */
+  async setSharing(on: boolean): Promise<void> {
+    try {
+      const s = await this.save({ enabled: on });
+      if (s.settings.enabled) toast('success', 'Relay sharing on', 'Data is sent only while the game streams, with the kinds you chose.');
+      else toast('success', 'Relay sharing off', 'Nothing is sent. You stay signed in to the relay.');
+    } catch (e) {
+      toast('error', on ? 'Could not start sharing' : 'Could not stop sharing', toContractError(e).message);
+    }
   }
 
   /** Another join link waits for its own dialog. */

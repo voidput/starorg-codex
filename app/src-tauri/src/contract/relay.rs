@@ -85,6 +85,7 @@ impl RelaySettings {
                 crime: g.crime,
                 contract: g.contract,
             },
+            plugin: true,
             ..Default::default()
         }
         .switched(self.enabled)
@@ -216,6 +217,10 @@ pub struct RelayStatus {
     /// Sharing with a relay is part of this build. `false`: every other field is empty and
     /// the window shows no relay control (`crate::relay::RELAY_AVAILABLE`).
     pub available: bool,
+    /// The Telemetry relay plugin is on (its switch in the Plugins list). Off: only `settings`,
+    /// `host` and `was_on` are filled, no relay command but an accepted join link does
+    /// anything, and the window shows a link to the switch in place of every relay part.
+    pub plugin: bool,
     pub settings: RelaySettings,
     /// Sharing was on before an update and was switched off for it: ask once whether to start
     /// it again. Gone with the next change of the settings.
@@ -252,6 +257,7 @@ impl RelayStatus {
     pub fn unavailable() -> Self {
         Self {
             available: false,
+            plugin: false,
             settings: RelaySettings::default(),
             was_on: false,
             address_error: None,
@@ -307,6 +313,8 @@ pub struct RelayJoinView {
     /// Sharing is on now and the link names another relay or room: accepting turns sharing
     /// off, so nothing goes to the new room until the user turns it on again.
     pub turns_sharing_off: bool,
+    /// The Telemetry relay plugin is off: accepting turns it on (never sharing).
+    pub turns_plugin_on: bool,
     /// A sign-in for the link's relay is kept already.
     pub signed_in: bool,
 }

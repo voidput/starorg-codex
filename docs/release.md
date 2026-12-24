@@ -108,10 +108,11 @@ The telemetry relay is in the default build from 2.0 (the installers and the Sto
 1.x releases left it out). Release notes for 2.0 must say, in these words or shorter:
 
 - New: share chosen live telemetry with a relay your team runs (Settings -> Add-ons -> Plugins ->
-  Telemetry relay). Off until you set it up and start it.
+  Telemetry relay). Off until you turn the plugin on, set it up and start sharing.
 - Whoever runs the relay and everyone in the room can read what you share, your Discord user id
   and the name the relay shows. Other players' names, your wallet and ids are never sent.
-- `starorg-codex://relay/join` links work again: they fill in the setup and start nothing.
+- `starorg-codex://relay/join` links work again: they fill in the setup, turn the plugin on if it is
+  off, and start nothing.
 - Sharing left on in 1.x is off after the update; the app asks once whether to start it again. The
   sign-in, password and choices are kept.
 

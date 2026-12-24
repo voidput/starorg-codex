@@ -3,7 +3,7 @@
    * Cockpit > Sharing (docs/plans/specs/cockpit-group.md): every way Live telemetry leaves the
    * game's own window, on one page.
    * - Bridge: BridgeSection, programs on this PC (Stream Deck keys, dashboards).
-   * - Relay: RelaySection, your team's relay (a build with the relay only; `relay.available`).
+   * - Relay: RelayPanel, your team's relay (a build with the relay only; `relay.available`).
    * - LAN view: LanSection, a phone or tablet on your network, pairing with its QR code
    *   (every shipped build; hidden in a build without LAN view, `lan.available`).
    * - Stream overlay (OBS): OverlaySection (every shipped build; "Not part of this build" in a
@@ -24,7 +24,7 @@
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
   import LanSection from '@/components/settings/LanSection.svelte';
   import OverlaySection from '@/components/settings/OverlaySection.svelte';
-  import RelaySection from '@/components/settings/RelaySection.svelte';
+  import RelayPanel from '@/components/telemetry/RelayPanel.svelte';
   import PairButton from '@/components/telemetry/PairButton.svelte';
   import PairDrawer from '@/components/telemetry/PairDrawer.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -64,16 +64,14 @@
     </Card.Content>
   </Card.Root>
 
-  {#if relay.available}
-    <Card.Root aria-labelledby="sharing-relay-title">
-      <Card.Header>
-        <Card.Title id="sharing-relay-title">Relay</Card.Title>
-        <Card.Description>Your team's relay: what you choose is sent to the room while sharing runs. Also behind Relay settings on the Live telemetry page.</Card.Description>
-      </Card.Header>
-      <Card.Content class="grid gap-3 text-[12.5px]">
-        <RelaySection />
+  {#if relay.on}
+    <Card.Root>
+      <Card.Content>
+        <RelayPanel />
       </Card.Content>
     </Card.Root>
+  {:else if relay.available}
+    <RelayPanel />
   {/if}
 
   {#if lan.available}

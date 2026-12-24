@@ -660,13 +660,15 @@ off until you turn it on; the switch, the port and each overlay's settings are s
 
 A team can host its own relay (a small server, for example sc-tel-relay) so its members see
 each other's ship and vitals. Sharing with one is the only way live telemetry leaves the PC,
-and it needs every one of these, each set by you:
+and it needs every one of these, each set by you. While the **Telemetry relay** plugin is off
+(Settings -> Add-ons -> Plugins; off by default, `[relay] plugin` in `config.toml`), the app contacts
+no relay, renews no sign-in and does not open the keyring for one:
 
 1. Live telemetry is on and is streaming the game itself. The practice stream of the mock and a
    replay of a recording are never sent. With the Telemetry bridge on, the stream (and so
    sharing) runs from app start even with the Live telemetry screen closed.
-2. Sharing is started (**Start sharing**, or the **Telemetry relay** switch in the Plugins list,
-   which asks first; stored as `[relay] enabled` in `config.toml`; off by default).
+2. The plugin is on, and sharing is started: **Start sharing**, which asks first (stored as `[relay]
+   enabled` in `config.toml`; off by default). Turning the plugin on starts nothing.
 3. A relay address you typed (empty by default; the app suggests no host). `wss://` or
    `https://` only; `ws://` and `http://` only for an address on this computer.
 4. A room, with its password or the invite from a join link.
@@ -728,15 +730,16 @@ When sharing is on and the link names another relay or room, accepting it turns 
 nothing goes to the new room until you turn sharing on again.
 
 **To stop**: click **Stop sharing** (Live telemetry -> Relay settings, Cockpit -> Sharing, or
-the Telemetry relay row in Settings -> Add-ons -> Plugins). The connection closes at once and
+the Telemetry relay row in Settings -> Add-ons -> Plugins), or turn the plugin off, which keeps the
+address, room, sign-in and choices. The connection closes at once and
 stays closed until you start it again. **To remove the sign-in** from this PC, click **Sign out**.
 Entering another relay address stops sharing too; the old relay's token, password and invite are
 never given to the new address.
 
 **After an update from 1.x**: sharing never starts by itself. If it was on in 1.x, it is off at the
-first start of 2.0, Activity says so once, and the relay's row in the Plugins list and the Sharing
-page ask whether to start it again. Your sign-in, room password and choices are kept, so it is one
-click. Only **Start sharing** in this version writes the consent (`[relay] consent` in
+first start of 2.0, Activity says so once, and so is the plugin; once you turn the plugin on, its row
+and the Sharing page ask whether to start sharing again. Your sign-in, room password and choices are
+kept. Only **Start sharing** in this version writes the consent (`[relay] consent` in
 `config.toml`); with it, sharing you left on goes on after a normal restart, whenever Live
 telemetry streams your game, also in the background for the Telemetry bridge. A switch left on
 with no password, invite or sign-in on this PC is switched off at start too.

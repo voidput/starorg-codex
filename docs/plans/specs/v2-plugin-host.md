@@ -602,7 +602,7 @@ then shows:
 > [Open Live telemetry setup] [Not now]
 
 Other rules: the switch has `aria-describedby` on its state line (the pattern the relay
-section uses for its field hints, `app/src/components/settings/RelaySection.svelte:207`); a
+section uses for its field hints, `app/src/components/telemetry/RelayPanel.svelte:207`); a
 state change moves no focus;
 the audit list is a plain table (time, plugin, what happened, count) behind "Show activity".
 If `PluginList.error` is set, the card shows that text and no rows.
@@ -836,7 +836,8 @@ Contract, real backend and registration (H9, H10, H11), app crate
   `lib.rs`). Until then every built-in reads as off and does nothing, so the many test backends
   run no plugin. The sink (`plugins` event) is set in `setup`.
 - The telemetry relay (`com.voidput.relay`, 2026-12-23): a sink over `RelayHost`, last in the
-  registry; details in [telemetry-relay.md](telemetry-relay.md#as-a-plugin-built-2026-12-23). It
+  registry. Its switch is its own key, `[relay] plugin`, and is not Start sharing (owner,
+  2026-12-24): a plugin that is off is gone from the window but for one line and a link; details in [telemetry-relay.md](telemetry-relay.md#as-a-plugin-built-2026-12-23). It
   added `Host::nudger()`: a queued pass other code may ask for while it holds its own locks.
 - Exit: the relay's shutdown, then `host.shutdown()`. The three hand-written lines (MCP off,
   `telemetry_shutdown`, `telemetry_stop`) stay after it as no-ops for what the host stopped:
