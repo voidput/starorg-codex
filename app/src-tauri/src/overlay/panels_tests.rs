@@ -70,11 +70,15 @@ impl Rig {
         batch
             .set(id("ship.speed"), Value::Number(speed))
             .set(id("game.crime_stat"), Value::Count(crime));
+        let mut own = Batch::new();
+        own.set(id("alert.active.count"), Value::Count(3));
         self.b.telemetry_host().signal_feed().frame(
             1,
             Arc::new(json!({})),
             |_| {},
             batch,
+            // What the user's own screens would say: never what a stream shows.
+            Some(own),
             1_795_000_000_000,
         );
     }
@@ -219,6 +223,24 @@ fn sample_data_replaces_every_real_value_on_a_panel_source() {
     p.wait("values", "real values again", |v| {
         v["values"]["ship.speed"] == json!(987_654.0)
     });
+    r.h.shutdown();
+}
+
+/// The alerts of the user's own screens (they run with Notifications Off) stay off a stream.
+#[test]
+fn a_panel_source_never_shows_the_alerts_of_the_users_own_screens() {
+    let r = rig();
+    r.set(212.0, 47);
+    assert_eq!(
+        r.b.telemetry_signals().unwrap().values["alert.active.count"],
+        json!(3),
+        "the user's own screens"
+    );
+    let mut p = r.open("/p/panel-1/events");
+    let v = p.wait("values", "values", |v| {
+        v["values"]["ship.speed"] == json!(212.0)
+    });
+    assert_ne!(v["values"]["alert.active.count"], json!(3), "{v}");
     r.h.shutdown();
 }
 

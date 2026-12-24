@@ -26,7 +26,7 @@ test('mock signals: no stream is NO DATA, on foot is NO SHIP, a replay has no al
   assert.deepEqual(foot.values['ship.hull'], { special: 'no_ship' });
   assert.deepEqual(foot.values['control.lights'], { special: 'no_ship' });
   const rep = mockSignals({ ...base, replay: true });
-  assert.deepEqual(rep.values['alert.hull_half'], { special: 'na' });
+  assert.equal(rep.values['alert.hull_half'], null);
 });
 
 test('mock cockpit file: rev counts up, a stale base_rev and a bad envelope are refused', () => {

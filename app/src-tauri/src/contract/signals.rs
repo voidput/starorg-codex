@@ -3,6 +3,10 @@
 //! docs/plans/specs/v2-signals.md section 5). Mirrored in `app/src/lib/contract/telemetry.ts`
 //! (`TelemetrySignals`, `SignalWire`).
 //!
+//! `alert.*` comes from the host's own store for the user's screens
+//! (`SignalFeed::screens`): it says what the rules see with Notifications Off too, while the bus
+//! reads `N/A` then. `N/A` here is a rule the user switched off.
+//!
 //! Every signal of class `Plain` is in the answer, by id; an `Identity` signal never is (the
 //! handle, the wallet balance, the ship's own name, the shard, the location, the tracked
 //! contract's texts). The bus is read for every source (game, replay, mock), as the Live screen
@@ -29,7 +33,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
-use starorg_signals::{Bus, CATALOGUE_VERSION, Class, SignalId, Sources, Value};
+use starorg_signals::{Bus, CATALOGUE_VERSION, Class, Family, SignalId, Sources, Value};
 
 /// `special` of N/A.
 pub const SPECIAL_NA: &str = "na";
@@ -89,20 +93,75 @@ pub fn encode(v: &Value) -> Json {
     }
 }
 
-/// The bus's latest values, identity-class signals left out.
-pub fn view(bus: &Bus, at_ms: u64) -> TelemetrySignals {
+/// For a counter: a signal that has a value while whatever counts it runs. The Game.log reader
+/// ("Read Game.log events"), the missions kept from it ("Missions"), or the alert rules.
+fn counted_by(id: SignalId) -> Option<&'static str> {
+    if !id.def().kind.is_pulse() {
+        return None;
+    }
+    Some(match id.as_str() {
+        "alert.contract_ready" => "mission.active.count",
+        // Rules on a line of Game.log alone.
+        "alert.leaving_armistice"
+        | "alert.session_join"
+        | "alert.session_dropped"
+        | "alert.session_hub_down"
+        | "alert.session_hub_up"
+        | "alert.session_queue"
+        | "alert.qt_arrived"
+        | "alert.corpse"
+        | "alert.refinery_done" => "game.log.disconnects",
+        s if s.starts_with("game.log.") => "game.log.disconnects",
+        s if s.starts_with("alert.") => "alert.active.count",
+        _ => return None,
+    })
+}
+
+/// What the user's own screens get beside the bus.
+#[derive(Clone, Copy)]
+pub struct OwnScreens<'a> {
+    /// Their `alert.*` (`SignalFeed::screens`).
+    pub alerts: &'a Bus,
+    /// A recording plays: it has no Game.log and no missions, whatever the switches say.
+    pub replay: bool,
+}
+
+/// The bus's latest values, identity-class signals left out. `own`: for the user's own screens
+/// (`None` for any other reader, which gets the bus as it is).
+pub fn view(bus: &Bus, own: Option<OwnScreens<'_>>, at_ms: u64) -> TelemetrySignals {
     let values = SignalId::all()
         .filter(|id| id.def().class == Class::Plain)
         .map(|id| {
-            (
-                id.as_str().to_owned(),
-                encode(&bus.latest(id, Sources::ALL).value),
-            )
+            let read = |id: SignalId| {
+                own.filter(|_| id.def().family == Family::Alert)
+                    .map_or(bus, |o| o.alerts)
+                    .latest(id, Sources::ALL)
+                    .value
+            };
+            // A counter on the bus has no value before its first count. For a screen that is 0
+            // while someone counts, and no data while nobody does ("none yet" would be a guess).
+            let counted = own
+                .and_then(|_| counted_by(id))
+                .and_then(SignalId::of)
+                .map(|s| read(s) != Value::NoData);
+            let value = match (counted, read(id)) {
+                (Some(true), Value::NoData) => Value::Pulse { count: 0 },
+                (Some(false), _) => Value::NoData,
+                (_, v) => v,
+            };
+            let from_log =
+                id.def().family == Family::Mission || id.as_str().starts_with("game.log.");
+            let value = match value {
+                Value::NoData if from_log && own.is_some_and(|o| o.replay) => Value::NotAvailable,
+                v => v,
+            };
+            (id.as_str().to_owned(), encode(&value))
         })
         .collect();
     TelemetrySignals {
         version: CATALOGUE_VERSION,
-        seq: bus.seq(),
+        // Both only grow: the sum stands still exactly while neither changes.
+        seq: bus.seq() + own.map_or(0, |o| o.alerts.seq()),
         at_ms,
         values,
     }
@@ -111,7 +170,7 @@ pub fn view(bus: &Bus, at_ms: u64) -> TelemetrySignals {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use starorg_signals::{Batch, Family, Source, State};
+    use starorg_signals::{Batch, Source, State};
     use std::sync::Arc;
 
     fn id(s: &str) -> SignalId {
@@ -180,7 +239,7 @@ pub(crate) mod tests {
 
     #[test]
     fn every_kind_has_its_encoding() {
-        let v = view(&seeded_bus(), 7);
+        let v = view(&seeded_bus(), None, 7);
         let g = |k: &str| v.values.get(k).cloned().unwrap_or_else(|| panic!("{k}"));
         assert_eq!(v.version, CATALOGUE_VERSION);
         assert_eq!(v.at_ms, 7);
@@ -215,7 +274,7 @@ pub(crate) mod tests {
     /// them, by id or by value.
     #[test]
     fn identity_signals_never_reach_the_webview() {
-        let v = view(&seeded_bus(), 7);
+        let v = view(&seeded_bus(), None, 7);
         let text = serde_json::to_string(&v).unwrap();
         for d in starorg_signals::catalogue::signals() {
             if d.class == Class::Identity {

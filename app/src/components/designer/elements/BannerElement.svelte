@@ -8,8 +8,8 @@
   import type { BannerEl } from '@/lib/designer/panel';
   import type { RuleValues } from '@/lib/designer/rules';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { bannerFit, bannerOf } from '@/lib/designer/instruments';
-  import { TONE_WORD } from '@/lib/designer/values';
+  import { PARTLY_WORDS, bannerFit, bannerOf } from '@/lib/designer/instruments';
+  import { TONE_WORD, whyMissing } from '@/lib/designer/values';
   import MissingFace from './MissingFace.svelte';
 
   let { el, values, rule, wide = 1, goal = 0, caps = false }: { el: BannerEl; values: TelemetrySignals | null; rule: RuleValues; wide?: number; /** The size a one-row warning aims at, CSS px. */ goal?: number; caps?: boolean } = $props();
@@ -17,9 +17,8 @@
   let h = $state(0);
   const b = $derived(bannerOf(el.items, rule, values));
   /** Nothing read is said in the banner's own place: it has the room, and may have no title beside it. */
-  const WHY: Record<string, string> = { no_data: 'No data from the game', no_ship: 'Not in a ship', na: 'Not on this ship' };
-  const why = $derived(b.t === 'missing' ? (WHY[b.r.t] ?? null) : null);
-  const text = $derived(b.t === 'on' ? b.item.text : (why ?? el.calm ?? ''));
+  const why = $derived(b.t === 'missing' && !['unknown_signal', 'identity', 'bad'].includes(b.r.t) ? whyMissing(b.r) : null);
+  const text = $derived(b.t === 'on' ? b.item.text : b.t === 'partly' && el.calm ? PARTLY_WORDS : (why ?? el.calm ?? ''));
   const tone = $derived(b.t === 'on' ? (b.item.tone ?? 'warn') : null);
   const icon = $derived(tone === 'danger' || tone === 'warn');
   const iconW = $derived(icon && h >= 34 && w >= 170 ? Math.min(h * 0.5, w * 0.16, 72) : 0);

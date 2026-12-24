@@ -10,7 +10,7 @@
   import { aboutAction, blockedBy, gridFor, keyName, pageTarget, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
   import { evalRule, type RuleValues } from '@/lib/designer/rules';
   import { signalDef } from '@/lib/designer/signals';
-  import { MISSING_WORD, isMissing, readSignal, readingText, unitOf } from '@/lib/designer/values';
+  import { isMissing, keyWord, readSignal, readingText, unitOf, whyMissing } from '@/lib/designer/values';
   import { readoutFit } from '@/lib/designer/fit';
   import { humanName } from '@/lib/telemetry';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
@@ -31,14 +31,14 @@
   const shut = $derived(el.kind === 'page' ? null : blockedBy(el.enabled, rule));
   const rules = $derived(el.kind === 'toggle' ? [el.when] : el.kind === 'selector' ? el.items.flatMap((c) => (c.when ? [c.when] : [])) : []);
   const lost = $derived(unreadable(rules, values));
-  const lostWords = $derived(!lost ? null : lost.t === 'no_ship' ? 'Not in a ship' : lost.t === 'na' ? 'Not on this ship' : 'No data from the game');
+  const lostWords = $derived(lost ? whyMissing(lost) : null);
 
   /** Each choice sets one value, so it can be pressed while the one in force is not known; not without a ship. */
   const gone = $derived(lost?.t === 'no_ship' || lost?.t === 'na');
 
   // toggle
   const on = $derived(el.kind === 'toggle' && !lost && evalRule(el.when, rule));
-  const switchFace = $derived<KeyFaceView>({ look: lost ? 'unknown' : on ? 'on' : 'off', tone: null, label: el.kind === 'toggle' ? (el.label ?? keyName(humanName(on ? el.off : el.on))) : '', word: lost ? MISSING_WORD[lost.t] : on ? 'ON' : 'OFF', icon: el.kind === 'toggle' ? (el.icon ?? aboutAction(el.on).icon) : undefined });
+  const switchFace = $derived<KeyFaceView>({ look: lost ? 'unknown' : on ? 'on' : 'off', tone: null, label: el.kind === 'toggle' ? (el.label ?? keyName(humanName(on ? el.off : el.on))) : '', word: lost ? keyWord(lost) : on ? 'ON' : 'OFF', icon: el.kind === 'toggle' ? (el.icon ?? aboutAction(el.on).icon) : undefined });
 
   // selector
   const head = $derived('label' in el && el.label && el.kind === 'selector' && h >= 90 ? Math.min(px * 1.1, h * 0.16) : 0);

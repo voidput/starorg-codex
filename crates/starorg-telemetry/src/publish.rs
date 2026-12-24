@@ -495,7 +495,7 @@ fn ship(batch: &mut Batch, ship: Option<&Ship>) {
 // ---- alert --------------------------------------------------------------------------------
 
 /// What the alert engine knows after it read a frame. `None` in [`FrameInput`]: the engine
-/// did not run (Notifications off, a replay), and every `alert.*` reads `N/A`.
+/// is not told of (Notifications off, a replay), and every `alert.*` reads `N/A`.
 #[derive(Debug, Clone, Copy)]
 pub struct AlertInput<'a> {
     /// The engine's rules, with the user's changes applied.
@@ -561,6 +561,13 @@ fn alerts(batch: &mut Batch, input: Option<AlertInput<'_>>) {
         ),
     );
     alert_pulses(batch, a.fired);
+}
+
+/// The `alert.*` signals alone (the user's own screens, whatever Notifications says).
+pub fn alert_batch(input: AlertInput<'_>) -> Batch {
+    let mut batch = Batch::new();
+    alerts(&mut batch, Some(input));
+    batch
 }
 
 /// One pulse of `alert.fired` for each alert, and one of `alert.<rule>` when the rule is an

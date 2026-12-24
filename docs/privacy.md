@@ -363,7 +363,7 @@ PC. Nothing leaves this PC."
   off...) ask every time.
 - Notifications (alerts on low fuel, shields, hull...) are their own choice, off by default;
   choosing Metrics does not turn them on. They are worked out on this computer from the frames
-  above. The last 50 are kept in memory for the screen's Alerts panel and are gone when the app
+  above, also while the choice is Off: then only your own screens show them. The last 50 are kept in memory for the screen's Alerts panel and are gone when the app
   quits; Activity notes only a change of the choice (and a saved rule change that no longer fits). Tones are made by the app itself (no
   sound file, nothing from the game). Spoken callouts (a sound choice, never the default
   unless you had turned the old switch on) use only voices installed on this computer: a

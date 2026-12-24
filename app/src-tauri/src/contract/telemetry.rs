@@ -1474,21 +1474,33 @@ pub trait TelemetryBackend {
             .telemetry_host()
             .control_states(|class| self.telemetry_ship_caps(class)))
     }
-    /// Every plain signal's latest value on the bus (`super::signals`; the panel designer's
-    /// renderer polls it while a custom panel is on screen). Identity-class signals are never
-    /// in it. Reading only.
     /// The cockpit layouts document as saved (the stream overlay's panel sources, their panels
     /// and looks; crate::overlay::panels). `None`: this backend keeps none.
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
         None
     }
+    /// Every plain signal's latest value (`super::signals`; the panel designer's renderer polls
+    /// it while a custom panel is on screen), the alerts as the rules see them with Notifications
+    /// Off too. For the user's own screens; any other reader takes
+    /// [`Self::telemetry_signals_served`]. Identity-class signals are never in it. Reading only.
     fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
-        let at_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64);
+        let host = self.telemetry_host();
+        Ok(super::signals::view(
+            host.signal_bus(),
+            Some(super::signals::OwnScreens {
+                alerts: host.screen_alerts(),
+                replay: host.replay_state().is_some(),
+            }),
+            crate::telemetry::now_ms(),
+        ))
+    }
+    /// [`Self::telemetry_signals`] as the bus has them: the alerts read `N/A` while Notifications
+    /// is Off (the stream overlay's panel sources, `crate::overlay::panels`). Not a command.
+    fn telemetry_signals_served(&self) -> CmdResult<TelemetrySignals> {
         Ok(super::signals::view(
             self.telemetry_host().signal_bus(),
-            at_ms,
+            None,
+            crate::telemetry::now_ms(),
         ))
     }
     /// What game data says a ship class can do (`None`: unknown, so nothing is gated).

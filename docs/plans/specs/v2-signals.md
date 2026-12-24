@@ -279,8 +279,9 @@ one, so the rule ids are a closed list. A test pins catalogue against file.
   (`crates/starorg-telemetry/src/alerts.rs:924`). `supersedes` applies as it does today.
 - A pulse counts up once for each `Alert` the engine returns for that rule. Test alerts
   (`test: true`) and Game.log sounds (`sound_only`) are never published.
-- P1 mirrors today's engine. With Notifications Off the engine does not run
-  (`app/src-tauri/src/telemetry.rs:499`), so every `alert.*` reads `N/A`. A rule the user
+- With Notifications Off every `alert.*` level reads `N/A` on the bus. The engine runs all the
+  same, and the user's own screens read its result beside the bus (`SignalFeed::screens`,
+  `contract::signals::view`). A rule the user
   switched off reads `N/A`. A replay fires no alerts today, so they read `N/A` there too.
   Whether lights should follow alerts with toasts off is Open 5.
 
@@ -734,7 +735,8 @@ lines. A recording of a real session is never a fixture.
    place name alone names nobody, but with a shard it finds a player. Recommendation:
    `identity.location` as designed, and `game.armistice` plain. A class can be loosened
    later; it cannot be tightened.
-5. **Alerts with Notifications Off.** P1 mirrors the engine: off means `N/A`. A user who
+5. **Alerts with Notifications Off.** (The user's own screens get them since 2.0; the lights do
+   not yet.) P1 mirrors the engine: off means `N/A`. A user who
    wants LEDs but no toasts gets nothing. Recommendation: keep P1 as is; in P3 let an active
    alert binding keep the engine evaluating without delivering toasts
    (`v2-devices-and-bindings.md`).

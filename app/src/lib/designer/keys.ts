@@ -11,7 +11,7 @@
 import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
 import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
 import type { SignalDef } from './signals.ts';
-import { MISSING_WORD, defaultTone, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
+import { MISSING_WORD, defaultTone, keyWord, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 
 /** How a key is drawn: lit, quiet, on its way, not known (no data, no ship, not confirmed), or without a state. */
@@ -172,6 +172,7 @@ export function keyFace(o: { label: string; icon?: IconName; action: string; r: 
   if (!r) return { ...base, look: 'plain', word: '' };
   // Not in a ship, or a ship without it: nothing to press for.
   if (r.t === 'no_ship' || r.t === 'na') return { ...base, look: 'unknown', word: MISSING_WORD[r.t] };
+  if (r.t === 'alert_off') return { ...base, look: 'plain', word: '', note: MISSING_WORD.alert_off };
   // Its action is one and the same whatever the state is, so it stays a normal key; the state is not
   // guessed, also for a group never seen changing in a real session.
   if (isMissing(r) || (o.def && o.def.family === 'control' && !o.def.verified)) return { ...base, look: 'plain', word: '', note: STATE_UNKNOWN };
@@ -215,6 +216,8 @@ export interface ButtonNow {
   action: string;
   /** The state showing (-1: the default). */
   index: number;
+  /** Why no state can be told, when none can. */
+  lost?: MissingReading;
 }
 
 /** A button with states: what it shows and would send now. */
@@ -224,8 +227,8 @@ export function buttonNow(el: Pick<ButtonEl, 'action' | 'label' | 'icon' | 'stat
   if (lost) {
     // Only a key whose action follows its state needs the state to say what it would press.
     const needs = states.some((s) => s.action && s.action !== el.action) || lost.t === 'no_ship' || lost.t === 'na';
-    const face: KeyFaceView = needs ? { look: 'unknown', tone: null, label: name, word: MISSING_WORD[lost.t], icon: el.icon } : { look: 'plain', tone: null, label: name, word: '', icon: el.icon, note: STATE_UNKNOWN };
-    return { face, action: el.action, index: -1 };
+    const face: KeyFaceView = needs ? { look: 'unknown', tone: null, label: name, word: keyWord(lost), icon: el.icon } : { look: 'plain', tone: null, label: name, word: '', icon: el.icon, note: lost.t === 'alert_off' ? MISSING_WORD.alert_off : STATE_UNKNOWN };
+    return { face, action: el.action, index: -1, lost };
   }
   const i = stateIndex(states, rule);
   const s = states[i];

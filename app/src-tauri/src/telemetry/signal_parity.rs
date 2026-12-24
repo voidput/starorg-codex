@@ -252,6 +252,7 @@ fn an_old_sessions_frame_is_dropped() {
         Arc::new(f.raw.clone()),
         crate::bridge::mask_frame,
         starorg_signals::Batch::new(),
+        None,
         f.received_ms,
     );
     assert_eq!(link(host), "starting");
@@ -301,4 +302,272 @@ fn a_subscriber_that_takes_the_state_lock_does_not_deadlock() {
     reader.join().expect("the subscriber did not panic");
     assert!(seen > 0);
     assert!(started.elapsed() < Duration::from_secs(20));
+}
+
+/// The mock frame `k` with the missile annunciator at `misl`.
+fn missile_frame(k: u64, misl: &str) -> (f64, Frame) {
+    let (t, mut f) = fixed_frame(&mock::schema(), k);
+    f.raw["vehicle"]["state"]["annunciators"]["misl"] = misl.into();
+    f.snapshot = Snapshot::from_json(&f.raw);
+    (t, f)
+}
+
+const INBOUND: &str = "ANNUNCIATOR_STATE_MAJOR_FLASHING";
+const QUIET: &str = "ANNUNCIATOR_STATE_NOMINAL";
+
+fn wire(b: &MockBackend, id: &str) -> serde_json::Value {
+    b.telemetry_signals().unwrap().values[id].clone()
+}
+
+/// A default install (nothing saved): the user's own screens say "missile inbound", and nobody
+/// else hears of it: no toast, sound or callout, not the Alerts panel, the bridge, the stream
+/// overlay, a device, a plugin or a light.
+#[test]
+fn a_default_install_shows_alerts_on_its_screens_and_tells_nobody() {
+    let b = Arc::new(MockBackend::default());
+    assert_eq!(
+        AlertSettings::default().notifications,
+        Notifications::Off,
+        "the default"
+    );
+    b.telemetry_alerts_configure(AlertSettings::default())
+        .unwrap();
+    let host = b.telemetry_host();
+    let got: Arc<Mutex<Vec<TelemetryEvent>>> = Arc::default();
+    let to = got.clone();
+    let sink: Sink = Arc::new(move |e| to.lock().unwrap().push(e));
+    let session = begin_mock(host, &sink);
+    host.forward(session, LiveEvent::Status(LinkStatus::Connected));
+    // What a plugin and a light read.
+    let sel = starorg_signals::Selector::parse(&["alert.*"]).unwrap();
+    let opts = SubOptions {
+        sources: Sources::ALL,
+        ..SubOptions::default()
+    };
+    let light = host
+        .signal_bus()
+        .subscribe(&sel, opts, &starorg_signals::PlainOnly)
+        .unwrap();
+    let seq = b.telemetry_signals().unwrap().seq;
+    let mut told = Vec::new();
+    for k in 1..=60 {
+        let (t, mut f) = missile_frame(k, if k < 40 { QUIET } else { INBOUND });
+        if k == 50 {
+            f.raw["events"] =
+                serde_json::json!({"events": [{"type": "GAME_EVENT_TYPE_ACTOR_DEAD"}]});
+        }
+        pin_alert_clock(host, t);
+        assert!(host.forward(session, LiveEvent::Frame(Box::new(f))));
+        told.extend(light.changes(Duration::ZERO));
+        if k == 39 {
+            assert_eq!(
+                wire(&b, "alert.missile_incoming"),
+                serde_json::json!({"active": false, "value": null})
+            );
+        }
+    }
+    // The user's own screens.
+    assert_eq!(
+        wire(&b, "alert.missile_incoming"),
+        serde_json::json!({"active": true, "value": null})
+    );
+    assert_eq!(wire(&b, "alert.active.severity")["key"], "critical");
+    assert!(wire(&b, "alert.active.count").as_u64().unwrap() >= 1);
+    assert!(wire(&b, "alert.fired")["count"].as_u64().unwrap() >= 2);
+    assert_eq!(wire(&b, "alert.you_died")["count"], 1);
+    assert!(b.telemetry_signals().unwrap().seq > seq);
+
+    // Nobody else.
+    let events = got.lock().unwrap();
+    assert!(events.len() > 50);
+    assert!(events.iter().all(|e| e.alerts.is_empty()), "window and LAN");
+    assert!(host.hub.alerts().is_empty(), "bridge and stream overlay");
+    assert_eq!(host.hub.alert_last_id(), 0);
+    let v = b.telemetry_alerts().unwrap();
+    assert!(!v.evaluating && v.active.is_empty() && v.recent.is_empty());
+    for (id, s) in &told {
+        assert!(
+            matches!(
+                s.value,
+                Sig::NotAvailable | Sig::NoData | Sig::Pulse { count: 0 }
+            ),
+            "{}: {:?}",
+            id.as_str(),
+            s.value
+        );
+    }
+    let served = b.telemetry_signals_served().unwrap().values;
+    for id in SignalId::all().filter(|i| i.def().family == Family::Alert) {
+        let v = &served[id.as_str()];
+        if id.def().kind.is_pulse() {
+            assert!(v.is_null() || v["count"] == 0, "{}: {v}", id.as_str());
+        } else {
+            assert_eq!(v["special"], "na", "{}", id.as_str());
+        }
+    }
+    // Every other signal is the same to both.
+    let own = b.telemetry_signals().unwrap().values;
+    for (id, v) in own.iter().filter(|(i, _)| !i.starts_with("alert.")) {
+        assert_eq!(v, &served[id], "{id}");
+    }
+}
+
+/// Notifications switched on while a missile is on its way: its screens go on saying so, and
+/// nobody is told of what already held. The next one is told.
+#[test]
+fn turning_notifications_on_brings_no_old_alerts() {
+    let b = backend(Notifications::Off);
+    let host = b.telemetry_host();
+    let session = begin_mock(host, &sink());
+    host.forward(session, LiveEvent::Status(LinkStatus::Connected));
+    let send = |k: u64, misl: &str| {
+        let (t, f) = missile_frame(k, misl);
+        pin_alert_clock(host, t);
+        assert!(host.forward(session, LiveEvent::Frame(Box::new(f))));
+    };
+    let told = || {
+        let mut v: Vec<String> = host.hub.alerts().into_iter().map(|a| a.rule).collect();
+        v.retain(|r| r.starts_with("missile"));
+        v
+    };
+    for k in 1..=60 {
+        send(k, if k < 40 { QUIET } else { INBOUND });
+    }
+    b.telemetry_alerts_configure(AlertSettings {
+        notifications: Notifications::InAppSound,
+        ..AlertSettings::default()
+    })
+    .unwrap();
+    assert_eq!(
+        wire(&b, "alert.missile_incoming")["active"],
+        true,
+        "at once"
+    );
+    for k in 61..=120 {
+        send(k, INBOUND);
+        assert_eq!(wire(&b, "alert.missile_incoming")["active"], true, "{k}");
+    }
+    assert!(host.hub.alerts().is_empty(), "a burst: {:?}", told());
+    // Now the bus says it too.
+    assert_eq!(
+        get(host, "alert.missile_incoming"),
+        Sig::Alert {
+            active: true,
+            value: None
+        }
+    );
+    for k in 121..=180 {
+        send(k, if k < 150 { QUIET } else { INBOUND });
+    }
+    assert_eq!(told(), ["missile_incoming"]);
+}
+
+/// A rule the user switched off is `N/A` on the screens too, with Notifications on and off.
+#[test]
+fn a_rule_switched_off_stays_not_available_on_the_screens() {
+    for notifications in [Notifications::Off, Notifications::InApp] {
+        let b = backend(notifications);
+        let mut a = AlertSettings {
+            notifications,
+            ..AlertSettings::default()
+        };
+        a.overrides.insert(
+            "missile_incoming".into(),
+            alerts::RuleOverride {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        );
+        b.telemetry_alerts_configure(a).unwrap();
+        let host = b.telemetry_host();
+        let session = begin_mock(host, &sink());
+        host.forward(session, LiveEvent::Status(LinkStatus::Connected));
+        let (_, f) = missile_frame(1, INBOUND);
+        host.forward(session, LiveEvent::Frame(Box::new(f)));
+        assert_eq!(wire(&b, "alert.missile_incoming")["special"], "na");
+        assert_eq!(wire(&b, "alert.missile_locked")["active"], false);
+        // A lost link and a stop take the screens' alerts back.
+        host.forward(session, LiveEvent::Status(LinkStatus::GameNotRunning));
+        assert!(wire(&b, "alert.missile_locked").is_null());
+        host.stop();
+        assert!(wire(&b, "alert.missile_incoming").is_null());
+    }
+}
+
+/// What the rules cost on every frame now that they always run. `cargo test --release` for the
+/// number (`-- --ignored --nocapture the_rules_cost`).
+#[test]
+#[ignore = "prints a time"]
+fn the_rules_cost_little_per_frame() {
+    use starorg_telemetry::publish::{AlertInput, alert_batch};
+    let schema = mock::schema();
+    let frames: Vec<Frame> = (1..=600).map(|k| fixed_frame(&schema, k).1).collect();
+    let feed = crate::signal_feed::SignalFeed::default();
+    let epoch_pub = |b| {
+        feed.frame(
+            1,
+            Arc::default(),
+            |_| {},
+            starorg_signals::Batch::new(),
+            b,
+            1,
+        )
+    };
+    feed.begin(1, starorg_signals::Source::Mock, None, 0);
+    let run = |with: bool| {
+        let mut h = AlertHub::default();
+        let t = Instant::now();
+        for r in 0..10u64 {
+            for (i, f) in frames.iter().enumerate() {
+                let batch = with.then(|| {
+                    let fired = h.frame_at(f, (r * 600 + i as u64) as f64 * 0.1);
+                    alert_batch(AlertInput {
+                        rules: h.engine.rules(),
+                        holding: h.engine.active_now(),
+                        fired: &fired.seen,
+                    })
+                });
+                epoch_pub(batch);
+            }
+        }
+        t.elapsed().as_secs_f64() * 1e6 / 6000.0
+    };
+    let (without, with) = (run(false), run(true));
+    println!("rules and their signals: {:.1} us a frame", with - without);
+}
+
+/// Counters of alerts that only Game.log raises say nothing while it is not read ("0" would read
+/// "none yet"); a recording has no Game.log and no missions, whatever the switches say.
+#[test]
+fn what_game_log_would_tell_is_not_a_zero_while_it_is_not_read() {
+    use crate::contract::signals::{OwnScreens, view};
+    let b = backend(Notifications::Off);
+    let host = b.telemetry_host();
+    let session = begin_mock(host, &sink());
+    host.forward(session, LiveEvent::Status(LinkStatus::Connected));
+    let (_, f) = fixed_frame(&mock::schema(), 1);
+    host.forward(session, LiveEvent::Frame(Box::new(f)));
+    // `begin_mock` starts no reader: as with "Read Game.log events" off.
+    for id in ["alert.refinery_done", "alert.contract_ready"] {
+        assert!(wire(&b, id).is_null(), "{id}");
+    }
+    assert_eq!(wire(&b, "alert.you_died")["count"], 0, "from the frames");
+    let mut log = starorg_signals::Batch::new();
+    log.set(SignalId::of("game.log.disconnects").unwrap(), Sig::Count(0));
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    host.signals.log(session, &stop, log, now_ms());
+    for id in ["alert.refinery_done", "game.log.quantum_arrived"] {
+        assert_eq!(wire(&b, id)["count"], 0, "{id}: read, none yet");
+    }
+    assert!(
+        wire(&b, "alert.contract_ready").is_null(),
+        "Missions is off"
+    );
+    let own = |replay| {
+        let alerts = host.screen_alerts();
+        view(host.signal_bus(), Some(OwnScreens { alerts, replay }), 1).values
+    };
+    assert!(own(false)["mission.active.count"].is_null());
+    assert_eq!(own(true)["mission.active.count"]["special"], "na");
+    assert_eq!(own(true)["game.log.place"]["special"], "na");
 }

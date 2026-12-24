@@ -564,6 +564,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
             "telemetry_signals",
             json!(super::signals::view(
                 &super::signals::tests::seeded_bus(),
+                None,
                 1_795_000_000_200
             )),
         ),

@@ -8,7 +8,8 @@
 //!   ([`crate::designer::panel_overlay::project_panel`]: buttons as state lamps, no action name),
 //!   the look), `config` when the saved source, panel or look changed, `state` (the link), `values`
 //!   (only the signals the panel reads, never identity-class ones, minus what the source's CrimeStat
-//!   switch keeps back, plus `game.link`; from `telemetry_signals`, already identity-free), `beat`
+//!   switch keeps back, plus `game.link`; from `telemetry_signals_served`, already identity-free,
+//!   its alerts `N/A` while Notifications is Off), `beat`
 //!   every second (the page tells a quiet stream from a stuck one by it).
 //! - While the overlay's Sample data is on, `values` is made up from the catalogue
 //!   ([`crate::designer::panel_overlay::sample_values`]) and the bus is not read.
@@ -228,7 +229,7 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
             }
             None => core
                 .backend()
-                .and_then(|b| b.telemetry_signals().ok())
+                .and_then(|b| b.telemetry_signals_served().ok())
                 .map(|s| s.values)
                 .unwrap_or_default(),
         };
@@ -376,7 +377,14 @@ mod tests {
             .set(id("ship.g"), Value::Number(1.5))
             .set(id("identity.balance"), Value::Number(BALANCE))
             .set(id("game.crime_stat"), Value::Count(47));
-        feed.frame(1, Arc::new(json!({})), |_| {}, batch, 1_795_000_000_000);
+        feed.frame(
+            1,
+            Arc::new(json!({})),
+            |_| {},
+            batch,
+            None,
+            1_795_000_000_000,
+        );
 
         let h = OverlayHost::with_availability(BridgeHub::default(), true);
         h.set_assets(assets());

@@ -21,14 +21,14 @@
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, signalsOf, isBare } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { lookToCssVars, type Look } from '@/lib/designer/look';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
   import type { ChartHistory } from '@/lib/designer/instruments';
   import { FACE_WIDTH, SIZE_FACTOR, wordPx, textWidth } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
-  import { readSignal, toneFor, type Reading, isMissing } from '@/lib/designer/values';
+  import { SILENT_SHORT, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
   import TextElement from './elements/TextElement.svelte';
@@ -143,12 +143,10 @@
   /** Why nothing here can be read, said once for the panel; null while anything is there. */
   const silent = $derived.by(() => {
     if (outside) return null;
-    const read = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined }).map((id) => readSignal(values, id));
-    const first = read[0];
-    if (!first || !isMissing(first) || !read.every((r) => isMissing(r))) return null;
-    if (read.every((r) => r.t === 'na')) return 'Not on this ship';
-    if (read.some((r) => r.t === 'no_ship')) return 'Not in a ship';
-    return read.some((r) => r.t === 'no_data') ? 'No data from the game' : null;
+    const ids = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined });
+    // What the panel draws, without what only its rules look at.
+    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
+    return whySilent(ids, drawn, values);
   });
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
   const note = $derived.by(() => {
@@ -156,7 +154,7 @@
     if (!silent || shown.every((e) => e.kind === 'banner')) return null;
     const title = textWidth((panel.title ?? panel.name).length, Math.min(labelPx, 14 * scale), true) * wide;
     const room = w - title - 16 - (stale ? 70 * scale : 0);
-    return [silent, silent.startsWith('No data') ? 'No data' : silent.replace(' this ship', ' here')].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
+    return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. */
   const bare = $derived(isBare(panel));

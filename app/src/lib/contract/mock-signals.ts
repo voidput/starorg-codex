@@ -7,7 +7,7 @@
  * - No stream: every signal NO DATA (`null`), `game.link` off, `game.running` false.
  * - A stream: values that move with `t` (seconds since it began). The context demo's step picks
  *   what the player does: on foot every ship signal reads NO SHIP.
- * - A replay: as a stream, alert levels N/A (a replay has no alert engine).
+ * - A replay: as a stream, alerts NO DATA (a replay has no alert engine).
  */
 import type * as L from './telemetry';
 import { CATALOGUE_VERSION, SIGNALS, type SignalDef } from '../designer/signals.ts';
@@ -167,7 +167,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   let active = 0;
   for (const d of SIGNALS as readonly SignalDef[]) {
     if (d.kind.t === 'alert_level') {
-      if (i.replay) v[d.id] = NA;
+      if (i.replay) v[d.id] = null;
       else {
         const on = d.id === 'alert.shields_low' && shieldsLow;
         if (on) active++;
@@ -177,8 +177,8 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
       v[d.id] = { count: d.id === 'alert.qt_arrived' || d.id === 'alert.fired' ? Math.floor(t / 30) : 0 };
     }
   }
-  v['alert.active.count'] = i.replay ? NA : active;
-  v['alert.active.severity'] = i.replay ? NA : state(active ? 'warn' : 'none');
+  v['alert.active.count'] = i.replay ? null : active;
+  v['alert.active.severity'] = i.replay ? null : state(active ? 'warn' : 'none');
 
   // Game.log: each event some time ago (never the same for two), one that comes every 20 seconds.
   const LOG_EVERY = 20;

@@ -1034,6 +1034,19 @@ impl AlertEngine {
         self.rules = rules;
     }
 
+    /// Someone starts to listen mid-stream: every rule takes the next frame as its baseline and
+    /// settles as on a first frame, and no cooldown runs. What the engine learnt of the vehicle
+    /// stays, and so does what holds now.
+    pub fn rearm(&mut self) {
+        self.last_t = None;
+        for s in &mut self.state {
+            *s = RuleState {
+                prev_out: s.prev_out.take(),
+                ..RuleState::default()
+            };
+        }
+    }
+
     /// A new stream: everything starts over, as for the very first frame.
     pub fn reset(&mut self) {
         *self = Self::new(std::mem::take(&mut self.rules));

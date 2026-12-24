@@ -4,6 +4,10 @@
 //! link changed, a frame came, it went stale, it stopped. The feed turns that into batches
 //! (`starorg_telemetry::publish`) and hands them to the bus. Nothing reads the bus yet.
 //!
+//! Alerts have two readers. The bus's `alert.*` (plugins, lights, the stream overlay's panels)
+//! read `N/A` while Notifications is Off. The user's own screens read [`SignalFeed::screens`]
+//! instead, which always says what the rules see.
+//!
 //! Locks: the feed has one small mutex of its own and the bus has one. Neither runs outside
 //! code while held, and neither is held while the other side's `state` lock is wanted, so a
 //! call from under `TelemetryHost`'s state lock is as safe as a push to the bridge hub.
@@ -23,6 +27,9 @@ use starorg_telemetry::publish::{self, FRAME_FAMILIES, Link};
 pub struct SignalFeed {
     bus: Bus,
     publisher: Publisher,
+    /// `alert.*` for the user's own screens, whatever Notifications says; `NoData` in a replay.
+    screens: Bus,
+    screens_pub: Publisher,
     cut: Mutex<Cut>,
 }
 
@@ -32,6 +39,8 @@ struct Cut {
     session: u64,
     /// `None`: no stream (never begun, or stopped).
     epoch: Option<Epoch>,
+    /// The same stream's epoch on [`SignalFeed::screens`].
+    screens_epoch: Option<Epoch>,
     source: Source,
     /// The channel's name (`LIVE`), never a path.
     channel: Option<String>,
@@ -49,12 +58,19 @@ impl Default for SignalFeed {
         let publisher = bus
             .publisher("telemetry", &Family::ALL)
             .expect("a new bus has no publisher");
+        let screens = Bus::new();
+        let screens_pub = screens
+            .publisher("telemetry", &[Family::Alert])
+            .expect("a new bus has no publisher");
         SignalFeed {
             bus,
             publisher,
+            screens,
+            screens_pub,
             cut: Mutex::new(Cut {
                 session: 0,
                 epoch: None,
+                screens_epoch: None,
                 source: Source::Game,
                 channel: None,
                 log_armistice: None,
@@ -85,6 +101,12 @@ impl SignalFeed {
         &self.bus
     }
 
+    /// The `alert.*` signals of the user's own screens (`contract::signals::view`); no other
+    /// family is ever in it.
+    pub fn screens(&self) -> &Bus {
+        &self.screens
+    }
+
     fn cut(&self) -> MutexGuard<'_, Cut> {
         self.cut.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -96,6 +118,7 @@ impl SignalFeed {
         *c = Cut {
             session,
             epoch: Some(epoch),
+            screens_epoch: Some(self.screens_pub.begin(source, at_ms)),
             source,
             channel: channel.map(str::to_owned),
             log_armistice: None,
@@ -113,6 +136,9 @@ impl SignalFeed {
     fn clear(&self, c: &mut Cut, epoch: Epoch, link: Link, at_ms: u64) {
         if !c.cleared {
             self.publisher.frames_stale(epoch, &FRAME_FAMILIES, at_ms);
+            if let Some(e) = c.screens_epoch {
+                self.screens_pub.frames_stale(e, &[Family::Alert], at_ms);
+            }
             c.cleared = true;
         }
         self.publisher.publish(
@@ -172,13 +198,15 @@ impl SignalFeed {
     }
 
     /// One frame: both frame classes, its batch and `game.link = streaming`, as one cut.
-    /// `mask` is the bridge's own masking (`bridge::mask_frame`).
+    /// `mask` is the bridge's own masking (`bridge::mask_frame`); `screens`: the alerts of the
+    /// user's own screens (none in a replay).
     pub fn frame(
         &self,
         session: u64,
         raw: Arc<Json>,
         mask: fn(&mut Json),
         mut batch: Batch,
+        screens: Option<Batch>,
         at_ms: u64,
     ) {
         let mut c = self.cut();
@@ -197,6 +225,9 @@ impl SignalFeed {
         );
         batch.append(publish::link_batch(Link::Streaming, c.channel.as_deref()));
         self.publisher.publish(epoch, c.source, at_ms, batch);
+        if let (Some(e), Some(b)) = (c.screens_epoch, screens) {
+            self.screens_pub.publish(e, c.source, at_ms, b);
+        }
         c.cleared = false;
     }
 
@@ -211,16 +242,22 @@ impl SignalFeed {
         }
     }
 
-    /// Alerts that did not come with a frame (Game.log events, a contract that is back).
-    pub fn alerts(&self, session: u64, fired: &[Alert], at_ms: u64) {
+    /// Alerts that did not come with a frame (Game.log events, a contract that is back):
+    /// `told` for the bus, `seen` for the user's own screens.
+    pub fn alerts(&self, session: u64, told: &[Alert], seen: &[Alert], at_ms: u64) {
         let c = self.cut();
         let Some(epoch) = c.epoch.filter(|_| c.session == session) else {
             return;
         };
         let mut batch = Batch::new();
-        publish::alert_pulses(&mut batch, fired);
+        publish::alert_pulses(&mut batch, told);
         if !batch.is_empty() {
             self.publisher.publish(epoch, c.source, at_ms, batch);
+        }
+        let mut batch = Batch::new();
+        publish::alert_pulses(&mut batch, seen);
+        if let Some(e) = c.screens_epoch.filter(|_| !batch.is_empty()) {
+            self.screens_pub.publish(e, c.source, at_ms, batch);
         }
     }
 
@@ -271,6 +308,9 @@ impl SignalFeed {
             return;
         };
         self.publisher.stale(epoch, &Family::ALL, at_ms);
+        if let Some(e) = c.screens_epoch.take() {
+            self.screens_pub.stale(e, &[Family::Alert], at_ms);
+        }
         self.publisher.publish(
             epoch,
             c.source,

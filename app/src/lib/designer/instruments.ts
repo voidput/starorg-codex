@@ -4,11 +4,11 @@
  * (tests/designerinstruments.test.ts).
  */
 import type { BannerItem, Mark, ToneRule, Tone } from './panel.ts';
-import { evalRule, type RuleValues } from './rules.ts';
+import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
 import { signalDef, type SignalDef } from './signals.ts';
 import { unreadable } from './keys.ts';
 import { textWidth } from './fit.ts';
-import type { MissingReading, Reading } from './values.ts';
+import { readSignal, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -165,14 +165,26 @@ export function progressOf(i: { r: Reading; def: SignalDef | undefined; goal?: n
 
 // ---- Banner ----------------------------------------------------------------------------------------
 
-export type BannerView = { t: 'on'; item: BannerItem; index: number } | { t: 'calm' } | { t: 'missing'; r: MissingReading };
+export type BannerView = { t: 'on'; item: BannerItem; index: number } | { t: 'calm' } | { t: 'partly' } | { t: 'missing'; r: MissingReading };
 
-/** The message to show: the first rule that holds; nothing known at all is not "calm". */
+/** In place of the calm words when nobody watches for the worst of the list. */
+export const PARTLY_WORDS = 'Some alerts are off';
+const WEIGHT: Readonly<Record<Tone, number>> = { danger: 3, warn: 2, ok: 1, dim: 0 };
+const readsOff = (rule: Rule, sig: TelemetrySignals | null): boolean => ruleSignals(rule).some((id) => readSignal(sig, id).t === 'alert_off');
+
+/**
+ * The message to show: the first rule that holds. Nothing known at all is not "calm", and neither is
+ * a list where the user switched off an alert that one of its most serious messages waits for
+ * (`partly`): "All clear" would be a promise nobody keeps.
+ */
 export function bannerOf(items: readonly BannerItem[], rule: RuleValues, sig: TelemetrySignals | null): BannerView {
   const i = items.findIndex((x) => evalRule(x.when, rule));
   if (i >= 0) return { t: 'on', item: items[i]!, index: i };
   const r = unreadable(items.map((x) => x.when), sig);
-  return r ? { t: 'missing', r } : { t: 'calm' };
+  if (r) return { t: 'missing', r };
+  const weight = (x: BannerItem) => WEIGHT[x.tone ?? 'warn'];
+  const most = Math.max(...items.map(weight));
+  return items.some((x) => weight(x) === most && readsOff(x.when, sig)) ? { t: 'partly' } : { t: 'calm' };
 }
 
 /** The size a message fills its cell at, on one or two lines; `line`:

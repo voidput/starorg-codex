@@ -259,7 +259,7 @@ fn emit_gamelog(host: &TelemetryHost, session: u64, at_ms: u64, seen: &mut (u64,
         let alerts: Vec<Alert> = fresh
             .iter()
             .map(EventInput::from_log)
-            .flat_map(|e| r.alerts.event(&e, at_ms as f64 / 1000.0, at_ms))
+            .flat_map(|e| r.alerts.event(&e, at_ms as f64 / 1000.0, at_ms).told)
             .collect();
         host.hub.push_alerts(&alerts);
         (alerts, r.sink.clone())

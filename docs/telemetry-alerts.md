@@ -16,9 +16,16 @@ The game-context tracker the Live screen shows sits beside it in
 
 ## When alerts run
 
-- Only while a live stream runs (the Live telemetry page is open) and the user's own
+- The rules are read while a live stream runs. Anybody is told only while the user's own
   Notifications choice is not Off. It is Off by default and separate from Metrics and game
   actions.
+- With Notifications Off the result goes to one place: the `alert.*` values of the user's own
+  screens (the ready-made screens and the designer's, in the app, on the display window and on a
+  paired device; `telemetry_signals`, `SignalFeed::screens`). The signal bus itself (plugins,
+  lights) and the stream overlay's panel sources read `N/A` then, the bridge and the Alerts panel
+  are empty, and no toast, sound or callout is made. Turning Notifications on takes what holds then as
+  the baseline, so there is no burst (`AlertEngine::rearm`).
+- A rule the user switched off reads `N/A` everywhere ("Alert switched off" on a screen).
 - Frame rules see every frame the screen gets (at most 10 a second). Event rules see the new
   Game.log events when "Read Game.log events" is on too, and the frames' own game events
   (`events.events[].type`, counted once although the game repeats one on about three frames).
@@ -181,7 +188,8 @@ Notes on the table:
 
 ## Kept different from sc-telemetry on purpose
 
-- Opt-in: nothing is evaluated until the user picks a Notifications choice.
+- Opt-in: nobody is told of anything until the user picks a Notifications choice; only the
+  user's own screens show what holds.
 - A replay fires nothing (sc-telemetry re-baselines on a replay loop and alerts on it).
 - Audio stays in the webview: no OS player, no TTS process, no audio router, no bridge-side
   playback; sc-telemetry's `settings` block (sounds, TTS, speech gap, queue) is not ported.

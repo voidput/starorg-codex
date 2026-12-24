@@ -93,12 +93,13 @@
   </p>
   <DetailsPanel id="tele-alerts-more" open={more}>
     <p>Also shield faces, health and proximity warnings. A separate choice, off unless you turn it on: Metrics alone never shows or plays an alert. In app shows a toast and the Alerts panel on the Live telemetry page; In app + sound adds a sound per alert (Sounds, below).</p>
+    <p>Off tells you nothing. Your own screens (Cockpit) still light up while a warning holds; a rule switched off under Rules reads "Alert switched off" there.</p>
     {#if !enabled}<p>They are checked only while Live telemetry is on and its screen is open.</p>{/if}
   </DetailsPanel>
   {#if v && s && s.notifications === 'in_app_sound'}
     <TelemetrySoundsSection view={v} onerror={(m) => (error = m)} />
   {/if}
-  {#if v && s && s.notifications !== 'off'}
+  {#if v && s}
     <details class="rounded-md border px-3 py-2 text-[12px]">
       <summary class="cursor-pointer font-medium">Rules ({v.rules.filter((r) => r.enabled).length} of {v.rules.length} on)</summary>
       <p class="text-muted-foreground mt-1.5">Each rule fires once when its condition starts, never on what holds when a stream starts or a ship appears, and again only after its cooldown. "Unverified" rules are reasonable guesses not yet seen in a recording.</p>
@@ -114,7 +115,7 @@
               <ToneBadge tone={severityTone(r.severity)} label={severityLabel(r.severity)} />
               {#if !r.verified}<ToneBadge tone="muted" label="Unverified" />{/if}
               <span class="flex-1"></span>
-              <Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" disabled={!r.enabled} onclick={() => void telemetryAlerts.test(r.id)} title="Show (and play) this alert once"><Volume2 aria-hidden="true" /> Test</Button>
+              <Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" disabled={!r.enabled || s.notifications === 'off'} onclick={() => void telemetryAlerts.test(r.id)} title="Show (and play) this alert once"><Volume2 aria-hidden="true" /> Test</Button>
               {#if isChanged(r) || snd?.own}<Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" onclick={() => restore(r)} title="Back to the default"><RotateCcw aria-hidden="true" /> Default</Button>{/if}
             </div>
             <p class="text-muted-foreground">{r.description}</p>

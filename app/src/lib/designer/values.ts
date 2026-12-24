@@ -6,7 +6,9 @@
  *
  * Every special case has its own reading, so each element draws it on purpose:
  * `no_data` (null), `no_ship`, `na`, `unknown_signal` (an id this build lacks), `identity`
- * (never served to a panel), `no_watch` (a Game.log watch that is not set up on this PC), `bad` (a value of a shape the encoding does not have).
+ * (never served to a panel), `no_watch` (a Game.log watch that is not set up on this PC),
+ * `alert_off` (an alert the user switched off), `needs_log` and `needs_missions` (values of a switch
+ * that is off: "Read Game.log events", "Missions"), `bad` (a value of a shape the encoding does not have).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
 import type { RuleValues } from './rules.ts';
@@ -19,6 +21,9 @@ export type Reading =
   | { t: 'na' }
   | { t: 'unknown_signal' }
   | { t: 'no_watch' }
+  | { t: 'alert_off' }
+  | { t: 'needs_log' }
+  | { t: 'needs_missions' }
   | { t: 'identity' }
   | { t: 'bad' }
   | { t: 'bool'; v: boolean }
@@ -30,10 +35,10 @@ export type Reading =
   | { t: 'pulse'; count: number };
 
 /** The readings with no value to draw. */
-export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'identity' | 'bad' }>;
+export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'bad' }>;
 
 export function isMissing(r: Reading): r is MissingReading {
-  return r.t === 'no_data' || r.t === 'no_ship' || r.t === 'na' || r.t === 'unknown_signal' || r.t === 'no_watch' || r.t === 'identity' || r.t === 'bad';
+  return Object.prototype.hasOwnProperty.call(MISSING_WORD, r.t);
 }
 
 /** The words each missing reading is drawn with. */
@@ -43,9 +48,33 @@ export const MISSING_WORD: Readonly<Record<MissingReading['t'], string>> = {
   na: 'N/A',
   unknown_signal: 'Needs a newer version',
   no_watch: 'Needs a log watch',
+  alert_off: 'Alert switched off',
+  needs_log: 'Turn on Read Game.log events',
+  needs_missions: 'Turn on Missions in Settings',
   identity: 'Not shown here',
   bad: 'N/A',
 };
+
+const SHIPS_OWN = /^(ship|control)\./;
+/**
+ * Why there is nothing to read, in a line for a panel, a banner or a key. "Not on this ship" is for
+ * the ship's own values alone (`id`: the signal read, when there is one).
+ */
+export function whyMissing(r: MissingReading, id?: string): string {
+  switch (r.t) {
+    case 'no_data':
+      return 'No data from the game';
+    case 'no_ship':
+      return 'Not in a ship';
+    case 'na':
+      return id === undefined || SHIPS_OWN.test(id) ? 'Not on this ship' : 'Not available now';
+    default:
+      return MISSING_WORD[r.t];
+  }
+}
+
+/** A key's state word has room for one short word; the reason beside it says the rest. */
+export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -77,7 +106,59 @@ export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   // A watch that is not set up reads N/A in its count (publish.rs `LogSignals`).
   const watch = /^game\.log\.watch[1-8](?=\.|$)/.exec(id)?.[0];
   if (watch && decodeWire(sig.values[`${watch}.count`]).t === 'na') return { t: 'no_watch' };
-  return decodeWire(sig.values[id]);
+  const r = decodeWire(sig.values[id]);
+  if (r.t === 'na' && def.family === 'alert') return { t: 'alert_off' };
+  if (r.t === 'no_data') return switchOf(id, sig) ?? r;
+  return r;
+}
+
+/**
+ * Why a panel can say nothing, for the line beside its title; null while it can. `ids`: every signal
+ * it reads; `drawn`: those it shows, where a switch that is off is said also when only some wait for it.
+ */
+export function whySilent(ids: readonly string[], drawn: readonly string[], sig: TelemetrySignals | null): string | null {
+  for (const id of drawn) {
+    const r = readSignal(sig, id);
+    if (r.t === 'needs_log' || r.t === 'needs_missions') return whyMissing(r);
+  }
+  const gone: { id: string; r: MissingReading }[] = [];
+  for (const id of ids) {
+    const r = readSignal(sig, id);
+    if (!isMissing(r)) return null;
+    gone.push({ id, r });
+  }
+  if (!gone.length) return null;
+  if (gone.every((g) => g.r.t === 'alert_off')) return whyMissing(gone[0]!.r);
+  if (gone.every((g) => g.r.t === 'na' || g.r.t === 'alert_off')) {
+    const other = gone.find((g) => g.r.t === 'na' && !SHIPS_OWN.test(g.id)) ?? gone.find((g) => g.r.t === 'na')!;
+    return whyMissing(other.r, other.id);
+  }
+  if (gone.some((g) => g.r.t === 'no_ship')) return whyMissing({ t: 'no_ship' });
+  return gone.some((g) => g.r.t === 'no_data') ? whyMissing({ t: 'no_data' }) : null;
+}
+
+/** {@link whySilent}'s lines where the title leaves little room. */
+export const SILENT_SHORT: Readonly<Record<string, string>> = {
+  'No data from the game': 'No data',
+  'Not on this ship': 'Not on here',
+  'Not available now': 'Not now',
+  [MISSING_WORD.alert_off]: 'Alert off',
+  [MISSING_WORD.needs_log]: 'Game.log is off',
+  [MISSING_WORD.needs_missions]: 'Missions is off',
+};
+
+/** Alerts that only a line of Game.log raises; `contract_ready` comes from the missions kept from it. */
+const LOG_ALERTS = /^alert\.(leaving_armistice|session_\w+|qt_arrived|corpse|refinery_done)$/;
+/**
+ * The switch a value waits for. Nothing publishes `game.log.*` and `mission.*` while theirs is off,
+ * so with frames coming in (`game.link`) "no data from the game" would send the player looking in
+ * the wrong place. Off is how both start.
+ */
+function switchOf(id: string, sig: TelemetrySignals): MissingReading | null {
+  const link = decodeWire(sig.values['game.link']);
+  if (link.t !== 'state' || link.key !== 'streaming') return null;
+  if (id.startsWith('mission.') || id === 'alert.contract_ready') return { t: 'needs_missions' };
+  return id.startsWith('game.log.') || LOG_ALERTS.test(id) ? { t: 'needs_log' } : null;
 }
 
 /**
