@@ -20,7 +20,8 @@
   import TonesEditor from './TonesEditor.svelte';
   import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
-  import { kindWords, signalWords } from '@/lib/designer/catalog';
+  import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
+  import { MAX_MAP } from '@/lib/designer/panel';
   import { signalDef } from '@/lib/designer/signals';
   import { DANGEROUS_ACTIONS } from '@/lib/designer/panel';
   import type { Rule } from '@/lib/designer/rules';
@@ -125,6 +126,33 @@
   </div>
 {/snippet}
 
+{#snippet mapEditor(map: Record<string, string> | undefined)}
+  {#if def && mapKeysFor(def).length}
+    <fieldset class="grid gap-1">
+      <legend class="mb-1 text-[12px] font-medium">Words for each state <span class="text-muted-foreground font-normal">empty: as the game says it</span></legend>
+      {#each mapKeysFor(def).slice(0, MAX_MAP) as k (k)}
+        <div class="grid grid-cols-[7rem_1fr] items-center gap-2">
+          <label for="{uid}-map-{k}" class="mono text-muted-foreground truncate text-[11.5px]">{k === 'true' ? 'yes' : k === 'false' ? 'no' : k}</label>
+          <Input
+            id="{uid}-map-{k}"
+            class="h-8"
+            maxlength={MAX_LABEL}
+            disabled={readonly}
+            value={map?.[k] ?? ''}
+            oninput={(e) => {
+              const next: Record<string, string> = { ...(map ?? {}) };
+              const v = txt(e.currentTarget.value, MAX_LABEL);
+              if (v) next[k] = v;
+              else delete next[k];
+              onpatch({ map: Object.keys(next).length ? next : undefined }, `${index}.map.${k}`);
+            }}
+          />
+        </div>
+      {/each}
+    </fieldset>
+  {/if}
+{/snippet}
+
 {#snippet signalButton(id: string | undefined, label: string, key: 'signal' | 'state', clearable = false)}
   <div class="grid gap-1">
     <span class="text-[12px] font-medium" id="{uid}-{key}-l">{label}</span>
@@ -179,6 +207,7 @@
           {@render pickSelect('icon', 'Icon', el.icon, ICONS, null, 'None')}
         </div>
         <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones</legend><TonesEditor tones={el.tones} {def} onchange={(t) => onpatch({ tones: t })} /></fieldset>
+        {@render mapEditor(el.map)}
       {:else if el.kind === 'text'}
         <div class="grid gap-1">
           {@render field(`${uid}-text`, 'Words', `${MAX_TEXT} at most`)}
@@ -200,6 +229,7 @@
       {:else if el.kind === 'lamp'}
         {@render textInput('label', 'Label', el.label, MAX_LABEL)}
         {@render pickSelect('icon', 'Icon', el.icon, ICONS, null, 'None')}
+        {@render mapEditor(el.map)}
       {:else if el.kind === 'lamps'}
         <fieldset class="grid gap-1.5">
           <legend class="mb-1 text-[12px] font-medium">Lamps ({el.items.length} of {MAX_LAMPS})</legend>

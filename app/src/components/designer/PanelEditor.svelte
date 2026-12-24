@@ -75,6 +75,7 @@
   import { readSignal, readingText } from '@/lib/designer/values';
   import { CONTEXT_LABEL, SAMPLE_CONTEXTS, sampleValues } from '@/lib/designer/viewer';
   import { putPanel } from '@/lib/designer/layouts';
+  import { SURFACE_LABEL, surfaceReport } from '@/lib/designer/surfaces';
   import { exportPanel, type ShareFile } from '@/lib/designer/share';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
   import { signals } from '@/lib/stores/signals.svelte';
@@ -172,6 +173,7 @@
   const issues = $derived(editorIssues(panel, { touchTile: input === 'touch' ? tile : null }));
   const blocking = $derived(new Set(issues.filter((r) => r.blocking && r.target && r.target.arr === (automatic ? 'default' : arr) && !stack).map((r) => r.target!.index)));
   const saveOk = $derived(canSave(issues));
+  const surfaces = $derived(surfaceReport(panel));
 
   // ---- History --------------------------------------------------------------------------------
   function commit(next: Panel | null, key: string | null = null, words = ''): boolean {
@@ -625,6 +627,20 @@
             {/each}
           </ul>
         {/if}
+      </section>
+
+      <!-- Where it can show, and what each surface drops -->
+      <section class="dz-box p-2.5" aria-labelledby="{uid}-surf-h">
+        <h3 id="{uid}-surf-h" class="mb-1.5 text-[13px] font-semibold">Where it shows</h3>
+        <ul class="grid gap-1.5">
+          {#each surfaces as s (s.surface)}
+            <li class="text-[12.5px]">
+              <span class="font-medium">{SURFACE_LABEL[s.surface]}:</span>
+              <span class={s.shown ? (s.reasons.length ? 'text-warning' : 'text-success') : 'text-muted-foreground'}>{s.shown ? (s.reasons.length ? 'shows, with notes' : 'shows') : 'not shown'}</span>
+              {#if s.reasons.length}<ul class="text-muted-foreground ml-4 list-disc text-[12px]">{#each s.reasons as r (r)}<li>{r}</li>{/each}</ul>{/if}
+            </li>
+          {/each}
+        </ul>
       </section>
 
       <!-- Preview as it will show -->

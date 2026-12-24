@@ -115,3 +115,13 @@ export function actionChoices(game: readonly { action_name: string; category: st
   const known = [...new Set(opts.known)].filter((a) => validActionName(a) && hit(a)).sort((a, b) => humanName(a).localeCompare(humanName(b)));
   return known.length ? [{ label: 'Actions this app knows', actions: known.map(choice) }] : [];
 }
+
+/** The keys a `map` can rename for a signal: a state's keys, yes / no, an alert's active / clear. */
+export function mapKeysFor(def: SignalDef | undefined): string[] {
+  const k = def?.kind;
+  if (!k) return [];
+  if (k.t === 'state') return [...k.keys];
+  if (k.t === 'bool') return ['true', 'false'];
+  if (k.t === 'alert_level') return ['active', 'clear'];
+  return [];
+}

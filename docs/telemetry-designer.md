@@ -50,8 +50,11 @@ The panel editor has three columns:
 - **Inspector** (right): for the selected element its signal (picked from a searchable list of
   the signals it can draw), "Draw as", label, unit, format, tones, its own fields, **Show when**
   (conditions on signals, "all of" or "any of", 4 levels and 16 conditions at most) and its
-  place as numbers. With nothing selected: the panel's name, title, sizes on a page and the
+  place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page and the
   activities it is shown in.
+
+**Where it shows** lists this window, the display window, a phone or tablet and the stream
+overlay, and why a surface leaves the panel (or part of it) out.
 
 **Arrangements.** Above the canvas: Default and one per screen shape (strip, wide, desk, tall,
 column). A shape is *automatic* (it draws the default arrangement) until you **Customise** it;
@@ -95,6 +98,13 @@ until you customise it; a panel may be left out of a shape and put back. **On ea
 previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.
 **Copy for another screen** makes a variant for a screen of another shape. You can keep 16 designs.
 
+**Page logic** picks the page from what you do: rows of "When ... show ..." (the first that holds
+wins), a page for otherwise, and a wait before switching so the page does not flicker. A new
+design starts with the same contexts as Follow (quantum travel, mining, salvage, ground vehicle,
+ship, on foot), all showing the first page: point a row at another page to use it. On a screen,
+picking a page yourself pauses following until what you do changes; **Follow again** goes back
+to it at once.
+
 ## Cockpit view
 
 Pick a design; it shows live (the stream starts while the page is open, as on Live telemetry).
@@ -126,6 +136,5 @@ turns on Allow game actions or any other switch.
 
 - The designer is for the main window. The display window shows a design; it edits nothing.
   Paired devices (LAN view), pop-outs and the stream overlay do not show designs yet.
-- What a page shows does not follow what you do in game yet (page logic is planned).
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
 - Panels draw only the signals the game sends: no radar, no contacts, no targets.

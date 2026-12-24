@@ -683,6 +683,55 @@ webview download for "Save as file" in WebKitGTK and WebView2, the `storage` eve
 two Tauri windows, pointer drag on touch hardware, `CompressionStream` on the oldest webviews
 (they fall back to `SCL0.`), the cost of many custom panels at once on the display window.
 
+### Built so far: step U3 (fit, Conduit, page logic, map, surfaces)
+
+Branch `feat/v2-designer`, `app/src` only, no Rust.
+
+- **Elements fit small cells** (`lib/designer/fit.ts`, `designerfit.test.ts`; `customPanel.css`,
+  `ReadoutElement`, `TapeElement`): a readout drops its label first, then its tone word (its
+  colour stays; the screen reader text keeps every part), then shrinks down to the look's label
+  size, last shows the value alone; a value is never cut with an ellipsis (`.cp-value` clips, and
+  the fit keeps it from needing to). Widths are estimated from character counts (0.62 em a figure,
+  0.78 em a bold capital, 8 % spare). Buttons: one line of label with an ellipsis inside the
+  padding, the status line on its own row and left out under 58 px of height or 72 px of width; with
+  a pointer (or view only) a button fills its cell however low, on touch it keeps 44 px. The shield
+  total sits under the ring. The tape's pointer value is in a box (top centre across, at the mark
+  on the left up and down); scale labels keep clear of it by its measured width or height, keep off
+  the ends, and are left out where the tape is too short for their band. Lamps go to one line under
+  34 px of height and show the state alone under 96 px of width. Checked in all 8 looks (7 built-in
+  and the demo's) at the default, strip, tall and column shapes.
+- **Conduit** replaces the rail console look (id `conduit`, was `console`): slate and teal instead
+  of an amber band with pastel blocks; a narrow band (edge width 3) with a small outer corner
+  (radius 8); rail blocks in graduated teal and slate with one rust marker, in a long-short rhythm
+  (odd blocks span two rows, a renderer rule for every rail look); dot lamps; Inter caps. It still
+  shows the elbow frame, the rail with marks, pill buttons, segmented gauges and row readouts. A
+  test checks its band is teal and at most one rail block is warm.
+- **Page logic** (section 8; `lib/designer/pageLogic.ts`, `designerpagelogic.test.ts`): a design
+  holds `logic: { on, rules: [{ when, page }] (16 at most), default, wait_ms (0-10 000, default
+  1000) }`, rebuilt by allowlist (rules invalid or naming a page that is not there are dropped,
+  a default that is not there falls back to the first page; removing a page drops its rules). New
+  designs start with the built-in list: today's Follow table (quantum travel, mining, salvage,
+  ground vehicle, ship, on foot, in `followPage`'s order) as rules over `ship.quantum.state`,
+  `control.operator_mode`, `game.in_ship`, `ship.vehicle_type` and `game.on_foot`, every row
+  showing the first page, so nothing changes until it is edited. The Screens tab edits it as
+  "When ... show ..." rows (RuleBuilder, page picker, move, remove), "Otherwise show", "Wait before
+  switching", "Follow what I'm doing" and "Built-in list". The Cockpit view and the display window
+  follow it on every signal read (5 Hz): a change shows once wanted for `wait_ms`; a page picked
+  by hand pauses following until the matching row changes, shown as "Following paused" with
+  **Follow again**; view-only screens show no page controls, so they never pause. Shared files
+  carry the logic with page ids as indexes. Readings: `on` (absent in the spec) lets a design keep
+  the logic but stop following; the "context" a pick waits on is the index of the matching row
+  (or the default). **Rust evaluation is still needed** wherever a rule decides what is served to
+  another device or an overlay (the shared fixture is ready); here rules only pick what this
+  window draws.
+- **`map` in the inspector** for readouts and lamps: a field per state key (yes / no for a bool,
+  active / clear for an alert), empty meaning the game's word.
+- **Where it shows** in the panel editor (`lib/designer/surfaces.ts`, `designersurfaces.test.ts`):
+  this window, the display window (it serves `telemetry_signals` and `telemetry_trigger`, pinned
+  against `display-commands.json`), a paired device (not shown: `REMOTE_SERVED` has no
+  `telemetry_signals`), the stream overlay (not shown yet); identity and unknown bindings named per
+  surface. Lamp items in a `lamps` element still have no `map` editor.
+
 ## 10. Tests and gates
 
 - `panel.test.ts`: every element kind with every special value; caps; unknown kinds and
