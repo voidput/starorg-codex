@@ -45,7 +45,8 @@ Non-goals for P2
 - A plugin-drawn settings form. `[settings]` is parsed and checked in P2; the form renderer
   comes with the first plugin that declares fields (P3).
 - Moving any `config.toml` key, or writing any new file. The host keeps no state on disk in P2.
-- Re-homing the relay, the LAN view, alert sounds or the OBS overlay.
+- Re-homing the LAN view, alert sounds or the OBS overlay. (The relay was here too; it became a
+  built-in on 2026-12-23, owner decision.)
 
 ## Design
 
@@ -142,6 +143,7 @@ trusted = []                                   # see the table below
 | `game-data` | asks the app's game data queries |
 | `listen-loopback` | opens a server on `127.0.0.1` |
 | `press` | calls the host `ActionService` (v2-telemetry-plugin.md) |
+| `net-user-address` | connects to the one address the user entered (the relay). `net` names hosts, and the app has none to name here; the parser stays as strict as it was for loaded plugins, which may not declare any `trusted` name |
 | `services` | calls typed first-party service traits (umbrella 3.6, last point) |
 
 For a built-in these are a declaration, not a sandbox: the code is ours, compiled in and
@@ -399,7 +401,8 @@ the set is not empty.
 - The Live telemetry screen and the display window keep `ScreenHolds`
   (`app/src-tauri/src/contract/telemetry.rs:1686`): a screen picks its channel, a background
   holder does not. The telemetry plugin streams while either kind holds.
-- The relay and the LAN view are not plugins in 2.0 and hold nothing, as today.
+- The relay is a built-in plugin since 2026-12-23 and holds nothing: it shares while something
+  else streams. The LAN view is not a plugin in 2.0 and holds nothing.
 
 ### 7. Capability broker
 
@@ -832,12 +835,15 @@ Contract, real backend and registration (H9, H10, H11), app crate
   host's signal bus; the app sets the link once the backend is shared (`plugins_attach` in
   `lib.rs`). Until then every built-in reads as off and does nothing, so the many test backends
   run no plugin. The sink (`plugins` event) is set in `setup`.
+- The telemetry relay (`com.voidput.relay`, 2026-12-23): a sink over `RelayHost`, last in the
+  registry; details in [telemetry-relay.md](telemetry-relay.md#as-a-plugin-built-2026-12-23). It
+  added `Host::nudger()`: a queued pass other code may ask for while it holds its own locks.
 - Exit: the relay's shutdown, then `host.shutdown()`. The three hand-written lines (MCP off,
   `telemetry_shutdown`, `telemetry_stop`) stay after it as no-ops for what the host stopped:
   the built-ins do not own the stream or the bridge server yet (LT7, LT9, B9), and a plugin the
   host never started (a waiting telemetry) gets no `stop`.
 - The mock (`contract/mock_plugins.rs`) runs the real host over `MockPlugin`s with a fixed
-  clock (audit times stable in the samples); the three built-ins use their real manifests.
+  clock (audit times stable in the samples); the built-ins use their real manifests.
   `MockBackend::with_builtin_plugins()` swaps in the real built-ins for tests. TS mirror
   `plugins.ts`, `mock-plugins.ts` (`&plugins=none|error`), `Transport.onPlugins`.
 - **The built-ins are wrappers, not owners (H11).** LT5 to LT9 and B3 to B10 are not built, so:
@@ -980,7 +986,8 @@ Umbrella items this spec designs under. None is decided here.
 2. **Second 1.x feature in P2** (umbrella open 2). Assumed none beyond telemetry, the bridge
    and the MCP adapter, as the P2 row of the phase table lists; the LAN view and the relay
    stay internal. Recommendation: keep it so. If the LAN view is added, it is the first real
-   `unavailable` row (feature `lan`), and section 12 already covers it.
+   `unavailable` row (feature `lan`), and section 12 already covers it. **Decided 2026-12-23
+   (owner):** the relay is a built-in plugin in 2.0; the LAN view stays internal.
 3. **Config keys stay in place for all of 2.0** (umbrella open 12). Assumed yes; section 8
    depends on it.
 4. **Telemetry can be switched off completely, `USER.cfg` line removed** (umbrella open 13).

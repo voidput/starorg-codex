@@ -26,9 +26,13 @@ Non-goals
 - A program already running with the user's rights. It can read `config.toml`, the profile,
   `Game.log` and the app's memory without any plugin. Nothing here defends against it. The
   model does make sure a plugin is not a cheaper way to become that program.
-- The relay and the LAN view. They stay internal consumers of the raw frame in 2.0 and keep
+- What the relay and the LAN view send. Both read the built-in raw frame and keep
   their own specs ([telemetry-relay.md](telemetry-relay.md), [telemetry-lan-view.md](telemetry-lan-view.md)).
   They appear here only where a plugin could reach them.
+  Since 2026-12-23 the relay is a built-in plugin (`com.voidput.relay`): its switch, state and
+  audit lines go through the host, which gets the relay's host name, the groups and a fixed
+  reason, never a token, password, invite, room, name or the relay's own words (canary tests in
+  `app/src-tauri/src/plugins/relay/tests.rs`).
 - The game's own telemetry service and the vendor's firmware. We only choose what we send.
 - The legal question of the Virpil protocol facts (umbrella, open decision 3).
 - Designs. Each sibling spec owns its mechanism; this document says what the mechanism must

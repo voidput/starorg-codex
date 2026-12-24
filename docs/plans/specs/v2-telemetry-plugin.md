@@ -235,7 +235,8 @@ change, every configure, every stop and at start-up, one at a time.
 - `ScreenHolds` stays as the Tauri managed state the window commands use; its methods forward
   to `HoldSet`. `start_for`, `release_for` and `replay_for` keep their signatures.
 - `sync_telemetry_on` is called from one place, the plugin's enable and disable path, in place
-  of the two call sites today. The relay stays an internal consumer and still needs a live game
+  of the two call sites today. The relay (a built-in plugin since
+  2026-12-23, holding nothing) reads the raw frame as before and still needs a live game
   link of its own.
 - After `shutdown` (`Running.closed`) no hold starts anything.
 
