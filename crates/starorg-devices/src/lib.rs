@@ -17,6 +17,8 @@
 
 mod driver;
 pub mod guard;
+#[cfg(feature = "hid")]
+pub mod hid;
 mod id;
 mod io;
 mod kinds;

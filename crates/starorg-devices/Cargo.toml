@@ -14,10 +14,18 @@ publish.workspace = true
 # ci.yml's cli-deps job). It must never depend on starorg-signals: a driver never sees a signal
 # (tests/no_signals.rs).
 
+[features]
+# The HID transport over `hidapi` (docs/decisions/hid-library.md). Off by default until the
+# owner confirms and CI has run cargo deny and both OSes with it on.
+hid = ["dep:hidapi"]
+
 [dependencies]
 # The `hid` capability type of a manifest.
 starorg-plugin-api.workspace = true
 thiserror.workspace = true
+# Pure-Rust backends only: hidraw through sysfs on Linux, the native HID API on Windows. No
+# libusb, no C compiled, no system package.
+hidapi = { version = "2.6.7", default-features = false, features = ["linux-native-basic-udev", "windows-native"], optional = true }
 
 [dev-dependencies]
 # tests/no_signals.rs reads this crate's manifest.
