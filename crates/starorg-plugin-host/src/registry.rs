@@ -1,0 +1,422 @@
+//! Registry and dependency graph (spec section 4).
+//!
+//! [`Registry::register_builtin`] is the only way in during 2.0; it sets the origin itself, so
+//! a manifest cannot claim to be built in. [`Registry::seal`] checks the whole set and returns
+//! every problem, not the first.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+
+use starorg_plugin_api::{Manifest, Plugin, PluginId, Rule, Version};
+use starorg_signals::Family;
+
+/// Ids starting with this are the compiled-in set (threat model R10).
+pub const BUILT_IN_PREFIX: &str = "com.voidput.";
+
+/// Where a plugin came from. Set by the registry, never by a manifest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PluginOrigin {
+    /// Compiled in and reviewed.
+    BuiltIn,
+    /// Loaded at run time (P5). No code path creates one in 2.0; the registry tests use it to
+    /// hold the built-in-only rules.
+    Loaded,
+}
+
+impl PluginOrigin {
+    /// The tier shown next to the name (R12).
+    pub const fn tier(self) -> &'static str {
+        match self {
+            PluginOrigin::BuiltIn => "Built-in",
+            PluginOrigin::Loaded => "Loaded",
+        }
+    }
+}
+
+/// One problem `seal()` found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SealError {
+    /// Any rule of spec section 2. `id` is the manifest's id, or `#<n>` (registration order)
+    /// when the text has none.
+    BadManifest {
+        id: String,
+        why: String,
+    },
+    DuplicateId(PluginId),
+    /// `requires` or `optional` names an id that is not registered.
+    UnknownId {
+        id: PluginId,
+        dep: PluginId,
+    },
+    /// A cycle over `requires` and `optional` edges together; the first id is repeated last.
+    Cycle(Vec<PluginId>),
+    /// Two `publish` lists name one family.
+    TwoOwners {
+        family: Family,
+        a: PluginId,
+        b: PluginId,
+    },
+    /// `publish`, `frames` or `trusted` on a plugin that is not built in.
+    BuiltInOnly {
+        id: PluginId,
+        key: &'static str,
+    },
+    /// A `device` kind with `signals`; `holds` without `requires`.
+    KindRule {
+        id: String,
+        why: String,
+    },
+}
+
+impl fmt::Display for SealError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SealError::BadManifest { id, why } => write!(f, "{id}: bad manifest: {why}"),
+            SealError::DuplicateId(id) => write!(f, "{id}: registered twice"),
+            SealError::UnknownId { id, dep } => {
+                write!(f, "{id}: depends on {dep}, which is not registered")
+            }
+            SealError::Cycle(path) => {
+                let names: Vec<&str> = path.iter().map(PluginId::as_str).collect();
+                write!(f, "dependency cycle: {}", names.join(" -> "))
+            }
+            SealError::TwoOwners { family, a, b } => {
+                write!(f, "{}.* is published by both {a} and {b}", family.prefix())
+            }
+            SealError::BuiltInOnly { id, key } => {
+                write!(f, "{id}: capabilities.{key} is for built-in plugins only")
+            }
+            SealError::KindRule { id, why } => write!(f, "{id}: {why}"),
+        }
+    }
+}
+
+/// Every problem of one `seal()`, in a stable order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SealErrors(pub Vec<SealError>);
+
+impl fmt::Display for SealErrors {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, e) in self.0.iter().enumerate() {
+            if i > 0 {
+                f.write_str("\n")?;
+            }
+            write!(f, "{e}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for SealErrors {}
+
+struct Pending {
+    plugin: Arc<dyn Plugin>,
+    origin: PluginOrigin,
+    text: Option<&'static str>,
+}
+
+/// Plugins before the graph is checked.
+pub struct Registry {
+    app: Option<Version>,
+    pending: Vec<Pending>,
+}
+
+impl Default for Registry {
+    fn default() -> Self {
+        Registry::new()
+    }
+}
+
+impl Registry {
+    pub fn new() -> Registry {
+        Registry {
+            app: None,
+            pending: Vec::new(),
+        }
+    }
+
+    /// With the app's version, `seal()` also refuses a manifest whose `min_app` is newer.
+    pub fn for_app(app: Version) -> Registry {
+        Registry {
+            app: Some(app),
+            pending: Vec::new(),
+        }
+    }
+
+    /// The only way in during 2.0. A plugin that is unavailable is still registered.
+    pub fn register_builtin(&mut self, plugin: Arc<dyn Plugin>) {
+        self.register(plugin, PluginOrigin::BuiltIn);
+    }
+
+    pub(crate) fn register(&mut self, plugin: Arc<dyn Plugin>, origin: PluginOrigin) {
+        // The one call into plugin code before the host runs; a panic is a bad manifest.
+        let text = catch_unwind(AssertUnwindSafe(|| plugin.manifest())).ok();
+        self.pending.push(Pending {
+            plugin,
+            origin,
+            text,
+        });
+    }
+
+    pub fn len(&self) -> usize {
+        self.pending.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// Checks the whole set: every manifest rule, unique ids, known dependencies, no cycle,
+    /// one owner per family, built-in-only keys. Returns every problem found.
+    pub fn seal(self) -> Result<Sealed, SealErrors> {
+        let mut errors = Vec::new();
+        let mut nodes: Vec<Node> = Vec::new();
+        let mut index: HashMap<PluginId, usize> = HashMap::new();
+
+        for (n, p) in self.pending.into_iter().enumerate() {
+            let Some(text) = p.text else {
+                errors.push(SealError::BadManifest {
+                    id: format!("#{n}"),
+                    why: "manifest() panicked".into(),
+                });
+                continue;
+            };
+            let manifest = match Manifest::parse(text) {
+                Ok(m) => m,
+                Err(e) => {
+                    let id = Manifest::id_hint(text).unwrap_or_else(|| format!("#{n}"));
+                    errors.push(match e.rule {
+                        Rule::DeviceSignals | Rule::HoldsWithoutRequires => SealError::KindRule {
+                            id,
+                            why: e.to_string(),
+                        },
+                        _ => SealError::BadManifest {
+                            id,
+                            why: e.to_string(),
+                        },
+                    });
+                    continue;
+                }
+            };
+            let id = manifest.id.clone();
+            if let Some(app) = self.app
+                && !manifest.fits_app(app)
+            {
+                errors.push(SealError::BadManifest {
+                    id: id.to_string(),
+                    why: format!(
+                        "needs a newer app: {} or later, this is {app}",
+                        manifest.min_app.map(|v| v.to_string()).unwrap_or_default()
+                    ),
+                });
+            }
+            if p.origin != PluginOrigin::BuiltIn {
+                if id.as_str().starts_with(BUILT_IN_PREFIX) {
+                    errors.push(SealError::BadManifest {
+                        id: id.to_string(),
+                        why: format!("ids starting with {BUILT_IN_PREFIX} are built-in only"),
+                    });
+                }
+                let caps = &manifest.capabilities;
+                for (key, used) in [
+                    ("publish", !caps.publish.is_empty()),
+                    ("frames", !caps.frames.is_empty()),
+                    ("trusted", !caps.trusted.is_empty()),
+                ] {
+                    if used {
+                        errors.push(SealError::BuiltInOnly {
+                            id: id.clone(),
+                            key,
+                        });
+                    }
+                }
+            }
+            if index.contains_key(&id) {
+                errors.push(SealError::DuplicateId(id));
+                continue;
+            }
+            index.insert(id, nodes.len());
+            nodes.push(Node {
+                plugin: p.plugin,
+                origin: p.origin,
+                manifest,
+            });
+        }
+
+        // Unknown dependencies. Edges to them are left out of the graph below.
+        for node in &nodes {
+            let deps = &node.manifest.depends;
+            for dep in deps.requires.iter().chain(&deps.optional) {
+                if !index.contains_key(dep) {
+                    errors.push(SealError::UnknownId {
+                        id: node.manifest.id.clone(),
+                        dep: dep.clone(),
+                    });
+                }
+            }
+        }
+
+        errors.extend(cycles(&nodes, &index).into_iter().map(SealError::Cycle));
+
+        let mut owners: HashMap<Family, &PluginId> = HashMap::new();
+        for node in &nodes {
+            for &family in &node.manifest.capabilities.publish {
+                match owners.get(&family) {
+                    Some(a) => errors.push(SealError::TwoOwners {
+                        family,
+                        a: (*a).clone(),
+                        b: node.manifest.id.clone(),
+                    }),
+                    None => {
+                        owners.insert(family, &node.manifest.id);
+                    }
+                }
+            }
+        }
+
+        if !errors.is_empty() {
+            return Err(SealErrors(errors));
+        }
+        let order = start_order(&nodes, &index);
+        let mut slots: Vec<Option<Node>> = nodes.into_iter().map(Some).collect();
+        let nodes: Vec<Node> = order
+            .into_iter()
+            .map(|i| slots[i].take().expect("each node once"))
+            .collect();
+        Ok(Sealed { nodes })
+    }
+}
+
+/// A registered plugin with its checked manifest.
+pub struct Node {
+    #[allow(dead_code)] // read by the host (H6)
+    pub(crate) plugin: Arc<dyn Plugin>,
+    pub(crate) origin: PluginOrigin,
+    pub(crate) manifest: Manifest,
+}
+
+impl Node {
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    pub fn origin(&self) -> PluginOrigin {
+        self.origin
+    }
+}
+
+/// A checked set of plugins, in start order.
+pub struct Sealed {
+    pub(crate) nodes: Vec<Node>,
+}
+
+impl Sealed {
+    /// Start order: topological over `requires`, registration order among equals. `optional`
+    /// edges never order a start. Stop and app exit go in reverse.
+    pub fn order(&self) -> Vec<&PluginId> {
+        self.nodes.iter().map(|n| &n.manifest.id).collect()
+    }
+
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+}
+
+/// Kahn's algorithm over `requires`, taking the lowest registration index that is ready.
+fn start_order(nodes: &[Node], index: &HashMap<PluginId, usize>) -> Vec<usize> {
+    let n = nodes.len();
+    let mut missing = vec![0usize; n];
+    let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (i, node) in nodes.iter().enumerate() {
+        for dep in &node.manifest.depends.requires {
+            if let Some(&d) = index.get(dep) {
+                missing[i] += 1;
+                dependents[d].push(i);
+            }
+        }
+    }
+    let mut done = vec![false; n];
+    let mut out = Vec::with_capacity(n);
+    while out.len() < n {
+        let Some(next) = (0..n).find(|&i| !done[i] && missing[i] == 0) else {
+            // A cycle; seal() refuses it before this is called.
+            out.extend((0..n).filter(|&i| !done[i]));
+            break;
+        };
+        done[next] = true;
+        out.push(next);
+        for &d in &dependents[next] {
+            missing[d] -= 1;
+        }
+    }
+    out
+}
+
+/// Every elementary cycle found by a depth-first walk, each reported once (rotated to start
+/// at its lowest registration index).
+fn cycles(nodes: &[Node], index: &HashMap<PluginId, usize>) -> Vec<Vec<PluginId>> {
+    let edges: Vec<Vec<usize>> = nodes
+        .iter()
+        .map(|node| {
+            let d = &node.manifest.depends;
+            d.requires
+                .iter()
+                .chain(&d.optional)
+                .filter_map(|id| index.get(id).copied())
+                .collect()
+        })
+        .collect();
+    #[derive(Clone, Copy, PartialEq)]
+    enum Mark {
+        New,
+        OnPath,
+        Done,
+    }
+    fn walk(
+        at: usize,
+        edges: &[Vec<usize>],
+        mark: &mut [Mark],
+        path: &mut Vec<usize>,
+        found: &mut Vec<Vec<usize>>,
+    ) {
+        mark[at] = Mark::OnPath;
+        path.push(at);
+        for &next in &edges[at] {
+            match mark[next] {
+                Mark::New => walk(next, edges, mark, path, found),
+                Mark::OnPath => {
+                    let from = path.iter().position(|&p| p == next).unwrap_or(0);
+                    let mut cycle: Vec<usize> = path[from..].to_vec();
+                    let low = (0..cycle.len()).min_by_key(|&k| cycle[k]).unwrap_or(0);
+                    cycle.rotate_left(low);
+                    if !found.contains(&cycle) {
+                        found.push(cycle);
+                    }
+                }
+                Mark::Done => {}
+            }
+        }
+        path.pop();
+        mark[at] = Mark::Done;
+    }
+    let mut mark = vec![Mark::New; nodes.len()];
+    let mut found = Vec::new();
+    for start in 0..nodes.len() {
+        if mark[start] == Mark::New {
+            walk(start, &edges, &mut mark, &mut Vec::new(), &mut found);
+        }
+    }
+    found
+        .into_iter()
+        .map(|cycle| {
+            let mut ids: Vec<PluginId> = cycle
+                .iter()
+                .map(|&i| nodes[i].manifest.id.clone())
+                .collect();
+            ids.push(ids[0].clone());
+            ids
+        })
+        .collect()
+}
