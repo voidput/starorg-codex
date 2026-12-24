@@ -315,6 +315,19 @@ interface Samples {
   overlay_status_port_in_use: T.OverlayStatus;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
+  packs_list_empty: T.PacksStatus;
+  packs_list: T.PacksStatus;
+  packs_preview_file: T.PackPreview | null;
+  packs_preview_installed: T.PackPreview | null;
+  packs_sound_data: T.PackSoundData;
+  packs_install: T.PacksStatus;
+  packs_set_kind: T.PacksStatus;
+  packs_remove_plan: T.PackRemovePlan;
+  packs_documents: T.PackDocument[];
+  packs_export_options: T.PackExportOptions;
+  packs_export: T.PackExported | null;
+  packs_remove: T.PacksStatus;
+  packs_cancel_preview: null;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

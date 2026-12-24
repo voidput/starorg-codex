@@ -33,6 +33,8 @@ pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_overlay;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_packs;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_patch_repos;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_relay;
@@ -41,6 +43,7 @@ pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
 pub mod overlay;
+pub mod packs;
 pub mod real;
 pub mod relay;
 pub mod schema;
@@ -68,7 +71,7 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half.
+/// half; content packs the [`packs::PacksBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -76,6 +79,7 @@ pub trait Backend:
     + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
+    + packs::PacksBackend
     + Send
     + Sync
     + 'static
@@ -751,6 +755,18 @@ macro_rules! contract_handler {
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
+            $crate::contract::packs::packs_list,
+            $crate::contract::packs::packs_preview_file,
+            $crate::contract::packs::packs_preview_folder,
+            $crate::contract::packs::packs_cancel_preview,
+            $crate::contract::packs::packs_install,
+            $crate::contract::packs::packs_remove_plan,
+            $crate::contract::packs::packs_remove,
+            $crate::contract::packs::packs_set_kind,
+            $crate::contract::packs::packs_sound_data,
+            $crate::contract::packs::packs_documents,
+            $crate::contract::packs::packs_export_options,
+            $crate::contract::packs::packs_export,
         ]
     };
 }
@@ -998,6 +1014,18 @@ pub const COMMAND_NAMES: &[&str] = &[
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
+    "packs_list",
+    "packs_preview_file",
+    "packs_preview_folder",
+    "packs_cancel_preview",
+    "packs_install",
+    "packs_remove_plan",
+    "packs_remove",
+    "packs_set_kind",
+    "packs_sound_data",
+    "packs_documents",
+    "packs_export_options",
+    "packs_export",
 ];
 
 #[cfg(test)]
@@ -1012,6 +1040,8 @@ mod tests_lan;
 mod tests_loot;
 #[cfg(test)]
 mod tests_overlay;
+#[cfg(test)]
+mod tests_packs;
 #[cfg(test)]
 mod tests_relay;
 #[cfg(test)]

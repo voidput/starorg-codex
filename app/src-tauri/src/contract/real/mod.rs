@@ -25,6 +25,7 @@ mod lan;
 mod loot;
 mod memory;
 mod overlay;
+mod packs;
 mod patch_repos;
 mod relay;
 mod starorg;
