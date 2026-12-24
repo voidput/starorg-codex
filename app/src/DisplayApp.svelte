@@ -79,6 +79,7 @@
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
   import { designer } from '@/lib/designer/store.svelte';
+  import { builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, screenInput } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -177,7 +178,7 @@
   $effect(() => {
     if (designId) designer.ensure();
   });
-  const shownDesign = $derived(designId ? (designer.designs.find((d) => d.id === designId) ?? null) : null);
+  const shownDesign = $derived(designId ? (designer.designs.find((d) => d.id === designId) ?? builtinDesignOf(designId)) : null);
   const designContext = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
   function classicPages() {
     designId = null;

@@ -15,9 +15,10 @@
   import DesignPage from './DesignPage.svelte';
   import type { Design } from '@/lib/designer/designs';
   import type { InputKind } from '@/lib/designer/shapes';
-  import { pageLook, panelFor, stepPage, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
+  import { nextMaker, pageLook, panelFor, stepPage, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
   import { missingLabel } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
+  import type { MakerSeen } from '@/lib/makerTheme';
   import type { FollowPage } from '@/lib/followPage';
   import { cn } from '@/lib/utils';
 
@@ -51,7 +52,13 @@
   const following = $derived(!!design.logic?.on);
   const pi = $derived(Math.max(0, ids.indexOf(follow.shown)));
   const page = $derived(design.pages[pi]!);
-  const look = $derived(pageLook(design, pi, designer.looks));
+  // The maker of the ship being flown, for a design that follows it (kept on foot, forgotten with the stream).
+  let maker = $state.raw<MakerSeen | null>(null);
+  $effect(() => {
+    const latest = signals.latest;
+    untrack(() => (maker = nextMaker(maker, latest)));
+  });
+  const look = $derived(pageLook(design, pi, designer.looks, maker));
   const panelOf = (ref: string) => panelFor(ref, designer.panels);
   const missing = (ref: string) => missingLabel(design, ref);
   const controls = $derived(input !== 'view' && design.pages.length > 1);

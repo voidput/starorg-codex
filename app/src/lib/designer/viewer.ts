@@ -14,10 +14,13 @@
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import { mockSignals, type MockSignalStep } from '../contract/mock-signals.ts';
+import { builtinDesignOf } from './builtins/designs.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import type { Design } from './designs.ts';
 import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
 import type { Panel } from './panel.ts';
+import { readSignal } from './values.ts';
+import { keepMaker, makerOfClass, type MakerSeen } from '../makerTheme.ts';
 import { INPUT_KINDS, inputKindOf, type InputKind } from './shapes.ts';
 
 export function panelFor(ref: string, user: Readonly<Record<string, { panel: Panel }>>): Panel | null {
@@ -32,9 +35,30 @@ export function lookFor(ref: string | undefined, user: Readonly<Record<string, L
   return BUILTIN_LOOKS.hud;
 }
 
-/** The look a page is drawn in: its own, else its design's. */
-export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>): Look {
-  return lookFor(d.pages[pageIndex]?.look ?? d.hints.look, user);
+/** The built-in look of a ship maker, when there is one (`maker-<id>`, lib/makerTheme.ts). */
+export function makerLook(seen: MakerSeen | null): Look | null {
+  const id = `maker-${seen}`;
+  return seen && isBuiltinLookId(id) ? BUILTIN_LOOKS[id]! : null;
+}
+
+/**
+ * The look a page is drawn in: its own; else, on a design that follows the ship's maker, the look
+ * of the ship being flown (`maker`); else its design's.
+ */
+export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null): Look {
+  const own = d.pages[pageIndex]?.look;
+  return own ? lookFor(own, user) : ((d.hints.follow_maker ? makerLook(maker) : null) ?? lookFor(d.hints.look, user));
+}
+
+/**
+ * The maker a screen follows after one more reading: the ship's while in one; on foot or between
+ * seats the last one stays, so the colours do not flash; with the stream gone it is forgotten.
+ */
+export function nextMaker(kept: MakerSeen | null, sig: TelemetrySignals | null): MakerSeen | null {
+  const link = readSignal(sig, 'game.link');
+  if (link.t !== 'state' || link.key === 'off' || link.key === 'ended') return null;
+  const cls = readSignal(sig, 'ship.class');
+  return keepMaker(kept, cls.t === 'text' ? makerOfClass(cls.v) : null);
 }
 
 export const SAMPLE_CONTEXTS: readonly MockSignalStep[] = ['ship', 'foot', 'ground', 'quantum', 'mining', 'salvage'];
@@ -51,9 +75,9 @@ export const VIEW_INPUT_KEY = (win: string) => `starorg.cockpit.${win}.input`;
 /** The page shown, per window and per design (a design switch never lands on another design's page). */
 export const VIEW_PAGE_KEY = (win: string, design: string) => `starorg.cockpit.${win}.page.${design}`;
 
-/** The design to show: the saved one if it still exists, else the first; null with none. */
+/** The design to show: the saved one if it still exists (yours, or a ready-made one), else your first; null with none. */
 export function pickDesign(designs: readonly Design[], saved: string | null): Design | null {
-  return designs.find((d) => d.id === saved) ?? designs[0] ?? null;
+  return designs.find((d) => d.id === saved) ?? builtinDesignOf(saved) ?? designs[0] ?? null;
 }
 
 /** A screen's input kind: set by hand for this window (`saved`), else found by itself. */

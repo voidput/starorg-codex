@@ -11,14 +11,21 @@
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minimize from '@lucide/svelte/icons/minimize';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
+  import Copy from '@lucide/svelte/icons/copy';
+  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
   import { Button } from '@/components/ui/button';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
+  import ReadyMade from '@/components/designer/ReadyMade.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
-  import { SHAPE_LABEL } from '@/lib/designer/designs';
+  import { MAX_DESIGNS, SHAPE_LABEL, duplicateDesign, type Design } from '@/lib/designer/designs';
+  import { BUILTIN_DESIGNS, builtinDesignOf } from '@/lib/designer/builtins/designs';
+  import { copyName, freshId } from '@/lib/designer/editor';
+  import { designsOf, putDesign } from '@/lib/designer/layouts';
+  import { toContractError } from '@/lib/contract/client';
   import { shapeOf } from '@/lib/designer/shapes';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
@@ -76,9 +83,16 @@
   let onDisplay = $state(read(VIEW_DESIGN_KEY('display')));
   let displayInput = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('display'))) ?? 'auto');
   let full = $state(false);
+  /** The ready-made list in place of the design (its own button; always with no design to show). */
+  let browse = $state(false);
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.designs, chosen));
+  const readyMade = $derived(!!design && !!builtinDesignOf(design.id) && !designer.designs.some((d) => d.id === design.id));
+  const noRoom = $derived.by(() => {
+    const all = designsOf(designer.data);
+    return all.designs.length + all.others.length >= MAX_DESIGNS;
+  });
   const input = $derived(screenInput(inputChoice === 'auto' ? null : inputChoice, coarse));
   const context = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
   const shape = $derived(shapeOf(box.w, box.h));
@@ -90,6 +104,18 @@
   function pick(id: string) {
     chosen = id;
     write(VIEW_DESIGN_KEY('main'), id);
+  }
+  /** A copy of your own, kept at once and shown; the Designer edits it. */
+  async function copy(d: Design) {
+    const mine = duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name)));
+    try {
+      await designer.change((l) => putDesign(l, mine));
+      browse = false;
+      pick(mine.id);
+      toast('success', `${mine.name} is yours`, 'Edit in the Designer changes it.');
+    } catch (e) {
+      toast('error', 'Not copied', toContractError(e).message);
+    }
   }
   function setInput(v: string) {
     inputChoice = v;
@@ -116,11 +142,15 @@
 
 {#if !designer.loaded}
   <p class="text-muted-foreground text-[13px]">Reading your designs…</p>
-{:else if !design}
-  <div class="grid max-w-[60ch] gap-3">
+{:else if !design || browse}
+  <div class="dz grid gap-4">
     <DesignerFileNotice />
-    <p class="text-[14px]">{designer.data.state === 'newer' || designer.data.state === 'damaged' ? 'No screen design can be shown.' : 'No screen design yet.'} Make one in the Designer: pick the screen it is for, then place panels on its pages.</p>
-    <div><Button onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button></div>
+    <div class="flex flex-wrap items-center gap-2">
+      <p class="min-w-0 flex-1 text-[14px]">{design ? 'Pick another screen design.' : designer.data.state === 'newer' || designer.data.state === 'damaged' ? 'None of your screen designs can be shown. These always work.' : 'Pick a screen design to start: a second monitor, a touch strip, a tablet or a phone shows it live while you play.'}</p>
+      {#if design}<Button variant="outline" onclick={() => (browse = false)}>Back to {design.name}</Button>{/if}
+      <Button variant="outline" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Make your own</Button>
+    </div>
+    <ReadyMade full={noRoom || designer.data.state === 'newer'} onopen={(d) => ((browse = false), pick(d.id))} onduplicate={(d) => void copy(d)} />
   </div>
 {:else}
   <div class="dz grid gap-3">
@@ -128,7 +158,10 @@
       <div class="grid gap-1">
         <label for="{uid}-d" class="text-[12px] font-medium">Design</label>
         <select id="{uid}-d" class="border-input bg-background h-8 rounded-md border px-2 text-[13px]" value={design.id} onchange={(e) => pick(e.currentTarget.value)}>
-          {#each designer.designs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
+          {#if designer.designs.length}
+            <optgroup label="Yours">{#each designer.designs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</optgroup>
+          {/if}
+          <optgroup label="Ready-made">{#each BUILTIN_DESIGNS as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
         </select>
       </div>
       <div class="grid gap-1">
@@ -144,12 +177,17 @@
         </div>
         <Button variant="ghost" onclick={classicOnDisplay}>Classic pages on the display</Button>
       {/if}
-      <Button variant="ghost" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Edit in the Designer</Button>
+      <Button variant="ghost" onclick={() => (browse = true)}><LayoutDashboard aria-hidden="true" /> All ready-made</Button>
+      {#if readyMade}
+        <Button variant="ghost" disabled={noRoom} onclick={() => void copy(design)}><Copy aria-hidden="true" /> Duplicate to change it</Button>
+      {:else}
+        <Button variant="ghost" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Edit in the Designer</Button>
+      {/if}
     </div>
     <p class="text-muted-foreground text-[12px]" aria-live="polite">
       {shape ? `${SHAPE_LABEL[shape]} here` : ''}{shape && !design.pages.some((p) => p.forms[shape]) ? ': automatic, reflowed from the nearest arrangement' : ''}.
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}
-      {onDisplay ? ` The display window shows ${designer.designs.find((d) => d.id === onDisplay)?.name ?? 'a design'}.` : ''}
+      {onDisplay ? ` The display window shows ${(designer.designs.find((d) => d.id === onDisplay) ?? builtinDesignOf(onDisplay))?.name ?? 'a design'}.` : ''}
     </p>
     <div class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
       {#if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}

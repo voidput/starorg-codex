@@ -2,10 +2,11 @@
 // own (look.ts): each passes checkLook and between them they cover the token ranges of 5.2.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONTEXT_LABEL, SAMPLE_CONTEXTS, VIEW_PAGE_KEY, lookFor, pageLook, panelFor, parseInputChoice, pickDesign, sampleValues, screenInput, stepPage, swipeStep } from '../src/lib/designer/viewer.ts';
+import { CONTEXT_LABEL, SAMPLE_CONTEXTS, VIEW_PAGE_KEY, lookFor, makerLook, nextMaker, pageLook, panelFor, parseInputChoice, pickDesign, sampleValues, screenInput, stepPage, swipeStep } from '../src/lib/designer/viewer.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, FRAMES, checkLook, contrastRatio, parseLook } from '../src/lib/designer/look.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
-import { newDesign } from '../src/lib/designer/designs.ts';
+import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
+import { newDesign, parseDesign } from '../src/lib/designer/designs.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
 
 test('refs: user panels and looks first, built-ins next, the hud look for anything else', () => {
@@ -19,6 +20,33 @@ test('refs: user panels and looks first, built-ins next, the hud look for anythi
   d.pages[0]!.look = 'phosphor';
   assert.equal(pageLook(d, 0, {}), BUILTIN_LOOKS.phosphor);
   assert.equal(pageLook(d, 5, {}), BUILTIN_LOOKS.conduit);
+});
+
+test('a design that follows the maker takes the look of the ship flown, and falls back', () => {
+  const d = newDesign('d', 'D', 'wide', 'ops');
+  assert.equal(pageLook(d, 0, {}, 'drake'), BUILTIN_LOOKS.ops, 'off: never');
+  d.hints.follow_maker = true;
+  assert.equal(pageLook(d, 0, {}, 'drake'), BUILTIN_LOOKS['maker-drake']);
+  assert.equal(pageLook(d, 0, {}, 'other'), BUILTIN_LOOKS.ops, 'a maker with no look');
+  assert.equal(pageLook(d, 0, {}, null), BUILTIN_LOOKS.ops);
+  d.pages[0]!.look = 'phosphor';
+  assert.equal(pageLook(d, 0, {}, 'drake'), BUILTIN_LOOKS.phosphor, "a page's own look stays");
+  assert.equal(makerLook('other'), null);
+  // The switch survives a save; anything but true is off.
+  assert.equal(parseDesign(JSON.parse(JSON.stringify(d)))!.design.hints.follow_maker, true);
+  assert.equal(parseDesign({ ...d, hints: { ...d.hints, follow_maker: 'yes' } })!.design.hints.follow_maker, undefined);
+});
+
+test('the maker followed: kept on foot, changed by another ship, forgotten with the stream', () => {
+  const ship = (cls: string) => ({ ...sampleValues('ship', 1), values: { ...sampleValues('ship', 1).values, 'ship.class': cls } });
+  let m = nextMaker(null, ship('DRAK_Synthetic'));
+  assert.equal(m, 'drake');
+  m = nextMaker(m, sampleValues('foot', 2));
+  assert.equal(m, 'drake');
+  assert.equal(nextMaker(m, ship('SYN_Ship')), 'other');
+  const off = sampleValues('ship', 1);
+  assert.equal(nextMaker(m, { ...off, values: { ...off.values, 'game.link': { key: 'ended', on: null, pending: false, caution: false } } }), null);
+  assert.equal(nextMaker(m, null), null);
 });
 
 test('sample data: synthetic, never an identity signal, every context labelled', () => {
@@ -35,6 +63,9 @@ test('the design a window shows, its input kind, page steps and swipes', () => {
   assert.equal(pickDesign([a, b], 'b'), b);
   assert.equal(pickDesign([a, b], 'gone'), a);
   assert.equal(pickDesign([], null), null);
+  const ready = BUILTIN_DESIGNS[0]!.design;
+  assert.equal(pickDesign([a], ready.id), ready, 'a ready-made one that was opened');
+  assert.equal(pickDesign([], 'builtin-design-gone'), null);
   assert.equal(screenInput(null, true), 'touch');
   assert.equal(screenInput('view', true), 'view');
   assert.equal(screenInput('hover', false), 'pointer');
@@ -50,7 +81,7 @@ test('the design a window shows, its input kind, page steps and swipes', () => {
 
 test('the four looks of our own pass checkLook, round-trip, and cover the token ranges', () => {
   const own = ['phosphor', 'ops', 'bulkhead', 'conduit'] as const;
-  assert.deepEqual(BUILTIN_LOOK_IDS.slice(3), [...own]);
+  assert.deepEqual(BUILTIN_LOOK_IDS.filter((k) => !k.startsWith('maker-')).slice(3), [...own]);
   for (const id of own) {
     const l = BUILTIN_LOOKS[id];
     assert.deepEqual(checkLook(l), [], id);
