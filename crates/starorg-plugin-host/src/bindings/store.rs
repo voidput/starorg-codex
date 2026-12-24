@@ -1,13 +1,17 @@
 //! Stored bindings: the `[devices]` table of `profile.toml` (spec section 8, task D8).
 //!
 //! - Closed kind (threat model R29): in P3 a binding joins a signal to an output and nothing
-//!   else. An entry that names an action, an input or another kind fails the whole load; it
-//!   is never kept and never skipped silently.
+//!   else. A key that names an action, an input or another kind ([`ACTION_KEYS`]) anywhere
+//!   in `[devices]`, at any depth, fails the whole load; it is never kept and never skipped
+//!   silently.
+//! - Format 1 is an allowlist at every level (table, device, binding, rule, when): a key it
+//!   does not list is dropped with a warning and never written back.
 //! - Limits on read: 32 devices, 256 bindings a device, 16 rules a map, labels 64 characters.
 //!   An entry over a limit or of a wrong type is skipped with a warning; the rest loads. A
-//!   skipped entry is written back as it was, so no user data is lost by a save.
+//!   skipped entry is written back with its listed keys only, so no user data of this format
+//!   is lost by a save. A second device with an id already listed is skipped the same way.
 //! - Sparse on write: a key at its default is not written, a device with no bindings and no
-//!   options is removed, an empty `[devices]` is removed. Unknown keys are kept.
+//!   options is removed, an empty `[devices]` is removed.
 //! - `format`: the version of this table. A higher one loads read-only and is never written.
 
 use std::str::FromStr;
@@ -22,11 +26,18 @@ pub const MAX_BINDINGS: usize = 256;
 pub const MAX_RULES: usize = 16;
 pub const MAX_LABEL: usize = 64;
 
-/// Keys that would make an entry something other than signal to output (R29). Refused at the
-/// table, device, binding and rule level.
+/// Keys that would make an entry something other than signal to output (R29). Refused at any
+/// depth of `[devices]`.
 pub const ACTION_KEYS: &[&str] = &[
     "action", "actions", "press", "input", "inputs", "kind", "trigger", "hold_ms",
 ];
+
+/// The keys format 1 knows, per level. Anything else is dropped with a warning.
+const TABLE_KEYS: &[&str] = &["format", "device"];
+const DEVICE_KEYS: &[&str] = &["id", "label", "idle", "accept", "binding"];
+const BINDING_KEYS: &[&str] = &["output", "signal", "enabled", "priority", "map"];
+const RULE_KEYS: &[&str] = &["when", "show", "blink"];
+const WHEN_KEYS: &[&str] = &["state", "below", "at_least"];
 
 /// What a device shows while the game is not running or the stream is not up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -92,7 +103,6 @@ pub struct Binding {
     pub priority: Option<i16>,
     /// `None`: the signal's defaults.
     pub map: Option<Vec<Rule>>,
-    extra: toml::Table,
 }
 
 impl Binding {
@@ -104,7 +114,6 @@ impl Binding {
             enabled: true,
             priority: None,
             map: None,
-            extra: toml::Table::new(),
         }
     }
 }
@@ -117,7 +126,6 @@ pub struct DeviceEntry {
     /// Sources whose values light this device. Default: the game only.
     pub accept: Sources,
     pub bindings: Vec<Binding>,
-    extra: toml::Table,
     /// Bindings skipped on load, written back as they were.
     skipped: Vec<toml::Value>,
 }
@@ -130,7 +138,6 @@ impl DeviceEntry {
             idle: Idle::Release,
             accept: Sources::GAME,
             bindings: Vec::new(),
-            extra: toml::Table::new(),
             skipped: Vec::new(),
         }
     }
@@ -144,7 +151,6 @@ pub struct DevicesTable {
     /// Written by a newer build (`format` above [`DEVICES_FORMAT`]) or unreadable `format`:
     /// shown, never written.
     pub read_only: bool,
-    extra: toml::Table,
     skipped: Vec<toml::Value>,
 }
 
@@ -165,11 +171,60 @@ pub enum LoadError {
 #[error("these lights were set up in a newer version and cannot be changed here")]
 pub struct ReadOnly;
 
+/// An [`ACTION_KEYS`] key anywhere under `v`, at any depth.
+fn action_key_in(v: &toml::Value) -> Option<String> {
+    match v {
+        toml::Value::Table(t) => action_key(t),
+        toml::Value::Array(a) => a.iter().find_map(action_key_in),
+        _ => None,
+    }
+}
+
 fn action_key(t: &toml::Table) -> Option<String> {
     ACTION_KEYS
         .iter()
         .find(|k| t.contains_key(**k))
         .map(|k| (*k).to_string())
+        .or_else(|| t.values().find_map(action_key_in))
+}
+
+/// The keys of `t` that `allowed` does not list, sorted.
+fn unknown(t: &toml::Table, allowed: &[&str]) -> Vec<String> {
+    t.keys()
+        .filter(|k| !allowed.contains(&k.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// `v` with only the keys format 1 knows, at every level below a device or a binding: what a
+/// skipped entry is written back as.
+fn prune(v: &toml::Value, allowed: &[&str]) -> toml::Value {
+    let Some(t) = v.as_table() else {
+        return v.clone();
+    };
+    let mut out = toml::Table::new();
+    for (k, x) in t {
+        if !allowed.contains(&k.as_str()) {
+            continue;
+        }
+        let x = match (
+            allowed == DEVICE_KEYS,
+            allowed == BINDING_KEYS,
+            k.as_str(),
+            x,
+        ) {
+            (true, _, "binding", toml::Value::Array(a)) => {
+                toml::Value::Array(a.iter().map(|b| prune(b, BINDING_KEYS)).collect())
+            }
+            (_, true, "map", toml::Value::Array(a)) => {
+                toml::Value::Array(a.iter().map(|r| prune(r, RULE_KEYS)).collect())
+            }
+            _ if allowed == RULE_KEYS && k == "when" => prune(x, WHEN_KEYS),
+            _ => x.clone(),
+        };
+        out.insert(k.clone(), x);
+    }
+    toml::Value::Table(out)
 }
 
 fn one_line(s: &str, max: usize) -> bool {
@@ -312,17 +367,12 @@ fn parse_binding(t: &toml::Table) -> Result<Binding, String> {
         }
         Some(_) => return Err("map is a list of rules".into()),
     };
-    let mut extra = t.clone();
-    for k in ["output", "signal", "enabled", "priority", "map"] {
-        extra.remove(k);
-    }
     Ok(Binding {
         output,
         signal,
         enabled,
         priority,
         map,
-        extra,
     })
 }
 
@@ -348,41 +398,64 @@ pub fn load(profile: &toml::Table) -> Result<(DevicesTable, Vec<String>), LoadEr
             Vec::new()
         }
     };
-    // R29 first, over every entry, so a refused entry is never half loaded.
-    if let Some(key) = action_key(t) {
-        return Err(LoadError::ActionEntry {
-            device: 0,
-            binding: None,
-            key,
-        });
-    }
-    for (d, dev) in raw_devices.iter().enumerate() {
-        let Some(dt) = dev.as_table() else { continue };
-        if let Some(key) = action_key(dt) {
+    // R29 first, over every entry at any depth, so a refused entry is never half loaded.
+    for (k, x) in t {
+        if k == "device" {
+            continue;
+        }
+        if let Some(key) = ACTION_KEYS
+            .iter()
+            .find(|a| **a == k.as_str())
+            .map(|a| (*a).to_string())
+            .or_else(|| action_key_in(x))
+        {
             return Err(LoadError::ActionEntry {
-                device: d + 1,
+                device: 0,
                 binding: None,
                 key,
             });
         }
-        if let Some(toml::Value::Array(bs)) = dt.get("binding") {
-            for (b, bv) in bs.iter().enumerate() {
-                let Some(bt) = bv.as_table() else { continue };
-                let in_rules = match bt.get("map") {
-                    Some(toml::Value::Array(rules)) => rules
-                        .iter()
-                        .filter_map(toml::Value::as_table)
-                        .find_map(action_key),
-                    _ => None,
-                };
-                if let Some(key) = action_key(bt).or(in_rules) {
+    }
+    for (d, dev) in raw_devices.iter().enumerate() {
+        let Some(dt) = dev.as_table() else { continue };
+        for (k, x) in dt {
+            let found = if ACTION_KEYS.contains(&k.as_str()) {
+                Some(k.clone())
+            } else if k == "binding" {
+                None
+            } else {
+                action_key_in(x)
+            };
+            if let Some(key) = found {
+                return Err(LoadError::ActionEntry {
+                    device: d + 1,
+                    binding: None,
+                    key,
+                });
+            }
+        }
+        match dt.get("binding") {
+            Some(toml::Value::Array(bs)) => {
+                for (b, bv) in bs.iter().enumerate() {
+                    if let Some(key) = action_key_in(bv) {
+                        return Err(LoadError::ActionEntry {
+                            device: d + 1,
+                            binding: Some(b + 1),
+                            key,
+                        });
+                    }
+                }
+            }
+            Some(other) => {
+                if let Some(key) = action_key_in(other) {
                     return Err(LoadError::ActionEntry {
                         device: d + 1,
-                        binding: Some(b + 1),
+                        binding: None,
                         key,
                     });
                 }
             }
+            None => {}
         }
     }
     let (format, read_only) = match t.get("format") {
@@ -403,22 +476,29 @@ pub fn load(profile: &toml::Table) -> Result<(DevicesTable, Vec<String>), LoadEr
         read_only,
         ..DevicesTable::default()
     };
-    let mut extra = t.clone();
-    extra.remove("format");
-    extra.remove("device");
-    table.extra = extra;
+    for k in unknown(t, TABLE_KEYS) {
+        warnings.push(format!("devices.{k} dropped: not a key this version knows"));
+    }
     for (d, dev) in raw_devices.into_iter().enumerate() {
         let n = d + 1;
         if table.devices.len() == MAX_DEVICES {
             warnings.push(format!("device {n} skipped: at most {MAX_DEVICES} devices"));
-            table.skipped.push(dev);
+            table.skipped.push(prune(&dev, DEVICE_KEYS));
             continue;
         }
         match parse_device(&dev, n, &mut warnings) {
+            // One entry per device: a second one with the same id (a shared profile) is
+            // skipped, so the engine never sees two.
+            Ok(e) if table.devices.iter().any(|x| x.id == e.id) => {
+                warnings.push(format!(
+                    "device {n} skipped: the same device as an earlier entry"
+                ));
+                table.skipped.push(prune(&dev, DEVICE_KEYS));
+            }
             Ok(e) => table.devices.push(e),
             Err(why) => {
                 warnings.push(format!("device {n} skipped: {why}"));
-                table.skipped.push(dev);
+                table.skipped.push(prune(&dev, DEVICE_KEYS));
             }
         }
     }
@@ -481,7 +561,7 @@ fn parse_device(
                     warnings.push(format!(
                         "device {n} binding {m} skipped: at most {MAX_BINDINGS} bindings"
                     ));
-                    entry.skipped.push(bv.clone());
+                    entry.skipped.push(prune(bv, BINDING_KEYS));
                     continue;
                 }
                 match bv
@@ -489,26 +569,35 @@ fn parse_device(
                     .ok_or_else(|| "not a table".to_string())
                     .and_then(parse_binding)
                 {
-                    Ok(b) => entry.bindings.push(b),
+                    Ok(b) => {
+                        if let Some(bt) = bv.as_table() {
+                            for k in unknown(bt, BINDING_KEYS) {
+                                warnings.push(format!(
+                                    "device {n} binding {m}: {k} dropped: not a key this version knows"
+                                ));
+                            }
+                        }
+                        entry.bindings.push(b)
+                    }
                     Err(why) => {
                         warnings.push(format!("device {n} binding {m} skipped: {why}"));
-                        entry.skipped.push(bv.clone());
+                        entry.skipped.push(prune(bv, BINDING_KEYS));
                     }
                 }
             }
         }
         Some(_) => return Err("binding is not a list".into()),
     }
-    let mut extra = t.clone();
-    for k in ["id", "label", "idle", "accept", "binding"] {
-        extra.remove(k);
+    for k in unknown(t, DEVICE_KEYS) {
+        warnings.push(format!(
+            "device {n}: {k} dropped: not a key this version knows"
+        ));
     }
-    entry.extra = extra;
     Ok(entry)
 }
 
 fn binding_value(b: &Binding) -> toml::Value {
-    let mut t = b.extra.clone();
+    let mut t = toml::Table::new();
     t.insert("output".into(), b.output.as_str().into());
     t.insert("signal".into(), b.signal.as_str().into());
     if !b.enabled {
@@ -561,7 +650,7 @@ impl DevicesTable {
         }
         let mut devices: Vec<toml::Value> = Vec::new();
         for d in &self.devices {
-            let mut t = d.extra.clone();
+            let mut t = toml::Table::new();
             t.insert("id".into(), d.id.to_string().into());
             if let Some(l) = &d.label {
                 t.insert("label".into(), l.as_str().into());
@@ -588,11 +677,11 @@ impl DevicesTable {
             }
         }
         devices.extend(self.skipped.iter().cloned());
-        if devices.is_empty() && self.extra.is_empty() {
+        if devices.is_empty() {
             profile.remove("devices");
             return Ok(());
         }
-        let mut t = self.extra.clone();
+        let mut t = toml::Table::new();
         t.insert("format".into(), DEVICES_FORMAT.into());
         if !devices.is_empty() {
             t.insert("device".into(), toml::Value::Array(devices));

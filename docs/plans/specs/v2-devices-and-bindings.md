@@ -379,7 +379,7 @@ map = [                          # optional; absent = defaults
   `{ at_least = 25.0 }`.
 - Limits on read: 32 devices, 256 bindings a device, 16 rules a map, labels 64 characters.
   Over a limit, or a wrong type: that entry is skipped with a warning in Activity; the rest
-  loads. Unknown keys are kept on write.
+  loads. A key format 1 does not list is dropped with a warning (see "Built so far", D8).
 - `Profile::hash` covers `[enhance]` only (`state.rs:326`), so a binding change never marks the
   applied text stale. A test pins that.
 
@@ -635,11 +635,19 @@ Profile schema 4 (D7)
 
 Stored bindings (D8), `crates/starorg-plugin-host/src/bindings/store.rs`
 
-- R29: an entry with any of `action`, `actions`, `press`, `input`, `inputs`, `kind`,
-  `trigger`, `hold_ms`, at the table, a device, a binding or a rule, fails the whole load with
-  an error that names the entry and the key. Nothing of the table is loaded or written then.
-- An entry skipped for a limit or a wrong type is kept as it was and written back on save, so a
-  save never loses it. A device with a label over the limit is skipped as a whole (kept).
+- R29: any of `action`, `actions`, `press`, `input`, `inputs`, `kind`, `trigger`, `hold_ms`
+  as a key anywhere in `[devices]`, at any depth (below a rule, inside a binding that would be
+  skipped, under a key the format does not list), fails the whole load with an error that
+  names the entry and the key. Nothing of the table is loaded or written then.
+- Format 1 is an allowlist at every level: table `format`, `device`; device `id`, `label`,
+  `idle`, `accept`, `binding`; binding `output`, `signal`, `enabled`, `priority`, `map`; rule
+  `when`, `show`, `blink`; `when` `state`, `below`, `at_least`. Another key is dropped with a
+  warning and never written back (this replaces the earlier "unknown keys are kept"; found in
+  review).
+- An entry skipped for a limit or a wrong type is written back on save with its listed keys
+  only, so a save never loses data of this format. A device with a label over the limit is
+  skipped as a whole (kept). A second device entry with an id already listed (a shared
+  profile) is skipped the same way, with a warning; the engine also uses one entry per id.
 - `format` absent reads as 1; a value that is not a version loads read-only, as a higher one.
 - `when = { at_least = 25 }` accepts an integer and writes it back as `25.0`.
 

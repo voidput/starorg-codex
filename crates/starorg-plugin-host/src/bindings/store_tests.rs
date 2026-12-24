@@ -117,11 +117,11 @@ fn defaults_are_not_written_and_empty_entries_go() {
 }
 
 #[test]
-fn unknown_keys_are_kept_on_write() {
+fn unknown_keys_are_dropped_with_a_warning_and_never_written() {
     let text = r#"
 [devices]
 format = 1
-note = "kept"
+note = "dropped"
 [[devices.device]]
 id = "ffff:0002:ff00"
 colour_scheme = 3
@@ -131,18 +131,59 @@ signal = "ship.hull"
 future = { a = 1 }
 "#;
     let (t, w) = load(&profile(text)).unwrap();
-    assert!(w.is_empty());
+    assert_eq!(
+        w,
+        [
+            "devices.note dropped: not a key this version knows",
+            "device 1 binding 1: future dropped: not a key this version knows",
+            "device 1: colour_scheme dropped: not a key this version knows",
+        ]
+    );
     let mut out = toml::Table::new();
     t.write_into(&mut out).unwrap();
-    assert_eq!(out["devices"]["note"].as_str(), Some("kept"));
-    assert_eq!(
-        out["devices"]["device"][0]["colour_scheme"].as_integer(),
-        Some(3)
+    assert!(out["devices"].get("note").is_none());
+    assert!(out["devices"]["device"][0].get("colour_scheme").is_none());
+    assert!(
+        out["devices"]["device"][0]["binding"][0]
+            .get("future")
+            .is_none()
     );
-    assert_eq!(
-        out["devices"]["device"][0]["binding"][0]["future"]["a"].as_integer(),
-        Some(1)
-    );
+}
+
+/// Review finding (R29): an action below rule level, inside a skipped binding, or under a key
+/// the format does not list loaded and was written back.
+#[test]
+fn an_action_key_anywhere_fails_the_load() {
+    let cases = [
+        // Below rule level.
+        "[[devices.device]]\nid = \"ffff:0001:ff00\"\n[[devices.device.binding]]\noutput = \"led.0\"\nsignal = \"ship.shield\"\nmap = [{ when = { action = \"v_example\" }, show = \"off\" }]\n",
+        // Inside a binding that would be skipped anyway.
+        "[[devices.device]]\nid = \"ffff:0001:ff00\"\n[[devices.device.binding]]\noutput = \"LED 0\"\nsignal = \"ship.shield\"\nextra = { action = \"v_example\" }\n",
+        // Under an unlisted key of the table and of a device.
+        "[devices.later]\naction = \"v_example\"\n",
+        "[[devices.device]]\nid = \"ffff:0001:ff00\"\non_press = { action = \"v_example\" }\n",
+    ];
+    for c in cases {
+        let text = format!("[devices]\nformat = 1\n{c}");
+        let e = load(&profile(&text)).unwrap_err();
+        assert!(matches!(e, LoadError::ActionEntry { .. }), "{c}: {e:?}");
+    }
+}
+
+/// Review finding: two entries with one device id made the engine release the device every
+/// step. The later one is skipped and kept.
+#[test]
+fn a_second_entry_for_one_device_is_skipped_and_kept() {
+    let text = "[devices]\nformat = 1\n\
+        [[devices.device]]\nid = \"ffff:0001:ff00\"\nidle = \"off\"\n\
+        [[devices.device]]\nid = \"ffff:0001:ff00\"\nlabel = \"Copy\"\n";
+    let (t, w) = load(&profile(text)).unwrap();
+    assert_eq!(t.devices.len(), 1);
+    assert_eq!(t.devices[0].idle, Idle::Off);
+    assert_eq!(w, ["device 2 skipped: the same device as an earlier entry"]);
+    let mut out = toml::Table::new();
+    t.write_into(&mut out).unwrap();
+    assert_eq!(out["devices"]["device"].as_array().unwrap().len(), 2);
 }
 
 #[test]

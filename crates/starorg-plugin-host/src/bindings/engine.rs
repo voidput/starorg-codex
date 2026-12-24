@@ -348,10 +348,18 @@ impl Engine {
 
     fn rebuild(&mut self) {
         self.skipped.clear();
+        // Keyed by device id: a second entry for one device is never used (two entries would
+        // take turns releasing and lighting it).
+        let mut seen: Vec<&DeviceId> = Vec::new();
         self.devices = self
             .table
             .devices
             .iter()
+            .filter(|e| {
+                let first = !seen.contains(&&e.id);
+                seen.push(&e.id);
+                first
+            })
             .filter_map(|e| {
                 let (_, desc) = self.open.iter().find(|(id, _)| id == &e.id)?;
                 let live = resolve(e, desc, &mut self.skipped);
