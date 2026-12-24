@@ -2257,5 +2257,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onLan() {
       return () => {};
     },
+    // One window: no other window saves the cockpit layouts.
+    async onCockpitLayouts() {
+      return () => {};
+    },
   };
 }

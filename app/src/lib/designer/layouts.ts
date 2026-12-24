@@ -8,6 +8,7 @@
 import type { CockpitDoc, CockpitFileState, CockpitLayoutsView, CockpitObject } from '../contract/cockpit';
 import { parseLook, type Look } from './look.ts';
 import { parsePanel, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
+import { layoutsFor, parseDesigns, type Design } from './designs.ts';
 
 export interface StoredPanel {
   panel: Panel;
@@ -67,4 +68,55 @@ export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | '
 /** How many user-made panels there are (the Live screen's preview card shows with one or more). */
 export function userPanelCount(l: LoadedLayouts): number {
   return Object.keys(l.panels).length;
+}
+
+// ---- Item edits (the designer's saves) ----------------------------------------------------------
+
+/** The parts of the document a save replaces. */
+export type LayoutsParts = Pick<LoadedLayouts, 'panels' | 'looks' | 'layouts'>;
+
+const partsOf = (l: LayoutsParts): LayoutsParts => ({ panels: { ...l.panels }, looks: { ...l.looks }, layouts: [...l.layouts] });
+
+/** The document with a user panel put in (added or replaced) under `id`. */
+export function putPanel(l: LayoutsParts, id: string, panel: Panel): LayoutsParts {
+  const out = partsOf(l);
+  out.panels[id] = { panel, issues: [], newer: [] };
+  return out;
+}
+
+export function dropPanel(l: LayoutsParts, id: string): LayoutsParts {
+  const out = partsOf(l);
+  delete out.panels[id];
+  return out;
+}
+
+export function putLook(l: LayoutsParts, id: string, look: Look): LayoutsParts {
+  const out = partsOf(l);
+  out.looks[id] = look;
+  return out;
+}
+
+export function dropLook(l: LayoutsParts, id: string): LayoutsParts {
+  const out = partsOf(l);
+  delete out.looks[id];
+  return out;
+}
+
+/** The screen designs in the document (lib/designer/designs.ts), and every other layout object as it came. */
+export function designsOf(l: Pick<LoadedLayouts, 'layouts'>): { designs: Design[]; others: CockpitObject[] } {
+  const r = parseDesigns(l.layouts);
+  return { designs: r.designs, others: r.others as CockpitObject[] };
+}
+
+/** The document with a design put in (replacing the one with its id, else added at the end). */
+export function putDesign(l: LayoutsParts, design: Design): LayoutsParts {
+  const { designs, others } = designsOf(l);
+  const i = designs.findIndex((d) => d.id === design.id);
+  const next = i >= 0 ? designs.map((d, k) => (k === i ? design : d)) : [...designs, design];
+  return { ...partsOf(l), layouts: layoutsFor(next, others) as CockpitObject[] };
+}
+
+export function dropDesign(l: LayoutsParts, id: string): LayoutsParts {
+  const { designs, others } = designsOf(l);
+  return { ...partsOf(l), layouts: layoutsFor(designs.filter((d) => d.id !== id), others) as CockpitObject[] };
 }

@@ -13,7 +13,7 @@ import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatu
 import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
-import type { CockpitCommandMap } from './cockpit';
+import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -419,6 +419,8 @@ export interface Transport {
   onRelayLink(cb: () => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
   onLan(cb: (e: LanEvent) => void): Promise<() => void>;
+  /** Subscribe to a window's save of the cockpit layouts file (the designer's panels, looks and designs). */
+  onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -477,6 +479,10 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onLan(cb) {
       return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
+    },
+    async onCockpitLayouts(cb) {
+      // cockpit.ts `COCKPIT_LAYOUTS_EVENT` (not imported: cockpit.ts imports this module).
+      return listen<CockpitLayoutsEvent>('cockpit-layouts', (ev) => cb(ev.payload));
     },
   };
 }
@@ -684,4 +690,5 @@ export const api = {
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
+  onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
 };

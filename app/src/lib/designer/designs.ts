@@ -1,0 +1,413 @@
+/**
+ * Screen designs (docs/plans/specs/v2-panel-designer.md 5.4; cockpit spec 5): a design is a named
+ * set of pages for one screen, each page a set of panels (built-in or the user's) placed on the
+ * 24-column page grid, with one arrangement per screen shape (`forms`, widened from the cockpit
+ * spec's wide / desk / narrow to strip, wide, desk, tall, column). A shape with no arrangement
+ * of its own is reflowed from the nearest one (shapes.ts `arrangementFor`) and marked automatic.
+ *
+ * Stored in the `layouts` array of the cockpit layouts document as objects with
+ * `kind: 'design'`; any other object there (a later cockpit layout) is kept as it came.
+ * `parseDesign` rebuilds a design by allowlist with caps (cockpit 8.2: 8 pages, 24 panels a page,
+ * names 40 characters, grid numbers whole and in range, then `compact`); ids of the document's
+ * own grammar, panel and look references kept as written (a missing one draws as "missing").
+ *
+ * What a design does **not** hold: the input kind of a screen (touch, pointer, view), window
+ * geometry, monitors: those stay with the screen. `made_for` is a hint only (a note on import).
+ *
+ * The page grid is `fit: 'height'`, 12 rows that fill the screen (cockpit 4.2, display pages).
+ * Pure; node tests (tests/designerdesigns.test.ts).
+ */
+import { GRID_COLS, compact, firstFree, move, resize, type GridItem, type GridOpts, type SizeRange } from '../cockpit/grid.ts';
+import { MAX_NAME, type PanelSize } from './panel.ts';
+import { INPUT_KINDS, SHAPES, arrangementFor, isShape, type Arrangement, type InputKind, type Shape } from './shapes.ts';
+import { cleanText } from './text.ts';
+
+export const DESIGN_KIND = 'design';
+export const PAGE_ROWS = 12;
+export const MAX_PAGES = 8;
+export const MAX_PAGE_PANELS = 24;
+/** Layouts the document keeps (Rust's cap). */
+export const MAX_DESIGNS = 16;
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export const PAGE_GRID: GridOpts = { fit: 'height', cols: GRID_COLS, rows: PAGE_ROWS };
+
+export interface DesignPanel {
+  /** The panel's id on this page (`forms` items name it in `p`). */
+  id: string;
+  /** A built-in panel id (`builtin-...`) or a user panel id. */
+  panel: string;
+}
+
+export interface DesignPage {
+  id: string;
+  name: string;
+  /** A look id for this page only. */
+  look?: string;
+  panels: DesignPanel[];
+  forms: Partial<Record<Shape, GridItem[]>>;
+}
+
+export interface Design {
+  kind: typeof DESIGN_KIND;
+  id: string;
+  name: string;
+  /** A hint only: the input kind it was made for (a note on import; changes nothing). */
+  made_for?: InputKind;
+  hints: { shape: Shape; look: string };
+  pages: DesignPage[];
+}
+
+export interface DesignIssue {
+  path: string;
+  what: string;
+}
+
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
+const own = (o: Raw, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
+const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
+
+/** Representative sizes of each shape (CSS px), for previews and the editor's canvas. */
+export const SHAPE_SIZE: Readonly<Record<Shape, [number, number]>> = {
+  strip: [2560, 720],
+  wide: [1920, 1080],
+  desk: [1024, 768],
+  tall: [1080, 1920],
+  column: [720, 2560],
+};
+
+export const SHAPE_LABEL: Readonly<Record<Shape, string>> = {
+  strip: 'Strip (32:9)',
+  wide: 'Wide (16:9)',
+  desk: 'Desk (4:3)',
+  tall: 'Tall (9:16)',
+  column: 'Column (9:32)',
+};
+
+/** Named screen frames of 5.4 (a second monitor may stand either way). */
+export const SCREEN_FRAMES: readonly { id: string; label: string; w: number; h: number }[] = [
+  { id: 'monitor', label: 'Second monitor 1920x1080', w: 1920, h: 1080 },
+  { id: 'monitor-up', label: 'Second monitor upright 1080x1920', w: 1080, h: 1920 },
+  { id: 'strip', label: 'Wide strip 2560x720', w: 2560, h: 720 },
+  { id: 'strip-up', label: 'Wide strip upright 720x2560', w: 720, h: 2560 },
+  { id: 'tablet', label: 'Tablet 1024x768', w: 1024, h: 768 },
+  { id: 'tablet-up', label: 'Tablet upright 768x1024', w: 768, h: 1024 },
+  { id: 'phone', label: 'Phone 844x390', w: 844, h: 390 },
+  { id: 'phone-up', label: 'Phone upright 390x844', w: 390, h: 844 },
+];
+
+function name(v: unknown, fallback: string, path: string, issues: DesignIssue[]): string {
+  const t = cleanText(v, MAX_NAME);
+  if (v !== undefined && !t) issues.push({ path, what: 'not a name' });
+  if (t?.cut) issues.push({ path, what: 'name cut to 40 characters' });
+  return t?.text || fallback;
+}
+
+function gridItem(v: unknown, ids: ReadonlySet<string>): GridItem | null {
+  const o = obj(v);
+  if (!o) return null;
+  const p = own(o, 'p');
+  if (typeof p !== 'string' || !ids.has(p)) return null;
+  const n = (k: string, lo: number, hi: number) => {
+    const x = own(o, k);
+    return typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi ? x + 0 : null;
+  };
+  const w = n('w', 1, GRID_COLS);
+  const h = n('h', 1, PAGE_ROWS);
+  const x = n('x', 0, GRID_COLS - 1);
+  const y = n('y', 0, PAGE_ROWS - 1);
+  if (w === null || h === null || x === null || y === null || x + w > GRID_COLS || y + h > PAGE_ROWS) return null;
+  return { p, x, y, w, h };
+}
+
+function page(v: unknown, path: string, issues: DesignIssue[], index: number): DesignPage | null {
+  const o = obj(v);
+  if (!o) {
+    issues.push({ path, what: 'not a page' });
+    return null;
+  }
+  const id = isId(own(o, 'id')) ? (own(o, 'id') as string) : `page-${index + 1}`;
+  const out: DesignPage = { id, name: name(own(o, 'name'), `Page ${index + 1}`, `${path}.name`, issues), panels: [], forms: {} };
+  if (isId(own(o, 'look'))) out.look = own(o, 'look') as string;
+  const raw = own(o, 'panels');
+  const ids = new Set<string>();
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length && i < 1000; i++) {
+      if (out.panels.length >= MAX_PAGE_PANELS) {
+        issues.push({ path: `${path}.panels`, what: `more than ${MAX_PAGE_PANELS} panels; the rest left out` });
+        break;
+      }
+      const po = obj(raw[i]);
+      const pid = po ? own(po, 'id') : undefined;
+      const ref = po ? own(po, 'panel') : undefined;
+      if (!isId(pid) || !isId(ref) || ids.has(pid)) {
+        issues.push({ path: `${path}.panels.${i}`, what: 'not a panel on the page' });
+        continue;
+      }
+      ids.add(pid);
+      out.panels.push({ id: pid, panel: ref });
+    }
+  }
+  const forms = obj(own(o, 'forms'));
+  if (forms) {
+    for (const s of SHAPES) {
+      const list = own(forms, s);
+      if (!Array.isArray(list)) continue;
+      const items: GridItem[] = [];
+      const seen = new Set<string>();
+      for (const it of list.slice(0, MAX_PAGE_PANELS * 2)) {
+        const g = gridItem(it, ids);
+        if (g && !seen.has(g.p)) {
+          seen.add(g.p);
+          items.push(g);
+        } else issues.push({ path: `${path}.forms.${s}`, what: 'a place that is not on the grid was left out' });
+      }
+      const packed = compact(items, PAGE_GRID);
+      if (packed.dropped.length) issues.push({ path: `${path}.forms.${s}`, what: `${packed.dropped.length} overlapping panels left out` });
+      out.forms[s] = packed.items;
+    }
+  }
+  return out;
+}
+
+/** A design rebuilt from untrusted input by allowlist; null when it is not a design. */
+export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[] } | null {
+  const o = obj(v);
+  if (!o || own(o, 'kind') !== DESIGN_KIND) return null;
+  const issues: DesignIssue[] = [];
+  const id = isId(own(o, 'id')) ? (own(o, 'id') as string) : 'design';
+  const hints = obj(own(o, 'hints')) ?? {};
+  const shape = isShape(own(hints, 'shape')) ? (own(hints, 'shape') as Shape) : 'wide';
+  const look = isId(own(hints, 'look')) ? (own(hints, 'look') as string) : 'hud';
+  const d: Design = { kind: DESIGN_KIND, id, name: name(own(o, 'name'), 'Design', 'name', issues), hints: { shape, look }, pages: [] };
+  const mf = own(o, 'made_for');
+  if ((INPUT_KINDS as readonly unknown[]).includes(mf)) d.made_for = mf as InputKind;
+  const raw = own(o, 'pages');
+  const pageIds = new Set<string>();
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length && i < 1000; i++) {
+      if (d.pages.length >= MAX_PAGES) {
+        issues.push({ path: 'pages', what: `more than ${MAX_PAGES} pages; the rest left out` });
+        break;
+      }
+      const p = page(raw[i], `pages.${i}`, issues, d.pages.length);
+      if (!p) continue;
+      if (pageIds.has(p.id)) p.id = `page-${d.pages.length + 1}-${i}`;
+      pageIds.add(p.id);
+      d.pages.push(p);
+    }
+  }
+  if (!d.pages.length) d.pages.push({ id: 'page-1', name: 'Page 1', panels: [], forms: {} });
+  return { design: d, issues };
+}
+
+/**
+ * The `layouts` array read: designs parsed (duplicate ids renamed), every other object kept as it
+ * came (a later cockpit layout this build does not edit), 16 at most.
+ */
+export function parseDesigns(layouts: readonly unknown[]): { designs: Design[]; others: Raw[]; issues: DesignIssue[] } {
+  const designs: Design[] = [];
+  const others: Raw[] = [];
+  const issues: DesignIssue[] = [];
+  const ids = new Set<string>();
+  for (const [i, l] of layouts.slice(0, MAX_DESIGNS).entries()) {
+    const r = parseDesign(l);
+    if (!r) {
+      const o = obj(l);
+      if (o) others.push(o);
+      continue;
+    }
+    if (ids.has(r.design.id)) r.design.id = `${r.design.id.slice(0, 56)}-${i}`;
+    ids.add(r.design.id);
+    designs.push(r.design);
+    issues.push(...r.issues.map((x) => ({ ...x, path: `layouts.${i}.${x.path}` })));
+  }
+  return { designs, others, issues };
+}
+
+/** The `layouts` array to save: designs then the other objects, 16 at most. */
+export function layoutsFor(designs: readonly Design[], others: readonly Raw[]): Raw[] {
+  return [...designs.map((d) => JSON.parse(JSON.stringify(d)) as Raw), ...others].slice(0, MAX_DESIGNS);
+}
+
+// ---- Building and editing ------------------------------------------------------------------------
+
+export function newDesign(id: string, name: string, shape: Shape, look: string, made_for?: InputKind): Design {
+  const d: Design = { kind: DESIGN_KIND, id, name, hints: { shape, look }, pages: [{ id: 'page-1', name: 'Main', panels: [], forms: { [shape]: [] } }] };
+  if (made_for) d.made_for = made_for;
+  return d;
+}
+
+/** Page panel sizes as grid ranges (rows capped to the page's 12). */
+export function rangesFor(p: DesignPage, sizeOf: (ref: string) => PanelSize | null): Record<string, SizeRange> {
+  const out: Record<string, SizeRange> = {};
+  for (const dp of p.panels) {
+    const s = sizeOf(dp.panel);
+    if (!s) continue;
+    const c = (v: number, hi: number) => Math.max(1, Math.min(hi, v));
+    out[dp.id] = { min: [c(s.min[0], GRID_COLS), c(s.min[1], PAGE_ROWS)], max: [c(s.max[0], GRID_COLS), c(s.max[1], PAGE_ROWS)] };
+  }
+  return out;
+}
+
+/** The arrangement a page shows on a screen `w` by `h` (its shape's own, or reflowed and marked automatic). */
+export function pageArrangement(p: DesignPage, w: number, h: number, ranges: Record<string, SizeRange> = {}): Arrangement | null {
+  return arrangementFor(p.forms, w, h, { ...PAGE_GRID, ranges });
+}
+
+/** The arrangement for a shape at its representative size. */
+export function shapeArrangement(p: DesignPage, shape: Shape, ranges: Record<string, SizeRange> = {}): Arrangement {
+  const [w, h] = SHAPE_SIZE[shape];
+  return pageArrangement(p, w, h, ranges) ?? { shape, items: [], automatic: true, from: null, dropped: [] };
+}
+
+function withPage(d: Design, i: number, fn: (p: DesignPage) => DesignPage): Design {
+  return { ...d, pages: d.pages.map((p, k) => (k === i ? fn(p) : p)) };
+}
+
+/** The page's `shape` arrangement made its own from what it shows now ("customise"). */
+export function customiseShape(d: Design, pi: number, shape: Shape, ranges: Record<string, SizeRange> = {}): Design {
+  const p = d.pages[pi];
+  if (!p || p.forms[shape]) return d;
+  const items = shapeArrangement(p, shape, ranges).items;
+  return withPage(d, pi, (x) => ({ ...x, forms: { ...x.forms, [shape]: items } }));
+}
+
+/** The page's own arrangement for `shape` removed: it is reflowed again ("automatic"). */
+export function resetShape(d: Design, pi: number, shape: Shape): Design {
+  const p = d.pages[pi];
+  if (!p || !p.forms[shape]) return d;
+  return withPage(d, pi, (x) => {
+    const forms = { ...x.forms };
+    delete forms[shape];
+    return { ...x, forms };
+  });
+}
+
+/**
+ * A panel added to the page: placed in `shape`'s arrangement (made its own first) at the first
+ * free place, and in every other arrangement of its own that has room. Null when the page is full
+ * or `shape` has no room for it.
+ */
+export function addPanel(d: Design, pi: number, shape: Shape, ref: string, size: [number, number], ranges: Record<string, SizeRange>, newId: string): Design | null {
+  const p0 = d.pages[pi];
+  if (!p0 || p0.panels.length >= MAX_PAGE_PANELS) return null;
+  const d1 = customiseShape(d, pi, shape, ranges);
+  const p = d1.pages[pi]!;
+  const w = Math.max(1, Math.min(GRID_COLS, size[0]));
+  const h = Math.max(1, Math.min(PAGE_ROWS, size[1]));
+  const place = (items: GridItem[]): GridItem[] | null => {
+    for (let hh = h; hh >= 1; hh--) {
+      const f = firstFree(items, w, hh, PAGE_GRID);
+      if (f) return [...items, { p: newId, x: f.x, y: f.y, w, h: hh }];
+    }
+    return null;
+  };
+  const mine = place(p.forms[shape] ?? []);
+  if (!mine) return null;
+  const forms: DesignPage['forms'] = { ...p.forms, [shape]: mine };
+  for (const s of SHAPES) {
+    if (s === shape || !p.forms[s]) continue;
+    const other = place(p.forms[s]!);
+    if (other) forms[s] = other;
+  }
+  return withPage(d1, pi, (x) => ({ ...x, panels: [...x.panels, { id: newId, panel: ref }], forms }));
+}
+
+/** A panel taken off the page (every arrangement). */
+export function removePanel(d: Design, pi: number, id: string): Design {
+  return withPage(d, pi, (p) => {
+    const forms: DesignPage['forms'] = {};
+    for (const s of SHAPES) if (p.forms[s]) forms[s] = p.forms[s]!.filter((it) => it.p !== id);
+    return { ...p, panels: p.panels.filter((x) => x.id !== id), forms };
+  });
+}
+
+/** A panel left out of one shape's arrangement only (a phone need not carry everything). */
+export function leaveOut(d: Design, pi: number, shape: Shape, id: string, ranges: Record<string, SizeRange> = {}): Design {
+  const d1 = customiseShape(d, pi, shape, ranges);
+  return withPage(d1, pi, (p) => ({ ...p, forms: { ...p.forms, [shape]: (p.forms[shape] ?? []).filter((it) => it.p !== id) } }));
+}
+
+/** A panel left out of `shape` put back at the first free place. */
+export function putBack(d: Design, pi: number, shape: Shape, id: string, size: [number, number], ranges: Record<string, SizeRange> = {}): Design | null {
+  const d1 = customiseShape(d, pi, shape, ranges);
+  const p = d1.pages[pi];
+  if (!p || (p.forms[shape] ?? []).some((it) => it.p === id)) return d1;
+  const items = p.forms[shape] ?? [];
+  for (let h = Math.min(PAGE_ROWS, size[1]); h >= 1; h--) {
+    const f = firstFree(items, Math.min(GRID_COLS, size[0]), h, PAGE_GRID);
+    if (f) return withPage(d1, pi, (x) => ({ ...x, forms: { ...x.forms, [shape]: [...items, { p: id, x: f.x, y: f.y, w: Math.min(GRID_COLS, size[0]), h }] } }));
+  }
+  return null;
+}
+
+/** A panel moved in one shape's arrangement (made its own first); null when the drop does not fit. */
+export function movePanel(d: Design, pi: number, shape: Shape, id: string, x: number, y: number, ranges: Record<string, SizeRange> = {}): Design | null {
+  const d1 = customiseShape(d, pi, shape, ranges);
+  const r = move(d1.pages[pi]?.forms[shape] ?? [], id, x, y, { ...PAGE_GRID, ranges });
+  if (!r.ok) return null;
+  return withPage(d1, pi, (p) => ({ ...p, forms: { ...p.forms, [shape]: r.items } }));
+}
+
+/** A panel resized in one shape's arrangement (its range kept); null when it does not fit. */
+export function resizePanel(d: Design, pi: number, shape: Shape, id: string, w: number, h: number, ranges: Record<string, SizeRange> = {}): Design | null {
+  const d1 = customiseShape(d, pi, shape, ranges);
+  const r = resize(d1.pages[pi]?.forms[shape] ?? [], id, w, h, { ...PAGE_GRID, ranges });
+  if (!r.ok) return null;
+  return withPage(d1, pi, (p) => ({ ...p, forms: { ...p.forms, [shape]: r.items } }));
+}
+
+export function addPage(d: Design, name: string): Design | null {
+  if (d.pages.length >= MAX_PAGES) return null;
+  const ids = new Set(d.pages.map((p) => p.id));
+  let n = d.pages.length + 1;
+  while (ids.has(`page-${n}`)) n++;
+  return { ...d, pages: [...d.pages, { id: `page-${n}`, name, panels: [], forms: { [d.hints.shape]: [] } }] };
+}
+
+export function removePage(d: Design, pi: number): Design {
+  if (d.pages.length <= 1) return d;
+  return { ...d, pages: d.pages.filter((_, k) => k !== pi) };
+}
+
+export function renamePage(d: Design, pi: number, name: string): Design {
+  return withPage(d, pi, (p) => ({ ...p, name }));
+}
+
+export function movePage(d: Design, pi: number, delta: number): Design {
+  const j = Math.max(0, Math.min(d.pages.length - 1, pi + delta));
+  if (j === pi) return d;
+  const pages = [...d.pages];
+  const [p] = pages.splice(pi, 1);
+  pages.splice(j, 0, p!);
+  return { ...d, pages };
+}
+
+/** A copy for another screen: new id and name, same pages (a variant: "Flight deck, phone"). */
+export function duplicateDesign(d: Design, id: string, name: string, shape?: Shape): Design {
+  const c = structuredClone(d) as Design;
+  c.id = id;
+  c.name = name;
+  if (shape) c.hints = { ...c.hints, shape };
+  return c;
+}
+
+/** Panel refs a design uses, once each. */
+export function designPanelRefs(d: Design): string[] {
+  return [...new Set(d.pages.flatMap((p) => p.panels.map((x) => x.panel)))];
+}
+
+/** Look ids a design uses (its own and its pages'), once each. */
+export function designLookRefs(d: Design): string[] {
+  return [...new Set([d.hints.look, ...d.pages.flatMap((p) => (p.look ? [p.look] : []))])];
+}
+
+/** The next page id on the page for a new panel (`p1`, `p2`...). */
+export function nextPanelId(p: DesignPage): string {
+  const ids = new Set(p.panels.map((x) => x.id));
+  let n = p.panels.length + 1;
+  while (ids.has(`p${n}`)) n++;
+  return `p${n}`;
+}
