@@ -1,45 +1,44 @@
 <script lang="ts">
   /**
-   * `button`: the existing stateful ActionButton behind the existing gate (lib/stores/controls:
-   * Allow game actions, the Rust gate behind `telemetry_trigger`, dangerous actions ask every
-   * time). No new way to press. The label is the panel's words; the real action is the button's
-   * tooltip and its caption says it when the label differs. On a view-only screen (an overlay, a
-   * monitor out of reach, the designer's canvas) it is drawn as its state lamp and presses
-   * nothing.
+   * `button`: one key (ControlKey: the app's ActionButton behind its gate). Its face is its state
+   * signal's, or that of the first of its `states` whose rule holds, which may also name the one
+   * action a press then sends; `enabled` says when it can be pressed and why not. The real action is
+   * the key's tooltip, and a line under the state where the words shown say something else. On a
+   * view-only screen and in the designer's previews it is drawn and presses nothing.
    */
-  import { isRelabelled, type ButtonEl } from '@/lib/designer/panel';
+  import type { ButtonEl } from '@/lib/designer/panel';
+  import { aboutAction, blockedBy, buttonNow, keyFace, keyName, saysIt } from '@/lib/designer/keys';
   import { signalDef } from '@/lib/designer/signals';
-  import { readSignal, toneFor, type Reading } from '@/lib/designer/values';
+  import { MISSING_WORD, readSignal } from '@/lib/designer/values';
   import { humanName } from '@/lib/telemetry';
+  import type { RuleValues } from '@/lib/designer/rules';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { controls } from '@/lib/stores/controls.svelte';
-  import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
-  import LampFace from './LampFace.svelte';
-  import PanelIcon, { iconOf } from './PanelIcon.svelte';
+  import ControlKey from './ControlKey.svelte';
+  import KeyStill from './KeyStill.svelte';
+  import '../controls.css';
 
-  let { el, values, pressable, preview = false }: { el: ButtonEl; values: TelemetrySignals | null; pressable: boolean; preview?: boolean } = $props();
-  const def = $derived(el.state ? signalDef(el.state) : undefined);
-  const r = $derived<Reading>(el.state ? readSignal(values, el.state) : { t: 'na' });
-  const real = $derived(humanName(el.action));
-  const label = $derived(el.label ?? real);
-  const relabelled = $derived(isRelabelled(el.label, el.action));
-  // Hold the control states only while a pressable button is drawn.
-  $effect(() => {
-    if (!pressable || preview) return;
-    return controls.hold();
-  });
+  let { el, values, rule, pressable, preview = false, px = 15, wide = 1 }: { el: ButtonEl; values: TelemetrySignals | null; rule: RuleValues; pressable: boolean; preview?: boolean; px?: number; wide?: number } = $props();
+  const LOST: Record<string, string> = { [MISSING_WORD.no_ship]: 'Not in a ship', [MISSING_WORD.na]: 'Not on this ship' };
+  /** A key without a state or an icon of its own takes what its action is about. */
+  const about = $derived(aboutAction(el.action));
+  const state = $derived(el.state ?? about.state);
+  const name = $derived(el.label ?? (state ? keyName(humanName(el.action)) : humanName(el.action)));
+  const now = $derived(
+    el.states?.length
+      ? buttonNow({ ...el, icon: el.icon ?? about.icon }, name, values, rule)
+      : { face: keyFace({ label: name, icon: el.icon ?? about.icon, action: el.action, r: state ? readSignal(values, state) : null, def: state ? signalDef(state) : undefined }), action: el.action, index: -1 },
+  );
+  // A key whose state cannot be read would press for a state nobody knows.
+  const lost = $derived(!!el.states?.length && now.face.look === 'unknown');
+  const reason = $derived(blockedBy(el.enabled, rule) ?? (lost ? (LOST[now.face.word] ?? 'No data from the game') : null));
+  const real = $derived(humanName(now.action));
+  const hint = $derived(now.face.look === 'unknown' || (!el.states?.length && !el.label) || saysIt(name, real) ? '' : `Press: ${real}`);
 </script>
 
-<div class="cp-button" data-view={pressable ? undefined : ''} style:--n={label.length + (preview && r.t === 'state' ? r.key.length + 3 : 0)}>
-  {#if preview}
-    <!-- A drawing of the button (the designer's previews): its look, never pressable, no control states read. -->
-    <span class="cp-ab relative inline-flex min-w-0 items-stretch" aria-hidden="true"><span class="ab-btn relative grid min-w-0 flex-1 content-center justify-items-center rounded-xl border text-center text-[14px] font-medium"><span class="ab-text flex items-center gap-1">{#if el.icon}<PanelIcon name={el.icon} class="cp-icon" />{/if}<span>{label}{r.t === 'state' ? ` · ${r.key}` : ''}</span></span></span></span>
-    <span class="cp-sr">{label}: {real}, preview</span>
-  {:else if pressable}
-    {#if relabelled}<span class="cp-label cp-button-real" title={el.action}>{label} → {real}</span>{/if}
-    <ActionButton cell={{ kind: 'one', action: el.action }} size="bar" text={label} icon={iconOf(el.icon)} class="cp-ab" />
+<div class="cp-button" data-view={pressable ? undefined : ''}>
+  {#if preview || !pressable}
+    <KeyStill face={now.face} {reason} {hint} {px} {wide} words={preview ? `${real}, preview` : `${real}, view only`} />
   {:else}
-    <LampFace label={label} icon={el.icon} {r} {def} tone={toneFor(r, undefined, def)} />
-    <span class="cp-sr">{real}, view only</span>
+    <ControlKey action={now.action} face={now.face} {reason} {hint} {px} {wide} />
   {/if}
 </div>

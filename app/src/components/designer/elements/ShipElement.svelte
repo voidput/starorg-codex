@@ -1,0 +1,82 @@
+<script lang="ts">
+  /**
+   * `ship`: the ship from above. An arc per shield face with its level beside it, the hull as the
+   * ship's own fill from the bottom up, and warning marks down the sides while they are on.
+   */
+  import { LOW } from '@/lib/overlay/items';
+  import { arcPath, dash, dashMid, faceArcs, levelTone, polar } from '@/lib/overlay/graphic';
+  import type { ShipEl } from '@/lib/designer/panel';
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+  import { signalDef } from '@/lib/designer/signals';
+  import { TONE_WORD, isMissing, levelOf, readSignal, toneFor, type Reading } from '@/lib/designer/values';
+  import { signalWords } from '@/lib/designer/catalog';
+  import { wordPx } from '@/lib/designer/fit';
+  import MissingFace from './MissingFace.svelte';
+  import PanelIcon from './PanelIcon.svelte';
+
+  let { el, r, wrong = false, values, labelPx = 14, wide = 1 }: { el: ShipEl; r: Reading; wrong?: boolean; values: TelemetrySignals | null; labelPx?: number; wide?: number } = $props();
+  let w = $state(0);
+  let h = $state(0);
+  const uid = $props.id();
+  const faces = $derived(r.t === 'ratios' && !wrong ? r.v : []);
+  const hullR = $derived(el.hull ? readSignal(values, el.hull) : null);
+  const hull = $derived(hullR ? levelOf(hullR, signalDef(el.hull!)) : null);
+  const word = (t: string) => (t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok');
+  const arcs = $derived(faceArcs(faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
+  const hullTone = $derived(hull === null ? null : word(levelTone(hull, 0.3)));
+
+  /** Marks that are on now: the others leave no trace, so a quiet ship is quiet. */
+  const marks = $derived(
+    (el.marks ?? []).map((m, i) => {
+      const def = signalDef(m.signal);
+      const x = readSignal(values, m.signal);
+      const tone = toneFor(x, undefined, def);
+      const on = tone === 'warn' || tone === 'danger' || (x.t === 'alert' && x.active) || (x.t === 'bool' && x.v);
+      return { i, m, on, tone: tone ?? 'warn', label: m.label ?? signalWords(m.signal) };
+    }),
+  );
+  const side = $derived(marks.length > 0 && w >= h * 1.25);
+  const under = $derived(marks.length > 0 && !side && h >= 150);
+  const rowH = $derived(Math.max(15, Math.min(labelPx * 1.8, 34)));
+  const D = $derived(Math.max(0, Math.min(side ? w * 0.62 : w, under ? h - rowH * Math.ceil(marks.length / 2) - 6 : h) - 2));
+  const col = $derived(side ? w - D - 14 : w / 2 - 6);
+  const markPx = $derived(wordPx(Math.max(1, ...marks.map((m) => m.label.length + 3.5)), (col - 8) / wide, Math.min(labelPx * 1.15, rowH * 0.6)));
+  const S = $derived(Math.max(4, D * 0.075));
+  const c = $derived(D / 2);
+  const facePx = $derived(Math.min(labelPx, D * 0.075));
+  const R = $derived(c - S / 2 - (facePx >= 10 && arcs.length > 1 ? facePx * 1.35 : 2));
+  const spoken = $derived(`Shield ${arcs.map((a) => `${a.label} ${Math.round(a.v * 100)}%`).join(', ')}${hull !== null ? `, hull ${Math.round(hull * 100)}%` : ''}${marks.filter((m) => m.on).map((m) => `, ${m.label} ${m.tone === 'ok' ? 'on' : TONE_WORD[m.tone].toLowerCase()}`).join('')}`);
+  const SHAPE = 'M50 14 L55 30 L69 49 L70 58 L56.5 53.5 L55 65 L60 71 L40 71 L45 65 L43.5 53.5 L30 58 L31 49 L45 30 Z';
+</script>
+
+<div class="cp-ship" data-side={side || undefined} bind:clientWidth={w} bind:clientHeight={h}>
+  {#if wrong || isMissing(r) || !faces.length}
+    <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
+  {:else}
+    <span class="cp-sr">{spoken}</span>
+    <svg width={D} height={D} aria-hidden="true">
+      {#each arcs as a (a.label)}
+        {@const d = arcPath(c, c, R, a.start, a.end)}
+        <path class="cp-ring-track" {d} stroke-width={S} />
+        <path class="cp-ring-fill" data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
+        {#if facePx >= 10 && arcs.length > 1}
+          {@const p = polar(c, c, R - S / 2 - facePx * 1.25, a.mid)}
+          <text class="cp-face-text" data-tone={a.tone} x={p[0]} y={p[1]} font-size={facePx} text-anchor="middle" dominant-baseline="central">{Math.round(a.v * 100)}</text>
+        {/if}
+      {/each}
+      <g transform="translate({c - D * 0.27} {c - D * 0.24}) scale({(D * 0.54) / 100})">
+        <clipPath id="{uid}-h"><rect x="0" y={14 + 57 * (1 - (hull ?? 0))} width="100" height="80" /></clipPath>
+        <path class="cp-hull" d={SHAPE} />
+        {#if hull !== null}<path class="cp-hull-fill" data-tone={hullTone} d={SHAPE} clip-path="url(#{uid}-h)" />{/if}
+      </g>
+      {#if hull !== null && facePx >= 10 && (arcs.length < 3 || R - S / 2 - facePx * 2.9 > D * 0.215)}<text class="cp-face-text" data-tone={hullTone} x={c} y={c + D * 0.215} font-size={facePx} text-anchor="middle" dominant-baseline="central">HULL {Math.round(hull * 100)}</text>{/if}
+    </svg>
+    {#if side || under}
+      <span class="cp-ship-marks" aria-hidden="true" style:font-size="{markPx}px" style:width={side ? `${col}px` : '100%'}>
+        {#each marks as m (m.i)}
+          <span class="cp-ship-mark" data-on={m.on || undefined} data-tone={m.on ? m.tone : undefined}>{#if m.m.icon}<PanelIcon name={m.m.icon} class="cp-icon" />{/if}<span class="cp-label">{m.label}</span></span>
+        {/each}
+      </span>
+    {/if}
+  {/if}
+</div>

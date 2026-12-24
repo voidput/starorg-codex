@@ -530,6 +530,21 @@
 .cp-gauge-fill[data-tone='ok'] {
   stroke: var(--look-ok);
 }
+.cp-gauge-start {
+  stroke: var(--look-accent);
+  stroke-width: 2.5;
+}
+.cp-gauge-notch {
+  stroke: var(--look-muted);
+  stroke-width: 0.9;
+  opacity: 0.75;
+}
+.cp-gauge[data-tone='warn'] .cp-gauge-start {
+  stroke: var(--look-warn);
+}
+.cp-gauge[data-tone='danger'] .cp-gauge-start {
+  stroke: var(--look-danger);
+}
 .cp-gauge-mid,
 .cp-compass-value,
 .cp-shield-total {
@@ -845,143 +860,6 @@
   place-items: center;
   border: 1px dashed var(--look-edge);
   border-radius: var(--look-radius);
-}
-
-/* ---- button: the existing ActionButton, coloured by the look; flat, legend or pill ---- */
-.cp-button {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  align-content: center;
-  gap: 2px;
-  min-width: 0;
-}
-.cp-button:has(> .cp-button-real) {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.cp .cp-ab {
-  width: 100%;
-}
-.cp .cp-ab .ab-btn {
-  min-height: 44px;
-  background: color-mix(in srgb, var(--look-surface) 85%, var(--look-text) 15%);
-  font-family: var(--look-face);
-  border-radius: var(--look-radius);
-  /* The look's ink; a tone keeps its border and warning icon (ActionButton), never colour alone. */
-  color: var(--look-text);
-}
-.cp .cp-ab .ab-btn [data-sub] {
-  color: var(--look-muted);
-}
-.cp[data-button='legend'] .cp-ab .ab-btn {
-  border-left: 6px solid var(--look-accent);
-}
-.cp[data-button='pill'] .cp-ab .ab-btn {
-  border-radius: 999px;
-  background: var(--look-accent);
-  color: var(--look-on-accent);
-}
-.cp-el[data-kind='button'] {
-  /* 8 px between two buttons with the usual gap: a finger lands on one. */
-  padding: calc(var(--look-gap) / 2);
-}
-.cp[data-input='touch'] .cp-button {
-  min-height: 44px;
-}
-/*
- * A button fits its cell: one line of label, cut with an ellipsis inside its padding; the status
- * line ("Game actions off", "Asks first") on its own row, and left out when the cell is too low
- * for two rows. Never two lines over each other.
- */
-.cp .cp-ab .ab-btn {
-  overflow: hidden;
-  padding-inline: max(8px, calc(var(--look-radius) / 2), calc(var(--look-pad) / 2));
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: stretch;
-  align-content: center;
-  line-height: 1.3;
-}
-.cp .cp-ab .ab-btn .ab-text {
-  line-height: inherit;
-}
-.cp .cp-ab .ab-btn > * {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  justify-self: center;
-}
-.cp .cp-ab .ab-btn .ab-text {
-  display: flex;
-  justify-content: center;
-  overflow-wrap: normal;
-}
-.cp .cp-ab .ab-btn .ab-text > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cp .cp-ab .ab-btn .ab-text > svg {
-  flex: none;
-}
-.cp-button-real {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A button fills its cell; with a pointer (or view only) however low, on touch it keeps 44 px. */
-.cp .cp-ab {
-  height: 100%;
-}
-.cp .cp-ab .ab-btn {
-  height: 100%;
-  font-size: min(max(calc(15px * var(--cp-k, 1)), 11cqmin), 42cqh, max(12px, calc((100cqw - 26px) / (var(--n, 1) * 0.68 * var(--cp-face, 1)))));
-}
-/* Room for it: the icon large, above the name, as on a key; in a narrow cell so the name keeps the width. */
-@container (max-width: 100px) {
-  .cp[data-button='legend'] .cp-ab .ab-btn {
-    border-left-width: 3px;
-  }
-  .cp .cp-ab .ab-btn {
-    padding-inline: 2px;
-    font-size: min(calc(15px * var(--cp-k, 1)), 42cqh, max(11px, calc((100cqw - 20px) / (var(--n, 1) * 0.62 * var(--cp-face, 1)))));
-  }
-}
-@container (min-height: 84px) or ((min-height: 48px) and (max-width: 140px)) {
-  .cp .cp-ab .ab-btn .ab-text {
-    flex-direction: column;
-    align-items: center;
-    gap: 0.45em;
-  }
-  .cp .cp-ab .ab-btn .ab-text > svg {
-    width: 1.7em;
-    height: 1.7em;
-  }
-  /* "Game actions off" in full: there is room for two lines. */
-  .cp .cp-ab .ab-btn [data-sub] {
-    white-space: normal;
-    text-align: center;
-    font-size: 11px;
-  }
-}
-.cp-el[data-kind='button'] > .cp-button {
-  height: 100%;
-}
-.cp:not([data-input='touch']) .cp-ab .ab-btn {
-  min-height: 0;
-  padding-block: 0;
-}
-@container (max-height: 58px) {
-  .cp .cp-ab .ab-btn [data-sub],
-  .cp .cp-button-real {
-    display: none;
-  }
-}
-@container (max-width: 72px) {
-  .cp .cp-ab .ab-btn [data-sub] {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,110 @@
+<script lang="ts">
+  /**
+   * The controls built on the same key as `button`: `toggle` (a switch), `selector` (up to eight
+   * choices, the one in force lit), `stepper` (minus and plus round a value) and `page` (moves
+   * between the pages of the design; nothing goes to the game, so it works on a view-only screen
+   * too). Every game press is ControlKey's: one press, one action, through the app's gate.
+   */
+  import { getContext } from 'svelte';
+  import type { PageEl, SelectorEl, StepperEl, ToggleEl } from '@/lib/designer/panel';
+  import { aboutAction, blockedBy, gridFor, keyName, pageTarget, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
+  import { evalRule, type RuleValues } from '@/lib/designer/rules';
+  import { signalDef } from '@/lib/designer/signals';
+  import { MISSING_WORD, isMissing, readSignal, readingText, unitOf } from '@/lib/designer/values';
+  import { readoutFit } from '@/lib/designer/fit';
+  import { humanName } from '@/lib/telemetry';
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+  import ControlKey from './ControlKey.svelte';
+  import KeyFace from './KeyFace.svelte';
+  import KeyStill from './KeyStill.svelte';
+  import MissingFace from './MissingFace.svelte';
+  import '../controls.css';
+
+  type El = ToggleEl | SelectorEl | StepperEl | PageEl;
+  let { el, values, rule, now, pressable, preview = false, px = 15, wide = 1 }: { el: El; values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview?: boolean; px?: number; wide?: number } = $props();
+
+  let w = $state(0);
+  let h = $state(0);
+  const live = $derived(pressable && !preview);
+  const nav = getContext<(() => PageNav) | undefined>('cockpit-pages');
+
+  const shut = $derived(el.kind === 'page' ? null : blockedBy(el.enabled, rule));
+  const rules = $derived(el.kind === 'toggle' ? [el.when] : el.kind === 'selector' ? el.items.flatMap((c) => (c.when ? [c.when] : [])) : []);
+  const lost = $derived(unreadable(rules, values));
+  const lostWords = $derived(!lost ? null : lost.t === 'no_ship' ? 'Not in a ship' : lost.t === 'na' ? 'Not on this ship' : 'No data from the game');
+
+  // toggle
+  const on = $derived(el.kind === 'toggle' && !lost && evalRule(el.when, rule));
+  const switchFace = $derived<KeyFaceView>({ look: lost ? 'unknown' : on ? 'on' : 'off', tone: null, label: el.kind === 'toggle' ? (el.label ?? keyName(humanName(on ? el.off : el.on))) : '', word: lost ? MISSING_WORD[lost.t] : on ? 'ON' : 'OFF', icon: el.kind === 'toggle' ? (el.icon ?? aboutAction(el.on).icon) : undefined });
+
+  // selector
+  const head = $derived('label' in el && el.label && el.kind === 'selector' && h >= 90 ? Math.min(px * 1.1, h * 0.16) : 0);
+  const grid = $derived(el.kind === 'selector' ? gridFor(el.items.length, w, h - head * 1.4) : { cols: 1, rows: 1 });
+  /** A last row with fewer choices is stretched over the width: no hole. */
+  const last = $derived(el.kind === 'selector' ? el.items.length - grid.cols * (grid.rows - 1) : 1);
+  const spanOf = (i: number) => (i < grid.cols * (grid.rows - 1) ? last : grid.cols);
+
+  // stepper
+  const def = $derived(el.kind === 'stepper' && el.signal ? signalDef(el.signal) : undefined);
+  const r = $derived(el.kind === 'stepper' && el.signal ? readSignal(values, el.signal) : null);
+  const value = $derived(el.kind === 'stepper' && r && !isMissing(r) ? readingText(r, def, { format: el.format, now }) : '');
+  const unit = $derived(el.kind === 'stepper' ? (el.unit ?? unitOf(def, el.format)) : '');
+  const upright = $derived(h > w * 1.1);
+  const mid = $derived(upright ? { w: w - 8, h: h - 2 * Math.min(h * 0.32, w * 0.8) - 8 } : { w: w - 2 * Math.min(w * 0.3, h * 1.2) - 12, h });
+  const valueFit = $derived(readoutFit({ w: mid.w, h: mid.h, label: el.kind === 'stepper' ? (el.label ?? '') : '', value: value || '\u2013', unit, toneWord: '', labelPx: px, valuePx: px * 2.4, row: false, wide }));
+
+  // page
+  const target = $derived(el.kind === 'page' ? pageTarget(el, nav?.() ?? null) : null);
+  function turn() {
+    const n = nav?.();
+    if (!n || !target || target.reason !== null || preview) return;
+    if (target.index === null) n.follow();
+    else n.go(target.index);
+  }
+  const ICON = { next: 'chevron-right', previous: 'chevron-left', follow: 'locate-fixed', named: undefined } as const;
+</script>
+
+{#snippet key(action: string, face: KeyFaceView, name: string | null, knob: 'on' | 'off' | null = null, blocked: string | null = null, why = true)}
+  {#if live}
+    <ControlKey {action} {face} {why} reason={shut ?? blocked} {knob} {name} {px} {wide} />
+  {:else}
+    <KeyStill {face} {why} reason={shut ?? blocked} {knob} {px} {wide} words="{name ?? ''} {humanName(action)}, {preview ? 'preview' : 'view only'}" />
+  {/if}
+{/snippet}
+
+{#if el.kind === 'toggle'}
+  <div class="cp-button">{@render key(on ? el.off : el.on, switchFace, null, on ? 'on' : 'off', lostWords)}</div>
+{:else if el.kind === 'selector'}
+  <div class="cp-select" role="group" aria-label={el.label ?? 'Choice'} bind:clientWidth={w} bind:clientHeight={h} style:grid-template-rows={head ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)'}>
+    {#if head}<span class="cp-label cp-select-head" style:font-size="{head}px" aria-hidden="true">{el.label}</span>{/if}
+    <div class="cp-choices" style:--cols={grid.cols * last} style:--rows={grid.rows}>
+      {#each el.items as c, i (i)}
+        {@const lit = !lost && !!c.when && evalRule(c.when, rule)}
+        <span class="cp-choice" style:grid-column="span {spanOf(i)}">{@render key(c.action, { look: lost ? 'unknown' : lit ? 'on' : 'off', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, lostWords)}</span>
+      {/each}
+    </div>
+  </div>
+{:else if el.kind === 'stepper'}
+  <div class="cp-stepper" role="group" aria-label={el.label ?? 'Less or more'} data-upright={upright || undefined} bind:clientWidth={w} bind:clientHeight={h}>
+    {@render key(el.minus, { look: 'plain', tone: null, label: '', word: '', icon: 'minus' }, `${el.label ?? ''} less`.trim(), null, null, false)}
+    <span class="cp-stepper-mid">
+      {#if el.label && valueFit.label}<span class="cp-label" style:font-size="{valueFit.labelPx}px">{el.label}</span>{/if}
+      {#if r && isMissing(r)}<MissingFace {r} compact />
+      {:else if value}<span class="cp-value" style:font-size="{valueFit.valuePx}px">{value}{#if unit && valueFit.unit}<span class="cp-unit">{unit}</span>{/if}</span>{/if}
+      {#if shut}<span class="cp-stepper-why">{shut}</span>{/if}
+    </span>
+    {@render key(el.plus, { look: 'plain', tone: null, label: '', word: '', icon: 'plus' }, `${el.label ?? ''} more`.trim(), null, null, false)}
+  </div>
+{:else if target}
+  <div class="cp-button">
+    <span class="cp-key" data-page data-look={target.on ? 'on' : 'off'} data-dim={(target.reason !== null && !(preview && !nav)) || undefined}>
+      {#if preview}
+        <span class="cp-ab"><span class="ab-btn"><KeyFace face={{ look: target.on ? 'on' : 'off', tone: null, label: target.label, word: '', icon: el.icon ?? ICON[el.go] }} {px} {wide} /></span></span>
+      {:else}
+        <button type="button" class="cp-ab ab-btn" aria-disabled={target.reason !== null ? 'true' : undefined} aria-current={target.on && el.go === 'named' ? 'page' : undefined} onclick={turn}>
+          <KeyFace face={{ look: target.on ? 'on' : 'off', tone: null, label: target.label, word: target.on ? (el.go === 'follow' ? 'ON' : 'HERE') : '', icon: el.icon ?? ICON[el.go] }} sub={target.reason ?? ''} {px} {wide} />
+        </button>
+      {/if}
+    </span>
+  </div>
+{/if}

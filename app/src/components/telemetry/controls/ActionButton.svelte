@@ -26,7 +26,7 @@
    *   stage 1.5) and the Actions tab's Hold button; here a dangerous action always asks first.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import type { Component } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import type { TelemetryControlTone } from '@/lib/contract/telemetry';
   import { CONTROL_GROUP_LABEL, humanName } from '@/lib/telemetry';
   import { SET_WORD_OF, setGroupOf, type ButtonCell } from '@/lib/cockpit/controlSets';
@@ -41,6 +41,9 @@
     hold = null,
     text: own = null,
     icon = null,
+    face: ownFace = undefined,
+    blocked = null,
+    name = null,
     class: klass = '',
   }: {
     cell: ButtonCell;
@@ -57,6 +60,13 @@
     text?: string | null;
     /** An icon before the name (the on-foot block). */
     icon?: Component<{ class?: string; 'aria-hidden'?: 'true' | boolean }> | null;
+    /** The caller's own drawing in place of the text (a designer panel's key); it gets the button's
+     *  view and shows the answer, the reason and "Asks first" itself. One action only. */
+    face?: Snippet<[ButtonView]>;
+    /** Why it must not be pressed now (a panel's own rule); null: only the gate decides. */
+    blocked?: string | null;
+    /** The spoken name when the drawing has none of its own. */
+    name?: string | null;
     class?: string;
   } = $props();
 
@@ -87,6 +97,7 @@
   const noMenu = (e: Event) => e.preventDefault();
 
   function press(action: string, e: MouseEvent, holdMs: number | null = null) {
+    if (blocked !== null) return;
     if (e.currentTarget instanceof HTMLElement) controls.opener = e.currentTarget;
     const v = controls.view(action);
     if (v.disabled || v.pending) return;
@@ -154,7 +165,8 @@
         v.disabled && 'border-dashed',
       )}
       title={v.note ? `${v.note} (${cell.action})` : cell.action}
-      aria-disabled={v.disabled || v.pending ? 'true' : undefined}
+      aria-label={name ?? undefined}
+      aria-disabled={v.disabled || v.pending || blocked !== null ? 'true' : undefined}
       aria-busy={v.pending || undefined}
       aria-describedby={v.note ? `${uid}-note` : undefined}
       data-action={cell.action}
@@ -162,7 +174,7 @@
       oncontextmenu={noMenu}
       onclick={(e) => press(cell.action, e)}
     >
-      {@render face(v, n ?? (own && !v.state ? own : v.label), n ? v.state : null, icon)}
+      {#if ownFace}{@render ownFace(v)}{:else}{@render face(v, n ?? (own && !v.state ? own : v.label), n ? v.state : null, icon)}{/if}
     </button>
     {#if holdable}
       <button

@@ -8,13 +8,18 @@
    */
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import type { Panel } from '@/lib/designer/panel';
+  import { SPARK_SERIES, walk, type ControlEl, type Panel } from '@/lib/designer/panel';
+  import { CHART_SCALE, sampleHistory, type ChartHistory } from '@/lib/designer/instruments';
+  import type { RuleValues } from '@/lib/designer/rules';
+  import type { TelemetrySeriesKey } from '@/lib/contract/telemetry';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import type { Look } from '@/lib/designer/look';
   import type { InputKind } from '@/lib/designer/shapes';
-  import { isStale, toRuleValues } from '@/lib/designer/values';
+  import { isStale, readSignal, toRuleValues } from '@/lib/designer/values';
   import { signals } from '@/lib/stores/signals.svelte';
   import PanelBody from './PanelBody.svelte';
   import ButtonElement from './elements/ButtonElement.svelte';
+  import ControlsElement from './elements/ControlsElement.svelte';
   import SparkElement from './elements/SparkElement.svelte';
 
   let {
@@ -53,15 +58,42 @@
   // unchanged answer redraws a clock or a timer once a second and nothing else.
   const clock = $derived(live ? signals.now : (sample?.at_ms ?? Date.now()));
   const now = $derived(Math.floor(clock / 1000) * 1000);
+  // A chart's samples: the app's history ring, watched only while a chart is on the panel; the
+  // designer's sample data gets a made-up past that ends at the value shown.
+  const charted = $derived.by(() => {
+    const ids = new Set<string>();
+    for (const els of [panel.elements, ...Object.values(panel.shapes ?? {}).map((x) => x!.elements)])
+      walk(els, '', (e) => (e.kind === 'chart' ? e.items.forEach((i) => ids.add(i.signal)) : e.kind === 'spark' && ids.add(e.signal)));
+    return [...ids].filter((id) => Object.hasOwn(SPARK_SERIES, id));
+  });
+  const charts = $derived(charted.length > 0);
+  $effect(() => {
+    if (!live || !charts) return;
+    return telemetry.watchHistory();
+  });
+  const history = $derived.by<ChartHistory | null>(() => {
+    if (!charts) return null;
+    if (!live) {
+      return sample ? sampleHistory(charted, now, (id) => { const r = readSignal(sample ?? null, id); return r.t === 'number' ? r.v : null; }) : null;
+    }
+    const h = telemetry.history;
+    if (!h || !Array.isArray(h.t_ms)) return null;
+    const of = (id: string) => (h.series[SPARK_SERIES[id] as TelemetrySeriesKey] ?? []).map((v) => (v === null ? null : v * (CHART_SCALE[id] ?? 1)));
+    return { t_ms: h.t_ms, series: Object.fromEntries(charted.map((id) => [id, of(id)])), gap_ms: h.interval_ms * 3 };
+  });
   const stale = $derived(live ? signals.stale : isStale(sample ?? null, sample ? sample.at_ms : null, sample?.at_ms ?? 0));
 </script>
 
-{#snippet button(e: import('@/lib/designer/panel').ButtonEl, v: TelemetrySignals | null, pressable: boolean, isPreview: boolean)}
-  <ButtonElement el={e} values={v} {pressable} preview={isPreview} />
+{#snippet button(e: ControlEl, x: { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number })}
+  {#if e.kind === 'button'}
+    <ButtonElement el={e} values={x.values} rule={x.rule} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else}
+    <ControlsElement el={e} values={x.values} rule={x.rule} now={x.now} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {/if}
 {/snippet}
 
 {#snippet spark(e: import('@/lib/designer/panel').SparkEl, wrong: boolean)}
-  <SparkElement el={e} {wrong} />
+  <SparkElement el={e} {wrong} sampled={live ? undefined : history} />
 {/snippet}
 
-<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {button} {spark} class={klass} />
+<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {button} {spark} {history} class={klass} />

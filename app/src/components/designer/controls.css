@@ -1,0 +1,387 @@
+/*
+ * The keys of a panel (elements/KeyFace.svelte): every colour from the look's variables. On is a
+ * filled tile in the accent with its ink, like a lit switch; off a quiet dark one; moving an accent
+ * outline with a striped edge; not known a dashed, hatched one. Caution and warning are an edge and
+ * a corner with "!", beside the word. Loaded with the app's controls only: an overlay has no keys.
+ */
+.cp-el[data-kind='button'],
+.cp-el[data-kind='toggle'],
+.cp-el[data-kind='selector'],
+.cp-el[data-kind='stepper'],
+.cp-el[data-kind='page'] {
+  /* 8 px between two keys with the usual gap: a finger lands on one. */
+  padding: calc(var(--look-gap) / 2);
+}
+.cp-button {
+  display: grid;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.cp[data-input='touch'] .cp-button {
+  min-height: 44px;
+}
+.cp-key {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  --key-line: var(--look-edge);
+  --key-fill: color-mix(in srgb, var(--look-surface) 93%, var(--look-text) 7%);
+  --key-ink: var(--look-text);
+  --key-name: var(--look-muted);
+  --key-icon: var(--look-muted);
+}
+.cp-key .cp-ab {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+.cp-key .ab-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--look-face);
+  color: var(--key-ink);
+  background: var(--key-fill);
+  border: max(1px, var(--look-edge-width)) solid var(--key-line);
+  border-radius: var(--look-radius);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 9%, transparent), 0 1px 0 color-mix(in srgb, var(--look-bg) 80%, transparent);
+  cursor: pointer;
+}
+.cp[data-input='touch'] .cp-key .ab-btn {
+  min-height: 44px;
+}
+.cp-key[data-still] .ab-btn {
+  cursor: default;
+}
+.cp-key .ab-btn:focus-visible {
+  outline: 2px solid var(--look-text);
+  outline-offset: 2px;
+}
+.cp[data-corner='cut'] .cp-key .ab-btn {
+  border-radius: 0;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+}
+.cp[data-corner='square'] .cp-key .ab-btn {
+  border-radius: 0;
+}
+.cp[data-button='pill'] .cp-key .ab-btn {
+  border-radius: 999px;
+}
+/* A legend: the lamp strip down the side, lit with the key. */
+.cp[data-button='legend'] .cp-key .ab-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(6px, 5cqmin);
+  background: var(--key-line);
+}
+/* On: lit. */
+.cp-key[data-look='on'] {
+  --key-line: var(--look-accent);
+  --key-fill: var(--look-accent);
+  --key-ink: var(--look-on-accent);
+  --key-name: var(--look-on-accent);
+  --key-icon: var(--look-on-accent);
+}
+.cp-key[data-look='on'] .ab-btn {
+  box-shadow: 0 0 min(14px, 9cqmin) color-mix(in srgb, var(--look-accent) 42%, transparent), inset 0 0 0 2px color-mix(in srgb, var(--look-on-accent) 22%, transparent);
+}
+.cp[data-button='legend'] .cp-key[data-look='on'] .ab-btn::before {
+  background: var(--look-on-accent);
+}
+.cp-key[data-look='plain'] {
+  --key-icon: var(--look-accent);
+}
+/* On its way: an accent outline and a striped edge that moves (still under reduced motion). */
+.cp-key[data-look='moving'] {
+  --key-line: var(--look-accent);
+  --key-icon: var(--look-accent);
+}
+.cp-key[data-look='moving'] .ab-btn {
+  border-width: max(2px, var(--look-edge-width));
+}
+.cp-key[data-look='moving'] .ab-btn::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: min(7px, 14cqmin);
+  background: repeating-linear-gradient(135deg, var(--look-accent) 0 7px, transparent 7px 14px) 0 0 / 19.8px 100%;
+  animation: cp-stripes 900ms linear infinite;
+}
+@keyframes cp-stripes {
+  to {
+    background-position-x: 19.8px;
+  }
+}
+/* Not known: nothing lit, a dashed edge over a hatch. */
+.cp-key[data-look='unknown'] {
+  --key-line: var(--look-muted);
+  --key-fill: transparent;
+  --key-ink: var(--look-muted);
+}
+.cp-key[data-look='unknown'] .cp-kf-word {
+  font-weight: 600;
+}
+.cp-kf-label[data-two] {
+  white-space: normal;
+  text-align: center;
+}
+.cp-key[data-look='unknown'] .ab-btn {
+  border-style: dashed;
+  box-shadow: none;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--look-muted) 13%, transparent) 0 2px, transparent 2px 10px);
+}
+/* Caution and warning: the edge and a corner; the fill still says on or off. */
+.cp-key[data-tone='warn'] {
+  --key-line: var(--look-warn);
+  --key-tone: var(--look-warn);
+}
+.cp-key[data-tone='danger'],
+.cp-key[data-ask] {
+  --key-line: var(--look-danger);
+  --key-tone: var(--look-danger);
+}
+.cp-key[data-tone] .ab-btn,
+.cp-key[data-ask] .ab-btn {
+  border-width: max(2px, var(--look-edge-width));
+}
+.cp-key[data-tone]:not([data-look='on']) {
+  --key-ink: var(--key-tone);
+}
+.cp-kf-corner {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: clamp(16px, 24cqmin, 30px);
+  aspect-ratio: 1;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  background: var(--key-tone, var(--look-warn));
+  color: var(--look-on-accent);
+  font-size: clamp(9px, 12cqmin, 15px);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: right;
+  padding-right: 0.28em;
+  box-sizing: border-box;
+}
+/* Not possible now: the face dims, the reason does not. */
+.cp-key[data-dim] .cp-kf-icon,
+.cp-key[data-dim] .cp-kf-label,
+.cp-key[data-dim] .cp-kf-word,
+.cp-key[data-dim] .cp-knob {
+  opacity: 0.5;
+}
+.cp-key[data-dim] .ab-btn {
+  box-shadow: none;
+}
+.cp-key[data-dim][data-look='on'] {
+  --key-fill: color-mix(in srgb, var(--look-accent) 30%, var(--look-surface));
+  --key-ink: var(--look-text);
+  --key-name: var(--look-text);
+  --key-icon: var(--look-text);
+}
+/* Under the finger. */
+.cp-key:not([data-still], [data-dim]) .ab-btn:active {
+  transform: scale(0.97);
+  filter: brightness(1.12);
+}
+.cp-kf {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+.cp-kf-in {
+  position: absolute;
+  inset: 5px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0 0.45em;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+.cp-kf[data-stack] .cp-kf-in {
+  flex-direction: column;
+  gap: 0;
+}
+.cp-kf-icon {
+  display: grid;
+  flex: none;
+  color: var(--key-icon);
+  margin-bottom: 4px;
+  line-height: 1;
+}
+.cp-kf:not([data-stack]) .cp-kf-icon {
+  margin: 0;
+}
+.cp-kf-svg {
+  width: 1em;
+  height: 1em;
+}
+.cp-kf-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--key-name);
+  font-weight: 600;
+}
+.cp-kf-label:only-child,
+.cp-kf-icon + .cp-kf-label:last-child {
+  color: var(--key-ink);
+}
+.cp-kf-word {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--key-ink);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.cp-kf-sub {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--key-name);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.cp-key:not([data-look='on']) .cp-kf-sub[data-sub-tone='ok'] {
+  color: var(--look-ok);
+}
+.cp-key:not([data-look='on']) .cp-kf-sub[data-sub-tone='warn'] {
+  color: var(--look-warn);
+}
+.cp-key:not([data-look='on']) .cp-kf-sub[data-sub-tone='danger'] {
+  color: var(--look-danger);
+}
+/* A switch: the knob's side and the filled track both say it. */
+.cp-knob {
+  flex: none;
+  position: relative;
+  width: calc(var(--kh) * 1.85);
+  height: var(--kh);
+  margin-bottom: 5px;
+  border: 2px solid var(--key-icon);
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+.cp[data-corner='square'] .cp-knob,
+.cp[data-corner='square'] .cp-knob > span {
+  border-radius: 0;
+}
+.cp-knob > span {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  background: var(--key-icon);
+}
+.cp-knob[data-on] {
+  background: var(--key-ink);
+  border-color: var(--key-ink);
+}
+.cp-knob[data-on] > span {
+  left: auto;
+  right: 3px;
+  background: var(--key-fill);
+}
+.cp-kf:not([data-stack]) .cp-knob {
+  margin: 0;
+}
+/* The gate takes no second press of it for a second: the ring runs out. */
+.cp-kf-cool {
+  position: absolute;
+  inset: 4px auto auto 4px;
+  width: clamp(12px, 18cqmin, 22px);
+  transform: rotate(-90deg);
+}
+.cp-kf-cool circle {
+  fill: none;
+  stroke: var(--key-ink);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  animation: cp-cool 1s linear forwards;
+}
+@keyframes cp-cool {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+.cp-select {
+  display: grid;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-choices {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  /* Columns are split finer than the choices, so the gap between two is their own margin. */
+  gap: var(--look-gap) 0;
+  margin-inline: calc(var(--look-gap) / -2);
+  min-height: 0;
+}
+.cp-choice {
+  padding-inline: calc(max(var(--look-gap), 4px) / 2);
+}
+.cp[data-input='touch'] .cp-choice {
+  padding-inline: max(4px, calc(var(--look-gap) / 2));
+}
+.cp[data-input='touch'] .cp-choices {
+  row-gap: max(8px, var(--look-gap));
+}
+.cp-stepper {
+  display: grid;
+  grid-template-columns: min(30%, 120cqh) minmax(0, 1fr) min(30%, 120cqh);
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-stepper[data-upright] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: min(32%, 80cqw) minmax(0, 1fr) min(32%, 80cqw);
+}
+.cp-stepper[data-upright] > :first-child {
+  order: 3;
+}
+.cp-stepper[data-upright] > .cp-stepper-mid {
+  order: 2;
+}
+.cp-stepper-why {
+  color: var(--look-muted);
+  font-size: max(11px, calc(var(--look-label-size) * 0.8));
+  font-weight: 600;
+  line-height: 1.2;
+}
+.cp-choice {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-stepper-mid {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-key .ab-btn::after,
+  .cp-kf-cool circle {
+    animation: none !important;
+  }
+}
+.cp[data-motion='none'] .cp-key .ab-btn::after {
+  animation: none;
+}
