@@ -9,7 +9,8 @@
 use starorg_codex_app::contract::Backend;
 use starorg_codex_app::contract::real::UPDATE_JSON;
 use starorg_codex_app::contract::real::{
-    DialogSlot, Dialogs, FileFilter, RealBackend, RealConfig, SourceFactory, StarOrgDeps, UexDeps,
+    DialogSlot, Dialogs, DumpersDeps, FileFilter, RealBackend, RealConfig, SourceFactory,
+    StarOrgDeps, UexDeps,
 };
 use starorg_codex_app::contract::types::*;
 use starorg_codex_app::tokens::{Keyring, KeyringOrFile, Slot, TokenStore};
@@ -4155,4 +4156,78 @@ fn uex_token_removal_over_a_refusing_keyring_says_so_and_never_sends_it_again() 
         &None,
         "sent after removal"
     );
+}
+
+/// Dumper's Repo stand-in: nothing acquired yet; every upload is new.
+#[derive(Default)]
+struct FakeDumpers(Mutex<Vec<String>>);
+
+impl starorg_net::dumpers::DumpersTransport for FakeDumpers {
+    fn send(
+        &self,
+        _key: &str,
+        body: Option<&str>,
+    ) -> Result<starorg_net::dumpers::Answer, starorg_net::dumpers::DumpersError> {
+        let answer = match body {
+            None => serde_json::json!({ "success": true, "blueprints": [] }),
+            Some(b) => {
+                let v: serde_json::Value = serde_json::from_str(b).unwrap();
+                let name = v["blueprint"].as_str().unwrap().to_string();
+                self.0.lock().unwrap().push(name.clone());
+                serde_json::json!({ "success": true, "blueprint": name, "duplicate": false })
+            }
+        };
+        Ok(starorg_net::dumpers::Answer {
+            status: 200,
+            body: answer.to_string().into_bytes(),
+        })
+    }
+}
+
+#[test]
+fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let Fake {
+        _t, backend, lib, ..
+    } = starorg_fake(&m);
+    let site = Arc::new(FakeDumpers::default());
+    let b = backend.with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO));
+    let key = format!("dr_{}", "a".repeat(48));
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(key.clone()),
+    })
+    .unwrap();
+    assert!(matches!(
+        b.dumpers_sync().unwrap_err().code,
+        ErrorCode::NetworkOff
+    ));
+    b.dumpers_auto_tick();
+    assert!(site.0.lock().unwrap().is_empty());
+
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    s.network.dumpers_auto = true;
+    b.save_settings(s).unwrap();
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 2);
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 2);
+
+    // A new unlock in the log goes up by itself, alone.
+    let log = lib.join("LIVE/Game.log");
+    let mut text = std::fs::read_to_string(&log).unwrap();
+    text.push_str(&bp_line("2026-03-02T11:00:00.000Z", "Fake Helmet"));
+    std::fs::write(&log, text).unwrap();
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 3);
+    assert!(b.dumpers_status().unwrap().last_sync.is_some());
+
+    // Removing the key stops it.
+    b.set_dumpers_key(DumpersKeyRequest { key: None }).unwrap();
+    assert!(!b.dumpers_status().unwrap().key_set);
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 3);
 }

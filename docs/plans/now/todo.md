@@ -10,6 +10,10 @@ Open items only; done work is in [CHANGELOG.md](../../../CHANGELOG.md) (v0.3.0 i
 is pushed). Spec: [[specs/starorg-codex-v1]] ([plain](../specs/starorg-codex-v1.md)) and its
 addendum [[specs/starorg-codex-v1-addendum]] ([plain](../specs/starorg-codex-v1-addendum.md)).
 
+Release 2.1
+
+- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): upstream accepts the `starorg-codex` client id, then check against a real account and merge after 2.0
+
 Release and Windows
 
 - [ ] Windows tester (Q19) ([#9](https://github.com/voidput/starorg-codex/issues/9)); the release location (Q1) is settled: the repo is public and the update check's default works ([updates](../../updates.md#release-location-spec-q1))

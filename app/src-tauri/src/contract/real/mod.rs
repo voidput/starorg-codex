@@ -19,6 +19,7 @@ pub(crate) mod convert;
 mod dev;
 mod diag;
 pub mod dialogs;
+mod dumpers;
 mod first_seen;
 pub mod jobfeed;
 mod lan;
@@ -36,6 +37,7 @@ mod uex;
 pub use assets::{AssetSpawner, AssetWorkerSpawner};
 pub use dev::{DevSpawner, WorkerSpawner};
 pub use dialogs::{DialogSlot, Dialogs, FileFilter, TauriDialogs};
+pub use dumpers::DumpersDeps;
 pub use starorg::{Browser, StarOrgDeps};
 pub use uex::UexDeps;
 
@@ -291,6 +293,9 @@ struct AppFile {
     /// Where the UEX token is (no token; see `uex`).
     #[serde(default)]
     uex_token: Option<TokenStoreKind>,
+    /// The Dumper's Repo upload card (no key; see `dumpers`).
+    #[serde(default)]
+    dumpers: dumpers::DumpersCard,
     /// Live telemetry's "Remember passphrase on this PC" (off by default; stored as no key).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     telemetry_remember_passphrase: bool,
@@ -524,6 +529,7 @@ pub struct RealBackend {
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
+    dumpers: dumpers::DumpersDeps,
     /// Job progress on its way to the window (real/jobfeed.rs).
     feed: Arc<jobfeed::JobFeed>,
     /// Longest one patch repo check may take ([`patch_repos::CHECK_BUDGET`]).
@@ -732,6 +738,7 @@ impl RealBackend {
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
+            dumpers: dumpers::DumpersDeps::default(),
             feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
@@ -768,6 +775,12 @@ impl RealBackend {
     pub fn with_relay(mut self, deps: crate::relay::RelayDeps) -> Self {
         self.relay = crate::relay::RelayHost::new(deps);
         self.telemetry.set_relay_tap(self.relay.tap());
+        self
+    }
+
+    /// Swap how the Dumper's Repo upload is sent (tests: a fake transport).
+    pub fn with_dumpers(mut self, deps: DumpersDeps) -> Self {
+        self.dumpers = deps;
         self
     }
 
@@ -1700,6 +1713,8 @@ impl RealBackend {
                 published_dumps: a.network.as_ref().is_some_and(|n| n.published_dumps),
                 starorg: a.network.as_ref().is_some_and(|n| n.starorg),
                 uex: a.network.as_ref().is_some_and(|n| n.uex),
+                dumpers: a.network.as_ref().is_some_and(|n| n.dumpers),
+                dumpers_auto: a.network.as_ref().is_some_and(|n| n.dumpers_auto),
             },
             // config.toml `[data]`: the command-line tool and the MCP server read it too.
             data: DataSettings {
@@ -3098,6 +3113,18 @@ impl Backend for RealBackend {
 
     fn fetch_uex(&self) -> CmdResult<ObtainStatus> {
         self.run_fetch_uex()
+    }
+
+    fn dumpers_status(&self) -> CmdResult<DumpersStatus> {
+        Ok(self.dumpers_view())
+    }
+
+    fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus> {
+        self.save_dumpers_key(req)
+    }
+
+    fn dumpers_sync(&self) -> CmdResult<DumpersSyncReport> {
+        self.dumpers_sync_impl()
     }
 
     fn loot_list(&self, req: LootListRequest) -> CmdResult<LootList> {

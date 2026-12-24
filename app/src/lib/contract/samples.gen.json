@@ -17614,6 +17614,26 @@
       }
     ]
   },
+  "dumpers_status": {
+    "key_set": false,
+    "last_error": null,
+    "last_sync": null,
+    "store": null
+  },
+  "dumpers_sync": {
+    "added": 3,
+    "already": 41,
+    "ambiguous": [
+      "Lynx Core"
+    ],
+    "status": {
+      "key_set": true,
+      "last_error": null,
+      "last_sync": "2026-12-24T12:00:00Z",
+      "store": "keyring"
+    },
+    "unknown": []
+  },
   "error": {
     "code": "needs-decision",
     "detail": "starorg-codex setup --channel PTU --preset recommended --yes",
@@ -18792,6 +18812,8 @@
     "default_channel": "LIVE",
     "network": {
       "check_updates": false,
+      "dumpers": false,
+      "dumpers_auto": false,
       "published_dumps": false,
       "starorg": true,
       "uex": false
@@ -28920,6 +28942,12 @@
       "symbol": "*"
     },
     "warnings": []
+  },
+  "set_dumpers_key": {
+    "key_set": true,
+    "last_error": null,
+    "last_sync": null,
+    "store": "keyring"
   },
   "set_mcp_enabled": {
     "channels": [

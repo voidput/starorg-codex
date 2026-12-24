@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Settings > Online and privacy: how many downloads are on (the app has no telemetry), the
-   * Downloads card (updates, text fixes, UEX prices, StarOrg Tools, and with Developer mode the
+   * Downloads card (updates, text fixes, UEX prices, the Dumper's Repo upload, StarOrg Tools, and with Developer mode the
    * published LIVE builds for Diff) and the StarOrg Tools card.
    */
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -10,6 +10,7 @@
   import UpdatesSection from '@/components/settings/UpdatesSection.svelte';
   import PatchReposSection from '@/components/settings/PatchReposSection.svelte';
   import UexSection from '@/components/settings/UexSection.svelte';
+  import DumpersSection from '@/components/settings/DumpersSection.svelte';
   import StarOrgCard from '@/components/settings/StarOrgCard.svelte';
   import HiddenDevNote from '@/components/settings/HiddenDevNote.svelte';
   import DevBadge from '@/components/settings/DevBadge.svelte';
@@ -64,6 +65,12 @@
       <UpdatesSection checked={s.network.check_updates} onchange={(v) => patchSettings((x) => (x.network.check_updates = v))} />
       <PatchReposSection checked={s.patch_repos?.download ?? true} onchange={(v) => patchSettings((x) => (x.patch_repos = { ...x.patch_repos, download: v }))} />
       <UexSection checked={s.network.uex} onchange={(v) => patchSettings((x) => (x.network.uex = v))} />
+      <DumpersSection
+        checked={s.network.dumpers}
+        auto={s.network.dumpers_auto}
+        onchange={(v) => patchSettings((x) => (x.network.dumpers = v))}
+        onauto={(v) => patchSettings((x) => (x.network.dumpers_auto = v))}
+      />
       <SwitchRow
         id="net-starorg"
         label="Connect StarOrg Tools"

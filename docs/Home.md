@@ -32,6 +32,7 @@ updated: 2026-12-23
 ## Plans
 - [[plans/specs/starorg-codex-v1|v1 spec]] ([plain](plans/specs/starorg-codex-v1.md))
 - [[plans/specs/starorg-codex-v1-addendum|v1 addendum: dumps, LUG hooks, Smart Citizen import, StarOrg Tools sync, fleet and ships, dev mode (explorer item finder, assets, memory limit), strings grouping and owners, gamedata port, local MCP server, stale reasons, blueprint markers, quest item hints]] ([plain](plans/specs/starorg-codex-v1-addendum.md))
+- [[plans/specs/dumpers-repo-upload|Dumper's Repo blueprint upload]] ([plain](plans/specs/dumpers-repo-upload.md))
 - [[plans/specs/model-print|Model export: 3D print processing (experimental)]] ([plain](plans/specs/model-print.md))
 - [[plans/specs/obtain-hints|Obtain hints: where to get it, in descriptions]] ([plain](plans/specs/obtain-hints.md))
 - [[plans/specs/missing-names|Missing names: names for item keys stock lacks, and a raw-key guard]] ([plain](plans/specs/missing-names.md))

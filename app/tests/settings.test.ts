@@ -31,7 +31,7 @@ import {
 } from '../src/lib/settings.ts';
 
 const base = {
-  network: { check_updates: false, published_dumps: false, starorg: false, uex: false },
+  network: { check_updates: false, published_dumps: false, starorg: false, uex: false, dumpers: false },
   data: { prebuilt_dumps: true },
   patch_repos: { download: true },
   starorg: { environment: 'production' },
@@ -294,9 +294,9 @@ test('downloads: every switch that reaches the internet, with its host', () => {
   const rows = downloadRows(base);
   assert.deepEqual(
     rows.map((r) => r.id),
-    ['net-updates', 'net-patch-repos', 'net-uex', 'net-starorg', 'data-prebuilt'],
+    ['net-updates', 'net-patch-repos', 'net-uex', 'net-dumpers', 'net-starorg', 'data-prebuilt'],
   );
-  assert.equal(downloadsSummary(rows), '2 of 5 downloads on');
+  assert.equal(downloadsSummary(rows), '2 of 6 downloads on');
   // Store builds ask the Microsoft Store with the same switch; dev mode adds published builds; dev environment changes the host.
   assert.equal(downloadRows(base, { storeManaged: true }).find((r) => r.id === 'net-updates')?.host, 'Microsoft Store (through Windows)');
   const dev = downloadRows({ ...base, advanced: { developer_mode: true }, starorg: { environment: 'dev' } });

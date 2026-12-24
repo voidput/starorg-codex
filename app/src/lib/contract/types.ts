@@ -494,6 +494,32 @@ export interface UexTokenRequest {
   token: string | null;
 }
 
+/** Dumper's Repo upload. Never the API key itself. */
+export interface DumpersStatus {
+  key_set: boolean;
+  store: TokenStoreKind | null;
+  /** RFC 3339, the last run that went through. */
+  last_sync: string | null;
+  /** Why the last run stopped. */
+  last_error: string | null;
+}
+
+/** Save (`key`) or remove (`null` or empty) the Dumper's Repo API key. */
+export interface DumpersKeyRequest {
+  key: string | null;
+}
+
+/** One "Sync now". */
+export interface DumpersSyncReport {
+  added: number;
+  already: number;
+  /** Names several blueprints share: to be marked on the site by hand. */
+  ambiguous: string[];
+  /** Names the site does not know. */
+  unknown: string[];
+  status: DumpersStatus;
+}
+
 /** `missing`: the channel's loot data is not cached yet (Read game data); `outdated`: cached, but this version cannot use it (read it again). */
 export type LootDataState = 'ready' | 'missing' | 'outdated';
 
@@ -1691,6 +1717,10 @@ export interface NetworkSettings {
   starorg: boolean;
   /** "Download UEX market prices": `fetch_uex` may download the two UEX files from api.uexcorp.space. */
   uex: boolean;
+  /** "Upload blueprints to Dumper's Repo". */
+  dumpers: boolean;
+  /** Its "Send new blueprints automatically". */
+  dumpers_auto: boolean;
 }
 
 export interface Settings {
