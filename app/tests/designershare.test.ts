@@ -144,3 +144,12 @@ test('codes: SCL1 round trip with checksum; SCL0 without compression; damage and
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
   assert.deepEqual(fromBase64Url(toBase64Url(new Uint8Array([251, 255, 0]))), new Uint8Array([251, 255, 0]));
 });
+
+test('a design file carries its page logic with page ids as indexes', () => {
+  let d = newDesign('mine-9', 'Logic', 'wide', 'hud');
+  d = { ...d, pages: [{ ...d.pages[0]!, id: 'my-page-x' }], logic: { on: true, rules: [{ when: { signal: 'game.on_foot', is: true }, page: 'my-page-x' }], default: 'my-page-x', wait_ms: 500 } };
+  const doc = JSON.parse(exportDesign(d, '2', () => null, () => null).text);
+  assert.deepEqual(doc.layouts[0].logic, { on: true, rules: [{ when: { signal: 'game.on_foot', is: true }, page: 'page-1' }], default: 'page-1', wait_ms: 500 });
+  const p = buildPreview(doc);
+  assert.ok(p.ok && p.preview.design!.design.logic!.rules.length === 1);
+});

@@ -41,6 +41,8 @@ export function demoCockpitDoc(): C.CockpitDoc {
   for (const [ref, size] of [['builtin-speed', [6, 6]], ['builtin-heading', [6, 6]], ['builtin-altitude', [6, 6]], ['panel-demo0001', [6, 6]], ['builtin-fuel', [8, 6]], ['builtin-shields', [8, 6]], ['builtin-g', [8, 6]]] as const) add(0, ref, [...size]);
   d = addPage(d, 'Systems') ?? d;
   for (const [ref, size] of [['builtin-power', [8, 6]], ['builtin-lamps', [8, 6]], ['builtin-gear-lights', [8, 6]], ['builtin-assists', [12, 6]], ['builtin-vitals', [12, 6]]] as const) add(1, ref, [...size]);
+  // Page logic: the built-in list, on foot showing Systems.
+  d.logic = { ...d.logic!, rules: d.logic!.rules.map((r) => (JSON.stringify(r.when).includes('game.on_foot') ? { ...r, page: d.pages[1]!.id } : r)) };
   const landing = {
     format: 'starorg-codex-panel',
     version: 1,

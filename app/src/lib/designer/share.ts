@@ -121,6 +121,7 @@ export function exportDesign(d: Design, app: string, userPanel: (id: string) => 
       looks.push(cleanLook(l));
     }
   }
+  const pageIdx = new Map(d.pages.map((p, i) => [p.id, `page-${i + 1}`]));
   const out: Raw = {
     kind: DESIGN_KIND,
     id: 'd0',
@@ -139,6 +140,7 @@ export function exportDesign(d: Design, app: string, userPanel: (id: string) => 
         forms,
       };
     }),
+    ...(d.logic ? { logic: { on: d.logic.on, rules: d.logic.rules.filter((r) => pageIdx.has(r.page)).map((r) => ({ when: r.when, page: pageIdx.get(r.page)! })), default: d.logic.default ? (pageIdx.get(d.logic.default) ?? null) : null, wait_ms: d.logic.wait_ms } } : {}),
   };
   return envelope('mfd', d.name, app, { panels, looks, layouts: [out] });
 }

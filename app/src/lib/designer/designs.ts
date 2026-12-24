@@ -21,6 +21,7 @@ import { GRID_COLS, compact, firstFree, move, resize, type GridItem, type GridOp
 import { MAX_NAME, type PanelSize } from './panel.ts';
 import { INPUT_KINDS, SHAPES, arrangementFor, isShape, type Arrangement, type InputKind, type Shape } from './shapes.ts';
 import { cleanText } from './text.ts';
+import { builtinLogic, dropPageRefs, parseLogic, type PageLogic } from './pageLogic.ts';
 
 export const DESIGN_KIND = 'design';
 export const PAGE_ROWS = 12;
@@ -56,6 +57,8 @@ export interface Design {
   made_for?: InputKind;
   hints: { shape: Shape; look: string };
   pages: DesignPage[];
+  /** Page logic (section 8): which page shows from what the player is doing. Absent: the page stays where it is picked. */
+  logic?: PageLogic;
 }
 
 export interface DesignIssue {
@@ -199,6 +202,14 @@ export function parseDesign(v: unknown): { design: Design; issues: DesignIssue[]
     }
   }
   if (!d.pages.length) d.pages.push({ id: 'page-1', name: 'Page 1', panels: [], forms: {} });
+  if (own(o, 'logic') !== undefined) {
+    const l = parseLogic(own(o, 'logic'), d.pages.map((p) => p.id));
+    if (!l) issues.push({ path: 'logic', what: 'not page logic; left out' });
+    else {
+      d.logic = l.logic;
+      if (l.dropped) issues.push({ path: 'logic.rules', what: `${l.dropped} rules left out (not valid, a page that is not there, or over ${16})` });
+    }
+  }
   return { design: d, issues };
 }
 
@@ -234,7 +245,7 @@ export function layoutsFor(designs: readonly Design[], others: readonly Raw[]): 
 // ---- Building and editing ------------------------------------------------------------------------
 
 export function newDesign(id: string, name: string, shape: Shape, look: string, made_for?: InputKind): Design {
-  const d: Design = { kind: DESIGN_KIND, id, name, hints: { shape, look }, pages: [{ id: 'page-1', name: 'Main', panels: [], forms: { [shape]: [] } }] };
+  const d: Design = { kind: DESIGN_KIND, id, name, hints: { shape, look }, pages: [{ id: 'page-1', name: 'Main', panels: [], forms: { [shape]: [] } }], logic: builtinLogic('page-1') };
   if (made_for) d.made_for = made_for;
   return d;
 }
@@ -369,7 +380,8 @@ export function addPage(d: Design, name: string): Design | null {
 
 export function removePage(d: Design, pi: number): Design {
   if (d.pages.length <= 1) return d;
-  return { ...d, pages: d.pages.filter((_, k) => k !== pi) };
+  const pages = d.pages.filter((_, k) => k !== pi);
+  return { ...d, pages, ...(d.logic ? { logic: dropPageRefs(d.logic, pages.map((p) => p.id)) } : {}) };
 }
 
 export function renamePage(d: Design, pi: number, name: string): Design {

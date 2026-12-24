@@ -9,7 +9,9 @@
    * presses (buttons draw as their state lamps) and no page controls. The page shown is kept
    * per window (`win`) in localStorage.
    */
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
+  import { followStep, pickPage, resumeFollow, startFollow, type FollowState } from '@/lib/designer/pageLogic';
+  import { signals } from '@/lib/stores/signals.svelte';
   import DesignPage from './DesignPage.svelte';
   import type { Design } from '@/lib/designer/designs';
   import type { InputKind } from '@/lib/designer/shapes';
@@ -29,8 +31,24 @@
       return 0;
     }
   }
-  let index = $state(readPage());
-  const pi = $derived(Math.min(index, Math.max(0, design.pages.length - 1)));
+  // Page logic (section 8): the page follows the design's rules; a page picked by hand pauses
+  // following until what you do changes, or "Follow again".
+  const ids = $derived(design.pages.map((p) => p.id));
+  let follow = $state.raw<FollowState>(startFollow(untrack(() => design.pages[Math.min(readPage(), design.pages.length - 1)]?.id ?? design.pages[0]!.id)));
+  $effect(() => signals.hold());
+  $effect(() => {
+    const l = design.logic;
+    const values = signals.rule;
+    const now = signals.now;
+    const pages = ids;
+    if (!l) return;
+    untrack(() => {
+      const next = followStep(follow, l, values, pages, now);
+      if (next !== follow) follow = next;
+    });
+  });
+  const following = $derived(!!design.logic?.on);
+  const pi = $derived(Math.max(0, ids.indexOf(follow.shown)));
   const page = $derived(design.pages[pi]!);
   const look = $derived(pageLook(design, pi, designer.data.looks));
   const panelOf = (ref: string) => panelFor(ref, designer.data.panels);
@@ -39,7 +57,9 @@
   let dropped = $state(0);
 
   function go(n: number, focus = false) {
-    index = stepPage(n, 0, design.pages.length);
+    const index = stepPage(n, 0, design.pages.length);
+    const id = ids[index]!;
+    follow = design.logic ? pickPage(follow, id, design.logic, signals.rule) : { ...follow, shown: id };
     try {
       localStorage.setItem(VIEW_PAGE_KEY(win), String(index));
     } catch {
@@ -106,6 +126,14 @@
         </div>
       {:else}
         <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{design.name}{design.pages.length > 1 ? `: ${page.name}` : ''}</span>
+      {/if}
+      {#if following && controls}
+        {#if follow.paused}
+          <span class="shrink-0 text-[12px]" style:color={look.colour.muted} role="status">Following paused</span>
+          <button type="button" class="shrink-0 rounded-md border px-2.5 text-[12.5px] font-semibold outline-none focus-visible:ring-2 {input === 'touch' ? 'min-h-11' : 'min-h-8'}" style:border-color={look.colour.accent} style:color={look.colour.text} onclick={() => (follow = resumeFollow(follow))}>Follow again</button>
+        {:else}
+          <span class="shrink-0 text-[12px]" style:color={look.colour.muted} role="status">Following what you do</span>
+        {/if}
       {/if}
       {#if bar}{@render bar()}{/if}
     </div>

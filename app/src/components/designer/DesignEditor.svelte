@@ -29,6 +29,7 @@
   import PageCanvas from './PageCanvas.svelte';
   import DesignPage from './DesignPage.svelte';
   import ShareDialog from './ShareDialog.svelte';
+  import PageLogicEditor from './PageLogicEditor.svelte';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
   import {
     MAX_PAGES,
@@ -345,6 +346,8 @@
           </ul>
         </section>
       {/if}
+
+      <PageLogicEditor design={d} onchange={(l, key) => commit(l ? { ...d, logic: l } : (({ logic: _l, ...rest }) => rest)(d), '', key ?? null)} />
 
       <section class="dz-box grid gap-2 p-2.5" aria-labelledby="{uid}-frames-h">
         <div class="flex flex-wrap items-center gap-2">
