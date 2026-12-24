@@ -1309,14 +1309,46 @@ mod tests {
                 w["label"]
             );
         }
-        // Every display builder passes them (this test names each pattern once too).
-        let src = include_str!("display.rs");
-        let builders = src.matches("WebviewWindowBuilder::new(").count();
-        let args = src
-            .matches(".additional_browser_args(WEBVIEW_BROWSER_ARGS)")
-            .count();
-        assert!(builders >= 3, "the two builders and this test");
-        assert_eq!(builders, args, "a display builder without the arguments");
+        // Every window builder in the app passes them: a window without would make WebView2
+        // refuse it, or the others. Test modules (mock windows) are left out.
+        fn scan(dir: &std::path::Path, bad: &mut Vec<String>, found: &mut usize) {
+            for e in std::fs::read_dir(dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    scan(&p, bad, found);
+                    continue;
+                }
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                if !name.ends_with(".rs")
+                    || name.starts_with("tests")
+                    || name.ends_with("_tests.rs")
+                {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&p).unwrap();
+                // Up to the test module (a `#[cfg(test)]` helper above it is fine).
+                let code = text.split("#[cfg(test)]\nmod ").next().unwrap_or("");
+                for (i, _) in code.match_indices("WebviewWindowBuilder::new(") {
+                    *found += 1;
+                    let rest = &code[i..];
+                    let upto = rest.find(".build()").unwrap_or(rest.len());
+                    if !rest[..upto].contains(".additional_browser_args(WEBVIEW_BROWSER_ARGS)") {
+                        bad.push(format!("{}", p.display()));
+                    }
+                }
+            }
+        }
+        let (mut bad, mut found) = (Vec::new(), 0);
+        scan(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut bad,
+            &mut found,
+        );
+        assert!(found >= 2, "the display's two builders");
+        assert!(
+            bad.is_empty(),
+            "a window builder without the arguments: {bad:?}"
+        );
     }
 
     #[test]
