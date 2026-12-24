@@ -26,15 +26,14 @@
 use crate::collate::compare_names;
 use crate::domain::{Domain, DomainError, ParseContext, field};
 use crate::helpers_gameplay::{add_count, file_ref_stem, ref_short};
-use crate::localization::{Localization, is_placeholder_name, localize};
+use crate::localization::{Localization, is_placeholder_name, loc_key, localize};
 use crate::records::{GameRecord, RecordSet, array, at, num, ref_path, str_};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 
-// sc-gamedata keeps these in `missions.rs` (`faction_of`, `scope_of`, `rep_amount`) and
-// `localization.rs` (`loc_key`); here they stay private to this domain until the port's
-// missions and localization catch up with sc-gamedata.
+// sc-gamedata keeps these in `missions.rs` (`faction_of`, `scope_of`, `rep_amount`); here
+// they stay private to this domain until the port's missions catch up with sc-gamedata.
 
 /// One reputation change (`SReputationAmountParams`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -76,34 +75,6 @@ fn rep_amount(records: &RecordSet, params: &Value) -> RepAmount {
             .follow(params.get("reward"))
             .and_then(|r| num(r.value.get("reputationAmount"))),
     }
-}
-
-/// [`localize`], also for a key that exists only with the `,P` suffix (the game resolves
-/// `@x_Title` to `x_Title,P`); sc-gamedata's `localize` does this itself.
-fn localize_p<'a>(table: &'a Localization, value: Option<&'a Value>) -> Option<&'a str> {
-    let p_only = value
-        .and_then(Value::as_str)
-        .and_then(|v| v.strip_prefix('@'))
-        .filter(|bare| table.get(bare).is_none())
-        .and_then(|bare| table.get(&format!("{bare},P")));
-    p_only.or_else(|| localize(table, value))
-}
-
-/// The string-table key a field references, without its `@`: the key itself, or with the
-/// `,P` suffix some keys exist only in. sc-gamedata's `loc_key` also takes the table's
-/// spelling when only the case differs; that needs the port's `Localization` to expose it.
-fn loc_key<'a>(table: &Localization, value: Option<&'a Value>) -> Option<std::borrow::Cow<'a, str>> {
-    let bare = value?.as_str()?.strip_prefix('@')?;
-    if matches!(bare.to_lowercase().as_str(), "" | "loc_empty" | "loc_uninitialized") {
-        return None;
-    }
-    if table.get(bare).is_none() {
-        let suffixed = format!("{bare},P");
-        if table.get(&suffixed).is_some() {
-            return Some(std::borrow::Cow::Owned(suffixed));
-        }
-    }
-    Some(std::borrow::Cow::Borrowed(bare))
 }
 
 pub static DOMAIN: Contracts = Contracts;
@@ -721,7 +692,7 @@ impl<'a> Reader<'a> {
         template: Option<&'v GameRecord>,
         slot: Option<usize>,
     ) -> Option<(&'v Value, Layer)> {
-        let usable = |v: &&Value| loc_key(self.localization, Some(v)).is_some() || localize_p(self.localization, Some(v)).is_some();
+        let usable = |v: &&Value| loc_key(self.localization, Some(v)).is_some() || localize(self.localization, Some(v)).is_some();
         for (overrides, layer) in layers.into_iter().zip([Layer::Contract, Layer::Handler]) {
             if let Some(v) = param(overrides, "stringParamOverrides", name).filter(usable) {
                 return Some((v, layer));
@@ -795,10 +766,10 @@ impl<'a> Reader<'a> {
         let contractor = self.text("Contractor", [own, shared], None, None);
         let from = |hit: Option<(&Value, Layer)>| hit.map(|(_, l)| l).filter(|l| *l != Layer::Contract);
         let key = |hit: Option<(&Value, Layer)>| {
-            hit.and_then(|(v, _)| loc_key(localization, Some(v))).map(std::borrow::Cow::into_owned)
+            hit.and_then(|(v, _)| loc_key(localization, Some(v))).map(str::to_string)
         };
         let real = |hit: Option<(&Value, Layer)>| {
-            hit.and_then(|(v, _)| localize_p(localization, Some(v)))
+            hit.and_then(|(v, _)| localize(localization, Some(v)))
                 .filter(|t| !is_placeholder_name(Some(t)) && !t.starts_with("~mission("))
                 .map(str::to_string)
         };
@@ -844,12 +815,12 @@ impl<'a> Reader<'a> {
                 let sub_title = param(Some(s), "stringParamOverrides", "Title");
                 SubContract {
                     id: str_(s.get("id")).unwrap_or_default().to_string(),
-                    title: localize_p(localization, sub_title)
+                    title: localize(localization, sub_title)
                         .filter(|t| !is_placeholder_name(Some(t)) && !t.starts_with("~mission("))
                         .map(str::to_string),
-                    title_key: loc_key(localization, sub_title).map(std::borrow::Cow::into_owned),
+                    title_key: loc_key(localization, sub_title).map(str::to_string),
                     description_key: loc_key(localization, param(Some(s), "stringParamOverrides", "Description"))
-                        .map(std::borrow::Cow::into_owned),
+                        .map(str::to_string),
                     params,
                     requires: self.requires(array(s.get("additionalPrerequisites")).iter()),
                 }

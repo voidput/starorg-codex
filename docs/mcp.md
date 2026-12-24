@@ -595,8 +595,8 @@ search index additions, are ignored by the checks and the typed readers). Filled
 build's string table, its refining, manufacturers, ships, missions and starmap files are byte
 for byte the unredacted ones sc-gamedata wrote (refining: all 69 description keys, beside its
 9 name keys, give text); commodities
-differs in one value, a `PH - ` description that sc-gamedata now drops as a placeholder and this
-app's domain keeps (so the filled file is what this app extracts). The new `game-tag-index`
+differed in one value, a `PH - ` description that sc-gamedata drops as a placeholder (this
+app's domains do too since they carry the localization keys). The new `game-tag-index`
 dataset is not in the table: nothing in this app reads tag indexes.
 
 `<cache>` is `~/.cache/starorg-codex` on Linux and `%LOCALAPPDATA%\StarOrg Tools\Codex\cache`
