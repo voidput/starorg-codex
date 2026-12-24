@@ -277,6 +277,9 @@ fn diagnostics_list_the_plugins() {
     f.attach();
     let d = f.backend.export_diagnostics().unwrap();
     assert!(d.text.contains("## Plugins\napi 1\n"), "{}", d.text);
-    assert!(d.text.contains("com.voidput.telemetry: running, switch on; audit: granted"));
+    assert!(
+        d.text
+            .contains("com.voidput.telemetry: running, switch on; audit: granted")
+    );
     assert!(d.text.contains("com.voidput.mcp: off, switch off"));
 }
