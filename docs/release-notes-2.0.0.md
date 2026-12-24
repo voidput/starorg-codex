@@ -59,6 +59,7 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 - 17 makers' looks, and a screen that follows the ship.
 - Every element named under "To build with" is in the Designer's list, and templates are offered.
 - A pack with a whole screen in it opens under Screens.
+- MCP (`--online`): `uex_marketplace` answers what players ask for an item on UEX's marketplace, such as Pure Carinite.
 - MCP: `ship` questions by plain name, and where to buy one.
 
 ## Checked against the code

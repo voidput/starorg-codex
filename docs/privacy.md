@@ -217,7 +217,8 @@ assistant on your computer ask read-only questions about your game data ([detail
 - **`starorg-codex mcp --online`** (standalone mode, only with that flag): the server also asks,
   over HTTPS, `api.github.com` and `raw.githubusercontent.com` for the public game data dumps
   (`voidput/sc-gamedata-dumps`: the list of builds, then the files a question needs),
-  `api.uexcorp.space` for UEX market data (the commodity or terminal asked about), and
+  `api.uexcorp.space` for UEX market data (the commodity, item or terminal asked about; of marketplace
+  listings, what players wrote about themselves is not kept), and
   `starcitizen.tools`, `star-citizen.wiki` and `api.star-citizen.wiki` for wiki searches and
   pages (the words or title asked about). No other host, and no redirect is followed to one. The
   requests carry the app name and version as the user agent and what the question names, nothing

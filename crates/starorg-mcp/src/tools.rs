@@ -791,6 +791,16 @@ fn uex_definitions() -> Vec<ToolDef> {
             &[],
         ),
         online_def(
+            "uex_marketplace",
+            "UEX marketplace",
+            "What players ask for (or offer to pay for) an item on UEX's marketplace: lowest, median and highest price of the open offers and of those sold out, and the open offers. For items no shop or terminal sells, e.g. Pure Carinite. Asking prices, not confirmed sales.",
+            merge(
+                json!({"item": {"type": "string", "description": "Full item name (e.g. Carinite (Pure))."}, "operation": {"type": "string", "enum": ["sell", "buy"], "description": "sell (default): offers of sellers; buy: what buyers offer."}}),
+                page.clone(),
+            ),
+            &["item"],
+        ),
+        online_def(
             "uex_commodity_ranking",
             "UEX commodity ranking",
             "UEX's ranking of commodities by profitability (an endpoint UEX marks deprecated; it may stop answering).",
@@ -847,7 +857,13 @@ fn uex_tool(store: &Store, name: &str, a: &Args<'_>) -> ToolResult<Value> {
         "uex_commodity_prices" => {
             let (label, rows) =
                 uex::prices(api, a.str("commodity"), a.str("terminal")).map_err(e)?;
-            json!({"for": label, "prices": page(&rows, a)?})
+            let mut v = json!({"for": label, "prices": page(&rows, a)?});
+            if rows.is_empty() {
+                v["notes"] = json!([format!(
+                    "no terminal buys or sells {label} in UEX's data; uex_marketplace has what players ask for it"
+                )]);
+            }
+            v
         }
         "uex_commodity_averages" => uex::averages(api, a.need("commodity")?).map_err(e)?,
         "uex_terminals" => {
@@ -856,6 +872,28 @@ fn uex_tool(store: &Store, name: &str, a: &Args<'_>) -> ToolResult<Value> {
         "uex_trade_routes" => {
             let inv = a.0.get("investment").and_then(Value::as_u64);
             json!({"routes": page(&uex::routes(api, a.str("commodity"), a.str("from"), a.str("to"), inv).map_err(e)?, a)?})
+        }
+        "uex_marketplace" => {
+            // The game's own id of an item of exactly this name, when it is needed.
+            let game_id = |q: &str| {
+                let ctx = Ctx::new(store, a).ok()?;
+                let items = ctx.items().ok()?;
+                let hit = items.list.iter().find(|i| is_exact(i, q))?;
+                Some(hit.id.clone())
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64);
+            let (mut v, rows) = crate::online::marketplace::marketplace(
+                api,
+                a.need("item")?,
+                a.str("operation").unwrap_or("sell"),
+                &game_id,
+                now,
+            )
+            .map_err(e)?;
+            v["listings"] = page(&rows, a)?;
+            v
         }
         "uex_commodity_ranking" => {
             let rows = uex::ranking(api).map_err(e)?;

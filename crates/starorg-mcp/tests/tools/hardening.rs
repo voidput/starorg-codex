@@ -147,6 +147,11 @@ fn good() -> Vec<(&'static str, Value, &'static str)> {
             json!({"commodity": "Laranite"}),
             "/routes/total",
         ),
+        (
+            "uex_marketplace",
+            json!({"item": "Test Ore"}),
+            "/prices/0/open/lowest",
+        ),
         ("uex_commodity_ranking", json!({}), "/notes/0"),
         ("wiki_search", json!({"query": "zz"}), "/results/0/title"),
         ("wiki_page", json!({"title": "Zz Page"}), "/text"),
