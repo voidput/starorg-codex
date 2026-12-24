@@ -88,11 +88,23 @@ export function collides(a: Pick<GridItem, 'x' | 'y' | 'w' | 'h'>, b: Pick<GridI
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
+const pairOk = (v: unknown): v is readonly [number, number] => Array.isArray(v) && v.length === 2;
+
+/** The panel's own size range, if the options hold one of the right shape (never an inherited member). */
+function rangeOf(opts: GridOpts, p: string): SizeRange | undefined {
+  const rs = opts.ranges;
+  if (!rs || typeof rs !== 'object' || !Object.hasOwn(rs, p)) return undefined;
+  const r = (rs as Record<string, unknown>)[p];
+  if (!r || typeof r !== 'object') return undefined;
+  const o = r as { min?: unknown; max?: unknown };
+  return pairOk(o.min) && pairOk(o.max) ? (r as SizeRange) : undefined;
+}
+
 /** The item as whole numbers, its size inside its range and the grid, its place inside the grid. */
 export function clampToRange(item: GridItem, opts: GridOpts): GridItem {
   const cols = colsOf(opts);
   const rows = rowsOf(opts);
-  const r = opts.ranges?.[item.p];
+  const r = rangeOf(opts, item.p);
   const minW = clampN(whole(r?.min[0], 1), 1, cols);
   const minH = clampN(whole(r?.min[1], 1), 1, rows);
   const maxW = clampN(whole(r?.max[0], cols), minW, cols);
@@ -136,13 +148,22 @@ function pushDown(placed: readonly GridItem[], it: GridItem, rows: number): Grid
 export function compact(items: readonly GridItem[], opts: GridOpts, pinned?: string): PackResult {
   const rows = rowsOf(opts);
   const seen = new Set<string>();
-  const list: { it: GridItem; i: number }[] = [];
-  const over: string[] = [];
+  const uniq: { it: GridItem; i: number }[] = [];
   items.forEach((it, i) => {
     if (seen.has(it.p)) return;
     seen.add(it.p);
-    if (list.length >= GRID_MAX_ITEMS) over.push(it.p);
-    else list.push({ it: clampToRange(it, opts), i });
+    uniq.push({ it, i });
+  });
+  // The cap keeps the first items, and always the pinned one (the panel the user is moving).
+  const pin = pinned === undefined ? -1 : uniq.findIndex((u) => u.it.p === pinned);
+  const keep = new Set<number>();
+  if (pin >= GRID_MAX_ITEMS) keep.add(pin);
+  for (let k = 0; k < uniq.length && keep.size < GRID_MAX_ITEMS; k++) keep.add(k);
+  const list: { it: GridItem; i: number }[] = [];
+  const over: string[] = [];
+  uniq.forEach((u, k) => {
+    if (keep.has(k)) list.push({ it: clampToRange(u.it, opts), i: u.i });
+    else over.push(u.it.p);
   });
   const order = [...list].sort((a, b) => {
     if (a.it.p === pinned) return -1;
@@ -181,7 +202,8 @@ function place(items: readonly GridItem[], p: string, change: (it: GridItem) => 
     opts,
     p,
   );
-  return { items: out.items, ok: out.dropped.length === 0 };
+  // A move that would leave any panel out changes nothing.
+  return out.dropped.length === 0 ? { items: out.items, ok: true } : { items: [...items], ok: false };
 }
 
 /** One panel to `x`, `y` (clamped into the grid). */

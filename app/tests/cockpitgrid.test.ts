@@ -120,3 +120,35 @@ test('inputs are never changed', () => {
   reflow(items, { fit: 'scroll', scale: 3 });
   assert.deepEqual(items, copy);
 });
+
+// Review fixes: inherited members are not ranges; the cap keeps the pinned panel; a failed
+// move changes nothing.
+test('a panel id named like an Object member has no range (never throws)', () => {
+  for (const p of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    const it = { p, x: 0, y: 0, w: 2, h: 2 };
+    assert.deepEqual(clampToRange(it, { fit: 'height', ranges: {} }), it, p);
+    assert.equal(compact([it], { fit: 'height', ranges: {} }).items.length, 1, p);
+    assert.equal(move([it], p, 1, 1, { fit: 'scroll', ranges: {} }).ok, true, p);
+    assert.equal(resize([it], p, 3, 3, { fit: 'height', ranges: {} }).ok, true, p);
+    assert.equal(reflow([it], { fit: 'scroll', scale: 2, ranges: {} }).items.length, 1, p);
+  }
+  // A range of the wrong shape is no range either.
+  const bad = { a: { min: 5, max: null } } as unknown as GridOpts['ranges'];
+  assert.deepEqual(clampToRange({ p: 'a', x: 0, y: 0, w: 30, h: 2 }, { fit: 'height', ranges: bad }), { p: 'a', x: 0, y: 0, w: GRID_COLS, h: 2 });
+});
+
+test('over the cap on a scroll page: the moved panel is kept, a move that fails changes nothing', () => {
+  const many: GridItem[] = Array.from({ length: GRID_MAX_ITEMS + 6 }, (_, i) => ({ p: `p${i}`, x: 0, y: i * 2, w: 4, h: 2 }));
+  const last = many.at(-1)!.p;
+  const c = compact(many, SCROLL, last);
+  assert.ok(c.items.some((i) => i.p === last), 'the pinned one is inside the cap');
+  assert.equal(c.items.length, GRID_MAX_ITEMS);
+  for (const p of [last, 'p0']) {
+    const r = move(many, p, 5, 0, SCROLL);
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.items, many, 'the items as given');
+    const z = resize(many, p, 6, 3, SCROLL);
+    assert.equal(z.ok, false);
+    assert.deepEqual(z.items, many);
+  }
+});
