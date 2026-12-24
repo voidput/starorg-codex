@@ -15,6 +15,10 @@
   import PanelsTab from '@/components/designer/PanelsTab.svelte';
   import LooksTab from '@/components/designer/LooksTab.svelte';
   import ScreensTab from '@/components/designer/ScreensTab.svelte';
+  import PluginOff from '@/components/common/PluginOff.svelte';
+  import { TELEMETRY_PLUGIN } from '@/lib/plugins';
+  import { telemetryOffText } from '@/lib/cockpitOff';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import '@/components/designer/designer.css';
@@ -22,7 +26,10 @@
   type Tab = 'panels' | 'looks' | 'screens';
   const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
   const want = params.get('dtab');
-  let tab = $state<Tab>(want === 'looks' || want === 'screens' ? want : 'panels');
+  // Screens > Edit: that design, in the Screens tab.
+  const asked = designer.editNext;
+  designer.editNext = null;
+  let tab = $state<Tab>(asked ? 'screens' : want === 'looks' || want === 'screens' ? want : 'panels');
   const edit = params.get('dedit');
 
   designer.ensure();
@@ -48,6 +55,7 @@
       { id: 'screens', label: 'Screens', icon: MonitorSmartphone },
     ]}
   />
+  {#if telemetry.status && !telemetry.enabled}<PluginOff plugin={TELEMETRY_PLUGIN} name="Live telemetry" text={telemetryOffText('tele-designer')} />{/if}
   <DesignerFileNotice />
   <div id="dz-main-panel" role="tabpanel" aria-labelledby="dz-main-tab-{tab}">
     {#if tab === 'panels'}
@@ -55,7 +63,7 @@
     {:else if tab === 'looks'}
       <LooksTab initial={want === 'looks' ? edit : null} />
     {:else}
-      <ScreensTab initial={want === 'screens' ? edit : null} />
+      <ScreensTab initial={asked ?? (want === 'screens' ? edit : null)} />
     {/if}
   </div>
 </div>

@@ -37,7 +37,7 @@
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { findNav, isCockpitScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type ScreenId } from '@/lib/nav';
+  import { findNav, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type ScreenId } from '@/lib/nav';
   import ExplorerScreen from '@/components/screens/ExplorerScreen.svelte';
   import DatasetsScreen from '@/components/screens/DatasetsScreen.svelte';
   import DiffScreen from '@/components/screens/DiffScreen.svelte';
@@ -55,6 +55,13 @@
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { share } from '@/lib/stores/shareState.svelte';
+  import SharePage from '@/components/screens/SharePage.svelte';
+  import ScreensOverviewScreen from '@/components/screens/ScreensOverviewScreen.svelte';
+  import { plugins } from '@/lib/stores/plugins.svelte';
+  import { VIRPIL_PLUGIN } from '@/lib/plugins';
+  import PluginOff from '@/components/common/PluginOff.svelte';
+  import TelemetryOff from '@/components/telemetry/TelemetryOff.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
   import { zoomKey, zoomTarget } from '@/lib/uiscale';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
@@ -70,13 +77,16 @@
   let palette = $state(false);
   let main = $state<HTMLElement | null>(null);
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
-  const telemetryOn = $derived(telemetry.enabled);
+  /** Null until Live telemetry's state is read: nothing of it is drawn before. */
+  const telemetryOn = $derived(telemetry.status ? telemetry.enabled : null);
+  const devicesPhase = $derived(plugins.phase(VIRPIL_PLUGIN));
+  const parts = $derived({ devices: devicesPhase === 'on', without: share.without });
   /**
-   * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. The
-   * same for the Cockpit pages while Live telemetry is off (they wait for its state before
-   * falling back).
+   * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. A
+   * Cockpit page while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
+   * works without it.
    */
-  const screen = $derived<ScreenId>((isDevScreen(app.screen) && !devOn) || (isCockpitScreen(app.screen) && telemetry.status && !telemetryOn) ? 'home' : app.screen);
+  const screen = $derived<ScreenId>(isDevScreen(app.screen) && !devOn ? 'home' : app.screen);
   const page = $derived(findNav(screen));
   /** Screens that work on one channel's files show "Set up <channel>" instead of an error. */
   const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships', 'backups'].includes(app.screen));
@@ -130,7 +140,7 @@
       return;
     }
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^[0-9]$/.test(e.key) && !shortcutsOff(e)) {
-      const n = navItems(devOn, telemetryOn).find((i) => i.key === e.key);
+      const n = navItems(devOn, telemetryOn, parts).find((i) => i.key === e.key);
       if (n) {
         e.preventDefault();
         go(n.id);
@@ -162,6 +172,9 @@
       void updates.init();
       // Whether Live telemetry is on (the sidebar shows its screen): config.toml and USER.cfg reads.
       void telemetry.load();
+      // Which plugins are on: pages and the sidebar ask it.
+      void plugins.ensure();
+      share.ensure();
       // Patch repos: the one-time notice, then a background check of the repos that are due.
       patchReposAtStart();
     });
@@ -174,7 +187,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => screen, (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} />
+      <Sidebar bind:current={() => screen, (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.off} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
@@ -204,15 +217,25 @@
             <LootScreen />
           {:else if screen === 'wikelo'}
             <WikeloScreen />
+          {:else if isCockpitScreen(screen) && telemetryOn === false && screen !== 'tele-designer'}
+            <TelemetryOff {screen} />
           {:else if isTelemetryScreen(screen)}
             <!-- Live telemetry and Missions & stats: one block, so switching between them keeps the screen (and its stream) mounted. -->
             {#if telemetry.status}<TelemetryScreen page={screen === 'telemetry' ? 'live' : 'missions'} />{/if}
           {:else if screen === 'tele-sharing'}
             {#if telemetry.status}<SharingScreen />{/if}
+          {:else if isShareScreen(screen)}
+            {#if telemetry.status}{#key screen}<SharePage {screen} />{/key}{/if}
+          {:else if screen === 'tele-screens'}
+            {#if telemetry.status}<ScreensOverviewScreen />{/if}
           {:else if screen === 'tele-display'}
             {#if telemetry.status}<DisplayWindowScreen />{/if}
           {:else if screen === 'devices'}
-            <DevicesScreen />
+            {#if devicesPhase === 'off' || devicesPhase === 'unavailable'}
+              <PluginOff plugin={VIRPIL_PLUGIN} name="Virpil LEDs" text="Your devices and their lights show here while it is on." />
+            {:else if devicesPhase !== 'loading'}
+              <DevicesScreen />
+            {/if}
           {:else if screen === 'tele-designer'}
             {#if telemetry.status}<DesignerScreen />{/if}
           {:else if screen === 'tele-view'}

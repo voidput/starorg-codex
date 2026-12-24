@@ -8,25 +8,20 @@ import type { PluginGrant, PluginInfo, PluginList, PluginRef } from './contract/
 import type { StatusTone } from './format';
 
 /** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
-export const RELAY_PLUGIN = 'com.voidput.relay';
+export const RELAY_PLUGIN = 'tools.starorg.relay';
 
-/** The local MCP server's plugin id: its row holds the connection details (McpPluginRow.svelte). */
-export const MCP_PLUGIN = 'com.voidput.mcp';
+/** The local MCP server's plugin id: its page holds the connection details (McpPluginRow.svelte). */
+export const MCP_PLUGIN = 'tools.starorg.mcp';
 
-/** The MCP server's row in the Plugins list: its settings anchor (`MCP_SETUP` in plugins/mod.rs). */
+/** The MCP server's own settings: their anchor (`MCP_SETUP` in plugins/mod.rs). */
 export const MCP_ROW = 'mcp-server';
 
-/** The element id of a plugin's row when the row is its settings (the MCP server's), else null. */
-export function ownRow(id: string): string | null {
-  return id === MCP_PLUGIN ? MCP_ROW : null;
-}
-
 /** Live telemetry's plugin id: switching it on is never one click. */
-export const TELEMETRY_PLUGIN = 'com.voidput.telemetry';
+export const TELEMETRY_PLUGIN = 'tools.starorg.telemetry';
 
 /** The telemetry bridge's and Virpil LEDs' plugin ids. */
-export const BRIDGE_PLUGIN = 'com.voidput.bridge';
-export const VIRPIL_PLUGIN = 'com.voidput.virpil';
+export const BRIDGE_PLUGIN = 'tools.starorg.bridge';
+export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 
 /**
  * What a page needs to know about a plugin:
@@ -46,10 +41,81 @@ export function pluginPhase(list: PluginList | null, id: string, failed = false)
   return p.enabled ? 'on' : 'off';
 }
 
+/** The plugins as a tree: each under the first plugin it needs, in the host's order. */
+export interface PluginNode {
+  plugin: PluginInfo;
+  /** The one it sits under; null at the top. */
+  parent: PluginInfo | null;
+  kids: PluginNode[];
+}
+
+export function pluginTree(rows: readonly PluginInfo[]): PluginNode[] {
+  const byId = new Map(rows.map((p) => [p.id, p]));
+  const parentOf = (p: PluginInfo) => p.requires.map((r) => byId.get(r.id)).find((r) => r && r.id !== p.id) ?? null;
+  /** The host refuses circles; a list that has one still shows every row, at the top. */
+  const circles = (p: PluginInfo) => {
+    const seen = new Set<string>();
+    for (let q: PluginInfo | null = p; q; q = parentOf(q)) {
+      if (seen.has(q.id)) return true;
+      seen.add(q.id);
+    }
+    return false;
+  };
+  const under = (parent: PluginInfo | null): PluginNode[] =>
+    rows
+      .filter((p) => (circles(p) ? parent === null : parentOf(p) === parent))
+      .map((plugin) => ({ plugin, parent, kids: circles(plugin) ? [] : under(plugin) }));
+  return under(null);
+}
+
+/** The ids above `id`, outermost first. */
+export function pluginParents(nodes: readonly PluginNode[], id: string): string[] {
+  for (const n of nodes) {
+    if (n.plugin.id === id) return [];
+    const below = pluginParents(n.kids, id);
+    if (below.length || n.kids.some((k) => k.plugin.id === id)) return [n.plugin.id, ...below];
+  }
+  return [];
+}
+
+/** A plugin it needs that is off, stopped or not here: it cannot run until that one does. */
+export function missingProvider(p: PluginInfo, rows: readonly PluginInfo[]): PluginInfo | null {
+  for (const r of p.requires) {
+    const q = rows.find((x) => x.id === r.id);
+    if (q && (!q.enabled || q.state.state === 'unavailable')) return q;
+  }
+  return null;
+}
+
+/** The small mark beside a plugin in a tree: its shape and its words say the state, not its colour. */
+export interface PluginMark {
+  mark: 'on' | 'off' | 'attention';
+  words: string;
+}
+
+/** Waiting for something that comes by itself: nothing for the user to do. */
+const BY_ITSELF = new Set(['connecting', 'waiting_for_game', 'in_lobby']);
+
+export function pluginMark(p: PluginInfo, rows: readonly PluginInfo[]): PluginMark {
+  if (p.state.state === 'unavailable') return { mark: 'off', words: 'not in this version' };
+  if (!p.enabled) return { mark: 'off', words: 'off' };
+  const needs = missingProvider(p, rows);
+  if (needs) return { mark: 'off', words: `on, but needs ${needs.name}` };
+  if (p.state.state === 'failed') return { mark: 'attention', words: 'needs attention' };
+  if (p.state.state === 'waiting' && p.state.cause.kind === 'own' && !BY_ITSELF.has(p.state.cause.reason.code)) return { mark: 'attention', words: 'needs attention' };
+  return { mark: 'on', words: 'on' };
+}
+
+/** "3 of 5 plugins on" */
+export function pluginsSummary(rows: readonly PluginInfo[]): string {
+  const here = rows.filter((p) => p.state.state !== 'unavailable');
+  return `${here.filter((p) => p.enabled).length} of ${here.length} plugins on`;
+}
+
 /** The DOM id of a plugin's switch, and the section other screens ask for (`app.settingsSection`). */
 export const pluginAnchor = (id: string): string => `plugin-${id}`;
 
-/** The plugin a section id names (`plugin-com.voidput.bridge`), or null. */
+/** The plugin a section id names (`plugin-tools.starorg.bridge`), or null. */
 export function pluginOfAnchor(anchor: string): string | null {
   const m = /^plugin-([a-z0-9]+(?:[.-][a-z0-9]+)+)$/.exec(anchor);
   return m && m[1]!.includes('.') ? m[1]! : null;

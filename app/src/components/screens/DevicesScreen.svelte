@@ -36,7 +36,7 @@
   const targetKey = $derived(app.targetKey);
   const view = $derived(screenState(status));
   const devices = $derived(Array.isArray(status?.devices) ? status.devices : []);
-  const hasVirpil = $derived(devices.some((d) => d.support?.plugin === 'com.voidput.virpil'));
+  const hasVirpil = $derived(devices.some((d) => d.support?.plugin === 'tools.starorg.virpil'));
 
   let seq = 0;
   let last = '';

@@ -13,7 +13,11 @@ use starorg_plugin_api::{Manifest, Plugin, PluginId, Rule, Version};
 use starorg_signals::Family;
 
 /// Ids starting with this are the compiled-in set (threat model R10).
-pub const BUILT_IN_PREFIX: &str = "com.voidput.";
+pub const BUILT_IN_PREFIX: &str = "tools.starorg.";
+/// The built-ins' prefix before 2.0.0-alpha's rename (`com.voidput.*`). Still reserved: a
+/// plugin that is not built in may not claim it. Ids saved under it (plugin storage files) are
+/// moved to [`BUILT_IN_PREFIX`] when a host starts.
+pub const LEGACY_BUILT_IN_PREFIX: &str = "com.voidput.";
 
 /// Where a plugin came from. Set by the registry, never by a manifest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -213,10 +217,14 @@ impl Registry {
                 });
             }
             if p.origin != PluginOrigin::BuiltIn {
-                if id.as_str().starts_with(BUILT_IN_PREFIX) {
+                // The old prefix stays reserved too: nothing loaded may look first-party.
+                if let Some(prefix) = [BUILT_IN_PREFIX, LEGACY_BUILT_IN_PREFIX]
+                    .into_iter()
+                    .find(|p| id.as_str().starts_with(p))
+                {
                     errors.push(SealError::BadManifest {
                         id: id.to_string(),
-                        why: format!("ids starting with {BUILT_IN_PREFIX} are built-in only"),
+                        why: format!("ids starting with {prefix} are built-in only"),
                     });
                 }
                 let caps = &manifest.capabilities;

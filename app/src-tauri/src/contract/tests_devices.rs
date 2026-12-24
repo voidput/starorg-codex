@@ -675,7 +675,7 @@ fn the_diagnostics_report_names_devices_without_a_serial() {
         "{text}"
     );
     assert!(text.contains("ffff:0001:ff00: connected"), "{text}");
-    assert!(text.contains("3344:8002:ff00: connected, 1 unit(s); com.voidput.virpil untested"));
+    assert!(text.contains("3344:8002:ff00: connected, 1 unit(s); tools.starorg.virpil untested"));
     for serial in ["SN-0001", "MOCK-V1", "MOCK-V2", "MOCK-V3", "Right panel"] {
         assert!(!text.contains(serial), "{serial} in {text}");
     }

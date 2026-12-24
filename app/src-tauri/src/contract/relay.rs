@@ -211,7 +211,7 @@ pub struct RelayPreview {
     pub session: Option<Value>,
 }
 
-/// Settings -> Live telemetry -> "Share with a relay".
+/// Settings -> Add-ons -> Live telemetry -> "Share with a relay".
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RelayStatus {
     /// Sharing with a relay is part of this build. `false`: every other field is empty and

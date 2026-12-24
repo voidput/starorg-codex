@@ -3,7 +3,7 @@
 //! [`crate::contract::devices`] commands.
 //!
 //! - **Off unless turned on.** `[experimental] devices` is the switch of the one device
-//!   plugin (Virpil LEDs, `com.voidput.virpil`). While it is off no thread lights anything and
+//!   plugin (Virpil LEDs, `tools.starorg.virpil`). While it is off no thread lights anything and
 //!   no device is scanned; a build without the `virpil` feature, and the Store build, have no
 //!   device plugin at all (a stand-in row says why).
 //! - **Threads.** The engine ([`starorg_plugin_host::bindings::Bindings`]) lives on its own
@@ -48,7 +48,7 @@ use crate::contract::types::ChannelRef;
 use crate::plugins::{BackendLink, TELEMETRY_ID};
 
 /// The device plugin's id: Virpil LEDs, the switch `[experimental] devices` in 2.0.
-pub const VIRPIL_ID: &str = "com.voidput.virpil";
+pub const VIRPIL_ID: &str = "tools.starorg.virpil";
 /// Its manifest, compiled into every build (a stand-in carries it where the crate is not
 /// linked).
 pub const VIRPIL_MANIFEST: &str =

@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * LAN view's paired devices (docs/plans/specs/telemetry-lan-view.md, stages 4 and 5), on the
-   * LAN view card (LanSection: Cockpit > Sharing and Settings > Live telemetry): each device's
+   * LAN view card (LanSection: Cockpit > Sharing and Settings > LAN view and overlay): each device's
    * name, online now, never connected (paired on the PC but no signed request from its page yet:
  * remove it and pair again) or when last seen, when and how it was paired, and Rename, Remove and its
    * "Allow actions" switch; "Remove all" under the list.

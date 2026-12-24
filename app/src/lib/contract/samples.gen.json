@@ -17990,7 +17990,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -18013,7 +18013,7 @@
           "leds": 8,
           "lights_work": false,
           "model": "older-grip",
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "untested",
@@ -18060,7 +18060,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -18106,7 +18106,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -18129,7 +18129,7 @@
           "leds": 8,
           "lights_work": false,
           "model": "older-grip",
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "untested",
@@ -18176,7 +18176,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -19329,7 +19329,7 @@
         "leds": 0,
         "lights_work": false,
         "model": null,
-        "plugin": "com.voidput.virpil",
+        "plugin": "tools.starorg.virpil",
         "report_len": null,
         "resets": 0,
         "status": "unknown",
@@ -19531,7 +19531,7 @@
         "leds": 0,
         "lights_work": false,
         "model": null,
-        "plugin": "com.voidput.virpil",
+        "plugin": "tools.starorg.virpil",
         "report_len": null,
         "resets": 0,
         "status": "unknown",
@@ -19568,7 +19568,7 @@
         "leds": 8,
         "lights_work": false,
         "model": "older-grip",
-        "plugin": "com.voidput.virpil",
+        "plugin": "tools.starorg.virpil",
         "report_len": null,
         "resets": 0,
         "status": "untested",
@@ -20250,7 +20250,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -20273,7 +20273,7 @@
           "leds": 8,
           "lights_work": false,
           "model": "older-grip",
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "untested",
@@ -20320,7 +20320,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -20371,7 +20371,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -20394,7 +20394,7 @@
           "leds": 8,
           "lights_work": false,
           "model": "older-grip",
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "untested",
@@ -20441,7 +20441,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -20543,7 +20543,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -20566,7 +20566,7 @@
           "leds": 8,
           "lights_work": false,
           "model": "older-grip",
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "untested",
@@ -20613,7 +20613,7 @@
           "leds": 0,
           "lights_work": false,
           "model": null,
-          "plugin": "com.voidput.virpil",
+          "plugin": "tools.starorg.virpil",
           "report_len": null,
           "resets": 0,
           "status": "unknown",
@@ -20886,7 +20886,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ncom.voidput.telemetry: waiting (pick_channel), switch on; audit: granted 13\ncom.voidput.bridge: waiting for com.voidput.telemetry, switch on; audit: granted 4\ncom.voidput.mcp: off, switch off\ncom.voidput.relay: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -29462,7 +29462,7 @@
           }
         ],
         "held_by": [],
-        "id": "com.voidput.telemetry",
+        "id": "tools.starorg.telemetry",
         "kinds": [
           "provider"
         ],
@@ -29486,11 +29486,11 @@
         "tier": "Built-in",
         "used_by": [
           {
-            "id": "com.voidput.bridge",
+            "id": "tools.starorg.bridge",
             "name": "Telemetry bridge"
           },
           {
-            "id": "com.voidput.relay",
+            "id": "tools.starorg.relay",
             "name": "Telemetry relay"
           }
         ],
@@ -29528,7 +29528,7 @@
           }
         ],
         "held_by": [],
-        "id": "com.voidput.bridge",
+        "id": "tools.starorg.bridge",
         "kinds": [
           "sink",
           "server"
@@ -29538,7 +29538,7 @@
         "optional": [],
         "requires": [
           {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "name": "Live telemetry"
           }
         ],
@@ -29546,7 +29546,7 @@
         "setup": "telemetry-bridge",
         "state": {
           "cause": {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "kind": "provider",
             "name": "Live telemetry",
             "reason": {
@@ -29588,7 +29588,7 @@
           }
         ],
         "held_by": [],
-        "id": "com.voidput.mcp",
+        "id": "tools.starorg.mcp",
         "kinds": [
           "server"
         ],
@@ -29612,7 +29612,7 @@
         "experimental": true,
         "grants": [],
         "held_by": [],
-        "id": "com.voidput.relay",
+        "id": "tools.starorg.relay",
         "kinds": [
           "sink"
         ],
@@ -29621,7 +29621,7 @@
         "optional": [],
         "requires": [
           {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "name": "Live telemetry"
           }
         ],
@@ -29857,7 +29857,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.telemetry",
+          "id": "tools.starorg.telemetry",
           "kinds": [
             "provider"
           ],
@@ -29881,11 +29881,11 @@
           "tier": "Built-in",
           "used_by": [
             {
-              "id": "com.voidput.bridge",
+              "id": "tools.starorg.bridge",
               "name": "Telemetry bridge"
             },
             {
-              "id": "com.voidput.relay",
+              "id": "tools.starorg.relay",
               "name": "Telemetry relay"
             }
           ],
@@ -29923,7 +29923,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.bridge",
+          "id": "tools.starorg.bridge",
           "kinds": [
             "sink",
             "server"
@@ -29933,7 +29933,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -29941,7 +29941,7 @@
           "setup": "telemetry-bridge",
           "state": {
             "cause": {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "kind": "provider",
               "name": "Live telemetry",
               "reason": {
@@ -29983,7 +29983,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.mcp",
+          "id": "tools.starorg.mcp",
           "kinds": [
             "server"
           ],
@@ -30007,7 +30007,7 @@
           "experimental": true,
           "grants": [],
           "held_by": [],
-          "id": "com.voidput.relay",
+          "id": "tools.starorg.relay",
           "kinds": [
             "sink"
           ],
@@ -30016,7 +30016,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -30257,7 +30257,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.telemetry",
+          "id": "tools.starorg.telemetry",
           "kinds": [
             "provider"
           ],
@@ -30281,11 +30281,11 @@
           "tier": "Built-in",
           "used_by": [
             {
-              "id": "com.voidput.bridge",
+              "id": "tools.starorg.bridge",
               "name": "Telemetry bridge"
             },
             {
-              "id": "com.voidput.relay",
+              "id": "tools.starorg.relay",
               "name": "Telemetry relay"
             }
           ],
@@ -30323,7 +30323,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.bridge",
+          "id": "tools.starorg.bridge",
           "kinds": [
             "sink",
             "server"
@@ -30333,7 +30333,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -30341,7 +30341,7 @@
           "setup": "telemetry-bridge",
           "state": {
             "cause": {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "kind": "provider",
               "name": "Live telemetry",
               "reason": {
@@ -30364,7 +30364,7 @@
           "experimental": true,
           "grants": [],
           "held_by": [],
-          "id": "com.voidput.mcp",
+          "id": "tools.starorg.mcp",
           "kinds": [
             "server"
           ],
@@ -30388,7 +30388,7 @@
           "experimental": true,
           "grants": [],
           "held_by": [],
-          "id": "com.voidput.relay",
+          "id": "tools.starorg.relay",
           "kinds": [
             "sink"
           ],
@@ -30397,7 +30397,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -30546,7 +30546,7 @@
     "outcome": "needs_confirm",
     "pauses": [
       {
-        "id": "com.voidput.bridge",
+        "id": "tools.starorg.bridge",
         "name": "Telemetry bridge"
       }
     ],
@@ -30643,7 +30643,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.telemetry",
+          "id": "tools.starorg.telemetry",
           "kinds": [
             "provider"
           ],
@@ -30667,11 +30667,11 @@
           "tier": "Built-in",
           "used_by": [
             {
-              "id": "com.voidput.bridge",
+              "id": "tools.starorg.bridge",
               "name": "Telemetry bridge"
             },
             {
-              "id": "com.voidput.relay",
+              "id": "tools.starorg.relay",
               "name": "Telemetry relay"
             }
           ],
@@ -30709,7 +30709,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.bridge",
+          "id": "tools.starorg.bridge",
           "kinds": [
             "sink",
             "server"
@@ -30719,7 +30719,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -30727,7 +30727,7 @@
           "setup": "telemetry-bridge",
           "state": {
             "cause": {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "kind": "provider",
               "name": "Live telemetry",
               "reason": {
@@ -30750,7 +30750,7 @@
           "experimental": true,
           "grants": [],
           "held_by": [],
-          "id": "com.voidput.mcp",
+          "id": "tools.starorg.mcp",
           "kinds": [
             "server"
           ],
@@ -30774,7 +30774,7 @@
           "experimental": true,
           "grants": [],
           "held_by": [],
-          "id": "com.voidput.relay",
+          "id": "tools.starorg.relay",
           "kinds": [
             "sink"
           ],
@@ -30783,7 +30783,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -31024,7 +31024,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.telemetry",
+          "id": "tools.starorg.telemetry",
           "kinds": [
             "provider"
           ],
@@ -31048,11 +31048,11 @@
           "tier": "Built-in",
           "used_by": [
             {
-              "id": "com.voidput.bridge",
+              "id": "tools.starorg.bridge",
               "name": "Telemetry bridge"
             },
             {
-              "id": "com.voidput.relay",
+              "id": "tools.starorg.relay",
               "name": "Telemetry relay"
             }
           ],
@@ -31090,7 +31090,7 @@
             }
           ],
           "held_by": [],
-          "id": "com.voidput.bridge",
+          "id": "tools.starorg.bridge",
           "kinds": [
             "sink",
             "server"
@@ -31100,7 +31100,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -31108,7 +31108,7 @@
           "setup": "telemetry-bridge",
           "state": {
             "cause": {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "kind": "provider",
               "name": "Live telemetry",
               "reason": {
@@ -31131,7 +31131,7 @@
           "experimental": true,
           "grants": [],
           "held_by": [],
-          "id": "com.voidput.mcp",
+          "id": "tools.starorg.mcp",
           "kinds": [
             "server"
           ],
@@ -31155,7 +31155,7 @@
           "experimental": true,
           "grants": [],
           "held_by": [],
-          "id": "com.voidput.relay",
+          "id": "tools.starorg.relay",
           "kinds": [
             "sink"
           ],
@@ -31164,7 +31164,7 @@
           "optional": [],
           "requires": [
             {
-              "id": "com.voidput.telemetry",
+              "id": "tools.starorg.telemetry",
               "name": "Live telemetry"
             }
           ],
@@ -31334,119 +31334,119 @@
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "publish:control.*"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "publish:ship.*"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "publish:alert.*"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "publish:mission.*"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "publish:game.*"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "publish:identity.*"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "trusted:install"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "trusted:user-cfg"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "trusted:game-log"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "trusted:game-exe"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "trusted:game-port"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "trusted:app-data"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.telemetry",
+        "plugin": "tools.starorg.telemetry",
         "what": "trusted:game-data"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.bridge",
+        "plugin": "tools.starorg.bridge",
         "what": "frames:bridge-v1"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.bridge",
+        "plugin": "tools.starorg.bridge",
         "what": "trusted:listen-loopback"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.bridge",
+        "plugin": "tools.starorg.bridge",
         "what": "trusted:press"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.bridge",
+        "plugin": "tools.starorg.bridge",
         "what": "trusted:services"
       },
       {
@@ -31474,28 +31474,28 @@
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "started",
-        "plugin": "com.voidput.mcp",
+        "plugin": "tools.starorg.mcp",
         "what": "start"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.mcp",
+        "plugin": "tools.starorg.mcp",
         "what": "trusted:listen-loopback"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.mcp",
+        "plugin": "tools.starorg.mcp",
         "what": "trusted:game-data"
       },
       {
         "at": "2026-12-23T04:26:40Z",
         "count": 1,
         "kind": "granted",
-        "plugin": "com.voidput.mcp",
+        "plugin": "tools.starorg.mcp",
         "what": "trusted:app-data"
       },
       {
@@ -31604,7 +31604,7 @@
           }
         ],
         "held_by": [],
-        "id": "com.voidput.telemetry",
+        "id": "tools.starorg.telemetry",
         "kinds": [
           "provider"
         ],
@@ -31628,11 +31628,11 @@
         "tier": "Built-in",
         "used_by": [
           {
-            "id": "com.voidput.bridge",
+            "id": "tools.starorg.bridge",
             "name": "Telemetry bridge"
           },
           {
-            "id": "com.voidput.relay",
+            "id": "tools.starorg.relay",
             "name": "Telemetry relay"
           }
         ],
@@ -31670,7 +31670,7 @@
           }
         ],
         "held_by": [],
-        "id": "com.voidput.bridge",
+        "id": "tools.starorg.bridge",
         "kinds": [
           "sink",
           "server"
@@ -31680,7 +31680,7 @@
         "optional": [],
         "requires": [
           {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "name": "Live telemetry"
           }
         ],
@@ -31688,7 +31688,7 @@
         "setup": "telemetry-bridge",
         "state": {
           "cause": {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "kind": "provider",
             "name": "Live telemetry",
             "reason": {
@@ -31711,7 +31711,7 @@
         "experimental": true,
         "grants": [],
         "held_by": [],
-        "id": "com.voidput.mcp",
+        "id": "tools.starorg.mcp",
         "kinds": [
           "server"
         ],
@@ -31735,7 +31735,7 @@
         "experimental": true,
         "grants": [],
         "held_by": [],
-        "id": "com.voidput.relay",
+        "id": "tools.starorg.relay",
         "kinds": [
           "sink"
         ],
@@ -31744,7 +31744,7 @@
         "optional": [],
         "requires": [
           {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "name": "Live telemetry"
           }
         ],
@@ -31979,7 +31979,7 @@
           }
         ],
         "held_by": [],
-        "id": "com.voidput.telemetry",
+        "id": "tools.starorg.telemetry",
         "kinds": [
           "provider"
         ],
@@ -32003,11 +32003,11 @@
         "tier": "Built-in",
         "used_by": [
           {
-            "id": "com.voidput.bridge",
+            "id": "tools.starorg.bridge",
             "name": "Telemetry bridge"
           },
           {
-            "id": "com.voidput.relay",
+            "id": "tools.starorg.relay",
             "name": "Telemetry relay"
           }
         ],
@@ -32045,7 +32045,7 @@
           }
         ],
         "held_by": [],
-        "id": "com.voidput.bridge",
+        "id": "tools.starorg.bridge",
         "kinds": [
           "sink",
           "server"
@@ -32055,7 +32055,7 @@
         "optional": [],
         "requires": [
           {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "name": "Live telemetry"
           }
         ],
@@ -32063,7 +32063,7 @@
         "setup": "telemetry-bridge",
         "state": {
           "cause": {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "kind": "provider",
             "name": "Live telemetry",
             "reason": {
@@ -32086,7 +32086,7 @@
         "experimental": true,
         "grants": [],
         "held_by": [],
-        "id": "com.voidput.mcp",
+        "id": "tools.starorg.mcp",
         "kinds": [
           "server"
         ],
@@ -32110,7 +32110,7 @@
         "experimental": true,
         "grants": [],
         "held_by": [],
-        "id": "com.voidput.relay",
+        "id": "tools.starorg.relay",
         "kinds": [
           "sink"
         ],
@@ -32119,7 +32119,7 @@
         "optional": [],
         "requires": [
           {
-            "id": "com.voidput.telemetry",
+            "id": "tools.starorg.telemetry",
             "name": "Live telemetry"
           }
         ],

@@ -42,7 +42,7 @@ export const TEXT = {
   waiting: "Waiting for the game. Your lights show the device's own colours until then.",
   busy: 'Another program is using this device. Close it and press Try again.',
   error: 'The device stopped answering. Unplug it and plug it in again, or press Try again.',
-  refused: 'The app stopped this device after it asked for something it may not do. The device plugin was stopped; see Settings → Plugins.',
+  refused: 'The app stopped this device after it asked for something it may not do. The device plugin was stopped; see Settings → Add-ons → Plugins.',
   disconnected: 'Not connected. Its lights are kept for next time.',
   readOnly: 'These lights were set up in a newer version. They are shown here but cannot be changed.',
   unmappedNoLights: 'Positions for this model are not mapped yet.',
@@ -52,7 +52,7 @@ export const TEXT = {
   noAccessOther: 'The system does not let this app open the device. Check that no other program holds it, then unplug it and plug it in again.',
   sameSettings: 'connected, same settings',
   openTelemetry: 'Open Live telemetry setup',
-  openPlugins: 'Open Settings → Plugins',
+  openPlugins: 'Open Settings → Add-ons → Plugins',
   /** Virpil: what every Virpil card says while the driver's byte layout is not measured in. */
   noLightsYet:
     'Virpil lights do nothing yet. The app lists your device, but it sends nothing to it until support for its lights has been measured on real hardware and added in a later version. You can set up bindings now; they start working then.',

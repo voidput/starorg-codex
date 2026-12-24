@@ -17,10 +17,10 @@ and a key-press route; the other has neither. What a client sees does not change
 In scope
 
 - The bridge (`app/src-tauri/src/bridge.rs` over `crates/starorg-bridge`) as the built-in
-  `com.voidput.bridge`: manifest, lifecycle under the host, its frame subscription, its typed
+  `tools.starorg.bridge`: manifest, lifecycle under the host, its frame subscription, its typed
   service calls, its key-press route through the host's action service, its states.
 - The MCP adapter (`app/src-tauri/src/mcp.rs` over `crates/starorg-mcp`) as the built-in
-  `com.voidput.mcp`: manifest, lifecycle, session-only switch, token, Activity.
+  `tools.starorg.mcp`: manifest, lifecycle, session-only switch, token, Activity.
 - The tests that hold both compatible with 1.x clients.
 
 Not in scope, owned elsewhere
@@ -56,12 +56,12 @@ of 2.4 are handed to the plugin as that spec's section 3 assumes (its Open 14). 
 
 | | Bridge | MCP adapter |
 |---|---|---|
-| Plugin id | `com.voidput.bridge` | `com.voidput.mcp` |
+| Plugin id | `tools.starorg.bridge` | `tools.starorg.mcp` |
 | Code today | `BridgeHost` (`app/src-tauri/src/bridge.rs:1052`) | `McpHost` (`app/src-tauri/src/mcp.rs:35`) |
 | Transport crate | `starorg-bridge`, unchanged | `starorg-mcp` feature `http`, unchanged |
 | Listens on | `127.0.0.1:<[bridge] port>`, never another port | `127.0.0.1`, a free port |
 | Client auth | none; Host, Origin and `Sec-Fetch-Site` guard (`crates/starorg-bridge/src/guard.rs:23`) | bearer token, new at every start |
-| Needs | `com.voidput.telemetry` | nothing |
+| Needs | `tools.starorg.telemetry` | nothing |
 | Switch saved | yes, `[bridge] enabled` | no |
 | Typed commands kept | `telemetry_bridge_status`, `telemetry_bridge_configure`, `telemetry_bridge_triggers` (`contract/mod.rs:906-908`) | `mcp_status`, `set_mcp_enabled` (`contract/mod.rs:862-863`) |
 | Settings card kept | `BridgeSection.svelte` | none since 2.0: its Plugins row (`McpPluginRow.svelte`) |
@@ -82,14 +82,14 @@ Both are built-ins: the grant is implied by the switch, and a 1.x user with `[br
 
 ```toml
 [plugin]
-id = "com.voidput.bridge"
+id = "tools.starorg.bridge"
 name = "Telemetry bridge"
 version = "1.0.0"
 api = "1"
 kind = ["sink", "server"]    # Open 3: none of the four kinds in the umbrella fits
 
 [depends]
-requires = ["com.voidput.telemetry"]
+requires = ["tools.starorg.telemetry"]
 holds = true                 # the stream runs with the Live telemetry screen closed
 
 [capabilities]
@@ -343,7 +343,7 @@ R15); that design belongs to the P4 spec.
 
 ```toml
 [plugin]
-id = "com.voidput.mcp"
+id = "tools.starorg.mcp"
 name = "Local MCP server"
 version = "1.0.0"
 api = "1"
@@ -468,7 +468,7 @@ Each task is one PR. P2 tasks start once the host trait and the action service e
 | Id | Size | Depends on | What | How it is checked |
 |---|---|---|---|---|
 | B1 | M | none | Part of the one P1 harness (S1 in [v2-signals.md](v2-signals.md)), same PR; this row is its bridge half. Bridge golden files from the mock: every `GET` route, the first `/events` blocks, an `alert` event, and the trigger ladder's answers, with status line and headers. Written on 1.x code, before anything moves | new test passes on `main`; files are synthetic; rerun with the update variable gives no diff |
-| B2 | S | host trait (H3) | `com.voidput.bridge` and `com.voidput.mcp` manifests (`plugin.toml`, embedded) in the app crate; both in the compiled-in manifest list | host graph test (no cycle, no unknown id); manifest test of this spec (B8) |
+| B2 | S | host trait (H3) | `tools.starorg.bridge` and `tools.starorg.mcp` manifests (`plugin.toml`, embedded) in the app crate; both in the compiled-in manifest list | host graph test (no cycle, no unknown id); manifest test of this spec (B8) |
 | B3 | M | B1, `bridge-v1` class (S8), LT3 in [v2-telemetry-plugin.md](v2-telemetry-plugin.md) | The bridge reads through the `bridge-v1` reader in place of the `BridgeHub` handle. The public session and signals views move to the publisher; the mask already moved in LT3 | B1 goldens unchanged; `bridge/tests.rs` unchanged in what it asserts |
 | B4 | M | B3 | `TelemetryBridgeServices` in place of `Weak<dyn TelemetryBackend>`; `[bridge]` read by the plugin itself; Activity through `PluginCtx::log` | B1 goldens; `bridge/tests.rs`; no `TelemetryBackend` import left in `bridge.rs` |
 | B5 | S | none | MCP tool-list golden: names, and a SHA-256 of each tool's whole definition, for fixed synthetic channels, with and without the online tool sets | new test in `crates/starorg-mcp/tests/`; a changed description or schema fails it |

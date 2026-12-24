@@ -1,7 +1,7 @@
 # Live telemetry as a built-in plugin (docs/plans/specs/v2-telemetry-plugin.md, section 2).
 # The switch is `[experimental] telemetry` in config.toml, where it was in 1.x.
 [plugin]
-id = "com.voidput.telemetry"
+id = "tools.starorg.telemetry"
 name = "Live telemetry"
 description = "Reads live data from the game on this PC and fills the app's signals."
 version = "2.0.0"

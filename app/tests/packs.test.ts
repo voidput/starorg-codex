@@ -128,7 +128,7 @@ test('base64 both ways', () => {
 test('Settings has an Add-ons category with Plugins, Packs and Export a pack, found by search', () => {
   const c = SETTINGS_CATEGORIES.find((x) => x.id === 'addons')!;
   assert.equal(c.name, 'Add-ons');
-  assert.deepEqual(c.children.map((ch) => ch.anchor), ['plugins', 'mcp-server', 'packs', 'pack-export']);
+  assert.deepEqual(c.children.map((ch) => ch.anchor), ['plugins', 'packs', 'pack-export']);
   assert.equal(categoryOfSection('packs'), 'addons');
   assert.ok(SETTINGS_INDEX.some((e) => e.cat === 'addons' && (e.words ?? '').includes('codexpack')));
   assert.equal(addonsSummary(0), 'No packs');

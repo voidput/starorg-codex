@@ -250,7 +250,7 @@ fn audit_action(action: &str) -> &str {
         && action.len() <= AUDIT_ACTION_CHARS
         && action
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_');
     if ok { action } else { "<not an action name>" }
 }
 

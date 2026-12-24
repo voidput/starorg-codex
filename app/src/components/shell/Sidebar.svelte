@@ -1,7 +1,15 @@
 <script lang="ts">
   /**
    * Sidebar (spec 9.3): grouped nav, collapses to icons, resizable 168-384 px by drag or arrow keys
-   * on the handle. Arrow Up/Down move between items (roving focus); Alt+1..9 jump from anywhere (App).
+   * on the handle. Alt+1..9 jump from anywhere (App).
+   * The Cockpit group is a small tree: a parent opens its own page, and a separate arrow beside it
+   * opens or closes its branch (remembered; going to a page opens the branch it is in). Up and
+   * Down move over the shown items, Right opens a branch or moves into it, Left closes it or
+   * moves to the parent, Home and End (lib/navTree.ts; roving focus). It is navigation, so every
+   * item is a plain button in nested lists, the arrow says `aria-expanded`, not role=tree.
+   * As icons only it shows the parents alone; one with pages under it opens them as a menu.
+   * A way of sharing that is off is dimmed, and says so. "Experimental" is in the tooltip and for
+   * screen readers only: a mark would cut the name at the default width; the page itself says it.
    * In a narrow window (under 768 CSS px: a portrait half, a column) it is an icon rail; the
    * expand button opens it over the page until a screen is picked, Escape or a click outside.
    * The saved width and collapsed state are the wide window's and stay untouched there.
@@ -34,19 +42,61 @@
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import { Button } from '@/components/ui/button';
-  import { navGroups, navItems, type ScreenId } from '@/lib/nav';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import AppWindow from '@lucide/svelte/icons/app-window';
+  import Radio from '@lucide/svelte/icons/radio';
+  import Smartphone from '@lucide/svelte/icons/smartphone';
+  import Cast from '@lucide/svelte/icons/cast';
+  import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
+  import { DropdownMenu } from 'bits-ui';
+  import { NAV_OPEN_KEY, flatItems, navGroups, parentOf, parseOpenBranches, shownItems, type CockpitParts, type NavItem, type ScreenId } from '@/lib/nav';
+  import { stepTree } from '@/lib/navTree';
   import { cn } from '@/lib/utils';
 
   let {
     current = $bindable<ScreenId>('home'),
     version = '',
     dev = false,
-    telemetry = false,
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on: the Cockpit group shows. */ telemetry?: boolean } = $props();
+    telemetry = null,
+    parts = undefined,
+    off = [],
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (its one entry), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Ways of sharing that are off: dimmed. */ off?: readonly ScreenId[] } = $props();
 
-  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'tele-display': MonitorUp, 'tele-designer': PencilRuler, 'tele-view': LayoutDashboard, devices: Lightbulb, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
-  const NAV = $derived(navGroups(dev, telemetry));
-  const NAV_ITEMS = $derived(navItems(dev, telemetry));
+  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'tele-screens': MonitorSmartphone, 'tele-display': MonitorUp, 'tele-designer': PencilRuler, 'tele-view': LayoutDashboard, devices: Lightbulb, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
+  const NAV = $derived(navGroups(dev, telemetry, parts));
+  const NAV_ITEMS = $derived(flatItems(NAV));
+
+  const stored = (() => {
+    try {
+      return localStorage.getItem(NAV_OPEN_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  let open = $state<ScreenId[]>(parseOpenBranches(stored));
+  function setOpen(id: ScreenId, on: boolean) {
+    if (on === open.includes(id)) return;
+    open = on ? [...open, id] : open.filter((x) => x !== id);
+    try {
+      localStorage.setItem(NAV_OPEN_KEY, JSON.stringify(open));
+    } catch {
+      /* storage blocked: remembered while the app runs */
+    }
+  }
+  // Going to a page opens the branch it is in. Before the first paint for the page the app opens
+  // with, so nothing moves after it.
+  // svelte-ignore state_referenced_locally
+  let last = current;
+  // svelte-ignore state_referenced_locally
+  const first = parentOf(current);
+  if (first) setOpen(first, true);
+  $effect.pre(() => {
+    const now = current;
+    if (now === last) return;
+    last = now;
+    const p = parentOf(now);
+    if (p) setOpen(p, true);
+  });
   const MIN = 168;
   const MAX = 384;
   const KEY = 'starorg:sidebar';
@@ -91,15 +141,36 @@
   }
 
   let nav = $state<HTMLElement | null>(null);
+  const shown = $derived(shownItems(NAV, open, rail));
+  /** The one item Tab reaches: the open page, or the branch it is in when that is closed. */
+  const tabStop = $derived.by(() => {
+    if (shown.some((x) => x.key === current)) return current;
+    const p = parentOf(current);
+    return p && shown.some((x) => x.key === p) ? p : shown[0]?.key;
+  });
   function onNavKey(e: KeyboardEvent) {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
-    const items = [...(nav?.querySelectorAll<HTMLButtonElement>('[data-nav-item]') ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const n = items.length;
-    const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
-    items[j]?.focus();
+    const cur = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-nav-item]')?.dataset.navItem;
+    if (!cur || e.altKey || e.ctrlKey || e.metaKey) return;
+    // As icons only, Down on an item with a menu is still Down: Enter or Space opens the menu.
+    const step = stepTree(shown, cur, e.key);
+    if (!step) return;
     e.preventDefault();
+    e.stopPropagation();
+    if ('focus' in step) nav?.querySelector<HTMLElement>(`[data-nav-item="${step.focus}"]`)?.focus();
+    else if ('expand' in step) setOpen(step.expand as ScreenId, true);
+    else setOpen(step.collapse as ScreenId, false);
   }
+  // The open page's entry is in view, whatever opened the page.
+  $effect(() => {
+    const id = tabStop;
+    void rail;
+    if (id && current) nav?.querySelector(`[data-nav-item="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
+  function pick(id: ScreenId) {
+    current = id;
+    closePeek(false);
+  }
+  const ITEM = 'hover:bg-sidebar-accent focus-visible:ring-ring/60 flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-2 pointer-coarse:h-11';
 
   let dragging = false;
   function startDrag(e: PointerEvent) {
@@ -116,6 +187,56 @@
     e.preventDefault();
   }
 </script>
+
+{#snippet link(item: NavItem, level: number)}
+  {const Icon = $derived(icons[item.id])}
+  {const active = $derived(current === item.id)}
+  {const inside = $derived(!active && !open.includes(item.id) && parentOf(current) === item.id)}
+  <button
+    type="button"
+    data-nav-item={item.id}
+    tabindex={tabStop === item.id ? 0 : -1}
+    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : off.includes(item.id) ? 'text-sidebar-foreground/60' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', !rail && item.children?.length && 'gap-2 pr-1', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
+    aria-current={active ? 'page' : undefined}
+    aria-label={rail ? (item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label) : undefined}
+    title={rail ? (item.key ? `${item.label} (Alt+${item.key})` : item.label) : undefined}
+    onclick={() => pick(item.id)}
+  >
+    <Icon class={cn('shrink-0', level ? 'size-3.5' : 'size-4')} aria-hidden="true" />
+    {#if !rail}<span class="min-w-0 flex-1 truncate" title={item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label}>{item.label}</span>{#if off.includes(item.id)}<span class="sr-only">(off)</span>{/if}{#if item.badge}<span class="sr-only">({item.badge.toLowerCase()})</span>{/if}{/if}
+  </button>
+{/snippet}
+
+{#snippet menu(item: NavItem)}
+  {const Icon = $derived(icons[item.id])}
+  {const active = $derived(current === item.id || parentOf(current) === item.id)}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <button {...props} type="button" data-nav-item={item.id} tabindex={tabStop === item.id ? 0 : -1} class={cn(ITEM, 'relative justify-center px-0', active ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/85')} aria-label="{item.label}, and the pages under it" title={item.label}>
+          <Icon class="size-4 shrink-0" aria-hidden="true" />
+          <ChevronRight class="text-muted-foreground absolute right-0 size-2.5" aria-hidden="true" />
+        </button>
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content side="right" align="start" sideOffset={6} class="bg-popover text-popover-foreground ring-foreground/10 z-50 grid min-w-52 gap-0.5 rounded-lg p-1 shadow-md ring-1 outline-none">
+        {#each [item, ...(item.children ?? [])] as c, i (c.id)}
+          {const CIcon = $derived(icons[c.id])}
+          <DropdownMenu.Item
+            class={cn('data-highlighted:bg-accent flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px] outline-none pointer-coarse:h-11', i === 0 ? 'font-medium' : 'pl-4', current === c.id && 'text-primary', off.includes(c.id) && 'opacity-60')}
+            aria-current={current === c.id ? 'page' : undefined}
+            onSelect={() => pick(c.id)}
+          >
+            <CIcon class="size-4 shrink-0" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate">{c.label}</span>{#if off.includes(c.id)}<span class="sr-only">(off)</span>{/if}
+            {#if c.badge}<span class="sr-only">({c.badge.toLowerCase()})</span>{/if}
+          </DropdownMenu.Item>
+        {/each}
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>
+{/snippet}
 
 <svelte:window bind:innerWidth={vw} />
 
@@ -144,7 +265,7 @@
     </Button>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <nav bind:this={nav} class="flex flex-1 flex-col gap-3 overflow-y-auto px-2 pb-3" aria-label="Screens" onkeydown={onNavKey}>
+  <nav bind:this={nav} class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-3 [scrollbar-gutter:stable] [scrollbar-width:thin]" aria-label="Screens" onkeydown={onNavKey}>
     {#each NAV as group, gi (gi)}
       <div class="flex flex-col gap-0.5">
         {#if group.label && !rail}
@@ -155,30 +276,32 @@
         <!-- The group's name for screen readers (in the rail its heading is a plain line). -->
         <ul class="flex flex-col gap-0.5" aria-label={group.label ?? undefined}>
           {#each group.items as item (item.id)}
-            {@const Icon = icons[item.id]}
-            {@const active = current === item.id}
             <li>
-              <button
-                type="button"
-                data-nav-item
-                tabindex={active ? 0 : -1}
-                class={cn(
-                  'hover:bg-sidebar-accent focus-visible:ring-ring/60 flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-2',
-                  active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : 'text-sidebar-foreground/85',
-                  rail && 'justify-center px-0',
-                )}
-                aria-current={active ? 'page' : undefined}
-                aria-label={rail ? (item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label) : undefined}
-                title={rail ? (item.key ? `${item.label} (Alt+${item.key})` : item.label) : undefined}
-                onclick={() => {
-                  current = item.id;
-                  closePeek(false);
-                }}
-              >
-                <Icon class="size-4 shrink-0" aria-hidden="true" />
-                {#if !rail}<span class="flex-1 truncate">{item.label}</span>{/if}
-                {#if !rail && item.badge}<span class="text-warning border-warning/40 shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium" title={item.badge}><span aria-hidden="true">{item.badge.slice(0, 3)}</span><span class="sr-only">({item.badge.toLowerCase()})</span></span>{/if}
-              </button>
+              {#if rail && item.children?.length}
+                {@render menu(item)}
+              {:else}
+                <div class="flex items-center">
+                  {@render link(item, 0)}
+                  {#if !rail && item.children?.length}
+                    <button
+                      type="button"
+                      tabindex="-1"
+                      class="text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/60 grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-11"
+                      aria-expanded={open.includes(item.id)}
+                      aria-controls="nav-{item.id}"
+                      aria-label="{open.includes(item.id) ? 'Hide' : 'Show'} the pages under {item.label}"
+                      onclick={() => setOpen(item.id, !open.includes(item.id))}
+                    >
+                      <ChevronRight class={cn('size-3.5 transition-transform motion-reduce:transition-none', open.includes(item.id) && 'rotate-90')} aria-hidden="true" />
+                    </button>
+                  {/if}
+                </div>
+                {#if !rail && item.children?.length}
+                  <ul id="nav-{item.id}" class="border-sidebar-border mt-0.5 ml-3.5 flex flex-col gap-0.5 border-l pl-1" hidden={!open.includes(item.id)} aria-label="Under {item.label}">
+                    {#each item.children as c (c.id)}<li>{@render link(c, 1)}</li>{/each}
+                  </ul>
+                {/if}
+              {/if}
             </li>
           {/each}
         </ul>

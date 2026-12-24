@@ -210,3 +210,49 @@ fn a_write_never_lands_after_stop_or_remove() {
     let file = f.dir.path().join("plugins").join(format!("{LIGHTS}.kv"));
     assert!(!file.exists());
 }
+
+/// The built-ins moved from `com.voidput.*` to `tools.starorg.*`: a file saved under an old id
+/// is read under the new one, a file already under the new name is kept, others are untouched.
+#[test]
+fn storage_saved_under_the_old_built_in_prefix_moves_to_the_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    let body = |v: &str| format!("starorg-plugin-storage 1\nk={v}\n");
+    std::fs::write(plugins.join("com.voidput.virpil.kv"), body("old")).unwrap();
+    std::fs::write(plugins.join("com.voidput.relay.kv"), body("old")).unwrap();
+    std::fs::write(plugins.join("tools.starorg.relay.kv"), body("new")).unwrap();
+    std::fs::write(plugins.join("com.example.lights.kv"), body("other")).unwrap();
+    std::fs::write(plugins.join("com.voidput.kv"), body("odd")).unwrap();
+
+    let log = Log::default();
+    let virpil = Scripted::new(
+        manifest(
+            "tools.starorg.virpil",
+            "device",
+            &[],
+            false,
+            "[capabilities]\nstorage = \"1KiB\"\n",
+        ),
+        &log,
+    );
+    virpil.set_switch(true);
+    let mut r = Registry::new();
+    r.register_builtin(virpil.clone());
+    let _host = Host::with_options(
+        r.seal().unwrap(),
+        Bus::new(),
+        HostOptions {
+            clock: Some(Arc::new(|| 1_798_000_000)),
+            storage_dir: Some(plugins.clone()),
+        },
+    );
+    let read = |n: &str| std::fs::read_to_string(plugins.join(n)).ok();
+    assert_eq!(read("tools.starorg.virpil.kv"), Some(body("old")));
+    assert_eq!(read("com.voidput.virpil.kv"), None);
+    // The new name was already there: it wins, the old file stays as it was.
+    assert_eq!(read("tools.starorg.relay.kv"), Some(body("new")));
+    assert_eq!(read("com.voidput.relay.kv"), Some(body("old")));
+    assert_eq!(read("com.example.lights.kv"), Some(body("other")));
+    assert_eq!(read("com.voidput.kv"), Some(body("odd")));
+}

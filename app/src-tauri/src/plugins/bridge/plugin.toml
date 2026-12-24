@@ -1,7 +1,7 @@
 # The telemetry bridge as a built-in plugin (docs/plans/specs/v2-bridge-and-mcp-plugins.md,
 # section 2.1). The switch is `[bridge] enabled` in config.toml, where it was in 1.x.
 [plugin]
-id = "com.voidput.bridge"
+id = "tools.starorg.bridge"
 name = "Telemetry bridge"
 description = "Serves Live telemetry to programs on this PC over a local port."
 version = "1.0.0"
@@ -10,7 +10,7 @@ kind = ["sink", "server"]
 experimental = true
 
 [depends]
-requires = ["com.voidput.telemetry"]
+requires = ["tools.starorg.telemetry"]
 holds = true                  # the stream runs with the Live telemetry screen closed
 
 [capabilities]

@@ -26,6 +26,7 @@
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
   import { toContractError } from '@/lib/contract/client';
+  import { showOnDisplay } from '@/lib/designer/show';
   import { shapeOf } from '@/lib/designer/shapes';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
@@ -121,12 +122,10 @@
     inputChoice = v;
     write(VIEW_INPUT_KEY('main'), v === 'auto' ? null : v);
   }
-  async function showOnDisplay() {
+  async function toDisplay() {
     if (!design) return;
-    write(VIEW_DESIGN_KEY('display'), design.id);
     onDisplay = design.id;
-    if (!displayWin.open) await displayWin.toggle();
-    toast('success', `${design.name} on the display window`, 'It shows there until you pick Classic pages.');
+    await showOnDisplay(design);
   }
   function classicOnDisplay() {
     write(VIEW_DESIGN_KEY('display'), null);
@@ -169,7 +168,7 @@
         <Segmented ariaLabel="Input of this screen" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
       <Button variant="outline" bind:ref={fullBtn} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
-      <Button variant="outline" disabled={displayWin.busy} onclick={() => void showOnDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
+      <Button variant="outline" disabled={displayWin.busy} onclick={() => void toDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
       {#if onDisplay}
         <div class="grid gap-1">
           <span class="text-[12px] font-medium">The display window is</span>

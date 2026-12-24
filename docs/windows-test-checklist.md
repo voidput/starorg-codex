@@ -110,7 +110,7 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 - [ ] Note which build is under test: Microsoft Store or the installer.
 - [ ] With the game closed, open Live telemetry: within a few seconds it says "Game not
       running" (not a long "Connecting").
-- [ ] Settings -> Live telemetry: choose Metrics for the 5.0
+- [ ] Settings -> Add-ons -> Live telemetry: choose Metrics for the 5.0
       channel. Set no launcher variables. Start the game.
 - [ ] In the channel's `Game.log`, near the top: `[User CFG ] server.game.telemetry.enabled=true`
       and a line `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`.
@@ -123,7 +123,7 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
       Type the passphrase from the game's Options > Comms into the field (the field stays put
       while the page retries), press Use: it connects within about 10 s. Press Stop then
       Start: the typed one is gone.
-- [ ] Remember passphrase: under the passphrase field (or Settings -> Live telemetry -> More
+- [ ] Remember passphrase: under the passphrase field (or Settings -> Add-ons -> Live telemetry -> More
       from Live telemetry) turn on "Remember passphrase on this PC" and type a wrong
       passphrase first: it is refused and nothing is remembered (no Credential Manager entry).
       Type the right one: once it connects it says "Remembered in the system keyring". Windows Credential Manager -> Windows
@@ -167,7 +167,7 @@ Needs a phone on the same home Wi-Fi as the PC, and the game running for the act
 
 - [ ] Settings -> Network & internet -> your connection: note the **Network profile type**. It
       should be **Private**.
-- [ ] Turn on Live telemetry. On Settings -> Live telemetry -> **LAN view**, press **Turn on**.
+- [ ] Turn on Live telemetry. On Settings -> LAN view and overlay -> **LAN view**, press **Turn on**.
       The card shows "Address in use: 192.168.x.x (private address), automatic" and the port
       (8766). Activity says `LAN view: listening (port 8766)`.
 - [ ] Firewall prompt: the first time it listens, Windows Defender Firewall asks about

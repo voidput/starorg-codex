@@ -36,7 +36,7 @@ use crate::session::{Diag, Env, Session, Shared};
 use crate::table::Table;
 
 /// The plugin id.
-pub const ID: &str = "com.voidput.virpil";
+pub const ID: &str = "tools.starorg.virpil";
 /// The manifest, compiled in.
 pub const MANIFEST: &str = include_str!("../plugin.toml");
 

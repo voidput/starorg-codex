@@ -1,16 +1,21 @@
 /**
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
- * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit (Live telemetry,
- * Missions & stats, Sharing, Display window, Designer, Cockpit view; only while Live telemetry is on,
+ * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit, a small tree
+ * (Live telemetry › Missions & stats; Sharing › Programs on this PC, Team relay, Phone or tablet,
+ * Stream overlay; Screens › Designer, Cockpit view, Display window; Devices; Live telemetry alone while it is off,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
  * opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
  */
+import type { TreeItem } from './navTree.ts';
+
 export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed last in the Cockpit group. */
 export type DevicesScreenId = 'devices';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
-export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | 'tele-display' | 'tele-designer' | 'tele-view';
+export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | ShareScreenId | 'tele-screens' | 'tele-display' | 'tele-designer' | 'tele-view';
+/** The ways of sharing, each a page under Sharing. */
+export type ShareScreenId = 'share-bridge' | 'share-relay' | 'share-lan' | 'share-overlay';
 export type DevScreenId = 'explorer' | 'datasets' | 'diff' | 'files';
 
 export interface NavItem {
@@ -21,6 +26,10 @@ export interface NavItem {
   key: string;
   /** Shown next to the label (an experimental screen). */
   badge?: string;
+  /** Pages under this one (one level). */
+  children?: NavItem[];
+  /** In a flat list: the page it sits under. */
+  under?: string;
 }
 
 export interface NavGroup {
@@ -63,30 +72,59 @@ export const NAV: NavGroup[] = [
 export const NAV_ITEMS = NAV.flatMap((g) => g.items);
 
 /**
- * The Cockpit group (docs/plans/specs/cockpit-group.md), between Game and Dev, only while Live
- * telemetry is on. Live telemetry keeps the Experimental badge; Missions & stats is the same
- * screen as Live telemetry with the other tabs, Sharing and Display window are pages of their own.
+ * The Cockpit group (docs/plans/specs/cockpit-group.md), between Game and Dev, as a small tree: a
+ * parent is a page of its own, with the pages under it in a branch. While Live telemetry is off it
+ * is one entry, Live telemetry, whose page says how to turn it on. Live telemetry keeps the
+ * Experimental badge; Missions & stats is the same screen with the other tabs.
  */
 export const COCKPIT_GROUP: NavGroup = {
   label: 'Cockpit',
   items: [
-    { id: 'telemetry', label: 'Live telemetry', description: "The game's own live data on this computer: vitals, ship, shields, game actions", key: '', badge: 'Experimental' },
-    { id: 'tele-missions', label: 'Missions & stats', description: 'Contracts, this session, play time, mission and shard history, recordings', key: '' },
-    { id: 'tele-sharing', label: 'Sharing', description: 'Send live telemetry to programs on this PC, your team or a device on your network', key: '' },
-    { id: 'tele-display', label: 'Display window', description: 'The telemetry display window: open it, its monitor, frame and first page', key: '' },
-    { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },
-    { id: 'tele-view', label: 'Cockpit view', description: 'One of your screen designs, live, full window', key: '' },
+    {
+      id: 'telemetry',
+      label: 'Live telemetry',
+      description: "The game's own live data on this computer: vitals, ship, shields, game actions",
+      key: '',
+      badge: 'Experimental',
+      children: [{ id: 'tele-missions', label: 'Missions & stats', description: 'Contracts, this session, play time, mission and shard history, recordings', key: '' }],
+    },
+    {
+      id: 'tele-sharing',
+      label: 'Sharing',
+      description: 'Send live telemetry to programs on this PC, your team, your phone or your stream',
+      key: '',
+      children: [
+        { id: 'share-bridge', label: 'Programs on this PC', description: 'The telemetry bridge: Stream Deck keys and dashboards read the live data', key: '' },
+        { id: 'share-relay', label: 'Team relay', description: "Your team's relay: what you choose is sent to the room while sharing runs", key: '' },
+        { id: 'share-lan', label: 'Phone or tablet', description: 'LAN view: the live data on a device on your own network', key: '' },
+        { id: 'share-overlay', label: 'Stream overlay', description: 'Ship, alerts and contract as an OBS Browser Source', key: '' },
+      ],
+    },
+    {
+      id: 'tele-screens',
+      label: 'Screens',
+      description: 'Your screen designs: open one, edit it, or show it on the display window',
+      key: '',
+      children: [
+        { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },
+        { id: 'tele-view', label: 'Cockpit view', description: 'One of your screen designs, live, full window', key: '' },
+        { id: 'tele-display', label: 'Display window', description: 'The telemetry display window: open it, its monitor, frame and first page', key: '' },
+      ],
+    },
   ],
 };
 /**
  * Devices (experimental): hardware lights that follow the game. Shown at the end of the Cockpit
- * group, but not a Cockpit page: it opens with Live telemetry off too (it says why its lights wait).
+ * group while its plugin (Virpil LEDs) is on, but not a Cockpit page: an old link opens it with
+ * the plugin off too, and it says so.
  */
 export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', description: 'Your own hardware with lights: set up what each one shows', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
-export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'tele-display', 'tele-designer', 'tele-view'];
-/** A page of the Cockpit group (hidden, and routed to Home, while Live telemetry is off). */
+export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view', 'tele-display'];
+export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-relay', 'share-lan', 'share-overlay'];
+export const isShareScreen = (s: ScreenId): s is ShareScreenId => (SHARE_SCREENS as readonly string[]).includes(s);
+/** A page of the Cockpit group. While Live telemetry is off each says so, but the Designer. */
 export const isCockpitScreen = (s: ScreenId): s is CockpitScreenId => (COCKPIT_SCREENS as readonly string[]).includes(s);
 /** Live telemetry and Missions & stats: one screen (TelemetryScreen.svelte) on two pages. */
 export const isTelemetryScreen = (s: ScreenId): s is 'telemetry' | 'tele-missions' => s === 'telemetry' || s === 'tele-missions';
@@ -104,23 +142,69 @@ export const DEV_GROUP: NavGroup = {
 export const DEV_SCREENS: readonly DevScreenId[] = ['explorer', 'datasets', 'diff', 'files'];
 export const isDevScreen = (s: ScreenId): s is DevScreenId => (DEV_SCREENS as readonly string[]).includes(s);
 
+/** The parts of the Cockpit group that depend on a plugin or the build. */
+export interface CockpitParts {
+  /** The devices plugin is on: Devices shows. */
+  devices: boolean;
+  /** Ways of sharing this build does not have (never one that is only off: that stays, dimmed). */
+  without: readonly ShareScreenId[];
+}
+const NO_DEVICES: CockpitParts = { devices: false, without: [] };
+
 /**
- * The sidebar groups: the Cockpit group after Game when `telemetry` is on; the Dev group after
- * that when Developer mode is on, and Settings then moves to Alt+0.
+ * The sidebar groups: the Cockpit group after Game, whole while `telemetry` is on, its one entry
+ * while it is off, not at all while that is not known yet (`null`), so no entry shows and goes
+ * again. The Dev group after that when Developer mode is on, and Settings then moves to Alt+0.
  */
-export function navGroups(dev: boolean, telemetry = false): NavGroup[] {
+export function navGroups(dev: boolean, telemetry: boolean | null = null, parts: CockpitParts = NO_DEVICES): NavGroup[] {
   const app = NAV[NAV.length - 1]!;
-  const cockpit: NavGroup = { ...COCKPIT_GROUP, items: [...COCKPIT_GROUP.items, DEVICES_ITEM] };
-  const middle = [...(telemetry ? [cockpit] : []), ...(dev ? [DEV_GROUP] : [])];
+  const { children: _c, ...teleAlone } = TELEMETRY_ITEM;
+  const whole = COCKPIT_GROUP.items.map((i) => (i.children ? { ...i, children: i.children.filter((c) => !(parts.without as readonly string[]).includes(c.id)) } : i));
+  const cockpit: NavGroup = { ...COCKPIT_GROUP, items: telemetry ? [...whole, ...(parts.devices ? [DEVICES_ITEM] : [])] : [teleAlone] };
+  const middle = [...(telemetry === null ? [] : [cockpit]), ...(dev ? [DEV_GROUP] : [])];
   const last = dev ? { ...app, items: app.items.map((i) => (i.id === 'settings' ? { ...i, key: '0' } : i)) } : app;
   return [...NAV.slice(0, -1), ...middle, last];
 }
 
-export const navItems = (dev: boolean, telemetry = false): NavItem[] => navGroups(dev, telemetry).flatMap((g) => g.items);
+/** Every page in one list, a page under another after it and naming it (`under`). */
+export const flatItems = (groups: readonly NavGroup[]): NavItem[] => groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children ?? []).map((c) => ({ ...c, under: i.label }))]));
 
-export const findNav = (id: ScreenId): NavItem => navItems(true, true).find((i) => i.id === id) ?? NAV_ITEMS[0]!;
+export const navItems = (dev: boolean, telemetry: boolean | null = null, parts: CockpitParts = NO_DEVICES): NavItem[] => flatItems(navGroups(dev, telemetry, parts));
 
-export const isScreen = (s: string | null): s is ScreenId => navItems(true, true).some((n) => n.id === s);
+const EVERY = navItems(true, true, { devices: true, without: [] });
+export const findNav = (id: ScreenId): NavItem => EVERY.find((i) => i.id === id) ?? NAV_ITEMS[0]!;
+
+export const isScreen = (s: string | null): s is ScreenId => EVERY.some((n) => n.id === s);
+
+/** The page `id` sits under; null at the top. */
+export const parentOf = (id: ScreenId): ScreenId | null => COCKPIT_GROUP.items.find((i) => i.children?.some((c) => c.id === id))?.id ?? null;
+
+/** A page's name where its place is not visible (the command palette): "Sharing: Stream overlay". */
+export const fullLabel = (i: NavItem): string => (i.under ? `${i.under}: ${i.label}` : i.label);
+
+/** localStorage: the open branches of the sidebar (a JSON array of page ids). */
+export const NAV_OPEN_KEY = 'starorg:nav-open';
+
+/** The saved open branches; junk, and pages that hold no others, are left out. */
+export function parseOpenBranches(raw: string | null | undefined): ScreenId[] {
+  try {
+    const v: unknown = JSON.parse(raw ?? '[]');
+    const parents = COCKPIT_GROUP.items.filter((i) => i.children).map((i) => i.id);
+    return Array.isArray(v) ? parents.filter((p) => v.includes(p)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The items the sidebar shows, top to bottom, for its keys (lib/navTree.ts); `rail`: parents only. */
+export function shownItems(groups: readonly NavGroup[], open: readonly ScreenId[], rail = false): TreeItem[] {
+  return groups.flatMap((g) =>
+    g.items.flatMap((i) => {
+      const kids = !rail && !!i.children?.length;
+      return [{ key: i.id, parent: null, kids }, ...(kids && open.includes(i.id) ? i.children!.map((c) => ({ key: c.id, parent: i.id, kids: false })) : [])];
+    }),
+  );
+}
 
 /** Commodities and Mining are one screen (shared search and data) on two tabs. */
 export type CommoditiesTab = 'commodities' | 'mining';

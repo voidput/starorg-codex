@@ -767,7 +767,7 @@ pub struct TelemetryAlertRule {
     pub default_rearm: Option<f64>,
 }
 
-/// Settings -> Live telemetry -> Notifications, and the screen's Alerts panel.
+/// Settings -> Add-ons -> Live telemetry -> Notifications, and the screen's Alerts panel.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TelemetryAlerts {
     pub settings: TelemetryAlertSettings,

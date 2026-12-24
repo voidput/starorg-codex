@@ -36,7 +36,7 @@
    * Relay settings open in a side drawer (RelayDrawer.svelte, `relay.panelOpen`): docked beside
    * the page when it is wide (the page makes room), over it when narrow. "Telemetry settings"
    * opens the quick settings the same way (QuickSettingsDrawer.svelte, `telePanels.quickOpen`):
-   * notifications, sound, the bridge, and a link to all of Settings -> Live telemetry. With LAN
+   * notifications, sound, the bridge, and a link to all of Settings -> Add-ons -> Live telemetry. With LAN
    * view in the build (`lan.available`: every shipped one) "Pair a device" opens the pairing drawer the same way
    * (PairDrawer.svelte, `telePanels.pairOpen`). One drawer at a time: opening one closes the
    * others.
@@ -355,7 +355,7 @@
 
 {#if !st?.settings.enabled}
   <FullEmpty icon={Gauge} title="Live telemetry is off">
-    Turn it on under Settings → Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
+    Turn it on under Settings → Add-ons → Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
     {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button>{/snippet}
   </FullEmpty>
 {:else if offered.length === 0}
@@ -448,7 +448,7 @@
           {/if}
         {:else}
           <Empty class="rounded-xl border border-dashed">
-            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Live telemetry.
+            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Add-ons → Live telemetry.
             {#snippet action()}<Button size="sm" variant="outline" onclick={openSettings}>Open Settings</Button>{/snippet}
           </Empty>
         {/if}
