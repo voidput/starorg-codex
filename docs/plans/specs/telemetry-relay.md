@@ -2,7 +2,7 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
@@ -346,7 +346,7 @@ screen = blueprints | mining | commodities | loot | wikelo | shops | missions
 
 ## As a plugin (built 2026-12-23)
 
-`com.voidput.relay` (`app/src-tauri/src/plugins/relay/`) is a thin wrapper over
+`tools.starorg.relay` (`app/src-tauri/src/plugins/relay/`) is a thin wrapper over
 `crate::relay::RelayHost`, like the bridge's. What is sent did not change by one field.
 
 - **Switch** (owner, 2026-12-24; before that it was Start / Stop sharing itself): `[relay] plugin`,

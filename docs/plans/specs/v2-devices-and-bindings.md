@@ -2,7 +2,7 @@
 title: "2.x devices and bindings (P3)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # 2.x devices and bindings (P3)
@@ -882,7 +882,7 @@ does not block this spec, which is built and tested on the mock device.
    registry and the engine are host code, not a plugin; the plugin is the device driver.
    Assumed, the same in v2-plugin-host.md (Open 11) and v2-virpil-leds.md (Open 10): one new
    key, `[experimental] devices`, off by default, which in 2.0 is the switch of the one
-   device plugin (`com.voidput.virpil`) and what "Devices are off" on the screen reads.
+   device plugin (`tools.starorg.virpil`) and what "Devices are off" on the screen reads.
    Whether a second device plugin gets its own key is not decided. Recommendation: the one
    key for 2.0.
 4. **Idle default.** Recommendation: `release` (the device's own colours) when the game is not

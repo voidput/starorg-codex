@@ -143,11 +143,17 @@ fn built_in_only_keys_and_ids_are_refused_for_a_loaded_plugin() {
     let squatter = Scripted::plain("x", &[], false, &log);
     let squatter_text = squatter
         .manifest()
-        .replace("com.example.x", "com.voidput.telemetry");
+        .replace("com.example.x", "tools.starorg.telemetry");
     let squatter = Scripted::new(squatter_text, &log);
+    let old_squatter = Scripted::plain("y", &[], false, &log);
+    let old_text = old_squatter
+        .manifest()
+        .replace("com.example.y", "com.voidput.telemetry");
+    let old_squatter = Scripted::new(old_text, &log);
     let mut r = Registry::new();
     r.register(loaded.clone(), PluginOrigin::Loaded);
     r.register(squatter, PluginOrigin::Loaded);
+    r.register(old_squatter, PluginOrigin::Loaded);
     let e = errors(r);
     let lid = id("com.example.loaded");
     assert_eq!(
@@ -164,6 +170,10 @@ fn built_in_only_keys_and_ids_are_refused_for_a_loaded_plugin() {
             SealError::BuiltInOnly {
                 id: lid,
                 key: "trusted"
+            },
+            SealError::BadManifest {
+                id: "tools.starorg.telemetry".into(),
+                why: "ids starting with tools.starorg. are built-in only".into()
             },
             SealError::BadManifest {
                 id: "com.voidput.telemetry".into(),

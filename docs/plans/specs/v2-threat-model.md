@@ -2,7 +2,7 @@
 title: "2.x plugin framework threat model"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # 2.x plugin framework threat model
@@ -29,7 +29,7 @@ Non-goals
 - What the relay and the LAN view send. Both read the built-in raw frame and keep
   their own specs ([telemetry-relay.md](telemetry-relay.md), [telemetry-lan-view.md](telemetry-lan-view.md)).
   They appear here only where a plugin could reach them.
-  Since 2026-12-23 the relay is a built-in plugin (`com.voidput.relay`): its switch, state and
+  Since 2026-12-23 the relay is a built-in plugin (`tools.starorg.relay`): its switch, state and
   audit lines go through the host, which gets the relay's host name, the groups and a fixed
   reason, never a token, password, invite, room, name or the relay's own words (canary tests in
   `app/src-tauri/src/plugins/relay/tests.rs`).
@@ -173,15 +173,15 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 
 #### T3. Id impersonation
 
-- Scenario: a third-party manifest claims `com.voidput.telemetry`, or a display name equal to
+- Scenario: a third-party manifest claims `tools.starorg.telemetry`, or a display name equal to
   a built-in's, to inherit its switch, its grants or the user's trust.
 - Rule: R10 built-in ids are a compiled-in set and a loaded manifest with one of them, or with
-  a reserved prefix, is refused; R11 grants are stored against id plus content hash for tier 3,
+  a reserved prefix (`tools.starorg.`, and `com.voidput.` from before 2.0.0-alpha), is refused; R11 grants are stored against id plus content hash for tier 3,
   so a new artefact under an old id starts with nothing; R12 the Plugins list shows id and
   tier next to every name; a dependency on a built-in id resolves to the built-in only.
 - Check: 2.0: unit test over compiled-in manifests (unique ids, one owner per signal family;
   umbrella section 11). P5: loader test with a colliding id and a colliding name.
-- Residual: look-alike ids (`com.voidput-tools.x`). The tier label is the defence.
+- Residual: look-alike ids (`tools.starorg-app.x`). The tier label is the defence.
 
 #### T4. Local web page reaching the bridge or `/v2`
 

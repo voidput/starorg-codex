@@ -122,7 +122,7 @@ mod tests {
     fn ids() {
         for good in [
             "com.example.lights",
-            "com.voidput.telemetry",
+            "tools.starorg.telemetry",
             "org.example-1.a-b.c0",
         ] {
             assert_eq!(PluginId::parse(good).unwrap().as_str(), good);
