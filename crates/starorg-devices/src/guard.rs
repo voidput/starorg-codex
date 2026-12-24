@@ -114,7 +114,7 @@ impl Bucket {
 
     fn take(&mut self, now: u64) -> bool {
         let gained = now.saturating_sub(self.at).saturating_mul(RATE_PER_SEC);
-        self.milli = (self.milli + gained).min(Bucket::FULL);
+        self.milli = self.milli.saturating_add(gained).min(Bucket::FULL);
         self.at = now.max(self.at);
         if self.milli >= 1000 {
             self.milli -= 1000;
@@ -431,6 +431,17 @@ mod tests {
         // The device answered 200 bytes; the driver gets what it asked for.
         assert_eq!(p.get_feature(0x02, 7).unwrap().len(), 7);
         assert_eq!(p.get_feature(0x02, 0).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_large_clock_jump_refills_the_burst_without_overflow() {
+        let (t, c) = clock();
+        let mut g = Guard::new(0xffff, 0xff00, &[grant(&[0x02])], c);
+        t.store(u64::MAX, Ordering::SeqCst);
+        for _ in 0..BURST {
+            assert_eq!(g.token(false), Ok(()));
+        }
+        assert_eq!(g.token(false), Err(IoError::Limited));
     }
 
     #[test]
