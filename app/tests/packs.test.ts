@@ -103,7 +103,7 @@ test('export checks the id, the name, at least one sound and one sound per alert
 test('the pack id rule is the Rust one', () => {
   for (const ok of ['example.night-flight', 'abc', 'a1.b2-c3', 'x'.repeat(64)]) assert.ok(validPackId(ok), ok);
   for (const bad of ['ab', '..', '...', '.abc', 'abc.', 'Abc', 'a b', 'con', 'nul.x', 'com1', 'a..b', 'x'.repeat(65), 'a_b']) assert.ok(!validPackId(bad), bad);
-  const rs = readFileSync(new URL('../src-tauri/src/packs/manifest.rs', import.meta.url), 'utf8');
+  const rs = readFileSync(new URL('../../crates/starorg-core/src/telemetry/sounds.rs', import.meta.url), 'utf8');
   assert.ok(rs.includes('"con" | "prn" | "aux" | "nul"'));
 });
 
@@ -159,4 +159,54 @@ test('the in-browser mock previews, installs, refuses again, replaces only when 
   assert.deepEqual([plan.sounds, plan.looks, plan.panels], [2, 1, 1]);
   assert.deepEqual(m.packs_remove({ req: { id: p.pack.info.id } }).packs, []);
   assert.throws(() => m.packs_export({ req: { id: '..', name: 'x', author: '', license: '', about: '', sounds: [] } }), { code: 'invalid' });
+});
+
+// ---- pack sounds in the alert sound pickers --------------------------------------------------
+import { hasLineIn, installedVoices, packFileId, packNameOf, packSoundGroups, parsePackFileId, soundIndex, voiceSelectValue } from '../src/lib/packSounds.ts';
+import { choiceKey, choiceLabel, effectiveVoiceIn, packUnavailable, parseChoiceKey, planEvent, planRule, ruleVoiceGroups } from '../src/lib/soundPlan.ts';
+
+const idx = soundIndex(listed);
+
+test('the sound index: installed packs with sounds on, never the dev folders', () => {
+  assert.deepEqual(Object.keys(idx.packs), ['example.night-flight']);
+  assert.deepEqual(packSoundGroups(idx), [{ id: 'example.night-flight', name: 'Night flight', sounds: ['hull_critical', 'missile_locked'] }]);
+  const off: T.PacksStatus = { ...listed, packs: listed.packs.map((p) => ({ ...p, kinds_on: p.kinds_on.filter((k) => k !== 'sounds') })) };
+  assert.deepEqual(soundIndex(off).packs, {});
+  assert.equal(packNameOf(listed, 'example.night-flight'), 'Night flight');
+  assert.equal(packNameOf(listed, 'gone.pack'), 'gone.pack');
+});
+
+test('a pack sound choice: config key, label, plan, and "missing: <name>" when gone or off', () => {
+  const c = parseChoiceKey('pack:example.night-flight:missile_locked')!;
+  assert.deepEqual(c, { kind: 'pack_sound', pack: 'example.night-flight', sound: 'missile_locked' });
+  assert.equal(choiceKey(c), 'pack:example.night-flight:missile_locked');
+  assert.equal(parseChoiceKey('pack:only'), null);
+  assert.equal(choiceLabel(c, {}, idx), 'Night flight: Missile locked');
+  assert.equal(choiceLabel(c, {}, { packs: {} }, (id) => packNameOf(listed, id)), 'missing: Night flight');
+  assert.equal(packUnavailable(c, 'hull_half', idx), false);
+  assert.equal(packUnavailable(c, 'hull_half'), true);
+  const s = { info: { kind: 'tone', tone: 'info' }, warn: { kind: 'tone', tone: 'warn' }, critical: c, rules: { hull_half: c }, events: { qt_route: c }, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false, voice: null } as T.TelemetrySoundSettings;
+  assert.equal(planRule(s, 'hull_half', 'warn', true, null, 'x', idx)?.file, packFileId('example.night-flight', 'missile_locked'));
+  assert.equal(planRule(s, 'hull_half', 'warn', true, null, 'x')?.tone, 'warn');
+  assert.equal(planRule(s, 'hull_critical', 'critical', true, null, 'x')?.tone, 'critical');
+  assert.equal(planEvent(s, 'qt_route', 'x')?.tone, 'info');
+  assert.deepEqual(parsePackFileId('pack:example.night-flight:missile_locked'), { pack: 'example.night-flight', sound: 'missile_locked' });
+  for (const bad of ['0123456789abcdef', 'pack:../x:y', 'pack:a:b:c', 'pack:A:b']) assert.equal(parsePackFileId(bad), null, bad);
+});
+
+test('an added voice pack: a callout voice, a rule recorded voice, and missing when removed', () => {
+  const voice = { packs: { 'my.voice': { name: 'My voice', voice: true, sounds: { hull_half: '' } } } };
+  assert.deepEqual(installedVoices(voice), [{ id: 'my.voice', name: 'My voice', lines: 1 }]);
+  assert.equal(effectiveVoiceIn('my.voice', voice), 'my.voice');
+  assert.equal(effectiveVoiceIn('my.voice'), 'system');
+  assert.equal(voiceSelectValue('my.voice', voice, 'my.voice'), 'my.voice');
+  assert.equal(voiceSelectValue('my.voice', { packs: {} }, 'system'), 'my.voice', 'shown as missing, not silently replaced');
+  assert.equal(voiceSelectValue('santa', { packs: {} }, 'santa'), 'santa');
+  assert.ok(hasLineIn(voice, 'my.voice', 'hull_half'));
+  assert.ok(!hasLineIn(idx, 'example.night-flight', 'missile_locked'), 'a tones pack is no voice');
+  const groups = ruleVoiceGroups('hull_half', voice);
+  assert.equal(groups.at(-1)?.label, 'Added packs');
+  assert.deepEqual(groups.at(-1)?.packs.map((p) => p.id), ['my.voice']);
+  assert.equal(choiceLabel({ kind: 'voice', pack: 'my.voice' }, {}, voice), 'My voice');
+  assert.equal(choiceLabel({ kind: 'voice', pack: 'my.voice' }, {}, { packs: {} }, () => 'My voice'), 'missing: My voice');
 });

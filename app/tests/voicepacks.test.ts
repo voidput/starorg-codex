@@ -84,7 +84,7 @@ test('a rule\'s Sound menu lists only the packs with a line for it, grouped as t
   assert.equal(packLabel(voicePack('santa')!), 'Santa');
   assert.equal(choiceLabel({ kind: 'voice', pack: 'santa' }), 'Santa');
   assert.equal(choiceLabel({ kind: 'tone_voice', tone: 'siren', pack: 'rude' }), 'Siren + Angry Al (explicit language)');
-  assert.equal(choiceLabel({ kind: 'voice', pack: 'gone_pack' }), 'missing voice');
+  assert.equal(choiceLabel({ kind: 'voice', pack: 'gone_pack' }), 'missing: gone_pack');
 });
 
 test('the tone of the "tone, then recorded voice" entries follows what the rule plays', () => {

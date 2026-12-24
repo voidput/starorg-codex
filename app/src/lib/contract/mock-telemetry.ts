@@ -1221,17 +1221,19 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const snd = req.sounds;
       const tones = data.alerts.tones ?? [];
       // A pack id need only be well formed (one no longer bundled plays the rule's default), and only a rule may name one.
-      const okPack = (p: string) => p !== SYSTEM_VOICE && /^[a-z0-9_]{1,48}$/.test(p);
+      // Bundled voice pack ids, or content pack ids (Settings -> Add-ons), as the Rust `valid_pack_ref`.
+      const okPack = (p: string) => p !== SYSTEM_VOICE && (/^[a-z0-9_]{1,48}$/.test(p) || /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/.test(p)) && !p.includes('..');
       const okChoice = (c: L.TelemetrySoundChoice, rule = false): boolean => {
         if (c.kind === 'silent' || c.kind === 'speech') return true;
         if (c.kind === 'file') return sounds.some((x) => x.file.id === c.file);
         if (c.kind === 'voice') return rule && okPack(c.pack);
+        if (c.kind === 'pack_sound') return okPack(c.pack) && /^[a-z0-9_]{1,48}$/.test(c.sound);
         return tones.includes(c.tone) && (c.kind !== 'tone_voice' || (rule && okPack(c.pack)));
       };
       for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
       for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c, true)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
       for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
-      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
+      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice) && !okPack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
       alertSettings = clone(req);

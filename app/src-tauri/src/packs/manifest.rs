@@ -56,11 +56,8 @@ pub struct LegacyManifest {
 /// A pack id: `a-z 0-9 . -`, 3 to 64, starting and ending with a letter or digit, no `..`, and
 /// no name Windows keeps for a device (it is a folder name in `packs/`).
 pub fn valid_id(id: &str) -> bool {
-    (3..=64).contains(&id.len())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
-        && safe_segment(id)
+    // One rule with the sound choices that name a pack (`pack:<id>:<sound>`).
+    starorg_core::telemetry::sounds::valid_pack_id(id)
 }
 
 /// A pack version: `A-Z a-z 0-9 . + -`, 1 to 32, the same ends rule (also a folder name).
@@ -85,12 +82,10 @@ pub fn valid_legacy_id(id: &str) -> bool {
 fn safe_segment(s: &str) -> bool {
     let first = s.as_bytes().first().copied().unwrap_or(b'.');
     let last = s.as_bytes().last().copied().unwrap_or(b'.');
-    let stem = s.split('.').next().unwrap_or("").to_ascii_lowercase();
-    let reserved = matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
-        || ((stem.starts_with("com") || stem.starts_with("lpt"))
-            && stem.len() == 4
-            && stem.as_bytes()[3].is_ascii_digit());
-    first.is_ascii_alphanumeric() && last.is_ascii_alphanumeric() && !s.contains("..") && !reserved
+    first.is_ascii_alphanumeric()
+        && last.is_ascii_alphanumeric()
+        && !s.contains("..")
+        && !starorg_core::telemetry::sounds::device_name(s)
 }
 
 /// `a.b.c` as numbers (anything after `-` or `+` ignored).

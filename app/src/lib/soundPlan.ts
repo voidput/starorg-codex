@@ -15,7 +15,8 @@
  */
 import type { AlertSeverity, TelemetryAlert, TelemetryAlertRule, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings, TelemetryVoiceLine } from './contract/telemetry';
 import { TONE_LABELS } from './alertTones.ts';
-import { effectiveVoice, hasLine, voiceGroups, voicePack, type VoicePack } from './voicePacks.ts';
+import { DEFAULT_VOICE, SYSTEM_VOICE, voiceGroups, voicePack, type VoicePack } from './voicePacks.ts';
+import { hasLineIn, hasPackSound, installedVoices, isVoicePack, lineWordsIn, NO_PACKS, packFileId, type InstalledPacks } from './packSounds.ts';
 
 export type { TelemetrySoundChoice as SoundChoice, TelemetrySoundPlan as SoundPlan, TelemetrySoundSettings as SoundSettings };
 
@@ -57,6 +58,9 @@ function planOf(choice: TelemetrySoundChoice, severity: string, words: (alone: b
     case 'file':
       p = { tone: null, speech: null, file: choice.file, fallback_tone, voice: null };
       break;
+    case 'pack_sound':
+      p = { tone: null, speech: null, file: packFileId(choice.pack, choice.sound), fallback_tone, voice: null };
+      break;
   }
   return p.tone || p.speech || p.file ? p : null;
 }
@@ -72,17 +76,28 @@ const nonEmpty = (s: string | null | undefined): string | null => (s && s.trim()
  * The pack is the rule's own "Recorded voice" choice, else the callout voice; an own choice
  * naming a pack that is gone or has no line for the rule is passed over (the rule's default).
  */
-export function planRule(s: TelemetrySoundSettings, id: string, severity: string, hasTone: boolean, speech: string | null, text: string): TelemetrySoundPlan | null {
-  const own = usableOwn(s.rules[id], id);
-  const choice = own ?? (hasTone ? severityChoice(s, severity) : null);
+export function planRule(s: TelemetrySoundSettings, id: string, severity: string, hasTone: boolean, speech: string | null, text: string, packs: InstalledPacks = NO_PACKS): TelemetrySoundPlan | null {
+  const own = usableOwn(s.rules[id], id, packs);
+  const choice = own ?? (hasTone ? present(severityChoice(s, severity), packs, severity) : null);
   if (!choice) return null;
   const pack = choicePack(choice);
   // A recorded line always has its words: the last resort when the alert has none.
-  const lineWords = pack ? nonEmpty(voicePack(pack)?.lines[id]) : null;
+  const lineWords = pack ? nonEmpty(lineWordsIn(packs, pack, id)) : null;
   const p = planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null) ?? lineWords);
-  const v = pack ?? effectiveVoice(s.voice);
-  if (p?.speech && hasLine(v, id)) p.voice = { pack: v, rule: id };
+  const v = pack ?? effectiveVoiceIn(s.voice, packs);
+  if (p?.speech && hasLineIn(packs, v, id)) p.voice = { pack: v, rule: id };
   return p;
+}
+
+/** The callout voice that speaks: this computer's, a bundled pack, or an installed voice pack with sounds on; else the default. */
+export function effectiveVoiceIn(v: string | null | undefined, packs: InstalledPacks = NO_PACKS): string {
+  if (v === SYSTEM_VOICE || (v && (voicePack(v) || isVoicePack(packs, v)))) return v;
+  return DEFAULT_VOICE;
+}
+
+/** A severity's or event's choice, or its severity's tone when it names a pack sound that is gone. */
+function present(c: TelemetrySoundChoice, packs: InstalledPacks, severity: string): TelemetrySoundChoice {
+  return c.kind === 'pack_sound' && !hasPackSound(packs, c.pack, c.sound) ? { kind: 'tone', tone: severityToneId(severity) } : c;
 }
 
 /** The voice pack a choice names (a rule's own "Recorded voice"), or null. */
@@ -90,17 +105,18 @@ export function choicePack(c: TelemetrySoundChoice): string | null {
   return c.kind === 'voice' || c.kind === 'tone_voice' ? c.pack : null;
 }
 
-/** A rule's own choice, unless it names a pack that is gone or has no line for the rule. */
-function usableOwn(c: TelemetrySoundChoice | undefined, id: string): TelemetrySoundChoice | null {
+/** A rule's own choice, unless it names a pack that is gone, switched off or has no line for the rule. */
+function usableOwn(c: TelemetrySoundChoice | undefined, id: string, packs: InstalledPacks): TelemetrySoundChoice | null {
   if (!c) return null;
+  if (c.kind === 'pack_sound') return hasPackSound(packs, c.pack, c.sound) ? c : null;
   const pack = choicePack(c);
-  return pack === null || hasLine(pack, id) ? c : null;
+  return pack === null || hasLineIn(packs, pack, id) ? c : null;
 }
 
 /** A Game.log event of `kind`: silent unless chosen; speech says `text`. */
-export function planEvent(s: TelemetrySoundSettings, kind: string, text: string): TelemetrySoundPlan | null {
+export function planEvent(s: TelemetrySoundSettings, kind: string, text: string, packs: InstalledPacks = NO_PACKS): TelemetrySoundPlan | null {
   const c = s.events[kind];
-  return c ? planOf(c, 'info', () => nonEmpty(text)) : null;
+  return c ? planOf(present(c, packs, 'info'), 'info', () => nonEmpty(text)) : null;
 }
 
 /** The choice that applies to a rule now, and whether it is the rule's own. */
@@ -144,6 +160,8 @@ export function choiceKey(c: TelemetrySoundChoice): string {
       return `voice:${c.pack}`;
     case 'tone_voice':
       return `tone_voice:${c.tone}:${c.pack}`;
+    case 'pack_sound':
+      return `pack:${c.pack}:${c.sound}`;
   }
 }
 
@@ -160,6 +178,10 @@ export function parseChoiceKey(k: string): TelemetrySoundChoice | null {
     const [tone, pack, ...rest] = v.split(':');
     return tone && pack && rest.length === 0 ? { kind, tone, pack } : null;
   }
+  if (kind === 'pack') {
+    const [pack, sound, ...rest] = v.split(':');
+    return pack && sound && rest.length === 0 ? { kind: 'pack_sound', pack, sound } : null;
+  }
   return null;
 }
 
@@ -168,13 +190,28 @@ export function packLabel(p: Pick<VoicePack, 'name' | 'explicit'>): string {
   return `${p.name}${p.explicit ? ' (explicit language)' : ''}`;
 }
 
-/** "Siren + spoken", "Spoken", "Silent", "Own: Klaxon", "Santa", "Siren + Santa" (`files`: library id -> name). */
-export function choiceLabel(c: TelemetrySoundChoice, files: Record<string, string> = {}): string {
+/** An alert or event id in words: "missile_locked" -> "Missile locked". */
+function words(id: string): string {
+  const w = id.replace(/_/g, ' ');
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+/**
+ * "Siren + spoken", "Spoken", "Silent", "Own: Klaxon", "Santa", "Siren + Santa", "Night flight:
+ * Missile locked", "missing: Night flight" (`files`: library id -> name; `packs`: what is
+ * installed with sounds on; `packName`: a pack's name when it is not, for "missing: <name>").
+ */
+export function choiceLabel(c: TelemetrySoundChoice, files: Record<string, string> = {}, packs: InstalledPacks = NO_PACKS, packName: (id: string) => string = (id) => id): string {
   switch (c.kind) {
+    case 'pack_sound': {
+      const p = packs.packs[c.pack];
+      return p && Object.hasOwn(p.sounds, c.sound) ? `${p.name}: ${words(c.sound)}` : `missing: ${packName(c.pack)}`;
+    }
     case 'voice':
     case 'tone_voice': {
       const p = voicePack(c.pack);
-      const name = p ? packLabel(p) : 'missing voice';
+      const installed = packs.packs[c.pack];
+      const name = p ? packLabel(p) : installed?.voice ? installed.name : `missing: ${packName(c.pack)}`;
       return c.kind === 'voice' ? name : `${TONE_LABELS[c.tone] ?? c.tone} + ${name}`;
     }
     case 'silent':
@@ -200,10 +237,13 @@ export interface RuleVoiceGroup {
  * The bundled packs that have a recorded line for rule `id`, grouped and ordered as the Callout
  * voice picker groups them (empty groups left out). Never chosen for the user: only listed.
  */
-export function ruleVoiceGroups(id: string): RuleVoiceGroup[] {
-  return voiceGroups()
-    .map((g) => ({ label: g.label, packs: g.packs.filter((p) => hasLine(p.id, id)) }))
-    .filter((g) => g.packs.length > 0);
+export function ruleVoiceGroups(id: string, packs: InstalledPacks = NO_PACKS): RuleVoiceGroup[] {
+  const bundled = voiceGroups().map((g) => ({ label: g.label, packs: g.packs.filter((p) => hasLineIn(packs, p.id, id)) }));
+  // Voice packs installed in Settings -> Add-ons, after the bundled ones.
+  const added: VoicePack[] = installedVoices(packs)
+    .filter((v) => hasLineIn(packs, v.id, id))
+    .map((v) => ({ id: v.id, name: v.name, author: '', voice: null, category: 'funny', explicit: false, lines: {} }));
+  return [...bundled, { label: 'Added packs', packs: added }].filter((g) => g.packs.length > 0);
 }
 
 /**
@@ -216,9 +256,10 @@ export function voiceComboTone(own: TelemetrySoundChoice | null, dflt: Telemetry
 }
 
 /** A rule's own pack choice that plays the default instead (the pack is gone or has no line for it). */
-export function packUnavailable(c: TelemetrySoundChoice | null, id: string): boolean {
+export function packUnavailable(c: TelemetrySoundChoice | null, id: string, packs: InstalledPacks = NO_PACKS): boolean {
+  if (c?.kind === 'pack_sound') return !hasPackSound(packs, c.pack, c.sound);
   const pack = c ? choicePack(c) : null;
-  return pack !== null && !hasLine(pack, id);
+  return pack !== null && !hasLineIn(packs, pack, id);
 }
 
 /** What the Sounds section says when spoken alerts would be silent; null when none would. */
@@ -237,16 +278,17 @@ export interface ToneInstead {
  * fallback). Counted from the real plans; with "critical alerts only" only critical rules count
  * (nothing else plays; events are info).
  */
-export function toneInstead(s: TelemetrySoundSettings, rules: readonly Pick<TelemetryAlertRule, 'id' | 'severity' | 'sound' | 'speech' | 'message' | 'enabled'>[]): ToneInstead | null {
+export function toneInstead(s: TelemetrySoundSettings, rules: readonly Pick<TelemetryAlertRule, 'id' | 'severity' | 'sound' | 'speech' | 'message' | 'enabled'>[], packs: InstalledPacks = NO_PACKS): ToneInstead | null {
   let count = 0;
   for (const r of rules) {
     if (!r.enabled || (s.critical_only && r.severity !== 'critical')) continue;
-    const p = planRule(s, r.id, r.severity, r.sound !== null, r.speech, r.message);
+    const p = planRule(s, r.id, r.severity, r.sound !== null, r.speech, r.message, packs);
     if (p?.speech && !p.voice) count++;
   }
-  const events = s.critical_only ? 0 : Object.keys(s.events).filter((k) => planEvent(s, k, k)?.speech).length;
+  const events = s.critical_only ? 0 : Object.keys(s.events).filter((k) => planEvent(s, k, k, packs)?.speech).length;
   if (count === 0 && events === 0) return null;
-  return { count, events, pack: voicePack(effectiveVoice(s.voice))?.name ?? null };
+  const v = effectiveVoiceIn(s.voice, packs);
+  return { count, events, pack: voicePack(v)?.name ?? packs.packs[v]?.name ?? null };
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);

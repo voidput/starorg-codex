@@ -20,7 +20,8 @@ test('the shared cases resolve as on the Rust side', () => {
     for (const [k, v] of Object.entries(c.sounds.rules ?? {})) s.rules[k] = parseChoiceKey(v as string)!;
     for (const [k, v] of Object.entries(c.sounds.events ?? {})) s.events[k] = parseChoiceKey(v as string)!;
     if (c.sounds.voice) s.voice = c.sounds.voice;
-    const got = c.rule ? planRule(s, c.rule[0], c.rule[1], c.rule[2], c.rule[3], c.rule[4]) : planEvent(s, c.event[0], c.event[1]);
+    const packs = c.packs ?? { packs: {} };
+    const got = c.rule ? planRule(s, c.rule[0], c.rule[1], c.rule[2], c.rule[3], c.rule[4], packs) : planEvent(s, c.event[0], c.event[1], packs);
     assert.deepEqual(got, c.plan, c.name);
   }
 });

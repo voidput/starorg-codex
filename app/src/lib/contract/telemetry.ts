@@ -1183,7 +1183,9 @@ export type TelemetrySoundChoice =
   | { kind: 'tone_speech'; tone: string }
   | { kind: 'file'; file: string }
   | { kind: 'voice'; pack: string }
-  | { kind: 'tone_voice'; tone: string; pack: string };
+  | { kind: 'tone_voice'; tone: string; pack: string }
+  /** One sound of an installed content pack (Settings -> Add-ons): `sound` is its alert id there. */
+  | { kind: 'pack_sound'; pack: string; sound: string };
 
 /** Sound choices and this PC's playback preferences (docs/plans/specs/alert-sounds.md). */
 export interface TelemetrySoundSettings {
