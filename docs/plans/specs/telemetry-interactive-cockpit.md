@@ -407,6 +407,22 @@ a slot. For N:
   `starorg.telemetry.pop.<slot>.window|frame|ontop`; slot 1 reads the old names. The window's
   layout or panel comes from `assign` in the document by slot, never from the URL
   (`?window=display&slot=2`, `?window=pop&slot=1` carry the slot only).
+- **Display sets** (owner, 2026-12-24). A set is a named list of displays: for each one the cockpit
+  screen it shows (own, ready-made or from a pack), the monitor it goes to, and windowed, borderless
+  or fullscreen. The **Open telemetry display** button becomes a split button: click opens the last
+  used display or set, the arrow lists single screens and the saved sets, **Close all** closes them.
+  Cockpit > Display window edits the sets and has **Save what is open now as a set**. A set can be
+  opened by "Open it by itself" too. A monitor that is not there: that display opens windowed on the
+  main one and says so; a screen that is gone says "missing". Stored beside the layouts, not in the
+  exported file (monitor names are this PC's).
+- **Paired devices in a set** (owner, 2026-12-24). A phone or tablet is a display like the others:
+  each has a cockpit screen of its own, never the PC's. The device picks it itself (its Screens tab,
+  remembered there); the PC can also set it, per device in its row and as a line of a set. Only
+  for a device with "Screens on this device" on; the device opens it at once when connected, else when it comes
+  back, and a tap on Back there still wins until the PC sets it again.
+- **Sets under Wayland.** An app cannot place a window there. To test first: fullscreen on a chosen
+  output (the protocol allows it; the app does not use it today). If it works, a set's monitor counts
+  for fullscreen displays, and the page says that windowed ones go where the desktop puts them.
 - **Pop-out.** Any panel's menu has **Pop out**: a small borderless or windowed window showing an
   independent copy of that panel (same options), a slim bar (drag handle, title, keep on top,
   close), minimum 240x160, zoom from `zoom_for`. Remembered per slot; never reopened at app start
