@@ -1620,8 +1620,7 @@ fn crafted(ctx: &Ctx<'_>, class: &str, record: Option<&Value>) -> Option<Value> 
     if !stats.is_empty() {
         v["stats"] = json!(stats);
         v["statsNote"] = json!(
-            "inferred: alpha from gpp_weapon_damage, fireRate from gpp_weapon_firerate, dps from both (by name; no record links a property to a stat). Other properties (recoil and the like) have no stat field in this data: only their factor is given"
-        ); no record links them. `estimated: true`: a property sits on two or more slots, so the value rests on the unverified combine rule; false: one slot each. Properties without a stat row (recoil and the like) have only their factor"
+            "inferred: which stat a property changes is read from its name (each row's `from`); no record links them. `estimated: true`: a property sits on two or more slots, so the value rests on the unverified combine rule; false: one slot each. Properties without a stat row (recoil and the like) have only their factor"
         );
     }
     v["rules"] = json!(craft::RULES);

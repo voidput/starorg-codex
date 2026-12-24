@@ -99,12 +99,36 @@ pub const RULES: [&str; 4] = [
     "q0 / q1000: every slot at that quality; min / max: any mix of slot qualities. A quality outside every recorded range has no value, and a modifier with no range is listed under noRange and not applied",
 ];
 
-/// Stats of a weapon record a property is taken to change (inferred from the names: no
-/// record links a `gpp_*` property to a stat field). `dps` takes both.
-pub const STAT_PROPERTIES: [(&str, &[&str]); 3] = [
-    ("alpha", &["gpp_weapon_damage"]),
-    ("fireRate", &["gpp_weapon_firerate"]),
-    ("dps", &["gpp_weapon_damage", "gpp_weapon_firerate"]),
+/// Stats of an item's record a property is taken to change: `(stat, path in the record,
+/// properties)`. Inferred from the names: no record links a `gpp_*` property to a stat
+/// field. `dps` takes both weapon properties. A stat is given only where the record has
+/// the field.
+pub const STAT_PROPERTIES: [(&str, &str, &[&str]); 9] = [
+    ("alpha", "alpha", &["gpp_weapon_damage"]),
+    ("fireRate", "fireRate", &["gpp_weapon_firerate"]),
+    ("dps", "dps", &["gpp_weapon_damage", "gpp_weapon_firerate"]),
+    (
+        "shieldHealth",
+        "stats.MaxShieldHealth",
+        &["gpp_shield_maxhealth"],
+    ),
+    (
+        "powerOutput",
+        "stats.powerOutput",
+        &["gpp_itemresource_powergeneration"],
+    ),
+    (
+        "coolantOutput",
+        "stats.coolantOutput",
+        &["gpp_itemresource_coolantgeneration"],
+    ),
+    ("driveSpeed", "stats.driveSpeed", &["gpp_quantum_speed"]),
+    (
+        "quantumFuelRequirement",
+        "stats.quantumFuelRequirement",
+        &["gpp_quantum_fuelrequirement"],
+    ),
+    ("health", "health", &["gpp_health_maxhealth"]),
 ];
 
 /// The value of a range at `q`: linear between the ends (inferred, see [`RULES`]).
@@ -292,11 +316,11 @@ pub fn effects(bp: &CraftBlueprint, properties: &[CraftProperty]) -> Vec<Propert
         .collect()
 }
 
-/// A base stat of the item and what the combined factors make of it.
+/// A base stat of the item and what the combined modifiers make of it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatRange {
-    /// The stats record's field (`alpha`).
+    /// The stat (`alpha`, `shieldHealth`).
     pub stat: String,
     /// The recorded value: the stock item.
     pub base: f64,
@@ -308,44 +332,64 @@ pub struct StatRange {
     pub max: f64,
     /// The properties applied.
     pub from: Vec<String>,
+    /// True when a property applied sits on two or more slots: the value then rests on
+    /// the inferred combine rule (see [`RULES`]). False: one slot each, no combining.
+    pub estimated: bool,
 }
 
-/// [`STAT_PROPERTIES`] applied to the numeric top-level fields of a stats `record`: each
-/// field present whose properties have a factor effect. Inferred (see [`RULES`]).
+/// Two decimals from 1 up, four significant figures below (a fuel rate of 0.0433).
+fn round_stat(x: f64) -> f64 {
+    if x == 0.0 || x.abs() >= 1.0 {
+        return round(x, 2);
+    }
+    round(x, 3 - x.abs().log10().floor() as i32)
+}
+
+/// [`STAT_PROPERTIES`] applied to a stats `record`: each stat whose field the record has
+/// and whose properties have an effect. Factors multiply the base, additive steps are
+/// then added. Inferred (see [`RULES`]).
 pub fn stat_ranges(effects: &[PropertyEffect], record: &Value) -> Vec<StatRange> {
     let mut out = Vec::new();
-    for (stat, props) in STAT_PROPERTIES {
-        let Some(base) = record.get(stat).and_then(Value::as_f64) else {
+    for (stat, path, props) in STAT_PROPERTIES {
+        let field = path.split('.').try_fold(record, |v, k| v.get(k));
+        let Some(base) = field.and_then(Value::as_f64) else {
             continue;
         };
-        let used: Vec<&PropertyEffect> = props
+        let used: Vec<&PropertyEffect> = effects
             .iter()
-            .filter_map(|p| {
-                effects
-                    .iter()
-                    .find(|e| e.kind == "factor" && e.property == *p && e.min.is_some())
-            })
+            .filter(|e| props.contains(&e.property.as_str()) && e.min.is_some())
             .collect();
         if used.is_empty() {
             continue;
         }
+        let additive = |e: &PropertyEffect| e.kind == "additive";
         let at = |f: fn(&PropertyEffect) -> Option<f64>| -> Option<f64> {
             let mut v = base;
-            for e in &used {
+            for e in used.iter().filter(|e| !additive(e)) {
                 v *= f(e)?;
             }
-            Some(round(v, 2))
+            for e in used.iter().filter(|e| additive(e)) {
+                v += f(e)?;
+            }
+            Some(round_stat(v))
         };
-        let pairs: Vec<(f64, f64)> = used.iter().filter_map(|e| Some((e.min?, e.max?))).collect();
-        let (lo, hi) = fold_extremes(&pairs, base, |a, b| a * b);
+        let pairs = |add: bool| -> Vec<(f64, f64)> {
+            used.iter()
+                .filter(|e| additive(e) == add)
+                .filter_map(|e| Some((e.min?, e.max?)))
+                .collect()
+        };
+        let (lo, hi) = fold_extremes(&pairs(false), base, |a, b| a * b);
+        let (add_lo, add_hi) = fold_extremes(&pairs(true), 0.0, |a, b| a + b);
         out.push(StatRange {
             stat: stat.to_string(),
             base,
             q0: at(|e| e.q0),
             q1000: at(|e| e.q1000),
-            min: round(lo, 2),
-            max: round(hi, 2),
+            min: round_stat(lo + add_lo),
+            max: round_stat(hi + add_hi),
             from: used.iter().map(|e| e.property.clone()).collect(),
+            estimated: used.iter().any(|e| e.slots.len() > 1),
         });
     }
     out
@@ -478,8 +522,49 @@ mod tests {
         assert_eq!((dps.min, dps.max, dps.base), (72.0, 132.0, 100.0));
         assert_eq!(dps.from, ["gpp_weapon_damage", "gpp_weapon_firerate"]);
         assert!(s.iter().all(|x| x.stat != "range"));
+        // One slot each: nothing combined.
+        assert!(s.iter().all(|x| !x.estimated));
         // A record without those fields: no stat rows.
         assert!(stat_ranges(&e, &json!({"name": "x"})).is_empty());
+    }
+
+    /// Synthetic component: two slots on one factor, two additive slots, one single slot.
+    #[test]
+    fn component_stats_by_path_with_steps_and_the_estimated_flag() {
+        let step = |bands: &[(f64, f64, f64)]| {
+            json!({"property": "gpp_itemresource_powergeneration", "kind": "additive",
+            "ranges": bands.iter().map(|(s, e, v)| json!({"startQuality": s, "endQuality": e, "atStart": v, "atEnd": v})).collect::<Vec<_>>()})
+        };
+        let two = [(0.0, 500.0, 0.9, 1.0), (501.0, 1000.0, 1.0, 1.1)];
+        let bp: CraftBlueprint = serde_json::from_value(json!({"name": "Zz", "recordName": "R", "tiers": [{"costs": [
+            {"kind": "choice", "label": "A", "modifiers": [linear("gpp_shield_maxhealth", &two), step(&[(0.0, 499.0, -2.0), (500.0, 1000.0, 2.0)])], "options": []},
+            {"kind": "choice", "label": "B", "modifiers": [linear("gpp_shield_maxhealth", &two), step(&[(0.0, 899.0, -1.0), (900.0, 1000.0, 1.0)])], "options": []},
+            {"kind": "choice", "label": "C", "modifiers": [linear("gpp_quantum_fuelrequirement", &[(0.0, 1000.0, 1.2, 0.8)])], "options": []}
+        ]}]})).unwrap();
+        let e = effects(&bp, &[]);
+        let s = stat_ranges(
+            &e,
+            &json!({"health": 500, "stats": {"MaxShieldHealth": 1000.0, "powerOutput": 20, "quantumFuelRequirement": 0.036064}}),
+        );
+        let by = |k: &str| s.iter().find(|x| x.stat == k).unwrap();
+        let sh = by("shieldHealth");
+        assert_eq!(
+            (sh.q0, sh.q1000, sh.estimated),
+            (Some(810.0), Some(1210.0), true)
+        );
+        let pw = by("powerOutput");
+        assert_eq!(
+            (pw.q0, pw.q1000, pw.min, pw.max),
+            (Some(17.0), Some(23.0), 17.0, 23.0)
+        );
+        assert!(pw.estimated);
+        let fuel = by("quantumFuelRequirement");
+        assert_eq!(
+            (fuel.q0, fuel.q1000, fuel.estimated),
+            (Some(0.04328), Some(0.02885), false)
+        );
+        // No property for it: the field is left alone.
+        assert!(s.iter().all(|x| x.stat != "health"));
     }
 
     #[test]
