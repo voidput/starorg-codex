@@ -1,0 +1,115 @@
+<script lang="ts">
+  /**
+   * A screen design shown live (docs/plans/specs/v2-panel-designer.md 5.4): its pages with the
+   * window's live signals, in the arrangement for this window's shape now (turning a device picks
+   * the other at once; nothing is saved by it), drawn in the page's look.
+   *
+   * Input kind of this screen (never the design's): `touch` 44 px targets, swipe between pages;
+   * `pointer` page tabs with Left / Right / Home / End and Page Up / Page Down; `view` nothing
+   * presses (buttons draw as their state lamps) and no page controls. The page shown is kept
+   * per window (`win`) in localStorage.
+   */
+  import type { Snippet } from 'svelte';
+  import DesignPage from './DesignPage.svelte';
+  import type { Design } from '@/lib/designer/designs';
+  import type { InputKind } from '@/lib/designer/shapes';
+  import { pageLook, panelFor, stepPage, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
+  import { designer } from '@/lib/designer/store.svelte';
+  import type { FollowPage } from '@/lib/followPage';
+  import { cn } from '@/lib/utils';
+
+  let { design, win, input, context = null, bar = undefined }: { design: Design; win: string; input: InputKind; context?: FollowPage | null; bar?: Snippet } = $props();
+
+  const uid = $props.id();
+  function readPage(): number {
+    try {
+      const n = Number(localStorage.getItem(VIEW_PAGE_KEY(win)));
+      return Number.isInteger(n) && n >= 0 ? n : 0;
+    } catch {
+      return 0;
+    }
+  }
+  let index = $state(readPage());
+  const pi = $derived(Math.min(index, Math.max(0, design.pages.length - 1)));
+  const page = $derived(design.pages[pi]!);
+  const look = $derived(pageLook(design, pi, designer.data.looks));
+  const panelOf = (ref: string) => panelFor(ref, designer.data.panels);
+  const controls = $derived(input !== 'view' && design.pages.length > 1);
+  let tabs = $state<HTMLDivElement | null>(null);
+
+  function go(n: number, focus = false) {
+    index = stepPage(n, 0, design.pages.length);
+    try {
+      localStorage.setItem(VIEW_PAGE_KEY(win), String(index));
+    } catch {
+      /* remembered while open only */
+    }
+    if (focus) tabs?.querySelector<HTMLButtonElement>(`#${CSS.escape(`${uid}-tab-${index}`)}`)?.focus();
+  }
+  function tabKey(e: KeyboardEvent) {
+    const n = design.pages.length;
+    const to = e.key === 'ArrowRight' ? pi + 1 : e.key === 'ArrowLeft' ? pi - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    go(to, true);
+  }
+  function pageKey(e: KeyboardEvent) {
+    if (!controls) return;
+    if (e.key === 'PageDown') {
+      e.preventDefault();
+      go(pi + 1);
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      go(pi - 1);
+    }
+  }
+
+  // Swipe between pages on touch (a horizontal fling or a drag past a fifth of the width).
+  let start: { x: number; y: number; t: number; id: number } | null = null;
+  function down(e: PointerEvent) {
+    if (!controls || e.pointerType !== 'touch') return;
+    start = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+  }
+  function up(e: PointerEvent) {
+    const s = start;
+    start = null;
+    if (!s || s.id !== e.pointerId) return;
+    const step = swipeStep(e.clientX - s.x, e.clientY - s.y, (e.currentTarget as HTMLElement).clientWidth, e.timeStamp - s.t);
+    if (step) go(pi + step);
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="dz-view flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey}>
+  {#if controls || bar}
+    <div class={cn('flex shrink-0 items-center gap-2 px-2 py-1.5', input === 'touch' && 'py-2')} style:background="color-mix(in srgb, {look.colour.surface.slice(0, 7)} 85%, transparent)" style:color={look.colour.text}>
+      {#if controls}
+        <div bind:this={tabs} role="tablist" tabindex="-1" aria-label="Pages of {design.name}" class="flex min-w-0 flex-1 gap-1 overflow-x-auto" onkeydown={tabKey}>
+          {#each design.pages as p, i (p.id)}
+            <button
+              type="button"
+              role="tab"
+              id="{uid}-tab-{i}"
+              aria-selected={pi === i}
+              aria-controls="{uid}-page"
+              tabindex={pi === i ? 0 : -1}
+              class={cn('shrink-0 rounded-md border px-3 text-[13px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-offset-1', input === 'touch' ? 'min-h-11 min-w-11' : 'min-h-8')}
+              style:border-color={pi === i ? look.colour.accent : 'transparent'}
+              style:background={pi === i ? look.colour.accent : 'transparent'}
+              style:color={pi === i ? look.colour.on_accent : look.colour.text}
+              onclick={() => go(i)}
+            >
+              {p.name}
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <span class="min-w-0 flex-1 truncate text-[13px] font-semibold">{design.name}{design.pages.length > 1 ? `: ${page.name}` : ''}</span>
+      {/if}
+      {#if bar}{@render bar()}{/if}
+    </div>
+  {/if}
+  <div id="{uid}-page" role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="min-h-0 flex-1 p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
+    <DesignPage {page} {look} {panelOf} {input} {context} gap={input === 'touch' ? 8 : 6} />
+  </div>
+</div>

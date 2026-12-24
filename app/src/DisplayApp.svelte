@@ -76,6 +76,13 @@
   import type { FrameFire } from '@/lib/alertFrame';
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
+  import DesignViewer from '@/components/designer/DesignViewer.svelte';
+  import { designer } from '@/lib/designer/store.svelte';
+  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, screenInput } from '@/lib/designer/viewer';
+  import { followPage } from '@/lib/followPage';
+  import X from '@lucide/svelte/icons/x';
+  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+  import '@/components/designer/designer.css';
 
   // The ship maker theme, as the main window's setting says (it comes with the appearance).
   useMakerTheme();
@@ -154,6 +161,33 @@
     }
   }
 
+  // ---- A screen design (Cockpit > Cockpit view: "Show on the display window") ----------------
+  // Chosen in the main window, shared through localStorage (no Rust command): while set and found,
+  // the design fills the window in place of the classic pages; "Classic pages" goes back.
+  function readKey(k: string): string | null {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  }
+  let designId = $state(readKey(VIEW_DESIGN_KEY('display')));
+  let designInput = $state(readKey(VIEW_INPUT_KEY('display')));
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  $effect(() => {
+    if (designId) designer.ensure();
+  });
+  const shownDesign = $derived(designId ? (designer.designs.find((d) => d.id === designId) ?? null) : null);
+  const designContext = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
+  function classicPages() {
+    designId = null;
+    try {
+      localStorage.removeItem(VIEW_DESIGN_KEY('display'));
+    } catch {
+      /* storage blocked */
+    }
+  }
+
   // ---- Window controls -----------------------------------------------------------------------
   let fullscreen = $state(false);
   /** The frame (title bar or none), kept while fullscreen for when it is left. */
@@ -194,6 +228,14 @@
 
   // ---- Appearance: follows the main window's theme -------------------------------------------
   function onStorage(e: StorageEvent) {
+    if (e.key === VIEW_DESIGN_KEY('display')) {
+      designId = e.newValue;
+      return;
+    }
+    if (e.key === VIEW_INPUT_KEY('display')) {
+      designInput = e.newValue;
+      return;
+    }
     // The page picked on Cockpit > Display window in the main window (the same key).
     if (e.key === DISPLAY_PAGE_KEY) {
       if (e.newValue) {
@@ -300,7 +342,18 @@
   <QuickBar surface="display" touch />
 {/snippet}
 
-<DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
+{#if shownDesign}
+  <div class="fixed inset-0 flex flex-col bg-black">
+    <DesignViewer design={shownDesign} win="display" input={screenInput(designInput, coarse)} context={designContext}>
+      {#snippet bar()}
+        <button type="button" class="flex min-h-11 items-center gap-1.5 rounded-md border border-white/20 px-3 text-[13px] text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}><LayoutGrid class="size-4" aria-hidden="true" /> Classic pages</button>
+        {#if shows.close}<button type="button" class="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-white/20 text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/70" aria-label="Close the display window" onclick={() => void closeWindow()}><X class="size-4" aria-hidden="true" /></button>{/if}
+      {/snippet}
+    </DesignViewer>
+  </div>
+{:else}
+  <DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
+{/if}
 <PressConfirm />
 <AlertFrame fire={telemetryAlerts.fire ?? demoFire} />
 {#if shows.edges}<ResizeEdges onresize={(d) => void startResizing(d)} />{/if}

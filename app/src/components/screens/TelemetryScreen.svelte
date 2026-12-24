@@ -87,7 +87,7 @@
   import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
-  import CustomPanelsPreview from '@/components/designer/CustomPanelsPreview.svelte';
+  import DesignerEntry from '@/components/designer/DesignerEntry.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { sharingNote } from '@/lib/relay';
   import { PAGE_SCREEN, PAGE_TABS, TELEMETRY_TAB_KEYS, liveNote, lastEventSeq, loadPageTabs, pageOfTab, rowsForTab, sectionPlan, tabBadges, type SectionId, type TelemetryPage, type TelemetryTab } from '@/lib/telemetry';
@@ -403,7 +403,7 @@
         {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}
-        <CustomPanelsPreview />
+        <DesignerEntry />
       {:else if tab === 'actions'}
         {#if showActions}<ActionsPanel />{/if}
       {:else if tab === 'missions'}

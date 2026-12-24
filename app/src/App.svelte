@@ -44,6 +44,8 @@
   import TelemetryScreen from '@/components/screens/TelemetryScreen.svelte';
   import SharingScreen from '@/components/screens/SharingScreen.svelte';
   import DisplayWindowScreen from '@/components/screens/DisplayWindowScreen.svelte';
+  import DesignerScreen from '@/components/screens/DesignerScreen.svelte';
+  import CockpitViewScreen from '@/components/screens/CockpitViewScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { patchReposAtStart } from '@/lib/patchReposNotice';
@@ -195,6 +197,10 @@
             {#if telemetry.status}<SharingScreen />{/if}
           {:else if screen === 'tele-display'}
             {#if telemetry.status}<DisplayWindowScreen />{/if}
+          {:else if screen === 'tele-designer'}
+            {#if telemetry.status}<DesignerScreen />{/if}
+          {:else if screen === 'tele-view'}
+            {#if telemetry.status}<CockpitViewScreen />{/if}
           {:else if screen === 'backups'}
             <BackupsScreen />
           {:else if screen === 'activity'}
