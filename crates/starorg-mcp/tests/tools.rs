@@ -141,6 +141,9 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
                     {"property": "gpp_weapon_firerate", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 0.8, "atEnd": 1.2}]}],
                  "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.01}]}
              ]}]}]}
+        ], "rewardPools": [
+            {"name": "BP_REWARDS_A", "blueprints": [{"blueprint": "BP_FS9", "weight": 1}, {"blueprint": "BP_Verdict", "weight": 3}]},
+            {"name": "BP_REWARDS_ORPHAN", "blueprints": [{"blueprint": "BP_Verdict", "weight": 1}]}
         ], "summary": {"blueprints": 3, "withModifiers": 1}}),
     );
     d.insert("game-wikelo-trades", json!({"trades": []}));
@@ -444,6 +447,7 @@ fn lifecycle_and_schemas() {
             "where_found",
             "where_mined",
             "scan_signature",
+            "reward_pools",
             "how_to_obtain",
             "mission",
             "compare",
@@ -988,7 +992,42 @@ fn mission_compare_string_diff_status() {
         m["contracts"]["rows"][0]["contract"],
         "Bounty_Elite_Stanton"
     );
-    assert_eq!(m["contracts"]["rows"][0]["blueprints"], json!(["FS-9 LMG"]));
+    let bp = &m["contracts"]["rows"][0]["blueprints"][0];
+    assert_eq!(bp["name"], "FS-9 LMG");
+    assert_eq!(bp["pool"], "BP_REWARDS_A");
+    assert_eq!(
+        (
+            bp["chance"].as_f64(),
+            bp["weight"].as_f64(),
+            bp["poolWeight"].as_f64()
+        ),
+        (Some(1.0), Some(1.0), Some(4.0))
+    );
+    // The pool itself, found by a blueprint in it, a contract, or its name.
+    for q in ["fs-9", "bounty elite", "rewards_a"] {
+        let p = ok(&s, "reward_pools", json!({"query": q}));
+        let row = &p["pools"]["rows"][0];
+        assert_eq!(row["pool"], "BP_REWARDS_A", "{q}: {p}");
+        assert_eq!(row["blueprintCount"], 2);
+        assert_eq!(row["awardedBy"][0]["contract"], "Bounty_Elite_Stanton");
+        assert_eq!(row["awardedBy"][0]["chance"], 1.0);
+    }
+    let p = ok(&s, "reward_pools", json!({"query": "fs-9"}));
+    let first = &p["pools"]["rows"][0]["blueprints"][0];
+    assert_eq!(first["name"], "FS-9 LMG");
+    assert_eq!(
+        (first["weight"].as_f64(), first["share"].as_f64()),
+        (Some(1.0), Some(0.25))
+    );
+    // A pool nothing awards from says so, after the ones with a source.
+    let p = ok(&s, "reward_pools", json!({"query": "verdict"}));
+    let rows = p["pools"]["rows"].as_array().unwrap();
+    assert_eq!(rows.last().unwrap()["pool"], "BP_REWARDS_ORPHAN");
+    assert!(rows.last().unwrap()["note"].is_string());
+    assert_eq!(
+        ok(&s, "reward_pools", json!({"query": "nothing here"}))["pools"]["total"],
+        0
+    );
     let collector = ok(&s, "mission", json!({"query": "collector"}));
     assert_eq!(
         collector["contracts"]["rows"][0]["items"][0]["item"],

@@ -227,6 +227,22 @@ fn scrub(msg: &str, token: Option<&str>) -> String {
     m
 }
 
+/// The rows of `endpoint`, asked with the token when one is set. When UEX refuses the token
+/// the endpoint is asked once more without it: the public endpoints answer either way, so a
+/// stale or mistyped token does not take them down. One that needs a token then fails
+/// again, and the token error is the one reported.
+pub fn rows_with_fallback(
+    transport: &dyn UexTransport,
+    endpoint: &str,
+    token: Option<&str>,
+) -> Result<Vec<Value>, UexError> {
+    let ask = |t: Option<&str>| rows_of(endpoint, &transport.get(endpoint, t)?, t);
+    match ask(token) {
+        Err(UexError::Token(m)) if token.is_some() => ask(None).map_err(|_| UexError::Token(m)),
+        r => r,
+    }
+}
+
 /// The `data` rows of an answer: checks HTTP status and UEX's own `status` (UEX answers
 /// HTTP 200 with `status` other than `ok` when a request fails).
 pub fn rows_of(endpoint: &str, a: &Answer, token: Option<&str>) -> Result<Vec<Value>, UexError> {
@@ -466,6 +482,45 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::Mutex;
+
+    /// Refuses any token; answers `open` without one and refuses `closed` either way.
+    struct TokenShy(Mutex<Vec<Option<String>>>);
+
+    impl UexTransport for TokenShy {
+        fn get(&self, endpoint: &str, token: Option<&str>) -> Result<Answer, UexError> {
+            self.0.lock().unwrap().push(token.map(str::to_string));
+            let (status, body) = if token.is_some() || endpoint == "closed" {
+                (
+                    401,
+                    json!({"status": "error", "message": "invalid bearer token"}),
+                )
+            } else {
+                (200, json!({"status": "ok", "data": [{"id": 1}]}))
+            };
+            Ok(Answer {
+                status,
+                body: serde_json::to_vec(&body).unwrap(),
+            })
+        }
+    }
+
+    #[test]
+    fn a_refused_token_falls_back_to_the_public_answer() {
+        let t = TokenShy(Mutex::new(Vec::new()));
+        let rows = rows_with_fallback(&t, "open", Some("zztoken")).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(*t.0.lock().unwrap(), [Some("zztoken".to_string()), None]);
+        // Still refused without it: the token error is reported, without the token.
+        let e = rows_with_fallback(&t, "closed", Some("zztoken")).unwrap_err();
+        assert!(
+            matches!(&e, UexError::Token(m) if !m.contains("zztoken")),
+            "{e:?}"
+        );
+        // No token: one request.
+        let t = TokenShy(Mutex::new(Vec::new()));
+        assert!(rows_with_fallback(&t, "open", None).is_ok());
+        assert_eq!(t.0.lock().unwrap().len(), 1);
+    }
 
     /// Answers per endpoint, and the tokens it was asked with.
     struct Fake {

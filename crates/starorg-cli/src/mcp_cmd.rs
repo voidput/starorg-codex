@@ -193,10 +193,8 @@ impl UexOnline {
 #[cfg(feature = "online")]
 impl starorg_mcp::online::uex::UexApi for UexOnline {
     fn rows(&self, endpoint: &str) -> Result<Vec<serde_json::Value>, String> {
-        use starorg_net::uex::UexTransport;
-        let t = self.token.as_deref();
-        let a = self.transport.get(endpoint, t).map_err(|e| e.to_string())?;
-        starorg_net::uex::rows_of(endpoint, &a, t).map_err(|e| e.to_string())
+        starorg_net::uex::rows_with_fallback(&self.transport, endpoint, self.token.as_deref())
+            .map_err(|e| e.to_string())
     }
     fn has_token(&self) -> bool {
         self.token.is_some()

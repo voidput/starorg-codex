@@ -222,6 +222,19 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
             ),
         ),
         d(
+            "reward_pools",
+            "Blueprint reward pools",
+            "The pools missions award crafting blueprints from: for each pool matching `query` (words in the pool's name, a blueprint in it, or a contract, mission or generator that awards from it) its blueprints with weight and share of the pool, and `awardedBy`: the contracts with the chance each awards from the pool. One blueprint is drawn per award (share = weight / pool total; inferred from the weights). A pool nothing awards from says so. Loot of items is where_found; an item's own sources are how_to_obtain.",
+            schema(
+                channels,
+                merge(
+                    json!({"query": {"type": "string", "description": "Words to match, e.g. a blueprint (\"P8-AR\"), a contract or mission (\"bounty\"), or a pool name."}}),
+                    paging(),
+                ),
+                &["query"],
+            ),
+        ),
+        d(
             "how_to_obtain",
             "How to obtain",
             "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot, `harvested`: for a plant or other harvestable, the planets and moons where it grows, and `carriedBy`: NPC groups whose bodies can hold it (estimated chance per body; no places).",
@@ -238,7 +251,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "mission",
             "Missions and contracts",
-            "Find missions (mission broker entries) and contracts by name, giver or type, with the blueprints and items contracts award.",
+            "Find missions (mission broker entries) and contracts by name, giver or type, with what contracts award: `blueprints` (each with the reward pool it comes from, the chance the contract awards from that pool, and its weight in the pool against `poolWeight`, the pool's total) and `items`. reward_pools lists a pool's whole content.",
             schema(
                 channels,
                 merge(
@@ -2133,7 +2146,9 @@ fn mission(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         .map(|m| compact(m, 2))
         .collect();
     // Contracts: from blueprint rewards and item awards.
-    let bps: Vec<BlueprintLike> = field(&*ctx.json("game-blueprints")?, "blueprints")?;
+    let blueprints = ctx.json("game-blueprints")?;
+    let pool_weights = pool_totals(&blueprints);
+    let bps: Vec<BlueprintLike> = field(&blueprints, "blueprints")?;
     let awards: Vec<ContractAward> = field(&*ctx.json("game-item-sources")?, "contractAwards")?;
     let mut contracts: Vec<(String, Value)> = Vec::new();
     fn slot(contracts: &mut Vec<(String, Value)>, name: &str, mission: Option<&str>) -> usize {
@@ -2170,9 +2185,26 @@ fn mission(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             }
             let name = b.display_name.as_deref().unwrap_or(&b.name);
             if let Some(list) = e["blueprints"].as_array_mut()
-                && !list.iter().any(|x| x == name)
+                && !list
+                    .iter()
+                    .any(|x| x["name"] == name && x["pool"] == json!(r.pool))
             {
-                list.push(json!(name));
+                let weights = r.pool.as_deref().and_then(|p| {
+                    let (total, each) = pool_weights
+                        .iter()
+                        .find(|(n, ..)| n == p)
+                        .map(|(_, t, e)| (t, e))?;
+                    let tail = b.record_name.as_deref().unwrap_or(&b.name);
+                    let tail = tail.rsplit('.').next().unwrap_or(tail);
+                    let w = each.iter().find(|(n, _)| n.eq_ignore_ascii_case(tail))?.1;
+                    Some((w, *total))
+                });
+                let mut row = json!({"name": name, "pool": r.pool, "chance": r.chance});
+                if let Some((w, total)) = weights {
+                    row["weight"] = json!(w);
+                    row["poolWeight"] = json!(total);
+                }
+                list.push(row);
             }
         }
     }
@@ -2189,6 +2221,156 @@ fn mission(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     Ok(with_header(
         ctx,
         json!({"missions": page(&rows, a)?, "contracts": page(&contracts, a)?}),
+    ))
+}
+
+/// `game-blueprints` `rewardPools`: per pool its total weight and each blueprint's weight
+/// (by the blueprint record's short name).
+type PoolWeights = Vec<(String, f64, Vec<(String, f64)>)>;
+
+fn pool_totals(blueprints: &Value) -> PoolWeights {
+    blueprints
+        .get("rewardPools")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let each: Vec<(String, f64)> = p
+                .get("blueprints")?
+                .as_array()?
+                .iter()
+                .filter_map(|b| {
+                    Some((
+                        b.get("blueprint")?.as_str()?.to_string(),
+                        b.get("weight").and_then(Value::as_f64).unwrap_or(1.0),
+                    ))
+                })
+                .collect();
+            let total = each.iter().map(|(_, w)| w).sum();
+            Some((p.get("name")?.as_str()?.to_string(), total, each))
+        })
+        .collect()
+}
+
+/// Blueprints of a pool an answer lists before the rest are only counted.
+const MAX_POOL_BLUEPRINTS: usize = 20;
+/// Contracts of a pool an answer lists before the rest are only counted.
+const MAX_POOL_CONTRACTS: usize = 10;
+
+fn reward_pools(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let w = words(a.need("query")?);
+    let blueprints = ctx.json("game-blueprints")?;
+    let list = blueprints
+        .get("blueprints")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    // A blueprint record's short name -> its display name.
+    let shown = |tail: &str| -> String {
+        list.iter()
+            .find(|b| {
+                b.get("recordName")
+                    .and_then(Value::as_str)
+                    .is_some_and(|r| {
+                        r.rsplit('.')
+                            .next()
+                            .is_some_and(|t| t.eq_ignore_ascii_case(tail))
+                    })
+            })
+            .and_then(|b| s(b, "displayName").or_else(|| s(b, "name")))
+            .unwrap_or_else(|| tail.to_string())
+    };
+    // Pool -> the contracts that award from it, one row per contract.
+    let mut awards: Vec<(String, Vec<Value>)> = Vec::new();
+    for r in list.iter().flat_map(|b| {
+        b.get("rewardedBy")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+    }) {
+        let (Some(pool), Some(contract)) = (s(r, "pool"), s(r, "contract")) else {
+            continue;
+        };
+        let i = awards
+            .iter()
+            .position(|(p, _)| *p == pool)
+            .unwrap_or_else(|| {
+                awards.push((pool.clone(), Vec::new()));
+                awards.len() - 1
+            });
+        if !awards[i]
+            .1
+            .iter()
+            .any(|x| x["contract"] == contract.as_str())
+        {
+            awards[i].1.push(json!({
+                "contract": contract,
+                "mission": r.get("mission"),
+                "generator": r.get("generator"),
+                "chance": r.get("chance"),
+            }));
+        }
+    }
+    let mut rows = Vec::new();
+    for (pool, total, each) in pool_totals(&blueprints) {
+        let names: Vec<(String, f64)> = each.iter().map(|(t, w)| (shown(t), *w)).collect();
+        let by = awards
+            .iter()
+            .find(|(p, _)| *p == pool)
+            .map_or(&[][..], |(_, v)| v.as_slice());
+        let hay = format!(
+            "{pool} {} {}",
+            names
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+            by.iter()
+                .flat_map(
+                    |x| ["contract", "mission", "generator"].map(|k| x[k].as_str().unwrap_or(""))
+                )
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        if !all_words(&hay, &w) {
+            continue;
+        }
+        // The blueprints asked for first, then by weight.
+        let mut names = names;
+        names.sort_by(|x, y| {
+            all_words(&y.0, &w)
+                .cmp(&all_words(&x.0, &w))
+                .then(y.1.total_cmp(&x.1))
+        });
+        let share = |wt: f64| {
+            if total > 0.0 {
+                (wt / total * 1e4).round() / 1e4
+            } else {
+                0.0
+            }
+        };
+        let mut row = json!({
+            "pool": pool,
+            "blueprintCount": names.len(),
+            "blueprints": names.iter().take(MAX_POOL_BLUEPRINTS)
+                .map(|(n, wt)| json!({"name": n, "weight": wt, "share": share(*wt)}))
+                .collect::<Vec<_>>(),
+            "awardedByCount": by.len(),
+            "awardedBy": by.iter().take(MAX_POOL_CONTRACTS).map(|x| compact(x, 0)).collect::<Vec<_>>(),
+        });
+        if by.is_empty() {
+            row["note"] = json!("no mission in the data awards from this pool");
+        }
+        rows.push(row);
+    }
+    // Pools with a source first.
+    rows.sort_by_key(|r| r["awardedByCount"].as_u64() == Some(0));
+    Ok(with_header(
+        ctx,
+        json!({
+            "pools": page(&rows, a)?,
+            "note": "chance: that the contract awards from the pool on completion; share: weight / the pool's total, one blueprint per award (inferred from the weights, not stated). Lists are capped; the counts are whole",
+        }),
     ))
 }
 
@@ -3474,6 +3656,7 @@ impl Tools {
             "where_found" => where_found(&ctx, &a),
             "where_mined" => where_mined(&ctx, &a),
             "scan_signature" => scan_signature(&ctx, &a),
+            "reward_pools" => reward_pools(&ctx, &a),
             "how_to_obtain" => how_to_obtain(&ctx, &a),
             "mission" => mission(&ctx, &a),
             "compare" => compare(&ctx, &a),

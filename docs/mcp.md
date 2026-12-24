@@ -102,6 +102,8 @@ UEX_TOKEN=... starorg-codex mcp --online       # also UEX's 15-day averages
 claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
 ```
 
+When UEX refuses the token (expired or mistyped), each request is asked once more without it, so the public endpoints keep working; only the endpoints that need a token then fail, with the token error.
+
 What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
 are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`
 tool says so per channel. The string table and the `string` tool need a game install.
@@ -215,8 +217,9 @@ previous page as `cursor`. Answers are compact JSON.
 | `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below); `harvested`: where a plant or other harvestable grows (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
 | `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares). A harvestable asked here (not an ore) gets `harvested`; a misspelt ore name (`quantanium`) is answered with the closest ore and `inexact` (a typo only: one edit for 4 to 6 letters and never a replaced letter, two from 7 letters) | mining-spawns, item-sources, commodities; bodies |
 | `scan_signature` | what a mining scan shows: with `signature`, the rocks it can be as a count of one rock's signature (a cluster shows the sum), with mining kind, tier, site and scanner names, or the three closest marked `inexact`; without it, the table of every rock signature, optionally filtered by `ore` | mining-spawns |
+| `reward_pools` | the pools missions award crafting blueprints from: per pool matching `query` (pool name, a blueprint in it, or a contract, mission or generator awarding from it) its blueprints with weight and share, and `awardedBy` (contract, mission, generator, chance). Share = weight / pool total, one blueprint per award (inferred). Pools nothing awards from say so | blueprints |
 | `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
-| `mission` | missions and contracts by name, giver, type, with the blueprints and items contracts award | missions, blueprints, item-sources |
+| `mission` | missions and contracts by name, giver, type, with the blueprints (each with its reward pool, the contract's chance to award from it, its weight and the pool's total) and items contracts award | missions, blueprints, item-sources |
 | `compare` | 2 to 4 items or ships side by side, every numeric stat they share (FPS weapons with the joined stats) | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
 | `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`) | that dataset, twice |
