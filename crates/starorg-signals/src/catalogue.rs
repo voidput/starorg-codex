@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use crate::table::TABLE;
 
 /// Goes up when signals are added or retired. Every signal carries the version that added it.
-pub const CATALOGUE_VERSION: u32 = 2;
+pub const CATALOGUE_VERSION: u32 = 3;
 
 /// The first segment of an id. Each family has one publisher at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -187,6 +187,13 @@ pub struct SignalDef {
     pub needs_ship: bool,
     /// Catalogue version that retired it; it reads `NotAvailable` from then on.
     pub retired: Option<u32>,
+}
+
+impl SignalDef {
+    /// Read from Game.log, not from a frame (a stream that goes stale leaves it).
+    pub fn from_log(&self) -> bool {
+        self.id.starts_with("game.log.")
+    }
 }
 
 /// Every signal, in catalogue order. The order is append-only.

@@ -3722,6 +3722,15 @@ fn open_link_takes_only_allowlisted_links() {
         ipc("open_link", json!({ "link": "store-updates" })).unwrap(),
         Value::Null
     );
+    // The designs repository: nothing opens while its address is empty, and the window has the
+    // same (empty) address, so it offers no link.
+    assert_eq!(ExternalLink::Designs.url(), DESIGNS_REPO_URL);
+    assert!(DESIGNS_REPO_URL.is_empty() || DESIGNS_REPO_URL.starts_with("https://github.com/"));
+    assert!(ts.contains(&format!("DESIGNS_REPO_URL: string = '{DESIGNS_REPO_URL}'")));
+    assert_eq!(
+        ipc("open_link", json!({ "link": "designs" })).is_ok(),
+        !DESIGNS_REPO_URL.is_empty()
+    );
     // Never a URL, never an unknown name.
     for bad in [
         json!({ "link": "https://example.com" }),

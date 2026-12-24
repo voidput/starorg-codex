@@ -273,6 +273,9 @@ cannot play sounds. A file that does not decode plays its severity tone instead.
 
 ## Game.log event sounds
 
+Also offered, since catalogue version 3: contracts and blueprints, armistice and monitored space,
+jurisdiction, ATC and the eight log watches (`EventInput::from_mark`).
+
 Offered for every Game.log event kind that **no alert rule watches** (`EVENT_SOUND_KINDS`; a
 test fails when a new kind is added without a decision): game started (`log_started`), back at
 the main menu (`session_leave`), loading screen closed (`session_system`), disconnected

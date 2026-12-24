@@ -21,14 +21,17 @@
   import ReadyMade from '@/components/designer/ReadyMade.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
+  import { missingScreen, showInView, showOnDisplay } from '@/lib/designer/show';
+  import { packGroups } from '@/lib/designer/packItems';
   import { MAX_DESIGNS, SHAPE_LABEL, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { BUILTIN_DESIGNS, builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
   import { toContractError } from '@/lib/contract/client';
-  import { showOnDisplay } from '@/lib/designer/show';
+  import { signalsOf } from '@/lib/designer/panel';
+  import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
-  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput } from '@/lib/designer/viewer';
+  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
@@ -88,7 +91,17 @@
   let browse = $state(false);
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const design = $derived(pickDesign(designer.designs, chosen));
+  const design = $derived(pickDesign(designer.shown, chosen));
+  /** The chosen screen is a pack's and the pack is gone or switched off: its place says so. */
+  const gone = $derived(missingScreen('main', chosen));
+  const packs = $derived(packGroups(designer.packItems, 'screen'));
+  /** The signals of every panel on it (for the log watches it needs). */
+  const signalIds = $derived(
+    design ? design.pages.flatMap((p) => p.panels.flatMap((x) => {
+      const panel = panelFor(x.panel, designer.panels);
+      return panel ? signalsOf(panel) : [];
+    })) : [],
+  );
   const readyMade = $derived(!!design && !!builtinDesignOf(design.id) && !designer.designs.some((d) => d.id === design.id));
   const noRoom = $derived.by(() => {
     const all = designsOf(designer.data);
@@ -104,7 +117,7 @@
 
   function pick(id: string) {
     chosen = id;
-    write(VIEW_DESIGN_KEY('main'), id);
+    showInView(id);
   }
   /** A copy of your own, kept at once and shown; the Designer edits it. */
   async function copy(d: Design) {
@@ -144,6 +157,7 @@
 {:else if !design || browse}
   <div class="dz grid gap-4">
     <DesignerFileNotice />
+    {#if gone}<p class="text-[14px]" role="status" data-screen-missing><span class="font-semibold">{gone}.</span> Its pack was removed or switched off (Settings > Add-ons > Packs).</p>{/if}
     <div class="flex flex-wrap items-center gap-2">
       <p class="min-w-0 flex-1 text-[14px]">{design ? 'Pick another screen design.' : designer.data.state === 'newer' || designer.data.state === 'damaged' ? 'None of your screen designs can be shown. These always work.' : 'Pick a screen design to start: a second monitor, a touch strip, a tablet or a phone shows it live while you play.'}</p>
       {#if design}<Button variant="outline" onclick={() => (browse = false)}>Back to {design.name}</Button>{/if}
@@ -156,19 +170,21 @@
     <div class="flex flex-wrap items-end gap-3">
       <div class="grid gap-1">
         <label for="{uid}-d" class="text-[12px] font-medium">Design</label>
-        <select id="{uid}-d" class="border-input bg-background h-8 rounded-md border px-2 text-[13px]" value={design.id} onchange={(e) => pick(e.currentTarget.value)}>
+        <select id="{uid}-d" class="border-input bg-background h-8 rounded-md border px-2 text-[13px]" value={gone ? '' : design.id} onchange={(e) => pick(e.currentTarget.value)}>
+          {#if gone}<option value="">{gone}</option>{/if}
           {#if designer.designs.length}
             <optgroup label="Yours">{#each designer.designs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</optgroup>
           {/if}
           <optgroup label="Ready-made">{#each BUILTIN_DESIGNS as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
+          {#each packs as g (g.pack + g.local)}<optgroup label="Pack: {g.name}">{#each g.items.filter((it) => it.screen) as it (it.ref)}<option value={it.ref}>{it.name}</option>{/each}</optgroup>{/each}
         </select>
       </div>
       <div class="grid gap-1">
         <span class="text-[12px] font-medium">This screen is</span>
         <Segmented ariaLabel="Input of this screen" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
-      <Button variant="outline" bind:ref={fullBtn} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
-      <Button variant="outline" disabled={displayWin.busy} onclick={() => void toDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
+      <Button variant="outline" bind:ref={fullBtn} disabled={!!gone} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
+      <Button variant="outline" disabled={displayWin.busy || !!gone} onclick={() => void toDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
       {#if onDisplay}
         <div class="grid gap-1">
           <span class="text-[12px] font-medium">The display window is</span>
@@ -183,13 +199,19 @@
         <Button variant="ghost" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Edit in the Designer</Button>
       {/if}
     </div>
+    <LogWatchNotice ids={signalIds} />
     <p class="text-muted-foreground text-[12px]" aria-live="polite">
       {shape ? `${SHAPE_LABEL[shape]} here` : ''}{shape && !design.pages.some((p) => p.forms[shape]) ? ': automatic, reflowed from the nearest arrangement' : ''}.
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}
-      {onDisplay ? ` The display window shows ${(designer.designs.find((d) => d.id === onDisplay) ?? builtinDesignOf(onDisplay))?.name ?? 'a design'}.` : ''}
+      {onDisplay ? ` The display window shows ${(designer.shown.find((d) => d.id === onDisplay) ?? builtinDesignOf(onDisplay))?.name ?? missingScreen('display', onDisplay) ?? 'a design'}.` : ''}
     </p>
     <div class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
-      {#if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}
+      {#if gone}
+        <div class="grid h-full place-content-center gap-1 p-4 text-center text-[13px]" role="status" data-screen-missing>
+          <p class="font-semibold">{gone}</p>
+          <p class="text-muted-foreground">Its pack was removed or switched off (Settings > Add-ons > Packs). Pick another design above.</p>
+        </div>
+      {:else if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}
     </div>
     <Dialog.Root bind:open={full}>
       <Dialog.Content

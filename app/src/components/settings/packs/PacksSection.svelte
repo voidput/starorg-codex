@@ -19,6 +19,7 @@
   import PackPreviewDialog from '@/components/settings/packs/PackPreviewDialog.svelte';
   import PackRemoveDialog from '@/components/settings/packs/PackRemoveDialog.svelte';
   import { KIND_ORDER, alertWords, kindHint, kindLabel, indexNote, packByline, packSummary } from '@/lib/packs';
+  import { DESIGNS_REPO_URL, openLink } from '@/lib/links';
   import { playPack } from '@/lib/packPlay';
   import { packs } from '@/lib/stores/packs.svelte';
   import type { PackRemovePlan, PackView } from '@/lib/contract/packs';
@@ -87,7 +88,7 @@
       </details>
     {/if}
     {#if p.docs.length}
-      <p class="text-muted-foreground text-[12px]">Looks and panels: {p.docs.map((d) => d.name).join(', ')}. They are in Cockpit > Designer, under this pack's name.</p>
+      <p class="text-muted-foreground text-[12px]">Screens, looks and panels: {p.docs.map((d) => d.name).join(', ')}. They are in Cockpit > Designer, under this pack's name.</p>
     {/if}
     {#if p.skipped.length}
       <ul class="text-warning grid gap-0.5 text-[12px]" aria-label="Skipped in {p.info.name}">
@@ -100,13 +101,16 @@
 <Card.Root id="packs">
   <Card.Header>
     <Card.Title tabindex={-1} class={titleCls}>Packs</Card.Title>
-    <Card.Description>Sounds, looks and panels made by you or someone else. A pack is data only: nothing in it runs, reaches the network or changes a setting. Adding one shows what it holds first.</Card.Description>
+    <Card.Description>Screens, sounds, looks and panels made by you or someone else. A pack is data only: nothing in it runs, reaches the network or changes a setting. Adding one shows what it holds first.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     <div class="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" class={BTN} disabled={packs.busy} onclick={() => void packs.pick(false)}><FileArchive aria-hidden="true" /> Add from a file</Button>
       <Button variant="outline" size="sm" class={BTN} disabled={packs.busy} onclick={() => void packs.pick(true)}><FolderOpen aria-hidden="true" /> Add from a folder</Button>
     </div>
+    {#if DESIGNS_REPO_URL}
+      <p class="text-muted-foreground text-[12.5px]" data-designs-link>Looking for designs? Players share screens, looks and panels in the <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => void openLink('designs')}>community repository on GitHub</button>: download a .codexpack there, then Add from a file.</p>
+    {/if}
     {#if packs.error}<p role="alert" class="text-destructive text-[12.5px]">{packs.error}</p>{/if}
     {#if playError}<p role="status" class="text-warning text-[12.5px]">{playError}</p>{/if}
     {#if !s}

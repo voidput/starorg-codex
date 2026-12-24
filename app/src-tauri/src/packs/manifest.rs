@@ -116,8 +116,19 @@ fn str_field<'a>(
     }
 }
 
+/// This build's version as three plain numbers (a pre-release's too): what an exported pack needs.
+pub fn app_numbers() -> String {
+    let (a, b, c) = semver(app_version()).unwrap_or((0, 0, 0));
+    format!("{a}.{b}.{c}")
+}
+
 /// Parse and check `pack.json`.
 pub fn parse(bytes: &[u8]) -> Result<Manifest, String> {
+    parse_for(bytes, app_version())
+}
+
+/// [`parse`] for the app version `app`.
+pub fn parse_for(bytes: &[u8], app: &str) -> Result<Manifest, String> {
     let text =
         std::str::from_utf8(bytes).map_err(|_| "pack.json is not UTF-8 text.".to_string())?;
     let v: Value = serde_json::from_str(text).map_err(|e| {
@@ -202,12 +213,12 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, String> {
         let Some(want) = semver(n) else {
             return Err("pack.json: \"needs_app\" must be a version like 2.0.0.".into());
         };
-        let have = semver(app_version()).unwrap_or((0, 0, 0));
+        let have = semver(app).unwrap_or((0, 0, 0));
         if want > have {
             return Err(format!(
                 "This pack needs StarOrg Codex {} or newer; this is {}.",
                 clean(n, 32),
-                app_version()
+                clean(app, 32)
             ));
         }
     }

@@ -71,7 +71,7 @@
   border-radius: 0;
 }
 .cp[data-button='pill'] .cp-key .ab-btn {
-  border-radius: 999px;
+  border-radius: min(999px, 26cqmin);
 }
 /* A legend: the lamp strip down the side, lit with the key. */
 .cp[data-button='legend'] .cp-key .ab-btn::before {

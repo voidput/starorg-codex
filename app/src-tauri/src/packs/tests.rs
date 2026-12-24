@@ -361,7 +361,7 @@ fn duplicate_entries_and_two_sounds_for_one_alert_are_refused() {
 #[test]
 fn text_is_cleaned_and_unknown_kinds_and_bad_items_are_named_not_installed() {
     let mut m: serde_json::Value =
-        serde_json::from_slice(&manifest(&["sounds", "look", "mfd", "shaders"])).unwrap();
+        serde_json::from_slice(&manifest(&["sounds", "look", "bars", "shaders"])).unwrap();
     m["name"] = "Night\u{202E}thgil flight\u{0007}".into();
     m["about"] = "a\n\n\tb".into();
     let mut files = good_files();
@@ -393,8 +393,9 @@ fn text_is_cleaned_and_unknown_kinds_and_bad_items_are_named_not_installed() {
     assert!(why("sounds/hull_critical.flac").contains("Not a WAV, Ogg or MP3"));
     assert!(why("sounds/oxygen_low.wav").contains("at most 10 s"));
     assert!(why("looks/broken.json").starts_with("line 3"));
-    assert!(why("mfds/cockpit.json").contains("later version"));
-    assert!(why("mfd").contains("later version"));
+    // Said in the words people know: a screen, not the word of the file.
+    assert!(why("mfds/cockpit.json").contains("does not list the kind screen"));
+    assert!(why("bars").contains("later version"));
 }
 
 #[test]
@@ -651,6 +652,7 @@ fn export_writes_only_the_allowlisted_fields_and_reads_back() {
     let meta = export::ExportMeta {
         id: "my.sounds".into(),
         name: "My \u{202E}sounds".into(),
+        version: String::new(),
         author: "Me".into(),
         license: "CC0-1.0".into(),
         about: String::new(),
@@ -887,4 +889,103 @@ fn diagnostics_name_ids_versions_and_kinds_only() {
     ] {
         assert!(!text.contains(secret), "{secret}");
     }
+}
+
+/// A whole screen as the designer shares one.
+fn screen() -> Vec<u8> {
+    include_bytes!("../../../../fixtures/pack-sample/mfds/night-desk.json").to_vec()
+}
+
+fn screens_only(needs: &str) -> Vec<(String, Vec<u8>)> {
+    let mut m: serde_json::Value = serde_json::from_slice(&manifest(&["mfd", "gauges"])).unwrap();
+    m["needs_app"] = needs.into();
+    vec![
+        ("pack.json".into(), serde_json::to_vec(&m).unwrap()),
+        ("mfds/night-desk.json".into(), screen()),
+    ]
+}
+
+#[test]
+fn a_pack_with_only_screens_installs_and_an_unknown_kind_beside_them_stays_out() {
+    let t = tempfile::tempdir().unwrap();
+    let s = Store::new(t.path().join("packs"));
+    let c = read_bytes(zip_of(&screens_only("1.0.0")), None).unwrap();
+    assert_eq!(c.kinds, [PackKind::Mfd]);
+    assert_eq!(c.unknown_kinds, ["gauges"]);
+    assert_eq!(c.docs[0].0.name, "Night desk");
+    s.install(&c, PackOrigin::File, false).unwrap();
+    let p = s.get(&c.info.id).unwrap();
+    let id = p.docs[0].id.clone().unwrap();
+    assert_eq!(id.len(), 16);
+    // Its own switch, and its place in the pack's folder.
+    assert_eq!(p.kinds_on, [PackKind::Mfd]);
+    assert_eq!(
+        std::fs::read(s.root().join(&c.info.id).join("1.0.0/mfds/night-desk.json")).unwrap(),
+        screen()
+    );
+    s.set_kind(&c.info.id, PackKind::Mfd, false)
+        .unwrap()
+        .unwrap();
+    assert!(s.get(&c.info.id).unwrap().kinds_on.is_empty());
+}
+
+#[test]
+fn a_pack_for_a_newer_app_is_refused_by_the_version_it_is_read_with() {
+    let read_with = |needs: &str, app: &str| {
+        read::read_for(
+            unpack(&mut fake(&screens_only(needs))).unwrap(),
+            None,
+            String::new(),
+            app,
+        )
+    };
+    assert!(read_with("2.0.0", "2.0.0").is_ok());
+    assert!(read_with("2.0.0", "2.0.0-alpha.1").is_ok());
+    assert!(read_with("2.0.0", "2.1.3").is_ok());
+    assert_eq!(
+        read_with("2.0.0", "1.13.0").unwrap_err(),
+        "This pack needs StarOrg Codex 2.0.0 or newer; this is 1.13.0."
+    );
+    assert!(
+        manifest::app_numbers()
+            .split('.')
+            .all(|n| n.parse::<u64>().is_ok())
+    );
+}
+
+/// The packs of the community designs repository, built by its own script into the folder
+/// `CODEX_DESIGN_PACKS`: `cargo test --lib design_repository -- --ignored`.
+#[test]
+#[ignore = "needs CODEX_DESIGN_PACKS, a folder of .codexpack files"]
+fn design_repository_packs_are_accepted_by_2_0_and_refused_by_1_13() {
+    let dir = std::env::var_os("CODEX_DESIGN_PACKS").expect("CODEX_DESIGN_PACKS");
+    let mut n = 0;
+    for e in std::fs::read_dir(dir).unwrap() {
+        let path = e.unwrap().path();
+        if path.extension().is_none_or(|x| x != "codexpack") {
+            continue;
+        }
+        n += 1;
+        let files = || {
+            let (mut r, _) = archive::open_file(&path).unwrap();
+            unpack(&mut r).unwrap()
+        };
+        let c = read::read_for(files(), None, String::new(), "2.0.0").unwrap();
+        println!(
+            "{} {}: {:?}, {} docs, skipped {:?}, unknown {:?}",
+            c.info.id,
+            c.info.pack_version,
+            c.kinds,
+            c.docs.len(),
+            c.skipped,
+            c.unknown_kinds
+        );
+        assert!(c.skipped.is_empty() && c.unknown_kinds.is_empty());
+        let e = read::read_for(files(), None, String::new(), "1.13.0").unwrap_err();
+        assert!(
+            e.contains("needs StarOrg Codex 2.0.0 or newer; this is 1.13.0"),
+            "{e}"
+        );
+    }
+    assert!(n > 0);
 }

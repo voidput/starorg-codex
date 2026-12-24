@@ -10,7 +10,8 @@
  */
 import { call } from './client';
 
-export type PackKind = 'sounds' | 'look' | 'panel';
+/** `mfd`: the word pack files use for a screen; the window never shows it. */
+export type PackKind = 'sounds' | 'look' | 'panel' | 'mfd';
 export type PackOrigin = 'file' | 'folder';
 export type PackExportSource = 'own' | 'voice';
 
@@ -122,6 +123,7 @@ export interface PackRemovePlan {
   sounds: number;
   looks: number;
   panels: number;
+  screens: number;
   /** Plain sentences; empty: nothing dangles. */
   dangling: string[];
 }
@@ -187,6 +189,8 @@ export interface PackExportPick {
 export interface PackExportRequest {
   id: string;
   name: string;
+  /** The pack's version, like `1.0.0`. */
+  version: string;
   author: string;
   license: string;
   about: string;
@@ -196,7 +200,7 @@ export interface PackExportRequest {
 }
 
 export interface PackExportDoc {
-  kind: 'look' | 'panel';
+  kind: 'look' | 'panel' | 'mfd';
   text: string;
 }
 
@@ -206,6 +210,7 @@ export interface PackExported {
   sounds: number;
   looks: number;
   panels: number;
+  screens: number;
 }
 
 /** Event: a window added, removed or switched a pack (no payload; read `packs_documents` again). */

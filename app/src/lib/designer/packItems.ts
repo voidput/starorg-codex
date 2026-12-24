@@ -1,5 +1,5 @@
 /**
- * Looks and panels of content packs in the designer (docs/plans/specs/v2-content-packs.md,
+ * Looks, panels and whole screens of content packs in the designer (docs/plans/specs/v2-content-packs.md,
  * v2-panel-designer.md): each `packs_documents` answer read as an import (`parsePanel` /
  * `parseLook` through the import preview, never `stored`), so a pack panel's dangerous buttons
  * are stripped and a newer element is a placeholder. A document that does not read is listed
@@ -15,13 +15,13 @@ import { BUILTIN_PANELS } from './builtins/index.ts';
 import { designLookRefs, designPanelRefs, removePanel, type Design } from './designs.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_FORMAT, isBuiltinLookId, type Look } from './look.ts';
 import { PANEL_FORMAT, type Panel } from './panel.ts';
-import { buildPreview, exportDesign, readShareText, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
+import { SHARE_FORMAT, buildPreview, exportDesign, readShareText, type ImportPreview, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
 import { cleanText } from './text.ts';
 
 export interface PackItem {
   /** The id a design names it by. */
   ref: string;
-  kind: 'panel' | 'look';
+  kind: 'panel' | 'look' | 'screen';
   pack: string;
   packName: string;
   /** The document's own name when it reads, else the one the pack list shows. */
@@ -33,22 +33,69 @@ export interface PackItem {
   /** What the import preview says about it (one of the two, by kind); both null: it did not read. */
   panel: PanelPreview | null;
   look: LookPreview | null;
+  /** A whole screen (a `mfd` file): what it holds, and the design with the panels and looks it brings. */
+  screen: PackScreen | null;
   error: string | null;
+}
+
+/**
+ * A pack's screen ready to draw: read-only, under the item's own id. The panels and looks in the
+ * file are named from it (`<id>-u0`, `<id>-l0`), so they never meet the user's or another item's; they are
+ * not offered on their own.
+ */
+export interface PackScreen {
+  preview: ImportPreview;
+  design: Design;
+  panels: Record<string, { panel: Panel }>;
+  looks: Record<string, Look>;
+}
+
+function packScreen(ref: string, packName: string, preview: ImportPreview): PackScreen | null {
+  if (!preview.design) return null;
+  const panels: PackScreen['panels'] = Object.create(null);
+  const looks: PackScreen['looks'] = Object.create(null);
+  for (const p of preview.panels) panels[`${ref}-u${p.index}`] = { panel: p.panel };
+  for (const l of preview.looks) looks[`${ref}-l${l.index}`] = l.look;
+  const design = structuredClone(preview.design.design) as Design;
+  design.id = ref;
+  // Names of the author's packs are no part of a file; ours say what is missing.
+  delete design.pack_items;
+  const names: NonNullable<Design['pack_items']> = {};
+  // Only the file's own and the built-in ones: another id must never name something of this PC.
+  const own = (r: string, there: object, builtin: boolean) => {
+    if (builtin) return r;
+    const id = `${ref}-${r}`.slice(0, 64);
+    if (!Object.hasOwn(there, id)) names[id] = { pack: packName, name: r };
+    return id;
+  };
+  const look = (r: string) => own(r, looks, isBuiltinLookId(r));
+  design.hints = { ...design.hints, look: look(design.hints.look) };
+  for (const pg of design.pages) {
+    if (pg.look) pg.look = look(pg.look);
+    for (const x of pg.panels) x.panel = own(x.panel, panels, Object.hasOwn(BUILTIN_PANELS, x.panel));
+  }
+  if (Object.keys(names).length) design.pack_items = names;
+  return { preview, design, panels, looks };
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** One pack document read as an import. */
 export function readPackDoc(d: PackDocument, opts: PreviewOpts = {}): PackItem {
-  const kind = d.kind === 'look' ? 'look' : 'panel';
-  const out: PackItem = { ref: d.id, kind, pack: d.pack, packName: cleanText(d.pack_name, 60)?.text || d.pack, name: cleanText(d.name, 40)?.text || kind, local: d.local, license: cleanText(d.license, 64)?.text || null, panel: null, look: null, error: null };
+  const kind = d.kind === 'look' ? 'look' : d.kind === 'mfd' ? 'screen' : 'panel';
+  const out: PackItem = { ref: d.id, kind, pack: d.pack, packName: cleanText(d.pack_name, 60)?.text || d.pack, name: cleanText(d.name, 40)?.text || kind, local: d.local, license: cleanText(d.license, 64)?.text || null, panel: null, look: null, screen: null, error: null };
   const bad = (error: string) => ({ ...out, error });
   const r = readShareText(d.text);
   if (!r.ok) return bad(r.error);
   // A pack file is the bare document of its own folder's kind, nothing else.
-  if (r.doc.format !== (kind === 'panel' ? PANEL_FORMAT : LOOK_FORMAT)) return bad(`Not a ${kind} document.`);
+  if (r.doc.format !== (kind === 'panel' ? PANEL_FORMAT : kind === 'look' ? LOOK_FORMAT : SHARE_FORMAT) || (kind === 'screen' && r.doc.kind !== 'mfd')) return bad(`Not a ${kind} document.`);
   const p = buildPreview(r.doc, { ...opts, keepDangerous: false });
   if (!p.ok) return bad(p.error.replace(/^(Panel|Look) 1: /, ''));
+  if (kind === 'screen') {
+    out.screen = packScreen(d.id, out.packName, p.preview);
+    out.name = p.preview.name;
+    return out.screen ? out : bad('The file holds no design.');
+  }
   out.panel = p.preview.panels[0] ?? null;
   out.look = p.preview.looks[0] ?? null;
   out.name = out.panel?.name ?? out.look?.name ?? out.name;
@@ -59,13 +106,28 @@ export function readPackDoc(d: PackDocument, opts: PreviewOpts = {}): PackItem {
 export function readPackDocs(docs: readonly PackDocument[], opts: PreviewOpts = {}): PackItem[] {
   const seen = new Set<string>();
   return docs
-    .filter((d) => d.kind === 'look' || d.kind === 'panel')
+    .filter((d) => d.kind === 'look' || d.kind === 'panel' || d.kind === 'mfd')
     .map((d) => {
       const it = readPackDoc(d, opts);
       const taken = !ID.test(it.ref) || seen.has(it.ref) || isBuiltinLookId(it.ref) || Object.hasOwn(BUILTIN_PANELS, it.ref);
       seen.add(it.ref);
-      return taken ? { ...it, panel: null, look: null, error: it.error ?? 'Its id cannot be used here.' } : it;
+      return taken ? { ...it, panel: null, look: null, screen: null, error: it.error ?? 'Its id cannot be used here.' } : it;
     });
+}
+
+/** The packs' screens as designs that can be shown (never edited or saved as they are). */
+export function packDesigns(items: readonly PackItem[]): Design[] {
+  return items.flatMap((it) => (it.screen ? [it.screen.design] : []));
+}
+
+/** What a list says about a screen: dangerous buttons taken out, parts of a newer version, a look that fails a check. */
+export function screenNotes(s: PackScreen): string[] {
+  const out: string[] = [];
+  const n = s.preview.panels.reduce((a, p) => a + p.removed.length, 0);
+  if (n) out.push(`${n} dangerous ${n === 1 ? 'button' : 'buttons'} removed`);
+  if (s.preview.panels.some((p) => p.newer.length) || s.preview.design!.missing.length) out.push('parts need a newer version');
+  if (s.preview.looks.some((l) => l.failures.length)) out.push('fails a contrast check');
+  return out;
 }
 
 export interface PackGroup {
@@ -92,12 +154,14 @@ export function packGroups(items: readonly PackItem[], kind: PackItem['kind']): 
 export function withPackPanels(user: Readonly<Record<string, { panel: Panel }>>, items: readonly PackItem[]): Record<string, { panel: Panel }> {
   const out: Record<string, { panel: Panel }> = Object.create(null);
   for (const it of items) if (it.panel) out[it.ref] = { panel: it.panel.panel };
+  for (const it of items) if (it.screen) Object.assign(out, it.screen.panels);
   return Object.assign(out, user);
 }
 
 export function withPackLooks(user: Readonly<Record<string, Look>>, items: readonly PackItem[]): Record<string, Look> {
   const out: Record<string, Look> = Object.create(null);
   for (const it of items) if (it.look) out[it.ref] = it.look.look;
+  for (const it of items) if (it.screen) Object.assign(out, it.screen.looks);
   return Object.assign(out, user);
 }
 

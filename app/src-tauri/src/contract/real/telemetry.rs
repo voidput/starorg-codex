@@ -29,6 +29,7 @@ use starorg_core::apply::Target;
 use starorg_core::config::Config;
 use starorg_core::discovery::Channel;
 use starorg_core::telemetry::sound_library::{self, Library, LibraryError};
+use starorg_core::telemetry::watches::{log_watches, set_log_watches};
 use starorg_core::telemetry::{self as gate, Settings};
 use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
 use starorg_telemetry::client::LoopbackAddr;
@@ -285,6 +286,7 @@ impl RealBackend {
                     f.channel(&t.channel).ok()?.dir.clone(),
                 ))
             });
+        self.telemetry.set_log_watches(log_watches(&self.config()));
         self.telemetry.set_gamelog(
             source,
             s.people_active(),
@@ -324,6 +326,24 @@ impl RealBackend {
         let s = schema::load_or_extract(&exe, &dir, &key).map_err(|e| e.to_string())?;
         self.sizes_changed();
         Ok(s)
+    }
+}
+
+impl RealBackend {
+    /// Change the saved watches; the running reader follows.
+    fn change_watches(
+        &self,
+        f: impl FnOnce(&mut Vec<TelemetryLogWatch>),
+    ) -> CmdResult<TelemetryLogWatches> {
+        let _cfg = self.config_lock();
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let mut all = log_watches(&cfg);
+        f(&mut all);
+        all.sort_by_key(|w| w.slot);
+        set_log_watches(&mut cfg, &all);
+        cfg.save(self.dirs()).map_err(io)?;
+        self.telemetry.set_log_watches(all.clone());
+        Ok(TelemetryLogWatches::of(all))
     }
 }
 
@@ -706,6 +726,7 @@ impl TelemetryBackend for RealBackend {
         }
         // Game.log needs no schema: it runs with or without the stream.
         if s.gamelog_active() {
+            self.telemetry.set_log_watches(log_watches(&self.config()));
             self.telemetry.set_gamelog(
                 Some(GameLogSource::Channel(ch.dir.clone())),
                 s.people_active(),
@@ -1042,6 +1063,50 @@ impl TelemetryBackend for RealBackend {
         let packs = crate::contract::packs::PacksBackend::packs_store(self).sound_index();
         crate::telemetry::alert_test_with(&self.telemetry_alert_settings(), &packs, &req.rule)
             .map_err(|(code, m)| err(code, m))
+    }
+
+    fn telemetry_log_watches(&self) -> CmdResult<TelemetryLogWatches> {
+        Ok(TelemetryLogWatches::of(log_watches(&self.config())))
+    }
+
+    fn telemetry_log_watch_save(&self, req: TelemetryLogWatch) -> CmdResult<TelemetryLogWatches> {
+        let w = req.checked().map_err(|m| err(ErrorCode::Invalid, m))?;
+        self.change_watches(|all| {
+            all.retain(|x| x.slot != w.slot);
+            all.push(w);
+        })
+    }
+
+    fn telemetry_log_watch_remove(
+        &self,
+        req: TelemetryLogWatchRef,
+    ) -> CmdResult<TelemetryLogWatches> {
+        self.change_watches(|all| all.retain(|x| x.slot != req.slot))
+    }
+
+    fn telemetry_log_watch_test(
+        &self,
+        req: TelemetryLogWatchTest,
+    ) -> CmdResult<TelemetryLogWatchResult> {
+        // The channel that is streamed, else the one the app is on.
+        let dir = self
+            .telemetry
+            .target()
+            .and_then(|t| {
+                let f = self.resolve(&t).ok()?;
+                Some(f.channel(&t.channel).ok()?.dir.clone())
+            })
+            .or_else(|| {
+                let st = self.telemetry_status().ok()?;
+                let t = crate::telemetry::background_target(&st.channels, None)?;
+                let f = self.resolve(&t).ok()?;
+                Some(f.channel(&t.channel).ok()?.dir.clone())
+            });
+        let path = dir
+            .and_then(|d| starorg_core::paths::resolve_ci(&d, &["Game.log"]).ok())
+            .map(|r| r.path);
+        starorg_telemetry::gamelog::watch::scan(path.as_deref(), &req.pattern)
+            .map_err(|m| err(ErrorCode::Invalid, m))
     }
 
     fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {

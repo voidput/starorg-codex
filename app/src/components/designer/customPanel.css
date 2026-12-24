@@ -353,6 +353,7 @@
   border-style: dotted;
 }
 .cp-missing[data-missing='unknown_signal'],
+.cp-missing[data-missing='no_watch'],
 .cp-missing[data-missing='unknown_kind'],
 .cp-missing[data-missing='identity'] {
   font-weight: 500;

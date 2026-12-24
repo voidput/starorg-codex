@@ -4,6 +4,7 @@ import f_combat from './panels/combat.ts';
 import f_controls from './panels/controls.ts';
 import f_flight from './panels/flight.ts';
 import f_foot from './panels/foot.ts';
+import f_gamelog from './panels/gamelog.ts';
 import f_ground from './panels/ground.ts';
 import f_mining from './panels/mining.ts';
 import f_missions from './panels/missions.ts';
@@ -17,6 +18,7 @@ export const PANEL_FILES: readonly PanelGroup[] = [
   f_controls,
   f_flight,
   f_foot,
+  f_gamelog,
   f_ground,
   f_mining,
   f_missions,

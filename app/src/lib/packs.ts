@@ -7,14 +7,15 @@
 import type { PackDoc, PackExportOptions, PackExportPick, PackExportSound, PackKind, PackPreview, PackRemovePlan, PacksIndex, PackSound, PackView } from './contract/packs';
 
 /** The kinds in the order the list shows them. */
-export const KIND_ORDER: readonly PackKind[] = ['sounds', 'look', 'panel'];
+export const KIND_ORDER: readonly PackKind[] = ['mfd', 'sounds', 'look', 'panel'];
 
 export function kindLabel(k: PackKind): string {
-  return k === 'sounds' ? 'Sounds' : k === 'look' ? 'Looks' : 'Panels';
+  return k === 'sounds' ? 'Sounds' : k === 'look' ? 'Looks' : k === 'mfd' ? 'Screens' : 'Panels';
 }
 
 /** What a kind's switch means while it is on. */
 export function kindHint(k: PackKind): string {
+  if (k === 'mfd') return 'On; listed in the Designer under Screens';
   return k === 'sounds' ? 'On; offered in the alert sound menus' : k === 'look' ? 'On; offered in the Designer as a look' : 'On; offered in the Designer as a panel';
 }
 
@@ -22,11 +23,13 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** "2 sounds, 1 look, 1 panel" */
+/** "1 screen, 2 sounds, 1 look, 1 panel" */
 export function packSummary(p: Pick<PackView, 'sounds' | 'docs'>): string {
   const looks = p.docs.filter((d) => d.kind === 'look').length;
   const panels = p.docs.filter((d) => d.kind === 'panel').length;
+  const screens = p.docs.filter((d) => d.kind === 'mfd').length;
   const parts: string[] = [];
+  if (screens) parts.push(plural(screens, 'screen'));
   if (p.sounds.length) parts.push(plural(p.sounds.length, 'sound'));
   if (looks) parts.push(plural(looks, 'look'));
   if (panels) parts.push(plural(panels, 'panel'));
@@ -71,8 +74,9 @@ export function previewRows(p: PackView): PreviewRow[] {
   const sounds = p.sounds.map((s: PackSound) => ({ kind: 'sounds' as const, label: alertWords(s.alert), detail: `${s.format.toUpperCase()}, ${secondsText(s.duration_ms)}`, alert: s.alert, sha256: s.sha256 }));
   const docs = [...p.docs]
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name))
-    .map((d: PackDoc) => ({ kind: d.kind, label: d.name, detail: `${d.kind === 'look' ? 'Look' : 'Panel'}, ${bytesText(d.bytes)}`, sha256: d.sha256 }));
-  return [...sounds, ...docs];
+    .map((d: PackDoc) => ({ kind: d.kind, label: d.name, detail: `${d.kind === 'look' ? 'Look' : d.kind === 'mfd' ? 'Screen' : 'Panel'}, ${bytesText(d.bytes)}`, sha256: d.sha256 }));
+  // Screens first: what most packs are for.
+  return [...docs.filter((d) => d.kind === 'mfd'), ...sounds, ...docs.filter((d) => d.kind !== 'mfd')];
 }
 
 /** What the preview's main button does. */
@@ -84,7 +88,7 @@ export function installAction(p: PackPreview): InstallAction {
     return {
       kind: 'replace',
       label: `Replace ${p.installed}`,
-      note: `${p.pack.info.name} ${p.installed} is installed. Adding ${p.pack.info.pack_version} replaces it; looks and panels of the same file keep their place in your layouts.`,
+      note: `${p.pack.info.name} ${p.installed} is installed. Adding ${p.pack.info.pack_version} replaces it; screens, looks and panels of the same file keep their place in your layouts.`,
     };
   return { kind: 'install', label: 'Add pack' };
 }
@@ -118,7 +122,7 @@ export function indexNote(i: PacksIndex): { text: string; kept: string } | null 
 export function removeText(plan: PackRemovePlan): { description: string; dangling: string[] } {
   const what = packSummary({
     sounds: new Array(plan.sounds).fill(null) as PackSound[],
-    docs: [...(new Array(plan.looks).fill({ kind: 'look' }) as PackDoc[]), ...(new Array(plan.panels).fill({ kind: 'panel' }) as PackDoc[])],
+    docs: [...(new Array(plan.looks).fill({ kind: 'look' }) as PackDoc[]), ...(new Array(plan.panels).fill({ kind: 'panel' }) as PackDoc[]), ...(new Array(plan.screens).fill({ kind: 'mfd' }) as PackDoc[])],
   });
   return {
     description: `Removes ${plan.name} ${plan.version} and its files (${what}). Copies you made from it stay.`,
@@ -139,6 +143,27 @@ export function validPackId(id: string): boolean {
 /** Names in `packs/` that are the store's own, so never a pack id (a test compares them with Rust's). */
 export const RESERVED_IDS: readonly string[] = ['installed.json', 'dev'];
 
+/** An exported pack's version: three numbers, so a later one can be told from an earlier one. */
+export const PACK_VERSION = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/;
+
+/** The licences offered by name: those the community designs repository takes. "Other" is typed. */
+export const LICENSES: readonly { id: string; label: string }[] = [
+  { id: 'CC0-1.0', label: 'CC0 1.0: anyone may use it for anything' },
+  { id: 'CC-BY-4.0', label: 'CC BY 4.0: anyone may use it, naming you' },
+  { id: 'CC-BY-SA-4.0', label: 'CC BY-SA 4.0: naming you, changed copies under the same licence' },
+  { id: 'MIT', label: 'MIT: anyone may use it, keeping your notice' },
+];
+
+/** The screens of a pack that a window shows now: Remove says their place will read "missing". */
+export function shownScreens(p: Pick<PackView, 'docs'> | undefined, shown: { main: string | null; display: string | null }): string[] {
+  return (p?.docs ?? [])
+    .filter((d) => d.kind === 'mfd' && d.id)
+    .flatMap((d) => [
+      ...(d.id === shown.main ? [`Cockpit view shows the screen "${d.name}": its place shows "missing".`] : []),
+      ...(d.id === shown.display ? [`The display window shows the screen "${d.name}": its place shows "missing".`] : []),
+    ]);
+}
+
 /** A key for one offered sound. */
 export function exportKey(s: Pick<PackExportSound, 'alert' | 'source' | 'pack' | 'file'>): string {
   return `${s.alert}|${s.source}|${s.pack ?? s.file ?? ''}`;
@@ -149,12 +174,13 @@ export function exportDefaults(o: PackExportOptions): Set<string> {
   return new Set(o.sounds.filter((s) => s.ticked).map(exportKey));
 }
 
-/** Why the picks cannot be exported now, or null. One sound per alert; `docs`: looks and panels ticked. */
-export function exportProblem(o: PackExportOptions, ticked: ReadonlySet<string>, id: string, name: string, docs = 0): string | null {
+/** Why the picks cannot be exported now, or null. One sound per alert; `docs`: screens, looks and panels ticked. */
+export function exportProblem(o: PackExportOptions, ticked: ReadonlySet<string>, id: string, name: string, docs = 0, version = '1.0.0'): string | null {
   if (!validPackId(id)) return 'The id needs 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit, and not a name the app keeps for itself.';
   if (!name.trim()) return 'A name is needed.';
+  if (!PACK_VERSION.test(version.trim())) return 'The version needs three numbers, like 1.0.0.';
   const picked = o.sounds.filter((s) => ticked.has(exportKey(s)));
-  if (!picked.length && !docs) return 'Tick at least one sound, look or panel.';
+  if (!picked.length && !docs) return 'Tick at least one screen, sound, look or panel.';
   const seen = new Set<string>();
   for (const s of picked) {
     if (seen.has(s.alert)) return `Two sounds are ticked for ${alertWords(s.alert)}; keep one.`;
@@ -164,8 +190,8 @@ export function exportProblem(o: PackExportOptions, ticked: ReadonlySet<string>,
 }
 
 /** "1 sound, 2 looks" of an exported pack. */
-export function exportedText(r: { sounds: number; looks: number; panels: number }): string {
-  return ([[r.sounds, 'sound'], [r.looks, 'look'], [r.panels, 'panel']] as const).filter(([n]) => n > 0).map(([n, w]) => plural(n, w)).join(', ');
+export function exportedText(r: { sounds: number; looks: number; panels: number; screens: number }): string {
+  return ([[r.screens, 'screen'], [r.sounds, 'sound'], [r.looks, 'look'], [r.panels, 'panel']] as const).filter(([n]) => n > 0).map(([n, w]) => plural(n, w)).join(', ');
 }
 
 /** The picks for `packs_export`; a voice line's bytes (base64) come from `voiceData` (the bundled file). */

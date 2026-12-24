@@ -28479,11 +28479,34 @@
       "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
     }
   ],
+  "packs_documents_screen": [
+    {
+      "id": "000000000000d0c1",
+      "kind": "mfd",
+      "license": "CC-BY-4.0",
+      "local": false,
+      "name": "Night desk",
+      "pack": "example.night-flight",
+      "pack_name": "Night flight",
+      "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
+    },
+    {
+      "id": "000000000000d0c2",
+      "kind": "mfd",
+      "license": "CC-BY-4.0",
+      "local": true,
+      "name": "Night desk",
+      "pack": "example.dev-look",
+      "pack_name": "Dev look",
+      "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
+    }
+  ],
   "packs_export": {
     "bytes": 902,
     "file_name": "my.sounds.codexpack",
     "looks": 0,
     "panels": 0,
+    "screens": 0,
     "sounds": 1
   },
   "packs_export_options": {
@@ -28610,9 +28633,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28621,7 +28652,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.night-flight",
           "legacy": false,
@@ -28633,12 +28664,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": false,
         "origin": "file",
@@ -28669,15 +28702,23 @@
           {
             "bytes": 1059,
             "file": "dim-red",
-            "id": "000000000000d0c3",
+            "id": "000000000000d0c4",
             "kind": "look",
             "name": "Dim red",
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c5",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c4",
+            "id": "000000000000d0c6",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28686,7 +28727,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -28698,12 +28739,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,
@@ -28749,9 +28792,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28760,7 +28811,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.night-flight",
           "legacy": false,
@@ -28772,12 +28823,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": false,
         "origin": "file",
@@ -28812,7 +28865,7 @@
     "packs": []
   },
   "packs_preview_file": {
-    "bytes": 10092,
+    "bytes": 14910,
     "installed": null,
     "named_by": [],
     "origin": "file",
@@ -28827,6 +28880,14 @@
           "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
         },
         {
+          "bytes": 4788,
+          "file": "night-desk",
+          "id": null,
+          "kind": "mfd",
+          "name": "Night desk",
+          "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+        },
+        {
           "bytes": 1363,
           "file": "speed",
           "id": null,
@@ -28838,7 +28899,7 @@
       "has_icon": false,
       "has_license": true,
       "info": {
-        "about": "A dim red look, a speed panel and two short tones.",
+        "about": "A dim red look, a speed panel, a two page screen and two short tones.",
         "author": "Example",
         "id": "example.night-flight",
         "legacy": false,
@@ -28850,12 +28911,14 @@
       "kinds": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "kinds_on": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "local": false,
       "origin": null,
@@ -28882,7 +28945,7 @@
     "unknown_kinds": []
   },
   "packs_preview_installed": {
-    "bytes": 10092,
+    "bytes": 14910,
     "installed": "1.0.0",
     "named_by": [],
     "origin": "file",
@@ -28897,6 +28960,14 @@
           "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
         },
         {
+          "bytes": 4788,
+          "file": "night-desk",
+          "id": null,
+          "kind": "mfd",
+          "name": "Night desk",
+          "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+        },
+        {
           "bytes": 1363,
           "file": "speed",
           "id": null,
@@ -28908,7 +28979,7 @@
       "has_icon": false,
       "has_license": true,
       "info": {
-        "about": "A dim red look, a speed panel and two short tones.",
+        "about": "A dim red look, a speed panel, a two page screen and two short tones.",
         "author": "Example",
         "id": "example.night-flight",
         "legacy": false,
@@ -28920,12 +28991,14 @@
       "kinds": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "kinds_on": [
         "sounds",
         "look",
-        "panel"
+        "panel",
+        "mfd"
       ],
       "local": false,
       "origin": null,
@@ -28964,9 +29037,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -28975,7 +29056,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -28987,12 +29068,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,
@@ -29034,6 +29117,7 @@
     "looks": 1,
     "name": "Night flight",
     "panels": 1,
+    "screens": 1,
     "sounds": 2,
     "version": "1.0.0"
   },
@@ -29044,15 +29128,23 @@
           {
             "bytes": 1059,
             "file": "dim-red",
-            "id": "000000000000d0c3",
+            "id": "000000000000d0c4",
             "kind": "look",
             "name": "Dim red",
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c5",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c4",
+            "id": "000000000000d0c6",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -29061,7 +29153,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -29073,12 +29165,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,
@@ -29124,9 +29218,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -29135,7 +29237,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.night-flight",
           "legacy": false,
@@ -29147,11 +29249,13 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": false,
         "origin": "file",
@@ -29194,9 +29298,17 @@
             "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
+            "bytes": 4788,
+            "file": "night-desk",
+            "id": "000000000000d0c2",
+            "kind": "mfd",
+            "name": "Night desk",
+            "sha256": "bdf656525766dc9f3fca19db4aa0304d0327349699796c46e6a4b1169500eebd"
+          },
+          {
             "bytes": 1363,
             "file": "speed",
-            "id": "000000000000d0c2",
+            "id": "000000000000d0c3",
             "kind": "panel",
             "name": "Speed and lights",
             "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
@@ -29205,7 +29317,7 @@
         "has_icon": false,
         "has_license": true,
         "info": {
-          "about": "A dim red look, a speed panel and two short tones.",
+          "about": "A dim red look, a speed panel, a two page screen and two short tones.",
           "author": "Example",
           "id": "example.dev-look",
           "legacy": false,
@@ -29217,12 +29329,14 @@
         "kinds": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "kinds_on": [
           "sounds",
           "look",
-          "panel"
+          "panel",
+          "mfd"
         ],
         "local": true,
         "origin": null,
@@ -45029,9 +45143,1012 @@
         "states": [],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_accepted",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_accepted.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_completed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_completed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_failed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_failed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_shared",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.contract_shared.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.blueprint_received",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.blueprint_received.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.spawned",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.spawned.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.respawned",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.respawned.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_destroyed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_destroyed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_lost",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ship_lost.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_routed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_routed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_arrived",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.quantum_arrived.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_entered",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_entered.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_left",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.armistice_left.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_entered",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_entered.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_left",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.monitored_left.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.jurisdiction_changed",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.jurisdiction_changed.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.refinery_done",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.refinery_done.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_joined",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_joined.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_left",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_left.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.disconnected",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.disconnected.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.atc_called",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.atc_called.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.in_session",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.place",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "menu",
+          "game",
+          "arena"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.session_time",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.queue_position",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.ships_nearby",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.disconnects",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.last_event",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch1.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch2.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch3.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch4.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch5.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch6.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch7.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8",
+        "kind": "pulse",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8.since",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.watch8.active",
+        "kind": "bool",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "ON",
+          "OFF"
+        ],
+        "unit": null,
+        "verified": true
       }
     ],
-    "version": 2
+    "version": 3
   },
   "starorg_pull": {
     "added": [
@@ -45868,6 +46985,78 @@
       {
         "kind": "respawned",
         "label": "Respawned"
+      },
+      {
+        "kind": "contract_accepted",
+        "label": "Contract accepted"
+      },
+      {
+        "kind": "contract_completed",
+        "label": "Contract completed"
+      },
+      {
+        "kind": "contract_failed",
+        "label": "Contract failed"
+      },
+      {
+        "kind": "contract_shared",
+        "label": "Contract shared with you"
+      },
+      {
+        "kind": "blueprint_received",
+        "label": "Blueprint received"
+      },
+      {
+        "kind": "armistice_entered",
+        "label": "Armistice entered"
+      },
+      {
+        "kind": "monitored_entered",
+        "label": "Monitored space entered"
+      },
+      {
+        "kind": "monitored_left",
+        "label": "Monitored space left"
+      },
+      {
+        "kind": "jurisdiction_changed",
+        "label": "Jurisdiction changed"
+      },
+      {
+        "kind": "atc_called",
+        "label": "ATC called"
+      },
+      {
+        "kind": "watch1",
+        "label": "Game log watch 1"
+      },
+      {
+        "kind": "watch2",
+        "label": "Game log watch 2"
+      },
+      {
+        "kind": "watch3",
+        "label": "Game log watch 3"
+      },
+      {
+        "kind": "watch4",
+        "label": "Game log watch 4"
+      },
+      {
+        "kind": "watch5",
+        "label": "Game log watch 5"
+      },
+      {
+        "kind": "watch6",
+        "label": "Game log watch 6"
+      },
+      {
+        "kind": "watch7",
+        "label": "Game log watch 7"
+      },
+      {
+        "kind": "watch8",
+        "label": "Game log watch 8"
       }
     ],
     "recent": [],
@@ -47131,6 +48320,78 @@
       {
         "kind": "respawned",
         "label": "Respawned"
+      },
+      {
+        "kind": "contract_accepted",
+        "label": "Contract accepted"
+      },
+      {
+        "kind": "contract_completed",
+        "label": "Contract completed"
+      },
+      {
+        "kind": "contract_failed",
+        "label": "Contract failed"
+      },
+      {
+        "kind": "contract_shared",
+        "label": "Contract shared with you"
+      },
+      {
+        "kind": "blueprint_received",
+        "label": "Blueprint received"
+      },
+      {
+        "kind": "armistice_entered",
+        "label": "Armistice entered"
+      },
+      {
+        "kind": "monitored_entered",
+        "label": "Monitored space entered"
+      },
+      {
+        "kind": "monitored_left",
+        "label": "Monitored space left"
+      },
+      {
+        "kind": "jurisdiction_changed",
+        "label": "Jurisdiction changed"
+      },
+      {
+        "kind": "atc_called",
+        "label": "ATC called"
+      },
+      {
+        "kind": "watch1",
+        "label": "Game log watch 1"
+      },
+      {
+        "kind": "watch2",
+        "label": "Game log watch 2"
+      },
+      {
+        "kind": "watch3",
+        "label": "Game log watch 3"
+      },
+      {
+        "kind": "watch4",
+        "label": "Game log watch 4"
+      },
+      {
+        "kind": "watch5",
+        "label": "Game log watch 5"
+      },
+      {
+        "kind": "watch6",
+        "label": "Game log watch 6"
+      },
+      {
+        "kind": "watch7",
+        "label": "Game log watch 7"
+      },
+      {
+        "kind": "watch8",
+        "label": "Game log watch 8"
       }
     ],
     "recent": [],
@@ -48416,6 +49677,78 @@
       {
         "kind": "respawned",
         "label": "Respawned"
+      },
+      {
+        "kind": "contract_accepted",
+        "label": "Contract accepted"
+      },
+      {
+        "kind": "contract_completed",
+        "label": "Contract completed"
+      },
+      {
+        "kind": "contract_failed",
+        "label": "Contract failed"
+      },
+      {
+        "kind": "contract_shared",
+        "label": "Contract shared with you"
+      },
+      {
+        "kind": "blueprint_received",
+        "label": "Blueprint received"
+      },
+      {
+        "kind": "armistice_entered",
+        "label": "Armistice entered"
+      },
+      {
+        "kind": "monitored_entered",
+        "label": "Monitored space entered"
+      },
+      {
+        "kind": "monitored_left",
+        "label": "Monitored space left"
+      },
+      {
+        "kind": "jurisdiction_changed",
+        "label": "Jurisdiction changed"
+      },
+      {
+        "kind": "atc_called",
+        "label": "ATC called"
+      },
+      {
+        "kind": "watch1",
+        "label": "Game log watch 1"
+      },
+      {
+        "kind": "watch2",
+        "label": "Game log watch 2"
+      },
+      {
+        "kind": "watch3",
+        "label": "Game log watch 3"
+      },
+      {
+        "kind": "watch4",
+        "label": "Game log watch 4"
+      },
+      {
+        "kind": "watch5",
+        "label": "Game log watch 5"
+      },
+      {
+        "kind": "watch6",
+        "label": "Game log watch 6"
+      },
+      {
+        "kind": "watch7",
+        "label": "Game log watch 7"
+      },
+      {
+        "kind": "watch8",
+        "label": "Game log watch 8"
       }
     ],
     "recent": [],
@@ -52968,6 +54301,43 @@
       1795123458000
     ]
   },
+  "telemetry_log_watch_save": {
+    "active_max_s": 3600,
+    "max": 8,
+    "pattern_max": 200,
+    "pattern_min": 4,
+    "watches": [
+      {
+        "active_s": 10,
+        "name": "Mock watch",
+        "pattern": "Added notification",
+        "slot": 1
+      }
+    ]
+  },
+  "telemetry_log_watch_test": {
+    "first_ms": 1798112810000,
+    "found": true,
+    "last_ms": 1798113000000,
+    "lines": [
+      {
+        "t_ms": 1798113000000,
+        "text": "[Notice] <SHUDEvent_OnNotification> Added notification \"Leaving Armistice Zone - Caution Advised: \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]"
+      },
+      {
+        "t_ms": 1798112810000,
+        "text": "[Notice] <SHUDEvent_OnNotification> Added notification \"Entering Armistice Zone - Combat Prohibited: \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]"
+      }
+    ],
+    "matched": 2
+  },
+  "telemetry_log_watches": {
+    "active_max_s": 3600,
+    "max": 8,
+    "pattern_max": 200,
+    "pattern_min": 4,
+    "watches": []
+  },
   "telemetry_mission_cooldowns": {
     "config_timers": 3,
     "farm": {
@@ -55636,6 +57006,87 @@
         "pending": false
       },
       "game.locomotion": null,
+      "game.log.armistice_entered": null,
+      "game.log.armistice_entered.since": null,
+      "game.log.armistice_left": null,
+      "game.log.armistice_left.since": null,
+      "game.log.atc_called": null,
+      "game.log.atc_called.since": null,
+      "game.log.blueprint_received": null,
+      "game.log.blueprint_received.since": null,
+      "game.log.contract_accepted": null,
+      "game.log.contract_accepted.since": null,
+      "game.log.contract_completed": null,
+      "game.log.contract_completed.since": null,
+      "game.log.contract_failed": null,
+      "game.log.contract_failed.since": null,
+      "game.log.contract_shared": null,
+      "game.log.contract_shared.since": null,
+      "game.log.disconnected": null,
+      "game.log.disconnected.since": null,
+      "game.log.disconnects": null,
+      "game.log.in_session": null,
+      "game.log.jurisdiction_changed": null,
+      "game.log.jurisdiction_changed.since": null,
+      "game.log.last_event": null,
+      "game.log.monitored_entered": null,
+      "game.log.monitored_entered.since": null,
+      "game.log.monitored_left": null,
+      "game.log.monitored_left.since": null,
+      "game.log.place": null,
+      "game.log.quantum_arrived": null,
+      "game.log.quantum_arrived.since": null,
+      "game.log.quantum_routed": null,
+      "game.log.quantum_routed.since": null,
+      "game.log.queue_position": null,
+      "game.log.refinery_done": null,
+      "game.log.refinery_done.since": null,
+      "game.log.respawned": null,
+      "game.log.respawned.since": null,
+      "game.log.session_joined": null,
+      "game.log.session_joined.since": null,
+      "game.log.session_left": null,
+      "game.log.session_left.since": null,
+      "game.log.session_time": null,
+      "game.log.ship_destroyed": null,
+      "game.log.ship_destroyed.since": null,
+      "game.log.ship_lost": null,
+      "game.log.ship_lost.since": null,
+      "game.log.ships_nearby": null,
+      "game.log.spawned": null,
+      "game.log.spawned.since": null,
+      "game.log.watch1": null,
+      "game.log.watch1.active": null,
+      "game.log.watch1.count": null,
+      "game.log.watch1.since": null,
+      "game.log.watch2": null,
+      "game.log.watch2.active": null,
+      "game.log.watch2.count": null,
+      "game.log.watch2.since": null,
+      "game.log.watch3": null,
+      "game.log.watch3.active": null,
+      "game.log.watch3.count": null,
+      "game.log.watch3.since": null,
+      "game.log.watch4": null,
+      "game.log.watch4.active": null,
+      "game.log.watch4.count": null,
+      "game.log.watch4.since": null,
+      "game.log.watch5": null,
+      "game.log.watch5.active": null,
+      "game.log.watch5.count": null,
+      "game.log.watch5.since": null,
+      "game.log.watch6": null,
+      "game.log.watch6.active": null,
+      "game.log.watch6.count": null,
+      "game.log.watch6.since": null,
+      "game.log.watch7": null,
+      "game.log.watch7.active": null,
+      "game.log.watch7.count": null,
+      "game.log.watch7.since": null,
+      "game.log.watch8": null,
+      "game.log.watch8.active": null,
+      "game.log.watch8.count": null,
+      "game.log.watch8.since": null,
       "game.mode": null,
       "game.net.packet_loss": null,
       "game.net.ping": null,
@@ -55712,7 +57163,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 2
+    "version": 3
   },
   "telemetry_sound_data": {
     "data": "UklGRuQSAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YcASAAAAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/UAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/UAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/UAAJUK6xPlGrIe3R5iG6oUgAv7AFj22eye5YHhAOEo5Jzql/MK/rcIXhLYGUQeHB9GHBgWTg3wAjv4cO645v7h0OBS4znp0fEW/NEGvhCxGLgdPB8OHXAXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9wFw4dPB+4HbEYvhDRBhb80fE56VLj0OD+4bjmcO47+PACTg0YFkYcHB9EHtgZXhK3CAr+l/Oc6ijkAOGB4Z7l2exY9vsAgAuqFGIb3R6yHuUa6xOVCgAAa/UV7BvlTuEj4Z7kVuuA9AX/qAknE2Iafx4AH9gbZBVpDPYBSfei7SjmvOHk4Lrj6Omy8hD9xQeQEUgZAh4wH64cxxYvDuoDL/lC70/nSOLE4PLikOjy8B372wXoDxQYZx1AH2cdFBjoD9sFHfvy8JDo8uLE4EjiT+dC7y/56gMvDscWrhwwHwIeSBmQEcUHEP2y8ujpuuPk4LzhKOai7Un39gFpDGQV2BsAH38eYhonE6gJBf+A9FbrnuQj4U7hG+UV7Gv1AACVCusT5RqyHt0eYhuqFIAL+wBY9tnsnuWB4QDhKOSc6pfzCv63CF4S2BlEHhwfRhwYFk4N8AI7+HDuuOb+4dDgUuM56dHxFvzRBr4QsRi4HTwfDh1wFw4P4wQl+hjw7OeZ4sDgmeLs5xjwJfrjBA4PcBcOHTwfuB2xGL4Q0QYW/NHxOelS49Dg/uG45nDuO/jwAk4NGBZGHBwfRB7YGV4StwgK/pfznOoo5ADhgeGe5dnsWPb7AIALqhRiG90esh7lGusTlQoAAGv1Fewb5U7hI+Ge5FbrgPQF/6gJJxNiGn8eAB/YG2QVaQz2AUn3ou0o5rzh5OC64+jpsvIQ/cUHkBFIGQIeMB+uHMcWLw7qAy/5Qu9P50jixODy4pDo8vAd+9sF6A8UGGcdQB9nHRQY6A/bBR378vCQ6PLixOBI4k/nQu8v+eoDLw7HFq4cMB8CHkgZkBHFBxD9svLo6brj5OC84Sjmou1J9/YBaQxkFdgbAB9/HmIaJxOoCQX/gPRW657kI+FO4RvlFexr9QAAlQrrE+Uash7dHmIbqhSAC/sAWPbZ7J7lgeEA4SjknOqX8wr+twheEtgZRB4cH0YcGBZODfACO/hw7rjm/uHQ4FLjOenR8Rb80Qa+ELEYuB08Hw4dcBcOD+MEJfoY8OznmeLA4Jni7OcY8CX64wQOD3AXDh08H7gdsRi+ENEGFvzR8TnpUuPQ4P7huOZw7jv48AJODRgWRhwcH0Qe2BleErcICv6X85zqKOQA4YHhnuXZ7Fj2+wCAC6oUYhvdHrIe5RrrE5UKAABr9RXsG+VO4SPhnuRW64D0Bf+oCScTYhp/HgAf2BtkFWkM9gFJ96LtKOa84eTguuPo6bLyEP3FB5ARSBkCHjAfrhzHFi8O6gMv+ULvT+dI4sTg8uKQ6PLwHfvbBegPFBhnHUAfZx0UGOgP2wUd+/LwkOjy4sTgSOJP50LvL/nqAy8OxxauHDAfAh5IGZARxQcQ/bLy6Om64+TgvOEo5qLtSff2AWkMZBXYGwAffx5iGicTqAkF/4D0Vuue5CPhTuEb5RXsa/U=",

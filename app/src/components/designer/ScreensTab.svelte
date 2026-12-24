@@ -23,13 +23,16 @@
   import ShareDialog from './ShareDialog.svelte';
   import { MAX_DESIGNS, SHAPE_LABEL, SHAPE_SIZE, duplicateDesign, newDesign, type Design } from '@/lib/designer/designs';
   import { INPUT_KINDS, SHAPES, type InputKind, type Shape } from '@/lib/designer/shapes';
-  import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
+  import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare, type PackItem } from '@/lib/designer/packItems';
   import LookOptions from './LookOptions.svelte';
   import DesignSummary from './DesignSummary.svelte';
+  import PackScreens from './PackScreens.svelte';
+  import { addImport } from '@/lib/designer/addImport';
+  import { showInView } from '@/lib/designer/show';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, dropDesign, putDesign } from '@/lib/designer/layouts';
-  import { lookFor, panelFor, sampleValues, VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
+  import { lookFor, panelFor, sampleValues } from '@/lib/designer/viewer';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -73,6 +76,17 @@
   function duplicate(d: Design) {
     open(null, duplicateDesign(d, freshId('design', designs.map((x) => x.id)), copyName(d.name, designs.map((x) => x.name))));
   }
+  /** A pack's screen as your own, with its panels and looks; it opens for editing. */
+  async function duplicatePack(it: PackItem) {
+    if (!it.screen) return;
+    try {
+      const r = await addImport(it.screen.preview);
+      toast('success', `Added ${r.design?.name}`, `Your own copy, with ${r.panels.length} ${r.panels.length === 1 ? 'panel' : 'panels'} and ${r.looks.length} ${r.looks.length === 1 ? 'look' : 'looks'}.`);
+      if (r.design) open(r.design.id, r.design);
+    } catch (e) {
+      toast('error', 'Not duplicated', e instanceof Error && !('code' in e) ? e.message : toContractError(e).message);
+    }
+  }
   async function remove(d: Design) {
     try {
       await designer.change((l) => dropDesign(l, d.id));
@@ -85,11 +99,7 @@
     }
   }
   function view(d: Design) {
-    try {
-      localStorage.setItem(VIEW_DESIGN_KEY('main'), d.id);
-    } catch {
-      /* storage blocked */
-    }
+    showInView(d.id);
     app.go('tele-view');
   }
 </script>
@@ -127,6 +137,8 @@
     {/if}
 
     <ReadyMade {full} onopen={view} onduplicate={duplicate} />
+
+    <PackScreens {sample} {full} onopen={(it) => it.screen && view(it.screen.design)} onduplicate={(it) => void duplicatePack(it)} />
   </div>
 {/if}
 
