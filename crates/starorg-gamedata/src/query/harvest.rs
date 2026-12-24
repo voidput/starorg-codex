@@ -19,7 +19,7 @@ use super::bodies::GameBodies;
 use super::mined::MiningSpawns;
 use serde::Serialize;
 
-const PREFIXES: &[&str] = &["harvestable_base_", "harvestable_", "plant_"];
+const PREFIXES: &[&str] = &["harvestable_base_", "harvestable_", "plant_", "scrap_"];
 
 /// "Harvestable_SunsetBerry" -> "sunsetberry"; "plant_prota" -> "prota". Letters and digits
 /// only, lower case.
@@ -50,7 +50,8 @@ pub struct HarvestPlace {
     pub system: Option<String>,
     /// The spawn location's key, or the body's planet file name.
     pub key: String,
-    /// `spawn table` (a provider preset), `planet file` (the body's planet file rows), or
+    /// `spawn table` (a provider preset), `spawn table, scrap` (a scrap pickup the table
+    /// rolls, such as `scrap_compboard`), `planet file` (the body's planet file rows), or
     /// `resource library` (only `game-bodies` names the body).
     pub from: &'static str,
     /// Spawn tables only: the entry's weight in its group, summed over entries. Comparable
@@ -91,9 +92,16 @@ pub fn where_harvested(
     for place in spawns.map(|s| s.locations.as_slice()).unwrap_or_default() {
         let planet_file = place.source.as_deref() == Some("planetFile");
         for e in &place.entries {
-            // A spawn table also rolls salvage and scrap without a rock: only its plant
-            // presets are harvestables. A planet file's non-rock rows all are.
-            let plant = |h: &str| planet_file || h.to_ascii_lowercase().starts_with("plant_");
+            // A spawn table also rolls salvage without a rock: only its plant presets and
+            // scrap pickups are picked up by hand. A planet file's non-rock rows all are.
+            let lower = e
+                .harvestable
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let scrap = !planet_file && lower.starts_with("scrap_");
+            let plant =
+                |h: &str| planet_file || scrap || h.to_ascii_lowercase().starts_with("plant_");
             if e.rock.is_some()
                 || !e
                     .harvestable
@@ -122,6 +130,8 @@ pub fn where_harvested(
                         key: place.key.clone(),
                         from: if planet_file {
                             "planet file"
+                        } else if scrap {
+                            "spawn table, scrap"
                         } else {
                             "spawn table"
                         },
@@ -206,7 +216,8 @@ mod tests {
                 {"harvestable": "plant_bogleaf", "spawnShare": 4.5, "cluster": {"minSize": 2, "maxSize": 3, "meanSize": 2.5}},
                 {"harvestable": "plant_bogleaf", "spawnShare": 1.5, "cluster": {"minSize": 5, "maxSize": 10, "meanSize": 7.5}},
                 {"harvestable": "mining_zz", "rock": "MineableRock_Zz", "kind": "ship", "spawnShare": 9},
-                {"harvestable": "salvage_zzhull", "spawnShare": 3}
+                {"harvestable": "salvage_zzhull", "spawnShare": 3},
+                {"harvestable": "scrap_zzboard", "spawnShare": 2}
             ]},
             {"key": "Zeta2", "system": "Zeta", "entries": [
                 {"harvestable": "plant_bogleaf", "spawnShare": 20}
@@ -316,6 +327,10 @@ mod tests {
         assert!(where_harvested(Some(&spawns()), Some(&bodies()), &["Nothing Here"]).is_empty());
         // Salvage in a spawn table has no rock either, and is not a plant.
         assert!(where_harvested(Some(&spawns()), Some(&bodies()), &["salvage zzhull"]).is_empty());
+        // A scrap pickup is found by its item name, marked as scrap.
+        let scrap = where_harvested(Some(&spawns()), Some(&bodies()), &["Zzboard"]);
+        assert_eq!(scrap.len(), 1, "{scrap:?}");
+        assert_eq!(scrap[0].from, "spawn table, scrap");
         assert!(where_harvested(Some(&spawns()), Some(&bodies()), &[]).is_empty());
     }
 }
