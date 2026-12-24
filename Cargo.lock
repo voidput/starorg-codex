@@ -4881,9 +4881,12 @@ name = "starorg-plugin-host"
 version = "1.12.0"
 dependencies = [
  "serde_json",
+ "starorg-devices",
  "starorg-plugin-api",
  "starorg-signals",
  "tempfile",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]

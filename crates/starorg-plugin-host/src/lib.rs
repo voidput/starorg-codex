@@ -10,6 +10,7 @@
 
 mod actions;
 mod audit;
+pub mod bindings;
 mod grants;
 mod host;
 mod link;
