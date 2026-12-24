@@ -147,7 +147,7 @@ four fixed addresses.
 
 ## Plugins
 
-Settings -> Advanced -> **Plugins** lists Live telemetry, the telemetry bridge and the local
+Settings -> Add-ons -> **Plugins** lists Live telemetry, the telemetry bridge and the local
 MCP server as plugins ([details](user-guide.md#plugins)). In this version every plugin is
 built into the app: none is downloaded, and nothing in the list can add one.
 
@@ -194,7 +194,7 @@ assistant on your computer ask read-only questions about your game data ([detail
 - It writes only its cache in the app's cache folder. Shop and commodity prices are used only
   if the UEX files are there: downloaded by the app's **Fetch now** (above), or put there by you. The MCP
   server never downloads them.
-- Its switch is also its row under Settings -> Advanced -> [Plugins](#plugins); it has no
+- Its switch is also its row under Settings -> Add-ons -> [Plugins](#plugins); it has no
   dependency, reads no live telemetry and cannot press keys.
 
 ## Live telemetry (experimental, off by default)

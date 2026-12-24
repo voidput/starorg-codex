@@ -21,7 +21,7 @@ D1 to D8.
 
 ## When it listens
 
-The bridge is also a row under Settings -> Advanced -> **Plugins**, as the built-in plugin
+The bridge is also a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
 `com.voidput.bridge` ([user guide](user-guide.md#plugins)). That row uses the same switch,
 `[bridge] enabled`; nothing else changed: same routes, same port, same rules below. With Live
 telemetry off the row reads "Waiting", and a port that cannot be used is its own waiting

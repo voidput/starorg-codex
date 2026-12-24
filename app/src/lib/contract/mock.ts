@@ -39,7 +39,7 @@
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
  * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
- * Plugins (Settings > Advanced): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
+ * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
  * that does not read: the Settings > Add-ons > Packs list).

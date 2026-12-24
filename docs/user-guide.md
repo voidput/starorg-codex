@@ -1005,7 +1005,7 @@ the shard history included), and nothing else leaves this PC; People are never s
 device, so their line stays "Nothing leaves this PC". While relay sharing is on, the screen's
 line names the relay.
 
-Live telemetry is also a row in **Settings -> Advanced -> [Plugins](#plugins)**, with the same
+Live telemetry is also a row in **Settings -> Add-ons -> [Plugins](#plugins)**, with the same
 switch; turning it off there pauses the bridge and removes the `USER.cfg` line, as here.
 
 **Each part is its own choice, off by default**, and turning one on never turns on another:
@@ -2055,7 +2055,7 @@ Turn it on under Settings → Live telemetry → **Bridge** with **Serve telemet
 programs on this PC** (or with the same switch under **Telemetry settings** on the Live
 telemetry page). Your choice and the port are kept for the next start. It works only
 while Live telemetry is on, for the channel set up for it; the Live telemetry screen does not
-need to be open. The same switch is the bridge's row under Settings -> Advanced ->
+need to be open. The same switch is the bridge's row under Settings -> Add-ons ->
 [Plugins](#plugins); with Live telemetry off the row reads "Waiting" and the bridge keeps its
 switch.
 
@@ -2412,11 +2412,12 @@ sent: [privacy](privacy.md#network).
 
 ## Settings worth knowing
 
-Settings has six categories on the left, one shown at a time: **Game** (install, channels,
+Settings has seven categories on the left, one shown at a time: **Game** (install, channels,
 **Show older channels**, launch hooks, game data), **Live telemetry** (experimental: connection,
 data and recording, display window, relay, alerts and sounds, bridge, LAN view, stream overlay), **Look and window**, **Online and
-privacy** (every download switch, StarOrg Tools, and a count of what is on), **Storage and
-help** (storage, diagnostics) and **Advanced** (Developer mode, [Plugins](#plugins), the local
+privacy** (every download switch, StarOrg Tools, and a count of what is on), **Add-ons**
+([Plugins](#plugins), [content packs](content-packs.md)), **Storage and
+help** (storage, diagnostics) and **Advanced** (Developer mode, the local
 MCP server, the command line). The list is a tree: the arrow beside a category shows its sections, and a
 section takes you to it on that category's page; the section in view is marked. Which
 categories are open is kept for the next start. With the keyboard: Up and Down move, Right
@@ -2476,7 +2477,7 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 
 ### Plugins
 
-**Settings -> Advanced -> Plugins** lists what runs inside the app as plugins: **Live
+**Settings -> Add-ons -> Plugins** lists what runs inside the app as plugins: **Live
 telemetry**, the **Telemetry bridge** and the **Local MCP server**. All three are part of the
 app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
 section, in the same place in `config.toml` as before (`[experimental] telemetry`, `[bridge]

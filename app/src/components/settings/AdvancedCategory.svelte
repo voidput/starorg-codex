@@ -1,7 +1,6 @@
 <script lang="ts">
   /**
-   * Settings > Advanced: Developer mode (with it on: asset cache and memory limit), Plugins (the
-   * list of built-in plugins, PluginsSection.svelte), Experimental
+   * Settings > Advanced: Developer mode (with it on: asset cache and memory limit), Experimental
    * (local MCP server, Live telemetry, notifications, telemetry bridge) and the command line.
    */
   import * as Card from '@/components/ui/card';
@@ -10,7 +9,6 @@
   import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
   import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
   import McpCard from '@/components/settings/McpCard.svelte';
-  import PluginsSection from '@/components/settings/PluginsSection.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import { patchSettings } from '@/lib/settingsNav.svelte';
@@ -51,8 +49,6 @@
       {/if}
     </Card.Content>
   </Card.Root>
-
-  <PluginsSection />
 
   <McpCard />
 

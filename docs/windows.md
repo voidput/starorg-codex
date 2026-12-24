@@ -188,7 +188,7 @@ the Store app, use the in-app steps above.
 
 ## Store notes
 
-- The Store version has the same plugins as the direct download (Settings -> Advanced ->
+- The Store version has the same plugins as the direct download (Settings -> Add-ons ->
   Plugins: Live telemetry, the telemetry bridge, the local MCP server).
 - Desktop apps from the Store run with a package identity, and Windows redirects the app's writes
   to `%APPDATA%` and `%LOCALAPPDATA%` into the package's private folder. So the Store version and a
