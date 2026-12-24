@@ -109,6 +109,9 @@ impl Core {
             for msg in queue {
                 match msg {
                     Msg::Report { idx, run, report } => {
+                        if let Some(q) = self.shared.reports.get(idx) {
+                            q.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                        }
                         self.report(idx, run, report);
                         dirty = true;
                     }

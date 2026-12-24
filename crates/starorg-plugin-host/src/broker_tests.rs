@@ -445,3 +445,57 @@ fn dependency_inside_the_first_start_reads_the_pass_it_runs_in() {
     );
     assert_eq!(lights.asked(), Some(Ok(PluginState::Running)));
 }
+
+/// Review finding: a plugin alternating two refused patterns evicted its own start and its
+/// grants from the audit list.
+#[test]
+fn a_flood_of_refusals_keeps_starts_and_grants_in_the_audit() {
+    let f = fx();
+    let ctx = f.lights.ctx().unwrap();
+    for i in 0..600 {
+        let _ = ctx.subscribe(if i % 2 == 0 { "alert.*" } else { "ship.hull" });
+    }
+    let a = f.host.audit();
+    assert!(
+        a.iter()
+            .any(|e| e.kind == AuditKind::Started && e.plugin.as_str() == LIGHTS)
+    );
+    assert!(
+        a.iter()
+            .any(|e| e.kind == AuditKind::Granted && e.plugin.as_str() == LIGHTS)
+    );
+}
+
+/// Review finding: `report` had no live check and an unbounded queue.
+#[test]
+fn reports_of_an_ended_start_are_dropped_and_the_queue_is_bounded() {
+    let f = fx();
+    let old = f.lights.ctx().unwrap();
+    f.host.set_enabled(LIGHTS, false, true);
+    old.report(Report::Failed("synthetic".into()));
+    f.host.sync();
+    f.host.set_enabled(LIGHTS, true, true);
+    let row = |h: &Host| {
+        h.list()
+            .plugins
+            .into_iter()
+            .find(|p| p.id == LIGHTS)
+            .unwrap()
+            .state
+    };
+    assert_eq!(
+        row(&f.host),
+        PluginState::Running,
+        "an old report fails nothing"
+    );
+    let ctx = f.lights.ctx().unwrap();
+    for _ in 0..10 * crate::REPORTS_QUEUED {
+        ctx.report(Report::ActivityChanged);
+    }
+    assert!(
+        f.host.queued_reports(LIGHTS) <= crate::REPORTS_QUEUED,
+        "bounded"
+    );
+    f.host.sync();
+    assert_eq!(f.host.queued_reports(LIGHTS), 0);
+}

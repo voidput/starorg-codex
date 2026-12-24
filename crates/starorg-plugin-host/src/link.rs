@@ -166,6 +166,16 @@ impl CtxBackend for CtxLink {
     }
 
     fn report(&self, report: Report) {
+        use std::sync::atomic::Ordering;
+        // A start that is over reports nothing, and one plugin cannot queue without bound.
+        if !self.live() {
+            return;
+        }
+        let queued = &self.shared.reports[self.idx];
+        if queued.fetch_add(1, Ordering::SeqCst) >= crate::host::REPORTS_QUEUED {
+            queued.fetch_sub(1, Ordering::SeqCst);
+            return;
+        }
         let _ = self.tx.send(Msg::Report {
             idx: self.idx,
             run: self.run,

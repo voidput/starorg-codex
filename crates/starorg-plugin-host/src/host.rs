@@ -95,7 +95,13 @@ pub(crate) struct Shared {
     /// its starts, so `ctx.dependency` called from a `start` reads the pass it runs in. Seeded
     /// with `Off`. A leaf lock.
     pub(crate) states: Mutex<Vec<starorg_plugin_api::PluginState>>,
+    /// Per plugin: reports sent and not yet handled. At [`REPORTS_QUEUED`] more are dropped.
+    pub(crate) reports: Vec<std::sync::atomic::AtomicUsize>,
 }
+
+/// Reports one plugin may have waiting for the host thread; more are dropped (a report only
+/// asks for a pass, so a dropped one loses nothing the queued ones do not ask for).
+pub const REPORTS_QUEUED: usize = 64;
 
 /// A poisoned leaf lock still holds a consistent value: no plugin code runs under it.
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -320,6 +326,7 @@ impl Host {
             storage_locks: (0..n).map(|_| Mutex::new(())).collect(),
             handles: Mutex::new((0..n).map(|_| Vec::new()).collect()),
             states: Mutex::new(vec![starorg_plugin_api::PluginState::Off; n]),
+            reports: (0..n).map(|_| Default::default()).collect(),
         });
         let (tx, rx) = channel();
         let plugins = nodes.into_iter().map(|n| n.plugin).collect();
@@ -446,6 +453,16 @@ impl Host {
     /// plugin is started.
     pub fn remove_storage(&self, id: &str) -> Result<(), String> {
         crate::storage::remove(&self.shared, id)
+    }
+
+    /// Reports of a plugin waiting for the host thread (tests, diagnostics).
+    pub fn queued_reports(&self, id: &str) -> usize {
+        PluginId::parse(id)
+            .ok()
+            .and_then(|p| self.shared.index.get(&p).copied())
+            .map_or(0, |i| {
+                self.shared.reports[i].load(std::sync::atomic::Ordering::SeqCst)
+            })
     }
 
     /// Recent [`starorg_plugin_api::PluginCtx::log`] lines, oldest first.

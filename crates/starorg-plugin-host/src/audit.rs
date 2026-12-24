@@ -9,6 +9,14 @@ use starorg_plugin_api::PluginId;
 
 /// Entries kept.
 pub const AUDIT_ENTRIES: usize = 500;
+/// Of [`AUDIT_ENTRIES`], at most this many are refusals. Refusals live in a part of their own,
+/// so no number of them evicts a start, a grant or a key press.
+pub const AUDIT_DENIED: usize = 100;
+/// Distinct refusal entries one plugin may hold; more are counted in one `<more refused>`
+/// entry of that plugin.
+pub const AUDIT_DENIED_PER_PLUGIN: usize = 16;
+/// The `what` of a plugin's refusals past [`AUDIT_DENIED_PER_PLUGIN`].
+pub const MORE_REFUSED: &str = "<more refused>";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AuditKind {
@@ -51,35 +59,65 @@ pub struct AuditEntry {
 
 #[derive(Default)]
 pub(crate) struct Audit {
-    ring: VecDeque<AuditEntry>,
+    /// Everything but refusals, oldest first (by `seq`).
+    kept: VecDeque<(u64, AuditEntry)>,
+    /// Refusals, oldest first.
+    denied: VecDeque<(u64, AuditEntry)>,
+    seq: u64,
 }
 
 impl Audit {
+    /// Equal entries (plugin, kind, what) anywhere in their part are merged: the count goes up
+    /// and the entry moves to the newest place with the newest time.
     pub(crate) fn push(&mut self, at_secs: u64, plugin: &PluginId, kind: AuditKind, what: &str) {
         let at = utc(at_secs);
-        if let Some(last) = self.ring.back_mut()
-            && last.plugin == *plugin
-            && last.kind == kind
-            && last.what == what
+        self.seq += 1;
+        let seq = self.seq;
+        let (ring, cap) = if kind == AuditKind::Denied {
+            (&mut self.denied, AUDIT_DENIED)
+        } else {
+            (&mut self.kept, AUDIT_ENTRIES - AUDIT_DENIED)
+        };
+        let same =
+            |e: &AuditEntry, what: &str| e.plugin == *plugin && e.kind == kind && e.what == what;
+        let mut what = what;
+        if kind == AuditKind::Denied
+            && !ring.iter().any(|(_, e)| same(e, what))
+            && ring
+                .iter()
+                .filter(|(_, e)| e.plugin == *plugin && e.what != MORE_REFUSED)
+                .count()
+                >= AUDIT_DENIED_PER_PLUGIN
         {
-            last.count = last.count.saturating_add(1);
-            last.at = at;
+            what = MORE_REFUSED;
+        }
+        if let Some(i) = ring.iter().position(|(_, e)| same(e, what)) {
+            let (_, mut e) = ring.remove(i).expect("found above");
+            e.count = e.count.saturating_add(1);
+            e.at = at;
+            ring.push_back((seq, e));
             return;
         }
-        if self.ring.len() == AUDIT_ENTRIES {
-            self.ring.pop_front();
+        if ring.len() == cap {
+            ring.pop_front();
         }
-        self.ring.push_back(AuditEntry {
-            at,
-            plugin: plugin.clone(),
-            kind,
-            what: what.to_string(),
-            count: 1,
-        });
+        ring.push_back((
+            seq,
+            AuditEntry {
+                at,
+                plugin: plugin.clone(),
+                kind,
+                what: what.to_string(),
+                count: 1,
+            },
+        ));
     }
 
+    /// Both parts, oldest first.
     pub(crate) fn entries(&self) -> Vec<AuditEntry> {
-        self.ring.iter().cloned().collect()
+        let mut all: Vec<&(u64, AuditEntry)> = self.kept.iter().chain(&self.denied).collect();
+        all.sort_by_key(|(seq, _)| *seq);
+        all.into_iter().map(|(_, e)| e.clone()).collect()
     }
 }
 
@@ -118,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn equal_entries_in_a_row_merge_and_the_ring_caps() {
+    fn equal_entries_merge_across_the_list_and_each_part_caps() {
         let a = PluginId::parse("com.example.a").unwrap();
         let b = PluginId::parse("com.example.b").unwrap();
         let mut audit = Audit::default();
@@ -127,19 +165,48 @@ mod tests {
         audit.push(12, &b, AuditKind::Denied, "control.*");
         audit.push(13, &a, AuditKind::Denied, "control.*");
         let e = audit.entries();
-        assert_eq!(e.len(), 3);
-        assert_eq!(e[0].count, 2);
-        assert_eq!(e[0].at, utc(11));
-        assert_eq!(e[2].count, 1);
+        assert_eq!(e.len(), 2);
+        assert_eq!((e[0].plugin.as_str(), e[0].count), ("com.example.b", 1));
+        assert_eq!((e[1].count, e[1].at.as_str()), (3, utc(13).as_str()));
         for i in 0..2 * AUDIT_ENTRIES {
             audit.push(20, &a, AuditKind::Started, &format!("n{i}"));
         }
         let e = audit.entries();
-        assert_eq!(e.len(), AUDIT_ENTRIES);
-        assert_eq!(e[0].what, format!("n{AUDIT_ENTRIES}"));
+        let kept = AUDIT_ENTRIES - AUDIT_DENIED;
+        assert_eq!(e.len(), kept + 2, "the refusals stay");
+        assert_eq!(e[2].what, format!("n{}", 2 * AUDIT_ENTRIES - kept));
         assert_eq!(
             e.last().unwrap().what,
             format!("n{}", 2 * AUDIT_ENTRIES - 1)
+        );
+    }
+
+    /// Review finding: two refusals alternated 600 times evicted starts, grants and presses.
+    #[test]
+    fn refusals_never_evict_other_entries() {
+        let a = PluginId::parse("com.example.a").unwrap();
+        let mut audit = Audit::default();
+        audit.push(1, &a, AuditKind::Started, "start");
+        audit.push(1, &a, AuditKind::Granted, "signals:control.*");
+        audit.push(1, &a, AuditKind::Press, "api x done");
+        for i in 0..600 {
+            let what = if i % 2 == 0 { "alert.*" } else { "ship.*" };
+            audit.push(2, &a, AuditKind::Denied, what);
+        }
+        // Many distinct refusals: one plugin holds a few entries, then one "more" entry.
+        for i in 0..600 {
+            audit.push(3, &a, AuditKind::Denied, &format!("control.x{i}"));
+        }
+        let e = audit.entries();
+        for kind in [AuditKind::Started, AuditKind::Granted, AuditKind::Press] {
+            assert!(e.iter().any(|x| x.kind == kind), "{kind:?} evicted");
+        }
+        let denied: Vec<_> = e.iter().filter(|x| x.kind == AuditKind::Denied).collect();
+        assert!(denied.len() <= AUDIT_DENIED_PER_PLUGIN + 1);
+        assert!(
+            denied
+                .iter()
+                .any(|x| x.what == MORE_REFUSED && x.count > 500)
         );
     }
 }
