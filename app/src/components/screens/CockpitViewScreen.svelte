@@ -18,7 +18,8 @@
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
-  import { showOnDisplay } from '@/lib/designer/show';
+  import { missingScreen, showInView, showOnDisplay } from '@/lib/designer/show';
+  import { packGroups } from '@/lib/designer/packItems';
   import { SHAPE_LABEL } from '@/lib/designer/designs';
   import { shapeOf } from '@/lib/designer/shapes';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput } from '@/lib/designer/viewer';
@@ -79,7 +80,10 @@
   let full = $state(false);
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const design = $derived(pickDesign(designer.designs, chosen));
+  const design = $derived(pickDesign(designer.shown, chosen));
+  /** The chosen screen is a pack's and the pack is gone or switched off: its place says so. */
+  const gone = $derived(missingScreen('main', chosen));
+  const packs = $derived(packGroups(designer.packItems, 'screen'));
   const input = $derived(screenInput(inputChoice === 'auto' ? null : inputChoice, coarse));
   const context = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
   const shape = $derived(shapeOf(box.w, box.h));
@@ -90,7 +94,7 @@
 
   function pick(id: string) {
     chosen = id;
-    write(VIEW_DESIGN_KEY('main'), id);
+    showInView(id);
   }
   function setInput(v: string) {
     inputChoice = v;
@@ -118,6 +122,7 @@
 {:else if !design}
   <div class="grid max-w-[60ch] gap-3">
     <DesignerFileNotice />
+    {#if gone}<p class="text-[14px]" role="status" data-screen-missing><span class="font-semibold">{gone}.</span> Its pack was removed or switched off (Settings > Add-ons > Packs).</p>{/if}
     <p class="text-[14px]">{designer.data.state === 'newer' || designer.data.state === 'damaged' ? 'No screen design can be shown.' : 'No screen design yet.'} Make one in the Designer: pick the screen it is for, then place panels on its pages.</p>
     <div><Button onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button></div>
   </div>
@@ -126,16 +131,18 @@
     <div class="flex flex-wrap items-end gap-3">
       <div class="grid gap-1">
         <label for="{uid}-d" class="text-[12px] font-medium">Design</label>
-        <select id="{uid}-d" class="border-input bg-background h-8 rounded-md border px-2 text-[13px]" value={design.id} onchange={(e) => pick(e.currentTarget.value)}>
+        <select id="{uid}-d" class="border-input bg-background h-8 rounded-md border px-2 text-[13px]" value={gone ? '' : design.id} onchange={(e) => pick(e.currentTarget.value)}>
+          {#if gone}<option value="">{gone}</option>{/if}
           {#each designer.designs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
+          {#each packs as g (g.pack + g.local)}<optgroup label="Pack: {g.name}">{#each g.items.filter((it) => it.screen) as it (it.ref)}<option value={it.ref}>{it.name}</option>{/each}</optgroup>{/each}
         </select>
       </div>
       <div class="grid gap-1">
         <span class="text-[12px] font-medium">This screen is</span>
         <Segmented ariaLabel="Input of this screen" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
-      <Button variant="outline" bind:ref={fullBtn} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
-      <Button variant="outline" disabled={displayWin.busy} onclick={() => void toDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
+      <Button variant="outline" bind:ref={fullBtn} disabled={!!gone} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
+      <Button variant="outline" disabled={displayWin.busy || !!gone} onclick={() => void toDisplay()}><MonitorUp aria-hidden="true" /> Show on the display window</Button>
       {#if onDisplay}
         <div class="grid gap-1">
           <span class="text-[12px] font-medium">The display window is</span>
@@ -148,10 +155,15 @@
     <p class="text-muted-foreground text-[12px]" aria-live="polite">
       {shape ? `${SHAPE_LABEL[shape]} here` : ''}{shape && !design.pages.some((p) => p.forms[shape]) ? ': automatic, reflowed from the nearest arrangement' : ''}.
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}
-      {onDisplay ? ` The display window shows ${designer.designs.find((d) => d.id === onDisplay)?.name ?? 'a design'}.` : ''}
+      {onDisplay ? ` The display window shows ${designer.shown.find((d) => d.id === onDisplay)?.name ?? missingScreen('display', onDisplay) ?? 'a design'}.` : ''}
     </p>
     <div class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
-      {#if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}
+      {#if gone}
+        <div class="grid h-full place-content-center gap-1 p-4 text-center text-[13px]" role="status" data-screen-missing>
+          <p class="font-semibold">{gone}</p>
+          <p class="text-muted-foreground">Its pack was removed or switched off (Settings > Add-ons > Packs). Pick another design above.</p>
+        </div>
+      {:else if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}
     </div>
     <Dialog.Root bind:open={full}>
       <Dialog.Content

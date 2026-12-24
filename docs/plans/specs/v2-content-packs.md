@@ -374,8 +374,19 @@ panels).**
   leave them out (their panels come off the pages, the HUD look stands in). A pack item that is
   missing leaves no id in the file.
 
-Not built yet: icons shown; a share code for one item; `mfd` and `bars` (K3); repositories
-(K4).
+**Built 2026-12-24 (K3, the design part): screens.** `mfds/<name>.json` and the kind `mfd`: the file
+the Designer shares for a design, kept as text like a look or panel (`PackKind::Mfd`; people read
+"screen"). The window reads it with the import's own parser (`lib/designer/packItems.ts`,
+`PackScreen`): its panels and looks are named from the item (`<id>-u0`, `<id>-l0`), only they and
+the built-in ones are found, dangerous buttons are out in the preview, live and in a duplicate.
+Designer > Screens lists them (`PackScreens.svelte`: Open, Duplicate); `designer.shown` is what a
+window can show; the chosen one's name is kept in the window (`VIEW_NAME_KEY`), so its place says
+"missing". Export takes the user's screens and a version, author and licence. `needs_app` can be
+checked for any app version (`manifest::parse_for`, `read::read_for`).
+
+Not built yet: icons shown; a share code for one item; `bars` (K3); repositories (K4). The line in
+Add-ons > Packs that names the community repository shows once `DESIGNS_REPO_URL` (contract/types.rs
+and lib/links.ts) has its address.
 
 ## 9. Tests and gates
 

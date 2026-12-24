@@ -72,10 +72,10 @@ fn a_kind_of_a_newer_version_only_makes_that_kind_unavailable() {
     let (_t, s, dir) = two();
     let mut v = index(&s);
     for k in ["kinds", "kinds_on"] {
-        v["packs"][0][k].as_array_mut().unwrap().push("mfd".into());
+        v["packs"][0][k].as_array_mut().unwrap().push("bars".into());
     }
     let mut d = v["packs"][0]["docs"][0].clone();
-    d["kind"] = "mfd".into();
+    d["kind"] = "bars".into();
     v["packs"][0]["docs"].as_array_mut().unwrap().push(d);
     write_index(&s, &v);
     let p = s.get(ID).expect("the pack still reads");
@@ -88,7 +88,7 @@ fn a_kind_of_a_newer_version_only_makes_that_kind_unavailable() {
     assert_eq!(e["kinds"], v["packs"][0]["kinds"]);
     assert_eq!(e["docs"], v["packs"][0]["docs"]);
     let on = e["kinds_on"].as_array().unwrap();
-    assert!(on.contains(&"mfd".into()) && !on.contains(&"look".into()));
+    assert!(on.contains(&"bars".into()) && !on.contains(&"look".into()));
     s.sweep();
     assert!(dir.join("pack.json").is_file());
 }

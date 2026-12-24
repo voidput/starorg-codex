@@ -26,13 +26,15 @@ pub mod text;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// A kind of content this version installs (`mfd` and `bars` come with K3).
+/// A kind of content this version installs (`bars` comes later). `mfd` is the word pack files use
+/// for a screen (a whole design for one display); people only ever read "screen".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PackKind {
     Sounds,
     Look,
     Panel,
+    Mfd,
 }
 
 impl PackKind {
@@ -41,6 +43,15 @@ impl PackKind {
             Self::Sounds => "sounds",
             Self::Look => "look",
             Self::Panel => "panel",
+            Self::Mfd => "mfd",
+        }
+    }
+
+    /// What people read.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mfd => "screen",
+            k => k.word(),
         }
     }
 
@@ -50,6 +61,7 @@ impl PackKind {
             Self::Sounds => "sounds",
             Self::Look => "looks",
             Self::Panel => "panels",
+            Self::Mfd => "mfds",
         }
     }
 }
@@ -80,7 +92,7 @@ pub struct PackSound {
     pub sha256: String,
 }
 
-/// One look or panel of a pack.
+/// One look, panel or screen of a pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackDoc {
     pub kind: PackKind,

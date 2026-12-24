@@ -26,7 +26,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
   const text = (kind: T.PackKind) => s.documents.find((d) => d.kind === kind)?.text ?? '{}';
   /** Where the saved designs use an item (the Rust side reads overlays and pages apart too). */
   const uses = (d: T.PackDoc): string[] =>
-    (layouts()?.layouts ?? []).flatMap((l) => {
+    (d.kind === 'mfd' ? [] : (layouts()?.layouts ?? [])).flatMap((l) => {
       const o = l as { name?: string; hints?: { look?: string }; pages?: { name?: string; look?: string; panels?: { panel?: string }[] }[] };
       const then = d.kind === 'look' ? 'it is drawn in the default look instead' : 'its place shows "missing"';
       const own = d.kind === 'look' && o.hints?.look === d.id ? [`The design "${o.name}" uses the look "${d.name}": ${then}.`] : [];
@@ -88,6 +88,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
           sounds: p.sounds.length,
           looks: p.docs.filter((d) => d.kind === 'look').length,
           panels: p.docs.filter((d) => d.kind === 'panel').length,
+          screens: p.docs.filter((d) => d.kind === 'mfd').length,
           dangling: p.docs.flatMap(uses),
         } satisfies T.PackRemovePlan;
       },
@@ -129,9 +130,9 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
         const r = a?.req ?? fail('invalid', 'No request');
         if (!/^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/.test(r.id) || r.id.includes('..')) fail('invalid', 'The pack id must be 3 to 64 of a-z, 0-9, dot and dash, starting and ending with a letter or digit.');
         if (!r.name.trim()) fail('invalid', 'A name is needed.');
-        if (!r.sounds.length && !r.docs.length) fail('invalid', 'Pick at least one sound, look or panel.');
-        const of = (k: 'look' | 'panel') => r.docs.filter((d) => d.kind === k).length;
-        return { file_name: `${r.id}.codexpack`, bytes: 1200 + 2400 * r.sounds.length + 900 * r.docs.length, sounds: r.sounds.length, looks: of('look'), panels: of('panel') } satisfies T.PackExported;
+        if (!r.sounds.length && !r.docs.length) fail('invalid', 'Pick at least one sound, look, panel or screen.');
+        const of = (k: 'look' | 'panel' | 'mfd') => r.docs.filter((d) => d.kind === k).length;
+        return { file_name: `${r.id}.codexpack`, bytes: 1200 + 2400 * r.sounds.length + 900 * r.docs.length, sounds: r.sounds.length, looks: of('look'), panels: of('panel'), screens: of('mfd') } satisfies T.PackExported;
       },
     },
   };

@@ -52,7 +52,7 @@ impl Drop for PacksMock {
     }
 }
 
-/// The synthetic sample pack: two generated tones, a look and a panel.
+/// The synthetic sample pack: two generated tones, a look, a panel and a screen.
 pub fn sample_files() -> Vec<(String, Vec<u8>)> {
     let manifest = serde_json::json!({
         "format": "starorg-codex-pack",
@@ -62,8 +62,8 @@ pub fn sample_files() -> Vec<(String, Vec<u8>)> {
         "pack_version": "1.0.0",
         "author": "Example",
         "license": "CC-BY-4.0",
-        "about": "A dim red look, a speed panel and two short tones.",
-        "kinds": ["look", "panel", "sounds"],
+        "about": "A dim red look, a speed panel, a two page screen and two short tones.",
+        "kinds": ["look", "mfd", "panel", "sounds"],
         "sounds": { "kind": "tones" }
     });
     vec![
@@ -80,6 +80,10 @@ pub fn sample_files() -> Vec<(String, Vec<u8>)> {
         (
             "panels/speed.json".into(),
             include_bytes!("../../../../fixtures/pack-sample/panels/speed.json").to_vec(),
+        ),
+        (
+            "mfds/night-desk.json".into(),
+            include_bytes!("../../../../fixtures/pack-sample/mfds/night-desk.json").to_vec(),
         ),
         (
             "LICENSE".into(),

@@ -5,23 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {
-  alertWords,
-  exportDefaults, exportedText, indexNote,
-  exportKey,
-  exportPicks,
-  exportProblem,
-  fromBase64,
-  installAction,
-  packByline,
-  packSummary,
-  previewNotes,
-  previewRows,
-  removeText,
-  RESERVED_IDS,
-  toBase64,
-  validPackId,
-} from '../src/lib/packs.ts';
+import { LICENSES, RESERVED_IDS, alertWords, exportDefaults, exportKey, exportPicks, exportProblem, exportedText, fromBase64, indexNote, installAction, kindHint, kindLabel, packByline, packSummary, previewNotes, previewRows, removeText, shownScreens, toBase64, validPackId } from '../src/lib/packs.ts';
 import { createPacksMock } from '../src/lib/contract/mock-packs.ts';
 import { SETTINGS_CATEGORIES, SETTINGS_INDEX, addonsSummary, categoryOfSection } from '../src/lib/settings.ts';
 import type * as T from '../src/lib/contract/types.ts';
@@ -33,7 +17,7 @@ const options = samples.packs_export_options as T.PackExportOptions;
 
 test('a pack in words: summary, byline, local and older packs', () => {
   const p = listed.packs[0]!;
-  assert.equal(packSummary(p), '2 sounds, 1 look, 1 panel');
+  assert.equal(packSummary(p), '1 screen, 2 sounds, 1 look, 1 panel');
   assert.equal(packByline(p), 'by Example · CC-BY-4.0 · 1.0.0');
   assert.equal(packByline(listed.dev[0]!), 'by Example · CC-BY-4.0 · 1.0.0 · local');
   const older: T.PackView = { ...p, info: { ...p.info, author: null, license: null, legacy: true }, docs: [] };
@@ -42,18 +26,20 @@ test('a pack in words: summary, byline, local and older packs', () => {
   assert.equal(alertWords('missile_locked'), 'Missile locked');
 });
 
-test('the preview lists every item, sounds first with a Play target, and says nothing turns on', () => {
+test('the preview lists every item, screens first, sounds with a Play target, and says nothing turns on', () => {
   const rows = previewRows(preview.pack);
   assert.deepEqual(
     rows.map((r) => [r.kind, r.label, r.alert ?? null]),
     [
+      ['mfd', 'Night desk', null],
       ['sounds', 'Hull critical', 'hull_critical'],
       ['sounds', 'Missile locked', 'missile_locked'],
       ['look', 'Dim red', null],
       ['panel', 'Speed and lights', null],
     ],
   );
-  assert.match(rows[0]!.detail, /^WAV, 0\.3 s$/);
+  assert.match(rows[0]!.detail, /^Screen, /);
+  assert.match(rows[1]!.detail, /^WAV, 0\.3 s$/);
   const notes = previewNotes({ ...preview, unknown_kinds: ['shaders'], pack: { ...preview.pack, skipped: [{ file: 'sounds/x.flac', reason: 'Not a WAV, Ogg or MP3 sound.' }] } });
   assert.equal(notes[0], 'Skipped sounds/x.flac: Not a WAV, Ogg or MP3 sound.');
   assert.equal(notes[1], 'Not in this version: shaders.');
@@ -78,7 +64,7 @@ test('install, replace (only after a tick) and the same pack again', () => {
 test('remove says what goes and what dangles', () => {
   const plan = samples.packs_remove_plan as T.PackRemovePlan;
   const t = removeText(plan);
-  assert.equal(t.description, 'Removes Night flight 1.0.0 and its files (2 sounds, 1 look, 1 panel). Copies you made from it stay.');
+  assert.equal(t.description, 'Removes Night flight 1.0.0 and its files (1 screen, 2 sounds, 1 look, 1 panel). Copies you made from it stay.');
   assert.deepEqual(t.dangling, []);
   assert.deepEqual(removeText({ ...plan, dangling: ['A saved layout uses the look "Dim red": it falls back to the default look.'] }).dangling.length, 1);
 });
@@ -163,11 +149,11 @@ test('the in-browser mock previews, installs, refuses again, replaces only when 
   assert.ok(again.same);
   assert.throws(() => m.packs_install({ req: { token: again.token, replace: true } }), { code: 'invalid' });
   const off = m.packs_set_kind({ req: { id: p.pack.info.id, kind: 'look', on: false } });
-  assert.deepEqual(off.packs[0]!.kinds_on, ['sounds', 'panel']);
+  assert.deepEqual(off.packs[0]!.kinds_on, ['sounds', 'panel', 'mfd']);
   assert.deepEqual(m.packs_documents({ req: { kind: 'look' } }), []);
   assert.equal(m.packs_documents({ req: { kind: 'panel' } }).length, 1);
   const plan = m.packs_remove_plan({ req: { id: p.pack.info.id } });
-  assert.deepEqual([plan.sounds, plan.looks, plan.panels], [2, 1, 1]);
+  assert.deepEqual([plan.sounds, plan.looks, plan.panels, plan.screens], [2, 1, 1, 1]);
   assert.deepEqual(m.packs_remove({ req: { id: p.pack.info.id } }).packs, []);
   assert.throws(() => m.packs_export({ req: { id: '..', name: 'x', author: '', license: '', about: '', sounds: [] } }), { code: 'invalid' });
 });
@@ -257,4 +243,37 @@ test('a list that does not read: said, never changed, a clean one on request', (
   assert.equal(s.index.state, 'ok');
   assert.equal(s.index.copies.length, 1);
   assert.equal(m.handlers.packs_install({ req: { token, replace: false } }).packs.length, 1);
+});
+
+test('export: a version of three numbers, and the licences the designs repository takes', () => {
+  const o = { sounds: [], unused_own: 0 };
+  const why = (v: string) => exportProblem(o, new Set(), 'my.pack', 'Mine', 1, v);
+  for (const v of ['1.0.0', '0.1.0', ' 2.10.3 ']) assert.equal(why(v), null, v);
+  for (const v of ['', '1', '1.0', '01.0.0', '1.0.0-beta', '1.0.0.0', 'v1.0.0', '../1']) assert.match(why(v)!, /three numbers/, v);
+  assert.deepEqual(LICENSES.map((l) => l.id), ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'MIT']);
+});
+
+test('people read "screen", never the word of the file', () => {
+  assert.equal(kindLabel('mfd'), 'Screens');
+  const read = (f: string) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8');
+  const said = [kindHint('mfd'), packSummary(preview.pack), ...previewRows(preview.pack).map((r) => `${r.label} ${r.detail}`), exportedText({ screens: 2, sounds: 0, looks: 0, panels: 0 })];
+  for (const t of said) assert.doesNotMatch(t, /mfd/i, t);
+  assert.equal(said.at(-1), '2 screens');
+  // Markup: the word only ever as a kind in code, not in text between tags.
+  for (const f of ['settings/packs/PacksSection.svelte', 'settings/packs/PackExportCard.svelte', 'settings/packs/PackPreviewDialog.svelte', 'settings/packs/PackScreenPreview.svelte', 'designer/PackScreens.svelte'])
+    assert.doesNotMatch(read(f).replace(/<script[\s\S]*?<\/script>/, '').replace(/\{[^{}]*\}/g, ''), /mfd/i, f);
+});
+
+test('Remove says which window shows a screen of the pack', () => {
+  const pack = { docs: [{ kind: 'mfd' as const, file: 'a', name: 'Night desk', bytes: 1, sha256: '', id: 's1' }, { kind: 'panel' as const, file: 'b', name: 'P', bytes: 1, sha256: '', id: 'p1' }] };
+  assert.deepEqual(shownScreens(pack, { main: 'p1', display: null }), []);
+  assert.equal(shownScreens(pack, { main: 's1', display: 's1' }).length, 2);
+  assert.match(shownScreens(pack, { main: null, display: 's1' })[0]!, /display window shows the screen "Night desk"/);
+  assert.deepEqual(shownScreens(undefined, { main: 's1', display: null }), []);
+});
+
+test('the link to the designs repository shows only when its address is set', () => {
+  const links = readFileSync(new URL('../src/lib/links.ts', import.meta.url), 'utf8');
+  assert.match(links, /DESIGNS_REPO_URL: string = '';/, 'not public yet');
+  assert.match(readFileSync(new URL('../src/components/settings/packs/PacksSection.svelte', import.meta.url), 'utf8'), /\{#if DESIGNS_REPO_URL\}\s*<p[^>]*data-designs-link/);
 });

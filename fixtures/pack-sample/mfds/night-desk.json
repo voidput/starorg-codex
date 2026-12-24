@@ -1,0 +1,243 @@
+{
+  "format": "starorg-codex-layout",
+  "version": 1,
+  "kind": "mfd",
+  "name": "Night desk",
+  "app": "2.0.0",
+  "panels": [
+    {
+      "format": "starorg-codex-panel",
+      "version": 1,
+      "name": "Speed and lights",
+      "title": "Speed",
+      "size": {
+        "default": [
+          8,
+          6
+        ],
+        "min": [
+          4,
+          4
+        ],
+        "max": [
+          16,
+          12
+        ]
+      },
+      "elements": [
+        {
+          "kind": "readout",
+          "at": [
+            0,
+            0,
+            12,
+            9
+          ],
+          "signal": "ship.speed",
+          "label": "Speed",
+          "format": "int",
+          "unit": "m/s",
+          "tones": [
+            {
+              "above": 200,
+              "tone": "warn"
+            }
+          ]
+        },
+        {
+          "kind": "readout",
+          "at": [
+            12,
+            0,
+            12,
+            9
+          ],
+          "signal": "ship.altitude",
+          "label": "Altitude",
+          "format": "distance"
+        },
+        {
+          "kind": "button",
+          "at": [
+            0,
+            9,
+            12,
+            7
+          ],
+          "action": "v_lights",
+          "label": "Gear",
+          "state": "control.lights"
+        },
+        {
+          "kind": "button",
+          "at": [
+            12,
+            9,
+            12,
+            7
+          ],
+          "action": "v_self_destruct",
+          "label": "Lights"
+        },
+        {
+          "kind": "bar",
+          "at": [
+            0,
+            16,
+            18,
+            8
+          ],
+          "signal": "ship.fuel.hydrogen",
+          "label": "Fuel"
+        },
+        {
+          "kind": "radar",
+          "at": [
+            18,
+            16,
+            6,
+            8
+          ]
+        }
+      ]
+    }
+  ],
+  "looks": [
+    {
+      "format": "starorg-codex-look",
+      "version": 1,
+      "name": "Dim red",
+      "colour": {
+        "bg": "#100000",
+        "surface": "#1a0504",
+        "edge": "#7a2a22",
+        "heading": "#ff8a7c",
+        "muted": "#8a3a32",
+        "text": "#ffb0a6",
+        "accent": "#ff6a5c",
+        "on_accent": "#1a0302",
+        "track": "#ff6a5c29",
+        "ok": "#56d6a8",
+        "warn": "#ff9b3d",
+        "danger": "#ff5470"
+      },
+      "shape": {
+        "corner": "square",
+        "radius": 0,
+        "edge_width": 1,
+        "pad": 10,
+        "gap": 10
+      },
+      "type": {
+        "face": "inter",
+        "label_size": 11,
+        "value_size": 20,
+        "caps": true
+      },
+      "effects": {
+        "glow": 0,
+        "glow_on": "edges",
+        "scan": 0,
+        "backdrop": "dots",
+        "motion": "fade"
+      },
+      "frame": {
+        "frame": "box",
+        "title_at": "inside",
+        "rail": "off",
+        "rail_colors": [],
+        "rail_marks": "off",
+        "frame_marks": "off",
+        "edge_double": "off"
+      },
+      "variants": {
+        "bar": "segments",
+        "gauge": "arc",
+        "readout": "boxed",
+        "lamp": "tile",
+        "button": "flat",
+        "tape": "ticks"
+      },
+      "floor": "on"
+    }
+  ],
+  "layouts": [
+    {
+      "kind": "design",
+      "id": "d0",
+      "name": "Night desk",
+      "made_for": "touch",
+      "hints": {
+        "shape": "wide",
+        "look": "l0"
+      },
+      "pages": [
+        {
+          "id": "page-1",
+          "name": "Flight",
+          "panels": [
+            {
+              "id": "p1",
+              "panel": "u0"
+            },
+            {
+              "id": "p2",
+              "panel": "builtin-speed"
+            }
+          ],
+          "forms": {
+            "wide": [
+              {
+                "p": "p1",
+                "x": 0,
+                "y": 0,
+                "w": 12,
+                "h": 8
+              },
+              {
+                "p": "p2",
+                "x": 12,
+                "y": 0,
+                "w": 12,
+                "h": 8
+              }
+            ]
+          }
+        },
+        {
+          "id": "page-2",
+          "name": "Speed",
+          "look": "hud",
+          "panels": [
+            {
+              "id": "p1",
+              "panel": "builtin-speed"
+            },
+            {
+              "id": "p2",
+              "panel": "builtin-not-made-yet"
+            }
+          ],
+          "forms": {
+            "wide": [
+              {
+                "p": "p1",
+                "x": 0,
+                "y": 0,
+                "w": 12,
+                "h": 12
+              },
+              {
+                "p": "p2",
+                "x": 12,
+                "y": 0,
+                "w": 12,
+                "h": 12
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

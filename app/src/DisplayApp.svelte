@@ -77,6 +77,7 @@
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
+  import { missingScreen } from '@/lib/designer/show';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, screenInput } from '@/lib/designer/viewer';
@@ -177,7 +178,9 @@
   $effect(() => {
     if (designId) designer.ensure();
   });
-  const shownDesign = $derived(designId ? (designer.designs.find((d) => d.id === designId) ?? null) : null);
+  const shownDesign = $derived(designId ? (designer.shown.find((d) => d.id === designId) ?? null) : null);
+  /** A pack's screen whose pack is gone or switched off: said in its place. */
+  const goneScreen = $derived(missingScreen('display', designId));
   const designContext = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
   function classicPages() {
     designId = null;
@@ -374,6 +377,12 @@
         </DesignViewer>
       {/key}
     </DisplayDesignShell>
+  </div>
+{:else if goneScreen}
+  <div class="fixed inset-0 grid place-content-center gap-3 bg-black p-6 text-center text-white" role="status" data-screen-missing>
+    <p class="text-[18px] font-semibold">{goneScreen}</p>
+    <p class="text-white/75">Its pack was removed or switched off. Pick another design in the main window, or go back to the classic pages.</p>
+    <div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}>Classic pages</button></div>
   </div>
 {:else}
   <DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />

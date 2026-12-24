@@ -2,7 +2,7 @@
 //! is written from the fields below only, and the files are the sounds handed in, each
 //! rebuilt without its tags (`starorg_core::telemetry::sound_strip`: an artist, a recorder's
 //! notes, cover art), checked again by the sound library and named by its alert id. A sound
-//! whose tags cannot be removed with certainty is refused. The user's own looks and panels go in
+//! whose tags cannot be removed with certainty is refused. The user's own looks, panels and screens go in
 //! as the designer's sharing writes them, named from their own `name` (never by an id).
 //! Nothing else (no handle, path, device name, token, setting or session data) has a way in.
 
@@ -18,6 +18,8 @@ use std::io::Write;
 pub struct ExportMeta {
     pub id: String,
     pub name: String,
+    /// Of the pack (`1.0.0`); empty: `1.0.0`.
+    pub version: String,
     pub author: String,
     pub license: String,
     pub about: String,
@@ -32,7 +34,7 @@ pub struct ExportSound {
     pub voice: bool,
 }
 
-/// One of the user's own looks or panels, as its document's text.
+/// One of the user's own looks, panels or screens, as its document's text.
 #[derive(Debug, Clone)]
 pub struct ExportDoc {
     pub kind: PackKind,
@@ -48,12 +50,61 @@ const PANEL_FIELDS: &[&str] = &[
     "format", "version", "name", "title", "size", "needs", "elements", "shapes",
 ];
 
-/// Where a look or panel goes in the pack: `looks/<words of its name>.json`, numbered when taken.
+/// The fields a shared screen has (`exportDesign` in `app/src/lib/designer/share.ts`), and those of
+/// the design in it: nothing about a pack, a display or its input.
+const SCREEN_FIELDS: &[&str] = &[
+    "format", "version", "kind", "name", "app", "panels", "looks", "layouts",
+];
+const DESIGN_FIELDS: &[&str] = &["kind", "id", "name", "made_for", "hints", "pages", "logic"];
+
+fn only(
+    o: &serde_json::Map<String, serde_json::Value>,
+    fields: &[&str],
+    what: &str,
+) -> Result<(), String> {
+    match o.keys().find(|k| !fields.contains(&k.as_str())) {
+        Some(k) => Err(format!(
+            "A {what} holds \"{}\", which is not part of a {what}.",
+            clean(k, 40)
+        )),
+        None => Ok(()),
+    }
+}
+
+/// A screen carries its own panels and looks: each under the rule of its kind.
+fn check_screen(o: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+    if o.get("kind").and_then(|k| k.as_str()) != Some("mfd") {
+        return Err("Not a screen document.".into());
+    }
+    let list = |k: &str| {
+        o.get(k)
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default()
+    };
+    for (key, what, fields) in [
+        ("panels", "panel", PANEL_FIELDS),
+        ("looks", "look", LOOK_FIELDS),
+        ("layouts", "design", DESIGN_FIELDS),
+    ] {
+        for v in list(key) {
+            only(v.as_object().ok_or("Not a screen document.")?, fields, what)?;
+        }
+    }
+    if list("layouts").len() != 1 {
+        return Err("A screen holds one design.".into());
+    }
+    Ok(())
+}
+
+/// Where a look, panel or screen goes in the pack: `looks/<words of its name>.json`, numbered when
+/// taken.
 fn doc_file(d: &ExportDoc, files: &[(String, Vec<u8>)]) -> Result<String, String> {
     let (what, format, fields) = match d.kind {
         PackKind::Look => ("look", "starorg-codex-look", LOOK_FIELDS),
         PackKind::Panel => ("panel", "starorg-codex-panel", PANEL_FIELDS),
-        PackKind::Sounds => return Err("A sound is not a look or a panel.".into()),
+        PackKind::Mfd => ("screen", "starorg-codex-layout", SCREEN_FIELDS),
+        PackKind::Sounds => return Err("A sound is not a look, a panel or a screen.".into()),
     };
     let v: serde_json::Value =
         serde_json::from_str(&d.text).map_err(|_| format!("A {what} is not JSON."))?;
@@ -61,11 +112,9 @@ fn doc_file(d: &ExportDoc, files: &[(String, Vec<u8>)]) -> Result<String, String
         .as_object()
         .filter(|o| o.get("format").and_then(|f| f.as_str()) == Some(format))
         .ok_or_else(|| format!("Not a {what} document."))?;
-    if let Some(k) = o.keys().find(|k| !fields.contains(&k.as_str())) {
-        return Err(format!(
-            "A {what} holds \"{}\", which is not part of a {what}.",
-            clean(k, 40)
-        ));
+    only(o, fields, what)?;
+    if d.kind == PackKind::Mfd {
+        check_screen(o)?;
     }
     let name = o.get("name").and_then(|n| n.as_str()).unwrap_or("");
     let stem: String = name
@@ -108,8 +157,13 @@ pub fn build(
         return Err("A name is needed.".into());
     }
     if sounds.is_empty() && docs.is_empty() {
-        return Err("Pick at least one sound, look or panel.".into());
+        return Err("Pick at least one sound, look, panel or screen.".into());
     }
+    let version = match meta.version.trim() {
+        "" => "1.0.0",
+        v if manifest::valid_version(v) => v,
+        _ => return Err("The version must be like 1.0.0.".into()),
+    };
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     for s in sounds {
         if !super::read::known_alerts().contains(&s.alert) {
@@ -143,7 +197,7 @@ pub fn build(
     pack.insert("version".into(), VERSION.into());
     pack.insert("id".into(), meta.id.clone().into());
     pack.insert("name".into(), name.into());
-    pack.insert("pack_version".into(), "1.0.0".into());
+    pack.insert("pack_version".into(), version.into());
     for (k, v, max) in [
         ("author", &meta.author, manifest::AUTHOR_MAX),
         ("license", &meta.license, manifest::LICENSE_MAX),
@@ -154,7 +208,7 @@ pub fn build(
         }
     }
     let mut kinds: Vec<&str> = Vec::new();
-    for k in [PackKind::Look, PackKind::Panel] {
+    for k in [PackKind::Look, PackKind::Mfd, PackKind::Panel] {
         if docs.iter().any(|d| d.kind == k) {
             kinds.push(k.word());
         }
@@ -164,7 +218,7 @@ pub fn build(
         pack.insert("sounds".into(), serde_json::json!({ "kind": kind }));
     }
     pack.insert("kinds".into(), serde_json::json!(kinds));
-    pack.insert("needs_app".into(), manifest::app_version().into());
+    pack.insert("needs_app".into(), manifest::app_numbers().into());
     let manifest =
         serde_json::to_vec_pretty(&serde_json::Value::Object(pack)).map_err(|e| e.to_string())?;
 

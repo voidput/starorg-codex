@@ -5,13 +5,23 @@
    * falls back. Copies the user made from the pack stay. No setting changes.
    */
   import ActionDialog from '@/components/common/ActionDialog.svelte';
-  import { removeText } from '@/lib/packs';
+  import { removeText, shownScreens } from '@/lib/packs';
+  import { VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
   import { packs } from '@/lib/stores/packs.svelte';
   import type { PackRemovePlan } from '@/lib/contract/packs';
 
   let { plan = $bindable(null) }: { plan: PackRemovePlan | null } = $props();
   const text = $derived(plan ? removeText(plan) : null);
   const id = $derived(plan?.id ?? '');
+  const read = (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  };
+  // Which screen a window shows is kept in the window, so the backend cannot list it.
+  const dangling = $derived(plan && text ? [...text.dangling, ...shownScreens(packs.status?.packs.find((p) => p.info.id === plan!.id), { main: read(VIEW_DESIGN_KEY('main')), display: read(VIEW_DESIGN_KEY('display')) })] : []);
 </script>
 
 {#if plan && text}
@@ -24,11 +34,11 @@
     destructive
     onconfirm={() => packs.remove(id)}
   >
-    {#if text.dangling.length}
+    {#if dangling.length}
       <div class="grid gap-1 text-[12.5px]">
         <p class="font-medium">These will point at nothing:</p>
         <ul class="grid list-disc gap-0.5 pl-5">
-          {#each text.dangling as d, i (i)}<li>{d}</li>{/each}
+          {#each dangling as d, i (i)}<li>{d}</li>{/each}
         </ul>
       </div>
     {:else}

@@ -1,6 +1,6 @@
 //! From unpacked files to what a pack holds ([`PackContents`]): the manifest, the sounds (each
 //! through the sound library's own check, the code path that already checks user sounds), the
-//! looks and panels as JSON text (never run; their content is checked by the designer's
+//! looks, panels and screens as JSON text (never run; their content is checked by the designer's
 //! parsers when one is opened), and what is skipped and why.
 
 use super::archive::{Slot, Unpacked};
@@ -115,12 +115,22 @@ pub fn read(
     folder: Option<&str>,
     sha256: String,
 ) -> Result<PackContents, String> {
+    read_for(files, folder, sha256, manifest::app_version())
+}
+
+/// [`read`] for the app version `app` (what a pack's `needs_app` is held against).
+pub fn read_for(
+    files: Vec<Unpacked>,
+    folder: Option<&str>,
+    sha256: String,
+    app: &str,
+) -> Result<PackContents, String> {
     let bytes: u64 = files.iter().map(|f| f.bytes.len() as u64).sum();
     let Some(m) = files.iter().find(|f| f.slot == Slot::Manifest) else {
         return Err("Not a pack: there is no pack.json.".into());
     };
     let manifest_bytes = m.bytes.clone();
-    let parsed = manifest::parse(&m.bytes)?;
+    let parsed = manifest::parse_for(&m.bytes, app)?;
     let legacy = matches!(parsed, Manifest::Legacy(_));
     for f in &files {
         let wrong = match f.slot {
@@ -150,7 +160,8 @@ pub fn read(
                     "sounds" => listed.push(PackKind::Sounds),
                     "look" => listed.push(PackKind::Look),
                     "panel" => listed.push(PackKind::Panel),
-                    "mfd" | "bars" => skip(
+                    "mfd" => listed.push(PackKind::Mfd),
+                    "bars" => skip(
                         &mut skipped,
                         k,
                         "This kind arrives in a later version of the app.",
@@ -263,20 +274,14 @@ pub fn read(
                 let kind = match folder {
                     "looks" => PackKind::Look,
                     "panels" => PackKind::Panel,
-                    _ => {
-                        skip(
-                            &mut skipped,
-                            &f.name,
-                            "MFD layouts arrive in a later version of the app.",
-                        );
-                        continue;
-                    }
+                    // `archive::FOLDERS`: the one left.
+                    _ => PackKind::Mfd,
                 };
                 if !listed.contains(&kind) {
                     skip(
                         &mut skipped,
                         &f.name,
-                        format!("pack.json does not list the kind {}.", kind.word()),
+                        format!("pack.json does not list the kind {}.", kind.label()),
                     );
                     continue;
                 }
@@ -332,7 +337,7 @@ pub fn read(
     })
 }
 
-/// A look or panel file: UTF-8 JSON holding one object, kept as its text.
+/// A look, panel or screen file: UTF-8 JSON holding one object, kept as its text.
 fn doc(stem: &str, kind: PackKind, bytes: Vec<u8>) -> Result<(PackDoc, String), String> {
     let text = String::from_utf8(bytes).map_err(|_| "Not UTF-8 text.".to_string())?;
     let v: Value = serde_json::from_str(&text)

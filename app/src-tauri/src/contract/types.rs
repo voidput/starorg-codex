@@ -2937,7 +2937,13 @@ pub enum ExternalLink {
     Uex,
     /// The Microsoft Store's Downloads and updates page (Store build, an update is waiting).
     StoreUpdates,
+    /// The community repository of designs. Not offered while [`DESIGNS_REPO_URL`] is empty.
+    Designs,
 }
+
+/// The community repository of designs (packs with screens, looks, panels and sounds). Empty until
+/// it is public: then nothing links to it. The window's copy is in `app/src/lib/links.ts`.
+pub const DESIGNS_REPO_URL: &str = "";
 
 impl ExternalLink {
     pub const fn url(self) -> &'static str {
@@ -2947,6 +2953,7 @@ impl ExternalLink {
             Self::Patreon => "https://www.patreon.com/cw/StarOrgTools",
             Self::Uex => "https://uexcorp.space",
             Self::StoreUpdates => STORE_UPDATES_URL,
+            Self::Designs => DESIGNS_REPO_URL,
         }
     }
 
@@ -2957,6 +2964,7 @@ impl ExternalLink {
             Self::Patreon => "Patreon",
             Self::Uex => "UEX Corp",
             Self::StoreUpdates => "Microsoft Store",
+            Self::Designs => "Community designs",
         }
     }
 

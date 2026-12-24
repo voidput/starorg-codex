@@ -2390,7 +2390,7 @@ export interface UpdateCheckRequest {
 
 /** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
  *  each lives in Rust (`ExternalLink::url`). */
-export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates';
+export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs';
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';

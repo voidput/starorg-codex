@@ -15,13 +15,14 @@ spec is [v2-content-packs](plans/specs/v2-content-packs.md).
 
 - **Add from a file** (a `.codexpack`) or **Add from a folder** opens your system's file
   dialog. The app reads the pack and checks it in memory, then shows a preview: its name,
-  author, licence and about text, every sound (with **Play**), look and panel it adds, what was
-  skipped and why, and any kind this version does not know. Looks and panels are drawn with
+  author, licence and about text, every screen, sound (with **Play**), look and panel it adds, what was
+  skipped and why, and any kind this version does not know. Screens are drawn page by page, looks and panels
+  one by one, with
   sample data (nothing presses), each button's label beside the action it really presses,
   dangerous buttons named and removed, contrast failures and what needs a newer version. Nothing is written until you click
   **Add pack**.
 - If a pack with the same id is installed, the preview says which version, and **Replace**
-  needs its own tick box. The very same pack twice is refused. A look or panel of the same file
+  needs its own tick box. The very same pack twice is refused. A screen, look or panel of the same file
   keeps its place in your layouts after a replace.
 - Adding a pack turns nothing on in what you use: each kind has a switch (on after adding), and
   being on only means it is offered in its picker. Nothing is picked for you.
@@ -38,11 +39,13 @@ my-pack/
   sounds/<alert id>.<wav|ogg|mp3>
   looks/<name>.json
   panels/<name>.json
+  mfds/<name>.json     whole screens
 ```
 
 - `pack.json` needs `"format": "starorg-codex-pack"`, `"version": 1`, an `id` (3 to 64 of
   `a-z 0-9 . -`), a `name`, a `pack_version` and the `kinds` it holds (`sounds`, `look`,
-  `panel`). `needs_app` refuses a pack made for a newer app.
+  `panel`, and `mfd` for screens). `needs_app` refuses a pack made for a newer app and says which
+  version it needs. A kind this version does not know is left out; the rest still adds.
 - **Limits.** A `.codexpack` of at most 32 MB, 64 MB unpacked, 256 files, 8 MB a sound file and
   256 KB a JSON file. Only the names above; no other files or folders, no links, no encrypted
   entries, no archive inside the pack, nothing compressed suspiciously far. Anything else
@@ -51,8 +54,10 @@ my-pack/
   the content, at most 2 MB and 10 s each). A sound that does not pass, an alert id this version
   does not have, or a FLAC file (not read in this version) is skipped and named; the rest of
   the pack still adds.
-- **Looks and panels** are kept as their JSON text. The designer checks each one when you open
-  it; the pack itself gives them nothing to run.
+- **A screen** is a whole design for one display: its pages, with the panels and looks they use. The
+  file is what the Designer's **Share** saves for a design, renamed. A pack may hold screens only.
+- **Screens, looks and panels** are kept as their JSON text. The designer checks each one when you
+  open it; the pack itself gives them nothing to run. The designer reads a look of up to 64 KB.
 - Names, author, licence and about text are shown as plain text with control and
   direction-override characters removed.
 - **Older sound packs.** A folder with only the older `pack.json` (`name`, `author`, `kind`
@@ -106,6 +111,18 @@ couple of seconds, with any error named by file and line.
   is not bundled as the default voice; if an older version saves the alert settings, those
   choices are gone.
 
+## Using pack screens
+
+- **Screens > Designer > Screens** lists them under **Pack: <name>**, read-only. **Open** shows one
+  live in Cockpit view, where it is also in the **Design** list; **Show on the display window** works as
+  for your own. Its buttons press through Allow game actions like any other; dangerous ones were
+  removed.
+- **Duplicate** makes a design of your own, with its own copies of the panels and looks, and opens it
+  for editing. Your own designs stay limited to 16; pack screens do not count.
+- Remove the pack or switch its screens off, and a window that showed one says **missing: <pack>:
+  <screen>** until you pick another design or the screen is there again. **Remove** names it first.
+- LAN view and the stream overlay never get a pack's screen.
+
 ## Using pack looks and panels
 
 - **Cockpit > Designer** lists the looks and panels of every pack with that kind switched on under
@@ -133,14 +150,16 @@ your settings stay as they are.
 
 ## Export a pack
 
-**Settings > Add-ons > Export a pack** saves the sounds your alerts use, and your own
-looks and panels, as a `.codexpack`: type an id, name, author, licence and about, tick what goes
-in, then pick where to save it.
+**Settings > Add-ons > Export a pack** saves your own screens, looks and panels, and the sounds your
+alerts use, as a `.codexpack`: type an id, name, version (three numbers, like `1.0.0`; raise it with
+each update), author and about, pick a licence (CC0, CC BY, CC BY-SA, MIT, or **Other** to type one),
+tick what goes in, then pick where to save it.
 
 - Your own sounds start ticked. Callouts recorded for the bundled voice packs start unticked:
   whether they may be shared on is not settled yet.
-- Your own looks and panels start unticked. Each goes in as sharing writes it: rebuilt from the
-  fields a look or panel has, without its id. Whoever adds the pack gets equal content, except
+- Your own screens, looks and panels start unticked. Each goes in as sharing writes it: rebuilt from
+  the fields it has, without its id. A screen brings copies of the panels and looks it uses; when
+  some come from another pack, the line names it and its licence, and keeping to that is up to you. Whoever adds the pack gets equal content, except
   that dangerous buttons are removed there, as on any import.
 - Only what you tick and type goes in. No handle, path, device name, token, setting or session
   data can be in the file; each sound is named by its alert id.
