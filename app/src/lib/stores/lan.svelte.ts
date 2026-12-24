@@ -46,6 +46,12 @@ class LanView {
     void this.read();
   }
 
+  /** `lan_status` as it is now; null when it cannot be read. */
+  refresh(): Promise<LanStatus | null> {
+    this.asked = true;
+    return this.read();
+  }
+
   /** Keeps `status` fresh until the returned function is called (counted: several views may watch). */
   watch(): () => void {
     this.asked = true;

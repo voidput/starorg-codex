@@ -8,9 +8,15 @@ import {
   DISPLAY_LAST_KEY,
   DISPLAY_SETS_KEY,
   MAX_SETS,
+  MAX_SET_DEVICES,
   MAX_SET_NAME,
   MAX_SET_WINDOWS,
   buttonDoes,
+  countText,
+  deviceName,
+  deviceStop,
+  devicesOf,
+  entriesFromDevices,
   entriesFromOpen,
   findMonitor,
   freeSlot,
@@ -22,12 +28,18 @@ import {
   placeEntry,
   putSet,
   refOf,
+  sendDevices,
   setProblem,
   setsJson,
   staysPut,
+  windowsOf,
+  type DeviceEntry,
   type DisplaySet,
+  type ScreensNow,
+  type SetEntry,
   type WindowEntry,
 } from '../src/lib/displaySets.ts';
+import type { LanDevice, LanStatus } from '../src/lib/contract/lan.ts';
 import { DISPLAY_SLOTS, displayKeys, type MonitorInfo } from '../src/lib/display.ts';
 
 const mon = (name: string | null, x: number, y: number, width: number, height: number): MonitorInfo => ({ name, x, y, width, height, scale: 1, primary: x === 0 && y === 0 });
@@ -35,7 +47,8 @@ const MAIN = mon('MOCK-MAIN', 0, 0, 2560, 1440);
 const EDGE = mon('MOCK-EDGE', 0, 1440, 2560, 720);
 const DESK = [MAIN, EDGE];
 const line = (o: Partial<WindowEntry> = {}): WindowEntry => ({ ...newEntry(), ...o });
-const set = (id: string, name = id, entries: WindowEntry[] = [line()]): DisplaySet => ({ id, name, entries });
+const dev = (device: string, o: Partial<DeviceEntry> = {}): DeviceEntry => ({ kind: 'device', device, device_name: `Test ${device}`, screen: 'd1', screen_name: 'Flight', ...o });
+const set = (id: string, name = id, entries: SetEntry[] = [line()]): DisplaySet => ({ id, name, entries });
 const read = (sets: unknown, v: unknown = 1) => parseSets(JSON.stringify({ v, sets }));
 
 test('sets go out and come back the same', () => {
@@ -45,7 +58,7 @@ test('sets go out and come back the same', () => {
 
 test('hostile or damaged values never throw and never get through', () => {
   for (const bad of [null, undefined, '', 'nope', '[]', 'null', '1', '"x"', '{}', '{"v":1}', '{"v":1,"sets":{}}', '{"v":"1","sets":[]}', '{"v":0,"sets":[]}', '[[['.repeat(5000)]) assert.deepEqual(parseSets(bad), { state: 'ok', sets: [] }, String(bad).slice(0, 20));
-  assert.deepEqual(parseSets(JSON.stringify({ v: 1, sets: [], x: 'y'.repeat(70_000) })).sets, [], 'over the size limit');
+  assert.deepEqual(parseSets(JSON.stringify({ v: 1, sets: [], x: 'y'.repeat(140_000) })).sets, [], 'over the size limit');
   const e = line();
   // A set with a bad id, no name, no lines, or an id already there is left out; the rest stays.
   const got = read([null, 5, [], set('ok'), set('ok', 'again'), set('../x'), set('A'), { ...set('b'), id: 7 }, set('c', '  '), { ...set('d'), name: { toString: 1 } }, set('e', 'e', []), { ...set('f'), entries: 'x' }, set('g', 'g', [null, { kind: 'device', id: 'p1' }] as never), set('last')]);
@@ -56,7 +69,7 @@ test('hostile or damaged values never throw and never get through', () => {
   assert.equal([...read([set('a', '\u{1F680}'.repeat(300))]).sets[0]!.name].length, MAX_SET_NAME, 'whole characters');
   assert.equal(read([set('a', 'Desk\n‮knab\u0000 two')]).sets[0]!.name, 'Desk knab two', 'no control or direction characters');
   // A line's own values.
-  const l = (o: object) => read([set('a', 'a', [{ ...e, ...o } as WindowEntry])]).sets[0]!.entries[0]!;
+  const l = (o: object) => read([set('a', 'a', [{ ...e, ...o } as WindowEntry])]).sets[0]!.entries[0] as WindowEntry;
   assert.equal(l({ screen: 'x'.repeat(201) }).screen, null);
   assert.equal(l({ screen: ['x'] }).screen, null);
   assert.equal(l({ mode: 'kiosk' }).mode, 'windowed');
@@ -68,8 +81,85 @@ test('hostile or damaged values never throw and never get through', () => {
   assert.equal(({} as Record<string, unknown>).evil, undefined);
 });
 
+test('device lines: one per device, eight at most, after the windows; damaged ones are left out', () => {
+  const tablet = dev('0011223344556677', { screen: 'builtin-design-flight' });
+  assert.deepEqual(parseSets(setsJson([set('a', 'a', [tablet])])).sets[0]!.entries, [tablet], 'a set of devices only');
+  // Windows first: line n of them is display n.
+  assert.deepEqual(read([set('a', 'a', [tablet, line({ mode: 'borderless' }), dev('p2'), line()])]).sets[0]!.entries, [line({ mode: 'borderless' }), line(), tablet, dev('p2')]);
+  assert.deepEqual(read([set('a', 'a', [dev('p1'), dev('p1', { screen: 'd2' })])]).sets[0]!.entries, [dev('p1')], 'the first line of a device');
+  const many = read([set('a', 'a', [...Array.from({ length: 12 }, (_, i) => dev(`p${i}`)), ...Array.from({ length: 5 }, () => line())])]).sets[0]!;
+  assert.deepEqual([windowsOf(many).length, devicesOf(many).length], [MAX_SET_WINDOWS, MAX_SET_DEVICES]);
+  assert.equal(devicesOf(many)[0]!.device, 'p0');
+  const l = (o: object) => read([set('a', 'a', [line(), { ...dev('p1'), ...o } as never])]).sets[0]!.entries[1] as DeviceEntry | undefined;
+  for (const bad of [null, 5, '', '../x', 'a b', 'x'.repeat(65), ['p1'], {}, '\u202Ep1']) {
+    assert.equal(l({ device: bad }), undefined, JSON.stringify(bad));
+    assert.equal(l({ screen: bad }), undefined, JSON.stringify(bad));
+  }
+  assert.equal(l({ device_name: 'Kit\n\u202Echen' })!.device_name, 'Kit chen');
+  assert.equal([...l({ device_name: 'n'.repeat(500) })!.device_name!].length, 64);
+  assert.deepEqual([l({ device_name: 7 })!.device_name, l({ screen_name: {} })!.screen_name], [null, null]);
+  assert.deepEqual(Object.keys(l({ evil: 1, monitor: 1 })!).sort(), ['device', 'device_name', 'kind', 'screen', 'screen_name']);
+  // The most a file can hold is read back whole.
+  const full = Array.from({ length: MAX_SETS }, (_, i) => set(`s${i}`, `s${i}`, [...Array.from({ length: 3 }, () => line({ screen: 's'.repeat(64), screen_name: 'n'.repeat(120), monitor: { ...refOf(EDGE), name: 'm'.repeat(256) } })), ...Array.from({ length: 8 }, (_, k) => dev(`${k}`.repeat(64), { device_name: 'n'.repeat(64), screen: 's'.repeat(64), screen_name: 'n'.repeat(120) }))]));
+  assert.deepEqual(parseSets(setsJson(full)).sets, full);
+  assert.equal(setProblem(set('a', 'a', [tablet]), []), null);
+  assert.deepEqual(putSet([], set('a', 'a', [tablet, line()]))[0]!.entries, [line(), tablet]);
+  assert.deepEqual([[line()], [tablet], [line(), line(), tablet, dev('p2')]].map((entries) => countText({ entries })), ['1 display', '1 device', '2 displays, 2 devices']);
+});
+
+const phone = (o: Partial<LanDevice> = {}): LanDevice => ({ id: 'p1', name: 'Test phone', added_ms: 1, last_seen_ms: 2, allow_actions: false, screens: true, screen: null, paired_by: 'qr', connected: true, ...o });
+const lanNow = (o: Partial<LanStatus> = {}): LanStatus => ({ available: true, settings: { enabled: true, bind: null, port: 8766 }, state: 'listening', address: null, address_source: 'automatic', url: null, error: null, telemetry_on: true, devices: [phone()], max_devices: 8, pairing: null, pair_ended: null, request: null, streams: 0, never_served: [], ...o });
+const screens: ScreensNow = { read: true, has: (id) => id === 'd1', fromPack: (id) => id === 'packed' };
+
+test('what stops a device line, each in its own words', () => {
+  const why = (e: DeviceEntry, l: LanStatus, s = screens) => deviceStop(e, l, s)?.why ?? null;
+  assert.equal(why(dev('p1'), lanNow()), null);
+  assert.equal(why(dev('p1'), lanNow({ devices: [phone({ connected: false })] })), null, 'away is no fault');
+  assert.equal(why(dev('p1'), lanNow({ state: 'waiting_for_telemetry' })), null);
+  assert.equal(why(dev('p1'), lanNow({ available: false, devices: [] })), 'no-lan');
+  assert.equal(why(dev('p9'), lanNow()), 'unpaired');
+  assert.equal(why(dev('p1'), lanNow({ settings: { enabled: false, bind: null, port: 1 }, state: 'off' })), 'lan-off');
+  assert.match(deviceStop(dev('p1'), lanNow({ state: 'port_in_use' }), screens)!.text, /Port 8766 is in use/);
+  assert.equal(why(dev('p1'), lanNow({ devices: [phone({ screens: false })] })), 'screens-off');
+  assert.equal(why(dev('p1', { screen: 'packed' }), lanNow()), 'pack');
+  assert.match(deviceStop(dev('p1', { screen: 'packed' }), lanNow(), screens)!.text, /Duplicate it in the Designer/);
+  assert.equal(why(dev('p1', { screen: 'gone' }), lanNow()), 'missing');
+  assert.equal(why(dev('p1', { screen: 'gone' }), lanNow(), { ...screens, read: false }), null, 'not read yet: nothing is called missing');
+  assert.equal(why(dev('p1'), lanNow({ devices: null as never })), 'unpaired');
+  // Its name now, else as picked.
+  assert.deepEqual([deviceName(dev('p1'), lanNow()), deviceName(dev('p9'), lanNow()), deviceName(dev('p9', { device_name: null }), null)], ['Test phone', 'Test p9', 'A phone or tablet']);
+});
+
+test('sending: every line is tried, and each says how it went', async () => {
+  const now = lanNow({ devices: [phone(), phone({ id: 'p2', name: 'Test tablet', connected: false }), phone({ id: 'p3', name: 'Off', screens: false }), phone({ id: 'p4', name: 'Refused' })] });
+  const sent: string[] = [];
+  const go = (l: LanStatus | null, entries: DeviceEntry[]) => sendDevices(entries, l, screens, () => null, async (e) => (sent.push(e.device), e.device === 'p4' ? { refused: 'No.' } : { connected: !!l!.devices.find((d) => d.id === e.device)!.connected }));
+  const r = await go(now, [dev('p9'), dev('p3'), dev('p4'), dev('p1'), dev('p2')]);
+  assert.deepEqual(sent, ['p4', 'p1', 'p2'], 'a stopped line is not sent, and does not stop the next');
+  assert.deepEqual(r, {
+    failed: 3,
+    lan: true,
+    notes: ['Test p9: It is no longer paired. Pair it again, then pick it in the set.', 'Off: "Screens on this device" is off.', 'Refused: No.', 'Test phone: Flight opens now.', 'Test tablet: Flight opens when it comes back.'],
+  });
+  sent.length = 0;
+  const none = await go(lanNow({ available: false, devices: [] }), [dev('p1')]);
+  assert.deepEqual([none.failed, none.lan, sent.length], [1, false, 0], 'a build without LAN view');
+  assert.match(none.notes[0]!, /^Test p1: Not available/);
+  assert.equal((await go(null, [dev('p1')])).failed, 1);
+  // Nothing is turned on by itself.
+  const store = readFileSync(new URL('../src/lib/stores/displays.svelte.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(store, /lan\.(screens|configure)\(/);
+});
+
+test('"Save what is open now as a set" takes the devices with a screen set from the PC', () => {
+  const l = lanNow({ devices: [phone({ screen: 'd1' }), phone({ id: 'p2' }), phone({ id: 'p3', screen: 'd1', screens: false })] });
+  assert.deepEqual(entriesFromDevices(l, () => 'Flight'), [dev('p1', { device_name: 'Test phone' })]);
+  assert.deepEqual(entriesFromDevices({ ...l, available: false }, () => null), []);
+  assert.deepEqual(entriesFromDevices(null, () => null), []);
+});
+
 test('a kind this version does not know is left out, not guessed at; a newer file is only said', () => {
-  const s = read([set('a', 'a', [{ kind: 'device', device: 'p1' } as never, line({ mode: 'borderless' })])]).sets[0]!;
+  const s = read([set('a', 'a', [{ kind: 'wall', device: 'p1' } as never, line({ mode: 'borderless' })])]).sets[0]!;
   assert.deepEqual(s.entries, [line({ mode: 'borderless' })]);
   assert.deepEqual(read([set('a')], 2), { state: 'newer', sets: [] });
   const store = readFileSync(new URL('../src/lib/stores/displays.svelte.ts', import.meta.url), 'utf8');
@@ -157,6 +247,10 @@ test('the button: opens what was last, closes what is open', () => {
   assert.deepEqual(buttonDoes({ slot: 1 }, [1, 3], sets), { kind: 'close', slots: [1], label: 'Close telemetry display 1' });
   assert.deepEqual(buttonDoes({ slot: 1 }, [2, 3], sets), { kind: 'close', slots: [3], label: 'Close telemetry display 3' });
   assert.deepEqual(buttonDoes({ set: 'set-1' }, [1, 2], sets), { kind: 'close', slots: [1, 2], label: 'Close telemetry displays' });
+  // Devices only: nothing to close, a click sends it again, also with a display open.
+  const devices = [set('set-1', 'Tablets', [dev('p1')])];
+  for (const open of [[], [1, 2]] as const) assert.equal(buttonDoes({ set: 'set-1' }, open, devices).kind, 'open-set');
+  assert.equal(buttonDoes({ set: 'set-1' }, [1], [set('set-1', 'Both', [line(), dev('p1')])]).kind, 'close', 'a set with a display closes it');
   assert.equal(freeSlot([]), 1);
   assert.equal(freeSlot([1, 3]), 2);
   assert.equal(freeSlot([1, 2, 3]), null);

@@ -13,6 +13,7 @@
   import { Button, type ButtonVariant } from '@/components/ui/button';
   import { screenGroups } from '@/lib/designer/screenGroups';
   import { designer } from '@/lib/designer/store.svelte';
+  import { countText } from '@/lib/displaySets';
   import { DISPLAY_SLOTS } from '@/lib/display';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { displays } from '@/lib/stores/displays.svelte';
@@ -65,7 +66,7 @@
             {#each displays.sets as s (s.id)}
               <DropdownMenu.Item class={ITEM} onSelect={() => void displays.openSet(s)}>
                 <span class="min-w-0 flex-1 truncate">{s.name}</span>
-                <span class="text-muted-foreground shrink-0 text-[11.5px]">{s.entries.length} {s.entries.length === 1 ? 'display' : 'displays'}</span>
+                <span class="text-muted-foreground shrink-0 text-[11.5px]">{countText(s)}</span>
               </DropdownMenu.Item>
             {/each}
           </DropdownMenu.Group>

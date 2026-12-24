@@ -121,6 +121,11 @@ export function useDisplayAutoOpen(): void {
       // Loaded when it is needed: it brings the screen designs, which the app's start does not.
       const { displays } = await import('@/lib/stores/displays.svelte');
       opened = await displays.openLast();
+      // Nothing opened here (a set of phones and tablets only): no display to wait for or to close.
+      if (!opened.length) {
+        st = autoOpenFailed(st);
+        tick++;
+      }
     } catch (e) {
       st = autoOpenFailed(st);
       tick++;

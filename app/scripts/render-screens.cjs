@@ -84,10 +84,21 @@ const DESK_SET = {
   ] }],
 };
 /** The page again with the set saved. */
-const withSet = async (p) => {
-  await p.evaluate((v) => localStorage.setItem('starorg.telemetry.displaySets', v), JSON.stringify(DESK_SET));
+const withSet = async (p, sets = DESK_SET) => {
+  await p.evaluate((v) => localStorage.setItem('starorg.telemetry.displaySets', v), JSON.stringify(sets));
   await p.reload();
   await p.waitForSelector('#page-title');
+};
+/** The mock's paired devices (`&lan=on`: a tablet that is online, a phone with its screens off) and one that is gone. */
+const DEVICE_SET = {
+  v: 1,
+  sets: [{ id: 'set-1', name: 'Whole desk', entries: [
+    { kind: 'window', screen: 'builtin-design-flight', screen_name: 'Flight', monitor: null, mode: 'windowed' },
+    { kind: 'device', device: '0011223344556677', device_name: 'Test tablet', screen: 'builtin-design-combat', screen_name: 'Combat' },
+    { kind: 'device', device: '8899aabbccddeeff', device_name: 'Test phone', screen: 'builtin-design-flight', screen_name: 'Flight' },
+  ] }, { id: 'set-2', name: 'Tablets', entries: [
+    { kind: 'device', device: '0011223344556677', device_name: 'Test tablet', screen: 'builtin-design-flight', screen_name: 'Flight' },
+  ] }],
 };
 /** The next shot starts with no display open, no set and the displays' first state. */
 const forgetDisplays = (p) => p.evaluate(() => {
@@ -700,6 +711,71 @@ const shots = [
     await p.getByRole('button', { name: 'Classic pages on display 2' }).waitFor();
     await closeDisplays(p);
   }, '&telemetry=on&designer=demo'],
+  // A set with paired phones and tablets: the editor, a result with a line that stopped, a build without LAN view.
+  ['cockpit-devices-editor', 'tele-display', async (p) => {
+    await p.getByRole('button', { name: 'New set' }).click();
+    const d = p.getByRole('dialog', { name: 'New display set' });
+    await d.getByLabel('Name').fill('Whole desk');
+    const add = d.getByRole('button', { name: 'Add a phone or tablet' });
+    await add.click();
+    const screens = d.getByLabel('Screen of phone or tablet 1');
+    if (await screens.locator('option', { hasText: 'Classic pages' }).count()) throw new Error('a device is offered the classic pages');
+    await screens.selectOption({ label: 'Combat' });
+    await add.click();
+    if (await add.count()) throw new Error('a device is offered twice');
+    await d.getByText('"Screens on this device" is off.').waitFor();
+    await d.getByRole('button', { name: 'Turn on screens on Test phone' }).waitFor();
+    const box = await d.boundingBox();
+    if (box.y < 0 || box.y + box.height > p.viewportSize().height) throw new Error(`the editor leaves the window: ${JSON.stringify(box)}`);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-turn-on', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByRole('button', { name: 'Edit Whole desk' }).click();
+    const d = p.getByRole('dialog', { name: 'Edit Whole desk' });
+    await d.getByRole('button', { name: 'Turn on screens on Test phone' }).click();
+    await d.getByText('"Screens on this device" is off.').waitFor({ state: 'detached' });
+    await d.getByRole('button', { name: 'Remove display 1' }).click();
+    await d.getByRole('button', { name: 'Save' }).click();
+    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).click();
+    await p.getByText(/Test tablet: Combat opens now\.\s*Test phone: Flight opens when it comes back\./).waitFor();
+    // Devices only: nothing to close, the button sends again.
+    await p.getByRole('button', { name: 'Open displays: Whole desk' }).waitFor();
+    await forgetDisplays(p);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-result', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).click();
+    const t = p.getByRole('alert').filter({ hasText: 'Whole desk: not every display opened' });
+    await t.getByText(/Test tablet: Combat opens now\.\s*Test phone: "Screens on this device" is off\./).waitFor();
+    await t.getByRole('button', { name: 'LAN view settings' }).waitFor();
+    await p.getByRole('list', { name: 'Open displays' }).getByText('Flight', { exact: true }).waitFor();
+    await closeDisplays(p);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-menu', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
+    await p.getByRole('menuitem', { name: /^Whole desk\s*1 display, 2 devices$/ }).waitFor();
+    await p.getByRole('menuitem', { name: /^Tablets\s*1 device$/ }).waitFor();
+    await forgetDisplays(p);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-save', 'tele-display', async (p) => {
+    // No display is open; the tablet has a screen set from the PC.
+    await p.getByRole('button', { name: 'Save what is open now as a set' }).click();
+    const d = p.getByRole('dialog', { name: 'New display set' });
+    if ((await d.getByLabel('Device of phone or tablet 1').inputValue()) !== '0011223344556677') throw new Error('the tablet is not taken');
+    if (await d.getByLabel('Screen of display 1').count()) throw new Error('a display that is not open');
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-no-lan', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByText(/Test tablet: Combat\. Not available: this build has no LAN view\./).waitFor();
+    await p.getByRole('button', { name: 'Edit Whole desk' }).click();
+    const d = p.getByRole('dialog', { name: 'Edit Whole desk' });
+    if (await d.getByRole('button', { name: 'Add a phone or tablet' }).count()) throw new Error('devices are offered without LAN view');
+    await d.getByRole('button', { name: 'Save' }).click();
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('starorg.telemetry.displaySets')).sets[0].entries.length);
+    if (kept !== 3) throw new Error(`${kept} lines kept`);
+    await forgetDisplays(p);
+  }, '&telemetry=on&lan=unavailable'],
   // "Follow what I'm doing" (src/lib/follow.ts): the switch on Cockpit > Display window, turned on
   // with its details open; then the Live telemetry page following the mock's context walk
   // (`&context=walk`: on foot, then a ship at 15 s) from Actions back to Now. The switch and the

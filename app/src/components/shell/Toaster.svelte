@@ -27,7 +27,7 @@
     <Icon class={cn('mt-0.5 size-4 shrink-0', tone[t.tone])} aria-hidden="true" />
     <div class="min-w-0 flex-1">
       <div class="font-semibold">{t.title}</div>
-      {#if t.detail}<div class="text-muted-foreground mt-0.5 text-[12px] break-words">{t.detail}</div>{/if}
+      {#if t.detail}<div class="text-muted-foreground mt-0.5 text-[12px] break-words whitespace-pre-line">{t.detail}</div>{/if}
       {#if t.action}
         <Button variant="link" size="xs" class="mt-1 h-auto p-0" onclick={() => { t.action?.run(); dismiss(t.id); }}>{t.action.label}</Button>
       {/if}
