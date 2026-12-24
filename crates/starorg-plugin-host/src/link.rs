@@ -111,10 +111,15 @@ impl CtxBackend for CtxLink {
             sources: caps.signal_sources,
             ..SubOptions::default()
         };
-        self.shared
+        let sub = self
+            .shared
             .bus
             .subscribe(&asked, opts, &Effective(self.effective()))
-            .map_err(|e| self.deny(pattern, &e.to_string()))
+            .map_err(|e| self.deny(pattern, &e.to_string()))?;
+        if !self.shared.keep(self.idx, self.run, sub.revoker()) {
+            return Err(self.deny(pattern, "the plugin is not running"));
+        }
+        Ok(sub)
     }
 
     fn publisher(&self, family: &str) -> Result<Publisher, Denied> {
@@ -130,10 +135,15 @@ impl CtxBackend for CtxLink {
         if !st.manifest.capabilities.publish.contains(&fam) {
             return Err(self.deny(&what, "not in the manifest's publish"));
         }
-        self.shared
+        let publisher = self
+            .shared
             .bus
             .publisher(st.owner, &[fam])
-            .map_err(|e| self.deny(&what, &e.to_string()))
+            .map_err(|e| self.deny(&what, &e.to_string()))?;
+        if !self.shared.keep(self.idx, self.run, publisher.revoker()) {
+            return Err(self.deny(&what, "the plugin is not running"));
+        }
+        Ok(publisher)
     }
 
     fn dependency(&self, id: &str) -> Result<PluginState, Denied> {

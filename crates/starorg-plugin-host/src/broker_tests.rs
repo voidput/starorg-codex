@@ -363,3 +363,59 @@ fn no_signal_value_reaches_the_audit_list() {
         assert!(!e.what.contains("Pilot_") && !e.what.contains("SHARD-"));
     }
 }
+
+#[test]
+fn a_stop_ends_every_subscription_and_publisher_of_that_start() {
+    let f = fx();
+    let feed = f.feed.ctx().unwrap();
+    let lights = f.lights.ctx().unwrap();
+    let control = feed.publisher("control").unwrap();
+    let identity = feed.publisher("identity").unwrap();
+    let sub = lights.subscribe("control.gear").unwrap();
+    let who = lights.subscribe("identity.shard").unwrap();
+    sub.changes(Duration::ZERO);
+    who.changes(Duration::ZERO);
+    let e = control.begin(Source::Game, 1);
+    let ie = identity.begin(Source::Game, 1);
+    // The dependent is switched off: its handles read nothing more.
+    f.host.set_enabled(LIGHTS, false, true);
+    let mut b = Batch::new();
+    b.set(
+        SignalId::of("control.gear").unwrap(),
+        Value::State(State::key("DOWN")),
+    );
+    control.publish(e, Source::Game, 2, b);
+    let mut b = Batch::new();
+    b.set(
+        SignalId::of("identity.shard").unwrap(),
+        Value::Text("synthetic-shard-7".into()),
+    );
+    identity.publish(ie, Source::Game, 2, b);
+    assert!(sub.changes(Duration::from_millis(20)).is_empty());
+    assert!(who.changes(Duration::from_millis(20)).is_empty());
+    // The provider is switched off: its publishers write nothing and the claims are free.
+    f.host.set_enabled(FEED, false, true);
+    assert!(!control.is_live());
+    let mut b = Batch::new();
+    b.set(
+        SignalId::of("control.gear").unwrap(),
+        Value::State(State::key("UP")),
+    );
+    control.publish(e, Source::Game, 3, b);
+    assert_ne!(
+        f.bus
+            .latest(
+                SignalId::of("control.gear").unwrap(),
+                starorg_signals::Sources::GAME
+            )
+            .value,
+        Value::State(State::key("UP"))
+    );
+    f.host.set_enabled(FEED, true, true);
+    let again = f.feed.ctx().unwrap();
+    assert!(
+        again.publisher("control.*").is_ok(),
+        "the claim is free again"
+    );
+    assert!(again.publisher("identity.*").is_ok());
+}

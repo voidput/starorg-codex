@@ -354,6 +354,9 @@ impl Core {
         if guard(|| plugin.stop(why)).is_none() {
             self.audit_failed(i, "panic");
         }
+        // What it was handed in this start reads and writes nothing from here on, and its
+        // family claims are free for its next start.
+        self.shared.revoke_all(i);
         self.audit_lifecycle(i, false, stop_name(why));
     }
 

@@ -88,6 +88,9 @@ pub(crate) struct Shared {
     pub(crate) storage_dir: Option<PathBuf>,
     /// One per plugin: storage read-change-write runs under it.
     pub(crate) storage_locks: crate::storage::Locks,
+    /// Per plugin: every subscription and publisher handed out in its current start. Ended
+    /// when it stops, so a handle the plugin kept reads and writes nothing afterwards.
+    pub(crate) handles: Mutex<Vec<Vec<starorg_signals::Revoker>>>,
 }
 
 /// A poisoned leaf lock still holds a consistent value: no plugin code runs under it.
@@ -111,6 +114,31 @@ impl Shared {
     pub(crate) fn audit(&self, idx: usize, kind: AuditKind, what: &str) {
         let at = (self.clock)();
         lock(&self.audit).push(at, &self.statics[idx].manifest.id, kind, what);
+    }
+
+    /// Keeps a handle of start `run` so its stop can end it. `false` (and the handle is ended
+    /// now): that start is over. Checked under the same lock [`Self::revoke_all`] takes, after
+    /// the stop marked the start over, so no handle outlives its start.
+    pub(crate) fn keep(&self, idx: usize, run: u64, r: starorg_signals::Revoker) -> bool {
+        let mut handles = lock(&self.handles);
+        if !self.live(idx, run) {
+            drop(handles);
+            r.revoke();
+            return false;
+        }
+        // Handles the plugin dropped are forgotten, so a plugin that subscribes again and
+        // again does not grow the list.
+        handles[idx].retain(starorg_signals::Revoker::held);
+        handles[idx].push(r);
+        true
+    }
+
+    /// Ends every handle of the plugin's start. Called after it stopped.
+    pub(crate) fn revoke_all(&self, idx: usize) {
+        let taken = std::mem::take(&mut lock(&self.handles)[idx]);
+        for r in taken {
+            r.revoke();
+        }
     }
 
     /// Started under any run: the plugin may use what it was granted now.
@@ -286,6 +314,7 @@ impl Host {
             thread: Mutex::new(None),
             storage_dir,
             storage_locks: (0..n).map(|_| Mutex::new(())).collect(),
+            handles: Mutex::new((0..n).map(|_| Vec::new()).collect()),
         });
         let (tx, rx) = channel();
         let plugins = nodes.into_iter().map(|n| n.plugin).collect();
