@@ -1581,9 +1581,10 @@ mod tests {
             .insert(dump::revision_tag(TAG, 3), COMMIT.into());
         let r = Arc::new(r);
         let p = dumps_shared(r.clone(), true);
-        // Not known yet: nothing waits; the check runs in the background.
-        assert_eq!(p.head(TAG, Some("ref")), None);
+        // Not known yet: nothing waits; the check runs in the background (and may answer at once,
+        // so the generation is read before the question).
         let g0 = p.generation();
+        assert_eq!(p.head(TAG, Some("ref")), None);
         p.settle();
         assert!(p.generation() > g0, "the answer is announced");
         assert_eq!(r.calls.load(Ordering::SeqCst), 1, "one request: the ref");
