@@ -40,7 +40,7 @@
   $effect(() => signals.hold());
   $effect(() => {
     const l = design.logic;
-    const values = signals.rule;
+    const values = signals.liveRule;
     const now = signals.now;
     const pages = ids;
     if (!l) return;
@@ -68,7 +68,7 @@
   function go(n: number, focus = false) {
     const index = stepPage(n, 0, design.pages.length);
     const id = ids[index]!;
-    follow = design.logic ? pickPage(follow, id, design.logic, signals.rule) : { ...follow, shown: id };
+    follow = design.logic ? pickPage(follow, id, design.logic, signals.liveRule) : { ...follow, shown: id };
     try {
       localStorage.setItem(VIEW_PAGE_KEY(win, design.id), String(index));
     } catch {

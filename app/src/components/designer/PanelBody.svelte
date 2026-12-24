@@ -161,7 +161,7 @@
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
-  const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e, b: boundOf(e) })));
+  const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e })));
 </script>
 
 <section
@@ -202,7 +202,9 @@
     {#if outside}
       <p class="cp-empty">{panel.needs?.empty ?? 'Not now'}</p>
     {:else}
-      {#each items as { k, e, b } (k)}
+      {#each items as { k, e } (k)}
+        <!-- Its own reading: another signal of the panel does not redraw it. -->
+        {@const b = boundOf(e)}
         <div class="cp-el" data-kind={e.kind} data-size={'size' in e ? e.size : undefined} style={place(e)}>
           {#if e.kind === 'readout'}
             <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} {wide} />

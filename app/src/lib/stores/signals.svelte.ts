@@ -7,10 +7,21 @@
  */
 import { telemetryApi, type TelemetrySignals } from '@/lib/contract/telemetry';
 import { Poller } from '@/lib/designer/poller';
-import { isStale, toRuleValues } from '@/lib/designer/values';
+import { signalDef } from '@/lib/designer/signals';
+import type { RuleValues } from '@/lib/designer/rules';
+import type { SignalWire } from '@/lib/contract/telemetry';
+import { isStale, ruleValue, sameWire, toRuleValues } from '@/lib/designer/values';
 
 /** 5 Hz: under the bus's 10 Hz cap for numbers. */
 export const SIGNALS_POLL_MS = 200;
+
+/** One signal's value, on its own: what read it is drawn again when it changes, and only then. */
+class Cell {
+  wire = $state.raw<SignalWire | undefined>(undefined);
+  constructor(wire: SignalWire | undefined) {
+    this.wire = wire;
+  }
+}
 
 class Signals {
   /** The latest answer; null before the first. */
@@ -22,6 +33,15 @@ class Signals {
   /** A clock that moves with each read (stale checks, timers). */
   now = $state(Date.now());
   readonly rule = $derived(toRuleValues(this.latest));
+  /**
+   * `latest` and `rule` for drawing: the same shapes, but each signal is read through its own cell,
+   * so an answer redraws the elements whose signals changed and no other. The objects stay the same
+   * from answer to answer (new ones when the set of signals changes): read a signal from them where
+   * it is needed, never watch the object itself.
+   */
+  live = $state.raw<TelemetrySignals | null>(null);
+  liveRule = $state.raw<RuleValues>({});
+  #cells = new Map<string, Cell>();
   readonly stale = $derived(this.failed || isStale(this.latest, this.okAt, this.now));
 
   #poller = new Poller<TelemetrySignals>(
@@ -42,7 +62,10 @@ class Signals {
       this.now = t;
       if (this.failed) this.failed = false;
       // An unchanged answer keeps the old object: nothing redraws.
-      if (!this.latest || v.seq !== this.latest.seq || v.version !== this.latest.version) this.latest = v;
+      if (!this.latest || v.seq !== this.latest.seq || v.version !== this.latest.version) {
+        this.latest = v;
+        this.#feed(v);
+      }
       this.okAt = t;
     },
     () => {
@@ -50,6 +73,28 @@ class Signals {
       this.failed = true;
     },
   );
+
+  #feed(v: TelemetrySignals) {
+    const values = v.values && typeof v.values === 'object' ? v.values : {};
+    const ids = Object.keys(values);
+    if (this.live && this.live.version === v.version && ids.length === this.#cells.size && ids.every((id) => this.#cells.has(id))) {
+      for (const id of ids) {
+        const cell = this.#cells.get(id)!;
+        if (!sameWire(cell.wire, values[id])) cell.wire = values[id];
+      }
+      return;
+    }
+    this.#cells = new Map(ids.map((id) => [id, new Cell(values[id])]));
+    const read: Record<string, SignalWire> = Object.create(null);
+    const rule: Record<string, unknown> = Object.create(null);
+    for (const [id, cell] of this.#cells) {
+      Object.defineProperty(read, id, { enumerable: true, get: () => cell.wire });
+      const def = signalDef(id);
+      if (def && !def.identity) Object.defineProperty(rule, id, { enumerable: true, get: () => ruleValue(cell.wire) });
+    }
+    this.live = { ...v, values: read };
+    this.liveRule = rule;
+  }
 
   /** A custom panel is mounted: poll while any is. Returns the release. */
   hold(): () => void {

@@ -4,11 +4,14 @@
   import type { SignalDef } from '@/lib/designer/signals';
   import { arcPath, polar } from '@/lib/overlay/graphic';
   import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
+  import { Glide } from '@/lib/designer/glide';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, variant }: { el: GaugeEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; variant: string } = $props();
   const SEGS = 12;
   const level = $derived(wrong ? null : levelOf(r, def));
+  const slides = new Glide();
+  const glide = $derived(slides.of(0, level));
   const sweep = $derived(variant === 'ring' ? 359.99 : (el.sweep ?? 240));
   const start = $derived(-sweep / 2);
   const track = $derived(arcPath(50, 50, 40, start, start + sweep));
@@ -32,7 +35,7 @@
     {:else}
       <path class="cp-gauge-track" d={track} />
       {#if level !== null && level > 0}
-        <path class="cp-gauge-fill" d={track} pathLength="100" stroke-dasharray="{level * 100} 100" />
+        <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="{(level * 100).toFixed(1)} 100" />
       {/if}
     {/if}
     <!-- Its start, and marks along the track: an empty gauge still reads as one. -->

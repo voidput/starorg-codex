@@ -486,9 +486,11 @@
   width: calc(var(--cp-level) * 100%);
   background: var(--look-accent);
 }
-.cp[data-motion='fade'] .cp-fill,
-.cp[data-motion='slide'] .cp-fill {
-  transition: width 150ms linear, height 150ms linear;
+/* Only a change that is seen slides (lib/designer/glide.ts), in even steps: every frame of a slide
+ * paints the instrument again. The needle turns as a layer of its own, on every frame (instruments.css). */
+.cp[data-motion='fade'] .cp-fill[data-glide],
+.cp[data-motion='slide'] .cp-fill[data-glide] {
+  transition: width 160ms steps(3, end), height 160ms steps(3, end);
 }
 .cp-bar[data-dir='up'] {
   grid-template-columns: minmax(6px, calc(22px * var(--cp-k, 1))) minmax(0, 1fr);
@@ -559,9 +561,9 @@
   stroke: var(--look-accent);
   stroke-width: 8;
 }
-.cp[data-motion='fade'] .cp-gauge-fill,
-.cp[data-motion='slide'] .cp-gauge-fill {
-  transition: stroke-dasharray 150ms linear;
+.cp[data-motion='fade'] .cp-gauge-fill[data-glide],
+.cp[data-motion='slide'] .cp-gauge-fill[data-glide] {
+  transition: stroke-dasharray 160ms steps(3, end);
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-fill,
 .cp-gauge-fill[data-tone='warn'] {

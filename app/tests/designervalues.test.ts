@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MISSING_WORD, decodeWire, formatNumber, isStale, levelOf, readSignal, readingText, toRuleValues, toneFor, type Reading } from '../src/lib/designer/values.ts';
+import { Glide } from '../src/lib/designer/glide.ts';
+import { MISSING_WORD, decodeWire, formatNumber, isStale, levelOf, readSignal, readingText, ruleValue, sameWire, toRuleValues, toneFor, type Reading } from '../src/lib/designer/values.ts';
 import { Poller } from '../src/lib/designer/poller.ts';
 import { elementsFor, parsePanel } from '../src/lib/designer/panel.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
@@ -200,4 +201,22 @@ test('poller: a read that never answers times out, reports, and polling goes on'
   await f.fire();
   assert.deepEqual(got, [5]);
   r();
+});
+
+test('a level slides only when its change is seen', () => {
+  const g = new Glide();
+  assert.equal(g.of(0, 0.5), undefined, 'the first one is just drawn');
+  assert.equal(g.of(0, 0.504), undefined);
+  assert.equal(g.of(0, 0.4), true);
+  assert.equal(g.of(1, 0.9), undefined, 'another part has its own past');
+  assert.equal(g.of(0, null), undefined);
+  assert.equal(g.of(0, 0.9), undefined, 'back from no data: nothing to slide from');
+});
+
+test('the same value again is the same: plain ones and the little objects by content', () => {
+  assert.ok(sameWire(1, 1) && sameWire(null, null) && sameWire([0.5, 1], [0.5, 1]));
+  assert.ok(sameWire({ key: 'NAV', on: true } as never, { key: 'NAV', on: true } as never));
+  assert.ok(!sameWire({ key: 'NAV', on: true } as never, { key: 'NAV', on: false } as never));
+  assert.ok(!sameWire(null, 0) && !sameWire(undefined, null) && !sameWire([0.5], [0.6]) && !sameWire(1, '1'));
+  assert.deepEqual([ruleValue(3), ruleValue({ key: 'DOWN' } as never), ruleValue(null), ruleValue([1])], [3, 'DOWN', undefined, undefined]);
 });

@@ -87,13 +87,16 @@
       {#if peak !== null}
         <path class="cp-dial-peak" d="M0 {-(R - band * 1.35)} l{-band * 0.62} {-band * 1.35} h{band * 1.24} Z" transform="translate({cx} {cy}) rotate({dialAngle(peak, lo, hi)})" />
       {/if}
-      {#if v !== null}
-        <g class="cp-needle" style:transform="translate({cx}px, {cy}px) rotate({dialAngle(v, lo, hi)}deg)">
-          <path d="M{-R * 0.035} {R * 0.13} L{-R * 0.012} {-(R - band - R * 0.03)} L{R * 0.012} {-(R - band - R * 0.03)} L{R * 0.035} {R * 0.13} Z" />
-        </g>
-        <circle class="cp-hub" {cx} {cy} r={R * 0.075} />
-      {/if}
     </svg>
+    <!-- The needle and its hub are a box of their own: it turns without the dial being painted again. -->
+    {#if v !== null}
+      <span class="cp-needle" aria-hidden="true" style:left="{cx - R}px" style:top="{cy - R}px" style:width="{2 * R}px" style:height="{2 * R}px" style:transform="rotate({dialAngle(v, lo, hi).toFixed(1)}deg)">
+        <svg viewBox="{-R} {-R} {2 * R} {2 * R}" width={2 * R} height={2 * R}>
+          <path d="M{-R * 0.035} {R * 0.13} L{-R * 0.012} {-(R - band - R * 0.03)} L{R * 0.012} {-(R - band - R * 0.03)} L{R * 0.035} {R * 0.13} Z" />
+          <circle class="cp-hub" cx="0" cy="0" r={R * 0.075} />
+        </svg>
+      </span>
+    {/if}
     <span class="cp-dial-words" id="{uid}-w" aria-hidden="true" style:top="{cy + R * 0.2}px" style:width="{R * 1.5}px" style:left="{cx - R * 0.75}px">
       {#if v === null}<MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />{:else}<span class="cp-value" style:font-size="{figPx}px">{text}{#if unit}<span class="cp-unit">{unit}</span>{/if}</span>{/if}
       <span class="cp-label" style:font-size="{namePx}px">{name}</span>

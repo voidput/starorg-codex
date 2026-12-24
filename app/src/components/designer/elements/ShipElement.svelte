@@ -11,6 +11,7 @@
   import { TONE_WORD, isMissing, levelOf, readSignal, toneFor, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { textWidth, wordPx } from '@/lib/designer/fit';
+  import { Glide } from '@/lib/designer/glide';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
@@ -23,7 +24,8 @@
   const hull = $derived(hullR ? levelOf(hullR, signalDef(el.hull!)) : null);
   const word = (t: string) => (t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok');
   const gone = $derived(wrong || isMissing(r) || !faces.length);
-  const arcs = $derived(faceArcs(gone ? 4 : faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
+  const slides = new Glide();
+  const arcs = $derived(faceArcs(gone ? 4 : faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, glide: slides.of(i, faces[i] ?? 0), tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
   const hullTone = $derived(hull === null ? null : word(levelTone(hull, 0.3)));
 
   /** Marks that are on now: the others leave no trace, so a quiet ship is quiet. */
@@ -62,7 +64,7 @@
       {#each arcs as a (a.label)}
         {@const d = arcPath(c, c, R, a.start, a.end)}
         <path class="cp-ring-track" {d} stroke-width={S} />
-        <path class="cp-ring-fill" data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
+        <path class="cp-ring-fill" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
         {#if facePx >= 10 && arcs.length > 1}
           {@const p = polar(c, c, R - S / 2 - facePx * 1.25, a.mid)}
           <text class="cp-face-text" data-tone={a.tone} x={p[0]} y={p[1]} font-size={facePx} text-anchor="middle" dominant-baseline="central">{Math.round(a.v * 100)}</text>

@@ -47,8 +47,14 @@
     el.items.map((it, i) => {
       const def = signalDef(it.signal);
       const ok = !!def && accepts('chart_item', def) && unitOfItem(it.signal) === unitOfItem(el.items[0]!.signal);
-      const r = readSignal(values, it.signal);
-      return { i, it, def, ok, r, name: it.label ?? signalWords(it.signal), text: ok && !isMissing(r) ? readingText(r, def) : '\u2013' };
+      return { i, it, def, ok, name: it.label ?? signalWords(it.signal) };
+    }),
+  );
+  /** Each line's value now: apart from the lines, which are drawn again only when the history grows. */
+  const reads = $derived(
+    lines.map((l) => {
+      const r = readSignal(values, l.it.signal);
+      return { r, text: l.ok && !isMissing(r) ? readingText(r, l.def) : '\u2013' };
     }),
   );
   const span = $derived((el.window_s ?? 300) * 1000);
@@ -63,11 +69,11 @@
   const seen = $derived(lines.filter((l) => l.ok).flatMap((l) => (data?.series[l.it.signal] ?? []).slice(from)));
   /** A line needs a little past: with none yet it says so, and draws once there is some. */
   const any = $derived(seen.filter((v) => v !== null).length > 5 * lines.length);
-  const waits = $derived(!any && lines.some((l) => !isMissing(l.r)));
+  const waits = $derived(!any && reads.some((x) => !isMissing(x.r)));
   const range = $derived(chartRange(seen, first, el.limits));
 
   const px = $derived(Math.max(11, Math.min(labelPx * 0.92, 18)));
-  const legendFits = $derived(lines.reduce((n, l) => n + textWidth(l.name.length + l.text.length + 4, px, true) * wide, 0) <= w);
+  const legendFits = $derived(lines.reduce((n, l, i) => n + textWidth(l.name.length + reads[i]!.text.length + 4, px, true) * wide, 0) <= w);
   /** Every line drawn is named: in a row, else one under the other. A cell too low for names draws the first line only. */
   const named = $derived(h >= 60 && (legendFits || h >= 60 + px * 1.5 * lines.length));
   const legend = $derived(named ? px * 1.5 * (legendFits ? 1 : lines.length) + (legendFits ? 0 : 6) : h >= 60 ? px * 1.5 : 0);
@@ -100,18 +106,18 @@
     return d;
   };
   const times = $derived(axisX > 4 ? (w >= 320 ? [span, span / 2, 0] : [span, 0]) : []);
-  const lost = $derived<MissingReading>(isMissing(lines[0]!.r) ? lines[0]!.r : { t: 'no_data' });
+  const lost = $derived<MissingReading>(isMissing(reads[0]!.r) ? reads[0]!.r : { t: 'no_data' });
 </script>
 
 <div class="cp-chart" bind:clientWidth={w} bind:clientHeight={h}>
-  <span class="cp-sr">{lines.map((l) => `${l.name} ${l.text}`).join(', ')}, the last {agoText(span / 1000).slice(1)}</span>
+  <span class="cp-sr">{lines.map((l, i) => `${l.name} ${reads[i]!.text}`).join(', ')}, the last {agoText(span / 1000).slice(1)}</span>
   {#if !any}
     <span class="cp-chart-none"><span class="cp-label" aria-hidden="true">{waits ? 'No history yet' : lines[0]!.name}</span>{#if !waits}<MissingFace r={lost} />{/if}</span>
   {:else}
     {#if legend}
       <span class="cp-chart-legend" data-stack={!legendFits || undefined} aria-hidden="true" style:height="{legend}px" style:font-size="{px}px">
         {#each named ? lines : lines.slice(0, 1) as l (l.i)}
-          <span class="cp-chart-key"><svg width="18" height="8"><line class="cp-chart-line" data-line={l.i} x1="1" x2="17" y1="4" y2="4" /></svg><span class="cp-label">{l.name}</span><b class="cp-value">{l.text}</b></span>
+          <span class="cp-chart-key"><svg width="18" height="8"><line class="cp-chart-line" data-line={l.i} x1="1" x2="17" y1="4" y2="4" /></svg><span class="cp-label">{l.name}</span><b class="cp-value">{reads[l.i]!.text}</b></span>
         {/each}
       </span>
     {/if}

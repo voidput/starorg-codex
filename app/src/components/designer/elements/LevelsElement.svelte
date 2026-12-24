@@ -12,11 +12,13 @@
   import { accepts } from '@/lib/designer/panel';
   import { TONE_WORD, isMissing, levelOf, readSignal, readingText, toneFor } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
+  import { Glide } from '@/lib/designer/glide';
   import GaugeElement from './GaugeElement.svelte';
 
   let { el, values, variant, labelPx = 14, wide = 1 }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number } = $props();
   let w = $state(0);
   let h = $state(0);
+  const slides = new Glide();
   const items = $derived(
     el.items.map((it, i) => {
       const def = signalDef(it.signal);
@@ -24,7 +26,7 @@
       const wrong = !!def && !def.identity && !accepts('level_item', def);
       const level = wrong ? null : levelOf(r, def);
       const missing = wrong || isMissing(r) || level === null;
-      return { i, it, def, r, wrong, level, missing, tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def) };
+      return { i, it, def, r, wrong, level, missing, glide: slides.of(i, level), tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def) };
     }),
   );
   const longest = $derived(Math.max(...items.map((x) => x.label.length)));
@@ -44,7 +46,7 @@
           {@const path = arcPath(lay.d / 2, lay.d / 2, r, 0, 270)}
           <path class="cp-ring-track" d={path} stroke-width={lay.stroke} />
           <path class="cp-ring-start" d="M{lay.d / 2} {lay.d / 2 - r - lay.stroke / 2} V{lay.d / 2 - r + lay.stroke / 2}" />
-          {#if x.level}<path class="cp-ring-fill" data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="{x.level * 100} 100" />{/if}
+          {#if x.level}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="{(x.level * 100).toFixed(1)} 100" />{/if}
           {#if variant === 'segments'}
             {#each Array.from({ length: 11 }, (_, k) => k + 1) as k (k)}
               {@const a = ((k * 270) / 12 - 90) * (Math.PI / 180)}
@@ -63,7 +65,7 @@
   {#if lay.mode === 'legend' || lay.mode === 'list'}
     <span class="cp-level-list" data-bars={(lay.mode === 'list' && h / items.length >= 28) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
       {#each items as x (x.i)}
-        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value">{x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{(x.level ?? 0) * 100}%"></span></span>{/if}</span>
+        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value">{x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
       {/each}
     </span>
   {:else if lay.mode === 'row'}
@@ -77,7 +79,7 @@
       {#each items as x (x.i)}
         <span class="cp-level-col" data-tone={x.tone ?? undefined}>
           <b class="cp-value">{x.text}</b>
-          <span class="cp-col-track"><span class="cp-col-fill" style:height="{(x.level ?? 0) * 100}%"></span></span>
+          <span class="cp-col-track"><span class="cp-col-fill" style:height="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>
           <span class="cp-label">{x.label}</span>
         </span>
       {/each}

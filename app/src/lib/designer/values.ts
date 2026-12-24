@@ -172,27 +172,21 @@ export function toRuleValues(sig: TelemetrySignals | null): RuleValues {
   for (const id of Object.keys(sig.values)) {
     const def = signalDef(id);
     if (!def || def.identity) continue;
-    const r = decodeWire(sig.values[id]);
-    switch (r.t) {
-      case 'bool':
-      case 'number':
-      case 'text':
-        out[id] = r.v;
-        break;
-      case 'state':
-        out[id] = r.key;
-        break;
-      case 'alert':
-        out[id] = r.active;
-        break;
-      case 'pulse':
-        out[id] = r.count;
-        break;
-      default:
-        break;
-    }
+    const v = ruleValue(sig.values[id]);
+    if (v !== undefined) out[id] = v;
   }
   return out;
+}
+
+/** One wire value as a rule reads it; undefined: missing, or a ratio list. */
+export function ruleValue(w: SignalWire | undefined): string | number | boolean | undefined {
+  return scalar(decodeWire(w)) ?? undefined;
+}
+
+/** Whether two answers' values of one signal are the same (its little objects compared by content). */
+export function sameWire(a: SignalWire | undefined, b: SignalWire | undefined): boolean {
+  if (Object.is(a, b)) return true;
+  return typeof a === 'object' && typeof b === 'object' && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** No good answer for this long: the panel dims (it never freezes silently). */

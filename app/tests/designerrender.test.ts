@@ -47,3 +47,17 @@ test('every element kind and the placeholder have a drawing', () => {
   assert.match(read('elements/LampFace.svelte'), /UNKNOWN/);
   assert.match(read('customPanel.css'), /prefers-reduced-motion/);
 });
+
+test('cheap beside a running game: only a layer of its own moves on every frame, the rest in steps', () => {
+  const css = CSS.map(read).join('\n');
+  // A slide repaints its instrument on every frame of the screen (measured: two thirds of a dashboard's cost).
+  for (const m of css.matchAll(/([^{}]+)\{[^{}]*?\btransition:\s*([^;]+);/g)) {
+    if (/^none/.test(m[2]!)) continue;
+    if (/^transform\b/.test(m[2]!)) assert.match(m[0], /will-change: transform/, m[1]);
+    else {
+      assert.match(m[2]!, /^(?:[a-z-]+ \d+ms steps\(\d, end\)(?:, )?)+$/, m[1]);
+      for (const s of m[1]!.replace(/\/\*[\s\S]*?\*\//g, '').split(',')) assert.match(s, /\[data-glide\]\s*$/, s);
+    }
+  }
+  assert.match(read('CustomPanel.svelte'), /live \? signals\.live : /);
+});

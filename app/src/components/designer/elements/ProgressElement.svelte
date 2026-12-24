@@ -11,6 +11,7 @@
   import { textWidth, wordPx } from '@/lib/designer/fit';
   import { TONE_WORD, formatNumber, isMissing, readSignal, readingText, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
+  import { Glide } from '@/lib/designer/glide';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, values, now, labelPx = 14, valuePx = 18, wide = 1 }: { el: ProgressEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; values: TelemetrySignals | null; now: number; labelPx?: number; valuePx?: number; wide?: number } = $props();
@@ -19,6 +20,8 @@
   const goalR = $derived(el.goal_signal ? readSignal(values, el.goal_signal) : null);
   const timeR = $derived(el.time ? readSignal(values, el.time) : null);
   const p = $derived(progressOf({ r: wrong ? { t: 'bad' } : r, def, goal: el.goal, goalReading: goalR, time: timeR, timeDef: el.time ? signalDef(el.time) : undefined, now }));
+  const slides = new Glide();
+  const glide = $derived(slides.of(0, p.share));
   const name = $derived(el.label ?? signalWords(el.signal));
   const lost = $derived(wrong || isMissing(r) ? (isMissing(r) ? r : { t: 'bad' as const }) : goalR && isMissing(goalR) ? goalR : p.share === null ? { t: 'na' as const } : null);
   const counts = $derived(p.goal !== null && Number.isInteger(p.goal) && p.goal <= 12 && def?.kind.t === 'count' ? p.goal : 0);
@@ -55,7 +58,7 @@
       {:else}
         <path class="cp-ring-track" d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} />
         <path class="cp-ring-start" d="M{D / 2} 1 V{S + 1}" />
-        {#if p.share}<path class="cp-ring-fill" data-tone={t ?? undefined} d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} pathLength="100" stroke-dasharray="{p.share * 100} 100" />{/if}
+        {#if p.share}<path class="cp-ring-fill" data-glide={glide} data-tone={t ?? undefined} d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} pathLength="100" stroke-dasharray="{(p.share * 100).toFixed(1)} 100" />{/if}
       {/if}
     </svg>
     <span class="cp-progress-mid" style:width="{inner}px" data-lines={lines} aria-hidden="true">
@@ -68,7 +71,7 @@
     <span class="cp-progress-track" data-parts={counts || undefined} style:--n={counts || 1} aria-hidden="true">
       {#if counts}
         {#each Array.from({ length: counts }, (_, i) => i) as i (i)}<span class="cp-part" data-on={(!lost && r.t === 'number' && i < r.v) || undefined}></span>{/each}
-      {:else}<span class="cp-fill" style:--cp-level={p.share ?? 0}></span>{/if}
+      {:else}<span class="cp-fill" data-glide={glide} style:--cp-level={(p.share ?? 0).toFixed(3)}></span>{/if}
     </span>
     {#if barLeft}<span class="cp-left" aria-hidden="true" style:font-size="{Math.max(11, labelPx * 0.9)}px">{left}</span>{/if}
   {/if}

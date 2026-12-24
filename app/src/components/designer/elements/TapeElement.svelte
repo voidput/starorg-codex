@@ -16,10 +16,10 @@
     if (v === null || !(step > 0)) return [];
     const lo = v - span / 2;
     const first = Math.ceil(lo / step) * step;
-    const out: { at: number; label: string; labelled?: boolean }[] = [];
+    const out: { t: number; at: number; label: string; labelled?: boolean }[] = [];
     for (let t = first, i = 0; t <= v + span / 2 && i < 64; t += step, i++) {
       const shown = unit === 'deg' ? ((Math.round(t) % 360) + 360) % 360 : Math.round(t);
-      out.push({ at: ((t - lo) / span) * 100, label: String(shown) });
+      out.push({ t: Math.round(t / step), at: ((t - lo) / span) * 100, label: String(shown) });
     }
     // At most about six labels, none under the pointer value's box at the mark.
     const every = Math.max(1, Math.ceil(out.length / 6));
@@ -46,7 +46,7 @@
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
   {:else}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      {#each ticks as t (t.label + t.at)}
+      {#each ticks as t (t.t)}
         {#if ladder}
           <line class="cp-tick" x1="70" x2="100" y1={100 - t.at} y2={100 - t.at} vector-effect="non-scaling-stroke" />
         {:else}
@@ -60,7 +60,7 @@
       {/if}
     </svg>
     <span class="cp-tape-labels" aria-hidden="true">
-      {#each labelsFit ? ticks.filter((t) => t.labelled) : [] as t (t.label + t.at)}
+      {#each labelsFit ? ticks.filter((t) => t.labelled) : [] as t (t.t)}
         <span class="cp-tape-label" style={ladder ? `top: ${100 - t.at}%` : `left: ${t.at}%`}>{t.label}</span>
       {/each}
     </span>

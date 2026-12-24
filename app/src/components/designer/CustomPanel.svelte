@@ -52,8 +52,9 @@
     return signals.hold();
   });
 
-  const values = $derived(live ? signals.latest : (sample ?? null));
-  const rule = $derived(live ? signals.rule : toRuleValues(sample ?? null));
+  // Read signal by signal: an answer redraws only what changed (signals.svelte.ts `live`).
+  const values = $derived(live ? signals.live : (sample ?? null));
+  const rule = $derived(live ? signals.liveRule : toRuleValues(sample ?? null));
   // The store's clock moves with every read (5 Hz); elements read it to the second only, so an
   // unchanged answer redraws a clock or a timer once a second and nothing else.
   const clock = $derived(live ? signals.now : (sample?.at_ms ?? Date.now()));

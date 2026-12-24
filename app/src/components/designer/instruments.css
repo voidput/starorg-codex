@@ -65,9 +65,9 @@
 .cp-dial-band[data-tone='ok'] {
   stroke: var(--look-ok);
 }
-.cp[data-motion='fade'] .cp-ring-fill,
-.cp[data-motion='slide'] .cp-ring-fill {
-  transition: stroke-dasharray 150ms linear;
+.cp[data-motion='fade'] .cp-ring-fill[data-glide],
+.cp[data-motion='slide'] .cp-ring-fill[data-glide] {
+  transition: stroke-dasharray 160ms steps(3, end);
 }
 /* Words sized by their element. */
 .cp-levels .cp-label,
@@ -270,6 +270,10 @@
   stroke: var(--look-surface);
   stroke-width: 1.5;
 }
+.cp-needle {
+  position: absolute;
+  pointer-events: none;
+}
 .cp-needle path {
   fill: var(--look-accent);
 }
@@ -281,6 +285,7 @@
 }
 .cp[data-motion='fade'] .cp-needle,
 .cp[data-motion='slide'] .cp-needle {
+  will-change: transform;
   transition: transform 150ms linear;
 }
 .cp-hub {

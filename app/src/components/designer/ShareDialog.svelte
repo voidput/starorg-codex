@@ -41,7 +41,7 @@
     const a = Object.assign(document.createElement('a'), { href: url, download: out.fileName });
     a.click();
     // WebKitGTK shows nothing of its own when it saves a file.
-    toast('info', `Saving ${out.fileName}`, 'It goes to your Downloads folder.');
+    toast('info', `Saving ${out.fileName}`, 'It goes where your downloads go. If it is not there, use Copy text.');
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function makeCode() {
