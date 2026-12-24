@@ -870,6 +870,27 @@ fn the_quantum_floor_reaches_the_lan_device_as_the_app_has_it() {
 }
 
 #[test]
+fn a_device_gets_the_guns_without_the_number_of_the_item() {
+    let (mut evs, _) = secret_events();
+    let f = evs[0].frame.as_mut().expect("a frame");
+    f.raw["weapons"] = json!({"weapons": [
+        {"name": "KLWE_LaserRepeater_S2_902136318936", "is_powered": true, "ready_to_fire": false},
+        {"name": "KLWE_LaserRepeater_S2"},
+        {"name": null},
+        {"name": "_12"},
+    ]});
+    let v = project::remote_event(&evs[0], false);
+    assert!(!v.to_string().contains("902136318936"), "{v}");
+    let guns = &v["frame"]["raw"]["weapons"]["weapons"];
+    assert_eq!(
+        guns[0],
+        json!({"name": "KLWE_LaserRepeater_S2", "is_powered": true, "ready_to_fire": false})
+    );
+    assert_eq!(guns[1]["name"], "KLWE_LaserRepeater_S2");
+    assert_eq!(guns[2]["name"], Value::Null);
+}
+
+#[test]
 fn givers_are_emptied_at_any_depth_and_the_tracked_contract_never_leaves_the_frame() {
     let v = project::scrub(json!({
         "active": [{"title": "Haul", "giver": OTHER_HANDLE, "rows": [{"giver": OTHER_HANDLE}]}],

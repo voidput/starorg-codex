@@ -406,8 +406,9 @@ first eight guns in the game's order, `weapons.weapons[]`.
 - The game sends no heat and no ammunition per gun, so no state says so: such a gun reads
   `not_ready`. A slot without a gun reads `N/A`; `ship.guns.total` has how many there are.
 - The entity name ends in the number of that one item: it is dropped before anything is published
-  (`starorg-telemetry` `guns.rs`), so the text is a model name and the class stays plain. A paired
-  device gets them as other ship data; the relay does not.
+  as a signal (`starorg-telemetry` `guns.rs`), so the text is a model name and the class stays
+  plain. A paired device gets them as other ship data, and its raw frame without that number too;
+  the bridge's raw frame keeps the game's own names; the relay gets neither.
 
 ### 5. The bus
 

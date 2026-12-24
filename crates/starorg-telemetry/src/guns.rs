@@ -84,6 +84,19 @@ fn clean(s: &str) -> String {
     words.join(" ").chars().take(NAME_MAX).collect()
 }
 
+/// An entity name without the number of that one item: `KLWE_LaserRepeater_S2_902136318936` is
+/// `KLWE_LaserRepeater_S2`. A name of anything else stays as it is.
+pub fn without_item_number(entity: &str) -> &str {
+    match entity.rsplit_once('_') {
+        Some((class, n))
+            if !class.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            class
+        }
+        _ => entity,
+    }
+}
+
 /// The class of an entity name: letters, digits, `_` and `-` only, without the item's number.
 fn class_of(entity: &str) -> String {
     let kept: String = entity

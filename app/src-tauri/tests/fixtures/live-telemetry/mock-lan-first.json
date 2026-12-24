@@ -664,12 +664,12 @@
             },
             "weapons": [
               {
-                "name": "MOCK_LaserRepeater_S2_1",
+                "name": "MOCK_LaserRepeater_S2",
                 "is_powered": true,
                 "ready_to_fire": false
               },
               {
-                "name": "MOCK_BallisticGatling_S3_2",
+                "name": "MOCK_BallisticGatling_S3",
                 "is_powered": true,
                 "ready_to_fire": false
               }
@@ -1050,12 +1050,12 @@
             },
             "weapons": [
               {
-                "name": "MOCK_LaserRepeater_S2_1",
+                "name": "MOCK_LaserRepeater_S2",
                 "is_powered": true,
                 "ready_to_fire": false
               },
               {
-                "name": "MOCK_BallisticGatling_S3_2",
+                "name": "MOCK_BallisticGatling_S3",
                 "is_powered": true,
                 "ready_to_fire": false
               }
@@ -1436,12 +1436,12 @@
             },
             "weapons": [
               {
-                "name": "MOCK_LaserRepeater_S2_1",
+                "name": "MOCK_LaserRepeater_S2",
                 "is_powered": true,
                 "ready_to_fire": false
               },
               {
-                "name": "MOCK_BallisticGatling_S3_2",
+                "name": "MOCK_BallisticGatling_S3",
                 "is_powered": true,
                 "ready_to_fire": false
               }
@@ -1822,12 +1822,12 @@
             },
             "weapons": [
               {
-                "name": "MOCK_LaserRepeater_S2_1",
+                "name": "MOCK_LaserRepeater_S2",
                 "is_powered": true,
                 "ready_to_fire": false
               },
               {
-                "name": "MOCK_BallisticGatling_S3_2",
+                "name": "MOCK_BallisticGatling_S3",
                 "is_powered": true,
                 "ready_to_fire": false
               }

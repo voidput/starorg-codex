@@ -1,8 +1,9 @@
-//! Catalogue version 4: 270 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! Catalogue version 4: 286 signals. Version 1 has 151 (control 35, ship 30, alert 54,
 //! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
 //! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
-//! (`game.log.*`), all plain; version 4 adds two alerts (pull up, heart rate). Append only: a new signal goes at the end with `since` set to the bumped
-//! [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
+//! (`game.log.*`), all plain; version 4 adds 18, all plain: two alerts (pull up,
+//! heart rate) and the name and state of the seat's first eight guns. Append only: a new signal goes
+//! at the end with `since` set to the bumped [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
 //! and the alert rows the rules of `alerts.default.json`; pin tests in `starorg-telemetry`
