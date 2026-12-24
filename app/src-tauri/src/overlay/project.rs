@@ -282,6 +282,42 @@ pub fn ttl_ms(s: Severity) -> u32 {
     }
 }
 
+/// What an overlay page plays for one alert it shows ("Play alert sounds in the overlay"):
+/// the PC's plan ([`HubAlert::plan`]) without its words. `{tone, voice, fallback_tone,
+/// spoken}`: a built-in tone id, a bundled voice pack's line (pack and rule ids), the
+/// severity's tone, and whether the plan speaks. The words to speak are never served (they can
+/// be the alert's free text: a place, a handle, a shard): the page plays the line, else the
+/// stand-in tone (`soundPlan.ts` `playbackSteps`), and never speaks with the computer's voice.
+/// An own sound file stays on the PC: its tone (the severity's) plays instead, as on a paired
+/// device. Ids that are not the app's own are left out; `None` when nothing is left to play.
+pub fn overlay_sound(plan: &starorg_telemetry::alerts::SoundPlan) -> Option<Value> {
+    use starorg_core::telemetry::{sounds::TONE_IDS, voice};
+    let tone_ok = |t: &str| TONE_IDS.contains(&t);
+    if !tone_ok(&plan.fallback_tone) {
+        return None;
+    }
+    let tone = plan
+        .tone
+        .as_deref()
+        .filter(|t| tone_ok(t))
+        .or(plan.file.as_ref().map(|_| plan.fallback_tone.as_str()));
+    let spoken = plan.speech.is_some();
+    let line = plan
+        .voice
+        .as_ref()
+        .filter(|v| spoken && voice::has_line(&v.pack, &v.rule))
+        .map(|v| json!({"pack": v.pack, "rule": v.rule}));
+    if tone.is_none() && !spoken {
+        return None;
+    }
+    Some(json!({
+        "tone": tone,
+        "voice": line,
+        "fallback_tone": plan.fallback_tone,
+        "spoken": spoken,
+    }))
+}
+
 /// One alert card, or `None` when the overlay's filter or switches leave it out. Title and line
 /// come from the fixed table ([`alert_text`]); `text` only when the rule has a line and the
 /// alert a number. A test alert passes the category filter (it is asked for on purpose).

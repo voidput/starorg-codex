@@ -566,6 +566,26 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   place names apart, so a contract's title reads "Contract" and its objective is not served).
   With Other players' names off, a contract another player made reads "Player contract".
   Alerts follow your Notifications setting and use fixed text.
+- **Alert sounds** (per overlay, off by default): with **Play alert sounds in the overlay** on,
+  an alert card the overlay shows also carries which tone or recorded voice line to play (ids
+  of the app's own sounds). The words of a spoken alert, the names of your own sound files and
+  your volume are never served; a spoken alert without a recorded line plays a tone.
+- **Add to OBS** connects, only when you press it, to OBS's own WebSocket server on
+  `127.0.0.1` (port 4455 unless you change it; any other address is refused before a
+  connection), and asks OBS to create or update one Browser Source with the overlay's address
+  and size. The OBS password you type is used for that one connection, never written to a
+  log, an error, Activity or `config.toml`. With **Remember the password on this PC** on, it
+  is kept in the OS keyring (Windows Credential Manager, or the Secret Service on Linux; an
+  owner-only file `starorg-tokens/obs-websocket.token` in the app's config folder where there is
+  none) and never shown again, and only once OBS has asked for it and taken it; **Forget
+  password** deletes it. `app.json` records only where it is kept, never the value. The port,
+  when not 4455, is saved as `[overlay] obs_port`.
+- **What a program on the typed port receives.** The password itself is never sent. Whatever
+  program listens on that local port gets, if it asks for a password the way OBS does, a
+  salted hash of it (OBS's own scheme), and that hash lets it try to guess a weak password
+  offline. OBS's protocol gives the app no way to check that it is talking to OBS, so type the
+  password only for the port OBS shows under Tools > WebSocket Server Settings, and use a
+  strong one (OBS's generated password is).
 - Nothing it serves is written to a file; nothing is kept beyond `config.toml`. Activity notes
   only that it started listening (with its loopback port), stopped or could not start.
 - **OBS draws the overlay into your stream or recording.** What you switch on is then part of

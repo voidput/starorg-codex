@@ -2150,10 +2150,35 @@ game.
 4. Press **Copy OBS URL**, and **Copy size** for the width and height. **Copy URL with options**
    writes the size, corner, theme, background and scale into the URL, for one source shown at
    different sizes in different scenes.
-5. In OBS: **+** then **Browser**. Leave **Local file** unticked, paste the URL into **URL**, enter
-   the **Width** and **Height**, leave **Custom CSS** as OBS sets it. Recommended: tick
-   **Shutdown source when not visible** and **Refresh browser when scene becomes active**, set
-   **Page permissions** to **No access to OBS Studio**, leave **Control audio via OBS** off.
+5. Put it into OBS, in one click or by hand (under the overlay, **Add <overlay> to OBS**):
+   - **Add to OBS** makes a Browser Source named **StarOrg Codex: <overlay name>** in the
+     scene OBS shows now, with the overlay's address and size (and **Control audio via OBS**
+     ticked while the overlay plays alert sounds). Each overlay has its own source: pressed
+     again for the same overlay, it updates that overlay's source (found by its address, so
+     renaming it in OBS or in the app is fine) and never changes another overlay's. It needs OBS 28 or newer with its
+     WebSocket server on: in OBS, **Tools** > **WebSocket Server Settings** > **Enable WebSocket
+     server**. The port there (4455 unless you changed it) goes into **WebSocket port**, and the
+     password (**Show Connect Info**) into **Password**; leave it empty if OBS has none. The app
+     only ever talks to OBS on this PC (`127.0.0.1`).
+   - The password is used for that one connection and not kept, unless you switch on
+     **Remember the password on this PC**: then, once OBS has asked for it and taken it, it goes
+     into this PC's secure store (Windows Credential Manager, or the Secret Service on Linux; an
+     owner-only file when neither is there), never into `config.toml`, and is never shown
+     again. If OBS asks for no password, nothing is remembered and the card says so.
+     **Forget password**, or adding again with the switch off, removes it. The field is
+     emptied after each try.
+   - What the card says when it does not work: **Could not reach OBS** (OBS is not running, or
+     its WebSocket server is off or on another port), **OBS asks for a password**, **OBS did not
+     accept the password**, **This OBS is too old** (OBS 27 or older: add it by hand), that what
+     answered on the port is not OBS's WebSocket server, or that OBS has another source with
+     that name (rename it in OBS). If this overlay's source is not in the scene OBS shows now,
+     Add to OBS puts it there too.
+   - **Or add it by hand**: in OBS, under **Sources**, **+** then **Browser**. Leave **Local
+     file** unticked and paste the address (**Copy address**) into **URL**. Set **Width** and
+     **Height** to the numbers shown (**Copy size**). Tick **Control audio via OBS** when the
+     overlay plays alert sounds, else leave it unticked. Leave **Custom CSS** as OBS sets it.
+     Recommended: tick **Shutdown source when not visible** and **Refresh browser when scene
+     becomes active**, and set **Page permissions** to **No access to OBS Studio**.
 
 - **Look** sets how the overlay is drawn:
   - **Style**: **Graphic** (the default) draws a shield diagram with one arc per shield face,
@@ -2189,6 +2214,23 @@ game.
   kinds: Ship, Combat, Missions and Session (Session is off by default; Leaving armistice shows
   only with Location on).
 - Alerts follow your **Notifications** setting: with Notifications Off, only Test alert shows.
+- **Play alert sounds in the overlay** (overlays with alerts; off by default): the overlay plays
+  the tones and recorded voice lines its alerts have under **Alerts and sounds**, so viewers hear
+  them. Only an alert the overlay shows makes a sound: its severity filter, kinds and privacy
+  switches apply to the sound too. It needs Notifications set to **In app + sound**.
+  - In OBS, tick **Control audio via OBS** on the source (Add to OBS does it), so OBS mixes the
+    sounds into your stream; set the level in OBS's Audio Mixer.
+  - The app window plays the same sounds on your PC. If OBS also captures your desktop audio,
+    viewers hear every alert twice: press **Mute sounds** on the Live telemetry page (the app
+    goes quiet, the overlay keeps playing), or leave this switch off and let OBS capture the app.
+  - Two overlays with sounds on, both in your scene, both play every alert: turn it on for one
+    of them only.
+  - A spoken alert plays its recorded voice line. Where there is none, the overlay plays a tone
+    instead: it never speaks with the computer's own voice (OBS's browser usually has none, and
+    the words could name a place). Your own sound files stay on the PC: the overlay plays the
+    alert's tone for them. Volume, Mute and Critical only of the app do not apply to the overlay.
+  - With the switch on, **Test alert** plays the Hull critical sound, so you can check OBS hears
+    it.
 - With Location off, the mission tracker shows "Contract" with its progress and time left, but
   no title or objective: the app cannot yet tell place names apart in mission text. With **Other players' names** off, contracts made by other players read "Player
   contract" and their objective is not shown.
@@ -2209,8 +2251,8 @@ game.
   **Shutdown source when not visible**, or use **Everything**); a 7th may stay blank.
 
 OBS draws the overlay into your stream or recording: anything you switch on is visible to
-everyone watching. The URL holds no password and no private settings, so showing it on stream
-is safe.
+everyone watching, and with alert sounds on, audible. The URL holds no password and no private
+settings, so showing it on stream is safe.
 
 ## Backups and restore
 

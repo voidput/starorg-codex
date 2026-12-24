@@ -187,3 +187,22 @@ export class PendingNumbers {
     for (const k of [...this.sent.keys()]) if (k.startsWith(`${id}\u0000`)) this.sent.delete(k);
   }
 }
+
+/** OBS's WebSocket port as typed on Add to OBS: a whole number 1-65535, else null (nothing is sent). */
+export function obsPortValue(raw: string): number | null {
+  const t = raw.trim();
+  if (!/^\d{1,5}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= 65535 ? n : null;
+}
+
+/**
+ * The name Add to OBS gives an overlay's new Browser Source (`obs::source_name`): "StarOrg
+ * Codex: <name>", control characters dropped, white space folded, the name cut to 64
+ * characters; the id when nothing is left.
+ */
+export function obsSourceName(id: string, name: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = (s: string) => [...s.split(/[\s\u0000-\u001f\u007f-\u009f]+/).filter(Boolean).join(' ')].slice(0, 64).join('').trimEnd();
+  return `StarOrg Codex: ${clean(name) || clean(id)}`;
+}

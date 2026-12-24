@@ -313,6 +313,8 @@ interface Samples {
   overlay_status: T.OverlayStatus;
   overlay_status_no_page: T.OverlayStatus;
   overlay_status_port_in_use: T.OverlayStatus;
+  overlay_obs_info: T.OverlayObsInfo;
+  overlay_obs_added: T.OverlayObsAdded;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

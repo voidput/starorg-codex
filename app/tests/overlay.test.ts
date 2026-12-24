@@ -19,6 +19,11 @@ import { AnswerOrder, PendingNumbers, cosmeticNumber, cosmeticsValid, CORNER_OPT
 import { COSMETIC_RANGE, CORNERS, STALE, THEMES } from '../src/lib/overlay/options.ts';
 import { createOverlayMock, overlayMockFor, OVERLAY_NOT_AVAILABLE, OVERLAY_SETTING_REFUSED } from '../src/lib/contract/mock-overlay.ts';
 import type { OverlayStatus } from '../src/lib/contract/overlay.ts';
+import { overlaySteps, soundAlert } from '../src/lib/overlay/sound.ts';
+import type { AlertData } from '../src/lib/overlay/types.ts';
+import { allowSpeech, canSpeak } from '../src/lib/alertSound.ts';
+import { obsPortValue, obsSourceName } from '../src/lib/overlayCard.ts';
+import { OBS_SOURCE_PREFIX } from '../src/lib/contract/mock-overlay.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('../../fixtures/overlay-url-options.json', import.meta.url), 'utf8'));
 
@@ -451,7 +456,7 @@ test('the overlay entry is in the Vite build', () => {
   assert.match(readFileSync(new URL('../overlay.html', import.meta.url), 'utf8'), /src="\/src\/overlay\.ts"/);
 });
 
-test('bundle budget: the overlay closure is at most 120 KB gzip, fonts excluded, and holds no voice line', (t) => {
+test('bundle budget: the overlay closure is at most 120 KB gzip, fonts and voice lines excluded', (t) => {
   const dist = new URL('../dist/', import.meta.url);
   const man = new URL('remote-manifest.json', dist);
   const manPath = existsSync(man) ? man : new URL('.vite/remote-manifest.json', dist);
@@ -476,8 +481,10 @@ test('bundle budget: the overlay closure is at most 120 KB gzip, fonts excluded,
   let total = 0;
   for (const f of files) total += gzipSync(readFileSync(new URL(f, dist))).length;
   assert.ok(total <= 120 * 1024, `overlay closure ${Math.round(total / 1024)} KB gzip`);
-  // The overlay plays no sound: no voice pack line rides along (docs/plans/specs/alert-sounds.md).
-  assert.deepEqual(assets.filter((a) => a.endsWith('.ogg')), []);
+  // Alert sounds in the overlay play the bundled voice pack lines: they ride along as separate
+  // files (served by exact route, fetched only when an alert plays one), outside the budget.
+  assert.ok(assets.some((a) => a.endsWith('.ogg')), 'the voice lines are in the overlay closure');
+  assert.ok(assets.every((a) => /\.(ogg|woff2?)$/.test(a)), `only voice lines and fonts as assets: ${assets.filter((a) => !/\.(ogg|woff2?)$/.test(a))}`);
 });
 
 test('the card waits for an OBS page while listening with none (the stream runs only while one is open)', () => {
@@ -648,4 +655,110 @@ test('the Look section is per overlay: keyed by id, notes cleared on Reset and o
   assert.match(card, /lookError\.id === view\.id/);
   assert.match(card, /pending\.shouldSend\(id, key, value, saved\)/);
   assert.match(PRIVACY_SWITCHES.find((x) => x.key === 'location')!.hint, /"Player contract"/);
+});
+
+// ---- Alert sounds in the overlay -------------------------------------------------------------
+
+const card = (over: Partial<AlertData> = {}): AlertData => ({ seq: 1, rule: 'shields_low', severity: 'warn', title: 'Shields low', ttl_ms: 6000, ...over });
+
+test('overlay sounds: only a card with a sound plays, words never come from the stream, ids are checked', () => {
+  assert.equal(soundAlert(card(), 1), null, 'no sound on the card: nothing');
+  const a = soundAlert(card({ sound: { tone: 'siren', voice: null, fallback_tone: 'warn', spoken: true } }), 5)!;
+  assert.equal(a.plan!.tone, 'siren');
+  assert.equal(a.plan!.file, null, 'an own file never plays here');
+  // The plan speaks: the card's own title marks it (never spoken; the line or the tone plays).
+  assert.equal(a.plan!.speech, 'Shields low');
+  assert.equal(a.at_ms, 5);
+  assert.equal(soundAlert(card({ sound: { tone: '../x', voice: null, fallback_tone: 'warn', spoken: false } }), 1), null);
+  assert.equal(soundAlert(card({ sound: { tone: 'warn', voice: null, fallback_tone: 'Bad Id', spoken: false } }), 1), null);
+  const v = soundAlert(card({ sound: { tone: null, voice: { pack: 'butler', rule: 'shields_low' }, fallback_tone: 'warn', spoken: true } }), 1)!;
+  assert.deepEqual(v.plan!.voice, { pack: 'butler', rule: 'shields_low' });
+  const bad = soundAlert(card({ sound: { tone: 'warn', voice: { pack: 'a/b', rule: 'x' }, fallback_tone: 'warn', spoken: true } }), 1)!;
+  assert.equal(bad.plan!.voice, null);
+});
+
+test('overlay sounds: full volume, and a spoken alert with no line has its stand-in tone', () => {
+  const spoken = soundAlert(card({ severity: 'critical', sound: { tone: null, voice: null, fallback_tone: 'critical', spoken: true } }), 1)!;
+  const steps = overlaySteps(spoken);
+  assert.equal(steps.length, 1);
+  const s = steps[0]!;
+  assert.equal(s.kind, 'speech');
+  if (s.kind === 'speech') {
+    assert.equal(s.fallback, 'critical', 'the stand-in tone when nothing can speak');
+    assert.equal(s.volume, 1);
+  }
+  const toned = overlaySteps(soundAlert(card({ sound: { tone: 'chime', voice: null, fallback_tone: 'warn', spoken: false } }), 1)!);
+  assert.deepEqual(toned.map((x) => x.kind), ['tone']);
+  // The overlay turns this computer's speech off: no voice is ever used there.
+  allowSpeech(false);
+  assert.equal(canSpeak(), false);
+  allowSpeech(true);
+});
+
+test('overlay page: speech off, voice lines loaded, sounds only while the switch is on', () => {
+  const app = read('OverlayApp.svelte');
+  assert.match(app, /allowSpeech\(false\)/);
+  assert.match(app, /overlay\.sound \? soundAlert\(a, now\) : null/);
+  assert.match(app, /else player\.stop\(\)/);
+  assert.match(read('overlay.ts'), /import '\.\/lib\/voiceAssets';/);
+  const files = closure();
+  for (const f of ['lib/alertSound.ts', 'lib/soundPlan.ts', 'lib/telemetryAlerts.ts', 'lib/overlay/sound.ts']) assert.ok(files.has(f), `reuses ${f}`);
+});
+
+test('the card: the sound switch, its notes, and Add to OBS with the by-hand steps', () => {
+  const sec = readFileSync(new URL('../src/components/settings/OverlaySection.svelte', import.meta.url), 'utf8');
+  const obs = readFileSync(new URL('../src/components/settings/OverlayObsSetup.svelte', import.meta.url), 'utf8');
+  assert.match(sec, /label="Play alert sounds in the overlay"/);
+  assert.match(sec, /Control audio via OBS/);
+  assert.match(sec, /The app window on this PC plays the same sounds[\s\S]*Mute sounds/);
+  assert.match(sec, /<OverlayObsSetup \{view\}/);
+  assert.match(obs, /Add to OBS/);
+  assert.match(obs, /Copy address/);
+  assert.match(obs, /Tools<\/b> &gt; <b>WebSocket Server Settings/);
+  assert.match(obs, /\{view\.cosmetics\.w\}[\s\S]*\{view\.cosmetics\.h\}/);
+  assert.match(obs, /Tick <b>Control audio via OBS<\/b>/);
+  assert.match(obs, /type="password"/);
+  // The typed password leaves the field after every call and when another overlay is picked.
+  assert.match(obs, /password = '';\n\s*await overlay\.addToObs/);
+  assert.match(obs, /shownId = id;\n\s*password = '';/);
+  assert.match(sec, /both play every alert/);
+  assert.match(obs, /autocomplete="off"/);
+  for (const t of [sec, obs]) assert.ok(!t.includes('\u2014'), 'no em dash');
+  assert.equal(OBS_SOURCE_PREFIX, 'StarOrg Codex');
+  assert.match(obs, /obsSourceName\(view\.id, view\.name\)/);
+});
+
+test('Add to OBS: the port is a whole number 1-65535', () => {
+  assert.equal(obsPortValue('4455'), 4455);
+  assert.equal(obsPortValue(' 4456 '), 4456);
+  for (const bad of ['', '0', '65536', '44.5', '-1', 'abc', '123456']) assert.equal(obsPortValue(bad), null, bad);
+});
+
+test('the in-browser mock: Add to OBS creates, then updates; a build without the overlay refuses', () => {
+  const samples = samplesJson();
+  const fail = (code: string, message: string): never => {
+    throw new Error(`${code}: ${message}`);
+  };
+  const { sample, demo } = overlayMockFor('on', samples);
+  const h = createOverlayMock(sample, fail, demo).handlers;
+  assert.equal(h.overlay_obs_info().port, 4455);
+  const first = h.overlay_obs_add({ req: { id: 'alerts', port: 4455, password: 'x', remember: true } });
+  assert.ok(first.created && first.info.password_saved);
+  const again = h.overlay_obs_add({ req: { id: 'alerts', port: 4455, password: null, remember: true } });
+  assert.ok(!again.created && again.message.includes('Updated'));
+  // Another overlay gets its own source.
+  const other = h.overlay_obs_add({ req: { id: 'ship-bar', port: 4455, password: null, remember: true } });
+  assert.ok(other.created && other.source_name !== first.source_name, other.source_name);
+  assert.equal(obsSourceName('my-1', '  A\tb\u0007 '), 'StarOrg Codex: A b');
+  assert.equal(obsSourceName('my-1', ' '), 'StarOrg Codex: my-1');
+  assert.equal([...obsSourceName('x', 'y'.repeat(200))].length, 15 + 64);
+  assert.equal(h.overlay_obs_forget().password_saved, false);
+  assert.throws(() => h.overlay_obs_add({ req: { id: 'alerts', port: 0, password: null, remember: false } }), /invalid/);
+  const off = overlayMockFor('unavailable', samples);
+  assert.throws(() => createOverlayMock(off.sample, fail, off.demo).handlers.overlay_obs_info(), new RegExp(OVERLAY_NOT_AVAILABLE));
+  // The Rust samples carry the same name and no password.
+  assert.equal(samples.overlay_obs_info.source_prefix, OBS_SOURCE_PREFIX);
+  // The TS name matches the one Rust gave (`obs::source_name`).
+  assert.equal(samples.overlay_obs_added.source_name, obsSourceName('alerts', 'Alert pop-ups'));
+  assert.ok(!JSON.stringify(samples.overlay_obs_added).includes('password":"'));
 });
