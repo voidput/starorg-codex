@@ -20,7 +20,7 @@ import type { Design } from './designs.ts';
 import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
 import type { Panel } from './panel.ts';
 import { readSignal } from './values.ts';
-import { keepMaker, makerOfClass, type MakerSeen } from '../makerTheme.ts';
+import { lookMakerOf, type LookMakerId } from './makers.ts';
 import { INPUT_KINDS, inputKindOf, type InputKind } from './shapes.ts';
 
 export function panelFor(ref: string, user: Readonly<Record<string, { panel: Panel }>>): Panel | null {
@@ -35,7 +35,10 @@ export function lookFor(ref: string | undefined, user: Readonly<Record<string, L
   return BUILTIN_LOOKS.hud;
 }
 
-/** The built-in look of a ship maker, when there is one (`maker-<id>`, lib/makerTheme.ts). */
+/** The maker of the ship seen; `other`: a ship whose maker has no style. */
+export type MakerSeen = LookMakerId | 'other';
+
+/** The built-in look of a ship maker, when there is one (`maker-<id>`, ./makers.ts). */
 export function makerLook(seen: MakerSeen | null): Look | null {
   const id = `maker-${seen}`;
   return seen && isBuiltinLookId(id) ? BUILTIN_LOOKS[id]! : null;
@@ -58,7 +61,7 @@ export function nextMaker(kept: MakerSeen | null, sig: TelemetrySignals | null):
   const link = readSignal(sig, 'game.link');
   if (link.t !== 'state' || link.key === 'off' || link.key === 'ended') return null;
   const cls = readSignal(sig, 'ship.class');
-  return keepMaker(kept, cls.t === 'text' ? makerOfClass(cls.v) : null);
+  return (cls.t === 'text' ? lookMakerOf(cls.v) : null) ?? kept;
 }
 
 export const SAMPLE_CONTEXTS: readonly MockSignalStep[] = ['ship', 'foot', 'ground', 'quantum', 'mining', 'salvage'];

@@ -15,10 +15,9 @@
   import DesignPage from './DesignPage.svelte';
   import type { Design } from '@/lib/designer/designs';
   import type { InputKind } from '@/lib/designer/shapes';
-  import { nextMaker, pageLook, panelFor, stepPage, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
+  import { nextMaker, pageLook, type MakerSeen, panelFor, stepPage, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
   import { missingLabel } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
-  import type { MakerSeen } from '@/lib/makerTheme';
   import type { FollowPage } from '@/lib/followPage';
   import { cn } from '@/lib/utils';
 

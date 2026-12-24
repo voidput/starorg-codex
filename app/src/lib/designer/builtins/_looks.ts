@@ -3,7 +3,8 @@
  * Every look passes `checkLook` (tests/designerbuiltins.test.ts). Ids never change or go away (a
  * saved design names them). look.ts reads these files, so nothing here imports a value from it.
  */
-import { MAKER_STYLES, contrast, hexToRgb, mixHex, onAccent, rgbToHex, type MakerId } from '../../makerTheme.ts';
+import { contrast, hexToRgb, mixHex, onAccent, rgbToHex } from '../../makerTheme.ts';
+import { LOOK_MAKERS, type LookMakerId } from '../makers.ts';
 import type { ColourToken, Look } from '../look.ts';
 
 export const LOOK_FORMAT = 'starorg-codex-look';
@@ -48,15 +49,14 @@ function legible(color: string, on: string, need: number): string {
 }
 
 /**
- * A ship maker's look (`maker-<id>`, listed from order 100), from the app's own maker table
- * (lib/makerTheme.ts: the HUD colour, the line weight, Drake's glass) and nothing else: no logo,
- * no artwork. The colours are worked out from the maker's: a near-black ground and a plate with a
+ * A ship maker's look (`maker-<id>`, listed from order 100), from the app's own maker data
+ * (../makers.ts: the colour, Drake's glass) and nothing else: no logo, no artwork. The colours are worked out from the maker's: a near-black ground and a plate with a
  * little of it, headings and small words in it, figures almost white. The file picks the frame and
- * the variants that come closest to `MAKER_STYLES[id].shape`, and replaces a tone that would look
+ * the variants (for the ten of lib/makerTheme.ts, the closest to its `shape`), and replaces a tone that would look
  * like the maker's own colour (`tones`).
  */
-export function makerLook(id: MakerId, order: number, note: string, parts: LookParts, tones: Partial<Pick<Record<ColourToken, string>, 'ok' | 'warn' | 'danger'>> = {}): BuiltinLook {
-  const m = MAKER_STYLES[id];
+export function makerLook(id: LookMakerId, order: number, note: string, parts: LookParts, tones: Partial<Pick<Record<ColourToken, string>, 'ok' | 'warn' | 'danger'>> = {}): BuiltinLook {
+  const m = LOOK_MAKERS[id];
   const bg = mixHex('#04060A', m.color, 0.03);
   const surface = m.glass ? mixHex('#090B10', m.glass, m.glassAlpha * 0.5) : mixHex('#090D13', m.color, 0.06);
   const accent = m.color.toLowerCase();

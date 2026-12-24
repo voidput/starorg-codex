@@ -17,7 +17,8 @@ import { ruleSignals } from '../src/lib/designer/rules.ts';
 import { SHAPES, touchIssues } from '../src/lib/designer/shapes.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { FULL_ACTIONS } from '../src/lib/contract/mock-actions.ts';
-import { MAKER_IDS } from '../src/lib/makerTheme.ts';
+import { LOOK_MAKERS, LOOK_MAKER_IDS, lookMakerOf } from '../src/lib/designer/makers.ts';
+import { makerLook } from '../src/lib/designer/builtins/_looks.ts';
 import { FRAMES, TABS_PX } from '../scripts/render/plan.ts';
 
 const ACTIONS = new Set(Object.values(FULL_ACTIONS).flat());
@@ -152,7 +153,18 @@ test('looks: every one passes checkLook, round-trips and has a note', () => {
 
 test("the ship makers' looks: from the maker table, and their colour never reads as a tone", () => {
   for (const { id, look } of LOOK_FILES.filter((l) => l.id.startsWith('maker-'))) {
-    assert.ok((MAKER_IDS as readonly string[]).includes(id.slice(6)), id);
+    assert.ok((LOOK_MAKER_IDS as readonly string[]).includes(id.slice(6)), id);
     for (const t of ['ok', 'warn', 'danger'] as const) assert.ok(colourDistance(look.colour.accent, look.colour[t]) >= 20, `${id}: its colour and ${t}`);
   }
+});
+
+test('seventeen makers: each gives a look that passes, and ships find theirs', () => {
+  assert.equal(LOOK_MAKER_IDS.length, 17);
+  assert.equal(new Set(LOOK_MAKER_IDS.map((id) => LOOK_MAKERS[id].color)).size, 17);
+  const parts = BUILTIN_LOOKS['maker-drake']!;
+  for (const id of LOOK_MAKER_IDS) {
+    const { shape, type, effects, frame, variants } = parts;
+    assert.deepEqual(checkLook(makerLook(id, 1, 'n', { shape, type, effects, frame, variants }).look), [], id);
+  }
+  for (const [cls, want] of [['AEGS_Synthetic', 'aegis'], ['CRUS_Synthetic', 'crusader'], ['XNAA_Synthetic', 'aopoa'], ['CNOU_Synthetic', 'consolidated'], ['GRIN_Synthetic', 'greycat'], ['TMBL_Synthetic', 'other'], ['', null]] as const) assert.equal(lookMakerOf(cls), want, cls);
 });
