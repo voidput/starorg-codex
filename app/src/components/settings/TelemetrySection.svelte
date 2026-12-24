@@ -177,7 +177,7 @@
     error = null;
     try {
       await telemetry.setRecord(on);
-      toast('success', on ? 'Record sessions on' : 'Record sessions off', on ? 'Each stream is saved on this computer from its first frame; replay it in Missions & stats, Recordings.' : 'A recording in progress was closed.');
+      toast('success', on ? 'Record sessions on' : 'Record sessions off', on ? 'Each stream is saved on this computer from its first frame; replay it in Missions & stats > Recordings.' : 'A recording in progress was closed.');
     } catch (e) {
       error = toContractError(e).message;
     }
@@ -342,7 +342,7 @@
             id="tele-record"
             size="sm"
             label="Record sessions"
-            hint="Saves each live stream so you can replay it in Missions & stats, Recordings."
+            hint="Saves each live stream so you can replay it in Missions & stats > Recordings."
             checked={st.settings.record}
             disabled={telemetry.busy}
             onchange={(v) => void setRecord(v)}
@@ -404,14 +404,14 @@
       </PluginSection>
       <PluginSection title="Display window" summary={followSetting.on ? "Follows what you're doing" : 'Window mode and following'}>
         <DisplayModeSetting>
-          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Screens → Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
+          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Screens > Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
         </DisplayModeSetting>
         <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-follow" data-setting-row>
           <SwitchRow
             id="tele-follow-switch"
             size="sm"
             label="Follow what I'm doing"
-            hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Screens → Display window and the display's bar."
+            hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Screens > Display window and the display's bar."
             checked={followSetting.on}
             onchange={pickFollow}
           />

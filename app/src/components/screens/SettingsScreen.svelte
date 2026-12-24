@@ -224,7 +224,7 @@
             {:else}
               <div class="grid gap-0.5">
                 {#if pluginName}
-                  <nav aria-label="Where this is"><button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm text-[12px] outline-none hover:underline focus-visible:ring-2 pointer-coarse:min-h-11" onclick={() => pickSection('addons', 'plugins')}>Add-ons › Plugins</button></nav>
+                  <nav aria-label="Where this is"><button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm text-[12px] outline-none hover:underline focus-visible:ring-2 pointer-coarse:min-h-11" onclick={() => pickSection('addons', 'plugins')}>Add-ons > Plugins</button></nav>
                   <h2 class="text-lg font-bold">{pluginName}</h2>
                 {:else}
                 <h2 class="flex flex-wrap items-center gap-2 text-lg font-bold">{current.name}{#if current.badge}<ToneBadge tone="warning" label={current.badge} />{/if}</h2>

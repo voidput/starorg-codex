@@ -105,7 +105,7 @@ impl std::fmt::Display for UexError {
             Self::Network(m) => write!(f, "UEX could not be reached: {m}"),
             Self::Token(m) => write!(
                 f,
-                "UEX refused the token ({m}). Check it in Settings -> Online and privacy, or remove it: every file is public."
+                "UEX refused the token ({m}). Check it in Settings > Online and privacy, or remove it: every file is public."
             ),
             Self::Refused(m) => write!(f, "UEX answered with an error: {m}"),
             Self::Bad(m) => write!(f, "UEX sent something unexpected: {m}"),

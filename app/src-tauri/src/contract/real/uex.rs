@@ -56,7 +56,7 @@ impl starorg_mcp::worker::Extractor for NoExtract {
 fn uex_off() -> AppError {
     err(
         ErrorCode::NetworkOff,
-        "Turn on \"Download UEX market prices\" under Settings -> Online and privacy first.",
+        "Turn on \"Download UEX market prices\" under Settings > Online and privacy first.",
     )
 }
 

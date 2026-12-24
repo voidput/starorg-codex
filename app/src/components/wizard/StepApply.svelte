@@ -163,7 +163,7 @@
     <h3 id="automate-title" class="font-semibold">Keep it current automatically</h3>
     {#if lug}
       <p class="text-muted-foreground">
-        After a game patch the text needs one re-apply. Add this to your LUG Helper pre-launch and post-exit scripts (or let Settings → Game → Launch hooks install them):
+        After a game patch the text needs one re-apply. Add this to your LUG Helper pre-launch and post-exit scripts (or let Settings > Game > Launch hooks install them):
       </p>
       <pre class="bg-background mono overflow-x-auto rounded-md border p-2"><code>{snippet}</code></pre>
       <p class="text-muted-foreground text-[12px]">It does nothing when everything is up to date, never blocks the launch for more than 60 seconds, and only touches the channels you set up here.</p>

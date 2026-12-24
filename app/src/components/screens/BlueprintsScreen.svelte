@@ -115,11 +115,11 @@
   }
 
   const syncBlocked = $derived(
-    starorgError ? `Could not read the StarOrg Tools status: ${starorgError.message}` : !starorg ? 'Loading…' : starorg.unavailable ? `${starorg.unavailable}.` : !starorg.enabled ? 'StarOrg Tools is off. Turn on “Connect StarOrg Tools” under Settings → Online and privacy; until then nothing is sent or received.' : !starorg.connected ? 'Not signed in. Sign in under Settings → Online and privacy → StarOrg Tools.' : null,
+    starorgError ? `Could not read the StarOrg Tools status: ${starorgError.message}` : !starorg ? 'Loading…' : starorg.unavailable ? `${starorg.unavailable}.` : !starorg.enabled ? 'StarOrg Tools is off. Turn on “Connect StarOrg Tools” under Settings > Online and privacy; until then nothing is sent or received.' : !starorg.connected ? 'Not signed in. Sign in under Settings > Online and privacy > StarOrg Tools.' : null,
   );
 
-  const pullOff = $derived(app.settings?.starorg.pull_blueprints ? null : 'Pull is off under Settings → Online and privacy → StarOrg Tools → What to sync.');
-  const pushOff = $derived(app.settings?.starorg.push_blueprints ? null : 'Push is off under Settings → Online and privacy → StarOrg Tools → What to sync.');
+  const pullOff = $derived(app.settings?.starorg.pull_blueprints ? null : 'Pull is off under Settings > Online and privacy > StarOrg Tools > What to sync.');
+  const pushOff = $derived(app.settings?.starorg.push_blueprints ? null : 'Push is off under Settings > Online and privacy > StarOrg Tools > What to sync.');
 
   async function pull() {
     if (!app.target || !pullInto) return;

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "geid": "300003",
+  "entries": {
+    "fake rifle kestrel": {
+      "name": "Fake Rifle Kestrel",
+      "sources": [
+        {
+          "kind": "log",
+          "time": "2026-03-02T10:05:00.000Z",
+          "file": "Game.log"
+        }
+      ]
+    }
+  }
+}

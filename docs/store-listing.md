@@ -44,11 +44,11 @@ More in game
 While you play (experimental, off until you turn it on, for game version 5.0 and newer)
 - Live telemetry shows your health, ship, shields and fuel, your contracts and play time, read
   from the game on your own PC, with alerts you can hear.
-- Screens: use the built-in cockpit in its own window on a second monitor, or make your own panels
-  and screens in the Designer.
-- PLACE: ready-made screens and new elements (add only when they are in the build).
+- Screens: open a ready-made one (a full dashboard, flight, combat, mining, missions, a pocket
+  screen for a phone and more) on a second monitor, or make your own in the Designer, in the
+  colours of your ship's maker.
 - On a stream: overlays for OBS on the same PC.
-- Packs: add sounds, looks and panels from a file, and share your own. A pack is data only.
+- Packs: add sounds, looks, panels and screens from a file, and share your own. A pack is data only.
 
 For the curious: Developer mode adds an item finder over the game's records, data tables and a
 diff between builds, a game file browser, sounds and model export.

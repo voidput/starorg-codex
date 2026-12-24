@@ -525,7 +525,7 @@
           </div>
         {/if}
         <p class="text-muted-foreground">
-          {#if st.settings.enabled}You can change or stop it any time under Cockpit, Sharing, or Settings, Add-ons, Plugins.{:else}Nothing is sent. Start sharing under Cockpit, Sharing, or Settings, Add-ons, Plugins when you are ready.{/if}
+          {#if st.settings.enabled}You can change or stop it any time under Cockpit, Sharing, or Settings > Add-ons > Plugins.{:else}Nothing is sent. Start sharing under Cockpit, Sharing, or Settings > Add-ons > Plugins when you are ready.{/if}
         </p>
       </section>
       <Dialog.Footer>

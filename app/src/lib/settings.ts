@@ -155,7 +155,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'tele-people', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'People', one: 'Also lists the player names Game.log mentions, in memory only.', words: 'players crew party names handles', anchor: 'tele-people', fallback: 'tele-more' },
   { id: 'tele-sessions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Shard history', one: 'Keeps a list of the shards you join, on this PC.', words: 'sessions server region', anchor: 'tele-sessions', fallback: 'tele-more' },
   { id: 'tele-missions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
-  { id: 'tele-display-mode', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Telemetry display window', one: 'Windowed, Borderless or Fullscreen; its monitor and page on Screens → Display window.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
+  { id: 'tele-display-mode', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Telemetry display window', one: 'Windowed, Borderless or Fullscreen; its monitor and page on Screens > Display window.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
   { id: 'tele-follow', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: "Follow what I'm doing", one: 'The display window and the Live telemetry page switch to what you do in game, after 10 s left alone.', words: 'follow auto switch page context cockpit now foot ship quantum mining salvage display', anchor: 'tele-follow', fallback: 'telemetry' },
   { id: 'relay', cat: 'addons', sec: 'Telemetry relay', plugin: RELAY_PLUGIN, label: "Share with your team's relay", one: 'Its address, sign-in and what is sent.', words: 'relay team share', relay: true, anchor: 'tele-relay' },
   { id: 'notifications', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
@@ -384,14 +384,14 @@ export function storageSummary(totalBytes: number | null | undefined, sizeText: 
 /** Add-ons' line: the plugins that are on, how many packs are installed (and how many dev folders). */
 export function addonsSummary(packs: number, dev = 0, plugins = ''): string {
   const n = (k: number) => (k === 0 ? 'No packs' : k === 1 ? '1 pack' : `${k} packs`);
-  // Beside the plugins there is room for one number: all packs, local ones too.
-  if (plugins) return packs + dev ? `${plugins} · ${n(packs + dev)}` : plugins;
+  // The rail has room for the plugins alone; the packs are named on the page.
+  if (plugins) return plugins;
   return dev > 0 ? `${n(packs)}, ${dev} local` : n(packs);
 }
 
 /** LAN view and the overlay in one line; nothing for a part not known yet or not in this build. */
 export function shareSummary(lanOn: boolean | null, overlayOn: boolean | null): string {
-  return [lanOn === null ? '' : `LAN view ${lanOn ? 'on' : 'off'}`, overlayOn === null ? '' : `overlay ${overlayOn ? 'on' : 'off'}`].filter(Boolean).join(' · ');
+  return [lanOn === null ? '' : `LAN ${lanOn ? 'on' : 'off'}`, overlayOn === null ? '' : `overlay ${overlayOn ? 'on' : 'off'}`].filter(Boolean).join(' · ');
 }
 
 export function advancedSummary(devMode: boolean): string {
@@ -495,7 +495,7 @@ export const AREA_ONE: Record<string, string> = {
   'asset-exports': 'Decoded sounds, exported models and previews.',
   temporary: 'Removed after each read; leftovers go after an hour.',
   telemetry: 'The game service layout for Live telemetry; the last 3 builds.',
-  'telemetry-recordings': 'Replays you recorded; delete them in Missions & stats, Recordings.',
+  'telemetry-recordings': 'Replays you recorded; delete them in Missions & stats > Recordings.',
   'telemetry-sessions': 'Shards you joined; never a server address or player name.',
   'telemetry-missions': 'Contracts you finished; no mission id, title, giver or money.',
   'telemetry-sounds': 'Alert sounds you added; copies that never leave this PC.',

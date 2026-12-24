@@ -16,7 +16,7 @@ The game-context tracker the Live screen shows sits beside it in
 
 ## When alerts run
 
-- Only while a live stream runs (the Live telemetry screen is open) and the user's own
+- Only while a live stream runs (the Live telemetry page is open) and the user's own
   Notifications choice is not Off. It is Off by default and separate from Metrics and game
   actions.
 - Frame rules see every frame the screen gets (at most 10 a second). Event rules see the new
@@ -53,7 +53,7 @@ The game-context tracker the Live screen shows sits beside it in
 
 ## Changing a rule
 
-Settings -> Add-ons -> Live telemetry -> Alerts and sounds lists every rule. Per rule the user
+Settings > Add-ons > Live telemetry > Alerts and sounds lists every rule. Per rule the user
 can turn it off, change its cooldown and, for a threshold rule, its threshold (the re-arm point
 moves with it). The changes are saved in `config.toml`
 (`[experimental.telemetry_alerts.<id>]`: `enabled`, `cooldown_s`, `value`, `rearm`); a saved

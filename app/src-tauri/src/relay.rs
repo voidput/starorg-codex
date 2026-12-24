@@ -66,7 +66,7 @@ pub const NOT_AVAILABLE: &str = "Sharing with a relay is not available in this v
 
 /// What a relay command answers while the plugin is off.
 pub const PLUGIN_OFF: &str =
-    "The Telemetry relay is off. Turn it on in Settings, Add-ons, Plugins.";
+    "The Telemetry relay is off. Turn it on in Settings > Add-ons > Plugins.";
 
 fn not_available() -> AppError {
     err(ErrorCode::NotImplemented, NOT_AVAILABLE)
@@ -1191,7 +1191,7 @@ impl RelayHost {
                 LogLevel::Info,
                 format!(
                     "Telemetry relay: sharing with {} was on before the update; it is off until \
-                     you turn the Telemetry relay on in Settings, Add-ons and start it again",
+                     you turn the Telemetry relay on in Settings > Add-ons and start it again",
                     host.as_deref().unwrap_or("a relay")
                 ),
             );

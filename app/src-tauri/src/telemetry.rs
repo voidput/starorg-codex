@@ -501,7 +501,7 @@ pub fn alert_test_with(
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
-            "Turn on Notifications under Settings -> Add-ons -> Live telemetry -> Alerts and sounds first."
+            "Turn on Notifications under Settings > Add-ons > Live telemetry > Alerts and sounds first."
                 .into(),
         ));
     }

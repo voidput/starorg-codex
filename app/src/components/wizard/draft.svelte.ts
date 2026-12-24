@@ -128,7 +128,7 @@ export function foreignPicked(d: Draft, install: InstallSummary, plan: SetupPlan
   return out;
 }
 
-function ackBlock(d: Draft, fs: ForeignChannel[]): string | null {
+export function ackBlock(d: Draft, fs: ForeignChannel[]): string | null {
   return fs.length && d.replace_ack !== ackKey(fs) ? `Tick "${ACK_LABEL}" to let setup replace ${fs.map((f) => `${f.channel}'s`).join(' and ')} file.` : null;
 }
 

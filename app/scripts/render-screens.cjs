@@ -350,7 +350,7 @@ const shots = [
   }, '&telemetry=gamelog&alerts=sound'],
   ['settings-tree-search', 'settings', async (p) => {
     await p.getByRole('searchbox', { name: 'Find a setting' }).fill('volume');
-    await p.getByText(/Add-ons › Live telemetry/).first().waitFor();
+    await p.getByText(/Add-ons > Live telemetry/).first().waitFor();
   }, '&telemetry=on&alerts=sound'],
   // LAN view listening (`&lan=on`): its rail child and its card at the end of the branch.
   ['settings-tree-lan', 'settings', async (p) => {

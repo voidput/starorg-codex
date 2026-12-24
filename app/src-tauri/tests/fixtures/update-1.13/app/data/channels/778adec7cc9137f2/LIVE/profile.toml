@@ -1,0 +1,8 @@
+preset = "recommended"
+schema = 3
+
+[enhance]
+fps_weapons = false
+
+[patches]
+disabled = ["hockrow-p2m4-desc"]

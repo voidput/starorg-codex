@@ -161,7 +161,7 @@
       </div>
       {#if port.trim() !== '' && Number(port) !== s.port}<p class="text-warning">Changing the port changes every OBS URL: paste the new URL into each Browser Source after saving.</p>{/if}
       {#if s.error}<p class="text-warning">{s.error}</p>{/if}
-      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Add-ons → Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
+      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings > Add-ons > Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
       {:else if s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground" role="status">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
       {#if overlay.error && overlay.error !== lookError?.text}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {#if s.sample}<p class="bg-warning/10 text-warning rounded-md px-3 py-2" role="status">Overlays are showing sample data. It turns itself off after 5 minutes.</p>{/if}
@@ -279,7 +279,7 @@
                   <li class="text-warning">The app window on this PC plays the same sounds. If OBS also captures your desktop audio, viewers hear every alert twice. Mute one of them: <b>Mute sounds</b> on the Live telemetry page silences the app and the overlay keeps playing, or turn this switch off.</li>
                   <li>Two overlays with sounds on, both in your scene, both play every alert: turn this on for one of them only.</li>
                   <li>A spoken alert plays its recorded voice line. Without one, the overlay plays a tone instead: it never uses the computer's own voice. Your own sound files stay on this PC, so the overlay plays the alert's tone for them.</li>
-                  <li>Sounds need Notifications set to In app + sound (Settings, Live telemetry, Alerts and sounds). Test alert plays the Hull critical sound.</li>
+                  <li>Sounds need Notifications set to In app + sound (Settings > Add-ons > Live telemetry > Alerts and sounds). Test alert plays the Hull critical sound.</li>
                 </ul>
               {/if}
             </fieldset>
