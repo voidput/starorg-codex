@@ -10,7 +10,8 @@ updated: 2026-12-22
 Phase P3 of [the 2.x framework](v2-plugin-framework.md). Covers the crate `starorg-devices`
 (device identity, output and input kinds, the registry, the HID transport, the mock device), the
 binding engine in the host (signal to output), where bindings are stored (profile schema 4), the
-contract commands and the Devices screen. Draft: nothing here is built.
+contract commands and the Devices screen. Draft: D1, D3 to D11 and D18 are built at crate
+level; nothing in the app uses them yet (see "Built so far" under Tasks).
 
 ## Scope and non-goals
 
@@ -550,6 +551,128 @@ exact line is checked on hardware in v2-virpil-leds.md). The app shows it and ne
 | D19 | S | all | Docs (below), release note, AGENTS.md lines | docs review; frontmatter script run |
 
 D7 can land on its own, early. v2-virpil-leds.md starts after D6.
+
+### Built so far
+
+D1, D3 to D11 and D18 are built in `crates/starorg-devices`, `crates/starorg-plugin-host`
+(`src/bindings/`) and `crates/starorg-core` (schema 4). The app links none of it yet, so
+behaviour is unchanged. Not built: D2 (needs a Store build on a test PC) and D12 to D17, D19
+(contract, screen, layout files, docs). Where the spec left a choice open, the conservative
+reading was taken; the points below are where the code differs from the sketches above or
+adds to them.
+
+HID library (D1)
+
+- Decision note: [HID library](../../decisions/hid-library.md). `hidapi` 2.6.7 with
+  `default-features = false` and the pure-Rust backends `linux-native-basic-udev` (sysfs and
+  `hidraw`, no `libudev`) and `windows-native`. No libusb and no C is compiled; no system
+  package is needed. It sits behind the `starorg-devices` feature `hid`, off by default, until
+  the owner confirms and CI has run `cargo deny --all-features` and both OSes with the feature
+  on. `cargo deny` was not run (not installed where this was built).
+
+Crate and types (D3)
+
+- `starorg-devices` depends on `starorg-plugin-api` (the `hid` entry type) and `thiserror`.
+  `starorg-plugin-api` itself depends on `starorg-signals`, so the crate is in the graph, but
+  `starorg-devices` cannot name it: `tests/no_signals.rs` checks the manifest and every source
+  file.
+- `DeviceId` text is strict: four lower-case hex digits each; a serial of at most 64
+  characters with no control character and no leading or trailing space. A serial the OS
+  reports outside that reads as no serial. `DeviceId::model()` drops the serial (layout files,
+  audit, diagnostics).
+- `OutputId` is `a-z`, `0-9`, `.`, `_`, `-`, at most 32 bytes. `Descriptor::check()` refuses
+  twice an id, a layout entry naming no output, or more than 256 outputs; the registry treats
+  a failing descriptor as a driver error.
+- `HidMatch` always names a usage page, and "inside the grant" means the same vendor and usage
+  page as a `hid` entry. The interface number is only an extra condition. Matching by
+  interface number alone, where an OS gives no usage page, is not built: both backends give a
+  usage page, and a match outside the grant's usage page could not be checked against it.
+
+Registry, workers, transport (D4, D5)
+
+- `Registry::scan()` enumerates once; the 2 s timer while the screen is open or a binding
+  exists is the app's (D12). `flush()` waits until every worker has handled what was sent
+  before it; tests and goldens use it.
+- Units are kept by the OS path inside the registry, wanted state by `DeviceId`; `devices()`
+  groups units by id with a `connected` count, and keeps devices seen this session as
+  `disconnected` with their last descriptor.
+- `describe` runs on the new worker thread; `scan` waits up to 5 s for it.
+- States: `connected`, `disconnected`, `no_access`, `busy`, `error`, plus `refused` for a
+  driver call the guard refused (a driver bug: the app marks the plugin failed). `no_access`
+  and `busy` are tried again on every scan; `error` only after `retry(id)` or a replug.
+  `Other` three times in a row is `error`.
+- `release_device(id)` and `release_all()` clear the wanted state and wait for each unit's
+  driver `release`. `remove_driver(owner)` (plugin stop or fail) and `shutdown()` (exit)
+  release, then close.
+- Transport errors from `hidapi` map to the kinds of section 5 by error kind; the library's
+  text is never passed on (it can hold a device path). The hardware check is an `#[ignore]`
+  test that only enumerates.
+
+Guard (D6)
+
+- `NEVER` is empty: the flash report's bytes are in the owner's notes, not in any spec, and
+  the Virpil driver adds the entry. Tests use a synthetic pattern through a crate-internal
+  constructor, so "refused wins over a grant" is tested without putting a made-up entry into
+  the shipped list.
+- Order: never-send, grant (report ids of the grants whose vendor and usage page match the
+  opened interface), size (64), rate. Reads share the bucket and are cut to the length asked.
+- A call made while a `release` runs waits for a token (polling the clock) for up to 2 s of
+  real time and only then gives up with `Limited`; with a real clock a token comes within
+  50 ms. A dropped frame write is counted and retried by the worker every 50 ms with the
+  newest frame.
+- Refusals reach the audit through `Registry::set_audit(owner, what)` as
+  `hid:<reason> vvvv:pppp report 0xNN` (no bytes); drops are counted, not audited.
+
+Profile schema 4 (D7)
+
+- `Profile::migrate` runs its two old steps for files before schema 3 only; a schema-3 file
+  only gets `schema = 4` and an empty `Migration` (no backup). Tests: nothing dropped, an
+  existing `[devices]` kept as the same value and text, schema 4 untouched, `hash()` the same
+  with and without `[devices]`.
+- "Refused when newer": the profile's own `schema` is not refused by the core; a schema-5 file
+  is left untouched, as a 1.x build leaves a schema-4 one (section 8 depends on that rule).
+  What is refused is a newer `[devices] format`, which loads read-only and is never written.
+
+Stored bindings (D8), `crates/starorg-plugin-host/src/bindings/store.rs`
+
+- R29: an entry with any of `action`, `actions`, `press`, `input`, `inputs`, `kind`,
+  `trigger`, `hold_ms`, at the table, a device, a binding or a rule, fails the whole load with
+  an error that names the entry and the key. Nothing of the table is loaded or written then.
+- An entry skipped for a limit or a wrong type is kept as it was and written back on save, so a
+  save never loses it. A device with a label over the limit is skipped as a whole (kept).
+- `format` absent reads as 1; a value that is not a version loads read-only, as a higher one.
+- `when = { at_least = 25 }` accepts an integer and writes it back as `25.0`.
+
+Engine (D9, D10), `crates/starorg-plugin-host/src/bindings/engine.rs`
+
+- Defaults beyond the table of section 7: a state with no on/off reading (a mode, a lamp key)
+  is off; a yes/no signal is green or off; an alert pulse passes; a number on a light is
+  released; a text output shows the label of a state, number, yes/no or text; a level output
+  shows numbers with a declared range (scaled) and counts (capped). The `warn` / `crit` tone
+  row is dropped (Open 11). Alert pulses take their severity's priority too.
+- A colour on a level or text output, or a level or text on a light, is `pass` for that
+  binding.
+- Nearest colour: when every channel would be zero, the brightest channel goes up one step,
+  and so do channels tied with it, so a dim grey stays grey.
+- "Stream up" is `game.link` reading `streaming` from a source the device accepts. A value
+  from a source it does not accept reads as the bus's first value (no data; `game.link` off),
+  so a replay-only stream leaves the device idle.
+- Bindings to an `Identity` signal are skipped (no grant path in 2.0), as are unknown
+  signals, missing outputs and image or haptic outputs; they stay in the file.
+- Blink: slow is a 1000 ms period, fast 500 ms, lit in the first half, on the engine's clock.
+
+Hold and releases (D11, D18), `crates/starorg-plugin-host/src/bindings/mod.rs`
+
+- `Bindings` runs the engine: `set_table`, `set_provider`, `devices_changed`, `on_samples`,
+  `step`, and `pump` (waits on its own bus subscription, every source, plain signals only,
+  until the next blink edge at most). The provider state comes from the app (`set_provider`),
+  read from the host's list.
+- The hold goes through `HostHold` (`Host::set_hold(provider, "host:bindings", on)`), taken
+  when the first usable binding sits on an open device and dropped when none does.
+- A device gets one driver `release` when it enters a released mode: provider not running,
+  `idle = "release"` while the stream is not up, or no usable binding left. `shutdown()`
+  releases every device and stops the runner; the app calls it before the host's shutdown.
+- Not built: the test-light (D14) and the per-channel choice of the table (D12).
 
 ## Tests and gates
 

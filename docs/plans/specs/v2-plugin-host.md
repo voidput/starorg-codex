@@ -10,7 +10,8 @@ updated: 2026-12-22
 Phase P2 of [the 2.x framework](v2-plugin-framework.md). Covers the two crates
 `starorg-plugin-api` and `starorg-plugin-host`: the manifest, the trait a built-in implements,
 the dependency graph, the five states, holds, the capability broker, the contract commands and
-the Plugins section in Settings. Draft; H1 to H8 are built (see "Built so far" under Tasks).
+the Plugins section in Settings. Draft; H1 to H8, H15 and H16 are built (see "Built so far" under
+Tasks).
 
 ## Scope and non-goals
 
@@ -767,6 +768,52 @@ Broker and audit (H8)
   removed, at most 200 characters each. Where Activity shows them is H9's.
 - Not built here, as planned: `setup` and the provider's confirm `note` of the row data (H9),
   `ActionService` (H15), storage (H16).
+
+Action service (H15), `crates/starorg-plugin-host/src/actions.rs`
+
+- `ActionProvider` has two associated types, `Actions` and `Outcome` (`Outcome: PressOutcome`,
+  which gives the audit word). The sketch names `TelemetryActions` and
+  `TelemetryTriggerResult`, which live in the app crate; the host knows no game, so the
+  provider brings its own answer types. The service is generic over the provider.
+- `Origin` is a struct with a private inner enum and read-only accessors (`kind()`,
+  `window()`, `plugin()`); `OriginKind` is `Ui` or `ApiClient`. `Press` has private fields,
+  no `Clone`, `Default` or `Deserialize`. Two `compile_fail` doc tests pin that neither can be
+  built outside the crate. `DeviceInput` waits for P4.
+- Built by `Host::action_service::<P>(provider_id, triggers)`. `triggers` is the function the
+  app passes once, at build time, that reads the saved switches; it is called for every press
+  and every list, and a reader that panics reads as off. The provider plugin must be a
+  built-in. The provider registers itself with `set_provider(Some(..))` while it runs.
+- The port is `ActionService::port(id)`, not `Host::action_port(id)`: the port's type follows
+  the provider's. It needs origin `BuiltIn` and `press` in `trusted`; a refusal is audited as
+  `Denied` `trusted:press`.
+- Order for a press: the presser is running (ports only) -> the switch is on -> a provider is
+  registered and its plugin is running -> the provider is called with no host lock held,
+  under `catch_unwind`. A refusal before the provider returns `PressError` (`NotRunning`,
+  `TriggersOff`, `NoProvider`); nothing is queued. A provider panic is `Unknown` and is never
+  retried. A press the host lets through always has `armed() == true`.
+- One audit entry per press, kind `Press`: the plugin is the presser for an `ApiClient` press
+  and the provider for a `Ui` press; `what` is `<ui|api> <action> <outcome>`. An action name
+  that is not lower-case snake case (at most 64 bytes) is recorded as `<not an action name>`;
+  an outcome word that is not snake case as `other`. The window label is not recorded.
+- The game-source check (R32) and the gate's own checks stay in the provider, as section 6 of
+  v2-telemetry-plugin.md says.
+
+Plugin storage (H16), `crates/starorg-plugin-host/src/storage.rs`
+
+- A plugin reaches its space with `PluginCtx::storage()`, which returns
+  `starorg_plugin_api::Storage`. `CtxBackend` gained `storage()` with a default that refuses,
+  so other backends compile unchanged. A manifest with no `storage` is `Denied` and audited.
+- Values are one line of text (no control character); keys are 1 to 64 bytes of `a-z`, `0-9`,
+  `.`, `_`, `-`, `:`. The space is chosen from the plugin's id, never from a name it passes.
+- One file per plugin, `<storage dir>/<plugin id>.kv`: a header line, then `key=value` lines,
+  sorted, written atomically. The cap is the file's size in bytes. A change that would make
+  the file larger than the cap is refused (`Full`); one that makes it smaller always goes
+  through. A file that does not read in this form is never overwritten: every call fails.
+- The folder comes from the app: `Host::with_options(.., HostOptions { storage_dir, .. })`.
+  With none, every storage call is refused. The host's own state stays in memory.
+- A handle belongs to one start: after `stop` it answers `NotRunning`.
+- "Removed with the plugin": `Host::remove_storage(id)` deletes the file and is refused while
+  the plugin is started. Built-ins have no uninstall in 2.0; the P5 uninstall calls it.
 
 ## Tests and gates
 
