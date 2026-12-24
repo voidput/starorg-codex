@@ -13,6 +13,7 @@
     "telemetry_actions",
     "telemetry_trigger",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_alerts",
     "telemetry_alerts_mute",
     "telemetry_sound_data",

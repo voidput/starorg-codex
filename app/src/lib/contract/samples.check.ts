@@ -274,6 +274,7 @@ interface Samples {
   telemetry_mission_history_clear: T.TelemetryMissionHistory;
   telemetry_mission_cooldowns: T.MissionCooldowns | null;
   telemetry_control_states: T.TelemetryControlStates;
+  telemetry_signals: T.TelemetrySignals;
   telemetry_bridge_status: T.TelemetryBridgeStatus;
   telemetry_bridge_configure: T.TelemetryBridgeStatus;
   telemetry_bridge_triggers: T.TelemetryBridgeStatus;

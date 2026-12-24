@@ -44,6 +44,7 @@ pub mod overlay;
 pub mod real;
 pub mod relay;
 pub mod schema;
+pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
 pub mod types;
@@ -709,6 +710,7 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_mission_history_clear,
             $crate::contract::telemetry::telemetry_mission_cooldowns,
             $crate::contract::telemetry::telemetry_control_states,
+            $crate::contract::telemetry::telemetry_signals,
             $crate::contract::telemetry::telemetry_bridge_status,
             $crate::contract::telemetry::telemetry_bridge_configure,
             $crate::contract::telemetry::telemetry_bridge_triggers,
@@ -953,6 +955,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_mission_history_clear",
     "telemetry_mission_cooldowns",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",

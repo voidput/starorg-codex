@@ -349,6 +349,7 @@ export const COMMANDS = [
   'telemetry_mission_history_clear',
   'telemetry_mission_cooldowns',
   'telemetry_control_states',
+  'telemetry_signals',
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
