@@ -12,6 +12,7 @@ import { BUILTIN_LOOKS, isBuiltinLookId, parseLook, type Look } from './look.ts'
 import { parsePanel, type Panel } from './panel.ts';
 import { validSignalId } from './rules.ts';
 import { isIdentitySignal } from './signals.ts';
+import type { PanelStreamHandlers } from './panelStream.ts';
 
 export interface PanelSourcePage {
   id: string;
@@ -65,4 +66,52 @@ export function readValues(v: unknown, seq: number, atMs: number): TelemetrySign
     values[k] = x as SignalWire;
   }
   return { version: 1, seq, at_ms: atMs, values };
+}
+
+/** Links that carry current values (`sample`: the overlay's made-up ones). */
+const LIVE_LINKS: readonly string[] = ['streaming', 'replay', 'sample'];
+/** No event for this long (the app sends one a second): the values read STALE. */
+export const QUIET_MS = 3000;
+
+/** What the page draws. */
+export interface PanelPageView {
+  /** `null`: nothing at all. */
+  source: PanelSourcePage | null;
+  /** `null` while nothing streams: numbers never outlive the stream they came from. */
+  values: TelemetrySignals | null;
+  link: string;
+  /** When the last event came. */
+  at: number;
+}
+
+export const EMPTY_PAGE: PanelPageView = { source: null, values: null, link: 'idle', at: 0 };
+
+export function isStale(v: PanelPageView, now: number): boolean {
+  return !v.values || now - v.at > QUIET_MS;
+}
+
+/**
+ * The page's state over its event stream. On a stream the overlay's viewers see, an old number is
+ * a wrong one: values go when the connection breaks or the link stops, and the whole panel goes
+ * when a reconnect fails (the preset overlays draw nothing then too).
+ */
+export function panelPage(set: (v: PanelPageView) => void, clock: () => number): PanelStreamHandlers {
+  let v = EMPTY_PAGE;
+  let seq = 0;
+  const put = (next: Partial<PanelPageView>) => set((v = { ...v, ...next }));
+  return {
+    source: (raw) => {
+      const source = readSource(raw);
+      if (source) put({ source });
+    },
+    state: (link) => put(LIVE_LINKS.includes(link) ? { link } : { link, values: null }),
+    values: (raw) => {
+      if (LIVE_LINKS.includes(v.link)) put({ values: readValues(raw, ++seq, clock()) });
+    },
+    connected: (on) => {
+      if (!on) put({ values: null, link: 'idle' });
+    },
+    gone: () => put({ source: null, values: null, link: 'idle' }),
+    alive: () => put({ at: clock() }),
+  };
 }

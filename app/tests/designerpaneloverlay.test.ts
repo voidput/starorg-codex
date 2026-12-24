@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PANEL_SLOTS, defaultOverlaySize, freeSlot, panelOverlayUrl, parseOverlaySources } from '../src/lib/designer/overlaySources.ts';
-import { readSource, readValues, slotOf } from '../src/lib/designer/panelOverlay.ts';
+import { EMPTY_PAGE, QUIET_MS, isStale, panelPage, readSource, readValues, slotOf, type PanelPageView } from '../src/lib/designer/panelOverlay.ts';
 import { openPanelStream } from '../src/lib/designer/panelStream.ts';
 import { docForSave, dropOverlay, loadLayouts, putOverlay } from '../src/lib/designer/layouts.ts';
 import { CRIME_STAT_SIGNALS } from '../src/lib/designer/surfaces.ts';
@@ -16,7 +16,7 @@ const rust = readFileSync(new URL('../src-tauri/src/designer/panel_overlay.rs', 
 test('slots and the CrimeStat list are the Rust ones', () => {
   const slots = /PANEL_SLOTS: \[&str; 8\] = \[([^\]]+)\]/.exec(rust)![1]!.match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1));
   assert.deepEqual(slots, [...PANEL_SLOTS]);
-  const crime = /CRIME_STAT_SIGNALS: \[&str; 3\] = \[([^\]]+)\]/.exec(rust)![1]!.match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1));
+  const crime = /CRIME_STAT_SIGNALS: \[&str; 4\] = \[([^\]]+)\]/.exec(rust)![1]!.match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1));
   assert.deepEqual(crime, [...CRIME_STAT_SIGNALS]);
 });
 
@@ -53,7 +53,7 @@ test('the stream turns events into the page model and reconnects after a closed 
   const opened: { url: string; listeners: Map<string, (e: { data: string }) => void>; s: { readyState: number; onerror: ((e: unknown) => void) | null; close(): void } }[] = [];
   const timers: (() => void)[] = [];
   const got: string[] = [];
-  const st = openPanelStream('/p/panel-1/events', { source: (s) => got.push(`source:${(s as { id: string }).id}`), state: (l) => got.push(`state:${l}`), values: () => got.push('values'), connected: (on) => got.push(`on:${on}`) }, {
+  const st = openPanelStream('/p/panel-1/events', { source: (s) => got.push(`source:${(s as { id: string }).id}`), state: (l) => got.push(`state:${l}`), values: () => got.push('values'), connected: (on) => got.push(`on:${on}`), gone: () => got.push('gone'), alive: () => {} }, {
     open: (url) => {
       const listeners = new Map<string, (e: { data: string }) => void>();
       const s = { readyState: 1, onerror: null as ((e: unknown) => void) | null, addEventListener: (n: string, f: (e: { data: string }) => void) => listeners.set(n, f), close() {} };
@@ -72,5 +72,40 @@ test('the stream turns events into the page model and reconnects after a closed 
   assert.equal(got.at(-1), 'on:false');
   timers.at(-1)!();
   assert.equal(opened.length, 2);
+  opened[1]!.s.onerror!(null);
+  assert.equal(got.at(-1), 'gone', 'a failed reconnect');
   st.stop();
+});
+
+test('no number outlives its stream: values go with the link or the connection, the panel after a failed reconnect', () => {
+  let v: PanelPageView = EMPTY_PAGE;
+  let now = 1000;
+  const page = panelPage((x) => (v = x), () => now);
+  const values = { values: { 'ship.speed': 212 } };
+  const start = (link: string) => {
+    page.alive();
+    page.source({ id: 'panel-1', name: 'S', w: 640, h: 360, look: { builtin: 'ops' }, panel: null });
+    page.state(link);
+    page.values(values);
+  };
+  for (const link of ['streaming', 'replay', 'sample']) {
+    start(link);
+    assert.equal(v.values?.values['ship.speed'], 212, link);
+    assert.ok(!isStale(v, now), link);
+  }
+  page.state('idle');
+  assert.equal(v.values, null, 'the game stopped');
+  page.values(values);
+  assert.equal(v.values, null, 'nothing is drawn while idle');
+  start('streaming');
+  now += QUIET_MS;
+  assert.ok(!isStale(v, now), 'a steady value is not stale while the app beats');
+  assert.ok(isStale(v, now + 1));
+  page.connected(false);
+  assert.equal(v.values, null, 'the connection broke');
+  assert.ok(v.source, 'the panel waits for one reconnect');
+  page.gone();
+  assert.equal(v.source, null);
+  page.source('garbage');
+  assert.equal(v.source, null);
 });
