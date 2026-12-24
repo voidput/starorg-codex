@@ -2,16 +2,20 @@
 import type { BuiltinDesign } from './_designs.ts';
 import f_combat from './designs/combat.ts';
 import f_flight from './designs/flight.ts';
+import f_ground from './designs/ground.ts';
 import f_gunner from './designs/gunner.ts';
 import f_landing from './designs/landing.ts';
 import f_on_foot from './designs/on-foot.ts';
+import f_quantum from './designs/quantum.ts';
 import f_systems from './designs/systems.ts';
 
 export const DESIGN_FILES: readonly BuiltinDesign[] = [
   f_combat,
   f_flight,
+  f_ground,
   f_gunner,
   f_landing,
   f_on_foot,
+  f_quantum,
   f_systems,
 ];
