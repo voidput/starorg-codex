@@ -53,3 +53,12 @@ test('save then load round-trips through the mock, with base_rev', () => {
   assert.deepEqual(l.looks.l1, BUILTIN_LOOKS.hud);
   assert.throws(() => m.handlers.cockpit_layouts_save({ req: { doc: docForSave(next), base_rev: 0 } }), { code: 'stale' });
 });
+
+test('the Live screen preview card shows with a user panel or the developer flag', async () => {
+  const { previewShown, DESIGNER_PREVIEW_KEY } = await import('../src/lib/designer/preview.ts');
+  assert.equal(previewShown(0, null), false);
+  assert.equal(previewShown(0, '0'), false);
+  assert.equal(previewShown(0, '1'), true);
+  assert.equal(previewShown(2, null), true);
+  assert.equal(DESIGNER_PREVIEW_KEY, 'starorg.designer.preview');
+});

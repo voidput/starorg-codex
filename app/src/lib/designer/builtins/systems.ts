@@ -8,13 +8,13 @@ export const power = {
   version: 1,
   name: 'Power',
   title: 'Power',
-  size: { default: [6, 3], min: [4, 2], max: [12, 6] },
+  size: { default: [6, 4], min: [4, 3], max: [12, 8] },
   needs: inShip,
   elements: [
     {
       kind: 'lamps',
       at: [0, 0, 24, 24],
-      columns: 4,
+      columns: 2,
       items: [
         { signal: 'control.power.main', label: 'Main' },
         { signal: 'control.power.shields', label: 'Shields' },
@@ -71,13 +71,13 @@ export const flightAssists = {
   version: 1,
   name: 'Flight assists',
   title: 'Assists',
-  size: { default: [8, 3], min: [6, 2], max: [16, 6] },
+  size: { default: [8, 4], min: [6, 3], max: [16, 8] },
   needs: inShip,
   elements: [
     {
       kind: 'lamps',
       at: [0, 0, 24, 24],
-      columns: 4,
+      columns: 2,
       items: [
         { signal: 'control.master_mode', label: 'Mode' },
         { signal: 'control.ifcs.g_safe', label: 'G-safe' },

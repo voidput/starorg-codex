@@ -22,8 +22,7 @@ export const heading = {
   size: { default: [6, 5], min: [4, 4], max: [12, 12] },
   needs: { context: ['ship', 'ground', 'quantum', 'mining', 'salvage'], empty: 'No ship' },
   elements: [
-    { kind: 'compass', at: [0, 0, 24, 18], signal: 'ship.heading' },
-    { kind: 'readout', at: [0, 18, 24, 6], signal: 'ship.heading', format: 'heading', align: 'center' },
+    { kind: 'compass', at: [0, 0, 24, 24], signal: 'ship.heading' },
   ],
 } satisfies Panel;
 
