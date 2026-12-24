@@ -7,6 +7,8 @@
    * The action may depend on a state, so it is fixed when the finger (or the key) goes down; if it
    * had changed in the 300 ms before that, the press is ignored and the key says so
    * (lib/designer/keys.ts, the press guard).
+   *
+   * The risky half of a switch is held 0.6 s, not tapped (ActionButton `guard`, lib/cockpit/offHold.ts).
    */
   import { untrack } from 'svelte';
   import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
@@ -48,16 +50,22 @@
       guard = guardUp(guard);
     }, 400);
   }
+  /** Whether this press may go: not when the action had just changed under it (and says so). */
+  function settled(): boolean {
+    if (guardClick(guard, performance.now()) !== null) return true;
+    note = CHANGED_WORDS;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => (note = ''), 1800);
+    return false;
+  }
   function click(e: MouseEvent) {
-    const go = guardClick(guard, performance.now()) !== null;
+    // The click of a held press is that press's own: its release has asked already.
+    const go = e.target instanceof Element && e.target.closest('[data-hold]') !== null && e.detail !== 0 ? true : settled();
     // This press is over once its click has been handled.
     setTimeout(() => (guard = guardUp(guard)), 0);
     if (go) return;
     e.stopPropagation();
     e.preventDefault();
-    note = CHANGED_WORDS;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => (note = ''), 1800);
   }
 
   type Sub = { text: string; tone: 'ok' | 'warn' | 'danger' | null };
@@ -90,7 +98,7 @@
   onkeydowncapture={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && down()}
   onclickcapture={click}
 >
-  <ActionButton cell={{ kind: 'one', action: sends }} size="bar" blocked={reason} {name} class="cp-ab">
+  <ActionButton cell={{ kind: 'one', action: sends }} size="bar" blocked={reason} guard={settled} {name} class="cp-ab">
     {#snippet face(v)}
       {@const s = subOf(v)}
       <KeyFace face={drawn} sub={s.text} subTone={s.tone} cool={v.word?.ok === true} {knob} {px} {wide} />

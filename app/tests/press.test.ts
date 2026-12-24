@@ -262,7 +262,7 @@ test('the store decides by pure rules: unlisted ignored, dangerous asks on the P
   const ab = src('../src/components/telemetry/controls/ActionButton.svelte');
   const btns = ab.match(/<button[\s\S]*?>/g) ?? [];
   assert.ok(btns.length >= 3);
-  for (const b of btns) assert.match(b, /onkeydown=\{noRepeat\}/, b.slice(0, 80));
+  for (const b of btns) assert.match(b, /onkeydown=\{(held \? hp\.key : )?noRepeat\}/, b.slice(0, 80));
   // No "?" mark: an unverified state is not shown; why is the button's title and description.
   assert.doesNotMatch(ab, /data-unverified|>\?</);
   assert.doesNotMatch(ab, /aria-live/, 'no live region per button: the window status line speaks');

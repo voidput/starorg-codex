@@ -39,7 +39,8 @@
 // idle, a hold in progress, armed, sending, failed, disabled with the window's reason said once,
 // and the "Cockpit buttons" setting off; each keeps the target sizes, fits the window and reads
 // its badges and reasons at 4.5:1.
-// `touch-swipe` sends touch events alone (as WebKitGTK may: no pointercancel) to a tap control
+// `panel-hold` touches a design's keys: a risky switch is held, an ordinary key tapped, and the alert
+// line over them. `touch-swipe` sends touch events alone (as WebKitGTK may: no pointercancel) to a tap control
 // on the Cockpit page: a swipe travelling inside it, and a still finger with a scroll under it,
 // send nothing; a still tap sends once. `alone` also checks the display opened alone asks to
 // start the stream once (its own start is its join). The Actions page checks one grid (one
@@ -1311,6 +1312,55 @@ const subContrast = (arg) => {
       await noteCalls(page);
       await ctx.close();
     }
+  }
+
+  // A design's keys under real touches: a risky switch (Shields on) sends nothing on a tap and says
+  // "Hold to switch off", is one plain press after 0.6 s; an ordinary key is one press per tap. The
+  // alert line shows over them, closes on a tap and goes by itself.
+  if (wanted('panel-hold')) {
+    const tag = '1920x720-panel-hold';
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 720 }, hasTouch: true, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      localStorage.setItem('starorg.cockpit.display.design', 'builtin-design-dashboard');
+      localStorage.setItem('starorg.cockpit.display.input', 'touch');
+    });
+    await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=dark&telemetry=triggers&fire=warn`);
+    const alert = page.locator('[data-alert-now]');
+    await alert.waitFor();
+    if (!/^Warning:/.test((await alert.innerText()).trim())) fail(tag, `the alert line reads ${await alert.innerText()}`);
+    await page.waitForTimeout(600);
+    await alert.tap();
+    if (await alert.count()) fail(tag, 'a tap does not close the alert line');
+    const cdp = await ctx.newCDPSession(page);
+    const sent = () => page.evaluate(() => (window.__mockTriggers ?? []).length);
+    const finger = async (key, ms) => {
+      const b = await key.boundingBox();
+      const n = await sent();
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+      await page.waitForTimeout(ms);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(250);
+      return (await sent()) - n;
+    };
+    const shields = page.locator('button[data-action="v_power_toggle_shields"]');
+    const lights = page.locator('button[data-action="v_lights"]');
+    // Only once its state is read: before that it says "Hold to switch" (either way).
+    await page.locator('span.sr-only', { hasText: 'Hold 0.6 seconds to switch off.' }).first().waitFor({ state: 'attached' });
+    const tap = await finger(shields, 60);
+    const hint = (await shields.locator('[data-hold-plate]').allTextContents()).join('');
+    await page.screenshot({ path: `${OUT}/${tag}.png` });
+    if (tap !== 0) fail(tag, `a tap on Shields (on) sent ${tap} press(es)`);
+    if (hint !== 'Hold to switch off') fail(tag, `the hint reads "${hint}"`);
+    const held = await finger(shields, 800);
+    if (held !== 1) fail(tag, `a 0.8 s hold on Shields sent ${held} press(es), not 1`);
+    const plain = await finger(lights, 60);
+    if (plain !== 1) fail(tag, `a tap on Lights sent ${plain} press(es), not 1`);
+    const last = await page.evaluate(() => (window.__mockTriggers ?? []).slice(-2));
+    if (last.some((t) => t && typeof t === 'object' && t.hold_ms)) fail(tag, `a hold went out: ${JSON.stringify(last)}`);
+    console.log(`${tag}: ${JSON.stringify({ tap, held, plain, last })}`);
+    await noteCalls(page);
+    await ctx.close();
   }
 
   // Touch events alone (as WebKitGTK may send a touch: no pointer events, so no pointercancel):
