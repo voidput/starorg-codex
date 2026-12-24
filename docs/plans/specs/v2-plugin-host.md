@@ -178,16 +178,29 @@ them add checks to this crate and not a second model:
   update diff, the version floor and no shared path with the app updater are built in this
   crate in P5. They are not designed in this spec.
 
-Built-in manifests in P2 (ids are fixed from here on; grants and bindings refer to them):
+Built-in manifests (ids are fixed from here on; grants and bindings refer to them). The first
+three came in P2, Virpil LEDs and the relay in 2.0, Developer tools in 2.1; the host starts them
+in this order:
 
-| Id | Kind | Requires | Holds | Session only |
-|---|---|---|---|---|
-| `tools.starorg.telemetry` | `provider` | none | no | no |
-| `tools.starorg.bridge` | `sink`, `server` | `tools.starorg.telemetry` | yes | no |
-| `tools.starorg.mcp` | `server` | none | no | yes |
+| Id | Kind | Requires | Holds | Session only | Options |
+|---|---|---|---|---|---|
+| `tools.starorg.telemetry` | `provider` | none | no | no | none |
+| `tools.starorg.bridge` | `sink`, `server` | `tools.starorg.telemetry` | yes | no | none |
+| `tools.starorg.mcp` | `server` | none | no | yes | none |
+| `tools.starorg.virpil` | `device` | `tools.starorg.telemetry` | no | no | none |
+| `tools.starorg.relay` | `sink` | `tools.starorg.telemetry` | no | no | none |
+| `tools.starorg.devtools` | `server` | none | no | no | `model_exports`, `sound_exports` |
 
 Their capability lists are written in the sibling specs, in the keys and names of this
-section.
+section. Developer tools (2.1) is Developer mode as a plugin: its switch is app.json
+`dev.developer_mode`, where it was in 1.x; it owns the Explorer, Datasets, Diff and Files screens
+and the developer-only settings, and starts nothing itself (the explorer and asset workers start
+when a screen asks; switching it off stops them). Its kind is `server` for want of a better one:
+its workers serve the app's own screens (**Open:** a kind for plugins that add screens, with
+`panel` in P6). Its two options are off by default; a settings folder without its
+`[plugins."tools.starorg.devtools"]` table reads both as Developer mode's value and saves them at
+the first change of either option or of Developer mode, so a 1.x user with Developer mode on keeps
+the export buttons.
 
 ### 3. The trait a built-in implements
 

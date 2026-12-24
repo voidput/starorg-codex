@@ -49,7 +49,7 @@ no crash upload and no account of its own.**
   `~/.config/mimeapps.list`, on Windows the key `HKEY_CURRENT_USER\Software\Classes\starorg-codex`.
   Removing the app's folders does not remove these; delete them by hand
   ([Linux](linux.md#the-app-link-starorg-codex)). The link itself sends nothing.
-- Developer mode (Settings -> Advanced, off by default) only reads: `Data.p4k` (read only, as
+- Developer tools (Developer mode before 2.1; Settings -> Add-ons -> Plugins -> Developer tools, off by default) only reads: `Data.p4k` (read only, as
   for extraction) and the JSON folders you pick. Record and type exports go only to a file you
   choose in a save dialog. It makes no network request; the folder list is kept in `app.json`.
   Its Files browser, Sounds and Export model read `Data.p4k` the same way, only when you open
@@ -58,10 +58,10 @@ no crash upload and no account of its own.**
   (`<cache>/assets`, or a `StarOrg Codex asset cache` subfolder of a folder you choose in
   Settings -> Advanced; 1 GB at most; only its own files are ever removed) that
   "Clear" empties. These are Cloud Imperium's assets: for your own use, not to redistribute.
-- The memory limit of the Developer mode and MCP workers (Settings -> Advanced -> Memory limit,
+- The memory limit of the Developer tools and MCP workers (Settings -> Add-ons -> Plugins -> Developer tools -> Memory limit,
   `[dev] memory_limit_gb` in `config.toml`) reads this computer's total and free RAM locally
   (`/proc/meminfo` on Linux, the system's memory status on Windows) to show it next to the slider
-  and in the warning before Developer mode or the MCP server is turned on. It is not sent anywhere.
+  and in the warning before Developer tools, its model exports or the MCP server are turned on. It is not sent anywhere.
 
 ## Network
 

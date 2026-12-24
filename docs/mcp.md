@@ -685,8 +685,8 @@ byte-identical (`scripts/compare-gamedata.sh`).
 
 ### Memory limit
 
-Each extraction worker is held to the memory limit (Settings > Advanced > Memory limit in the
-app; `starorg-codex mcp --memory-limit <GB>` or `STARORG_MEMORY_LIMIT_GB` on the command line;
+Each extraction worker is held to the memory limit (Settings > Add-ons > Plugins > Developer tools > Memory limit in
+the app, or the MCP server's own page while it runs; `starorg-codex mcp --memory-limit <GB>` or `STARORG_MEMORY_LIMIT_GB` on the command line;
 default the app's setting, else 5 GB or half the RAM; `0` = none). A worker is stopped at 90% of
 the limit, so a dataset is refused before a worker starts, as a tool error, when its measured
 peak (table above) is over that point or over the memory free at that moment: "Extracting

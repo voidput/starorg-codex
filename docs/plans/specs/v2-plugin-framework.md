@@ -474,7 +474,10 @@ Decided 2026-12-22:
 - Third-party runtime: WebAssembly sandbox (section 4).
 - Scope of 2.0: the signal bus; Live telemetry, the bridge and the MCP adapter as built-ins;
   then devices. Alert sounds and the OBS overlay stay as they are until later. The relay
-  joined the built-ins on 2026-12-23 and ships in 2.0 (owner).
+  joined the built-ins on 2026-12-23 and ships in 2.0 (owner). Developer mode becomes the
+  Developer tools built-in in 2.1, with options (a plugin's own extra switches;
+  v2-plugin-host.md, section 9a); "Show internal names" (ids and paths) is a Look setting, not
+  part of it.
 - Virpil first cut: LEDs only; buttons later.
 
 - Live telemetry is a plugin; the kernel does no game I/O (section 3.6).
