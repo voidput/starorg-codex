@@ -2893,6 +2893,8 @@ impl TelemetryHost {
         // only stores what it sees).
         let mut ready = ReadyTracker::default();
         let mut last_ready: Option<Instant> = None;
+        // `mission.*` on the signal bus, from the same fold and cooldowns the panels read.
+        let mut last_mission_signals: Option<Instant> = None;
         while !stop.load(Ordering::Relaxed) {
             let more = match &mut tail {
                 Some(t) => {
@@ -2984,6 +2986,14 @@ impl TelemetryHost {
                             deliver_event(lan, sink.as_ref(), e);
                         }
                     }
+                }
+                // The mission signals (docs/plans/specs/v2-signals.md): what the fold already
+                // holds, at most every READY_EVERY; no lock is held while publishing.
+                if last_mission_signals.is_none_or(|t| t.elapsed() >= READY_EVERY) {
+                    last_mission_signals = Some(Instant::now());
+                    let now = now_ms() as i64;
+                    let (v, c, _) = Self::farm(m, runs, inputs, now);
+                    signals.missions(session, Some(&v), Some(&c), now_ms());
                 }
             }
             let rev = lock(store).revision;
@@ -3078,6 +3088,31 @@ impl TelemetryHost {
         session: u64,
     ) -> Vec<Alert> {
         let now = now_ms() as i64;
+        let (_, c, index) = Self::farm(m, runs, inputs, now);
+        let reports = tracker.check(&c.farm, now);
+        if reports.is_empty() {
+            return Vec::new();
+        }
+        let mut r = lock(state);
+        if r.session != session {
+            return Vec::new();
+        }
+        let at = now_ms();
+        reports
+            .iter()
+            .map(|rep| ready_event(rep, index.as_deref()))
+            .flat_map(|e| r.alerts.event(&e, at as f64 / 1000.0, at))
+            .collect()
+    }
+
+    /// The missions view at `now` and the cooldowns and farm built from it with the saved
+    /// timers (the packaged ones until the app hands its own), and the missions index.
+    fn farm(
+        m: &SharedMissions,
+        runs: &Mutex<RunStore>,
+        inputs: &Mutex<FarmInputs>,
+        now: i64,
+    ) -> (MissionsView, MissionCooldowns, Option<Arc<MissionsIndex>>) {
         let v = m.view(now);
         let history = lock(runs).rows();
         let (c, index) = {
@@ -3097,20 +3132,7 @@ impl TelemetryHost {
             let c = mission_cooldowns_of(history, &v, &m.payouts(), table, f.index.as_deref(), now);
             (c, f.index.clone())
         };
-        let reports = tracker.check(&c.farm, now);
-        if reports.is_empty() {
-            return Vec::new();
-        }
-        let mut r = lock(state);
-        if r.session != session {
-            return Vec::new();
-        }
-        let at = now_ms();
-        reports
-            .iter()
-            .map(|rep| ready_event(rep, index.as_deref()))
-            .flat_map(|e| r.alerts.event(&e, at as f64 / 1000.0, at))
-            .collect()
+        (v, c, index)
     }
 
     /// What the Game.log reader holds now (`None` while it does not run).
@@ -3869,6 +3891,34 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         host.stop();
         assert_eq!(seat_seconds(&host), 0.0, "a replay's time");
+    }
+
+    /// `mission.*` on the bus comes from the missions fold the panels read (it read `NoData`
+    /// before: v2-signals.md "Built so far"), and goes with the stream.
+    #[test]
+    fn the_missions_fold_fills_the_mission_signals() {
+        use starorg_signals::{SignalId, Sources, Value};
+        let host = TelemetryHost::default();
+        let sink = quiet();
+        host.test_live_game(target("LIVE"), &sink);
+        let active = SignalId::of("mission.active.count").unwrap();
+        assert_eq!(
+            host.signal_bus().latest(active, Sources::ALL).value,
+            Value::NoData
+        );
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, true);
+        until("the mock missions", || {
+            host.missions_view().is_some_and(|v| !v.active.is_empty())
+        });
+        until("mission.active.count", || {
+            let n = host.missions_view().map_or(0, |v| v.active.len()) as u32;
+            host.signal_bus().latest(active, Sources::ALL).value == Value::Count(n)
+        });
+        host.stop();
+        assert_eq!(
+            host.signal_bus().latest(active, Sources::ALL).value,
+            Value::NoData
+        );
     }
 
     #[test]

@@ -14,6 +14,8 @@ use serde_json::Value as Json;
 use starorg_signals::frames::FramePair;
 use starorg_signals::{Batch, Bus, Epoch, Family, Publisher, Source};
 use starorg_telemetry::alerts::Alert;
+use starorg_telemetry::gamelog::missions::MissionsView;
+use starorg_telemetry::gamelog::missions::cooldowns::MissionCooldowns;
 use starorg_telemetry::live::LinkStatus;
 use starorg_telemetry::publish::{self, FRAME_FAMILIES, Link};
 
@@ -202,6 +204,23 @@ impl SignalFeed {
         if !batch.is_empty() {
             self.publisher.publish(epoch, c.source, at_ms, batch);
         }
+    }
+
+    /// What the Game.log missions fold holds now ("Missions" on): `mission.*`, built by
+    /// [`publish::mission_batch`] from the view and cooldowns the panels read. No new parsing.
+    pub fn missions(
+        &self,
+        session: u64,
+        missions: Option<&MissionsView>,
+        cooldowns: Option<&MissionCooldowns>,
+        at_ms: u64,
+    ) {
+        let c = self.cut();
+        let Some(epoch) = c.epoch.filter(|_| c.session == session) else {
+            return;
+        };
+        let batch = publish::mission_batch(missions, cooldowns, at_ms as i64);
+        self.publisher.publish(epoch, c.source, at_ms, batch);
     }
 
     /// The stream stopped: every signal goes back to its first value, then `game.link` reads
