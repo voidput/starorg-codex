@@ -46,7 +46,7 @@ cargo test --workspace --locked
 cargo test --release --locked -p starorg-cli --test worker    # release profile, panic=unwind
 (cd app/src-tauri && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 (cd app/src-tauri && cargo clippy --all-targets --locked --features store -- -D warnings \
-  && cargo test --locked --features store --lib update)       # Microsoft Store flavour
+  && cargo test --locked --features store --lib -- update plugins)   # Microsoft Store flavour
 cargo deny --workspace check
 scripts/gen-notices.sh --check   # warning only in CI; needs cargo-about and npm ci in app/
 

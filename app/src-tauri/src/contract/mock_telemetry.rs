@@ -434,6 +434,10 @@ impl MockBackend {
 }
 
 impl TelemetryBackend for MockBackend {
+    fn telemetry_plugins_changed(&self) {
+        self.plugins.host().refresh();
+    }
+
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }

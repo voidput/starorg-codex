@@ -87,7 +87,7 @@ jobs:
         working-directory: app/src-tauri
         run: |
           cargo clippy --all-targets --locked --features store -- -D warnings
-          cargo test --locked --features store --lib update
+          cargo test --locked --features store --lib -- update plugins
 
   deny:
     runs-on: ubuntu-latest

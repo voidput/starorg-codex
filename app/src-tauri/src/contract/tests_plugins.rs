@@ -223,3 +223,108 @@ fn ts_mirror_lists_every_variant_and_command() {
         assert!(super::COMMAND_NAMES.contains(n), "{n}");
     }
 }
+
+/// The mock with the compiled-in plugins over it, shared and attached as `crate::run` does.
+fn builtins() -> std::sync::Arc<MockBackend> {
+    let b = std::sync::Arc::new(MockBackend::default().with_builtin_plugins());
+    let shared: std::sync::Arc<dyn super::Backend> = b.clone();
+    b.plugins_attach(std::sync::Arc::downgrade(&shared));
+    b
+}
+
+#[test]
+fn old_and_new_paths_agree() {
+    use super::Backend;
+    use super::telemetry::{TelemetryBackend, TelemetryBridgeSettings};
+    use super::types::McpToggle;
+    let b = builtins();
+    let l = b.plugins_list().unwrap();
+    let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "com.voidput.telemetry",
+            "com.voidput.bridge",
+            "com.voidput.mcp"
+        ]
+    );
+    assert!(l.plugins.iter().all(|p| !p.enabled), "all off by default");
+    // MCP: Settings' card switch, then the list.
+    b.set_mcp_enabled(McpToggle { enabled: true }).unwrap();
+    let mcp = |b: &MockBackend| row(&b.plugins_list().unwrap(), "com.voidput.mcp").clone();
+    assert!(mcp(&b).enabled);
+    assert_eq!(mcp(&b).state, PluginStateInfo::Running);
+    b.set_mcp_enabled(McpToggle { enabled: false }).unwrap();
+    assert_eq!(mcp(&b).state, PluginStateInfo::Off);
+    // And the list's switch, then the card.
+    set(&b, "com.voidput.mcp", true, false);
+    assert!(b.mcp_status().unwrap().running);
+    set(&b, "com.voidput.mcp", false, false);
+    assert!(!b.mcp_status().unwrap().running);
+    // The bridge: the list's switch is `[bridge] enabled`.
+    let r = set(&b, "com.voidput.bridge", true, false);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(b.telemetry_bridge_prefs().enabled);
+    assert!(matches!(
+        &row(&r.list, "com.voidput.bridge").state,
+        PluginStateInfo::Waiting {
+            cause: PluginWaitCause::Provider {
+                state: PluginProviderState::Off,
+                ..
+            }
+        }
+    ));
+    set(&b, "com.voidput.bridge", false, false);
+    assert!(!b.telemetry_bridge_prefs().enabled);
+    // Settings' bridge section, then the list.
+    b.telemetry_bridge_configure(TelemetryBridgeSettings {
+        enabled: true,
+        port: starorg_core::config::BRIDGE_PORT,
+    })
+    .unwrap();
+    assert!(row(&b.plugins_list().unwrap(), "com.voidput.bridge").enabled);
+    // Live telemetry cannot be switched on from the list: it needs its setup.
+    let r = set(&b, "com.voidput.telemetry", true, false);
+    assert_eq!(r.outcome, PluginSetOutcome::NeedsSetup);
+    assert_eq!(r.setup.as_deref(), Some("telemetry"));
+    assert!(!b.telemetry_status().unwrap().settings.enabled);
+    // On as Settings would leave it: the list follows, and switching it off there asks first
+    // (the bridge pauses), then goes through Settings' own off path.
+    b.tele().settings.enabled = true;
+    let l = b.plugins_list().unwrap();
+    assert!(row(&l, "com.voidput.telemetry").enabled);
+    let r = set(&b, "com.voidput.telemetry", false, false);
+    assert_eq!(r.outcome, PluginSetOutcome::NeedsConfirm);
+    assert_eq!(r.pauses[0].id, "com.voidput.bridge");
+    assert!(
+        b.telemetry_status().unwrap().settings.enabled,
+        "nothing changed"
+    );
+    let r = set(&b, "com.voidput.telemetry", false, true);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(!b.telemetry_status().unwrap().settings.enabled);
+    let bridge = row(&r.list, "com.voidput.bridge");
+    assert!(bridge.enabled, "a paused bridge keeps its switch");
+    assert!(b.telemetry_bridge_prefs().enabled);
+}
+
+#[test]
+fn try_again_keeps_a_running_server_and_a_new_host_begins_with_mcp_off() {
+    use super::Backend;
+    let b = builtins();
+    // "Try again" on a server that runs changes nothing (same server, same token).
+    set(&b, "com.voidput.mcp", true, false);
+    let token = b.mcp_status().unwrap().token;
+    assert!(token.is_some());
+    let l = b.plugin_retry(PluginIdRequest {
+        id: "com.voidput.mcp".into(),
+    });
+    assert_eq!(
+        row(&l.unwrap(), "com.voidput.mcp").state,
+        PluginStateInfo::Running
+    );
+    assert_eq!(b.mcp_status().unwrap().token, token);
+    // A second host (a new app start) begins with MCP off.
+    let again = builtins();
+    assert!(!row(&again.plugins_list().unwrap(), "com.voidput.mcp").enabled);
+}

@@ -328,6 +328,10 @@ impl RealBackend {
 }
 
 impl TelemetryBackend for RealBackend {
+    fn telemetry_plugins_changed(&self) {
+        self.plugins.host().refresh();
+    }
+
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }

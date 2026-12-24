@@ -304,6 +304,8 @@ pub trait Backend:
     fn mcp_status(&self) -> CmdResult<McpStatus>;
     /// Start (`enabled: true`) or stop the server; returns its state.
     fn set_mcp_enabled(&self, req: McpToggle) -> CmdResult<McpStatus>;
+    /// The server's memory-only switch and its start attempts (the Plugins list's row).
+    fn mcp_switch(&self) -> crate::mcp::McpSwitch;
 
     // Memory limit of the Developer mode and MCP workers (addendum 7.18).
     fn memory_status(&self) -> CmdResult<MemoryStatus>;

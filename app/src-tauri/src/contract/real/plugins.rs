@@ -6,9 +6,9 @@ use super::RealBackend;
 use crate::contract::plugins::PluginBackend;
 use crate::plugins::PluginRuntime;
 
-/// The real backend's plugin host. No plugin is registered yet.
+/// The real backend's plugin host: Live telemetry, the bridge and the MCP server.
 pub(super) fn runtime(telemetry: &crate::telemetry::TelemetryHost) -> PluginRuntime {
-    PluginRuntime::empty(telemetry.signal_bus().clone())
+    PluginRuntime::builtins(telemetry.signal_bus().clone())
 }
 
 impl PluginBackend for RealBackend {

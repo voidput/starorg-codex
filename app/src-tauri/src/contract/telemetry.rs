@@ -1481,8 +1481,14 @@ pub trait TelemetryBackend {
                 break;
             }
         }
+        // The Plugins list reads the switches and the server's state again.
+        self.telemetry_plugins_changed();
         out
     }
+    /// Live telemetry's or the bridge's switch, channel or server changed: the plugin host
+    /// runs a pass so the Plugins list agrees (the real and the mock backend; a no-op on the
+    /// host's own thread). Never called under a lock the host's built-ins read through.
+    fn telemetry_plugins_changed(&self) {}
     /// Work out again which channel a background consumer wants (the stream overlay, the
     /// telemetry bridge, a held LAN view device) from the switches and the channel streaming now, without starting or
     /// stopping anything. Both backends' `telemetry_stop` run it before

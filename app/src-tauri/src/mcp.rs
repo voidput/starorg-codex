@@ -11,6 +11,7 @@ use crate::contract::types::{LogLevel, McpRequest, McpStatus};
 use starorg_mcp::http::{HttpServer, RequestLog, new_token};
 use starorg_mcp::store::StoreConfig;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Requests kept for the Activity view.
@@ -35,6 +36,20 @@ struct Running {
 pub struct McpHost {
     state: Mutex<Running>,
     shared: Arc<Shared>,
+    /// The user's switch (memory only): on from `enable` until `disable`, also when the
+    /// start failed.
+    wanted: AtomicBool,
+    /// Start attempts so far (`enable` while not running).
+    attempts: AtomicU64,
+}
+
+/// The switch as the Plugins list reads it ([`McpHost::switch`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct McpSwitch {
+    /// Switched on and not off since, whether the start worked or not.
+    pub on: bool,
+    /// Start attempts so far: a new number means a fresh attempt since the last look.
+    pub attempts: u64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -100,9 +115,11 @@ impl McpHost {
     /// Start the server with `cfg()` (when not running). A failure leaves it off with the
     /// reason in `error`.
     pub fn enable(&self, cfg: impl FnOnce() -> Result<StoreConfig, String>) -> McpStatus {
+        self.wanted.store(true, Ordering::SeqCst);
         {
             let mut s = lock(&self.state);
             if s.server.is_none() {
+                self.attempts.fetch_add(1, Ordering::SeqCst);
                 let started = (|| -> Result<(HttpServer, Vec<String>), String> {
                     let cfg = cfg()?;
                     let channels: Vec<String> =
@@ -161,6 +178,7 @@ impl McpHost {
     }
 
     pub fn disable(&self) -> McpStatus {
+        self.wanted.store(false, Ordering::SeqCst);
         let stopped = {
             let mut s = lock(&self.state);
             let h = s.server.take();
@@ -172,6 +190,14 @@ impl McpHost {
             self.note(LogLevel::Info, "Local MCP server stopped".into());
         }
         self.status()
+    }
+
+    /// The user's switch and the number of start attempts (the Plugins list's row).
+    pub fn switch(&self) -> McpSwitch {
+        McpSwitch {
+            on: self.wanted.load(Ordering::SeqCst),
+            attempts: self.attempts.load(Ordering::SeqCst),
+        }
     }
 
     /// Lines for the Activity log since the last call.

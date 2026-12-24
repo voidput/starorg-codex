@@ -216,6 +216,15 @@ pub fn scripted_runtime() -> PluginRuntime {
     )
 }
 
+impl MockBackend {
+    /// The compiled-in plugins over this mock instead of the scripted ones (tests: the old
+    /// Settings paths and the Plugins list agree). Attach the shared backend after.
+    pub fn with_builtin_plugins(mut self) -> Self {
+        self.plugins = PluginRuntime::builtins(self.telemetry.signal_bus().clone());
+        self
+    }
+}
+
 impl PluginBackend for MockBackend {
     fn plugins_host(&self) -> &starorg_plugin_host::Host {
         self.plugins.host()

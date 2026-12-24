@@ -14,6 +14,10 @@ use starorg_signals::Bus;
 
 use crate::contract::Backend;
 
+pub mod bridge;
+pub mod mcp;
+pub mod telemetry;
+
 /// Live telemetry's plugin id (fixed: grants and bindings refer to it).
 pub const TELEMETRY_ID: &str = "com.voidput.telemetry";
 /// The telemetry bridge's plugin id.
@@ -52,6 +56,16 @@ pub fn app_registry() -> Registry {
     }
 }
 
+/// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge
+/// and the MCP server, each over `link`.
+pub fn builtin_registry(link: &BackendLink) -> Registry {
+    let mut r = app_registry();
+    r.register_builtin(Arc::new(telemetry::TelemetryPlugin::new(link.clone())));
+    r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
+    r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
+    r
+}
+
 /// The host and the link its built-ins read the backend through.
 pub struct PluginRuntime {
     host: Host,
@@ -79,6 +93,12 @@ impl PluginRuntime {
         Self { host, link }
     }
 
+    /// The compiled-in plugins over `bus`. They read as off until [`Self::attach`].
+    pub fn builtins(bus: Bus) -> Self {
+        let link = BackendLink::default();
+        Self::new(builtin_registry(&link), bus, link)
+    }
+
     /// A host with no plugin: an empty list, and the Plugins card stays hidden.
     pub fn empty(bus: Bus) -> Self {
         Self::new(app_registry(), bus, BackendLink::default())
@@ -99,5 +119,126 @@ impl PluginRuntime {
     /// again.
     pub fn shutdown(&self) {
         self.host.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use starorg_plugin_api::{Manifest, PluginKind, Readiness, Trusted};
+
+    /// Built as `crate::run` builds it; a broken graph fails here, never in a session. Runs in
+    /// every flavour the gates build (the Store line filters on `plugins`).
+    #[test]
+    fn compiled_in_manifests_are_valid() {
+        let link = BackendLink::default();
+        let r = builtin_registry(&link);
+        assert_eq!(r.len(), 3);
+        let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
+        let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
+        assert_eq!(order, [TELEMETRY_ID, BRIDGE_ID, MCP_ID]);
+    }
+
+    /// B8 and LT5: what each built-in asks for, pinned.
+    #[test]
+    fn the_built_in_manifests_ask_for_what_their_specs_say() {
+        let t = Manifest::parse(TELEMETRY_MANIFEST).unwrap();
+        assert_eq!(t.id.as_str(), TELEMETRY_ID);
+        assert_eq!(t.kinds, [PluginKind::Provider]);
+        assert!(t.depends.requires.is_empty());
+        assert!(t.capabilities.signals.is_empty());
+        assert_eq!(t.capabilities.publish.len(), 6);
+        assert!(!t.capabilities.trusted.contains(&Trusted::Press));
+        assert!(!t.session_only);
+
+        let b = Manifest::parse(BRIDGE_MANIFEST).unwrap();
+        assert_eq!(b.id.as_str(), BRIDGE_ID);
+        assert_eq!(
+            b.depends
+                .requires
+                .iter()
+                .map(|i| i.as_str())
+                .collect::<Vec<_>>(),
+            [TELEMETRY_ID]
+        );
+        assert!(b.depends.holds);
+        assert!(b.capabilities.signals.is_empty(), "no typed signal family");
+        assert!(b.capabilities.publish.is_empty());
+        assert!(!b.session_only);
+
+        let m = Manifest::parse(MCP_MANIFEST).unwrap();
+        assert_eq!(m.id.as_str(), MCP_ID);
+        assert!(m.depends.requires.is_empty() && m.depends.optional.is_empty());
+        assert!(m.capabilities.signals.is_empty());
+        assert!(m.capabilities.frames.is_empty());
+        assert!(m.capabilities.publish.is_empty());
+        assert!(!m.capabilities.trusted.contains(&Trusted::Press));
+        assert!(!m.capabilities.actions);
+        assert!(m.session_only);
+        for x in [&t, &b, &m] {
+            assert!(x.min_app.is_none(), "a 1.x-numbered app must load it");
+            assert!(x.experimental);
+        }
+    }
+
+    /// LT5: the table of section 3 over every link status and channel case.
+    #[test]
+    fn telemetry_readiness_table() {
+        use crate::contract::mock::MockBackend;
+        use crate::contract::telemetry::{CvarState, TelemetryBackend};
+        use starorg_telemetry::live::LinkStatus as L;
+        let mut st = MockBackend::default().telemetry_status().unwrap();
+        let code = |r: Readiness| match r {
+            Readiness::Ready => "ready".to_string(),
+            Readiness::Blocked(r) => {
+                assert_eq!(r.fix.as_ref().map(|f| f.as_str()), Some(TELEMETRY_SETUP));
+                r.code
+            }
+        };
+        let ok = L::Connected;
+        for c in &mut st.channels {
+            c.telemetry_line.state = CvarState::Missing;
+        }
+        assert_eq!(
+            code(telemetry::readiness_of(&st, None, &ok, false)),
+            "pick_channel"
+        );
+        // Only a channel older than 5.0 carries the line.
+        let old = st.channels.iter().position(|c| !c.offered).unwrap();
+        st.channels[old].telemetry_line.state = CvarState::Set;
+        assert_eq!(
+            code(telemetry::readiness_of(&st, None, &ok, false)),
+            "game_too_old"
+        );
+        // An offered channel carries it.
+        let new = st.channels.iter().position(|c| c.offered).unwrap();
+        st.channels[new].telemetry_line.state = CvarState::Set;
+        for (link, want) in [
+            (L::Disabled, "ready"),
+            (L::Connecting, "ready"),
+            (L::Connected, "ready"),
+            (L::GameNotRunning, "ready"),
+            (L::Unreachable { reason: "x".into() }, "ready"),
+            (L::NoSchema { reason: "x".into() }, "no_schema"),
+            (L::PassphraseRefused { tried: vec![] }, "passphrase"),
+            (L::NoPassphraseYet, "passphrase"),
+        ] {
+            assert_eq!(code(telemetry::readiness_of(&st, None, &link, false)), want);
+        }
+        assert_eq!(
+            code(telemetry::readiness_of(&st, None, &ok, true)),
+            "port_question"
+        );
+        // A screen streams a channel: no channel question even with no line.
+        st.channels[new].telemetry_line.state = CvarState::Missing;
+        st.channels[old].telemetry_line.state = CvarState::Missing;
+        let r = crate::contract::types::ChannelRef {
+            install: st.channels[new].install.clone(),
+            channel: st.channels[new].channel.clone(),
+        };
+        assert_eq!(
+            code(telemetry::readiness_of(&st, Some(&r), &ok, false)),
+            "ready"
+        );
     }
 }

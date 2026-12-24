@@ -4470,7 +4470,13 @@ impl Backend for RealBackend {
             self.mcp.disable()
         };
         self.mcp_to_log();
+        // The Plugins list's row follows (a no-op on the host's own thread).
+        self.plugins.host().refresh();
         Ok(st)
+    }
+
+    fn mcp_switch(&self) -> crate::mcp::McpSwitch {
+        self.mcp.switch()
     }
 
     fn memory_status(&self) -> CmdResult<MemoryStatus> {
