@@ -16,11 +16,16 @@
 //! - `packs_sound_data` returns a pack sound's bytes by pack id and alert id only, like
 //!   `telemetry_sound_data`; `packs_documents` returns the looks or panels of every pack with
 //!   that kind switched on, as JSON text, for the designer's parsers (K2 hand-off).
-//! - `packs_export` builds a `.codexpack` by allowlist from the user's own sounds (and, if
-//!   ticked, bundled voice callouts, which `packs_export_options` offers unticked).
+//! - `packs_export` builds a `.codexpack` by allowlist from the user's own sounds, the user's
+//!   own looks and panels the window hands over (rebuilt there by the sharing clean-up), and,
+//!   if ticked, bundled voice callouts, which `packs_export_options` offers unticked.
+//! - After an install, a remove or a kind switch every window is told ([`PACKS_EVENT`]): the
+//!   designer and the display window read the pack looks and panels again.
 
+use super::cockpit::CockpitDoc;
 use super::types::*;
 use super::{BackendState, run};
+use crate::designer::refs::{self, Item, Place};
 use crate::packs::store::{InstallError, Installed, Store};
 use crate::packs::{self, PackContents, export};
 pub use crate::packs::{PackDoc, PackInfo, PackKind, PackOrigin, PackSkip, PackSound};
@@ -131,6 +136,10 @@ pub struct PackSoundData {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackDocumentsRequest {
     pub kind: PackKind,
+    /// The preview's token, for the looks or panels of the pack being previewed (their `id` is
+    /// the file's name: nothing is installed yet).
+    #[serde(default)]
+    pub preview: Option<String>,
 }
 
 /// A look or panel from a pack, for the designer: its text is the pack's file as it came
@@ -139,7 +148,8 @@ pub struct PackDocumentsRequest {
 pub struct PackDocument {
     pub pack: String,
     pub pack_name: String,
-    /// Given at install, never the pack's own; `dev:<pack>:<file>` for a dev folder.
+    /// Given at install, never the pack's own; `dev-` and 16 hex digits of the pack's id, the
+    /// kind and the file name for a dev folder (the same as long as the file keeps its name).
     pub id: String,
     pub kind: PackKind,
     pub name: String,
@@ -199,6 +209,17 @@ pub struct PackExportRequest {
     pub license: String,
     pub about: String,
     pub sounds: Vec<PackExportPick>,
+    /// The user's own looks and panels that were ticked.
+    #[serde(default)]
+    pub docs: Vec<PackExportDoc>,
+}
+
+/// One ticked look or panel: its text as the designer's sharing writes it (rebuilt by
+/// allowlist in the window). It carries no id; Rust names the file from its `name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackExportDoc {
+    pub kind: PackKind,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,7 +228,13 @@ pub struct PackExported {
     pub file_name: String,
     pub bytes: u64,
     pub sounds: u32,
+    pub looks: u32,
+    pub panels: u32,
 }
+
+/// Event name: a window installed, removed or switched a pack (no payload; read
+/// `packs_documents` again).
+pub const PACKS_EVENT: &str = "packs";
 
 // ---- previews held in memory -------------------------------------------------------------
 
@@ -302,7 +329,11 @@ fn contents_view(c: &PackContents, local: bool) -> PackView {
 }
 
 fn dev_doc_id(pack: &str, d: &PackDoc) -> String {
-    format!("dev:{pack}:{}:{}", d.kind.word(), d.file)
+    // An id of the layouts document's grammar, so a design can place it.
+    let sha = starorg_core::fsutil::sha256_hex(
+        format!("{pack}\0{}\0{}", d.kind.word(), d.file).as_bytes(),
+    );
+    format!("dev-{}", &sha[..16])
 }
 
 /// The list as it is now.
@@ -343,7 +374,11 @@ fn alert_label(id: &str) -> String {
 }
 
 /// What names pack `p` today: sound settings and saved layouts (by the items' ids).
-pub fn dangling(p: &Installed, sounds: &SoundSettings, layouts: Option<&str>) -> Vec<String> {
+pub fn dangling(
+    p: &Installed,
+    sounds: &SoundSettings,
+    layouts: Option<&CockpitDoc>,
+) -> Vec<String> {
     let mut out = Vec::new();
     // A bundled voice pack of the same id keeps playing: only a pack id that is not bundled
     // dangles.
@@ -393,18 +428,34 @@ pub fn dangling(p: &Installed, sounds: &SoundSettings, layouts: Option<&str>) ->
             ));
         }
     }
-    if let Some(text) = layouts {
+    if let Some(doc) = layouts {
         for d in &p.docs {
             let Some(id) = &d.id else { continue };
-            if text.contains(&format!("\"{id}\"")) {
-                out.push(match d.kind {
-                    PackKind::Look => format!(
-                        "A saved layout uses the look \"{}\": it falls back to the default look.",
-                        d.name
+            let name = crate::packs::text::clean(&d.name, packs::read::DOC_NAME_MAX);
+            let (item, what, then) = match d.kind {
+                PackKind::Look => (
+                    Item::Look,
+                    "look",
+                    "it is drawn in the default look instead",
+                ),
+                PackKind::Panel => (Item::Panel, "panel", "its place shows \"missing\""),
+                PackKind::Sounds => continue,
+            };
+            for place in refs::uses(doc, item, id) {
+                out.push(match place {
+                    Place::Design { design } => {
+                        format!("The design \"{design}\" uses the {what} \"{name}\": {then}.")
+                    }
+                    Place::Page { design, page } => format!(
+                        "The page \"{page}\" of the design \"{design}\" uses the {what} \"{name}\": {then}."
                     ),
-                    _ => format!(
-                        "A saved layout uses the panel \"{}\": its tile shows empty.",
-                        d.name
+                    Place::Overlay { name: overlay } => format!(
+                        "The panel overlay \"{overlay}\" uses the {what} \"{name}\": {}.",
+                        if item == Item::Panel {
+                            "it draws nothing"
+                        } else {
+                            then
+                        }
                     ),
                 });
             }
@@ -511,8 +562,8 @@ pub trait PacksBackend {
     fn packs_own_sounds(&self) -> Vec<SoundFile>;
     /// One own sound's bytes, checked.
     fn packs_own_sound(&self, id: &str) -> Option<Vec<u8>>;
-    /// The saved layouts file's text (`cockpit-layouts.json`), when there is one.
-    fn packs_layouts(&self) -> Option<String>;
+    /// The saved cockpit layouts document (`None`: it could not be read).
+    fn packs_layouts(&self) -> Option<CockpitDoc>;
     /// After an install, remove or kind switch: the alert sounds learn what is installed now
     /// (`TelemetryHost::set_installed_packs`).
     fn packs_changed(&self);
@@ -625,7 +676,7 @@ pub trait PacksBackend {
             sounds: p.sounds.len() as u32,
             looks: count(PackKind::Look),
             panels: count(PackKind::Panel),
-            dangling: dangling(&p, &sounds, self.packs_layouts().as_deref()),
+            dangling: dangling(&p, &sounds, self.packs_layouts().as_ref()),
         })
     }
 
@@ -697,8 +748,36 @@ pub trait PacksBackend {
 
     /// Every look or panel of the packs with that kind switched on, and of the dev folders.
     /// A file that changed on disk since install is left out.
+    /// With `preview`: those of the previewed pack only.
     fn packs_documents(&self, req: PackDocumentsRequest) -> CmdResult<Vec<PackDocument>> {
         let store = self.packs_store();
+        if let Some(t) = &req.preview {
+            let p = pending();
+            let held = p
+                .iter()
+                .find(|p| &p.token == t && p.root == store.root())
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::Stale,
+                        "That preview is gone; add the pack again.",
+                    )
+                })?;
+            let c = &held.contents;
+            return Ok(c
+                .docs
+                .iter()
+                .filter(|(d, _)| d.kind == req.kind)
+                .map(|(d, text)| PackDocument {
+                    pack: c.info.id.clone(),
+                    pack_name: c.info.name.clone(),
+                    id: d.file.clone(),
+                    kind: d.kind,
+                    name: d.name.clone(),
+                    text: text.clone(),
+                    local: false,
+                })
+                .collect());
+        }
         let mut out = Vec::new();
         for p in store.list() {
             if !p.kinds_on.contains(&req.kind) {
@@ -781,7 +860,15 @@ pub trait PacksBackend {
             license: req.license.clone(),
             about: req.about.clone(),
         };
-        let bytes = export::build(&meta, &sounds).map_err(invalid)?;
+        let docs: Vec<export::ExportDoc> = req
+            .docs
+            .iter()
+            .map(|d| export::ExportDoc {
+                kind: d.kind,
+                text: d.text.clone(),
+            })
+            .collect();
+        let bytes = export::build(&meta, &sounds, &docs).map_err(invalid)?;
         let file_name = format!("{}.codexpack", req.id);
         let Some(path) = self.packs_save_to(&file_name) else {
             return Ok(None);
@@ -794,6 +881,8 @@ pub trait PacksBackend {
                 .unwrap_or(file_name),
             bytes: bytes.len() as u64,
             sounds: sounds.len() as u32,
+            looks: docs.iter().filter(|d| d.kind == PackKind::Look).count() as u32,
+            panels: docs.iter().filter(|d| d.kind == PackKind::Panel).count() as u32,
         }))
     }
 }
@@ -817,14 +906,38 @@ packs_commands! {
     packs_preview_file() -> Option<PackPreview>;
     packs_preview_folder() -> Option<PackPreview>;
     packs_cancel_preview(req: PackPreviewRef) -> ();
-    packs_install(req: PackInstallRequest) -> PacksStatus;
     packs_remove_plan(req: PackRef) -> PackRemovePlan;
-    packs_remove(req: PackRef) -> PacksStatus;
-    packs_set_kind(req: PackKindRequest) -> PacksStatus;
     packs_sound_data(req: PackSoundRef) -> PackSoundData;
     packs_documents(req: PackDocumentsRequest) -> Vec<PackDocument>;
     packs_export_options() -> PackExportOptions;
     packs_export(req: PackExportRequest) -> Option<PackExported>;
+}
+
+macro_rules! packs_changing {
+    ($( $name:ident ( $ty:ty ) ;)*) => {
+        $(
+            /// Runs, then tells every window ([`PACKS_EVENT`]).
+            #[tauri::command(rename_all = "snake_case")]
+            pub async fn $name<R: tauri::Runtime>(
+                app: tauri::AppHandle<R>,
+                state: tauri::State<'_, BackendState>,
+                req: $ty,
+            ) -> CmdResult<PacksStatus> {
+                let r = run(&state, move |b| b.$name(req)).await;
+                if r.is_ok() {
+                    use tauri::Emitter;
+                    let _ = app.emit(PACKS_EVENT, ());
+                }
+                r
+            }
+        )*
+    };
+}
+
+packs_changing! {
+    packs_install(PackInstallRequest);
+    packs_remove(PackRef);
+    packs_set_kind(PackKindRequest);
 }
 
 /// Command names, in handler order (the TS client's `PACKS_COMMANDS` matches).

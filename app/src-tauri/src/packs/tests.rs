@@ -657,7 +657,7 @@ fn export_writes_only_the_allowlisted_fields_and_reads_back() {
         bytes: tone(),
         voice: false,
     }];
-    let bytes = export::build(&meta, &sounds).unwrap();
+    let bytes = export::build(&meta, &sounds, &[]).unwrap();
     let c = read_bytes(bytes, None).unwrap();
     assert_eq!(c.info.name, "My sounds");
     assert_eq!(c.info.about, None);
@@ -685,14 +685,14 @@ fn export_writes_only_the_allowlisted_fields_and_reads_back() {
         id: "../x".into(),
         ..meta.clone()
     };
-    assert!(export::build(&bad, &sounds).is_err());
-    assert!(export::build(&meta, &[]).is_err());
+    assert!(export::build(&bad, &sounds, &[]).is_err());
+    assert!(export::build(&meta, &[], &[]).is_err());
     let not_sound = vec![export::ExportSound {
         alert: "missile_locked".into(),
         bytes: b"secret token".to_vec(),
         voice: false,
     }];
-    assert!(export::build(&meta, &not_sound).is_err());
+    assert!(export::build(&meta, &not_sound, &[]).is_err());
 }
 
 // ---- step 2: the trust boundary, again ---------------------------------------------------------

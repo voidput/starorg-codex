@@ -185,6 +185,7 @@ const SAMPLES = samples as unknown as {
   packs_preview_file?: T.PackPreview | null;
   packs_sound_data?: T.PackSoundData;
   packs_documents?: T.PackDocument[];
+  packs_documents_panel?: T.PackDocument[];
   packs_export_options?: T.PackExportOptions;
 };
 
@@ -1132,7 +1133,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&overlay=on` answers switched on and listening (the card, for renders);
   // `&overlay=unavailable` is a build without the overlay.
   const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
-  const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
+  const overlayMock = createOverlayMock(
+    overlayArgs.sample,
+    (c, m) => fail(c, m),
+    overlayArgs.demo,
+    (slot) => (cockpit.handlers.cockpit_layouts_get().doc.overlays?.[slot] as { name: string } | undefined) ?? null,
+  );
   // Plugins list (mock-plugins.ts): the Rust sample's rows; `&plugins=none` (no plugin: the
   // card is hidden), `&plugins=error` (the host refused the compiled-in set).
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit);
@@ -1145,11 +1151,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       demo: SAMPLES.packs_list ?? noPacks,
       preview: SAMPLES.packs_preview_file ?? null,
       soundData: SAMPLES.packs_sound_data ?? { pack: '', alert: '', mime: 'audio/wav', data: '' },
-      documents: SAMPLES.packs_documents ?? [],
+      documents: [...(SAMPLES.packs_documents ?? []), ...(SAMPLES.packs_documents_panel ?? [])],
       exportOptions: SAMPLES.packs_export_options ?? { sounds: [], unused_own: 0 },
     },
     (c, m) => fail(c, m),
     params.get('packs') === 'demo',
+    () => cockpit.handlers.cockpit_layouts_get().doc,
   );
 
   // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
@@ -2302,6 +2309,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // One window: no other window saves the cockpit layouts.
     async onCockpitLayouts() {
       return () => {};
+    },
+    async onPacks(cb) {
+      return packsMock.onChange(cb);
     },
   };
 }

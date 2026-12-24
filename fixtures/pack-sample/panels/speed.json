@@ -1,0 +1,96 @@
+{
+  "format": "starorg-codex-panel",
+  "version": 1,
+  "name": "Speed and lights",
+  "title": "Speed",
+  "size": {
+    "default": [
+      8,
+      6
+    ],
+    "min": [
+      4,
+      4
+    ],
+    "max": [
+      16,
+      12
+    ]
+  },
+  "elements": [
+    {
+      "kind": "readout",
+      "at": [
+        0,
+        0,
+        12,
+        9
+      ],
+      "signal": "ship.speed",
+      "label": "Speed",
+      "format": "int",
+      "unit": "m/s",
+      "tones": [
+        {
+          "above": 200,
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "kind": "readout",
+      "at": [
+        12,
+        0,
+        12,
+        9
+      ],
+      "signal": "ship.altitude",
+      "label": "Altitude",
+      "format": "distance"
+    },
+    {
+      "kind": "button",
+      "at": [
+        0,
+        9,
+        12,
+        7
+      ],
+      "action": "v_lights",
+      "label": "Gear",
+      "state": "control.lights"
+    },
+    {
+      "kind": "button",
+      "at": [
+        12,
+        9,
+        12,
+        7
+      ],
+      "action": "v_self_destruct",
+      "label": "Lights"
+    },
+    {
+      "kind": "bar",
+      "at": [
+        0,
+        16,
+        18,
+        8
+      ],
+      "signal": "ship.fuel.hydrogen",
+      "label": "Fuel"
+    },
+    {
+      "kind": "radar",
+      "at": [
+        18,
+        16,
+        6,
+        8
+      ]
+    }
+  ]
+}

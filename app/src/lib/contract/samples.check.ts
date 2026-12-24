@@ -336,6 +336,7 @@ interface Samples {
   packs_set_kind: T.PacksStatus;
   packs_remove_plan: T.PackRemovePlan;
   packs_documents: T.PackDocument[];
+  packs_documents_panel: T.PackDocument[];
   packs_export_options: T.PackExportOptions;
   packs_export: T.PackExported | null;
   packs_remove: T.PacksStatus;

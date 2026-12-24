@@ -161,6 +161,7 @@ fn a_pack_file_is_previewed_installed_handed_over_removed_and_an_export_reads_ba
     let docs = b
         .packs_documents(PackDocumentsRequest {
             kind: PackKind::Look,
+            preview: None,
         })
         .unwrap();
     assert_eq!(docs.len(), 1);
@@ -176,14 +177,21 @@ fn a_pack_file_is_previewed_installed_handed_over_removed_and_an_export_reads_ba
     assert_eq!(docs[0].id, look_id);
 
     // Remove: the saved layout that uses the look dangles; the layouts file stays as it is.
-    let layouts = format!(r#"{{"layouts":[{{"hints":{{"look":"{look_id}"}}}}]}}"#);
+    let layouts = format!(
+        r#"{{"v":1,"rev":1,"layouts":[{{"kind":"design","name":"Flight","hints":{{"look":"{look_id}"}}}}]}}"#
+    );
     std::fs::write(dirs.config.join("cockpit-layouts.json"), &layouts).unwrap();
     let plan = b
         .packs_remove_plan(PackRef {
             id: "example.night-flight".into(),
         })
         .unwrap();
-    assert_eq!(plan.dangling.len(), 1, "{:?}", plan.dangling);
+    assert_eq!(
+        plan.dangling,
+        [
+            "The design \"Flight\" uses the look \"Dim red\": it is drawn in the default look instead."
+        ]
+    );
     // The diagnostics report names the pack by id, version and kinds only.
     let d = starorg_codex_app::contract::Backend::export_diagnostics(&b).unwrap();
     assert!(
@@ -234,6 +242,7 @@ fn a_pack_file_is_previewed_installed_handed_over_removed_and_an_export_reads_ba
                 pack: None,
                 data: None,
             }],
+            docs: vec![],
         })
         .unwrap()
         .unwrap();

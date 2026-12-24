@@ -25219,7 +25219,7 @@
       "name": "Dim red",
       "pack": "example.night-flight",
       "pack_name": "Night flight",
-      "text": "{\"format\":\"starorg-codex-look\",\"version\":1,\"name\":\"Dim red\",\"colors\":{\"bg\":\"#100000\",\"text\":\"#ff6a5c\"}}"
+      "text": "{\n  \"format\": \"starorg-codex-look\",\n  \"version\": 1,\n  \"name\": \"Dim red\",\n  \"colour\": {\n    \"bg\": \"#100000\",\n    \"surface\": \"#1a0504\",\n    \"edge\": \"#7a2a22\",\n    \"heading\": \"#ff8a7c\",\n    \"muted\": \"#8a3a32\",\n    \"text\": \"#ffb0a6\",\n    \"accent\": \"#ff6a5c\",\n    \"on_accent\": \"#1a0302\",\n    \"track\": \"#ff6a5c29\",\n    \"ok\": \"#56d6a8\",\n    \"warn\": \"#ff9b3d\",\n    \"danger\": \"#ff5470\"\n  },\n  \"shape\": {\n    \"corner\": \"square\",\n    \"radius\": 0,\n    \"edge_width\": 1,\n    \"pad\": 10,\n    \"gap\": 10\n  },\n  \"type\": {\n    \"face\": \"inter\",\n    \"label_size\": 11,\n    \"value_size\": 20,\n    \"caps\": true\n  },\n  \"effects\": {\n    \"glow\": 0,\n    \"glow_on\": \"edges\",\n    \"scan\": 0,\n    \"backdrop\": \"dots\",\n    \"motion\": \"fade\"\n  },\n  \"frame\": {\n    \"frame\": \"box\",\n    \"title_at\": \"inside\",\n    \"rail\": \"off\",\n    \"rail_colors\": [],\n    \"rail_marks\": \"off\",\n    \"frame_marks\": \"off\",\n    \"edge_double\": \"off\"\n  },\n  \"variants\": {\n    \"bar\": \"segments\",\n    \"gauge\": \"arc\",\n    \"readout\": \"boxed\",\n    \"lamp\": \"tile\",\n    \"button\": \"flat\",\n    \"tape\": \"ticks\"\n  },\n  \"floor\": \"on\"\n}\n"
     },
     {
       "id": "000000000000d0c2",
@@ -25228,12 +25228,34 @@
       "name": "Dim red",
       "pack": "example.dev-look",
       "pack_name": "Dev look",
-      "text": "{\"format\":\"starorg-codex-look\",\"version\":1,\"name\":\"Dim red\",\"colors\":{\"bg\":\"#100000\",\"text\":\"#ff6a5c\"}}"
+      "text": "{\n  \"format\": \"starorg-codex-look\",\n  \"version\": 1,\n  \"name\": \"Dim red\",\n  \"colour\": {\n    \"bg\": \"#100000\",\n    \"surface\": \"#1a0504\",\n    \"edge\": \"#7a2a22\",\n    \"heading\": \"#ff8a7c\",\n    \"muted\": \"#8a3a32\",\n    \"text\": \"#ffb0a6\",\n    \"accent\": \"#ff6a5c\",\n    \"on_accent\": \"#1a0302\",\n    \"track\": \"#ff6a5c29\",\n    \"ok\": \"#56d6a8\",\n    \"warn\": \"#ff9b3d\",\n    \"danger\": \"#ff5470\"\n  },\n  \"shape\": {\n    \"corner\": \"square\",\n    \"radius\": 0,\n    \"edge_width\": 1,\n    \"pad\": 10,\n    \"gap\": 10\n  },\n  \"type\": {\n    \"face\": \"inter\",\n    \"label_size\": 11,\n    \"value_size\": 20,\n    \"caps\": true\n  },\n  \"effects\": {\n    \"glow\": 0,\n    \"glow_on\": \"edges\",\n    \"scan\": 0,\n    \"backdrop\": \"dots\",\n    \"motion\": \"fade\"\n  },\n  \"frame\": {\n    \"frame\": \"box\",\n    \"title_at\": \"inside\",\n    \"rail\": \"off\",\n    \"rail_colors\": [],\n    \"rail_marks\": \"off\",\n    \"frame_marks\": \"off\",\n    \"edge_double\": \"off\"\n  },\n  \"variants\": {\n    \"bar\": \"segments\",\n    \"gauge\": \"arc\",\n    \"readout\": \"boxed\",\n    \"lamp\": \"tile\",\n    \"button\": \"flat\",\n    \"tape\": \"ticks\"\n  },\n  \"floor\": \"on\"\n}\n"
+    }
+  ],
+  "packs_documents_panel": [
+    {
+      "id": "000000000000d0c1",
+      "kind": "panel",
+      "local": false,
+      "name": "Speed and lights",
+      "pack": "example.night-flight",
+      "pack_name": "Night flight",
+      "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
+    },
+    {
+      "id": "000000000000d0c2",
+      "kind": "panel",
+      "local": true,
+      "name": "Speed and lights",
+      "pack": "example.dev-look",
+      "pack_name": "Dev look",
+      "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
     }
   ],
   "packs_export": {
-    "bytes": 900,
+    "bytes": 902,
     "file_name": "my.sounds.codexpack",
+    "looks": 0,
+    "panels": 0,
     "sounds": 1
   },
   "packs_export_options": {
@@ -25347,20 +25369,20 @@
       {
         "docs": [
           {
-            "bytes": 103,
+            "bytes": 1059,
             "file": "dim-red",
             "id": "000000000000d0c1",
             "kind": "look",
             "name": "Dim red",
-            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+            "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
-            "bytes": 98,
+            "bytes": 1363,
             "file": "speed",
             "id": "000000000000d0c2",
             "kind": "panel",
-            "name": "Speed",
-            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+            "name": "Speed and lights",
+            "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
           }
         ],
         "has_icon": false,
@@ -25412,20 +25434,20 @@
       {
         "docs": [
           {
-            "bytes": 103,
+            "bytes": 1059,
             "file": "dim-red",
             "id": "000000000000d0c3",
             "kind": "look",
             "name": "Dim red",
-            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+            "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
-            "bytes": 98,
+            "bytes": 1363,
             "file": "speed",
             "id": "000000000000d0c4",
             "kind": "panel",
-            "name": "Speed",
-            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+            "name": "Speed and lights",
+            "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
           }
         ],
         "has_icon": false,
@@ -25481,20 +25503,20 @@
       {
         "docs": [
           {
-            "bytes": 103,
+            "bytes": 1059,
             "file": "dim-red",
             "id": "000000000000d0c1",
             "kind": "look",
             "name": "Dim red",
-            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+            "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
-            "bytes": 98,
+            "bytes": 1363,
             "file": "speed",
             "id": "000000000000d0c2",
             "kind": "panel",
-            "name": "Speed",
-            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+            "name": "Speed and lights",
+            "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
           }
         ],
         "has_icon": false,
@@ -25547,26 +25569,26 @@
     "packs": []
   },
   "packs_preview_file": {
-    "bytes": 7871,
+    "bytes": 10092,
     "installed": null,
     "origin": "file",
     "pack": {
       "docs": [
         {
-          "bytes": 103,
+          "bytes": 1059,
           "file": "dim-red",
           "id": null,
           "kind": "look",
           "name": "Dim red",
-          "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
         },
         {
-          "bytes": 98,
+          "bytes": 1363,
           "file": "speed",
           "id": null,
           "kind": "panel",
-          "name": "Speed",
-          "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          "name": "Speed and lights",
+          "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
         }
       ],
       "has_icon": false,
@@ -25616,26 +25638,26 @@
     "unknown_kinds": []
   },
   "packs_preview_installed": {
-    "bytes": 7871,
+    "bytes": 10092,
     "installed": "1.0.0",
     "origin": "file",
     "pack": {
       "docs": [
         {
-          "bytes": 103,
+          "bytes": 1059,
           "file": "dim-red",
           "id": null,
           "kind": "look",
           "name": "Dim red",
-          "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+          "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
         },
         {
-          "bytes": 98,
+          "bytes": 1363,
           "file": "speed",
           "id": null,
           "kind": "panel",
-          "name": "Speed",
-          "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+          "name": "Speed and lights",
+          "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
         }
       ],
       "has_icon": false,
@@ -25689,20 +25711,20 @@
       {
         "docs": [
           {
-            "bytes": 103,
+            "bytes": 1059,
             "file": "dim-red",
             "id": "000000000000d0c1",
             "kind": "look",
             "name": "Dim red",
-            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+            "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
-            "bytes": 98,
+            "bytes": 1363,
             "file": "speed",
             "id": "000000000000d0c2",
             "kind": "panel",
-            "name": "Speed",
-            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+            "name": "Speed and lights",
+            "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
           }
         ],
         "has_icon": false,
@@ -25770,20 +25792,20 @@
       {
         "docs": [
           {
-            "bytes": 103,
+            "bytes": 1059,
             "file": "dim-red",
             "id": "000000000000d0c3",
             "kind": "look",
             "name": "Dim red",
-            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+            "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
-            "bytes": 98,
+            "bytes": 1363,
             "file": "speed",
             "id": "000000000000d0c4",
             "kind": "panel",
-            "name": "Speed",
-            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+            "name": "Speed and lights",
+            "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
           }
         ],
         "has_icon": false,
@@ -25839,20 +25861,20 @@
       {
         "docs": [
           {
-            "bytes": 103,
+            "bytes": 1059,
             "file": "dim-red",
             "id": "000000000000d0c1",
             "kind": "look",
             "name": "Dim red",
-            "sha256": "f81da20106c2ecccc02773dfad755f3b51db911f5d557f7e7c9a7d30e3a66524"
+            "sha256": "fb92b559d55a95cd83b6e9696818ea03621dcf5ea6f9262e18b6d21aed38091a"
           },
           {
-            "bytes": 98,
+            "bytes": 1363,
             "file": "speed",
             "id": "000000000000d0c2",
             "kind": "panel",
-            "name": "Speed",
-            "sha256": "f88859ba67e85f1b5315bcf3a3e0265665037316a9108cfd45fcdd747e6ba2c7"
+            "name": "Speed and lights",
+            "sha256": "29dfa6a2d0d43c2bb38aa2d8ed81718f280530e0b84de8f3663f67e63ad066ac"
           }
         ],
         "has_icon": false,
