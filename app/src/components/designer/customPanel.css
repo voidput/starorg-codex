@@ -56,10 +56,49 @@
     linear-gradient(var(--look-accent), var(--look-accent)) bottom right / var(--b) var(--l) no-repeat;
 }
 /* Elbow: a thick band along the top that turns into the rail's side. */
+/*
+ * Elbow: a thick band along the top that turns, round its outer corner and with a fillet inside,
+ * into a strip down the rail's side (left unless the rail is on the right); the rail's colour
+ * blocks continue the strip below the turn. Drawn by ::before under the title and the body.
+ */
 .cp[data-frame='elbow'] {
+  --eh: calc(var(--look-edge-width) * 3 + 8px);
+  --ew: 10px;
+  --er: calc(var(--look-radius) * 0.6 + 4px);
   border-color: transparent;
-  border-top: calc(var(--look-edge-width) * 4 + 6px) solid var(--look-accent);
-  border-top-left-radius: calc(var(--look-radius) * 3);
+  border-radius: calc(var(--look-radius) * 1.5) 0 0 0;
+}
+.cp[data-frame='elbow']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) 0 0 / 100% var(--eh) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) 0 0 / var(--ew) calc(var(--eh) + var(--er) + 6px) no-repeat,
+    radial-gradient(circle at 100% 100%, transparent calc(var(--er) - 0.5px), var(--look-accent) var(--er)) var(--ew) var(--eh) / var(--er) var(--er) no-repeat;
+}
+.cp[data-frame='elbow'][data-rail='right'] {
+  border-radius: 0 calc(var(--look-radius) * 1.5) 0 0;
+}
+.cp[data-frame='elbow'][data-rail='right']::before {
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) 0 0 / 100% var(--eh) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) 100% 0 / var(--ew) calc(var(--eh) + var(--er) + 6px) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--er) - 0.5px), var(--look-accent) var(--er)) calc(100% - var(--ew)) var(--eh) / var(--er) var(--er) no-repeat;
+}
+.cp[data-frame='elbow'] .cp-head {
+  position: relative;
+  min-height: var(--eh);
+  margin-top: calc(var(--look-pad) * -1);
+}
+.cp[data-frame='elbow'][data-title-at='bar'] .cp-head {
+  background: transparent;
+  min-height: var(--eh);
+}
+.cp[data-frame='elbow'] .cp-rail {
+  top: calc(var(--eh) + var(--er) + 9px);
 }
 .cp[data-edge-double='on'] {
   outline: var(--look-edge-width) solid var(--look-edge);

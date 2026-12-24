@@ -133,3 +133,15 @@ test('every shape has a representative size of its own shape', async () => {
   for (const [s, [w, h]] of Object.entries(SHAPE_SIZE)) assert.equal(shapeOf(w, h), s);
   assert.equal(PAGE_GRID.rows, 12);
 });
+
+test('the mock demo document reads with no issue (renders use it)', async () => {
+  const { demoCockpitDoc } = await import('../src/lib/contract/mock-cockpit.ts');
+  const { loadLayouts } = await import('../src/lib/designer/layouts.ts');
+  const l = loadLayouts({ doc: demoCockpitDoc(), state: 'ok' });
+  assert.equal(l.dropped.length, 0);
+  assert.deepEqual(l.panels['panel-demo0001']!.issues, []);
+  const d = designsOf(l).designs[0]!;
+  assert.equal(d.pages.length, 2);
+  assert.equal(d.pages[0]!.panels.length, 7);
+  assert.equal(d.pages[1]!.panels.length, 5);
+});

@@ -342,7 +342,7 @@ function ownLooks(): Record<'phosphor' | 'ops' | 'bulkhead' | 'console', Look> {
       { bg: '#000000', surface: '#050505', edge: '#d6a24a', heading: '#d6a24a', muted: '#a9a39a', text: '#f1ede6', accent: '#d6a24a', on_accent: '#140e03', track: '#d6a24a33', ok: '#7cc4a8', warn: '#f2d15c', danger: '#e86a5a' },
       {
         shape: { corner: 'round', radius: 18, edge_width: 6, pad: 10, gap: 6 },
-        type: { face: 'inter', label_size: 12, value_size: 28, caps: true },
+        type: { face: 'inter', label_size: 11, value_size: 22, caps: true },
         effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },
         frame: { frame: 'elbow', title_at: 'bar', rail: 'left', rail_colors: ['#d6a24a', '#7fa7c9', '#c9876b', '#9d93c7'], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
         variants: { bar: 'segments', gauge: 'segments', readout: 'row', lamp: 'tile', button: 'pill', tape: 'ladder' },

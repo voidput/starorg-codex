@@ -139,3 +139,20 @@ test('names, ids and issue paths', () => {
   assert.deepEqual(issueTarget('elements.1.cases.0.elements.2'), { arr: 'default', index: 1 });
   assert.equal(issueTarget('size'), null);
 });
+
+test('tile size and what the canvas draws for a layer', async () => {
+  const { tileSize, drawLayer, sameJson } = await import('../src/lib/designer/editor.ts');
+  assert.deepEqual(tileSize({ w: 1920, h: 1080 }, [8, 6], 'default'), { w: 640, h: 540 });
+  const t = tileSize({ w: 1920, h: 1080 }, [8, 6], 'tall');
+  assert.ok(t.h > t.w);
+  assert.ok(Math.abs(t.w * t.h - 640 * 540) / (640 * 540) < 0.01);
+  let p = blankPanel();
+  p = ok(addElement(p, top, 'readout', { signal: 'ship.speed', x: 12, y: 12 })).panel;
+  p = ok(addElement(p, top, 'stack', { x: 0, y: 0 })).panel;
+  const inCase = { arr: 'default', stack: { index: 1, branch: 0 } } as const;
+  p = ok(addElement(p, inCase, 'lamp', { signal: 'control.gear', x: 0, y: 0 })).panel;
+  const d = drawLayer(p, inCase);
+  assert.deepEqual(d.elements.map((e) => e.kind), ['readout', 'lamp']);
+  assert.equal(drawLayer(customise(p, 'wide'), { arr: 'wide' }).shapes, undefined);
+  assert.ok(sameJson(drawLayer(p, top).elements, p.elements));
+});

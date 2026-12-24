@@ -69,7 +69,7 @@ import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, M
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
-import { createCockpitMock } from './mock-cockpit';
+import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -1118,8 +1118,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
   const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
 
-  // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first.
-  const cockpit = createCockpitMock((c, m) => fail(c, m));
+  // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
+  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
+  const cockpit = createCockpitMock((c, m) => fail(c, m), params.get('designer') === 'demo' ? demoCockpitDoc() : null);
 
   const h: Handlers = {
     ...cockpit.handlers,

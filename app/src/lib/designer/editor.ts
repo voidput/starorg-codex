@@ -35,7 +35,7 @@ import {
   type Rect,
   type StackEl,
 } from './panel.ts';
-import { touchIssues, type Shape } from './shapes.ts';
+import { SHAPE_RATIO, touchIssues, type Shape } from './shapes.ts';
 import { signalDef, type SignalDef } from './signals.ts';
 
 export type Arrangement = 'default' | Shape;
@@ -492,4 +492,42 @@ export const canSave = (rows: readonly IssueRow[]): boolean => !rows.some((r) =>
 export function boundSignal(el: Element): { id: string; def: SignalDef | undefined } | null {
   if (!('signal' in el) || !el.signal) return null;
   return { id: el.signal, def: signalDef(el.signal) };
+}
+
+// ---- What the canvas draws ------------------------------------------------------------------------
+
+/** Two documents the same (JSON documents: key order as built). */
+export const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * A panel tile's real size, CSS px, on a screen `frame` (24 columns, 12 rows: a display page) at
+ * the panel's default size; for a shape's own arrangement, a tile of that shape with the same area.
+ */
+export function tileSize(frame: { w: number; h: number }, size: readonly [number, number], arr: Arrangement): { w: number; h: number } {
+  const w = (frame.w / 24) * size[0];
+  const h = (frame.h / 12) * Math.min(12, size[1]);
+  if (arr === 'default') return { w: Math.round(w), h: Math.round(h) };
+  const r = SHAPE_RATIO[arr];
+  const area = w * h;
+  return { w: Math.round(Math.sqrt(area * r)), h: Math.round(Math.sqrt(area / r)) };
+}
+
+/**
+ * The panel as the canvas draws it for a layer: that arrangement only (no other shapes), and
+ * inside a stack the case being edited in place of the stack, so what is edited is what is seen
+ * whatever the rules say now. An automatic shape draws the default arrangement.
+ */
+export function drawLayer(panel: Panel, ref: LayerRef): Panel {
+  const els = arrangementOf(panel, ref.arr) ?? panel.elements;
+  let flat: Element[] = [...els];
+  if (ref.stack) {
+    const st = els[ref.stack.index];
+    if (st && st.kind === 'stack') {
+      const inner = ref.stack.branch === 'else' ? (st.else ?? []) : (st.cases[ref.stack.branch]?.elements ?? []);
+      flat = [...els.filter((_, i) => i !== ref.stack!.index), ...inner];
+    }
+  }
+  const out: Panel = { ...panel, elements: flat };
+  delete out.shapes;
+  return out;
 }
