@@ -257,6 +257,8 @@ pub fn run() {
                 },
             ));
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
+            // Sharing left on in 1.x: off, and the window asks (reads config.toml only).
+            b.relay_host().settle_update();
             // A switch left on with nothing set up behind it goes off (may ask the keyring).
             let host = b.relay_host().clone();
             let _ = std::thread::Builder::new()

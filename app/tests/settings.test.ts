@@ -64,7 +64,9 @@ test('every entry has one short sentence (no walls of text)', () => {
 
 test('sections other screens jump to land in the right category', () => {
   assert.equal(categoryOfSection('network'), 'online');
+  // The MCP server's old card id lands on its settings, on its own page.
   assert.equal(categoryOfSection('experimental'), 'addons');
+  assert.equal(revealChain('experimental')[0], 'mcp-server');
   assert.equal(categoryOfSection('game-data'), 'game');
   assert.equal(categoryOfSection('diagnostics'), 'storage');
   assert.equal(categoryOfSection('starorg'), 'online');

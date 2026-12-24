@@ -41,7 +41,7 @@
       {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />
       {:else if id === BRIDGE_PLUGIN}<BridgePluginPage />
       {:else if id === MCP_PLUGIN}<McpPluginPage {p} />
-      {:else if id === RELAY_PLUGIN}<RelayPluginPage {p} />
+      {:else if id === RELAY_PLUGIN}<RelayPluginPage />
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />{/if}
       {#if on}
         <PluginSection title="What it may do" summary="{p.tier} · version {p.version}">

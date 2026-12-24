@@ -10,12 +10,17 @@ import type { StatusTone } from './format';
 /** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
 export const RELAY_PLUGIN = 'com.voidput.relay';
 
+/** The local MCP server's plugin id: its page holds the connection details (McpPluginRow.svelte). */
+export const MCP_PLUGIN = 'com.voidput.mcp';
+
+/** The MCP server's own settings: their anchor (`MCP_SETUP` in plugins/mod.rs). */
+export const MCP_ROW = 'mcp-server';
+
 /** Live telemetry's plugin id: switching it on is never one click. */
 export const TELEMETRY_PLUGIN = 'com.voidput.telemetry';
 
-/** The telemetry bridge's, the local MCP server's and Virpil LEDs' plugin ids. */
+/** The telemetry bridge's and Virpil LEDs' plugin ids. */
 export const BRIDGE_PLUGIN = 'com.voidput.bridge';
-export const MCP_PLUGIN = 'com.voidput.mcp';
 export const VIRPIL_PLUGIN = 'com.voidput.virpil';
 
 /**

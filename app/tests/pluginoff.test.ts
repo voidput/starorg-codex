@@ -56,7 +56,7 @@ test('the mock: the five plugins over the other mocks, and a build without devic
   assert.equal(pluginPhase(pluginsMockFor('nodevices', sample), VIRPIL_PLUGIN), 'unavailable');
   let bridge = false;
   const relay = { available: true, settings: { enabled: false }, publisher: { state: 'off' }, blocked_by: [], host: null, groups: [] } as unknown as RelayStatus;
-  const m = createPluginsMock(off, undefined, { relay: () => relay, setRelay() {}, telemetryRuns: false, switches: { [TELEMETRY_PLUGIN]: { get: () => true }, [BRIDGE_PLUGIN]: { get: () => bridge, set: (on) => void (bridge = on) } } });
+  const m = createPluginsMock(off, undefined, { relay: () => relay, setRelayPlugin() {}, telemetryRuns: false, switches: { [TELEMETRY_PLUGIN]: { get: () => true }, [BRIDGE_PLUGIN]: { get: () => bridge, set: (on) => void (bridge = on) } } });
   assert.equal(pluginPhase(m.handlers.plugins_list(), BRIDGE_PLUGIN), 'off');
   m.handlers.plugin_set_enabled({ req: { id: BRIDGE_PLUGIN, enabled: true } });
   assert.ok(bridge, 'the switch is the bridge’s own');

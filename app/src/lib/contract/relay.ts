@@ -112,6 +112,10 @@ export interface RelayStatus {
    * `not-implemented`, and the window shows no relay control at all.
    */
   available: boolean;
+  /** The Telemetry relay plugin is on (its switch in the Plugins list). Off: only `settings`, `host` and `was_on` are filled and no relay part shows. */
+  plugin: boolean;
+  /** Sharing was on before an update and was switched off for it: ask once whether to start it again. Gone with the next change of the settings. */
+  was_on: boolean;
   settings: RelaySettings;
   /** Why the saved address cannot be used (null when it can, or when it is empty). */
   address_error: string | null;
@@ -161,6 +165,8 @@ export interface RelayJoinView {
   /** Sharing is on now and the link names another relay or room: accepting turns sharing off,
    *  so nothing goes to the new room until the user turns it on again. */
   turns_sharing_off: boolean;
+  /** The Telemetry relay plugin is off: accepting turns it on (never sharing). */
+  turns_plugin_on: boolean;
   signed_in: boolean;
 }
 

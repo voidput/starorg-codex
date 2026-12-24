@@ -3,7 +3,7 @@
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
-  import { MCP_PLUGIN, RELAY_PLUGIN, pluginAnchor } from '@/lib/plugins';
+  import { MCP_PLUGIN } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -16,7 +16,7 @@
     busy = true;
     try {
       await now.run();
-      // A run may ask the next question (the relay started with Live telemetry off).
+      // A run may ask the next question.
       if (pluginSwitch.confirm === now) pluginSwitch.confirm = null;
     } finally {
       busy = false;
@@ -32,17 +32,7 @@
 </script>
 
 <Dialog.Root open={c !== null} onOpenChange={(v) => { if (!v && !busy) pluginSwitch.confirm = null; }}>
-  <Dialog.Content
-    class="sm:max-w-lg"
-    showCloseButton={!busy}
-    onCloseAutoFocus={(e: Event) => {
-      // Start sharing took the button that opened this away: the relay's switch has the focus.
-      if (!pluginSwitch.relayAsked) return;
-      pluginSwitch.relayAsked = false;
-      e.preventDefault();
-      document.getElementById(pluginAnchor(RELAY_PLUGIN))?.focus();
-    }}
-  >
+  <Dialog.Content class="sm:max-w-lg" showCloseButton={!busy}>
     {#if c}
       <Dialog.Header>
         <Dialog.Title>{c.text.title}</Dialog.Title>

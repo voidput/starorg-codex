@@ -186,9 +186,9 @@
 {/snippet}
 
 {#snippet link(item: NavItem, level: number)}
-  {@const Icon = icons[item.id]}
-  {@const active = current === item.id}
-  {@const inside = !active && !open.includes(item.id) && parentOf(current) === item.id}
+  {const Icon = $derived(icons[item.id])}
+  {const active = $derived(current === item.id)}
+  {const inside = $derived(!active && !open.includes(item.id) && parentOf(current) === item.id)}
   <button
     type="button"
     data-nav-item={item.id}
@@ -205,8 +205,8 @@
 {/snippet}
 
 {#snippet menu(item: NavItem)}
-  {@const Icon = icons[item.id]}
-  {@const active = current === item.id || parentOf(current) === item.id}
+  {const Icon = $derived(icons[item.id])}
+  {const active = $derived(current === item.id || parentOf(current) === item.id)}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
@@ -219,7 +219,7 @@
     <DropdownMenu.Portal>
       <DropdownMenu.Content side="right" align="start" sideOffset={6} class="bg-popover text-popover-foreground ring-foreground/10 z-50 grid min-w-52 gap-0.5 rounded-lg p-1 shadow-md ring-1 outline-none">
         {#each [item, ...(item.children ?? [])] as c, i (c.id)}
-          {@const CIcon = icons[c.id]}
+          {const CIcon = $derived(icons[c.id])}
           <DropdownMenu.Item
             class={cn('data-highlighted:bg-accent flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px] outline-none pointer-coarse:h-11', i === 0 ? 'font-medium' : 'pl-4', current === c.id && 'text-primary', off.includes(c.id) && 'opacity-60')}
             aria-current={current === c.id ? 'page' : undefined}

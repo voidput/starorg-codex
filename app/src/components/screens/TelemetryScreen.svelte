@@ -129,7 +129,7 @@
   let relayReserve = $state(0);
   let quickReserve = $state(0);
   let pairReserve = $state(0);
-  const reserve = $derived(Math.max(relayReserve, quickReserve, pairReserve));
+  const reserve = $derived(Math.max(relay.on ? relayReserve : 0, quickReserve, pairReserve));
   // LAN view: whether this build has it ("Pair a device"), and whether it listens (the privacy note).
   onMount(() => lan.watch());
   // One side drawer at a time: the one opened last stays.
@@ -472,7 +472,7 @@
       {/if}
     </div>
   </div>
-  {#if relay.available}
+  {#if relay.on}
     <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve={relayReserve} />
   {/if}
   <PressConfirm />

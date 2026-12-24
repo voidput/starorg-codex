@@ -88,10 +88,10 @@ export function relayRowState(s: RelayStatus): T.PluginInfo['state'] {
   }
 }
 
-/** The relay mock behind the relay's row: one switch, as in the app. */
+/** The relay mock behind the relay's row: the plugin's switch is the relay's, as in the app. */
 export interface PluginsMockCtx {
   relay(): RelayStatus;
-  setRelay(on: boolean): void;
+  setRelayPlugin(on: boolean): void;
   /** `?relay=<state>`: show the relay's own state, not Live telemetry's. */
   telemetryRuns: boolean;
   /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
@@ -135,10 +135,10 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       t.enabled = true;
       t.state = { state: 'running' };
     }
-    p.enabled = s.settings.enabled;
+    p.enabled = s.plugin;
     settle();
-    if (p.enabled && !(p.state.state === 'waiting' && p.state.cause.kind === 'provider')) p.state = relayRowState(s);
-    p.activity = p.state.state === 'running' ? `Sharing with ${s.host}: ${s.groups.filter((g) => g.sends).map((g) => g.group).join(', ')}` : null;
+    if (p.enabled && s.settings.enabled && !(p.state.state === 'waiting' && p.state.cause.kind === 'provider')) p.state = relayRowState(s);
+    p.activity = p.state.state !== 'running' ? null : !s.settings.enabled ? 'Not sharing. Nothing is sent' : `Sharing with ${s.host}: ${s.groups.filter((g) => g.sends).map((g) => g.group).join(', ')}`;
   }
 
   /** Every dependent (any number of hops) of `id`. */
@@ -194,9 +194,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
         if (pauses.length && !req.confirm) return result('needs_confirm', { pauses: pauses.map((d) => ({ id: d.id, name: d.name })) });
       }
       if (p.id === RELAY && ctx) {
-        const s = ctx.relay();
-        if (req.enabled && s.blocked_by.some((b) => NEED[b])) return result('needs_setup', { setup: p.setup });
-        ctx.setRelay(req.enabled);
+        ctx.setRelayPlugin(req.enabled);
         return result('done');
       }
       ctx?.switches?.[p.id]?.set?.(req.enabled);

@@ -2,7 +2,7 @@
 title: "2.x the telemetry bridge and the MCP server as built-in plugins (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # 2.x the telemetry bridge and the MCP server as built-in plugins (P2)
@@ -64,10 +64,12 @@ of 2.4 are handed to the plugin as that spec's section 3 assumes (its Open 14). 
 | Needs | `com.voidput.telemetry` | nothing |
 | Switch saved | yes, `[bridge] enabled` | no |
 | Typed commands kept | `telemetry_bridge_status`, `telemetry_bridge_configure`, `telemetry_bridge_triggers` (`contract/mod.rs:906-908`) | `mcp_status`, `set_mcp_enabled` (`contract/mod.rs:862-863`) |
-| Settings card kept | `BridgeSection.svelte` | `McpCard.svelte` |
+| Settings card kept | `BridgeSection.svelte` | none since 2.0: its Plugins row (`McpPluginRow.svelte`) |
 
-Both keep their typed commands and their Settings cards. The Plugins list shows a row for
-each with the state and links to the card. The contract types (`TelemetryBridgeStatus`,
+Both keep their typed commands. The bridge keeps its Settings card and the Plugins list links
+to it. The MCP server's card is gone (2.0): its Plugins row is its one place, with the row's
+switch, the memory question before it starts, and the connection details under it
+(`McpPluginRow.svelte`, anchor `mcp-server`, `MCP_SETUP`). The contract types (`TelemetryBridgeStatus`,
 `McpStatus`) do not change, so `samples.gen.json` does not change for them; that is itself a
 compatibility check.
 
@@ -586,9 +588,9 @@ Each is designed under the stated assumption. None is decided here.
 5. **Does a failed bridge get retried by the host?** Assumed: no host retry; the bridge
    checks its port again at its own sync points as today. Recommendation: keep that. It
    matches [v2-plugin-host.md](v2-plugin-host.md) Open 9 (no restart by the host in 2.0).
-6. **Where the cards live.** Assumed: `BridgeSection` and `McpCard` stay under Settings ->
-   Advanced -> Experimental and the Plugins list links to them. Recommendation: keep them
-   there for 2.0.0-alpha and move them when the Plugins section has its own settings forms.
+6. **Where the cards live.** Decided: `BridgeSection` stays in Live telemetry and the
+   Plugins list links to it. The MCP server showed twice (its card in Advanced and its row),
+   so its card went: the row holds its connection details (`McpPluginRow.svelte`).
 7. **Version shown for a built-in.** The manifests here say `1.0.0`; the telemetry one says
    `2.0.0` and the Virpil one `0.1.0`. Recommendation: show the app's version for built-ins
    and keep the manifest field for the API check only.

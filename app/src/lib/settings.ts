@@ -140,7 +140,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'install', cat: 'game', sec: 'Install', label: 'Game folder and channels', one: 'Where the game is installed and which channels are set up.', words: 'path install folder lug helper wine prefix channel live ptu hotfix status', anchor: 'game' },
   { id: 'default-channel', cat: 'game', sec: 'Install', label: 'Default channel', one: 'The channel the app opens with.', anchor: 'set-default-channel', fallback: 'game' },
   { id: 'auto-apply', cat: 'game', sec: 'Install', label: 'Always apply automatically when needed', one: 'Re-applies a channel by itself when its game closes, at app start and after a game update.', words: 'auto apply automatic reapply re-apply game closes close exit update patch queue when game closes', anchor: 'set-auto-apply', fallback: 'game' },
-  { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE in the switcher, on Home and in Diff.', words: 'channel switcher tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
+  { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE, and a HOTFIX that is the same as LIVE.', words: 'channel switcher hotfix same duplicate tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
   { id: 'setup-again', cat: 'game', sec: 'Install', label: 'Run setup again', one: 'Opens the setup wizard to add a channel or change your choices.', words: 'wizard', anchor: 'set-setup-again', fallback: 'game' },
   { id: 'rescan', cat: 'game', sec: 'Install', label: 'Re-scan for installs', one: 'Looks for game installs again.', words: 'rescan find install', anchor: 'set-rescan', fallback: 'game' },
   { id: 'hooks', cat: 'game', sec: 'Launch hooks', label: 'Launch hooks', one: 'Re-apply before launch and import blueprints after you quit (LUG Helper on Linux).', words: 'prelaunch postexit sc-prelaunch.sh sc-postexit.sh install update remove script', anchor: 'hooks' },
@@ -157,7 +157,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'tele-missions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
   { id: 'tele-display-mode', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Telemetry display window', one: 'Windowed, Borderless or Fullscreen; its monitor and page on Cockpit → Display window.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
   { id: 'tele-follow', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: "Follow what I'm doing", one: 'The display window and the Live telemetry page switch to what you do in game, after 10 s left alone.', words: 'follow auto switch page context cockpit now foot ship quantum mining salvage display', anchor: 'tele-follow', fallback: 'telemetry' },
-  { id: 'relay', cat: 'addons', sec: 'Telemetry relay', plugin: RELAY_PLUGIN, label: "Share with your team's relay", one: 'Its address, sign-in and what is sent.', words: 'relay team share', relay: true, anchor: 'tele-relay', fallback: 'telemetry' },
+  { id: 'relay', cat: 'addons', sec: 'Telemetry relay', plugin: RELAY_PLUGIN, label: "Share with your team's relay", one: 'Its address, sign-in and what is sent.', words: 'relay team share', relay: true, anchor: 'tele-relay' },
   { id: 'notifications', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
   { id: 'tele-sounds', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Alert sounds', one: 'What each alert plays: a tone, a spoken callout or your own file.', words: 'sound tone speech callout file display window', anchor: 'tele-sounds-h', fallback: 'telemetry-alerts' },
   { id: 'tele-mute', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Mute alert sounds', one: 'No sound at all; toasts and the Alerts panel still show.', words: 'mute silent quiet sound', anchor: 'tele-sound-mute', fallback: 'telemetry-alerts' },
@@ -208,8 +208,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dev-mode', cat: 'advanced', sec: 'Developer mode', label: 'Developer mode', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'explorer datasets diff files developer', anchor: 'dev-mode' },
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
-  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause', anchor: 'plugins' },
-  { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental', anchor: 'mcp-server' },
+  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share', anchor: 'plugins' },
+  { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
 
@@ -228,6 +228,9 @@ const PLUGIN_SECTIONS: Record<string, string> = {
   'tele-relay': RELAY_PLUGIN,
   experimental: MCP_PLUGIN,
 };
+
+/** Old anchors that moved: where they land now. */
+const ANCHOR_MOVES: Record<string, string> = { experimental: 'mcp-server' };
 
 /** The plugin whose own page has this section or setting; null for one on a category's page. */
 export function pluginOfSection(id: string | null | undefined): string | null {
@@ -250,7 +253,7 @@ export function categoryOfSection(id: string | null | undefined): SettingsCat | 
  */
 export function revealChain(anchor: string): string[] {
   const out: string[] = [];
-  let cur: string | undefined = anchor;
+  let cur: string | undefined = ANCHOR_MOVES[anchor] ?? anchor;
   while (cur && !out.includes(cur) && out.length < 6) {
     out.push(cur);
     const entry = SETTINGS_INDEX.find((e) => e.id === cur || e.anchor === cur);

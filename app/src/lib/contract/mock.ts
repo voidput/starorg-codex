@@ -1133,9 +1133,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
   // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
   // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
+  // Without `relay=` (or with `&relay=off`) the relay plugin is off, as in a new install;
+  // `&relay=on`: on, nothing set up.
   // `&relay=unavailable`: a build without the relay (no relay control anywhere).
   const relay = createRelayMock(
-    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m) => addLog('info', null, null, m),
@@ -1170,10 +1172,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   }
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
-    setRelay: (on) => {
-      const s = relay.handlers.relay_status({}) as R.RelayStatus;
-      void relay.handlers.set_relay_settings({ req: { settings: { ...s.settings, enabled: on }, password: null } });
-    },
+    setRelayPlugin: (on) => relay.setPlugin(on),
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
       ? {

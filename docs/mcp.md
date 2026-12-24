@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Local MCP server (experimental)
@@ -16,7 +16,7 @@ Three ways to run it, same tools:
 
 | | Command line, stdio | Command line, HTTP | App |
 |---|---|---|---|
-| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Advanced -> **Local MCP server** |
+| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Add-ons -> Plugins -> **Local MCP server** |
 | Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`; a free port unless `--port` | streamable HTTP on `127.0.0.1`, a free port |
 | Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start unless `STARORG_MCP_TOKEN` gives one | bearer token, new at every start |
 | Stops | when the client closes stdin | Ctrl+C | when switched off, and when the app exits |
@@ -29,17 +29,18 @@ Code reads it from `STARORG_MCP_CLIENT_TOKEN` (see [Connect a client](#connect-a
 address and token stay the same from start to start, so a client you connected once keeps
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
-The app's server is also a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
-`com.voidput.mcp` ([user guide](user-guide.md#plugins)). The row and this card share one switch,
-still never saved; nothing else changed: same tools, same token rules. The command-line server
-is not a plugin and is not in that list.
+The app's server is a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
+`com.voidput.mcp` ([user guide](user-guide.md#plugins)). That row is its only place in Settings:
+its switch (still never saved; turning it on asks about memory first), and under it the
+address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
+command-line server is not a plugin and is not in that list.
 
 ## Let Claude set it up
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
 adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
---setup-prompt` prints the same text, and Settings -> Advanced -> Local MCP server has it
-under **Prompt for Claude Code**.
+--setup-prompt` prints the same text, and the Local MCP server's row in Settings -> Add-ons -> Plugins has
+it under **How to connect** -> **Prompt for Claude Code**.
 
 ```text
 Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.

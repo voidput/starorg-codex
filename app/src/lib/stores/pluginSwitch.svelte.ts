@@ -4,7 +4,7 @@
  * components/settings/plugins/PluginConfirms.svelte:
  * - off, while others that are on need it: what else pauses (`needs_confirm`);
  * - on, while the one it needs is off: the switch is saved, then the way to that one;
- * - the relay: what is missing opens its setup, else what will be sent is asked first;
+ * - the relay off while it shares: that sharing stops and how to start it again;
  * - the local MCP server: how much memory its workers can take.
  * Live telemetry is never one click: switching it on opens its Connection section (`settingUp`).
  */
@@ -12,8 +12,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo } from '@/lib/contract/plugins';
 import { MCP_PLUGIN, RELAY_PLUGIN, offProvider, pauseConfirm, providerConfirm, type ConfirmText } from '@/lib/plugins';
-import { setupBlock } from '@/lib/relay';
-import { startConfirm } from '@/lib/relayplugin';
+import { offConfirm } from '@/lib/relayplugin';
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { plugins } from './plugins.svelte';
 import { relay } from './relay.svelte';
@@ -30,19 +29,8 @@ class PluginSwitch {
   confirm = $state.raw<Confirm | null>(null);
   /** The memory question of the local MCP server is open. */
   mcpAsk = $state(false);
-  /** The open confirm is the relay's: its answer takes the button that opened it away. */
-  relayAsked = false;
   /** A plugin that is off and is being set up: its own page shows the settings it needs first. */
   settingUp = $state<string | null>(null);
-
-  private async askRelay(p: PluginInfo): Promise<void> {
-    const s = await relay.load(true);
-    if (!s || setupBlock(s.blocked_by)) relay.openWizard('missing');
-    else {
-      this.relayAsked = true;
-      this.confirm = { text: startConfirm(s), run: () => this.set(p, true, true) };
-    }
-  }
 
   async set(p: PluginInfo, on: boolean, ok = false): Promise<void> {
     if (on && !ok && p.id === MCP_PLUGIN) {
@@ -52,18 +40,22 @@ class PluginSwitch {
     this.busy.add(p.id);
     this.error = null;
     try {
-      if (on && !ok && p.id === RELAY_PLUGIN) return await this.askRelay(p);
+      if (!on && !ok && p.id === RELAY_PLUGIN) {
+        const s = await relay.load(true);
+        if (s?.settings.enabled) {
+          this.confirm = { text: offConfirm(s), run: () => this.set(p, false, true) };
+          return;
+        }
+      }
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       plugins.take(r.list);
+      if (p.id === RELAY_PLUGIN) await relay.load(true);
       if (this.settingUp === p.id) this.settingUp = null;
       if (r.outcome === 'needs_confirm') {
         this.confirm = { text: pauseConfirm(p, r.pauses), run: () => this.set(p, false, true) };
       } else if (r.outcome === 'needs_setup') {
-        if (p.id === RELAY_PLUGIN) relay.openWizard('missing');
-        else {
-          settingsNav.openPlugin(p.id);
-          this.settingUp = p.id;
-        }
+        settingsNav.openPlugin(p.id);
+        this.settingUp = p.id;
       } else if (r.outcome === 'refused') {
         this.error = r.message;
       } else if (on) {

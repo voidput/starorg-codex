@@ -285,6 +285,7 @@ interface Samples {
   relay_event: string;
   relay_status: T.RelayStatus;
   relay_status_sharing: T.RelayStatus;
+  relay_status_plugin_off: T.RelayStatus;
   relay_status_unavailable: T.RelayStatus;
   set_relay_settings: T.RelayStatus;
   relay_sign_in: T.RelayStatus;
