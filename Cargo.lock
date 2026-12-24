@@ -4808,7 +4808,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-devices"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "hidapi",
  "starorg-plugin-api",
@@ -4872,7 +4872,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-plugin-api"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "starorg-signals",
  "thiserror 2.0.21",
@@ -4881,7 +4881,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-plugin-host"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "serde_json",
  "starorg-devices",
@@ -4911,7 +4911,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-signals"
-version = "1.12.0"
+version = "1.13.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.21",
