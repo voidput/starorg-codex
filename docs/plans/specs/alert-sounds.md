@@ -115,25 +115,27 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   folder in; `--legacy` renames an older pack's files from its own alert ids to Codex rule ids
   (`LEGACY_IDS` in the script, the only id table) and leaves out lines with no true Codex rule.
 - **Bundled packs.** Ten, all Ogg Vorbis 48 kHz mono, generated with ElevenLabs voices.
-  Sedona (female), The Butler, Pirate Captain and Surfer Dude (funny), by the
-  owner: ten lines each, 1.34 MB together. Lines: `missile_locked`, `missile_incoming`,
-  `hull_critical`, `health_low`, `shield_emitters_lost`, `hit_warning`, `oxygen_low`,
-  `proximity_warning`, `hydrogen_low`, `qt_arrived`. Their older `pull_up`, `heart_rate_high`
-  and `qt_ready` lines have no Codex rule and are not shipped. Vincent (male), Jessica
-  (female), Panicky Gremlin (funny) and Angry Al (rude, explicit): a line for each of the 43
-  rules with a spoken callout, 4.99 MB together. Vincent and Jessica share one plain cockpit
-  script (1.0-2.5 s a line); the gremlin and Al have their own (at most about 5 s), the key
-  word (hull, oxygen, missile) first. `boost_low` and `hydrogen_low` speak a percentage in the
-  system voice; their lines are fixed ("Boost low.", "Hydrogen low.") with no number.
-  Santa (funny), by the owner: a line for each of the same 43 rules, 1.51 MB, 1.9-4.1 s a
-  line, Christmas jokes around the alert ("Ho ho no! Missile lock!"). Its `boost_low` and
-  `hydrogen_low` are fixed lines with no number too. Santa is a plain pack: it is not tied to
-  a season and is never picked for you. Narrator (funny), by the owner: the same 43 rules as
-  movie-trailer narration about "him" ("Little did he know, he had been locked."), 1.77 MB,
-  2.6-4.8 s a line and 5.5 s for `missile_incoming`; `boost_low` and `hydrogen_low` are fixed
-  lines with no number. None of the six full packs has a line for `qt_available` (the 44th
-  rule with a callout, added after they were recorded): it is spoken by this computer's voice
-  until a pack records it.
+  Nine have a line for each of the 44 rules with a spoken callout; Sedona (female, by the
+  owner) has ten: `missile_locked`, `missile_incoming`, `hull_critical`, `health_low`,
+  `shield_emitters_lost`, `hit_warning`, `oxygen_low`, `proximity_warning`, `hydrogen_low`,
+  `qt_arrived`, 0.22 MB. Its older `pull_up`, `heart_rate_high` and `qt_ready` lines have no
+  Codex rule and are not shipped; the rest of Sedona waits until its ElevenLabs voice is
+  confirmed (pack.json names only "Sedona"). The Butler, Pirate Captain and Surfer Dude
+  (funny, by the owner) started with the same ten and got the other 34 in their own style
+  (1.13.0): The Butler 1.78 MB, 2.3-4.5 s a line; Pirate Captain 1.60 MB, 2.0-4.1 s; Surfer
+  Dude 1.48 MB, 2.0-3.7 s. Vincent (male), Jessica (female), Panicky Gremlin (funny) and Angry
+  Al (rude, explicit): 5.09 MB together. Vincent and Jessica share one plain cockpit script
+  (1.0-2.5 s a line); the gremlin and Al have their own (at most about 5 s), the key word
+  (hull, oxygen, missile) first. `boost_low` and `hydrogen_low` speak a percentage in the
+  system voice; every pack's lines for them are fixed ("Boost low.", "Hydrogen low.") with no
+  number. Santa (funny), by the owner: 1.55 MB, 1.9-4.1 s a line, Christmas jokes around the
+  alert ("Ho ho no! Missile lock!"). Santa is a plain pack: it is not tied to a season and is
+  never picked for you. Narrator (funny), by the owner: movie-trailer narration about "him"
+  ("Little did he know, he had been locked."), 1.82 MB, 2.6-4.8 s a line and 5.5 s for
+  `missile_incoming`. `qt_available` (the 44th rule with a callout, added after the first
+  recordings) was recorded for all nine full packs in 1.13.0. Staged rules escalate by ear in
+  every pack: missile lock, locked, inbound; low, then critical or empty. All voice assets:
+  13.6 MB.
 - **Loudness.** Every bundled line is trimmed (about 40 ms before, 120 ms after the words) and
   normalised to integrated -14 LUFS with true peak at or below -1 dBFS (gain, a 4x-oversampled
   limiter, then Vorbis q5, measured again after encoding). The four older packs were
@@ -165,7 +167,7 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   line the PC's plan names. The overlay plays no sound. The app's CSP allows `connect-src
   'self'` for this (its own bundled files only).
 - **A rule's own recorded voice (after 1.13.0).** Owner request: pick, per rule, which pack
-  speaks it, without depending on the one Callout voice (a partial pack such as The Butler
+  speaks it, without depending on the one Callout voice (a partial pack such as Sedona
   left the other alerts to a speech engine the PC did not have, so they were silent). Two more
   choices, a rule's own only: `voice:<pack>` (that pack's line alone, like *Spoken*) and
   `tone_voice:<tone>:<pack>` (a tone, then the line, like *tone + spoken*); serde
@@ -188,7 +190,7 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   **Spoken callouts** volume; `playSteps` plays it when neither the line nor this computer's
   voice can speak (`Played.toneInstead`). The Sounds part shows a hint computed from the real
   plans (`toneInstead` in `soundPlan.ts`: enabled rules whose plan speaks without a line), for
-  example "The Butler has no line for 34 alerts and this computer has no speech voice: those
+  example "Sedona has no line for 34 alerts and this computer has no speech voice: those
   play a tone instead." The rules view carries each rule's callout (`speech`) for that count.
   Main window, display window and LAN view page all play through `playbackSteps`/`playSteps`,
   so all three follow both changes; the overlay plays nothing.
