@@ -4892,6 +4892,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "starorg-plugin-virpil"
+version = "1.12.0"
+dependencies = [
+ "serde",
+ "starorg-devices",
+ "starorg-plugin-api",
+ "starorg-plugin-host",
+ "starorg-signals",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "starorg-relay"
 version = "1.12.0"
 dependencies = [

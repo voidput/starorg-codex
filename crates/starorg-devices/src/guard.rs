@@ -40,7 +40,51 @@ impl ReportPattern {
 /// The never-send list. Entries are added by driver specs (the Virpil flash report:
 /// v2-virpil-leds.md, with the driver). It is checked before the grant, so no manifest can
 /// switch an entry off.
+///
+/// Empty: no spec in the repository gives the flash report's id or bytes (they stay in the
+/// owner's notes, v2-virpil-leds.md "Non-goals"). An entry made up here could miss the real
+/// report, so the Virpil interface is closed the other way round, by [`ONLY`]: everything
+/// that is not the one report shape the specs define is refused there, the flash report
+/// included, whatever its id.
 pub const NEVER: &[ReportPattern] = &[];
+
+/// The only report shapes allowed on one interface. Where an interface's vendor and usage page
+/// are listed here, a call that fits none of the shapes listed for them is refused as
+/// [`Refusal::NeverSend`], before the grant, for every tier: no manifest can widen it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReportShape {
+    pub vendor: u16,
+    pub usage_page: u16,
+    pub report: u8,
+    /// Body lengths (report id not counted) a set-feature may have.
+    pub set_bodies: &'static [usize],
+    /// The longest read (report id not counted).
+    pub max_read: usize,
+}
+
+/// Allowlisted shapes (threat model R34, T12).
+///
+/// Virpil, vendor `0x3344`, LED interface usage page `0xFF00`: report `0x02` only, 37 bytes
+/// with the id on current firmware, 38 and 39 as the length probe for Windows
+/// (v2-plugin-framework.md 5.1; v2-virpil-leds.md "Detection" step 5). Bodies are those
+/// lengths less the id byte; a read is at most one such report.
+pub const ONLY: &[ReportShape] = &[ReportShape {
+    vendor: 0x3344,
+    usage_page: 0xff00,
+    report: 0x02,
+    set_bodies: &[36, 37, 38],
+    max_read: 38,
+}];
+
+/// The report id of an unnumbered report. Always refused (see [`Guard::check_set`]).
+pub const UNNUMBERED: u8 = 0x00;
+
+/// A set (with its body length) or a get (with the length asked).
+#[derive(Clone, Copy)]
+enum Call {
+    Set(usize),
+    Get(usize),
+}
 
 fn milli_now() -> MsClock {
     let start = Instant::now();
@@ -73,7 +117,7 @@ impl Bucket {
 
     fn take(&mut self, now: u64) -> bool {
         let gained = now.saturating_sub(self.at).saturating_mul(RATE_PER_SEC);
-        self.milli = (self.milli + gained).min(Bucket::FULL);
+        self.milli = self.milli.saturating_add(gained).min(Bucket::FULL);
         self.at = now.max(self.at);
         if self.milli >= 1000 {
             self.milli -= 1000;
@@ -90,6 +134,7 @@ pub struct Guard {
     usage_page: u16,
     reports: Vec<u8>,
     never: &'static [ReportPattern],
+    only: &'static [ReportShape],
     bucket: Bucket,
     clock: MsClock,
     audit: Option<AuditFn>,
@@ -123,6 +168,7 @@ impl Guard {
             usage_page,
             reports,
             never,
+            only: ONLY,
             bucket: Bucket {
                 milli: Bucket::FULL,
                 at: now,
@@ -154,13 +200,49 @@ impl Guard {
         IoError::Refused(why)
     }
 
-    /// Never-send, grant and size, in that order.
-    pub fn check(&mut self, report: u8, body: &[u8], len: usize) -> Result<(), IoError> {
-        let (vendor, page) = (self.vendor, self.usage_page);
-        if self
-            .never
+    /// Whether the call fits the [`ONLY`] shapes of this interface (true where none are
+    /// listed for it).
+    fn shape_ok(&self, report: u8, call: Call) -> bool {
+        let mut listed = self
+            .only
             .iter()
-            .any(|p| p.matches(vendor, page, report, body))
+            .filter(|s| s.vendor == self.vendor && s.usage_page == self.usage_page)
+            .peekable();
+        if listed.peek().is_none() {
+            return true;
+        }
+        listed.any(|s| {
+            s.report == report
+                && match call {
+                    Call::Set(n) => s.set_bodies.contains(&n),
+                    Call::Get(n) => n <= s.max_read,
+                }
+        })
+    }
+
+    /// The checks for a set-feature: report id 0, never-send and the allowed shapes, grant,
+    /// size.
+    pub fn check_set(&mut self, report: u8, body: &[u8]) -> Result<(), IoError> {
+        self.check(report, body, Call::Set(body.len()), 0)
+    }
+
+    /// The checks for a get-feature of `len` bytes.
+    pub fn check_get(&mut self, report: u8, len: usize) -> Result<(), IoError> {
+        self.check(report, &[], Call::Get(len), len)
+    }
+
+    /// Never-send (with the allowed shapes), grant and size, in that order.
+    fn check(&mut self, report: u8, body: &[u8], call: Call, len: usize) -> Result<(), IoError> {
+        let (vendor, page) = (self.vendor, self.usage_page);
+        // Report id 0 is an unnumbered report: the firmware dispatches on the body's first
+        // byte, which neither the grant nor a never-send pattern keyed on a report id sees.
+        // No device entry can declare unnumbered reports yet, so 0 is refused for every tier.
+        if report == UNNUMBERED
+            || self
+                .never
+                .iter()
+                .any(|p| p.matches(vendor, page, report, body))
+            || !self.shape_ok(report, call)
         {
             return Err(self.refuse(Refusal::NeverSend, report));
         }
@@ -220,13 +302,13 @@ impl Port {
 
 impl DeviceIo for Port {
     fn set_feature(&mut self, report: u8, body: &[u8]) -> Result<(), IoError> {
-        self.guard.check(report, body, 0)?;
+        self.guard.check_set(report, body)?;
         self.guard.token(self.wait)?;
         self.raw.set_feature(report, body)
     }
 
     fn get_feature(&mut self, report: u8, len: usize) -> Result<Vec<u8>, IoError> {
-        self.guard.check(report, &[], len)?;
+        self.guard.check_get(report, len)?;
         self.guard.token(self.wait)?;
         let mut reply = self.raw.get_feature(report, len)?;
         // Bounded: never more than asked, whatever the transport gave.
@@ -357,6 +439,82 @@ mod tests {
         // The device answered 200 bytes; the driver gets what it asked for.
         assert_eq!(p.get_feature(0x02, 7).unwrap().len(), 7);
         assert_eq!(p.get_feature(0x02, 0).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn report_id_zero_is_refused_even_when_granted() {
+        // An unnumbered report puts the firmware's dispatch byte in the body, so a grant of 0
+        // could reach any report and a never-send pattern keyed on the real id would miss it.
+        let (mut p, sent, _, audit) = port(&[grant(&[0x00, 0x02])], 8);
+        assert_eq!(
+            p.set_feature(0x00, &[0x02, 0x00]),
+            Err(IoError::Refused(Refusal::NeverSend))
+        );
+        assert_eq!(
+            p.get_feature(0x00, 4),
+            Err(IoError::Refused(Refusal::NeverSend))
+        );
+        assert!(sent.0.lock().unwrap().is_empty());
+        assert_eq!(
+            audit.lock().unwrap().as_slice(),
+            [
+                "hid:never_send ffff:ff00 report 0x00",
+                "hid:never_send ffff:ff00 report 0x00"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_large_clock_jump_refills_the_burst_without_overflow() {
+        let (t, c) = clock();
+        let mut g = Guard::new(0xffff, 0xff00, &[grant(&[0x02])], c);
+        t.store(u64::MAX, Ordering::SeqCst);
+        for _ in 0..BURST {
+            assert_eq!(g.token(false), Ok(()));
+        }
+        assert_eq!(g.token(false), Err(IoError::Limited));
+    }
+
+    #[test]
+    fn the_virpil_interface_takes_only_the_allowlisted_shape() {
+        let virpil = HidGrant {
+            vendor: 0x3344,
+            usage_page: 0xff00,
+            // A grant listing more report ids does not widen the shape.
+            feature_reports: vec![0x01, 0x02, 0x03],
+        };
+        let (_, c) = clock();
+        let mut g = Guard::new(0x3344, 0xff00, &[virpil], c);
+        for n in [36, 37, 38] {
+            assert_eq!(g.check_set(0x02, &vec![0; n]), Ok(()), "{n}");
+        }
+        for n in [0, 1, 35, 39, 64] {
+            assert_eq!(
+                g.check_set(0x02, &vec![0; n]),
+                Err(IoError::Refused(Refusal::NeverSend)),
+                "{n}"
+            );
+        }
+        for r in [0x00, 0x01, 0x03, 0xff] {
+            assert_eq!(
+                g.check_set(r, &[0; 36]),
+                Err(IoError::Refused(Refusal::NeverSend))
+            );
+            assert_eq!(g.check_get(r, 8), Err(IoError::Refused(Refusal::NeverSend)));
+        }
+        assert_eq!(g.check_get(0x02, 38), Ok(()));
+        assert_eq!(
+            g.check_get(0x02, 39),
+            Err(IoError::Refused(Refusal::NeverSend))
+        );
+        // Another usage page of the same vendor (the joystick) has no shape list, so only the
+        // grant applies there: nothing is granted on it.
+        let (_, c) = clock();
+        let mut j = Guard::new(0x3344, 0x0001, &[], c);
+        assert_eq!(
+            j.check_set(0x02, &[0; 36]),
+            Err(IoError::Refused(Refusal::NotGranted))
+        );
     }
 
     #[test]

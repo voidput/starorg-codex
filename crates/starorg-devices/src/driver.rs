@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use crate::id::DeviceId;
 use crate::io::{DeviceIo, HidGrant, Interface, IoError};
 use crate::kinds::{Descriptor, OutputId, OutputState};
 
@@ -51,6 +52,10 @@ pub struct OutputFrame<'a> {
 }
 
 pub trait DeviceDriver: Send {
+    /// The identity of the interface this driver was made for, before `describe`. A driver
+    /// that keeps something per device (the Virpil "written to" marker) keys it by this; the
+    /// default ignores it.
+    fn opened(&mut self, _id: &DeviceId) {}
     /// Read identity from an opened device and say what it has.
     fn describe(&mut self, io: &mut dyn DeviceIo) -> Result<Descriptor, DriverError>;
     /// Show this frame. Called only when the frame differs from the last one sent.

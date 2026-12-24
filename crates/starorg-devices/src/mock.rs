@@ -58,6 +58,9 @@ struct Unit {
     fail_open: Option<IoError>,
     fail_io: Option<IoError>,
     events: Vec<MockEvent>,
+    /// Scripted answers to a get-feature, by report id (a unit plugged with
+    /// [`MockTransport::plug_as`]).
+    replies: Vec<(u8, Vec<u8>)>,
 }
 
 #[derive(Default)]
@@ -102,6 +105,42 @@ impl MockTransport {
             ..Unit::default()
         });
         path
+    }
+
+    /// Plugs in a unit with any identity, for another driver's tests (synthetic serials
+    /// only). It answers a get-feature with what [`Self::reply`] scripted, else nothing; the
+    /// mock drivers do not match it unless its vendor is [`VENDOR`].
+    pub fn plug_as(
+        &self,
+        vendor: u16,
+        product: u16,
+        usage_page: u16,
+        interface: i32,
+        serial: Option<&str>,
+    ) -> String {
+        let mut st = lock(&self.shared.state);
+        let path = format!("mock:{}", st.units.len());
+        st.units.push(Unit {
+            iface: Some(Interface {
+                vendor,
+                product,
+                usage_page,
+                interface,
+                serial: serial.map(str::to_string),
+                path: path.clone(),
+            }),
+            plugged: true,
+            ..Unit::default()
+        });
+        path
+    }
+
+    /// What this unit answers to a get-feature of `report` from now on.
+    pub fn reply(&self, path: &str, report: u8, body: &[u8]) {
+        self.with(path, |u| {
+            u.replies.retain(|(r, _)| *r != report);
+            u.replies.push((report, body.to_vec()));
+        });
     }
 
     /// The test panel, `ffff:0001:ff00/SN-0001`.
@@ -259,6 +298,18 @@ impl RawIo for MockIo {
     fn get_feature(&mut self, report: u8, len: usize) -> Result<Vec<u8>, IoError> {
         self.gate()?;
         self.t.record(&self.path, MockEvent::Get { report, len });
+        let scripted = self
+            .t
+            .with(&self.path, |u| {
+                u.replies
+                    .iter()
+                    .find(|(r, _)| *r == report)
+                    .map(|(_, b)| b.clone())
+            })
+            .flatten();
+        if let Some(body) = scripted {
+            return Ok(body);
+        }
         let unit = lock(&self.t.shared.state)
             .units
             .iter()

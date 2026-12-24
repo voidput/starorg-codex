@@ -2,15 +2,16 @@
 title: "2.x Virpil LEDs: the first device plugin (P3)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # 2.x Virpil LEDs: the first device plugin (P3)
 
 The Virpil driver as a built-in device plugin: it finds Virpil devices, says which LEDs each
 one has, and turns the wanted LED state into HID feature reports. Phase P3 of
-[the 2.x framework](v2-plugin-framework.md) (sections 5 and 9). Draft; nothing here is built,
-and the research list in "Before building" comes first.
+[the 2.x framework](v2-plugin-framework.md) (sections 5 and 9). Draft; V1 to V8 and V10
+are built at crate level and send nothing until the owner measures the byte layout in (see
+"Built so far" under Tasks); the research list in "Before building" still comes first.
 
 ## Scope and non-goals
 
@@ -472,6 +473,101 @@ Sizes: S under a day, M one to three days, L more. V0 is research; the rest ship
 | V10 | S | V5 | Hardware tests, `#[ignore]` | Run by hand on the three devices, both systems |
 | V11 | S | V9 | Docs (list below) | Review; links resolve |
 | V12 | M | V9 | Tester mapping: label LEDs by Test, export a table snippet | Fake port; the export parses as a table entry. May slip past 2.0 (Open 9) |
+
+### Built so far
+
+V1 to V8 (crate side) and V10 are built in `crates/starorg-plugin-virpil`, with three small
+additions to `crates/starorg-devices`. Nothing links the crate yet: the app feature `virpil`,
+the app's mock device and the Devices screen cards (V9) are not built, so behaviour is
+unchanged. Not built: V0 (hardware), V9, V11 beyond this section, V12.
+
+**No byte the specs do not give is in the code.** The specs give: vendor `0x3344`, interface
+1, usage page `0xFF00`, report `0x02`, 37 bytes with the id laid out as id, command, address
+(2), length, 32-byte buffer, the 38 and 39 probe, `0x00` as "firmware", 2 bits per channel,
+"off" distinct from "firmware", frames at address 0 with no length value, the identity read as
+set, wait 100 ms, get. They do not give: the command byte of the identity read, of each
+family's LED frame and of the reset; the identity read's address and length; where base, grip,
+board and side sit in the reply; the bit order of the channels and what marks an override in
+an LED byte; the flash report; the identity codes and product ids of our three devices; the
+panel's ten labels. So:
+
+- `proto::Layout` holds every one of those values, and `Layout::MEASURED` is `None`. With no
+  layout the driver sends nothing at all: every Virpil device is described as "Virpil device
+  (not supported yet)" with no outputs, `render` and `release` are no-ops. Tests run on
+  `Layout::SYNTHETIC`, made-up bytes that exist only under `cfg(test)`; the hardware tests
+  use `MEASURED`. A test pins `MEASURED` as `None`; it goes when the owner moves the measured
+  values in (after Open 1), together with the provenance note.
+- `data/devices.toml` has the panel (10 LEDs), both Prime grips (9 each, measured on Linux
+  2026-12-22) and the pedals (no LEDs), with no `match` codes, no `usb_product` and no labels.
+  An entry with no codes is never matched; the older-grip family rule is empty and matches
+  nothing. Aux is not in the codec or the table.
+- `starorg_devices::guard::NEVER` stays empty (the flash report's id and bytes are not in a
+  spec). Instead `guard::ONLY` closes the Virpil interface the other way round: on vendor
+  `0x3344`, usage page `0xFF00`, anything but report `0x02` with a body of 36 to 38 bytes
+  (reads up to 38) is refused as `never_send`, before the grant, for every tier. That refuses
+  the flash report whatever its id, unless it is report `0x02` of that length; the driver's
+  allowlist (three commands from the layout) is the layer that covers that case.
+
+Readings of the spec, the conservative one each time:
+
+- Report lengths count the id, as the umbrella's 5.1 table does: bodies are 36, 37, 38 bytes.
+  The bytes past the 36-byte body at 38 and 39 are zero. The probe moves on only on `Other`
+  (how `hidapi` reports a length it refuses); any other error is not retried.
+- The identity reply is read with the length in use less the id. Codes are one byte each
+  (to be checked against the layout when it comes in). A reply too short is a protocol error.
+- "On open the driver sends one request": an all-"firmware" frame after open sends nothing,
+  and a `release` with nothing of ours showing sends nothing. A reset goes out only after we
+  overrode something, or on open when the marker says so; then it goes before the identity
+  read ("before anything else").
+- The marker is one key per device in plugin storage, `written:<FNV-1a of the device id>` (no
+  serial in the file), set before the first frame, cleared after a reset. If it cannot be
+  saved, or the plugin has no storage, no frame is sent. A marker that cannot be read counts
+  as set. Finding for the host: the host makes storage unreachable before it calls `stop`, so
+  the reset sent on stop cannot clear the marker and the next open resets once more
+  (harmless; the plugin-host owner may want storage to stay live during `stop`).
+- At most one frame per 100 ms: a frame sooner returns `Limited`, and the registry's retry
+  sends the newest state. Resets are not held by that gap.
+- An untested model (status `untested`, or a family rule) is described, but not written to
+  until `VirpilPlugin::set_tried(id, true)` (the "Try this device" answer, V9). A family rule
+  offers all 32 addresses.
+- Colours map to the nearest of four levels per channel; the descriptor declares 2 bits with
+  nominal levels 0, 85, 170, 255 until R1 item 4b checks the middle two.
+- Open 6 is built: a product the table marks as having no LEDs (by `usb_product`) gets no
+  identity read. With no product ids in the table yet it never applies.
+- The interface match is vendor `0x3344`, usage page `0xFF00`, and interface 1 or "not given"
+  (`-1`); the joystick interface never matches.
+- Manifest: as in the spec, with `description` added and `signals` and `net` left out (the
+  parser refuses `signals` on a device plugin). `requires` telemetry, per Open 3's assumption.
+
+Where the code differs from the sketches above
+
+- The `DeviceDriver` seam has no `matches()`: the matches are in `DriverSpec`. The registry
+  now calls a new `DeviceDriver::opened(&DeviceId)` (default no-op) before `describe`, so the
+  driver can key the marker by device.
+- The session and plugin tests are unit tests (`src/session_tests.rs`, `src/plugin_tests.rs`)
+  rather than `tests/session.rs`, because the synthetic layout must not be reachable from
+  outside the crate. `MockTransport::plug_as` and `reply` (new in `starorg-devices`) let the
+  host test plug a synthetic `0x3344` unit and script its identity reply.
+- Diagnostics per device (`VirpilPlugin::diagnostics`): model id, status, LED count, report
+  length, frames, resets, last error class (`permission`, `gone`, `refused`, `busy`,
+  `other`, `protocol`), keyed by the device id without its serial.
+
+Checks: `proto.rs` (allowlist walk, never-send and shape property, frame bytes, fuzz table of
+identity replies), `table.rs` (every table rule, resolve to measured, untested, family,
+unknown), `session_tests.rs` (one byte-exact test per Reset table row, kill then reopen
+resets first, refuse 37 then 38, latest wins, the 100 ms gap, error classes),
+`plugin_tests.rs` (a real host, the binding engine and the mock transport: a reset on stop,
+pause, unbind, game exit and quit, and on the next run after a crash), and
+`tests/hardware.rs` (`#[ignore]`, `STARORG_VIRPIL_HW=1`, `--features hid`: enumerates only;
+there is no safe write until the layout is measured).
+
+What the owner measures before any light can turn on: the values listed above for
+`Layout::MEASURED` (with a comment on where each was measured), the `match` codes and
+`usb_product` of the panel, both grips and the pedals, the panel's labels, and R1 items 1 to
+4b as the table above lists them. Then the app wiring: the `virpil` feature in
+`app/src-tauri` registering `VirpilPlugin` with the device registry and a `Switch` over
+`[experimental] devices`, `Availability::Unavailable(StoreBuild)` in the `store` flavour,
+the app's mock listing a made-up device, and the V9 cards.
 
 ## Tests and gates
 
