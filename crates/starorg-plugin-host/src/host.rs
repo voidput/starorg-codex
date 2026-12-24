@@ -117,6 +117,9 @@ pub(crate) struct Shared {
     pub(crate) states: Mutex<Vec<starorg_plugin_api::PluginState>>,
     /// Per plugin: reports sent and not yet handled. At [`REPORTS_QUEUED`] more are dropped.
     pub(crate) reports: Vec<std::sync::atomic::AtomicUsize>,
+    /// The device registry, once the app gives it ([`Host::set_devices`]): a stopped plugin's
+    /// drivers are removed from it by the host.
+    pub(crate) devices: Mutex<Option<starorg_devices::Registry>>,
 }
 
 /// Reports one plugin may have waiting for the host thread; more are dropped (a report only
@@ -356,6 +359,7 @@ impl Host {
             handles: Mutex::new((0..n).map(|_| Vec::new()).collect()),
             states: Mutex::new(vec![starorg_plugin_api::PluginState::Off; n]),
             reports: (0..n).map(|_| Default::default()).collect(),
+            devices: Mutex::new(None),
         });
         let (tx, rx) = channel();
         let plugins = nodes.into_iter().map(|n| n.plugin).collect();
@@ -465,6 +469,58 @@ impl Host {
     /// that plugin is started. Not on `PluginCtx`: the API crate never names a frame tap.
     pub fn frame_tap(&self, id: &str, class: FrameClass) -> Result<FrameReader, Denied> {
         crate::link::frame_tap(&self.shared, id, class)
+    }
+
+    /// A frame reader minted from a plugin's own context: that plugin, that start only. The
+    /// way to give a running built-in its frames; [`Self::frame_tap`] names a plugin by id and
+    /// is for the app's own wiring.
+    pub fn frame_tap_for(
+        &self,
+        ctx: &starorg_plugin_api::PluginCtx,
+        class: FrameClass,
+    ) -> Result<FrameReader, Denied> {
+        crate::link::frame_tap_for(&self.shared, ctx, class)
+    }
+
+    /// The device registry device plugins add their drivers to. From then on the host
+    /// removes a plugin's drivers whenever it stops, fails or panics.
+    pub fn set_devices(&self, registry: starorg_devices::Registry) {
+        *lock(&self.shared.devices) = Some(registry);
+    }
+
+    /// Adds a device driver for the plugin whose context this is: the owner is that plugin's
+    /// id and the grants are its manifest's `hid`, both set here, never by the caller. Refused
+    /// for a context this host did not make, a start that is over, or no registry.
+    pub fn add_driver_for(
+        &self,
+        ctx: &starorg_plugin_api::PluginCtx,
+        matches: Vec<starorg_devices::HidMatch>,
+        make: starorg_devices::DriverFactory,
+    ) -> Result<(), String> {
+        let (idx, run) = crate::link::ctx_of(&self.shared, ctx)
+            .ok_or_else(|| "not a context of this host".to_string())?;
+        let registry = lock(&self.shared.devices)
+            .clone()
+            .ok_or_else(|| "no device registry".to_string())?;
+        let m = &self.shared.statics[idx].manifest;
+        let spec = starorg_devices::DriverSpec {
+            owner: m.id.to_string(),
+            grants: m
+                .capabilities
+                .hid
+                .iter()
+                .map(starorg_devices::HidGrant::from)
+                .collect(),
+            matches,
+            make,
+        };
+        // Under the handles lock, as handles are: a stop that comes after this removes it, a
+        // stop that came before refuses it.
+        let _handles = lock(&self.shared.handles);
+        if !self.shared.live(idx, run) {
+            return Err("the plugin is not running".into());
+        }
+        registry.add_driver(spec)
     }
 
     /// The action service for one provider (H15). The app builds it once, with the reader of

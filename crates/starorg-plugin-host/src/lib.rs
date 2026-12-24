@@ -21,7 +21,7 @@ mod storage;
 
 pub use actions::{
     AUDIT_ACTION_CHARS, ActionPort, ActionProvider, ActionService, Origin, OriginKind, Press,
-    PressError, PressOutcome, TriggersSwitch,
+    PressError, PressOutcome, ProviderSlot, TriggersSwitch,
 };
 pub use audit::{
     AUDIT_DENIED, AUDIT_DENIED_PER_PLUGIN, AUDIT_ENTRIES, AuditEntry, AuditKind, MORE_REFUSED,
@@ -40,6 +40,8 @@ mod actions_tests;
 mod broker_tests;
 #[cfg(test)]
 mod host_tests;
+#[cfg(test)]
+mod ownership_tests;
 #[cfg(test)]
 mod registry_tests;
 #[cfg(test)]

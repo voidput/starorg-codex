@@ -221,6 +221,21 @@ impl<P: ActionProvider> Clone for ActionService<P> {
 pub struct ActionPort<P: ActionProvider> {
     inner: Arc<Inner<P>>,
     idx: usize,
+    /// `Some`: minted from a context, good for that start only.
+    run: Option<u64>,
+}
+
+/// What the provider plugin gets: it can register itself and nothing else (no port for
+/// another plugin, no press with a made-up origin).
+pub struct ProviderSlot<P: ActionProvider> {
+    inner: Arc<Inner<P>>,
+}
+
+impl<P: ActionProvider> ProviderSlot<P> {
+    /// As [`ActionService::set_provider`].
+    pub fn set(&self, provider: Option<Arc<P>>) {
+        *lock(&self.inner.provider) = provider;
+    }
 }
 
 fn index(shared: &Shared, id: &str) -> Option<usize> {
@@ -285,11 +300,36 @@ impl<P: ActionProvider> ActionService<P> {
             .id
     }
 
-    /// A port for a built-in that lists `press` in `trusted`. Anything else is refused and
-    /// audited. The port presses as that plugin; the plugin must be running at press time.
+    /// The handle to give the provider plugin: it can only register itself. Hand this, not
+    /// the service, to plugin code.
+    pub fn provider_slot(&self) -> ProviderSlot<P> {
+        ProviderSlot {
+            inner: self.inner.clone(),
+        }
+    }
+
+    /// A port for a built-in that lists `press` in `trusted`, named by id. For the app's own
+    /// wiring only: plugin code gets its port from its context ([`Self::port_for`]).
     pub fn port(&self, id: &str) -> Result<ActionPort<P>, Denied> {
         let shared = &self.inner.shared;
         let idx = index(shared, id).ok_or_else(|| Denied::new(id, "no such plugin"))?;
+        self.port_at(idx, None)
+    }
+
+    /// A port minted from a plugin's own context: it presses as that plugin, during that start
+    /// only. Refused for a context this host did not make or whose start is over.
+    pub fn port_for(&self, ctx: &starorg_plugin_api::PluginCtx) -> Result<ActionPort<P>, Denied> {
+        let shared = &self.inner.shared;
+        let (idx, run) = crate::link::ctx_of(shared, ctx)
+            .ok_or_else(|| Denied::new("press", "not a context of this host"))?;
+        if !shared.live(idx, run) {
+            return Err(Denied::new("press", "the plugin is not running"));
+        }
+        self.port_at(idx, Some(run))
+    }
+
+    fn port_at(&self, idx: usize, run: Option<u64>) -> Result<ActionPort<P>, Denied> {
+        let shared = &self.inner.shared;
         let st = &shared.statics[idx];
         let refuse = |why: &str| {
             shared.audit(idx, AuditKind::Denied, "trusted:press");
@@ -304,6 +344,7 @@ impl<P: ActionProvider> ActionService<P> {
         Ok(ActionPort {
             inner: self.inner.clone(),
             idx,
+            run,
         })
     }
 
@@ -352,7 +393,11 @@ impl<P: ActionProvider> ActionPort<P> {
                 plugin: self.plugin().clone(),
             },
         };
-        if !self.inner.shared.started(self.idx) {
+        let running = match self.run {
+            Some(run) => self.inner.shared.live(self.idx, run),
+            None => self.inner.shared.started(self.idx),
+        };
+        if !running {
             self.inner.audit_press(
                 self.idx,
                 &origin,

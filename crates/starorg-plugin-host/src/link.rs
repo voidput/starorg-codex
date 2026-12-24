@@ -189,6 +189,10 @@ impl CtxBackend for CtxLink {
         }
     }
 
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn storage(&self) -> Result<Storage, Denied> {
         if !self.live() {
             return Err(self.deny("storage", "the plugin is not running"));
@@ -209,10 +213,22 @@ impl CtxBackend for CtxLink {
     }
 }
 
-/// One frame class for one built-in. Reads nothing while that plugin is not started.
+/// Which plugin and which start a context belongs to, if this host made it.
+pub(crate) fn ctx_of(
+    shared: &Arc<Shared>,
+    ctx: &starorg_plugin_api::PluginCtx,
+) -> Option<(usize, u64)> {
+    let link = ctx.backend_any()?.downcast_ref::<CtxLink>()?;
+    Arc::ptr_eq(&link.shared, shared).then_some((link.idx, link.run))
+}
+
+/// One frame class for one built-in. Reads nothing while that plugin is not started; one
+/// minted from a context reads only during that start.
 pub struct FrameReader {
     shared: Arc<Shared>,
     idx: usize,
+    /// `Some`: bound to that start.
+    run: Option<u64>,
     class: FrameClass,
     tap: FrameTap,
 }
@@ -222,9 +238,16 @@ impl FrameReader {
         self.class
     }
 
+    fn reading(&self) -> bool {
+        match self.run {
+            Some(run) => self.shared.live(self.idx, run),
+            None => self.shared.started(self.idx),
+        }
+    }
+
     /// `None`: no stream, or the plugin is not started.
     pub fn latest(&self) -> Option<Frame> {
-        if !self.shared.started(self.idx) {
+        if !self.reading() {
             return None;
         }
         self.tap.latest(self.class)
@@ -232,13 +255,13 @@ impl FrameReader {
 
     /// Blocks the caller's own thread until a frame newer than `after` is there.
     pub fn next(&self, after: u64, timeout: Duration) -> Option<Frame> {
-        if !self.shared.started(self.idx) {
+        if !self.reading() {
             return None;
         }
         // Again after the wait: a plugin stopped while it waited gets nothing.
         self.tap
             .next(self.class, after, timeout)
-            .filter(|_| self.shared.started(self.idx))
+            .filter(|_| self.reading())
     }
 }
 
@@ -247,14 +270,37 @@ pub(crate) fn frame_tap(
     id: &str,
     class: FrameClass,
 ) -> Result<FrameReader, Denied> {
-    let name = match class {
-        FrameClass::Raw => FrameName::Raw,
-        FrameClass::BridgeV1 => FrameName::BridgeV1,
-    };
     let idx = PluginId::parse(id)
         .ok()
         .and_then(|p| shared.index.get(&p).copied())
         .ok_or_else(|| Denied::new(id, "no such plugin"))?;
+    tap_for(shared, idx, None, class)
+}
+
+/// A reader minted from a plugin's own context: that plugin, that start only.
+pub(crate) fn frame_tap_for(
+    shared: &Arc<Shared>,
+    ctx: &starorg_plugin_api::PluginCtx,
+    class: FrameClass,
+) -> Result<FrameReader, Denied> {
+    let (idx, run) =
+        ctx_of(shared, ctx).ok_or_else(|| Denied::new("frames", "not a context of this host"))?;
+    if !shared.live(idx, run) {
+        return Err(Denied::new("frames", "the plugin is not running"));
+    }
+    tap_for(shared, idx, Some(run), class)
+}
+
+fn tap_for(
+    shared: &Arc<Shared>,
+    idx: usize,
+    run: Option<u64>,
+    class: FrameClass,
+) -> Result<FrameReader, Denied> {
+    let name = match class {
+        FrameClass::Raw => FrameName::Raw,
+        FrameClass::BridgeV1 => FrameName::BridgeV1,
+    };
     let st = &shared.statics[idx];
     let refuse = |why: &str| {
         shared.audit(idx, AuditKind::Denied, &format!("frames:{}", name.as_str()));
@@ -269,6 +315,7 @@ pub(crate) fn frame_tap(
     Ok(FrameReader {
         shared: shared.clone(),
         idx,
+        run,
         class,
         tap: shared.bus.frames(),
     })

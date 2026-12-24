@@ -73,6 +73,12 @@ pub trait CtxBackend: Send + Sync {
     fn storage(&self) -> Result<Storage, Denied> {
         Err(Denied::new("storage", "this host keeps no plugin storage"))
     }
+    /// The backend itself, so the host that made it can find which plugin and which start a
+    /// context belongs to (frame taps, action ports and device drivers are minted from the
+    /// context, never from an id a caller names). Only the host's own type downcasts.
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
 }
 
 /// The only thing a plugin gets from the host: its id and a handle into the host. No raw
@@ -123,6 +129,11 @@ impl PluginCtx {
     /// A line for Activity. No values from signals in it.
     pub fn log(&self, level: LogLevel, line: &str) {
         self.backend.log(level, line)
+    }
+
+    /// The backend, for the host that made this context ([`CtxBackend::as_any`]).
+    pub fn backend_any(&self) -> Option<&dyn std::any::Any> {
+        self.backend.as_any()
     }
 
     /// This plugin's own key-value space, capped by the manifest's `storage`. `Denied` when

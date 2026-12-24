@@ -361,6 +361,11 @@ impl Core {
         // What it was handed in this start reads and writes nothing from here on, and its
         // family claims are free for its next start.
         self.shared.revoke_all(i);
+        // Its device drivers go with it (its devices are released and closed).
+        let devices = lock(&self.shared.devices).clone();
+        if let Some(r) = devices {
+            r.remove_driver(self.shared.statics[i].manifest.id.as_str());
+        }
         self.audit_lifecycle(i, false, stop_name(why));
     }
 
