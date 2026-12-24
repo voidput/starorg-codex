@@ -2,7 +2,7 @@
 // beside its label, then drops its unit and last its label; the value is never cut.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_WORD_PX, SIZE_FACTOR, barFit, readoutFit, surfaceScale, tapeGap, textWidth, wordPx } from '../src/lib/designer/fit.ts';
+import { MIN_WORD_PX, SIZE_FACTOR, barFit, readoutFit, surfaceScale, tapeGap, textWidth, warningHeight, wordPx } from '../src/lib/designer/fit.ts';
 
 const base = { label: 'Speed', value: '263', unit: 'm/s', toneWord: 'CAUTION', labelPx: 12, valuePx: 22, row: false };
 
@@ -74,4 +74,11 @@ test('a bar drops its tone word before its words shrink', () => {
   assert.equal(barFit({ ...b, w: 110 }).tone, false);
   assert.ok(barFit({ ...b, w: 60 }).px < 14);
   assert.equal(barFit({ ...b, w: 400, h: 37 }).tone, false, 'it would be under 11 px');
+});
+
+test('a message line that warns covers the titles below it whole or not at all, never their content', () => {
+  assert.equal(warningHeight(35, 72.6, 36), 72, 'down to where the content below begins');
+  assert.equal(warningHeight(60, 90, 36), 90, 'no title is cut in half');
+  assert.equal(warningHeight(100, 200, 36), 100, 'high enough as it is');
+  assert.equal(warningHeight(35, 0, 36), 35, 'nothing below it to grow over');
 });

@@ -175,16 +175,18 @@ export function bannerOf(items: readonly BannerItem[], rule: RuleValues, sig: Te
   return r ? { t: 'missing', r } : { t: 'calm' };
 }
 
-/** The size a message fills its cell at, on one or two lines. */
-export function bannerFit(i: { w: number; h: number; text: string; note: boolean; wide?: number }): { px: number; note: number } {
+/** The size a message fills its cell at, on one or two lines; `line`:
+ * a long low cell, one line. Capitals are only about 0.73 em high, so there they may be set larger
+ * than the cell is high (0.86 of it is ink), up to `goal`; small letters hang lower and stay inside it. */
+export function bannerFit(i: { w: number; h: number; text: string; note: boolean; wide?: number; line?: { goal: number; caps: boolean } }): { px: number; note: number } {
   const w = i.w / (i.wide ?? 1);
   const note = i.note && i.h >= 58 ? clamp(i.h * 0.2, 11, 34) : 0;
   const h = i.h - (note ? note * 1.4 : 0);
   const words = i.text.split(' ');
   const len = (parts: string[]) => Math.max(...parts.map((p) => p.length));
-  const one = Math.min(h * 0.72, w / textWidth(i.text.length, 1, true));
+  const one = Math.min(i.line ? Math.min(h * (i.line.caps ? 1.17 : 0.9), Math.max(h * 0.86, i.line.goal)) : h * 0.72, w / textWidth(i.text.length, 1, true));
   let two = 0;
-  for (let k = 1; k < words.length; k++) two = Math.max(two, Math.min((h / 2) * 0.82, w / textWidth(len([words.slice(0, k).join(' '), words.slice(k).join(' ')]), 1, true)));
+  if (!i.line) for (let k = 1; k < words.length; k++) two = Math.max(two, Math.min((h / 2) * 0.82, w / textWidth(len([words.slice(0, k).join(' '), words.slice(k).join(' ')]), 1, true)));
   return { px: Math.round(clamp(Math.max(one, two), 11, 120) * 10) / 10, note: Math.round(note * 10) / 10 };
 }
 

@@ -903,7 +903,10 @@ Missions, Gunner, Ground vehicle, Session and server.
   an attack; gear down (Ship, whose flight panel turns to the landing); guns mode outside NAV; quantum mode
   while flying; then the Follow table. `designerdashboard.test.ts` runs it.
 - **Order.** Over a page one thin line for the worst warning ("All clear" in small words while calm; combat
-  and gunner have the full banner instead). Then what the moment is about, what the ship has left, the
+  and gunner have the full banner instead). While it warns it is drawn higher, over the titles of the
+  panels below it and nothing else (`warningHeight`, measured in `DesignPage.svelte`), its words as
+  large as the page's large readouts; the grid does not move, it takes no touch and does not breathe.
+  Old readings keep it low, so STALE stays in sight. The strict render finds content under it. Then what the moment is about, what the ship has left, the
   keys, and last the compact rows (`panels/dash.ts`: you, the contract, notes). A smaller screen
   drops from the end, never swaps (test). Combat, Gunner, Quantum travel, Mining controls, Ground
   vehicle and On foot use the dashboard's own arrangements, so a thing has one place.

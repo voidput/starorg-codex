@@ -54,6 +54,8 @@ test('a banner shows the first that holds; nothing known is not "all clear"', ()
   assert.equal(bannerOf(items, {}, null).t, 'missing');
   assert.ok(bannerFit({ w: 60, h: 20, text: 'x'.repeat(40), note: true }).px >= 11);
   assert.ok(bannerFit({ w: 4000, h: 4000, text: 'A', note: false }).px <= 120);
+  assert.equal(bannerFit({ w: 2500, h: 50, text: 'Missile inbound', note: false, line: { goal: 58, caps: true } }).px, 58, 'a line across a page fills its height with capitals');
+  assert.equal(bannerFit({ w: 2500, h: 50, text: 'Missile inbound', note: false, line: { goal: 90, caps: false } }).px, 45, 'small letters keep inside it');
 });
 
 test('clock, chart and history', () => {

@@ -22,6 +22,13 @@ export const LYING_H = 640;
  */
 export const pageHeight = (w: number, h: number): number => (h > 0 && h < 480 && w > h && w / h < 3 ? LYING_H : h);
 
+/**
+ * How high a page's message line is drawn while it warns: its own `row` where that holds words of
+ * `px` (the size of the page's large readouts), else down to `limit`, where the content of the
+ * panels below it begins: over their titles whole, never half, and over nothing else.
+ */
+export const warningHeight = (row: number, limit: number, px: number): number => (px / 0.72 + 18 <= row ? row : Math.max(row, Math.floor(limit)));
+
 /** Smallest type a small cell shrinks its words to; under it they are cut with an ellipsis. */
 export const MIN_WORD_PX = 11;
 

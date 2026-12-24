@@ -5,7 +5,7 @@
 export interface Finding {
   tile: string;
   panel: string;
-  what: 'cut' | 'small' | 'over' | 'outside' | 'button' | 'dropped';
+  what: 'cut' | 'small' | 'over' | 'outside' | 'button' | 'dropped' | 'covered';
   text: string;
   detail: string;
 }
@@ -45,6 +45,14 @@ export function inspect(root: Element): Finding[] {
   for (const tile of root.querySelectorAll<HTMLElement>('[data-tile]')) {
     const name = tile.dataset.tile!;
     const zoom = tile.getBoundingClientRect().width / tile.offsetWidth;
+    // A warning line lies over titles only: no value, word or key of another panel under it.
+    for (const line of tile.querySelectorAll<HTMLElement>('.dz-line > .cp')) {
+      const l = line.getBoundingClientRect();
+      for (const e of tile.querySelectorAll<HTMLElement>('.dz-cell:not(.dz-line) .cp-body')) {
+        const r = e.getBoundingClientRect();
+        if (r.bottom > l.top && r.top < l.bottom - 0.5) out.push({ tile: name, panel: e.closest('.cp')?.querySelector('.cp-title')?.textContent ?? '', what: 'covered', text: (line.querySelector('.cp-banner-text')?.textContent ?? '').trim(), detail: `${Math.round((l.bottom - r.top) / zoom)} px` });
+      }
+    }
     for (const cp of tile.querySelectorAll<HTMLElement>('.cp')) {
       const panel = cp.querySelector('.cp-title')?.textContent ?? '';
       const add = (what: Finding['what'], e: Element, detail: string) => out.push({ tile: name, panel, what, text: (e.textContent ?? '').trim().slice(0, 40), detail });

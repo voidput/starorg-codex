@@ -246,6 +246,22 @@
   width: 100%;
   height: 100%;
 }
+/* A message line that warns grows over the titles below it (DesignPage.svelte), opaque and still; it
+   never takes a touch. Old readings keep it low, so the panels' STALE marks stay in sight. */
+.dz-page > .dz-line {
+  pointer-events: none;
+}
+.dz-page > .dz-line:has(.cp:not([data-stale]) .cp-banner:is([data-tone='warn'], [data-tone='danger'])) {
+  z-index: 2;
+}
+.dz-page > .dz-line > .cp:not([data-stale]):has(.cp-banner:is([data-tone='warn'], [data-tone='danger'])) {
+  height: var(--dz-warn, 100%);
+  /* A look's background may be see-through: the window's own colour under it. */
+  background: linear-gradient(var(--look-bg), var(--look-bg)) var(--background, #000);
+}
+.dz-line .cp-banner::before {
+  animation: none !important;
+}
 .dz-missing {
   display: grid;
   place-items: center;

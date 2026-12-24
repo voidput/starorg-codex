@@ -12,7 +12,7 @@
   import { TONE_WORD } from '@/lib/designer/values';
   import MissingFace from './MissingFace.svelte';
 
-  let { el, values, rule, wide = 1 }: { el: BannerEl; values: TelemetrySignals | null; rule: RuleValues; wide?: number } = $props();
+  let { el, values, rule, wide = 1, goal = 0, caps = false }: { el: BannerEl; values: TelemetrySignals | null; rule: RuleValues; wide?: number; /** The size a one-row warning aims at, CSS px. */ goal?: number; caps?: boolean } = $props();
   let w = $state(0);
   let h = $state(0);
   const b = $derived(bannerOf(el.items, rule, values));
@@ -23,7 +23,9 @@
   const tone = $derived(b.t === 'on' ? (b.item.tone ?? 'warn') : null);
   const icon = $derived(tone === 'danger' || tone === 'warn');
   const iconW = $derived(icon && h >= 34 && w >= 170 ? Math.min(h * 0.5, w * 0.16, 72) : 0);
-  const fit = $derived(bannerFit({ w: w - 24 - (iconW ? iconW + 10 : 0), h: h < 44 ? h - 2 : h - 10, text, note: b.t === 'on' && !!b.item.note, wide }));
+  /** A row across a page: its words fill the height it has. */
+  const line = $derived(b.t === 'on' && !b.item.note && h > 0 && w / h >= 9);
+  const fit = $derived(bannerFit({ w: w - 24 - (iconW ? iconW + 10 : 0), h: line ? h : h < 44 ? h - 2 : h - 10, text, note: b.t === 'on' && !!b.item.note, wide, line: line ? { goal, caps } : undefined }));
 </script>
 
 <div class="cp-banner" data-tone={tone ?? undefined} data-calm={b.t !== 'on' || undefined} bind:clientWidth={w} bind:clientHeight={h} role="status">

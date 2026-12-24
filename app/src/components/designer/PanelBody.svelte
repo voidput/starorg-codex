@@ -245,7 +245,7 @@
           {:else if e.kind === 'chart'}
             <ChartElement el={e} {values} {now} {history} labelPx={typeOf(e).label} {wide} />
           {:else if e.kind === 'banner'}
-            <BannerElement el={e} {values} {rule} {wide} />
+            <BannerElement el={e} {values} {rule} {wide} goal={valuePx * 2.6} caps={look.type.caps} />
           {:else if e.kind === 'clock'}
             <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} {wide} />
           {:else if e.kind === 'ship'}
