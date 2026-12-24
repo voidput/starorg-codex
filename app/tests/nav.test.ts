@@ -35,7 +35,7 @@ test('the Cockpit group sits between Game and Dev only while Live telemetry is o
     assert.ok(!navItems(dev).some((i) => isCockpitScreen(i.id)), 'hidden while Live telemetry is off');
     assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'));
   }
-  const cockpit = ['Cockpit', ['telemetry:', 'tele-missions:', 'tele-sharing:', 'tele-display:']];
+  const cockpit = ['Cockpit', ['telemetry:', 'tele-missions:', 'tele-sharing:', 'tele-display:', 'devices:']];
   assert.deepEqual(layout(false, true)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
   assert.deepEqual(layout(false, true)[3], cockpit);
   assert.deepEqual(layout(false, true).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);

@@ -6,7 +6,9 @@
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
  * opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
  */
-export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | CockpitScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
+export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
+/** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed last in the Cockpit group. */
+export type DevicesScreenId = 'devices';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
 export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | 'tele-display';
 export type DevScreenId = 'explorer' | 'datasets' | 'diff' | 'files';
@@ -74,6 +76,11 @@ export const COCKPIT_GROUP: NavGroup = {
     { id: 'tele-display', label: 'Display window', description: 'The telemetry display window: open it, its monitor, frame and first page', key: '' },
   ],
 };
+/**
+ * Devices (experimental): hardware lights that follow the game. Shown at the end of the Cockpit
+ * group, but not a Cockpit page: it opens with Live telemetry off too (it says why its lights wait).
+ */
+export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', description: 'Lights on your own hardware that follow the game: bind, test, customise', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'tele-display'];
@@ -101,7 +108,8 @@ export const isDevScreen = (s: ScreenId): s is DevScreenId => (DEV_SCREENS as re
  */
 export function navGroups(dev: boolean, telemetry = false): NavGroup[] {
   const app = NAV[NAV.length - 1]!;
-  const middle = [...(telemetry ? [COCKPIT_GROUP] : []), ...(dev ? [DEV_GROUP] : [])];
+  const cockpit: NavGroup = { ...COCKPIT_GROUP, items: [...COCKPIT_GROUP.items, DEVICES_ITEM] };
+  const middle = [...(telemetry ? [cockpit] : []), ...(dev ? [DEV_GROUP] : [])];
   const last = dev ? { ...app, items: app.items.map((i) => (i.id === 'settings' ? { ...i, key: '0' } : i)) } : app;
   return [...NAV.slice(0, -1), ...middle, last];
 }
