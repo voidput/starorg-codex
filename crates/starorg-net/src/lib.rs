@@ -293,6 +293,55 @@ const RELEASES_PER_PAGE: usize = 100;
 /// and older LIVE builds stay listed once newer PTU releases push them down.
 const RELEASE_PAGES: usize = 3;
 
+/// Where the releases feed is served: `github.com`, not the API, so it is not counted
+/// against the API's unsigned limit (about 60 calls an hour per address).
+const WEB: &str = "https://github.com";
+
+impl GitHubTransport {
+    /// The newest releases from the repository's Atom feed (`/releases.atom`, about the
+    /// ten newest): tag and title only. A second source for [`DumpTransport::releases`] when
+    /// the API refuses. The feed names the repository but cannot prove its id, so it only
+    /// says which builds exist: every file is still fetched through the verified API and
+    /// checked against its tree.
+    pub fn feed_releases(&self) -> Result<Vec<ReleaseInfo>, SourceError> {
+        let url = format!("{WEB}/{}/releases.atom", self.repo);
+        let body = self
+            .get(&url, MAX_API_BYTES)?
+            .ok_or_else(|| SourceError::Unavailable(format!("{url}: not found")))?;
+        Ok(parse_release_feed(&String::from_utf8_lossy(&body)))
+    }
+}
+
+/// `<entry>`s of a GitHub releases feed: the tag from the entry's `/releases/tag/<tag>` link
+/// and its `<title>`. Entries without both are skipped.
+pub fn parse_release_feed(xml: &str) -> Vec<ReleaseInfo> {
+    let between = |s: &str, a: &str, b: &str| -> Option<String> {
+        let i = s.find(a)? + a.len();
+        let j = s[i..].find(b)? + i;
+        Some(s[i..j].to_string())
+    };
+    let unescape = |t: String| {
+        t.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
+    };
+    xml.split("<entry>")
+        .skip(1)
+        .filter_map(|e| {
+            let tag = between(e, "/releases/tag/", "\"")?;
+            let title = unescape(between(e, "<title>", "</title>")?);
+            (!tag.is_empty()).then(|| ReleaseInfo {
+                tag: unescape(tag),
+                title,
+                body: String::new(),
+                published: between(e, "<updated>", "</updated>"),
+            })
+        })
+        .collect()
+}
+
 impl DumpTransport for GitHubTransport {
     fn releases(&self) -> Result<Vec<ReleaseInfo>, SourceError> {
         self.verify()?;
@@ -421,6 +470,22 @@ impl starorg_core::first_seen::IndexTransport for GitHubTransport {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_release_feed_gives_tags_and_titles() {
+        let xml = r#"<feed><title>Release notes</title>
+<entry><id>tag:github.com,2008:Repository/1/5.0.205.51942</id><updated>2026-12-20T01:02:03Z</updated>
+<link rel="alternate" type="text/html" href="https://github.com/voidput/sc-gamedata-dumps/releases/tag/5.0.205.51942"/>
+<title>5.0.0 LIVE (5.0.205.51942) &amp; more</title></entry>
+<entry><link href="https://github.com/x/y/releases/tag/5.0.205.26720"/><title>5.0.0 PTU (5.0.205.26720)</title></entry>
+<entry><title>no link</title></entry></feed>"#;
+        let r = parse_release_feed(xml);
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].tag, "5.0.205.51942");
+        assert_eq!(r[0].title, "5.0.0 LIVE (5.0.205.51942) & more");
+        assert_eq!(r[0].published.as_deref(), Some("2026-12-20T01:02:03Z"));
+        assert_eq!(r[1].title, "5.0.0 PTU (5.0.205.26720)");
+    }
+
     use super::*;
     use crate::test_server::{Answer, Server, moved, ok};
     use starorg_core::first_seen::IndexTransport;

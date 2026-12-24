@@ -152,8 +152,14 @@ fn go_online(cfg: &mut starorg_mcp::store::StoreConfig) -> Result<(), String> {
         starorg_net::GitHubTransport::new(),
     )));
     let online_cache = cfg.cache_dir.join("online");
+    let uex = UexOnline::from_env()?;
+    // The shop files the app downloads (where_to_buy, shop_inventory, the sources' shop
+    // lines), fetched here in the background and shared by every server on this cache.
+    let market = online_cache.join("uex-market");
+    refresh_market(market.clone(), uex.token.clone());
+    cfg.uex_dir = Some(market);
     cfg.uex_api = Some(Arc::new(starorg_mcp::online::uex::CachedUex::new(
-        UexOnline::from_env()?,
+        uex,
         online_cache.join("uex"),
     )));
     cfg.wiki_api = Some(Arc::new(starorg_mcp::online::wiki::CachedWiki::new(
@@ -163,13 +169,98 @@ fn go_online(cfg: &mut starorg_mcp::store::StoreConfig) -> Result<(), String> {
         online_cache.join("wiki"),
     )));
     if cfg.channels.is_empty() {
-        cfg.channels = starorg_mcp::online::dump_channels(&starorg_net::GitHubTransport::new())?;
+        let gh = starorg_net::GitHubTransport::new();
+        cfg.channels = starorg_mcp::online::dump_channels_saved(
+            &gh,
+            &|| gh.feed_releases().map_err(|e| e.to_string()),
+            &online_cache.join("dump-channels.json"),
+        )?;
     }
     Ok(())
 }
 
 /// UEX Corp's API for the uex_* tools, with the token of `UEX_TOKEN` when set (from the
 /// environment only, never from a tool's arguments).
+/// How old the UEX market files may get before a server fetches them again.
+#[cfg(feature = "online")]
+const MARKET_TTL: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+
+/// A fetch older than this is taken as dead and its lock ignored.
+#[cfg(feature = "online")]
+const MARKET_LOCK_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Fetch the UEX market files into `dir` in the background when they are missing or older
+/// than [`MARKET_TTL`]. One server fetches at a time (a lock file beside them); the others,
+/// and the tools until the files are there, go on without them. A refused token is retried
+/// without it (the endpoints are public).
+#[cfg(feature = "online")]
+fn refresh_market(dir: std::path::PathBuf, token: Option<String>) {
+    use starorg_net::uex;
+    let age = |p: &std::path::Path| {
+        std::fs::metadata(p)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+    };
+    let fresh = |f: &str| age(&dir.join(f)).is_some_and(|a| a < MARKET_TTL);
+    if fresh(uex::PRICES_FILE) && fresh(uex::VEHICLE_PRICES_FILE) {
+        return;
+    }
+    // The lock holds the fetching server's process id: a server that ended mid-fetch (a
+    // short session) leaves a lock the next one may take at once.
+    let lock = dir.join(".fetching");
+    let holder_alive = std::fs::read_to_string(&lock)
+        .ok()
+        .and_then(|p| p.trim().parse::<u32>().ok())
+        .is_none_or(|pid| {
+            !cfg!(target_os = "linux") || std::path::Path::new(&format!("/proc/{pid}")).exists()
+        });
+    if holder_alive && age(&lock).is_some_and(|a| a < MARKET_LOCK_TTL) {
+        return;
+    }
+    let _ = std::fs::remove_file(&lock);
+    let taken = std::fs::create_dir_all(&dir).is_ok()
+        && std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock)
+            .and_then(|mut f| {
+                use std::io::Write;
+                write!(f, "{}", std::process::id())
+            })
+            .is_ok();
+    if !taken {
+        return;
+    }
+    std::thread::spawn(move || {
+        let t = uex::HttpTransport::new();
+        let r = match uex::fetch_market(&t, &dir, token.as_deref()) {
+            Err(uex::UexError::Token(_)) if token.is_some() => uex::fetch_market(&t, &dir, None),
+            r => r,
+        };
+        match r {
+            Ok(rep) => eprintln!(
+                "starorg-codex mcp: UEX market prices fetched ({} item prices, {} terminals)",
+                rep.prices, rep.terminals
+            ),
+            Err(e) => eprintln!("starorg-codex mcp: UEX market prices not fetched: {e}"),
+        }
+        let v = match uex::fetch_vehicle_prices(&t, &dir, token.as_deref()) {
+            Err(uex::UexError::Token(_)) if token.is_some() => {
+                uex::fetch_vehicle_prices(&t, &dir, None)
+            }
+            r => r,
+        };
+        match v {
+            Ok((buy, rent)) => eprintln!(
+                "starorg-codex mcp: UEX vehicle prices fetched ({buy} for sale, {rent} for rent)"
+            ),
+            Err(e) => eprintln!("starorg-codex mcp: UEX vehicle prices not fetched: {e}"),
+        }
+        let _ = std::fs::remove_file(&lock);
+    });
+}
+
 #[cfg(feature = "online")]
 struct UexOnline {
     transport: starorg_net::uex::HttpTransport,

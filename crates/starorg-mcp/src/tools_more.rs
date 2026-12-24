@@ -7,6 +7,7 @@ use super::{
     with_header, words,
 };
 use serde_json::{Map, Value, json};
+use starorg_gamedata::query::shops::{UexTerminal, place_matches, terminal_location};
 use std::collections::{BTreeMap, HashMap};
 
 fn s(v: &Value, k: &str) -> Option<String> {
@@ -1367,9 +1368,162 @@ pub(super) fn voice_guide(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     Ok(with_header(ctx, out))
 }
 
+// --- ship and vehicle sellers --------------------------------------------------------------
+
+/// The UEX vehicle price file `mcp --online` keeps beside the item prices.
+pub(super) const VEHICLE_FILE: &str = "uex-vehicle-prices.json";
+
+const NO_VEHICLE_SHOPS: &str = "no ship or vehicle shop data here: it is UEX's vehicle price list, which `mcp --online` downloads; a missing seller does not mean nothing sells it";
+
+/// Lower-case words of a name or class key (`ARGO_ATLS_GEO` reads as `argo atls geo`).
+fn name_words(s: &str) -> Vec<String> {
+    s.to_lowercase()
+        .replace(['_', '-'], " ")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
+
+/// `long` is `short`, or `short` after one leading word (a maker: "Drake Cutlass Black",
+/// "ARGO_ATLS_GEO"). Not one more word at the end: "Cutlass Black Plushie" is an item.
+fn maker_and(long: &[String], short: &[String]) -> bool {
+    !short.is_empty() && (long == short || long.get(1..) == Some(short))
+}
+
+/// The vehicle of `names` that `q` names, with or without its maker.
+fn vehicle_named<'n>(q: &str, names: impl Iterator<Item = &'n str>) -> Option<&'n str> {
+    let qw = name_words(q);
+    names
+        .filter(|n| maker_and(&qw, &name_words(n)))
+        .max_by_key(|n| name_words(n).len())
+}
+
+/// A game ship or vehicle that `q` names, the other way round: the game's names carry the
+/// maker ("Drake Cutlass Black"), so `q` may leave one word out.
+fn game_vehicle_named(ctx: &Ctx<'_>, q: &str) -> Option<String> {
+    let ships = ctx.json("game-ships").ok()?;
+    let qw = name_words(q);
+    arr(&ships, "vehicles")
+        .iter()
+        .filter_map(|v| s(v, "name"))
+        .find(|n| maker_and(&name_words(n), &qw))
+}
+
+/// `YYYY-MM-DD` of a Unix time in seconds.
+fn day_of(secs: f64) -> String {
+    let days = (secs / 86_400.0).floor() as i64;
+    // Civil from days (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Who sells or rents the ship or vehicle `q` names, from [`VEHICLE_FILE`]: `None` when `q`
+/// names no vehicle. Rows carry the terminal, its place and the price, cheapest first; with
+/// `place`, only that place's rows, plus how many and the cheapest elsewhere. Without the
+/// file, a vehicle the game data knows gets a note instead of an empty list.
+pub(super) fn vehicle_sellers(
+    ctx: &Ctx<'_>,
+    q: &str,
+    place: Option<&str>,
+    terminals: &[UexTerminal],
+) -> Option<Value> {
+    let Some(file) = ctx.store.uex(VEHICLE_FILE) else {
+        let name = game_vehicle_named(ctx, q)?;
+        return Some(json!({"vehicle": name, "notes": [NO_VEHICLE_SHOPS]}));
+    };
+    let rows_of = |k: &str| arr(&file, k).to_vec();
+    let (buy, rent) = (rows_of("purchases"), rows_of("rentals"));
+    let name = vehicle_named(
+        q,
+        buy.iter()
+            .chain(&rent)
+            .filter_map(|r| r.get("vehicle_name").and_then(Value::as_str)),
+    )?
+    .to_string();
+    let side = |rows: &[Value], price: &str| -> Value {
+        let mut here = Vec::new();
+        let mut elsewhere: Vec<(f64, Value)> = Vec::new();
+        for r in rows {
+            if r.get("vehicle_name").and_then(Value::as_str) != Some(name.as_str()) {
+                continue;
+            }
+            let Some(p) = r.get(price).and_then(Value::as_f64).filter(|p| *p > 0.0) else {
+                continue;
+            };
+            let id = r.get("id_terminal").and_then(Value::as_f64);
+            let t = terminals.iter().find(|t| t.id.is_some() && t.id == id);
+            let loc = terminal_location(t, r.get("terminal_name").and_then(Value::as_str));
+            let mut row = json!({"terminal": loc.terminal, "location": loc.label, "price": p});
+            if let Some(d) = r.get("date_modified").and_then(Value::as_f64) {
+                row["updated"] = json!(day_of(d));
+            }
+            if loc.live == Some(false) {
+                row["notOnLive"] = json!(true);
+            }
+            match place {
+                Some(at) if !place_matches(&loc, at) => elsewhere.push((p, row)),
+                _ => here.push((p, row)),
+            }
+        }
+        here.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut v = json!({"shops": here.into_iter().map(|x| x.1).collect::<Vec<_>>()});
+        if !elsewhere.is_empty() {
+            v["shopsElsewhere"] = json!(elsewhere.len());
+            elsewhere.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v["cheapestElsewhere"] = elsewhere.swap_remove(0).1;
+        }
+        v
+    };
+    let mut v = json!({
+        "vehicle": name,
+        "buy": side(&buy, "price_buy"),
+        "rent": side(&rent, "price_rent"),
+        "source": "UEX (player-reported), not game files",
+    });
+    if let Some(f) = file.get("_fetched") {
+        v["fetched"] = f.clone();
+    }
+    Some(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vehicle_is_named_with_or_without_its_maker() {
+        let names = [
+            "ATLS GEO",
+            "ATLS",
+            "Cutlass Black",
+            "Cutlass Blue",
+            "Zz Hauler",
+        ];
+        let pick = |q| vehicle_named(q, names.iter().copied());
+        assert_eq!(pick("ATLS GEO"), Some("ATLS GEO"));
+        assert_eq!(pick("ARGO_ATLS_GEO"), Some("ATLS GEO"));
+        assert_eq!(pick("atls"), Some("ATLS"));
+        assert_eq!(pick("Drake Cutlass Black"), Some("Cutlass Black"));
+        // Part of a name, or an item that only shares a word: no vehicle.
+        assert_eq!(pick("Cutlass"), None);
+        assert_eq!(pick("Cutlass Black Plushie"), None);
+        assert_eq!(pick("Pembroke Helmet"), None);
+    }
+
+    #[test]
+    fn unix_days() {
+        assert_eq!(day_of(0.0), "1970-01-01");
+        assert_eq!(day_of(1_797_666_552.0), "2026-12-19");
+        assert_eq!(day_of(951_782_400.0), "2000-02-29");
+    }
 
     #[test]
     fn families_group_ranks_of_one_ladder() {
