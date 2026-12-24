@@ -1,0 +1,56 @@
+# The Virpil device table: our own data (v2-virpil-leds.md, "Device table"). It holds what we
+# measured and facts restated in our words; the vendor's device database is not shipped and not
+# read.
+#
+# Not in this file yet, on purpose:
+# - `match`: the identity codes (base, grip) of each model. They are in the owner's notes and
+#   come in after the provenance question (spec Open 1). An entry without `match` is never
+#   matched, so every device reads as unknown and nothing is driven until they are added.
+# - `usb_product`: the product id, a second check beside the codes. Same reason.
+# - `leds` labels for Control Panel #3: all ten addresses were mapped to buttons by eye, but
+#   the map is in the owner's notes. Until it comes in, the panel shows "LED 1" to "LED 10".
+# - Prime grip LED positions: not mapped yet (R1 item 4).
+#
+# `led_count = n` means addresses 0 to n - 1.
+
+schema = 1
+
+[[model]]
+id = "control-panel-3"
+name = "Control Panel #3"
+family = "panel"
+status = "measured"
+measured = { date = "2026-12-22", os = "linux" }
+led_count = 10
+
+[[model]]
+id = "alpha-prime-left"
+name = "Constellation ALPHA Prime (left)"
+family = "prime-grip"
+# Frames seen working; what the grips showed after a reset was not written down (spec
+# "Measured" #8, R1 item 3).
+status = "measured"
+measured = { date = "2026-12-22", os = "linux" }
+led_count = 9
+
+[[model]]
+id = "alpha-prime-right"
+name = "Constellation ALPHA Prime (right)"
+family = "prime-grip"
+status = "measured"
+measured = { date = "2026-12-22", os = "linux" }
+led_count = 9
+
+[[model]]
+id = "r1-pedals"
+name = "R1 pedals"
+# No LEDs: listed, never written to.
+family = "none"
+status = "untested"
+led_count = 0
+
+[[family]]
+id = "older-grip"
+status = "untested"
+# The family rule, restated; empty until Open 1 is settled. An empty rule matches nothing.
+match = {}
