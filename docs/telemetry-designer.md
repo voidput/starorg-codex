@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -23,6 +23,10 @@ Sidebar, COCKPIT group (shown while Live telemetry is on): **Designer** and **Co
 Live telemetry page's Now tab has a **Your own screens** card with both, and your designs one
 press away.
 
+Values and words are drawn larger on a larger screen, so a page reads from where you sit: as the
+look says up to a tablet, about one and a half times that on a second monitor or a wide strip. In a
+small place words shrink to 11 px before they are cut, and a number keeps its name as long as it can.
+
 Everything you make is saved in `cockpit-layouts.json` beside the app's settings (`app.json`),
 read and written by the app only. Panels hold signal names and action names, nothing about you.
 Items made by a newer version are kept in the file untouched (the Designer says how many). A
@@ -31,7 +35,8 @@ file that cannot be read is named in the Designer; the first save keeps it besid
 
 ## Panels
 
-The Panels tab lists your panels and the built-in ones. Built-in panels are read-only: open one to
+The Panels tab lists your panels and the built-in ones, by what they are for (on foot, flight, ship
+systems, combat, quantum, missions, controls, status). Built-in panels are read-only: open one to
 look at it, or **Duplicate** it and change the copy. Yours can be edited, duplicated, shared and
 deleted (a toast offers **Undo**).
 
@@ -51,7 +56,8 @@ The panel editor has three columns:
   or live data; the look; the screen; touch, pointer or view only), the element list (select and
   reorder without dragging), the issues, and a preview in the chosen look or in every look.
 - **Inspector** (right): for the selected element its signal (picked from a searchable list of
-  the signals it can draw), "Draw as", label, unit, format, tones, its own fields, **Show when**
+  the signals it can draw), "Draw as", label, unit, format, tones, its own fields, **Text size** (the
+  look's, large or very large: for the value a panel is about), **Show when**
   (conditions on signals, "all of" or "any of", 4 levels and 16 conditions at most) and its
   place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page and the
   activities it is shown in.
@@ -77,8 +83,8 @@ asked whether to write yours over it or keep theirs.
 A look styles your screen designs only, never the app's own screens. Built-in looks: HUD, Dark
 and Light (the stream overlay's), and Phosphor (one green hue, grid, corner marks), Operations
 (near-black blue, cyan, orange for what matters), Bulkhead (cut corners, a double orange edge with
-glow) and Conduit (slate and teal: a narrow band that turns into a side rail of blocks, pill buttons). They
-are read-only; Duplicate one to make your own.
+glow) and Conduit (slate and teal: a narrow band that turns into a side rail of blocks, pill buttons); and
+the ship makers' (Drake so far), in the colour and line of that maker's own HUD. They are read-only; Duplicate one to make your own.
 
 The look editor has every token on the left (colour, shape, type, effects, frame, variants per
 element kind) and a live sample page on the right with the contrast figures. Text on the surface,
@@ -108,9 +114,18 @@ ship, on foot), all showing the first page: point a row at another page to use i
 picking a page yourself pauses following until what you do changes; **Follow again** goes back
 to it after the usual wait.
 
+**Ready-made** designs are listed under yours, drawn with made-up values on the screen shape you pick
+(strip, wide, desk, tall, column). **Open** shows one in Cockpit view as it is; **Duplicate** makes
+your own copy to change. Every ready-made design is laid out by hand for all five shapes.
+
+**Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
+when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while
+you are on foot. A page with a look of its own keeps it.
+
 ## Cockpit view
 
-Pick a design; it shows live (the stream starts while the page is open, as on Live telemetry).
+With no design of your own it starts with the ready-made ones; **All ready-made** brings the list back
+later, and **Duplicate to change it** copies the one shown. Pick a design; it shows live (the stream starts while the page is open, as on Live telemetry).
 The shape of the area picks the arrangement; turning a device or resizing changes it at once and
 saves nothing. **This screen is**: Automatic (a coarse pointer is touch), Touch (44 px targets,
 swipe between pages), Pointer (page tabs, Left / Right / Home / End, Page Up / Page Down) or View
