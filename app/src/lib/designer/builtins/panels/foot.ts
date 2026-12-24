@@ -38,6 +38,9 @@ const WARNINGS: LampsEl['items'] = [
   { signal: 'alert.thirst_low', label: 'Thirst', icon: 'droplets' },
 ];
 
+/** In the words every other light here uses. */
+const WARNED: LampsEl['items'] = WARNINGS.map((w) => ({ ...w, map: { active: 'Active', clear: 'Clear' } }));
+
 export default panels({
   id: 'foot',
   label: 'On foot',
@@ -121,11 +124,11 @@ export default panels({
       name: 'Body warnings',
       title: 'Warnings',
       size: { default: [10, 3], min: [9, 3], max: [24, 6] },
-      elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 4, items: WARNINGS }],
+      elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 4, items: WARNED }],
       shapes: {
-        desk: { elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 2, items: WARNINGS }] },
-        tall: { elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 2, items: WARNINGS }] },
-        column: { elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 1, items: WARNINGS }] },
+        desk: { elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 2, items: WARNED }] },
+        tall: { elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 2, items: WARNED }] },
+        column: { elements: [{ kind: 'lamps', at: [0, 0, 24, 24], size: 'l', columns: 1, items: WARNED }] },
       },
     },
     'builtin-food-drink': {

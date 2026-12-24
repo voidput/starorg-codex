@@ -8,10 +8,11 @@ export default builtinDesign({
   id: 'builtin-design-combat',
   name: 'Combat',
   about: 'Threats first, then shields, hull and countermeasures, guns and the actions of a fight.',
-  order: 40,
+  order: 25,
   made_for: 'touch',
   shape: 'strip',
   look: 'ops',
+  follow_maker: true,
   sample: 'ship',
   pages: [
     page({

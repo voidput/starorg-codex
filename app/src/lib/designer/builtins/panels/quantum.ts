@@ -39,8 +39,7 @@ function phase(at: Rect, size: TextSize): StackEl {
 }
 
 const eta = { kind: 'timer', signal: 'ship.quantum.eta', label: 'Arrival in', done_text: 'Arriving' } satisfies Omit<TimerEl, 'at'>;
-// Metres with separators: the `distance` format stops at kilometres and writes ten figures in a row.
-const distance = { kind: 'readout', signal: 'ship.quantum.distance', label: 'Distance left', format: 'int' } satisfies Omit<ReadoutEl, 'at'>;
+const distance = { kind: 'readout', signal: 'ship.quantum.distance', label: 'Distance left', format: 'distance' } satisfies Omit<ReadoutEl, 'at'>;
 const done = { signal: 'ship.quantum.progress', label: 'Jump done' };
 const spool = { signal: 'ship.quantum.spool', label: 'Spool' };
 const calibration = { signal: 'ship.quantum.calibration', label: 'Calibration' };
@@ -59,8 +58,8 @@ const noFigures = (at: Rect): Element => ({ kind: 'text', at, size: 'l', role: '
 
 const floor = { kind: 'readout', signal: 'ship.quantum.floor', label: 'Altitude', map: { clear: 'Clear', low: 'Too low' }, tones: [{ is: 'low', tone: 'warn' }, { is: 'clear', tone: 'ok' }] } satisfies Omit<ReadoutEl, 'at'>;
 const mode = { kind: 'readout', signal: 'control.master_mode', label: 'Mode', map: { NAV: 'NAV', SCM: 'SCM', STEALTH: 'Stealth' }, tones: [{ is: 'NAV', tone: 'ok' }] } satisfies Omit<ReadoutEl, 'at'>;
-const drive = { kind: 'readout', signal: 'ship.lamp.qdrv', label: 'Drive health', map: { off: 'Off', nominal: 'OK', minor: 'Minor fault', major: 'Major fault', unknown: 'Unknown' } } satisfies Omit<ReadoutEl, 'at'>;
-const tank = { kind: 'readout', ...fuel, format: 'percent' } satisfies Omit<ReadoutEl, 'at'>;
+const drive = { kind: 'readout', signal: 'ship.lamp.qdrv', label: 'Drive', map: { off: 'Off', nominal: 'OK', minor: 'Minor fault', major: 'Major fault', unknown: 'Unknown' } } satisfies Omit<ReadoutEl, 'at'>;
+const tank = { kind: 'readout', ...fuel, label: 'Fuel', format: 'percent' } satisfies Omit<ReadoutEl, 'at'>;
 const nav = { kind: 'button', action: 'v_master_mode_set_nav', label: 'NAV mode', icon: 'locate-fixed' } satisfies Omit<ButtonEl, 'at'>;
 const quantumMode = { kind: 'button', action: 'v_set_quantum_mode', label: 'Set quantum mode', icon: 'rocket' } satisfies Omit<ButtonEl, 'at'>;
 const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: 'map' } satisfies Omit<ButtonEl, 'at'>;

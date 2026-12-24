@@ -55,8 +55,8 @@ const tank = (draw: (l: Level, at: Rect) => Element, at: Rect): StackEl => ({
 
 // ---- Warning lights -------------------------------------------------------------------------------
 
-const SYSTEM = { nominal: 'OK', off: 'OFF', minor: 'MINOR', major: 'MAJOR', unknown: '–' };
-const THREAT = { ...SYSTEM, nominal: 'CLEAR', off: 'CLEAR' };
+const SYSTEM = { nominal: 'OK', off: 'Off', minor: 'Minor', major: 'Major', unknown: '–' };
+const THREAT = { ...SYSTEM, nominal: 'Clear', off: 'Clear' };
 const LIGHTS: LampsEl['items'] = [
   ...(['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr'] as const).map((k) => ({ signal: `ship.lamp.${k}`, label: k.toUpperCase(), map: SYSTEM })),
   ...(['prox', 'hit', 'misl'] as const).map((k) => ({ signal: `ship.lamp.${k}`, label: k.toUpperCase(), map: THREAT })),
@@ -79,7 +79,7 @@ const GRAVITY: Switch = { signal: 'ship.power.gravity_generators', label: 'Gravi
 // (PWR among the warning lights says it).
 const SIX = [SHIELDS, WEAPONS, THRUSTERS, COOLERS, SENSORS, LIFE];
 const EIGHT = [SHIELDS, WEAPONS, THRUSTERS, COOLERS, EMITTERS, SENSORS, LIFE, GRAVITY];
-const switches = (items: Switch[], columns: number, at: Rect = [0, 0, 24, 24]): LampsEl => ({ kind: 'lamps', at, size: 'xl', columns, items });
+const switches = (items: Switch[], columns: number, at: Rect = [0, 0, 24, 24]): LampsEl => ({ kind: 'lamps', at, size: 'xl', columns, items: items.map((i) => ({ ...i, map: { ON: 'On', OFF: 'Off' } })) });
 
 const shieldsKey = (at: Rect): ButtonEl => ({ kind: 'button', at, action: 'v_power_toggle_shields', icon: 'shield-check' });
 const weaponsKey = (at: Rect): ButtonEl => ({ kind: 'button', at, action: 'v_power_toggle_weapons', icon: 'crosshair' });

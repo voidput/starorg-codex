@@ -68,6 +68,9 @@ export interface ReadoutFit {
 
 const GAP = 6;
 
+/** A value's length in figures: M, W and % run about half a figure wider, other capitals a little ("SCM", "NAV", "90%"). */
+const figures = (v: string): number => v.length + 0.45 * (v.match(/[MWm%]/g)?.length ?? 0) + 0.12 * (v.match(/[A-LN-VX-Z]/g)?.length ?? 0);
+
 /** Which parts of a readout show in its cell, and the value's size. */
 export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   // A wide face is a narrower cell.
@@ -75,7 +78,8 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   const h = Math.max(0, i.h);
   const minPx = Math.max(9, Math.min(i.labelPx, i.valuePx));
   const unitW = (px: number) => (i.unit ? textWidth(i.unit.length, Math.max(11, px * 0.6)) + 3 : 0);
-  const valueW = (px: number, unit: boolean) => textWidth(i.value.length, px) + (unit ? unitW(px) : 0);
+  const chars = figures(i.value);
+  const valueW = (px: number, unit: boolean) => textWidth(chars, px) + (unit ? unitW(px) : 0);
   const toneW = (lpx: number) => (i.toneWord ? textWidth(i.toneWord.length, toneWordPx(lpx), true) + GAP : 0);
   const labelW = (lpx: number) => (i.label ? textWidth(i.label.length, lpx, true) : 0);
   // The label's size follows its cell as the CSS does: 30 % of the height at most, shrunk to the
@@ -101,7 +105,7 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   if (fits(false, !!i.toneWord, !!i.unit, top)) return out(false, !!i.toneWord, !!i.unit, top);
   for (let px = top; px >= minPx; px = Math.floor(px) - (px === Math.floor(px) ? 1 : 0)) if (fits(false, false, !!i.unit, px)) return out(false, false, !!i.unit, px);
   // Last: the value alone, as large as the width allows (never under 8 px).
-  const alone = Math.max(8, Math.min(minPx, w / Math.max(1, textWidth(i.value.length, 1))));
+  const alone = Math.max(8, Math.min(minPx, w / Math.max(1, textWidth(chars, 1))));
   return out(false, false, false, Math.floor(alone));
 }
 

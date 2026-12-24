@@ -858,6 +858,29 @@ takes lower-case names only and the game calls it `toggleEquipHelmet`, so the ap
 everywhere, not only in a panel. Not verified: a running game, WebKitGTK and WebView2 (headless
 Chromium only), a real 2560x720 touch strip.
 
+### Built so far: step U7 (the ready-made set)
+
+The eight work packages below, merged: 57 panels in ten groups, 14 designs, 24 looks (17 makers).
+The list opens with **Full dashboard** and **Pocket**, then Flight, Combat, Quantum travel, Landing,
+Ship systems, On foot, Mining, Controls pad, Missions, Gunner, Ground vehicle, Session and server.
+What a panel or design holds is in its own file under `builtins/`.
+
+- **The two dashboards** share their pages (ship, combat, quantum, mining, salvage, ground vehicle, on
+  foot) and their page logic (`builtins/_dashboard.ts`): an attack shows Combat; gear down holds Ship;
+  guns mode outside NAV shows Combat; then the Follow table. `designerdashboard.test.ts` runs it.
+- **One family.** Every design uses Operations; the ones for a ship follow its maker. What the moment is
+  about comes first, then shields, hull and fuel, then lights and keys. Lights speak in one way (OK,
+  Off, Minor, Major, Clear, Active).
+- **Drawing.** An element is keyed by place, kind and signal: by place alone, a tile that changed shape
+  could throw in Svelte's list update and stay half drawn. Letters with tails are whole. A lamp's
+  words grow with its cell. A key's long name takes a second line. Distances go on in Mm and Gm.
+- **Previews** draw one moment, `PREVIEW_T`: mid-flight and mid-jump. `render-builtins.cjs --overview`
+  adds a sheet per screen with every design.
+
+Known: Full dashboard is for a monitor, a touch strip or a tablet. On a phone lying on its side it
+takes the strip's arrangement and gets too small (Pocket is the one for a phone, either way up). The
+17 maker looks were drawn on all eight screens; on a phone some still cut a word.
+
 ### Adding built-ins
 
 One file each, no shared file to edit, so several people can add at once:
@@ -894,8 +917,7 @@ What makes one good, from the worked example:
 ### Built-in parity
 
 Everything the owner's OpenXeon tiles show, beside what a built-in or user-made panel can show here.
-**Have**: a panel exists. **Panel**: signals are there, a built-in is planned (package in brackets, see
-"Work packages"). **v2**: needed a signal, added in catalogue version 2. **Element**: would need a new
+**Have**: a panel exists (the package that built it in brackets, see "Work packages"). **v2**: needed a signal, added in catalogue version 2. **Element**: would need a new
 element kind. **No data**: neither the frame nor the Game.log fold has it. **Identity**: the data can
 name a person or a place, so no panel shows it.
 
@@ -921,75 +943,75 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Helmet, with its air check |  | ground | the press gate refuses the name (step U6) | not possible yet |
 | Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own | have |
 | **Flight** | | | | |
-| Speed, heading, heading tape | yes | flight | `builtin-speed`, `-heading` | have; large (P1) |
-| Altitude, radar altitude, climb rate | yes | dial | `builtin-altitude`, `builtin-landing` | v2, Panel (P1) |
-| Air density | yes | nav | `ship.atmosphere` | v2, Panel (P1) |
+| Speed, heading, heading tape | yes | flight | `builtin-speed`, `-heading` | have, large too (P1) |
+| Altitude, radar altitude, climb rate | yes | dial | `builtin-altitude`, `builtin-landing` | v2, have (P1) |
+| Air density | yes | nav | `ship.atmosphere` | v2, have (P1) |
 | G now, peak, why G-safe is not in force | yes | yes | `builtin-g`, `builtin-assists` | have; the reason in words: No data as a signal |
-| Boost ring, burning, spent | yes | yes | `ship.boost.engaged`, `.critical` | v2, Panel (P1) |
-| Flight computer chips off their usual state (core, stability, command, gravity compensation, limiter, cruise, wind) | yes | yes | `control.ifcs.*`, `ship.cruise`; six of the seven groups are unverified and read UNKNOWN | v2, Panel (P1) |
-| Master mode and spooling | yes | yes | `control.master_mode` (the hatch is spooling) | Panel (P1, P6) |
-| Gear, landed, VTOL, shape change | yes |  | `control.gear`, `ship.landed`; VTOL and shape unverified | v2, Panel (P1) |
+| Boost ring, burning, spent | yes | yes | `ship.boost.engaged`, `.critical` | v2, have (P1) |
+| Flight computer chips off their usual state (core, stability, command, gravity compensation, limiter, cruise, wind) | yes | yes | `control.ifcs.*`, `ship.cruise`; six of the seven groups are unverified and read UNKNOWN | part (P1): coupled, G-safe and ESP; the unverified groups are left out |
+| Master mode and spooling | yes | yes | `control.master_mode` (the hatch is spooling) | have (P1, P6) |
+| Gear, landed, VTOL, shape change | yes |  | `control.gear`, `ship.landed`; VTOL and shape unverified | v2, have (P1) |
 | Seat name (gunner, crew) | yes |  | `identity.seat`; the role is `game.mode` | Identity |
 | Ship name | yes |  | classic cockpit; the model is `ship.class` | Identity |
 | **Ship systems** | | | | |
-| Rings for hull, shields, hydrogen, quantum fuel, boost | yes | yes, mfd | `builtin-hull`, `-fuel`; all five together | Panel (P2) |
-| Ten warning lights with flashing | yes | yes | `builtin-lamps` | have; large (P2) |
-| Nine power switches, what is off in words | yes | yes | `builtin-power`, `ship.power.*` | v2, Panel (P2) |
-| Doors, door locks | yes |  | `control.doors`, `.door_locks` (unverified, read UNKNOWN) | Panel (P6, buttons) |
-| Trend lines |  | yes | `spark` over the eight ship series | Panel (P2) |
+| Rings for hull, shields, hydrogen, quantum fuel, boost | yes | yes, mfd | `builtin-hull`, `-fuel`; all five together | have (P2) |
+| Ten warning lights with flashing | yes | yes | `builtin-lamps` | have, large too (P2) |
+| Nine power switches, what is off in words | yes | yes | `builtin-power`, `ship.power.*` | v2, have (P2) |
+| Doors, door locks | yes |  | `control.doors`, `.door_locks` (unverified, read UNKNOWN) | have (P6, buttons) |
+| Trend lines |  | yes | `spark` over the eight ship series | have (P2) |
 | **Combat** | | | | |
-| Shield faces with letters, off when the emitters are off | yes | yes, mfd | `builtin-shields`, `ship.power.shield_emitters` | v2, have; large (P3) |
+| Shield faces with letters, off when the emitters are off | yes | yes, mfd | `builtin-shields`, `ship.power.shield_emitters` | v2, have, large too (P3) |
 | Decoys, noise | yes | yes | `builtin-countermeasures` | have |
-| Guns ready of fitted | yes | gunner | `ship.guns.*` | v2, Panel (P3) |
+| Guns ready of fitted | yes | gunner | `ship.guns.*` | v2, have (P3) |
 | Each gun by name with its state | yes | gunner | no list signal; a gun's name is a model, not identity | Element, left out |
-| Gimbals, staggered fire, light amplification, pips | yes | yes | `control.weapons.*`, `control.light_amp` | Panel (P3) |
-| Alerts: missile incoming, lock, collision, hit, shield down, hull, health, oxygen, fuel, pull up, heart rate, jump ready and arrived | yes |  | `alert.*`, all but pull up and heart rate as rules; `builtin-alerts` | Panel (P3, P7) |
+| Gimbals, staggered fire, light amplification, pips | yes | yes | `control.weapons.*`, `control.light_amp` | have (P3) |
+| Alerts: missile incoming, lock, collision, hit, shield down, hull, health, oxygen, fuel, pull up, heart rate, jump ready and arrived | yes |  | `alert.*`, all but pull up and heart rate as rules; `builtin-alerts` | have (P3, P7) |
 | Radar or target scope | no | no |  | No data |
 | **Quantum** | | | | |
-| Jump state, arrival time, distance left, jump done | yes | yes, mfd quantum | `builtin-quantum`, `ship.quantum.distance`, `.progress` | v2, Panel (P4) |
-| Spool, calibration, phase | yes | yes | `builtin-quantum` | have; large (P4) |
+| Jump state, arrival time, distance left, jump done | yes | yes, mfd quantum | `builtin-quantum`, `ship.quantum.distance`, `.progress` | v2, have (P4) |
+| Spool, calibration, phase | yes | yes | `builtin-quantum` | have, large too (P4) |
 | Destination | yes | mfd | classic cockpit only | Identity |
-| Quantum floor: clear, too low |  | yes | `ship.quantum.floor` (word only) | v2, Panel (P4) |
+| Quantum floor: clear, too low |  | yes | `ship.quantum.floor` (word only) | v2, have (P4) |
 | Quantum floor: how far to climb, the body |  | yes | the height names the body | Identity |
 | Estimated jump speed by drive |  | yes | not in the frame; needs the drive table | No data as a signal |
 | **Mining** | | | | |
-| In a mining vehicle (sc-mining) |  |  | `control.operator_mode` | Panel (P5) |
-| Mining and salvage buttons | no | no | laser type, modules, salvage heads | Panel (P5), more than parity |
+| In a mining vehicle (sc-mining) |  |  | `control.operator_mode` | have (P5) |
+| Mining and salvage buttons | no | no | laser type, modules, salvage heads | have (P5), more than parity |
 | Signature lookup keypad (sc-mining) |  |  | the Mining screen shows the signature of each rock, but does not look one up by number yet. A panel takes no input | not matched: needs an input screen |
-| Refinery orders typed in, READY (sc-mining) |  |  | the Refinery orders card on Commodities has the same timers; `alert.refinery_done` counts the game's notices for a panel | another screen; Panel (P5), part |
+| Refinery orders typed in, READY (sc-mining) |  |  | the Refinery orders card on Commodities has the same timers; `alert.refinery_done` counts the game's notices for a panel | another screen; have (P5), part |
 | Laser power, charge, rock mass and resistance | no | no |  | No data |
 | **Ground vehicle** | | | | |
-| Speed, heading, hull, fuel, boost, six lamps | yes |  | the ship signals, by `ship.vehicle_type` | Panel (P4) |
+| Speed, heading, hull, fuel, boost, six lamps | yes |  | the ship signals, by `ship.vehicle_type` | have (P4) |
 | **Missions** | | | | |
-| Tracked contract: progress, time left |  | yes | `builtin-tracker` | have; large (P5) |
+| Tracked contract: progress, time left |  | yes | `builtin-tracker` | have, large too (P5) |
 | Contract titles, objectives, giver, active list, log |  | mission, log | classic cockpit and Missions & stats | Identity |
-| Cooldowns: how many, the next ready |  | timers | `mission.cooldown.*` | Panel (P5) |
+| Cooldowns: how many, the next ready |  | timers | `mission.cooldown.*` | have (P5) |
 | Cooldowns by name with bars; back on the board |  | timers | the names are contract titles | Identity |
 | Farming: runs, earned, per hour |  | farm | Missions & stats | Identity (titles), money |
-| Session: played, done, accepted, failed, blueprints, disconnects, ships lost, deaths |  | session | `mission.session.*` | v2, Panel (P5) |
+| Session: played, done, accepted, failed, blueprints, disconnects, ships lost, deaths |  | session | `mission.session.*` | v2, have (P5) |
 | Money: balance, net, income, spent, per hour |  | session | never in a panel (the wallet rule; net and rate come from the balance) | left out on purpose |
 | Respawn countdowns of two named contracts, log, earnings per hour (sc-gilly) | | | cooldowns by name for every contract on Missions & stats; `mission.cooldown.*` for a panel | another screen; the names are Identity |
 | Shard id, region, visits |  | side, session | `identity.shard` | Identity |
-| Server health and score, ping, loss, server frame rate | yes | side | `mission.server.*`, `game.net.*` | Panel (P7) |
+| Server health and score, ping, loss, server frame rate | yes | side | `mission.server.*`, `game.net.*` | have (P7) |
 | Long-term statistics, regions, ships flown |  | stats | Missions & stats | not a panel (history, not live) |
 | Arena Commander: map, wave, score |  | yes | not in the bus | No data as a signal |
 | Save this place |  | yes | a place | Identity |
 | **Status** | | | | |
-| Bridge and game link, stale | yes | yes | `game.link`; every panel dims and says STALE | Panel (P7) |
-| Frame rate, frame time | yes |  | `game.perf.*` | Panel (P7) |
+| Bridge and game link, stale | yes | yes | `game.link`; every panel dims and says STALE | have (P7) |
+| Frame rate, frame time | yes |  | `game.perf.*` | have (P7) |
 | Video memory | yes |  | in the frame, never seen; one more pair of signals if wanted | left out |
 | Alert sounds, voices, packs | yes |  | the app's own Alerts settings | not a panel |
 | **Controls** (26) | | | | |
-| NAV, SCM; flight, guns, quantum, scan, mining, salvage, refuel | yes |  | actions and states exist | Panel (P6) |
-| Gear, lights, shields, weapons, gimbals, G-safe, decoupled, ESP, proximity | yes | mfd | actions and states exist | have (2), Panel (P6) |
-| Doors, locks, flight ready, request landing | yes |  | actions exist | Panel (P6) |
-| Ping, run scan, held | yes |  | a button taps; it does not hold (section 1) | Panel (P6), tap only |
+| NAV, SCM; flight, guns, quantum, scan, mining, salvage, refuel | yes |  | actions and states exist | have (P6) |
+| Gear, lights, shields, weapons, gimbals, G-safe, decoupled, ESP, proximity | yes | mfd | actions and states exist | have (P6) |
+| Doors, locks, flight ready, request landing | yes |  | actions exist | have (P6) |
+| Ping, run scan, held | yes |  | a button taps; it does not hold (section 1) | have (P6), tap only |
 | Ship power, thruster power | yes | mfd | dangerous: not in a built-in; in a panel of your own they ask first | left out on purpose |
 | Hold and confirm tiers, reason on a dimmed button | yes | mfd | the app's gate: dangerous actions ask, a refused press says why | have, another way |
 | **Layout** | | | | |
-| Arrangement by activity: on foot, ship, vehicle, quantum, gunner | yes |  | page logic in a design | Panel (P8, the dashboard) |
+| Arrangement by activity: on foot, ship, vehicle, quantum, gunner | yes |  | page logic in a design | have: Full dashboard and Pocket (P8) |
 | JSON pages, rules, reload on save |  | mfd | the Designer | have |
-| Styles by ship maker (17), automatic | yes | yes | `maker-<id>` looks, "Follow the ship's maker"; data for all 17 (`makers.ts`) | Drake have; sixteen (P7) |
+| Styles by ship maker (17), automatic | yes | yes | `maker-<id>` looks, "Follow the ship's maker"; data for all 17 (`makers.ts`) | have, all 17 (P7) |
 
 **What identity costs, and a safe way (a proposal, nothing changed).** Parity loses the place, the
 destination, the ship's own name, contract titles and objectives, cooldown names and the shard. They

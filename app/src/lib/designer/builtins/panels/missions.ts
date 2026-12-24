@@ -54,7 +54,7 @@ const cooling = (none: Element[], some: Element[]): Element[] => [{ kind: 'stack
 const free = { ...running, label: 'Cooldowns running' } satisfies Fig;
 
 const played: Fig = { kind: 'readout', signal: 'mission.session.play_time', label: 'Played', icon: 'clock', format: 'duration' };
-const completed = count('mission.session.completed', 'Completed');
+const completed = count('mission.session.completed', 'Done');
 const accepted = count('mission.session.accepted', 'Accepted');
 const failed = quiet('mission.session.not_completed', 'Not done');
 const deaths = quiet('mission.session.deaths', 'Deaths');
@@ -68,8 +68,8 @@ const prints = quiet('mission.session.blueprints', 'Blueprints');
 const DOWN: { elements: Element[] } = {
   elements: [
     { ...server, at: [0, 0, 9, 11] },
-    { ...played, size: 'xl', at: [10, 0, 14, 6] },
-    { ...prints, size: 'l', at: [10, 6, 14, 5] },
+    { ...played, size: 'xl', at: [10, 0, 14, 7] },
+    { ...prints, size: 'l', at: [10, 7, 14, 5] },
     { ...completed, size: 'l', at: [0, 12, 8, 6] },
     { ...accepted, size: 'l', at: [8, 12, 8, 6] },
     { ...failed, size: 'l', at: [16, 12, 8, 6] },

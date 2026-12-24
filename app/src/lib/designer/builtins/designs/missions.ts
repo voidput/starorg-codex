@@ -8,7 +8,7 @@ export default builtinDesign({
   id: 'builtin-design-missions',
   name: 'Missions',
   about: 'Steps done and time left, the next contract off cooldown, and the session in counts.',
-  order: 70,
+  order: 60,
   made_for: 'touch',
   shape: 'wide',
   look: 'ops',

@@ -10,10 +10,11 @@ export default builtinDesign({
   id: 'builtin-design-controls-pad',
   name: 'Controls pad',
   about: 'Large keys by group: modes, switches, scan and calls, doors; everyday actions on foot.',
-  order: 90,
+  order: 55,
   made_for: 'touch',
   shape: 'strip',
   look: 'ops',
+  follow_maker: true,
   sample: 'ship',
   pages: [
     page({

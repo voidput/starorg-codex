@@ -9,10 +9,11 @@ export default builtinDesign({
   id: 'builtin-design-systems',
   name: 'Ship systems',
   about: 'Hull, shields, fuel and boost large; what is switched off; warning lights, power and trends.',
-  order: 32,
+  order: 40,
   made_for: 'touch',
   shape: 'wide',
   look: 'ops',
+  follow_maker: true,
   sample: 'ship',
   pages: [
     page({

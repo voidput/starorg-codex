@@ -9,7 +9,7 @@ import { panels } from '../_panels.ts';
 const driving = { context: ['ground'], empty: 'No ground vehicle' } satisfies { context: 'ground'[]; empty: string };
 
 const speed = { kind: 'readout', signal: 'ship.speed', label: 'Speed', icon: 'gauge', format: 'int', unit: 'm/s' } satisfies Omit<ReadoutEl, 'at'>;
-const load = { kind: 'readout', signal: 'ship.g', label: 'G-load', format: '1dp', tones: [{ above: 8.95, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+const load = { kind: 'readout', signal: 'ship.g', label: 'G now', format: '1dp', tones: [{ above: 8.95, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const heading = { kind: 'tape', signal: 'ship.heading', span: 120, step: 10, size: 'l' } satisfies Omit<TapeEl, 'at'>;
 const lights = { kind: 'button', action: 'v_lights', label: 'Lights', icon: 'flashlight', state: 'control.lights' } satisfies Omit<ButtonEl, 'at'>;
 const ping = { kind: 'button', action: 'v_invoke_ping', label: 'Radar ping', icon: 'radio' } satisfies Omit<ButtonEl, 'at'>;

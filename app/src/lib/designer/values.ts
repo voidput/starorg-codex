@@ -195,6 +195,9 @@ export function formatNumber(v: number, def: SignalDef | undefined, format: Form
     case 'percent':
       return `${Math.round(unit === 'ratio' || (v >= 0 && v <= 1 && unit !== '%') ? v * 100 : v)}%`;
     case 'distance':
+      // The starmap's own steps: a jump is written in Gm, not in ten figures.
+      if (Math.abs(v) >= 1e9) return `${(v / 1e9).toFixed(1)} Gm`;
+      if (Math.abs(v) >= 1e7) return `${(v / 1e6).toFixed(1)} Mm`;
       return Math.abs(v) >= 10_000 ? `${(v / 1000).toFixed(1)} km` : `${Math.round(v)} m`;
     case 'speed':
       return `${Math.round(v)} m/s`;

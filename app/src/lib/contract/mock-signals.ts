@@ -130,7 +130,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'control.ifcs.g_safe': state('ON'),
     'control.ifcs.esp': state('ON'),
     'control.ifcs.decoupled': state('COUPLED', { on: false }),
-    'control.master_mode': state('SCM'),
+    'control.master_mode': state(quantum ? 'NAV' : 'SCM'),
     'control.power.main': onOff(true),
     'control.power.shields': onOff(i.shields, !i.shields),
     'control.power.thrusters': onOff(true),

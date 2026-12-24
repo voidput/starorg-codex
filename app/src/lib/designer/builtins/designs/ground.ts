@@ -8,7 +8,7 @@ export default builtinDesign({
   id: 'builtin-design-ground',
   name: 'Ground vehicle',
   about: 'Speed and heading large; hull, fuel and boost; the warnings, you and the air outside.',
-  order: 55,
+  order: 70,
   made_for: 'touch',
   shape: 'wide',
   look: 'ops',

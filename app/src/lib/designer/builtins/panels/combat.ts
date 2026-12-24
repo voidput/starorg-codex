@@ -160,11 +160,11 @@ export default panels({
       title: 'Shields',
       size: { default: [5, 6], min: [4, 4], max: [10, 10] },
       needs: inShip,
-      elements: [{ ...faces, at: [0, 0, 24, 17] }, total([0, 17, 24, 7], 'l', 'center')],
+      elements: [{ ...faces, at: [0, 0, 24, 14] }, total([0, 14, 24, 10], 'l', 'center')],
       shapes: {
         strip: { elements: [{ ...faces, at: [0, 0, 12, 24] }, total([13, 2, 11, 20], 'l')] },
         wide: { elements: [{ ...faces, at: [0, 0, 14, 24] }, total([15, 4, 9, 16], 'l')] },
-        column: { elements: [{ ...faces, at: [0, 2, 24, 13] }, total([0, 15, 24, 6], 'l', 'center')] },
+        column: { elements: [{ ...faces, at: [0, 2, 24, 13] }, total([0, 15, 24, 7], 'l', 'center')] },
       },
     },
     'builtin-shields-large': {

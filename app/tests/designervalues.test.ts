@@ -84,6 +84,9 @@ test('formats and levels', () => {
   assert.equal(formatNumber(0.82, d('ship.hull'), undefined), '82%');
   assert.equal(formatNumber(7, d('ship.heading'), undefined), '007°');
   assert.equal(formatNumber(12345, d('ship.altitude'), 'distance'), '12.3 km');
+  assert.equal(formatNumber(1_250_000, d('ship.altitude'), 'distance'), '1250.0 km', 'an orbit stays in km');
+  assert.equal(formatNumber(24_000_000, d('ship.quantum.distance'), 'distance'), '24.0 Mm');
+  assert.equal(formatNumber(12_600_000_000, d('ship.quantum.distance'), 'distance'), '12.6 Gm');
   assert.equal(formatNumber(95, d('ship.quantum.eta'), 'duration'), '1:35');
   assert.equal(formatNumber(10_000 + 65_000, d('mission.tracked.ends_at'), 'duration', 10_000), '1:05');
   assert.equal(formatNumber(-1500, undefined, 'credits_delta'), '−1,500');

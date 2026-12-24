@@ -9,7 +9,7 @@ export default builtinDesign({
   id: 'builtin-design-flight',
   name: 'Flight',
   about: 'Speed, heading, height, G and boost large; assists, fuel, hull and warning lights beside them.',
-  order: 30,
+  order: 20,
   made_for: 'touch',
   shape: 'wide',
   look: 'ops',

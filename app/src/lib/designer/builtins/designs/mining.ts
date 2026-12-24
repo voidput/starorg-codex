@@ -9,10 +9,11 @@ export default builtinDesign({
   id: 'builtin-design-mining',
   name: 'Mining',
   about: 'Height, drift and the mining buttons; shields, hull and fuel beside them. A page for salvage too.',
-  order: 60,
+  order: 50,
   made_for: 'touch',
   shape: 'wide',
   look: 'ops',
+  follow_maker: true,
   sample: 'mining',
   pages: [
     page({

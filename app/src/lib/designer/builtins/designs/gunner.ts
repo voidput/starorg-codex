@@ -8,10 +8,11 @@ export default builtinDesign({
   id: 'builtin-design-gunner',
   name: 'Gunner',
   about: 'A turret seat: threats, guns ready, shields and hull, your own vitals and a gunner\'s actions.',
-  order: 45,
+  order: 65,
   made_for: 'touch',
   shape: 'strip',
   look: 'ops',
+  follow_maker: true,
   sample: 'ship',
   pages: [
     page({

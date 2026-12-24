@@ -26,7 +26,7 @@ const LIGHTS: LampsEl['items'] = [
   { signal: 'alert.server_fps_low', label: 'Server' },
   { signal: 'alert.ping_high', label: 'Ping' },
 ];
-const lights = (at: Rect, columns: number): LampsEl => ({ kind: 'lamps', at, size: 'l', columns, items: LIGHTS });
+const lights = (at: Rect, columns: number): LampsEl => ({ kind: 'lamps', at, size: 'l', columns, items: LIGHTS.map((l) => ({ ...l, map: { active: 'Active', clear: 'Clear' } })) });
 
 // ---- The server, with the limits of its own score (ok from 80, bad under 50), and the link to the game.
 const server = { kind: 'readout', signal: 'mission.server.health', label: 'Server', map: { ok: 'Good', degraded: 'Poor', bad: 'Bad', unknown: 'Not on one' }, tones: [{ is: 'degraded', tone: 'warn' }, { is: 'bad', tone: 'danger' }, { is: 'unknown', tone: 'dim' }] } satisfies Omit<ReadoutEl, 'at'>;

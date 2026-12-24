@@ -59,7 +59,7 @@
 </script>
 
 <div class="dz-page" style:gap="{gap}px" style:background={look.colour.bg} bind:clientWidth={w} bind:clientHeight={h} data-shape={arrangement?.shape} data-automatic={arrangement?.automatic || undefined}>
-  {#each arrangement?.items ?? [] as it (it.p)}
+  {#each arrangement?.items ?? [] as it (`${it.p} ${refOf(it.p)}`)}
     <div class="dz-cell" style:grid-column="{it.x + 1} / span {it.w}" style:grid-row="{it.y + 1} / span {it.h}">
       {#if panelOf(refOf(it.p))}
         <CustomPanel panel={panelOf(refOf(it.p))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, h)} />
