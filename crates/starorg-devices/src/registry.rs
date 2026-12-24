@@ -11,6 +11,7 @@
 //! while the registry waits for a worker, and a worker takes them only for a moment.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
@@ -24,6 +25,14 @@ use crate::kinds::{Descriptor, OutputId, OutputState};
 
 /// How long the registry waits for a driver's `describe`.
 pub const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long the registry waits for a worker to answer a release, a sync or a close. A worker
+/// that does not answer in time is marked `error` and left behind (its thread ends when its
+/// driver returns).
+pub const ASK_TIMEOUT: Duration = Duration::from_secs(5);
+/// Device threads alive per interface path at most when a new one would start: a describe or
+/// a driver call that hangs past its timeout leaves its thread behind, and the path is not
+/// opened again until that thread ends.
+pub const MAX_THREADS_PER_PATH: usize = 1;
 /// How often a worker tries again after a write was dropped by the cap.
 pub const RETRY: Duration = Duration::from_millis(50);
 /// `Other` errors in a row before a device is in `Error`.
@@ -93,6 +102,8 @@ struct Instance {
     descriptor: Option<Descriptor>,
     tx: Option<Sender<Cmd>>,
     join: Option<JoinHandle<()>>,
+    /// A `Dirty` is waiting in the worker's queue: no second one is posted.
+    dirty: Arc<AtomicBool>,
 }
 
 struct Inner {
@@ -107,13 +118,47 @@ struct Inner {
     scan: Mutex<()>,
     audit: Mutex<Option<RegistryAudit>>,
     on_change: Mutex<Option<ChangeFn>>,
+    /// Commands posted to workers (a test reads it).
+    posted: AtomicU64,
+    describe_ms: AtomicU64,
+    ask_ms: AtomicU64,
+    /// Device threads alive, per interface path.
+    threads: Mutex<HashMap<String, Arc<AtomicUsize>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Counts a device thread for its path while it lives.
+struct Alive(Arc<AtomicUsize>);
+
+impl Drop for Alive {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 impl Inner {
+    fn ask_timeout(&self) -> Duration {
+        Duration::from_millis(self.ask_ms.load(Ordering::SeqCst))
+    }
+
+    fn describe_timeout(&self) -> Duration {
+        Duration::from_millis(self.describe_ms.load(Ordering::SeqCst))
+    }
+
+    /// A counted slot for a new device thread on `path`, or `None` when too many are alive.
+    fn thread_slot(&self, path: &str) -> Option<Alive> {
+        let mut t = lock(&self.threads);
+        let n = t.entry(path.to_string()).or_default().clone();
+        if n.load(Ordering::SeqCst) >= MAX_THREADS_PER_PATH {
+            return None;
+        }
+        n.fetch_add(1, Ordering::SeqCst);
+        Some(Alive(n))
+    }
+
     fn changed(&self) {
         let f = lock(&self.on_change).clone();
         if let Some(f) = f {
@@ -173,6 +218,7 @@ fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
 struct Worker {
     inner: Weak<Inner>,
     owner: String,
+    dirty: Arc<AtomicBool>,
     id: DeviceId,
     path: String,
     desc: Descriptor,
@@ -277,7 +323,12 @@ impl Worker {
             cmds.extend(rx.try_iter());
             for cmd in cmds {
                 match cmd {
-                    Cmd::Dirty => self.pending = true,
+                    Cmd::Dirty => {
+                        // Cleared before the flush reads the wanted state, so a change made
+                        // after this point posts a new `Dirty`.
+                        self.dirty.store(false, Ordering::SeqCst);
+                        self.pending = true;
+                    }
                     Cmd::Sync(reply) => {
                         if self.pending
                             && let Flush::Stop(s) = self.flush()
@@ -363,6 +414,10 @@ impl Registry {
                 scan: Mutex::new(()),
                 audit: Mutex::new(None),
                 on_change: Mutex::new(None),
+                posted: AtomicU64::new(0),
+                describe_ms: AtomicU64::new(DESCRIBE_TIMEOUT.as_millis() as u64),
+                ask_ms: AtomicU64::new(ASK_TIMEOUT.as_millis() as u64),
+                threads: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -370,6 +425,20 @@ impl Registry {
     /// Where refusals go: the owner and a line of ids and counts.
     pub fn set_audit(&self, f: RegistryAudit) {
         *lock(&self.inner.audit) = Some(f);
+    }
+
+    /// Test hook: the describe and ask timeouts.
+    #[cfg(test)]
+    pub(crate) fn set_timeouts(&self, describe: Duration, ask: Duration) {
+        let ms = |d: Duration| d.as_millis() as u64;
+        self.inner.describe_ms.store(ms(describe), Ordering::SeqCst);
+        self.inner.ask_ms.store(ms(ask), Ordering::SeqCst);
+    }
+
+    /// Test hook: commands posted to workers so far.
+    #[cfg(test)]
+    pub(crate) fn posted(&self) -> u64 {
+        self.inner.posted.load(Ordering::SeqCst)
     }
 
     pub fn set_on_change(&self, f: ChangeFn) {
@@ -434,15 +503,22 @@ impl Registry {
         if gone.is_empty() {
             return;
         }
+        let wait = self.inner.ask_timeout();
         for mut i in gone {
+            let mut answered = true;
             if let Some(tx) = i.tx.take() {
                 let (reply, answer) = channel();
                 if tx.send(Cmd::Close { release, reply }).is_ok() {
-                    let _ = answer.recv();
+                    answered = answer.recv_timeout(wait).is_ok();
                 }
             }
             if let Some(j) = i.join.take() {
-                let _ = j.join();
+                if answered {
+                    let _ = j.join();
+                } else {
+                    // A hung driver: its thread is left to end on its own.
+                    self.inner.audit(&i.owner, "driver:hung close");
+                }
             }
         }
         self.inner.changed();
@@ -523,8 +599,17 @@ impl Registry {
             descriptor: None,
             tx: None,
             join: None,
+            dirty: Arc::new(AtomicBool::new(false)),
         };
-        match self.inner.transport.open(iface) {
+        let slot = self.inner.thread_slot(&iface.path);
+        let opened = match slot {
+            // A thread of this path still hangs in its driver: not opened again until it ends.
+            None => Err(IoError::Other(
+                "a driver call on this device still hangs".into(),
+            )),
+            Some(_) => self.inner.transport.open(iface),
+        };
+        match opened {
             Err(e) => inst.state = state_of(&DriverError::Io(e)),
             Ok(raw) => {
                 let mut guard = Guard::with_never(
@@ -548,9 +633,12 @@ impl Registry {
                 let weak = Arc::downgrade(&self.inner);
                 let (wid, wpath) = (id.clone(), iface.path.clone());
                 let wowner = spec.owner.clone();
+                let wdirty = inst.dirty.clone();
+                let alive = slot;
                 let join = std::thread::Builder::new()
                     .name("device".into())
                     .spawn(move || {
+                        let _alive = alive;
                         let described = guarded(|| {
                             driver.opened(&wid);
                             driver.describe(&mut port)
@@ -583,6 +671,7 @@ impl Registry {
                         Worker {
                             inner: weak,
                             owner: wowner,
+                            dirty: wdirty,
                             id: wid,
                             path: wpath,
                             desc,
@@ -597,7 +686,7 @@ impl Registry {
                     });
                 match join {
                     Err(_) => inst.state = DeviceState::Error,
-                    Ok(join) => match drx.recv_timeout(DESCRIBE_TIMEOUT) {
+                    Ok(join) => match drx.recv_timeout(self.inner.describe_timeout()) {
                         Ok(Ok(desc)) => {
                             inst.state = DeviceState::Connected;
                             inst.descriptor = Some(desc.clone());
@@ -672,10 +761,16 @@ impl Registry {
             .collect()
     }
 
-    fn post(&self, id: &DeviceId, make: impl Fn() -> Cmd) {
+    /// Marks the device's units dirty. At most one `Dirty` waits in a worker's queue.
+    fn post_dirty(&self, id: &DeviceId) {
         for i in lock(&self.inner.devices).iter().filter(|i| &i.id == id) {
-            if let Some(tx) = &i.tx {
-                let _ = tx.send(make());
+            if let Some(tx) = &i.tx
+                && !i.dirty.swap(true, Ordering::SeqCst)
+            {
+                self.inner.posted.fetch_add(1, Ordering::SeqCst);
+                if tx.send(Cmd::Dirty).is_err() {
+                    i.dirty.store(false, Ordering::SeqCst);
+                }
             }
         }
     }
@@ -697,7 +792,7 @@ impl Registry {
                 wanted.remove(id);
             }
         }
-        self.post(id, || Cmd::Dirty);
+        self.post_dirty(id);
     }
 
     /// The wanted state of a device's outputs (unbound ones are absent: `Release`).
@@ -715,12 +810,40 @@ impl Registry {
             .filter_map(|i| {
                 let tx = i.tx.as_ref()?;
                 let (reply, answer) = channel();
-                tx.send(make(reply)).ok().map(|_| answer)
+                self.inner.posted.fetch_add(1, Ordering::SeqCst);
+                tx.send(make(reply)).ok().map(|_| (i.path.clone(), answer))
             })
             .collect();
-        for a in answers {
-            let _ = a.recv();
+        let until = std::time::Instant::now() + self.inner.ask_timeout();
+        let mut hung = Vec::new();
+        for (path, a) in answers {
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if a.recv_timeout(left).is_err() {
+                hung.push(path);
+            }
         }
+        if hung.is_empty() {
+            return;
+        }
+        // A worker that did not answer: marked `error` and detached; its thread ends when
+        // its driver returns, and the path is not opened again before that.
+        let owners: Vec<String> = {
+            let mut devices = lock(&self.inner.devices);
+            devices
+                .iter_mut()
+                .filter(|d| hung.contains(&d.path))
+                .map(|d| {
+                    d.state = DeviceState::Error;
+                    d.tx = None;
+                    d.join = None;
+                    d.owner.clone()
+                })
+                .collect()
+        };
+        for o in owners {
+            self.inner.audit(&o, "driver:hung");
+        }
+        self.inner.changed();
     }
 
     /// Gives every output of the device back to it (the driver's `release`), and forgets its

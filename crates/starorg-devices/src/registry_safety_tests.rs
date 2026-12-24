@@ -125,6 +125,12 @@ fn spec(owner: &str, hooks: &Hooks) -> DriverSpec {
     }
 }
 
+fn fast(t: &MockTransport) -> Registry {
+    let r = Registry::new(Arc::new(t.clone()));
+    r.set_timeouts(Duration::from_millis(200), Duration::from_millis(200));
+    r
+}
+
 // 1. A driver grant outlives its plugin.
 
 #[test]
@@ -265,4 +271,70 @@ fn an_unlit_device_is_not_released_again_on_exit() {
     drop(r);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(releases(&t.take(&p)), 0);
+}
+
+// 3. A hung driver wedges the registry.
+
+#[test]
+fn a_hung_release_does_not_wedge_the_caller() {
+    let t = MockTransport::new();
+    let r = fast(&t);
+    let hooks = Hooks::default();
+    r.add_driver(spec(OWNER, &hooks)).unwrap();
+    t.plug_panel();
+    r.scan().unwrap();
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    r.flush();
+    hooks.hang_release.store(true, Ordering::SeqCst);
+    let (tx, rx) = channel();
+    let rr = r.clone();
+    std::thread::spawn(move || {
+        rr.release_device(&panel_id());
+        rr.shutdown();
+        let _ = tx.send(());
+    });
+    let done = rx.recv_timeout(Duration::from_secs(3));
+    hooks.hang_release.store(false, Ordering::SeqCst);
+    assert!(done.is_ok(), "release_device and shutdown returned");
+}
+
+#[test]
+fn dirty_marks_are_coalesced_while_a_worker_is_busy() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    r.add_driver(t.driver(OWNER)).unwrap();
+    t.plug_panel();
+    r.scan().unwrap();
+    r.flush();
+    t.block(true);
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    assert!(wait_for(|| t.waiting() > 0));
+    let before = r.posted();
+    for i in 0..1_000u32 {
+        let c = OutputState::Colour(Rgb8::new((i % 256) as u8, 0, 0));
+        r.set_outputs(&panel_id(), &[(led0(), c)]);
+    }
+    assert!(r.posted() - before <= 1, "{}", r.posted() - before);
+    t.block(false);
+    r.flush();
+}
+
+#[test]
+fn a_hung_describe_leaks_at_most_one_thread_per_path() {
+    let t = MockTransport::new();
+    let r = fast(&t);
+    let hooks = Hooks::default();
+    hooks.hang_describe.store(true, Ordering::SeqCst);
+    r.add_driver(spec(OWNER, &hooks)).unwrap();
+    t.plug_panel();
+    r.scan().unwrap();
+    for _ in 0..5 {
+        r.retry(&panel_id()).unwrap();
+    }
+    assert!(
+        hooks.describing.load(Ordering::SeqCst) <= 1,
+        "{}",
+        hooks.describing.load(Ordering::SeqCst)
+    );
+    hooks.hang_describe.store(false, Ordering::SeqCst);
 }

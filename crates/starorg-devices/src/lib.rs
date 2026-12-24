@@ -35,8 +35,8 @@ pub use kinds::{
     OutputKind, OutputState, Rgb8,
 };
 pub use registry::{
-    ChangeFn, DESCRIBE_TIMEOUT, DeviceState, DeviceStatus, OTHER_ERRORS, RETRY, Registry,
-    RegistryAudit,
+    ASK_TIMEOUT, ChangeFn, DESCRIBE_TIMEOUT, DeviceState, DeviceStatus, MAX_THREADS_PER_PATH,
+    OTHER_ERRORS, RETRY, Registry, RegistryAudit,
 };
 
 #[cfg(test)]
