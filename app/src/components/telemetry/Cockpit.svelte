@@ -600,6 +600,19 @@
               <p class="text-muted-foreground max-w-prose text-[11.5px]">{#if faces.length !== 1 && faces.length !== 4}Which side each face covers is not known for this ship: F1, F2… as the game lists them. {/if}At full charge a face shows its share of the tuning.</p>
             </div>
           {/if}
+          {#if guns.length}
+            <!-- In the ship column, which has the room (the systems column is full at 2560x720): name and state, never "overheated" or "empty", which the game does not send. -->
+            <ul aria-label="Guns" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+              {#each guns.slice(0, GUNS_SHOWN) as g, i (i)}
+                {@const st = gunWord(g.state)}
+                <li class="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
+                  <span class="truncate">{g.name || `Gun ${i + 1}`}</span>
+                  <span class={cn('mono shrink-0 text-[11.5px]', st.tone === 'warn' ? 'text-warning' : st.tone ? 'text-muted-foreground' : 'text-success')}>{st.word}</span>
+                </li>
+              {/each}
+              {#if guns.length > GUNS_SHOWN}<li class="text-muted-foreground">+{guns.length - GUNS_SHOWN} more</li>{/if}
+            </ul>
+          {/if}
         </div>
 
         <div class="ck-pilot grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[200px]" role="group" aria-label="Pilot">
@@ -614,7 +627,7 @@
           {@render vitalsRow()}
         </div>
       </div>
-      {#if sys.length || powerOff !== null || guns.length}
+      {#if sys.length || powerOff !== null}
         <div class="ck-sys grid gap-3">
           {#if sys.length}
             <ul aria-label="Systems" class={cn('flex flex-wrap items-center', cp.on ? 'gap-2' : 'gap-1.5')}>
@@ -642,19 +655,6 @@
               {#if cm?.noise !== null && cm?.noise !== undefined}
                 <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Noise</span><span class="mono text-[11.5px]">{cm.noise}</span></li>
               {/if}
-            </ul>
-          {/if}
-          {#if guns.length}
-            <!-- In one line with the chips' type: name and state, never "overheated" or "empty", which the game does not send. -->
-            <ul aria-label="Guns" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-              {#each guns.slice(0, GUNS_SHOWN) as g, i (i)}
-                {@const st = gunWord(g.state)}
-                <li class="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
-                  <span class="truncate">{g.name || `Gun ${i + 1}`}</span>
-                  <span class={cn('mono shrink-0 text-[11.5px]', st.tone === 'warn' ? 'text-warning' : st.tone ? 'text-muted-foreground' : 'text-success')}>{st.word}</span>
-                </li>
-              {/each}
-              {#if guns.length > GUNS_SHOWN}<li class="text-muted-foreground">+{guns.length - GUNS_SHOWN} more</li>{/if}
             </ul>
           {/if}
           {#if powerOff !== null}
