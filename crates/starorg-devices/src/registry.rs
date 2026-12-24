@@ -491,6 +491,7 @@ impl Registry {
                 let join = std::thread::Builder::new()
                     .name("device".into())
                     .spawn(move || {
+                        driver.opened(&wid);
                         let desc = driver.describe(&mut port).and_then(|d| match d.check() {
                             Ok(()) => Ok(d),
                             Err(e) => Err(DriverError::Protocol(e)),

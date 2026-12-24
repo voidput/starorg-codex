@@ -7,7 +7,8 @@
 //!   never holds a handle.
 //! - [`Registry`]: opens matching interfaces, one worker thread each, merges output changes
 //!   into frames and sends a frame only when it changed.
-//! - [`guard`]: the never-send list, the grant, the size check and the write cap, on every call.
+//! - [`guard`]: the never-send list and the allowed report shapes, the grant, the size check
+//!   and the write cap, on every call.
 //! - [`mock`]: a transport and two drivers with no hardware behind them.
 //!
 //! This crate names no signal: a `kind = device` plugin gets none, and by the time a driver
@@ -26,7 +27,7 @@ pub mod mock;
 mod registry;
 
 pub use driver::{DeviceDriver, DriverError, DriverFactory, DriverSpec, HidMatch, OutputFrame};
-pub use guard::{Guard, GuardCounts, MsClock, NEVER, Port, ReportPattern};
+pub use guard::{Guard, GuardCounts, MsClock, NEVER, ONLY, Port, ReportPattern, ReportShape};
 pub use id::{BadDeviceId, DeviceId, MAX_SERIAL};
 pub use io::{DeviceIo, HidGrant, Interface, IoError, MAX_REPORT, RawIo, Refusal, Transport};
 pub use kinds::{
