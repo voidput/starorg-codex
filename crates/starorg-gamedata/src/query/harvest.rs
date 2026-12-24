@@ -91,7 +91,15 @@ pub fn where_harvested(
     for place in spawns.map(|s| s.locations.as_slice()).unwrap_or_default() {
         let planet_file = place.source.as_deref() == Some("planetFile");
         for e in &place.entries {
-            if e.rock.is_some() || !e.harvestable.as_deref().is_some_and(named) {
+            // A spawn table also rolls salvage and scrap without a rock: only its plant
+            // presets are harvestables. A planet file's non-rock rows all are.
+            let plant = |h: &str| planet_file || h.to_ascii_lowercase().starts_with("plant_");
+            if e.rock.is_some()
+                || !e
+                    .harvestable
+                    .as_deref()
+                    .is_some_and(|h| plant(h) && named(h))
+            {
                 continue;
             }
             let i = match out
@@ -197,7 +205,8 @@ mod tests {
             {"key": "Zeta1", "system": "Zeta", "body": "Zeta Prime", "entries": [
                 {"harvestable": "plant_bogleaf", "spawnShare": 4.5, "cluster": {"minSize": 2, "maxSize": 3, "meanSize": 2.5}},
                 {"harvestable": "plant_bogleaf", "spawnShare": 1.5, "cluster": {"minSize": 5, "maxSize": 10, "meanSize": 7.5}},
-                {"harvestable": "mining_zz", "rock": "MineableRock_Zz", "kind": "ship", "spawnShare": 9}
+                {"harvestable": "mining_zz", "rock": "MineableRock_Zz", "kind": "ship", "spawnShare": 9},
+                {"harvestable": "salvage_zzhull", "spawnShare": 3}
             ]},
             {"key": "Zeta2", "system": "Zeta", "entries": [
                 {"harvestable": "plant_bogleaf", "spawnShare": 20}
@@ -305,6 +314,8 @@ mod tests {
             .is_empty()
         );
         assert!(where_harvested(Some(&spawns()), Some(&bodies()), &["Nothing Here"]).is_empty());
+        // Salvage in a spawn table has no rock either, and is not a plant.
+        assert!(where_harvested(Some(&spawns()), Some(&bodies()), &["salvage zzhull"]).is_empty());
         assert!(where_harvested(Some(&spawns()), Some(&bodies()), &[]).is_empty());
     }
 }

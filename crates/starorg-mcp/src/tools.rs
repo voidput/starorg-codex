@@ -1064,7 +1064,7 @@ impl Ctx<'_> {
     /// `game-blueprints` as the crafted stats read it (blueprints with their modifiers).
     fn craft(&self) -> ToolResult<Arc<starorg_gamedata::query::craft::CraftData>> {
         self.store.typed(&self.dir, "craft", || {
-            serde_json::from_value((*self.json("game-blueprints")?).clone())
+            serde::Deserialize::deserialize(&*self.json("game-blueprints")?)
                 .map_err(|e| ToolError(format!("game-blueprints: {e}")))
         })
     }
