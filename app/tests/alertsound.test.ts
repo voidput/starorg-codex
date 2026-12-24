@@ -198,7 +198,7 @@ test('no speech voice and no recorded line: the stand-in tone plays, never silen
   setVoiceUrl(null);
   try {
     // A pack line that is not there, then no voice of this computer: the fallback tone.
-    const p = await playSteps([{ kind: 'speech', text: 'Hull half', volume: 1, voice: { pack: 'butler', rule: 'hull_half' }, fallback: 'warn', fallbackGain: 0.18 }], 'warn');
+    const p = await playSteps([{ kind: 'speech', text: 'Hull half', volume: 1, voice: { pack: 'sedona', rule: 'hull_half' }, fallback: 'warn', fallbackGain: 0.18 }], 'warn');
     assert.equal(p.toneInstead, true);
     assert.ok(p.ms > 0 && sources.length > 0, 'a tone sounded');
     assert.deepEqual(spoken, []);
