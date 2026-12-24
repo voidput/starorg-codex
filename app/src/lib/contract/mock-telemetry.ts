@@ -23,6 +23,7 @@
 import type * as T from './types';
 import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
+import { DISPLAY_SLOTS, type DisplaySlot } from '../display.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
 import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
 import { validActionName } from '../designer/panel.ts';
@@ -281,8 +282,10 @@ export interface TelemetryMockCtx {
   log(message: string, channel: string | null): void;
   /** `setInterval` / `clearInterval`, swappable in tests. */
   every?(ms: number, f: () => void): () => void;
-  /** Open the telemetry display page (a browser popup); none in tests. */
-  openDisplay?(req: L.DisplayOpenRequest): { closed: boolean; close(): void; focus(): void } | null;
+  /** Open a telemetry display page (a browser popup); none in tests. */
+  openDisplay?(req: L.DisplayOpenRequest, slot: DisplaySlot): { closed: boolean; close(): void; focus(): void } | null;
+  /** The desktop places windows (`&session=wayland`). */
+  wayland?: boolean;
 }
 
 type H<A, R> = (args: A) => R | Promise<R>;
@@ -292,10 +295,11 @@ export interface TelemetryHandlers {
   telemetry_start: H<{ req: T.ChannelRef }, L.TelemetryStatus>;
   telemetry_stop: H<Record<string, never>, L.TelemetryStatus>;
   telemetry_release: H<Record<string, never>, L.TelemetryStatus>;
-  telemetry_display_open: H<{ req: L.DisplayOpenRequest }, L.DisplayStatus>;
-  telemetry_display_close: H<Record<string, never>, L.DisplayStatus>;
-  telemetry_display_status: H<Record<string, never>, L.DisplayStatus>;
-  telemetry_display_mode: H<{ req: L.DisplayModeRequest }, L.DisplayStatus>;
+  telemetry_display_open: H<{ req: L.DisplayOpenRequest; slot?: DisplaySlot; place?: boolean }, L.DisplayStatus>;
+  telemetry_display_close: H<{ slot?: DisplaySlot }, L.DisplayStatus>;
+  telemetry_display_status: H<{ slot?: DisplaySlot }, L.DisplayStatus>;
+  telemetry_display_windows: H<Record<string, never>, L.DisplayWindow[]>;
+  telemetry_display_mode: H<{ req: L.DisplayModeRequest; slot?: DisplaySlot }, L.DisplayStatus>;
   telemetry_display_monitors: H<Record<string, never>, L.DisplayMonitors>;
   telemetry_actions: H<Record<string, never>, L.TelemetryActions>;
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
@@ -607,9 +611,26 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     });
   const listeners = new Set<(e: L.TelemetryEvent) => void>();
   const displayListeners = new Set<(e: L.DisplayStatus) => void>();
-  let display: { closed: boolean; close(): void; focus(): void } | null = null;
-  /** The popup's mode as asked (a browser popup has no frame to change). */
-  let displayMode: L.DisplayMode = 'windowed';
+  /** The open popups by display: their mode and monitor as asked (a browser popup has no frame to change). */
+  const displays = new Map<DisplaySlot, { win: { closed: boolean; close(): void; focus(): void }; mode: L.DisplayMode; monitor: L.DisplayMonitor | null }>();
+  const displayOf = (slot: DisplaySlot) => {
+    const d = displays.get(slot);
+    return d && !d.win.closed ? d : null;
+  };
+  const displayStatus = (slot: DisplaySlot): L.DisplayStatus => {
+    const d = displayOf(slot);
+    return { slot, open: !!d, mode: d?.mode ?? null };
+  };
+  const tellDisplay = (slot: DisplaySlot): L.DisplayStatus => {
+    const st = displayStatus(slot);
+    for (const l of displayListeners) l(st);
+    return st;
+  };
+  // A desk with a main screen and a touch panel below it (the names display.rs tests use).
+  const MONITORS: L.DisplayMonitor[] = [
+    { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
+    { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false },
+  ];
   const template = (data.frame.frame?.raw ?? {}) as Obj;
   const base = data.status;
   let settings: L.TelemetrySettings = clone(base.settings);
@@ -1087,40 +1108,38 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     },
     // In a browser: the display page in a popup (its own mock and synthetic stream); in tests
     // and headless renders, where no popup opens, it stays closed.
-    telemetry_display_open: ({ req }) => {
-      if (display && !display.closed) {
-        display.focus();
-        return { open: true, mode: displayMode };
+    telemetry_display_open: ({ req, slot = 1, place = false }) => {
+      const was = displayOf(slot);
+      if (was && !place) {
+        was.win.focus();
+        return displayStatus(slot);
       }
-      display = ctx.openDisplay?.(req) ?? null;
-      const open = !!display;
-      displayMode = req.frame ?? (req.width !== null || req.height !== null ? 'borderless' : 'windowed');
-      const st: L.DisplayStatus = { open, mode: open ? displayMode : null };
-      for (const l of displayListeners) l(st);
-      return st;
+      const win = was?.win ?? ctx.openDisplay?.(req, slot) ?? null;
+      if (!win) return tellDisplay(slot);
+      const name = req.on?.name ?? req.monitor;
+      const frame = req.frame ?? (req.width !== null || req.height !== null ? 'borderless' : 'windowed');
+      const monitor = MONITORS.find((m) => m.name === name) ?? MONITORS[0]!;
+      displays.set(slot, { win, mode: req.fullscreen ? 'fullscreen' : frame, monitor });
+      return tellDisplay(slot);
     },
-    telemetry_display_close: () => {
-      display?.close();
-      display = null;
-      for (const l of displayListeners) l({ open: false, mode: null });
-      return { open: false, mode: null };
+    telemetry_display_close: ({ slot = 1 }) => {
+      displays.get(slot)?.win.close();
+      displays.delete(slot);
+      return tellDisplay(slot);
     },
-    telemetry_display_status: () => (display && !display.closed ? { open: true, mode: displayMode } : { open: false, mode: null }),
-    telemetry_display_mode: ({ req }) => {
-      if (!display || display.closed) return { open: false, mode: null };
-      displayMode = req.mode;
-      const st: L.DisplayStatus = { open: true, mode: displayMode };
-      for (const l of displayListeners) l(st);
-      return st;
+    telemetry_display_status: ({ slot = 1 }) => displayStatus(slot),
+    telemetry_display_windows: () =>
+      DISPLAY_SLOTS.flatMap((slot) => {
+        const d = displayOf(slot);
+        return d ? [{ slot, mode: d.mode, monitor: d.monitor }] : [];
+      }),
+    telemetry_display_mode: ({ req, slot = 1 }) => {
+      const d = displayOf(slot);
+      if (!d) return displayStatus(slot);
+      d.mode = req.mode;
+      return tellDisplay(slot);
     },
-    // A desk with a main screen and a touch panel below it (the names display.rs tests use).
-    telemetry_display_monitors: () => ({
-      monitors: [
-        { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
-        { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false },
-      ],
-      can_place: true,
-    }),
+    telemetry_display_monitors: () => ({ monitors: clone(MONITORS), can_place: ctx.wayland !== true }),
     telemetry_actions: () => ({ ...clone(data.actions), triggers_active: triggersOn(), source: streaming ? 'mock' : 'none', actions: streaming ? clone(data.actions.actions) : [] }),
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });

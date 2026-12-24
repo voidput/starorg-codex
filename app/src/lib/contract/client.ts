@@ -371,6 +371,7 @@ export const COMMANDS = [
   'telemetry_display_open',
   'telemetry_display_close',
   'telemetry_display_status',
+  'telemetry_display_windows',
   'telemetry_display_mode',
   'telemetry_display_monitors',
   'relay_status',

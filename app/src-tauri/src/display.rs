@@ -2,8 +2,11 @@
 //! window for a touch panel such as the Corsair Xeneon Edge (2560x720, or 720x2560
 //! upright), opened and closed from the Live telemetry page.
 //!
-//! - Label [`DISPLAY_LABEL`], page `index.html?window=display` (the webview picks its root by
-//!   that query). Its own capability (`capabilities/telemetry-display.json`) adds only window
+//! - Up to [`Slot::COUNT`] of them ([`Slot`]): labels [`DISPLAY_LABELS`], read back by the strict
+//!   [`slot_of`]. Slot 1 is the first display ([`DISPLAY_LABEL`]); each slot has its own status,
+//!   mode, reopen, zoom and hold on the stream, and exactly the same permissions.
+//! - Page `index.html?window=display`, with `&slot=2` or `3` for the others (the webview picks its
+//!   root by that query). Its own capability (`capabilities/telemetry-display.json`) adds only window
 //!   dragging, resize dragging, fullscreen and close to `core:default`; its frame is set from
 //!   Rust (`telemetry_display_mode`), never from the webview.
 //! - Its webview zoom follows the window's short side ([`zoom_for`]), set from Rust at creation
@@ -19,22 +22,27 @@
 //!   keeps them; the app has no window-state store). [`sanitize`] clamps the size, keeps a
 //!   position only on a current monitor, and restores fullscreen only where the window can be
 //!   put on the monitor it was on: a monitor of that name, the only one of that name (on Linux
-//!   the name is the model, so two alike are told apart by nothing), and not under Wayland,
-//!   where a client cannot place a window and the compositor would pick the output (it could
-//!   be the game's). Otherwise it opens windowed at the saved size. A window never moved opens
+//!   the name is the model), or the one a display set names by its name and place
+//!   ([`MonitorAt`]). Otherwise it opens windowed at the saved size. Under Wayland a client
+//!   cannot place a window, but it can ask for fullscreen on one output: the display does, and
+//!   leaves fullscreen when the desktop put it on another one ([`check_landed`]: it could be the
+//!   game's). A window never moved opens
 //!   at [`DEFAULT_SIZE`], smaller on a small screen ([`default_size`]).
 //! - Its live data is the main window's: the stream's events go to every window. It holds the
 //!   stream while open; a closed window runs no JS, so [`on_window_event`] releases its hold.
-//! - The main window closed for real closes it too (the app exits as before); hidden to the
-//!   tray, it stays.
+//! - The main window closed for real closes them all (the app exits as before); hidden to the
+//!   tray, they stay.
 
 use crate::contract::BackendState;
 use crate::contract::telemetry::{ScreenHolds, release_for, status_changed};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
-/// The window's label.
+/// The first display's label (slot 1).
 pub const DISPLAY_LABEL: &str = "telemetry-display";
+/// The label of every slot, in order. The capability lists the same ones, spelled out.
+pub const DISPLAY_LABELS: [&str; Slot::COUNT] =
+    [DISPLAY_LABEL, "telemetry-display-2", "telemetry-display-3"];
 /// Event name of [`DisplayStatus`]: the display opened or closed.
 pub const DISPLAY_EVENT: &str = "telemetry-display";
 /// The page it loads (main.ts picks the display's root by the query).
@@ -47,6 +55,73 @@ pub const DEFAULT_SIZE: (f64, f64) = (1920.0, 540.0);
 pub const MIN_SIZE: (f64, f64) = (640.0, 240.0);
 pub const MAX_SIZE: (f64, f64) = (7680.0, 4320.0);
 const MAIN_LABEL: &str = "main";
+
+/// One display window: 1 to [`Slot::COUNT`]. A number outside that never becomes a slot, so no
+/// command can name another window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct Slot(u8);
+
+impl Slot {
+    /// How many displays there can be: each is a webview of its own and gets every event.
+    pub const COUNT: usize = 3;
+    pub const FIRST: Self = Self(1);
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (1..=Self::COUNT as u8).map(Self)
+    }
+
+    pub fn label(self) -> &'static str {
+        DISPLAY_LABELS[self.index()]
+    }
+
+    fn index(self) -> usize {
+        usize::from(self.0) - 1
+    }
+
+    /// The page it loads: slot 1's is the one display's of before.
+    fn url(self) -> String {
+        match self.0 {
+            1 => DISPLAY_URL.to_owned(),
+            n => format!("{DISPLAY_URL}&slot={n}"),
+        }
+    }
+
+    /// Its title: a number from the second on, so a desktop's window rule can tell them apart.
+    fn title(self) -> String {
+        match self.0 {
+            1 => DISPLAY_TITLE.to_owned(),
+            n => format!("{DISPLAY_TITLE} {n}"),
+        }
+    }
+}
+
+impl Default for Slot {
+    fn default() -> Self {
+        Self::FIRST
+    }
+}
+
+impl TryFrom<u8> for Slot {
+    type Error = String;
+    fn try_from(n: u8) -> Result<Self, String> {
+        Self::all()
+            .find(|s| s.0 == n)
+            .ok_or_else(|| format!("a display is 1 to {}, not {n}", Self::COUNT))
+    }
+}
+
+impl From<Slot> for u8 {
+    fn from(s: Slot) -> u8 {
+        s.0
+    }
+}
+
+/// The display a window label names, if it is exactly one of [`DISPLAY_LABELS`] (TS twin:
+/// `slotOf` in `app/src/lib/display.ts`).
+pub fn slot_of(label: &str) -> Option<Slot> {
+    Slot::all().find(|s| s.label() == label)
+}
 
 /// WebView2's browser arguments for every app window (Windows only; other platforms ignore
 /// them). Tauri's default as wry 0.58 builds it (`--disable-features=msWebOOUI,msPdfOOUI,
@@ -104,6 +179,18 @@ pub struct DisplayOpenRequest {
     /// The frame it had (`None`: saved before modes existed, or never opened; [`frame_for`]).
     #[serde(default)]
     pub frame: Option<DisplayFrame>,
+    /// The monitor a display set (or the monitor choice) names; it wins over `monitor`.
+    #[serde(default)]
+    pub on: Option<MonitorAt>,
+}
+
+/// A monitor chosen by name and place (its origin in physical px): two of one model differ by
+/// their place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MonitorAt {
+    pub name: Option<String>,
+    pub x: f64,
+    pub y: f64,
 }
 
 /// `telemetry_display_mode`: the mode wanted, and the display's last state as it saved it (a
@@ -115,22 +202,27 @@ pub struct DisplayModeRequest {
     pub saved: DisplayOpenRequest,
 }
 
-/// Whether the display window is open (the Live page's button and [`DISPLAY_EVENT`]), and its
+/// Whether one display window is open (the Live page's button and [`DISPLAY_EVENT`]), and its
 /// mode while open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DisplayStatus {
+    pub slot: Slot,
     pub open: bool,
     /// `None` while closed.
     pub mode: Option<DisplayMode>,
 }
 
 impl DisplayStatus {
-    pub const CLOSED: Self = Self {
-        open: false,
-        mode: None,
-    };
-    fn open(mode: DisplayMode) -> Self {
+    pub const fn closed(slot: Slot) -> Self {
         Self {
+            slot,
+            open: false,
+            mode: None,
+        }
+    }
+    fn open(slot: Slot, mode: DisplayMode) -> Self {
+        Self {
+            slot,
             open: true,
             mode: Some(mode),
         }
@@ -202,6 +294,54 @@ impl MonitorRect {
     }
 }
 
+/// The monitor of `monitors` the request names for fullscreen: the one at the chosen place with
+/// the chosen name ([`MonitorAt`]), else the only one with the name; none when it is not there or
+/// two share the name.
+fn named_monitor(req: &DisplayOpenRequest, monitors: &[MonitorRect]) -> Option<usize> {
+    let name = match &req.on {
+        Some(on) => {
+            let near = |a: f64, b: f64| (a - b).abs() < 1.0;
+            let at = monitors
+                .iter()
+                .position(|m| m.name == on.name && near(m.x, on.x) && near(m.y, on.y));
+            if at.is_some() {
+                return at;
+            }
+            on.name.as_deref()
+        }
+        None => req.monitor.as_deref(),
+    }
+    .filter(|n| !n.is_empty())?;
+    let mut it = monitors
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.name.as_deref() == Some(name));
+    match (it.next(), it.next()) {
+        (Some((i, _)), None) => Some(i),
+        _ => None,
+    }
+}
+
+/// A point on monitor `i` that is on no other one, for `set_fullscreen_on_monitor` (it takes the
+/// first monitor holding the point). Under Wayland the rectangles are each monitor's logical ones
+/// times its own scale, so with mixed scales one can lie over another's origin.
+pub fn own_point(monitors: &[MonitorRect], i: usize) -> Option<(f64, f64)> {
+    let m = monitors.get(i)?;
+    let steps = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let along = |from: f64, len: f64, t: f64| from + ((len - 1.0).max(0.0) * t).round();
+    steps
+        .iter()
+        .flat_map(|&ty| steps.iter().map(move |&tx| (tx, ty)))
+        .map(|(tx, ty)| (along(m.x, m.width, tx), along(m.y, m.height, ty)))
+        .find(|&(x, y)| {
+            m.contains(x, y)
+                && !monitors
+                    .iter()
+                    .enumerate()
+                    .any(|(j, o)| j != i && o.contains(x, y))
+        })
+}
+
 /// Where and how the window opens.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
@@ -256,19 +396,11 @@ pub fn sanitize(
         }
         _ => None,
     };
-    let named = |name: &str| {
-        let mut it = monitors
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.name.as_deref() == Some(name));
-        match (it.next(), it.next()) {
-            (Some((i, _)), None) => Some(i),
-            _ => None,
-        }
-    };
-    let fullscreen_on = match (&req.monitor, req.fullscreen && can_place) {
-        (Some(name), true) => named(name),
-        _ => None,
+    let fullscreen_on = if req.fullscreen {
+        // Not placeable (Wayland): only on a monitor that can be named without a doubt.
+        named_monitor(req, monitors).filter(|&i| can_place || own_point(monitors, i).is_some())
+    } else {
+        None
     };
     Placement {
         width,
@@ -350,6 +482,12 @@ pub fn unfocused_plan(p: &Placement, monitors: &[MonitorRect], scales: &[f64]) -
     }
 }
 
+/// A monitor's name; `None` for none and for an empty one (KWin's virtual outputs): that names
+/// nothing.
+fn monitor_name(m: &tauri::Monitor) -> Option<String> {
+    m.name().filter(|n| !n.is_empty()).cloned()
+}
+
 fn monitors<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<(MonitorRect, tauri::Monitor)> {
     app.available_monitors()
         .unwrap_or_default()
@@ -358,7 +496,7 @@ fn monitors<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<(MonitorRect, t
             let (p, s) = (m.position(), m.size());
             (
                 MonitorRect {
-                    name: m.name().cloned(),
+                    name: monitor_name(&m),
                     x: f64::from(p.x),
                     y: f64::from(p.y),
                     width: f64::from(s.width),
@@ -379,16 +517,51 @@ fn frame_now<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) -> DisplayFrame {
     }
 }
 
-fn status_of<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) -> DisplayStatus {
-    DisplayStatus::open(DisplayMode::of(
-        frame_now(w),
-        w.is_fullscreen().unwrap_or(false),
-    ))
+fn mode_now<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) -> DisplayMode {
+    DisplayMode::of(frame_now(w), w.is_fullscreen().unwrap_or(false))
 }
 
-pub fn status<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayStatus {
-    app.get_webview_window(DISPLAY_LABEL)
-        .map_or(DisplayStatus::CLOSED, |w| status_of(&w))
+pub fn status<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) -> DisplayStatus {
+    app.get_webview_window(slot.label())
+        .map_or(DisplayStatus::closed(slot), |w| {
+            DisplayStatus::open(slot, mode_now(&w))
+        })
+}
+
+/// One open display as `telemetry_display_windows` lists it: its mode and the monitor it is on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplayWindow {
+    pub slot: Slot,
+    pub mode: DisplayMode,
+    /// `None` when the system does not say.
+    pub monitor: Option<DisplayMonitor>,
+}
+
+/// The open displays, by slot.
+pub fn windows<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<DisplayWindow> {
+    Slot::all()
+        .filter_map(|slot| {
+            let w = app.get_webview_window(slot.label())?;
+            let primary = w.primary_monitor().ok().flatten().map(|m| *m.position());
+            let monitor = w.current_monitor().ok().flatten().map(|m| {
+                let (p, s) = (m.position(), m.size());
+                DisplayMonitor {
+                    name: monitor_name(&m),
+                    x: f64::from(p.x),
+                    y: f64::from(p.y),
+                    width: f64::from(s.width),
+                    height: f64::from(s.height),
+                    scale: m.scale_factor(),
+                    primary: primary == Some(*p),
+                }
+            });
+            Some(DisplayWindow {
+                slot,
+                mode: mode_now(&w),
+                monitor,
+            })
+        })
+        .collect()
 }
 
 /// One monitor as `telemetry_display_monitors` lists it (Cockpit > Display window's monitor
@@ -405,8 +578,9 @@ pub struct DisplayMonitor {
     pub primary: bool,
 }
 
-/// `telemetry_display_monitors`: the monitors there are now, and whether the app may put the
-/// window on one (`can_place` false under Wayland: the compositor decides).
+/// `telemetry_display_monitors`: the monitors there are now, and whether the app may put a
+/// window on one (`can_place` false under Wayland: the desktop places windows; only fullscreen
+/// can name its monitor there).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisplayMonitors {
     pub monitors: Vec<DisplayMonitor>,
@@ -517,43 +691,45 @@ impl ReopenPhase {
     }
 }
 
+/// One phase per slot.
 #[derive(Default)]
-struct Reopen(std::sync::Mutex<ReopenPhase>);
+struct Reopen([std::sync::Mutex<ReopenPhase>; Slot::COUNT]);
 
 fn reopen_slot<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    slot: Slot,
 ) -> std::sync::MutexGuard<'_, ReopenPhase> {
     if app.try_state::<Reopen>().is_none() {
         app.manage(Reopen::default());
     }
-    app.state::<Reopen>()
-        .inner()
-        .0
+    app.state::<Reopen>().inner().0[slot.index()]
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Switch the open display to `mode` (`saved`: its last state, as it saved it, for a reopen
+/// Switch the open display `slot` to `mode` (`saved`: its last state, as it saved it, for a reopen
 /// while fullscreen). Closed: nothing. Tells the windows ([`DISPLAY_EVENT`]) unless it reopens
 /// (the new window's open does).
 pub fn set_mode<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    slot: Slot,
     mode: DisplayMode,
     saved: &DisplayOpenRequest,
 ) -> DisplayStatus {
     let wayland = crate::gpu::session_now() == crate::gpu::Session::Wayland;
-    set_mode_on(app, mode, saved, wayland)
+    set_mode_on(app, slot, mode, saved, wayland)
 }
 
 /// [`set_mode`] on a session that is Wayland or not (`wayland`), so tests reach both branches.
 pub(crate) fn set_mode_on<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
+    slot: Slot,
     mode: DisplayMode,
     saved: &DisplayOpenRequest,
     wayland: bool,
 ) -> DisplayStatus {
-    let Some(w) = app.get_webview_window(DISPLAY_LABEL) else {
-        return DisplayStatus::CLOSED;
+    let Some(w) = app.get_webview_window(slot.label()) else {
+        return DisplayStatus::closed(slot);
     };
     let frame = frame_now(&w);
     let fullscreen = w.is_fullscreen().unwrap_or(false);
@@ -573,11 +749,11 @@ pub(crate) fn set_mode_on<R: tauri::Runtime>(
             req.width = Some(f64::from(s.width) / sf);
             req.height = Some(f64::from(s.height) / sf);
         }
-        reopen_slot(app).start(req);
+        reopen_slot(app, slot).start(req);
         if w.close().is_err() {
-            *reopen_slot(app) = ReopenPhase::Idle;
+            *reopen_slot(app, slot) = ReopenPhase::Idle;
         }
-        return DisplayStatus::open(DisplayMode::of(f, false));
+        return DisplayStatus::open(slot, DisplayMode::of(f, false));
     }
     if let Some(on) = fs {
         let _ = w.set_fullscreen(on);
@@ -589,15 +765,18 @@ pub(crate) fn set_mode_on<R: tauri::Runtime>(
         }
         _ => frame,
     };
-    let st = DisplayStatus::open(DisplayMode::of(frame, fs.unwrap_or(fullscreen)));
+    let st = DisplayStatus::open(slot, DisplayMode::of(frame, fs.unwrap_or(fullscreen)));
     let _ = app.emit(DISPLAY_EVENT, st);
     st
 }
 
 /// The reopen phase by name, for the contract tests.
 #[cfg(test)]
-pub(crate) fn reopen_phase<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> &'static str {
-    match *reopen_slot(app) {
+pub(crate) fn reopen_phase<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    slot: Slot,
+) -> &'static str {
+    match *reopen_slot(app, slot) {
         ReopenPhase::Idle => "idle",
         ReopenPhase::Closing(_) => "closing",
         ReopenPhase::Opening => "opening",
@@ -605,105 +784,153 @@ pub(crate) fn reopen_phase<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> &'st
     }
 }
 
-/// The display window was destroyed: open it again if a reopen is pending, else let go.
-fn display_gone<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let pending = reopen_slot(app).destroyed();
+/// The display `slot` was destroyed: open it again if a reopen is pending, else let go.
+fn display_gone<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) {
+    let pending = reopen_slot(app, slot).destroyed();
     match pending {
-        Some(req) => reopen(app, req),
-        None => released(app),
+        Some(req) => reopen(app, slot, req),
+        None => released(app, slot),
     }
 }
 
 /// The old window is gone: open it again (`req`), keeping its hold; let go if it is still
 /// there after 2 s, if the reopen was cancelled meanwhile ([`close`]) or if the open fails.
 /// Off the event loop (as the open command), once the manager has let go of the old label.
-fn reopen<R: tauri::Runtime>(app: &tauri::AppHandle<R>, req: DisplayOpenRequest) {
+fn reopen<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot, req: DisplayOpenRequest) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut gone = false;
         for _ in 0..100 {
-            if app.get_webview_window(DISPLAY_LABEL).is_none() {
+            if app.get_webview_window(slot.label()).is_none() {
                 gone = true;
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        if !reopen_slot(&app).may_open(gone) {
-            released(&app);
+        if !reopen_slot(&app, slot).may_open(gone) {
+            released(&app, slot);
             return;
         }
-        let opened = open(&app, &req, true);
-        let cancelled = reopen_slot(&app).opened();
+        let opened = open(&app, slot, &req, true);
+        let cancelled = reopen_slot(&app, slot).opened();
         match opened {
             // Closed while it opened: close the new one too (its Destroyed lets go).
             Ok(_) if cancelled => {
-                if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
+                if let Some(w) = app.get_webview_window(slot.label()) {
                     let _ = w.close();
                 }
             }
             Ok(_) => {}
-            Err(_) => released(&app),
+            Err(_) => released(&app, slot),
         }
     });
 }
 
-/// Open the display (or bring it to the front when it is open). `focus` false (the open when the
-/// game starts): built unfocused and never focused, so the game keeps the keyboard; an open
-/// display is left as it is.
-pub fn open<R: tauri::Runtime>(
+/// What the request opens on the monitors there are now: the placement, the monitors, and
+/// whether the app can place windows here (not under Wayland).
+fn placement<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     req: &DisplayOpenRequest,
-    focus: bool,
-) -> tauri::Result<DisplayStatus> {
-    if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
-        if focus {
-            let _ = w.unminimize();
-            let _ = w.show();
-            let _ = w.set_focus();
-        }
-        return Ok(status_of(&w));
-    }
+) -> (Placement, Vec<MonitorRect>, Vec<f64>, bool) {
     let mons = monitors(app);
     let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
+    let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
     let screen = app.primary_monitor().ok().flatten().map(|m| {
         let s = m.size().to_logical::<f64>(m.scale_factor());
         (s.width, s.height)
     });
     let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
     let p = sanitize(req, &rects, can_place, default_size(screen));
+    (p, rects, scales, can_place)
+}
+
+/// Open the display `slot` where the request says, also when it is open already (a display set):
+/// an open window is closed and opened again there, keeping its hold on the stream. Blocks up to
+/// 3 s while an earlier reopen of it finishes: not on the event loop.
+pub fn place<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    slot: Slot,
+    req: &DisplayOpenRequest,
+    focus: bool,
+) -> tauri::Result<DisplayStatus> {
+    for _ in 0..150 {
+        let phase = reopen_slot(app, slot).clone();
+        if !matches!(phase, ReopenPhase::Opening | ReopenPhase::Cancelled) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let Some(w) = app.get_webview_window(slot.label()) else {
+        return open(app, slot, req, focus);
+    };
+    reopen_slot(app, slot).start(req.clone());
+    if let Err(e) = w.close() {
+        *reopen_slot(app, slot) = ReopenPhase::Idle;
+        return Err(e);
+    }
+    // As asked; the reopened window tells what it became.
+    Ok(DisplayStatus::open(
+        slot,
+        DisplayMode::of(frame_for(req), req.fullscreen),
+    ))
+}
+
+/// Open the display `slot` (or bring it to the front when it is open). `focus` false (the open
+/// when the game starts): built unfocused and never focused, so the game keeps the keyboard; an
+/// open display is left as it is.
+pub fn open<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    slot: Slot,
+    req: &DisplayOpenRequest,
+    focus: bool,
+) -> tauri::Result<DisplayStatus> {
+    if let Some(w) = app.get_webview_window(slot.label()) {
+        if focus {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        return Ok(DisplayStatus::open(slot, mode_now(&w)));
+    }
+    let (p, rects, scales, can_place) = placement(app, req);
+    // Under Wayland fullscreen names its output on the built window; the builder cannot.
+    let cover = p.fullscreen_on.filter(|_| !can_place);
+    let st = DisplayStatus::open(slot, DisplayMode::of(p.frame, p.fullscreen_on.is_some()));
     if !focus {
-        let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
         let plan = unfocused_plan(&p, &rects, &scales);
         let mut b = tauri::WebviewWindowBuilder::new(
             app,
-            DISPLAY_LABEL,
-            tauri::WebviewUrl::App(DISPLAY_URL.into()),
+            slot.label(),
+            tauri::WebviewUrl::App(slot.url().into()),
         )
-        .title(DISPLAY_TITLE)
+        .title(slot.title())
         .decorations(p.frame == DisplayFrame::Windowed)
         .resizable(true)
         .inner_size(p.width, p.height)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
         .additional_browser_args(WEBVIEW_BROWSER_ARGS)
         .focused(false)
-        .fullscreen(plan.fullscreen)
+        .fullscreen(plan.fullscreen && cover.is_none())
         .visible(true);
         b = match plan.position {
             Some((x, y)) => b.position(x, y),
             None => b.center(),
         };
         let w = b.build()?;
+        opened(app, slot);
+        if let Some(i) = cover {
+            cover_monitor(&w, slot, &rects, i);
+        }
         apply_zoom(&w);
-        let st = DisplayStatus::open(DisplayMode::of(p.frame, plan.fullscreen));
         let _ = app.emit(DISPLAY_EVENT, st);
         return Ok(st);
     }
     let mut b = tauri::WebviewWindowBuilder::new(
         app,
-        DISPLAY_LABEL,
-        tauri::WebviewUrl::App(DISPLAY_URL.into()),
+        slot.label(),
+        tauri::WebviewUrl::App(slot.url().into()),
     )
-    .title(DISPLAY_TITLE)
+    .title(slot.title())
     .decorations(p.frame == DisplayFrame::Windowed)
     .resizable(true)
     .inner_size(p.width, p.height)
@@ -714,10 +941,13 @@ pub fn open<R: tauri::Runtime>(
         b = b.center();
     }
     let w = b.build()?;
+    opened(app, slot);
     if let Some((x, y)) = p.position {
         let _ = w.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
     }
-    if let Some((r, _)) = p.fullscreen_on.and_then(|i| mons.get(i)) {
+    if let Some(i) = cover {
+        cover_monitor(&w, slot, &rects, i);
+    } else if let Some(r) = p.fullscreen_on.and_then(|i| rects.get(i)) {
         // Onto the remembered monitor first: fullscreen covers the monitor the window is on.
         let _ = w.set_position(tauri::PhysicalPosition::new(r.x as i32, r.y as i32));
         let _ = w.set_fullscreen(true);
@@ -725,26 +955,81 @@ pub fn open<R: tauri::Runtime>(
     apply_zoom(&w);
     let _ = w.show();
     let _ = w.set_focus();
-    let st = DisplayStatus::open(DisplayMode::of(p.frame, p.fullscreen_on.is_some()));
     let _ = app.emit(DISPLAY_EVENT, st);
     Ok(st)
 }
 
-/// Close the display, if open (its `Destroyed` event releases its hold).
-pub fn close<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayStatus {
-    let w = app.get_webview_window(DISPLAY_LABEL);
+/// A new window of `slot` is there: a reopen left waiting for a window that went before it asked
+/// must not open one more later.
+fn opened<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) {
+    let mut phase = reopen_slot(app, slot);
+    if matches!(*phase, ReopenPhase::Closing(_)) {
+        *phase = ReopenPhase::Idle;
+    }
+}
+
+/// Fullscreen on monitor `i` under Wayland, checked afterwards ([`check_landed`]).
+fn cover_monitor<R: tauri::Runtime>(
+    w: &tauri::WebviewWindow<R>,
+    slot: Slot,
+    monitors: &[MonitorRect],
+    i: usize,
+) {
+    if let (Some((x, y)), Some(r)) = (own_point(monitors, i), monitors.get(i))
+        && w.set_fullscreen_on_monitor(tauri::PhysicalPosition::new(x, y))
+            .is_ok()
+    {
+        check_landed(w, slot, (r.x, r.y));
+    }
+}
+
+/// A Wayland desktop may take the output only as a wish. Watch where the window went for 3 s: on
+/// another monitor (it could be the game's) it leaves fullscreen, and the windows are told.
+fn check_landed<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>, slot: Slot, want: (f64, f64)) {
+    let w = w.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut elsewhere = false;
+        for _ in 0..30 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if !w.is_fullscreen().unwrap_or(false) {
+                continue;
+            }
+            elsewhere = match w.current_monitor() {
+                Ok(Some(m)) => {
+                    let p = m.position();
+                    (f64::from(p.x), f64::from(p.y)) != want
+                }
+                _ => continue,
+            };
+            if !elsewhere {
+                return;
+            }
+        }
+        if elsewhere {
+            let _ = w.set_fullscreen(false);
+            let mode = DisplayMode::of(frame_now(&w), false);
+            let _ = w
+                .app_handle()
+                .emit(DISPLAY_EVENT, DisplayStatus::open(slot, mode));
+        }
+    });
+}
+
+/// Close the display `slot`, if open (its `Destroyed` event releases its hold).
+pub fn close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) -> DisplayStatus {
+    let w = app.get_webview_window(slot.label());
     // A close by hand ends a reopen in progress, also between the old window and the new one.
-    reopen_slot(app).cancel(w.is_some());
+    reopen_slot(app, slot).cancel(w.is_some());
     if let Some(w) = w {
         let _ = w.close();
     }
-    DisplayStatus::CLOSED
+    DisplayStatus::closed(slot)
 }
 
-/// The display window closed: let go of the stream (it stops if no other window holds it) and
+/// The display `slot` closed: let go of the stream (it stops if no other window holds it) and
 /// tell the windows. Runs off the event loop; the backend's stop can take a moment.
-pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let _ = app.emit(DISPLAY_EVENT, DisplayStatus::CLOSED);
+pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>, slot: Slot) {
+    let _ = app.emit(DISPLAY_EVENT, DisplayStatus::closed(slot));
     let (Some(b), Some(holds)) = (
         app.try_state::<BackendState>(),
         app.try_state::<ScreenHolds>(),
@@ -755,8 +1040,8 @@ pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let holds = holds.inner().clone();
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if release_for(b.as_ref(), &holds, DISPLAY_LABEL).is_ok() {
-            status_changed(&app, DISPLAY_LABEL);
+        if release_for(b.as_ref(), &holds, slot.label()).is_ok() {
+            status_changed(&app, slot.label());
         }
     });
 }
@@ -764,41 +1049,41 @@ pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// What [`on_window_event`] does for a window event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reaction {
-    /// The display was resized or moved to another scale: zoom again.
-    Zoom,
-    /// The display closed: let go of the stream.
-    Release,
-    /// The main window closed for real: close the display too.
-    CloseDisplay,
+    /// A display was resized or moved to another scale: zoom it again.
+    Zoom(Slot),
+    /// A display closed: let go of its hold on the stream.
+    Release(Slot),
+    /// The main window closed for real: close every display too.
+    CloseDisplays,
     Nothing,
 }
 
 /// The reaction to event `e` of the window `label`.
 pub fn reaction(label: &str, e: &tauri::WindowEvent) -> Reaction {
-    match (label, e) {
-        (
-            DISPLAY_LABEL,
-            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. },
-        ) => Reaction::Zoom,
-        (DISPLAY_LABEL, tauri::WindowEvent::Destroyed) => Reaction::Release,
-        (MAIN_LABEL, tauri::WindowEvent::Destroyed) => Reaction::CloseDisplay,
+    use tauri::WindowEvent as E;
+    match (slot_of(label), e) {
+        (Some(s), E::Resized(_) | E::ScaleFactorChanged { .. }) => Reaction::Zoom(s),
+        (Some(s), E::Destroyed) => Reaction::Release(s),
+        (None, E::Destroyed) if label == MAIN_LABEL => Reaction::CloseDisplays,
         _ => Reaction::Nothing,
     }
 }
 
-/// `tauri::Builder::on_window_event` for the display (zoom, release) and for the main window
-/// (a real close closes the display too).
+/// `tauri::Builder::on_window_event` for a display (zoom, release) and for the main window
+/// (a real close closes every display too).
 pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::WindowEvent) {
     let app = w.app_handle();
     match reaction(w.label(), e) {
-        Reaction::Zoom => {
-            if let Some(wv) = app.get_webview_window(DISPLAY_LABEL) {
+        Reaction::Zoom(slot) => {
+            if let Some(wv) = app.get_webview_window(slot.label()) {
                 apply_zoom(&wv);
             }
         }
-        Reaction::Release => display_gone(app),
-        Reaction::CloseDisplay => {
-            close(app);
+        Reaction::Release(slot) => display_gone(app, slot),
+        Reaction::CloseDisplays => {
+            for slot in Slot::all() {
+                close(app, slot);
+            }
         }
         Reaction::Nothing => {}
     }
@@ -806,10 +1091,10 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
 
 // ---- Commands it may call ------------------------------------------------------------------
 
-/// The app commands the display window may call: `display-commands.json` (one list, also read
+/// The app commands a display window may call: `display-commands.json` (one list, also read
 /// by the display renders, which fail when the window calls anything else). Tauri's
 /// capabilities grant this app's commands to every window alike (no AppManifest command
-/// list), so [`guard`] refuses the rest for the display's label in Rust: script in the display
+/// list), so [`guard`] refuses the rest for every display's label in Rust: script in the display
 /// cannot reach the LAN devices, the store, the settings or any other command.
 fn display_commands() -> &'static [String] {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
@@ -826,9 +1111,10 @@ fn display_commands() -> &'static [String] {
 }
 
 /// Whether the window `label` may call the app command `cmd`: every command from the other
-/// windows, the listed ones from the display.
+/// windows, the listed ones from a display. A label that only starts like a display's gets no
+/// more than one.
 pub fn display_may_call(label: &str, cmd: &str) -> bool {
-    label != DISPLAY_LABEL || display_commands().iter().any(|c| c == cmd)
+    !label.starts_with(DISPLAY_LABEL) || display_commands().iter().any(|c| c == cmd)
 }
 
 /// Wrap the app's invoke handler: a command the display window may not call is refused
@@ -978,6 +1264,7 @@ mod tests {
             fullscreen: true,
             monitor: Some("MOCK-EDGE".into()),
             frame: None,
+            on: None,
         };
         let p = sanitize(&saved, &desk(), true, DEFAULT_SIZE);
         assert_eq!((p.width, p.height), (2560.0, 720.0));
@@ -994,7 +1281,7 @@ mod tests {
     }
 
     #[test]
-    fn never_fullscreen_where_the_window_cannot_be_put_on_its_monitor() {
+    fn fullscreen_only_on_a_monitor_named_without_a_doubt() {
         let saved = DisplayOpenRequest {
             width: Some(2560.0),
             height: Some(720.0),
@@ -1003,10 +1290,11 @@ mod tests {
             fullscreen: true,
             monitor: Some("MOCK-EDGE".into()),
             frame: None,
+            on: None,
         };
-        // Wayland: the compositor picks the output, maybe the game's. Windowed, saved size.
+        // Wayland: no position, but fullscreen can name its output.
         let p = sanitize(&saved, &desk(), false, DEFAULT_SIZE);
-        assert_eq!(p.fullscreen_on, None, "no fullscreen under Wayland");
+        assert_eq!(p.fullscreen_on, Some(1));
         assert_eq!(p.position, None, "no position under Wayland");
         assert_eq!((p.width, p.height), (2560.0, 720.0));
         // Two monitors of one name (Linux names a monitor by its model): which one is unknown.
@@ -1015,6 +1303,131 @@ mod tests {
         let p = sanitize(&saved, &twins, true, DEFAULT_SIZE);
         assert_eq!(p.fullscreen_on, None, "two alike: never fullscreen");
         assert_eq!(p.position, Some((0.0, 1440.0)), "the position still holds");
+        assert_eq!(
+            sanitize(&saved, &twins, false, DEFAULT_SIZE).fullscreen_on,
+            None
+        );
+        // A set names one of them by its place too.
+        let at = |name: &str, y: f64| DisplayOpenRequest {
+            on: Some(MonitorAt {
+                name: Some(name.into()),
+                x: 0.0,
+                y,
+            }),
+            ..saved.clone()
+        };
+        for place in [true, false] {
+            let on = |r: &DisplayOpenRequest, m: &[MonitorRect]| {
+                sanitize(r, m, place, DEFAULT_SIZE).fullscreen_on
+            };
+            assert_eq!(on(&at("MOCK-EDGE", 0.0), &twins), Some(0));
+            assert_eq!(on(&at("MOCK-EDGE", 1440.0), &twins), Some(1));
+            assert_eq!(on(&at("MOCK-EDGE", 99.0), &twins), None, "neither place");
+            assert_eq!(
+                on(&at("MOCK-EDGE", 99.0), &desk()),
+                Some(1),
+                "moved on the desk, still the only one of its name"
+            );
+            assert_eq!(on(&at("MOCK-GONE", 1440.0), &desk()), None, "not there");
+        }
+        // Monitors with no name: by place only.
+        let mut nameless = desk();
+        nameless[0].name = None;
+        nameless[1].name = None;
+        let r = DisplayOpenRequest {
+            on: Some(MonitorAt {
+                name: None,
+                x: 0.0,
+                y: 1440.0,
+            }),
+            ..saved
+        };
+        assert_eq!(
+            sanitize(&r, &nameless, false, DEFAULT_SIZE).fullscreen_on,
+            Some(1)
+        );
+        assert_eq!(
+            sanitize(&r, &nameless[..1], false, DEFAULT_SIZE).fullscreen_on,
+            None
+        );
+    }
+
+    #[test]
+    fn slots_are_one_to_three_and_labels_are_read_strictly() {
+        assert_eq!(
+            Slot::all().map(Slot::label).collect::<Vec<_>>(),
+            [
+                "telemetry-display",
+                "telemetry-display-2",
+                "telemetry-display-3"
+            ]
+        );
+        for s in Slot::all() {
+            assert_eq!(slot_of(s.label()), Some(s));
+            assert_eq!(Slot::try_from(u8::from(s)), Ok(s));
+        }
+        for bad in [
+            "",
+            "main",
+            "telemetry-display-",
+            "telemetry-display-0",
+            "telemetry-display-1",
+            "telemetry-display-4",
+            "telemetry-display-02",
+            "telemetry-display-2 ",
+            " telemetry-display",
+            "telemetry-display-22",
+            "Telemetry-display-2",
+            "telemetry-pop-1",
+        ] {
+            assert_eq!(slot_of(bad), None, "{bad:?}");
+        }
+        for bad in ["0", "4", "255", "256", "-1", "1.5", "\"1\"", "null"] {
+            assert!(serde_json::from_str::<Slot>(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            serde_json::from_str::<Slot>("3").unwrap().label(),
+            DISPLAY_LABELS[2]
+        );
+        // Slot 1 is the one display of before: same page, same title.
+        assert_eq!(Slot::FIRST.url(), DISPLAY_URL);
+        assert_eq!(Slot::FIRST.title(), DISPLAY_TITLE);
+        let second = Slot::try_from(2).unwrap();
+        assert_eq!(second.url(), "index.html?window=display&slot=2");
+        assert_eq!(second.title(), "StarOrg Codex telemetry display 2");
+    }
+
+    #[test]
+    fn a_monitors_own_point_is_on_no_other_one() {
+        for i in 0..2 {
+            let (x, y) = own_point(&desk(), i).unwrap();
+            assert_eq!(desk().iter().position(|m| m.contains(x, y)), Some(i));
+        }
+        // Wayland, a 150 % screen (reported as scale 2) left of a 100 % one: in "physical" px
+        // the first one's rectangle lies over the second one's origin.
+        let mixed = vec![
+            mon("A", 0.0, 0.0, 3414.0, 1920.0),
+            mon("B", 1707.0, 0.0, 2560.0, 720.0),
+        ];
+        assert!(mixed[0].contains(1707.0, 0.0), "the origin would name A");
+        let (x, y) = own_point(&mixed, 1).unwrap();
+        assert_eq!(mixed.iter().position(|m| m.contains(x, y)), Some(1));
+        // Wholly under another one (a mirror): never fullscreen there.
+        let hidden = vec![
+            mon("A", 0.0, 0.0, 2560.0, 1440.0),
+            mon("B", 0.0, 0.0, 1920.0, 1080.0),
+        ];
+        assert_eq!(own_point(&hidden, 1), None);
+        assert_eq!(own_point(&hidden, 7), None);
+        let req = DisplayOpenRequest {
+            fullscreen: true,
+            monitor: Some("B".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            sanitize(&req, &hidden, false, DEFAULT_SIZE).fullscreen_on,
+            None
+        );
     }
 
     #[test]
@@ -1042,11 +1455,17 @@ mod tests {
     fn window_events_zoom_release_and_close() {
         use tauri::WindowEvent as E;
         let resized = E::Resized(tauri::PhysicalSize::new(2560, 720));
-        assert_eq!(reaction(DISPLAY_LABEL, &resized), Reaction::Zoom);
-        assert_eq!(reaction(DISPLAY_LABEL, &E::Destroyed), Reaction::Release);
-        assert_eq!(reaction(MAIN_LABEL, &E::Destroyed), Reaction::CloseDisplay);
+        for s in Slot::all() {
+            assert_eq!(reaction(s.label(), &resized), Reaction::Zoom(s));
+            assert_eq!(reaction(s.label(), &E::Destroyed), Reaction::Release(s));
+        }
+        assert_eq!(reaction(MAIN_LABEL, &E::Destroyed), Reaction::CloseDisplays);
         assert_eq!(reaction(MAIN_LABEL, &resized), Reaction::Nothing);
         assert_eq!(reaction("other", &E::Destroyed), Reaction::Nothing);
+        assert_eq!(
+            reaction("telemetry-display-4", &E::Destroyed),
+            Reaction::Nothing
+        );
     }
 
     #[test]
@@ -1075,6 +1494,7 @@ mod tests {
                 fullscreen: true,
                 monitor: None,
                 frame: None,
+                on: None,
             },
             &desk(),
             true,
@@ -1092,6 +1512,7 @@ mod tests {
                 fullscreen: false,
                 monitor: Some("MOCK-EDGE".into()),
                 frame: None,
+                on: None,
             },
             &desk(),
             true,
@@ -1124,14 +1545,15 @@ mod tests {
             assert_eq!(frame_for(&req), f, "the saved frame wins");
             assert_eq!(sanitize(&req, &desk(), true, DEFAULT_SIZE).frame, f);
         }
-        // The frame survives a fullscreen that is not restored (Wayland): it opens in that frame.
+        // The frame survives a fullscreen that is not restored (its monitor is gone): it opens in
+        // that frame.
         let req = DisplayOpenRequest {
             fullscreen: true,
             monitor: Some("MOCK-EDGE".into()),
             frame: Some(Windowed),
             ..old
         };
-        let p = sanitize(&req, &desk(), false, DEFAULT_SIZE);
+        let p = sanitize(&req, &desk()[..1], false, DEFAULT_SIZE);
         assert_eq!((p.fullscreen_on, p.frame), (None, Windowed));
         // Old saves (no `frame` key) still parse.
         let json =
@@ -1195,12 +1617,12 @@ mod tests {
         assert_eq!(DisplayMode::of(Borderless, false), M::Borderless);
         assert_eq!(DisplayMode::of(Windowed, true), M::Fullscreen);
         assert_eq!(
-            serde_json::to_value(DisplayStatus::open(M::Borderless)).unwrap(),
-            serde_json::json!({ "open": true, "mode": "borderless" })
+            serde_json::to_value(DisplayStatus::open(Slot::FIRST, M::Borderless)).unwrap(),
+            serde_json::json!({ "slot": 1, "open": true, "mode": "borderless" })
         );
         assert_eq!(
-            serde_json::to_value(DisplayStatus::CLOSED).unwrap(),
-            serde_json::json!({ "open": false, "mode": null })
+            serde_json::to_value(DisplayStatus::closed(Slot(3))).unwrap(),
+            serde_json::json!({ "slot": 3, "open": false, "mode": null })
         );
     }
 
@@ -1269,7 +1691,9 @@ mod tests {
             "telemetry_alerts_mute",
             "telemetry_display_mode",
         ] {
-            assert!(display_may_call(DISPLAY_LABEL, c), "{c}");
+            for l in DISPLAY_LABELS {
+                assert!(display_may_call(l, c), "{l}: {c}");
+            }
         }
         for c in [
             "lan_device_update",
@@ -1281,9 +1705,14 @@ mod tests {
             "set_uex_token",
             "apply",
             "telemetry_display_open",
+            "telemetry_display_close",
+            "telemetry_display_windows",
             "no_such_command",
         ] {
-            assert!(!display_may_call(DISPLAY_LABEL, c), "{c}");
+            // A label that only looks like a display's gets no more than one.
+            for l in DISPLAY_LABELS.into_iter().chain(["telemetry-display-4"]) {
+                assert!(!display_may_call(l, c), "{l}: {c}");
+            }
             assert!(display_may_call(MAIN_LABEL, c), "the main window keeps {c}");
         }
     }
@@ -1373,7 +1802,16 @@ mod tests {
         assert_eq!(main["windows"], serde_json::json!(["main"]));
         assert_eq!(main["permissions"], serde_json::json!(["core:default"]));
         let display = read("telemetry-display.json");
-        assert_eq!(display["windows"], serde_json::json!([DISPLAY_LABEL]));
+        // Spelled out, no glob: exactly the windows there can be, each with the same permissions.
+        assert_eq!(
+            display["windows"],
+            serde_json::json!([
+                "telemetry-display",
+                "telemetry-display-2",
+                "telemetry-display-3"
+            ])
+        );
+        assert_eq!(display["windows"], serde_json::json!(DISPLAY_LABELS));
         assert_eq!(
             display["permissions"],
             serde_json::json!([

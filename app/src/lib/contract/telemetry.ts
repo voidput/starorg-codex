@@ -6,7 +6,7 @@
  */
 import { call } from './client';
 import type { ChannelRef, TokenStoreKind } from './types';
-import type { DisplayFrame, DisplayMode } from '../display';
+import type { DisplayFrame, DisplayMode, DisplaySlot } from '../display';
 export type { DisplayFrame, DisplayMode };
 
 /** Event name of `TelemetryEvent`. */
@@ -44,6 +44,8 @@ export interface DisplayOpenRequest {
   monitor: string | null;
   /** Its frame (display.rs `frame_for` decides when null: saved size borderless, nothing windowed). */
   frame?: DisplayFrame | null;
+  /** The monitor chosen by name and place (display.rs `MonitorAt`); it wins over `monitor`. */
+  on?: { name: string | null; x: number; y: number } | null;
 }
 
 /** `telemetry_display_mode`: the mode wanted, and the display's saved state (a reopen while fullscreen opens at that size). */
@@ -70,8 +72,17 @@ export interface DisplayMonitors {
   can_place: boolean;
 }
 
-/** Whether the telemetry display window is open (also the `telemetry-display` event's payload), and its mode while open. */
+/** One open display (`telemetry_display_windows`; display.rs `DisplayWindow`): its mode and the monitor it is on. */
+export interface DisplayWindow {
+  slot: DisplaySlot;
+  mode: DisplayMode;
+  /** Null when the system does not say. */
+  monitor: DisplayMonitor | null;
+}
+
+/** Whether one display is open (also the `telemetry-display` event's payload), and its mode while open. */
 export interface DisplayStatus {
+  slot: DisplaySlot;
   open: boolean;
   /** Null while closed. */
   mode: DisplayMode | null;
@@ -1514,10 +1525,11 @@ export interface TelemetryCommandMap {
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
   telemetry_release: [Record<string, never>, TelemetryStatus];
-  telemetry_display_open: [{ req: DisplayOpenRequest; focus?: boolean }, DisplayStatus];
-  telemetry_display_close: [Record<string, never>, DisplayStatus];
-  telemetry_display_status: [Record<string, never>, DisplayStatus];
-  telemetry_display_mode: [{ req: DisplayModeRequest }, DisplayStatus];
+  telemetry_display_open: [{ req: DisplayOpenRequest; focus?: boolean; slot?: DisplaySlot; place?: boolean }, DisplayStatus];
+  telemetry_display_close: [{ slot?: DisplaySlot }, DisplayStatus];
+  telemetry_display_status: [{ slot?: DisplaySlot }, DisplayStatus];
+  telemetry_display_windows: [Record<string, never>, DisplayWindow[]];
+  telemetry_display_mode: [{ req: DisplayModeRequest; slot?: DisplaySlot }, DisplayStatus];
   telemetry_display_monitors: [Record<string, never>, DisplayMonitors];
 }
 
@@ -1570,6 +1582,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_display_open',
   'telemetry_display_close',
   'telemetry_display_status',
+  'telemetry_display_windows',
   'telemetry_display_mode',
   'telemetry_display_monitors',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
@@ -1587,14 +1600,17 @@ export const telemetryApi = {
   /** This window's view closed: the stream stops only if no other window (the telemetry display) still holds it. */
   release: () => call('telemetry_release', none),
   /**
-   * Open the telemetry display window (or bring it to the front) at its last size and place.
+   * Open a display (`slot`) at its last size and place, or bring it to the front.
    * `focus` false: opened without taking the focus (the open when the game starts; an open one is left as it is).
+   * `place`: an open one goes where `req` says, by opening again there (a display set).
    */
-  displayOpen: (req: DisplayOpenRequest, focus?: boolean) => call('telemetry_display_open', focus === undefined ? { req } : { req, focus }),
-  displayClose: () => call('telemetry_display_close', none),
-  displayStatus: () => call('telemetry_display_status', none),
+  displayOpen: (req: DisplayOpenRequest, o: { slot: DisplaySlot; focus?: boolean; place?: boolean }) => call('telemetry_display_open', { req, ...o }),
+  displayClose: (slot: DisplaySlot) => call('telemetry_display_close', { slot }),
+  displayStatus: (slot: DisplaySlot) => call('telemetry_display_status', { slot }),
+  /** The open displays with their monitors (the main window only). */
+  displayWindows: () => call('telemetry_display_windows', none),
   /** Windowed, borderless or fullscreen for the open display (closed: nothing; display.rs `set_mode`). */
-  displayMode: (req: DisplayModeRequest) => call('telemetry_display_mode', { req }),
+  displayMode: (req: DisplayModeRequest, slot: DisplaySlot) => call('telemetry_display_mode', { req, slot }),
   /** The monitors there are now, and whether the app may place the window (not under Wayland). */
   displayMonitors: () => call('telemetry_display_monitors', none),
   actions: () => call('telemetry_actions', none),

@@ -2410,45 +2410,81 @@ pub async fn telemetry_replay_control<R: tauri::Runtime>(
     .await
 }
 
-/// Open the telemetry display window, or bring it to the front (`crate::display`). Async:
+/// Open a telemetry display window, or bring it to the front (`crate::display`). Async:
 /// a window built from a sync command deadlocks on Windows. `focus` false (left out: true):
-/// opened without taking the focus, for the open when the game starts.
+/// opened without taking the focus, for the open when the game starts. `slot` (left out: 1):
+/// which display. `place` (left out: false): an open one is moved to where `req` says, by
+/// opening it again there (a display set).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_open<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     req: crate::display::DisplayOpenRequest,
     focus: Option<bool>,
+    slot: Option<crate::display::Slot>,
+    place: Option<bool>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    crate::display::open(&app, &req, focus.unwrap_or(true)).map_err(|e| {
+    let (slot, focus) = (slot.unwrap_or_default(), focus.unwrap_or(true));
+    let failed = |e: String| {
         AppError::new(
             ErrorCode::Internal,
             format!("The telemetry display did not open: {e}"),
         )
-    })
+    };
+    if place.unwrap_or(false) {
+        // It may wait for an earlier reopen: off the async threads.
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::display::place(&app, slot, &req, focus)
+        })
+        .await
+        .map_err(|e| failed(e.to_string()))?
+        .map_err(|e| failed(e.to_string()));
+    }
+    crate::display::open(&app, slot, &req, focus).map_err(|e| failed(e.to_string()))
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_close<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    slot: Option<crate::display::Slot>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    Ok(crate::display::close(&app))
+    Ok(crate::display::close(&app, slot.unwrap_or_default()))
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_status<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    slot: Option<crate::display::Slot>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    Ok(crate::display::status(&app))
+    Ok(crate::display::status(&app, slot.unwrap_or_default()))
 }
 
-/// Windowed, borderless or fullscreen, for the open display (its bar, or Settings in the main
-/// window); closed, nothing (`crate::display::set_mode`).
+/// The open displays with the monitor each is on (`crate::display::windows`), for the main
+/// window's list and "Save what is open now".
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_windows<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<Vec<crate::display::DisplayWindow>> {
+    Ok(crate::display::windows(&app))
+}
+
+/// Windowed, borderless or fullscreen, for the open display `slot` (its bar, or Settings in the
+/// main window); closed, nothing (`crate::display::set_mode`). A display switches only itself.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_mode<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
     req: crate::display::DisplayModeRequest,
+    slot: Option<crate::display::Slot>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    Ok(crate::display::set_mode(&app, req.mode, &req.saved))
+    let own = crate::display::slot_of(window.label());
+    let slot = slot.or(own).unwrap_or_default();
+    if own.is_some_and(|o| o != slot) {
+        return Err(AppError::new(
+            ErrorCode::Invalid,
+            "A display window changes only its own mode.",
+        ));
+    }
+    Ok(crate::display::set_mode(&app, slot, req.mode, &req.saved))
 }
 
 /// The monitors there are now, for the display window's monitor choice (Cockpit > Display
@@ -2509,6 +2545,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_display_open",
     "telemetry_display_close",
     "telemetry_display_status",
+    "telemetry_display_windows",
     "telemetry_display_mode",
     "telemetry_display_monitors",
 ];

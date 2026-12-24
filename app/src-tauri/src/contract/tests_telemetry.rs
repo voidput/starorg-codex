@@ -2538,6 +2538,10 @@ fn heard(
 
 /// A command invoked from window `w`.
 fn invoke(w: &MockWindow, cmd: &str, body: Value) -> Value {
+    try_invoke(w, cmd, body).unwrap_or_else(|e| panic!("{cmd} failed: {e}"))
+}
+
+fn try_invoke(w: &MockWindow, cmd: &str, body: Value) -> Result<Value, Value> {
     use tauri::test::{INVOKE_KEY, get_ipc_response};
     get_ipc_response(
         w,
@@ -2558,7 +2562,6 @@ fn invoke(w: &MockWindow, cmd: &str, body: Value) -> Value {
         },
     )
     .map(|r| r.deserialize::<Value>().unwrap())
-    .unwrap_or_else(|e| panic!("{cmd} failed: {e}"))
 }
 
 fn on_ptu() -> MockBackend {
@@ -2819,11 +2822,11 @@ fn the_display_mode_switches_the_open_window_and_tells_both() {
         "telemetry_display_mode",
         json!({ "req": { "mode": "fullscreen" } }),
     );
-    assert_eq!(st, json!({ "open": true, "mode": "fullscreen" }));
+    assert_eq!(st, json!({ "slot": 1, "open": true, "mode": "fullscreen" }));
     // (The mock runtime keeps no fullscreen state: the reply and the event are what is checked.)
     assert_eq!(
         told.lock().unwrap().last(),
-        Some(&json!({ "open": true, "mode": "fullscreen" }))
+        Some(&json!({ "slot": 1, "open": true, "mode": "fullscreen" }))
     );
     // With the saved state (a reopen's size), the same reply.
     let st = invoke(
@@ -2840,7 +2843,7 @@ fn the_display_mode_switches_the_open_window_and_tells_both() {
 #[test]
 fn the_display_frame_changes_live_or_by_reopening() {
     use crate::display::{
-        DisplayFrame, DisplayMode, DisplayOpenRequest, reopen_phase, set_mode_on,
+        DisplayFrame, DisplayMode, DisplayOpenRequest, Slot, reopen_phase, set_mode_on,
     };
     use tauri::{Listener, Manager};
     let (app, _main, _display, _seen) = two_windows(on_ptu());
@@ -2859,39 +2862,157 @@ fn the_display_frame_changes_live_or_by_reopening() {
         ..DisplayOpenRequest::default()
     };
     // Not Wayland: live, the new mode returned and told to both windows; no reopen.
-    let st = set_mode_on(h, DisplayMode::Windowed, &saved, false);
+    let st = set_mode_on(h, Slot::FIRST, DisplayMode::Windowed, &saved, false);
     assert_eq!(
         serde_json::to_value(st).unwrap(),
-        json!({ "open": true, "mode": "windowed" })
+        json!({ "slot": 1, "open": true, "mode": "windowed" })
     );
     assert_eq!(
         told.lock().unwrap().last(),
-        Some(&json!({ "open": true, "mode": "windowed" }))
+        Some(&json!({ "slot": 1, "open": true, "mode": "windowed" }))
     );
-    assert_eq!(reopen_phase(h), "idle");
+    assert_eq!(reopen_phase(h, Slot::FIRST), "idle");
     // Wayland: the window closes to open again windowed (the new open tells the windows).
     told.lock().unwrap().clear();
-    let st = set_mode_on(h, DisplayMode::Windowed, &saved, true);
+    let st = set_mode_on(h, Slot::FIRST, DisplayMode::Windowed, &saved, true);
     assert_eq!(
         serde_json::to_value(st).unwrap(),
-        json!({ "open": true, "mode": "windowed" })
+        json!({ "slot": 1, "open": true, "mode": "windowed" })
     );
-    assert_eq!(reopen_phase(h), "closing");
+    assert_eq!(reopen_phase(h, Slot::FIRST), "closing");
     assert!(
         told.lock().unwrap().is_empty(),
         "no event until the new window opens"
     );
     // The same frame: nothing to reopen.
-    let st = set_mode_on(h, DisplayMode::Borderless, &saved, true);
+    let st = set_mode_on(h, Slot::FIRST, DisplayMode::Borderless, &saved, true);
     assert_eq!(
         serde_json::to_value(st).unwrap(),
-        json!({ "open": true, "mode": "borderless" })
+        json!({ "slot": 1, "open": true, "mode": "borderless" })
     );
     // Close by hand while it reopens: the reopen is dropped.
-    let _ = set_mode_on(h, DisplayMode::Windowed, &saved, true);
-    assert_eq!(reopen_phase(h), "closing");
-    let _ = crate::display::close(h);
-    assert_eq!(reopen_phase(h), "idle");
+    let _ = set_mode_on(h, Slot::FIRST, DisplayMode::Windowed, &saved, true);
+    assert_eq!(reopen_phase(h, Slot::FIRST), "closing");
+    let _ = crate::display::close(h, Slot::FIRST);
+    assert_eq!(reopen_phase(h, Slot::FIRST), "idle");
+}
+
+/// The app on `b` with the main window and all three displays.
+fn all_displays(b: MockBackend) -> (tauri::App<tauri::test::MockRuntime>, Vec<MockWindow>) {
+    let (app, main, first, _seen) = two_windows(b);
+    let mut all = vec![main, first];
+    for l in &crate::display::DISPLAY_LABELS[1..] {
+        all.push(
+            tauri::WebviewWindowBuilder::new(&app, *l, Default::default())
+                .build()
+                .unwrap(),
+        );
+    }
+    (app, all)
+}
+
+/// Waits until the windows holding the stream are `want` (a release runs off the event loop).
+fn wait_holds(app: &tauri::App<tauri::test::MockRuntime>, want: &[&str]) {
+    use tauri::Manager;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let now = app.state::<ScreenHolds>().labels();
+        if now == want {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "held by {now:?}, not {want:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn three_displays_hold_one_stream_and_the_last_one_out_stops_it() {
+    use crate::display::{DISPLAY_LABELS, on_window_event};
+    let (app, w) = all_displays(on_ptu());
+    let req = json!({ "req": ptu() });
+    let a = invoke(&w[0], "telemetry_start", req.clone());
+    for d in &w[1..] {
+        let j = invoke(d, "telemetry_start", req.clone());
+        assert_eq!(j["session"], a["session"], "{}: joined", d.label());
+    }
+    let [one, two, three] = DISPLAY_LABELS;
+    wait_holds(&app, &["main", one, two, three]);
+    invoke(&w[0], "telemetry_release", json!({}));
+    // One closed by the user (no JS runs), one that says so itself, then the last one.
+    on_window_event(&w[2].as_ref().window(), &tauri::WindowEvent::Destroyed);
+    wait_holds(&app, &[one, three]);
+    let r = invoke(&w[1], "telemetry_release", json!({}));
+    assert_eq!(r["session"], a["session"], "display 3 still holds it");
+    assert_eq!(r["streaming"]["channel"], json!("PTU"));
+    on_window_event(&w[3].as_ref().window(), &tauri::WindowEvent::Destroyed);
+    wait_holds(&app, &[]);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !invoke(&w[0], "telemetry_status", json!({}))["streaming"].is_null() {
+        assert!(std::time::Instant::now() < deadline, "it should stop");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Each display has its own status, mode and reopen; a display switches only itself, and a
+/// number that is no display is refused.
+#[test]
+fn a_command_names_one_display_and_a_display_only_itself() {
+    use crate::display::{DisplayMode, DisplayOpenRequest, Slot, close, reopen_phase, set_mode_on};
+    use tauri::Manager;
+    let (app, w) = all_displays(on_ptu());
+    for n in 1..=3 {
+        let st = invoke(&w[0], "telemetry_display_status", json!({ "slot": n }));
+        assert_eq!((&st["slot"], &st["open"]), (&json!(n), &json!(true)));
+    }
+    let open = invoke(&w[0], "telemetry_display_windows", json!({}));
+    let slots: Vec<_> = open
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| &d["slot"])
+        .collect();
+    assert_eq!(slots, [1, 2, 3]);
+    let full = |slot: Value| json!({ "req": { "mode": "fullscreen" }, "slot": slot });
+    let st = invoke(&w[0], "telemetry_display_mode", full(json!(3)));
+    assert_eq!(st, json!({ "slot": 3, "open": true, "mode": "fullscreen" }));
+    // From display 2: itself, named or not; never another one.
+    for slot in [Value::Null, json!(2)] {
+        let st = invoke(&w[2], "telemetry_display_mode", full(slot));
+        assert_eq!(st["slot"], json!(2));
+    }
+    assert!(try_invoke(&w[2], "telemetry_display_mode", full(json!(1))).is_err());
+    for bad in [json!(0), json!(4), json!("2"), json!(-1)] {
+        assert!(
+            try_invoke(&w[0], "telemetry_display_close", json!({ "slot": bad })).is_err(),
+            "{bad}"
+        );
+    }
+    // The main window's list and the opens are not a display's to ask for.
+    for cmd in ["telemetry_display_windows", "telemetry_display_open"] {
+        for d in &w[1..] {
+            assert!(try_invoke(d, cmd, json!({ "req": {} })).is_err(), "{cmd}");
+        }
+    }
+    // A reopen of one leaves the others alone, and a close of another does not cancel it.
+    let h = app.app_handle();
+    let second = Slot::try_from(2).unwrap();
+    let saved = DisplayOpenRequest::default();
+    let _ = set_mode_on(h, second, DisplayMode::Windowed, &saved, true);
+    let _ = close(h, Slot::FIRST);
+    assert_eq!(reopen_phase(h, second), "closing");
+    assert_eq!(reopen_phase(h, Slot::FIRST), "idle");
+    // A set moving an open display opens it again there; the main window's close ends it all.
+    let third = Slot::try_from(3).unwrap();
+    let st = crate::display::place(h, third, &saved, true).unwrap();
+    assert!(st.open);
+    assert_eq!(reopen_phase(h, third), "closing");
+    crate::display::on_window_event(&w[0].as_ref().window(), &tauri::WindowEvent::Destroyed);
+    for s in Slot::all() {
+        assert_eq!(reopen_phase(h, s), "idle", "display {s:?}: closed for good");
+    }
 }
 
 /// The sound library: imports are checked copies, read back by id only; deleting one makes
