@@ -40,4 +40,6 @@ pub use registry::{
 };
 
 #[cfg(test)]
+mod registry_safety_tests;
+#[cfg(test)]
 mod registry_tests;

@@ -1,0 +1,188 @@
+//! Security review regressions for the registry: a grant that outlives its plugin, a driver
+//! that panics or hangs, unbounded maps, two owners on one interface. Synthetic ids only.
+// Staged with the fixes that follow; the shared helpers are used by their tests.
+#![allow(dead_code, unused_imports)]
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use crate::driver::{DeviceDriver, DriverError, DriverSpec, HidMatch, OutputFrame};
+use crate::io::DeviceIo;
+use crate::kinds::{Descriptor, OutputId, OutputState, Rgb8};
+use crate::mock::{self, MockEvent, MockTransport};
+use crate::{DeviceId, DeviceState, Registry};
+
+const OWNER: &str = "com.example.lights";
+const RED: OutputState = OutputState::Colour(Rgb8::new(255, 0, 0));
+
+fn panel_id() -> DeviceId {
+    "ffff:0001:ff00/SN-0001".parse().unwrap()
+}
+
+fn led0() -> OutputId {
+    OutputId::new("led.0").unwrap()
+}
+
+fn audit_of(r: &Registry) -> Arc<Mutex<Vec<String>>> {
+    let audit = Arc::new(Mutex::new(Vec::new()));
+    let a = audit.clone();
+    r.set_audit(Arc::new(move |owner: &str, what: &str| {
+        a.lock().unwrap().push(format!("{owner} {what}"))
+    }));
+    audit
+}
+
+fn wait_for(mut f: impl FnMut() -> bool) -> bool {
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until {
+        if f() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    f()
+}
+
+fn releases(ev: &[MockEvent]) -> usize {
+    ev.iter()
+        .filter(|e| {
+            matches!(
+                e,
+                MockEvent::Set {
+                    report: mock::REPORT_RELEASE,
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
+/// What a test driver does in each call.
+#[derive(Clone, Default)]
+struct Hooks {
+    panic_render: Arc<AtomicBool>,
+    protocol_render: Arc<AtomicBool>,
+    hang_release: Arc<AtomicBool>,
+    hang_describe: Arc<AtomicBool>,
+    /// Describe calls running now.
+    describing: Arc<AtomicUsize>,
+}
+
+struct TestDriver {
+    hooks: Hooks,
+}
+
+fn hang_while(flag: &AtomicBool) {
+    let until = Instant::now() + Duration::from_secs(20);
+    while flag.load(Ordering::SeqCst) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+impl DeviceDriver for TestDriver {
+    fn describe(&mut self, io: &mut dyn DeviceIo) -> Result<Descriptor, DriverError> {
+        self.hooks.describing.fetch_add(1, Ordering::SeqCst);
+        hang_while(&self.hooks.hang_describe);
+        let r = io.get_feature(mock::REPORT_IDENTITY, 2);
+        self.hooks.describing.fetch_sub(1, Ordering::SeqCst);
+        r?;
+        Ok(mock::panel_descriptor())
+    }
+
+    fn render(&mut self, io: &mut dyn DeviceIo, frame: &OutputFrame) -> Result<(), DriverError> {
+        let lit = frame.states.iter().any(|(_, s)| *s != OutputState::Release);
+        if lit && self.hooks.panic_render.load(Ordering::SeqCst) {
+            panic!("synthetic driver panic");
+        }
+        if lit && self.hooks.protocol_render.load(Ordering::SeqCst) {
+            return Err(DriverError::Protocol("synthetic".into()));
+        }
+        io.set_feature(mock::REPORT_FRAME, &[u8::from(lit)])?;
+        Ok(())
+    }
+
+    fn release(&mut self, io: &mut dyn DeviceIo) -> Result<(), DriverError> {
+        hang_while(&self.hooks.hang_release);
+        io.set_feature(mock::REPORT_RELEASE, &[])?;
+        Ok(())
+    }
+}
+
+fn spec(owner: &str, hooks: &Hooks) -> DriverSpec {
+    let h = hooks.clone();
+    DriverSpec {
+        owner: owner.into(),
+        grants: vec![mock::grant()],
+        matches: vec![HidMatch {
+            vendor: mock::VENDOR,
+            product: None,
+            usage_page: mock::USAGE_PAGE,
+            interface: None,
+        }],
+        make: Arc::new(move || Box::new(TestDriver { hooks: h.clone() })),
+    }
+}
+
+// 1. A driver grant outlives its plugin.
+
+#[test]
+fn remove_driver_during_a_scan_leaves_no_device_open_through_the_removed_driver() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    r.add_driver(t.driver(OWNER)).unwrap();
+    let p = t.plug_panel();
+    t.block(true);
+    let rs = r.clone();
+    let scan = std::thread::spawn(move || rs.scan());
+    assert!(
+        wait_for(|| t.waiting() > 0),
+        "describe is waiting on the device"
+    );
+    let rr = r.clone();
+    let remove = std::thread::spawn(move || rr.remove_driver(OWNER));
+    std::thread::sleep(Duration::from_millis(50));
+    t.block(false);
+    scan.join().unwrap().unwrap();
+    remove.join().unwrap();
+    r.flush();
+    assert!(
+        r.devices()
+            .iter()
+            .all(|d| d.state != DeviceState::Connected),
+        "{:?}",
+        r.devices()
+    );
+    t.take(&p);
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    r.flush();
+    assert!(
+        t.frames(&p).is_empty(),
+        "nothing renders through a removed driver"
+    );
+}
+
+#[test]
+fn shutdown_during_a_scan_does_not_reopen_the_device_after_the_exit_release() {
+    let t = MockTransport::new();
+    let r = Registry::new(Arc::new(t.clone()));
+    r.add_driver(t.driver(OWNER)).unwrap();
+    let p = t.plug_panel();
+    t.block(true);
+    let rs = r.clone();
+    let scan = std::thread::spawn(move || rs.scan());
+    assert!(wait_for(|| t.waiting() > 0));
+    let rr = r.clone();
+    let stop = std::thread::spawn(move || rr.shutdown());
+    std::thread::sleep(Duration::from_millis(50));
+    t.block(false);
+    scan.join().unwrap().unwrap();
+    stop.join().unwrap();
+    r.flush();
+    assert!(r.devices().iter().all(|d| d.connected == 0));
+    t.take(&p);
+    r.set_outputs(&panel_id(), &[(led0(), RED)]);
+    r.flush();
+    assert!(t.frames(&p).is_empty());
+}

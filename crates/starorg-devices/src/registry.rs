@@ -344,6 +344,9 @@ impl Registry {
     /// A running device plugin's driver. Every match must be inside its grant; a second spec
     /// for the same owner replaces the first (its open devices are closed first).
     pub fn add_driver(&self, spec: DriverSpec) -> Result<(), String> {
+        // Not while a scan opens devices: the driver list a scan works from stays the one in
+        // force until it ends.
+        let _scan = lock(&self.inner.scan);
         if let Some(m) = spec.matches.iter().find(|m| !m.inside(&spec.grants)) {
             self.inner.audit(
                 &spec.owner,
@@ -357,22 +360,33 @@ impl Registry {
                 m.vendor, m.usage_page
             ));
         }
-        self.remove_driver(&spec.owner);
+        self.remove_locked(&spec.owner);
         lock(&self.inner.drivers).push(spec);
         Ok(())
     }
 
-    /// The plugin stopped or failed: its devices are released and closed.
+    /// The plugin stopped or failed: its devices are released and closed. Waits for a scan
+    /// that is opening devices, so none is left open through the removed driver.
     pub fn remove_driver(&self, owner: &str) {
+        let _scan = lock(&self.inner.scan);
+        self.remove_locked(owner);
+    }
+
+    fn remove_locked(&self, owner: &str) {
         lock(&self.inner.drivers).retain(|d| d.owner != owner);
         self.close_where(|i| i.owner == owner, true);
     }
 
     /// Releases and closes every open device, and forgets the drivers. For app exit; the
-    /// registry can be used again after it.
+    /// registry can be used again after it. Waits for a running scan first.
     pub fn shutdown(&self) {
+        let _scan = lock(&self.inner.scan);
         lock(&self.inner.drivers).clear();
         self.close_where(|_| true, true);
+    }
+
+    fn has_driver(&self, owner: &str) -> bool {
+        lock(&self.inner.drivers).iter().any(|d| d.owner == owner)
     }
 
     fn close_where(&self, pick: impl Fn(&Instance) -> bool, release: bool) {
@@ -407,6 +421,16 @@ impl Registry {
         let listed = self.inner.transport.enumerate()?;
         let drivers = lock(&self.inner.drivers).clone();
         let mut changed = false;
+        // Units whose owner has no driver any more: released and closed.
+        let orphans: Vec<String> = lock(&self.inner.devices)
+            .iter()
+            .filter(|i| !drivers.iter().any(|d| d.owner == i.owner))
+            .map(|i| i.path.clone())
+            .collect();
+        if !orphans.is_empty() {
+            self.close_where(|i| orphans.contains(&i.path), true);
+            changed = true;
+        }
         // Gone: closed without a release (nothing can be sent), wanted state kept.
         {
             let gone: Vec<String> = lock(&self.inner.devices)
@@ -545,7 +569,21 @@ impl Registry {
                 .entry(inst.id.clone())
                 .or_insert_with(|| (spec.owner.clone(), None));
         }
-        lock(&self.inner.devices).push(inst);
+        // The owner's driver may have gone while `describe` ran: then the unit is not kept.
+        let kept = {
+            let mut devices = lock(&self.inner.devices);
+            if self.has_driver(&inst.owner) {
+                devices.push(inst);
+                None
+            } else {
+                Some(inst)
+            }
+        };
+        if let Some(inst) = kept {
+            let path = inst.path.clone();
+            lock(&self.inner.devices).push(inst);
+            self.close_where(|i| i.path == path, true);
+        }
     }
 
     /// Every device seen this session, by id.
