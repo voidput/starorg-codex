@@ -7,16 +7,22 @@
 //! - [`Host`] runs one reconciler thread that owns every state change; commands wait for
 //!   their pass and return settled states.
 
+mod audit;
+mod grants;
 mod host;
 mod link;
 mod reconcile;
 mod registry;
 mod status;
 
+pub use audit::{AUDIT_ENTRIES, AuditEntry, AuditKind};
 pub use host::{Clock, HOST_HOLDER_PREFIX, Host, LOG_LINE_CHARS, LOG_LINES, LogLine, Sink};
+pub use link::FrameReader;
 pub use registry::{BUILT_IN_PREFIX, Node, PluginOrigin, Registry, SealError, SealErrors, Sealed};
 pub use status::{Capability, Grant, GrantOrigin, PluginList, PluginStatus, SetOutcome, SetResult};
 
+#[cfg(test)]
+mod broker_tests;
 #[cfg(test)]
 mod host_tests;
 #[cfg(test)]

@@ -13,9 +13,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{JoinHandle, ThreadId};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use starorg_plugin_api::{API_MAJOR, LogLevel, Manifest, PluginId, PluginRef, Report};
+use starorg_plugin_api::{API_MAJOR, Denied, LogLevel, Manifest, PluginId, PluginRef, Report};
 use starorg_signals::Bus;
+use starorg_signals::frames::FrameClass;
 
+use crate::audit::{Audit, AuditEntry, AuditKind};
+use crate::link::FrameReader;
 use crate::reconcile::Core;
 use crate::registry::{PluginOrigin, Registry, SealErrors, Sealed};
 use crate::status::{PluginList, PluginStatus, SetOutcome, SetResult};
@@ -47,7 +50,6 @@ pub(crate) struct Static {
     pub(crate) manifest: Manifest,
     pub(crate) origin: PluginOrigin,
     /// The id as the bus wants a publisher owner: leaked once per registered plugin.
-    #[allow(dead_code)] // the broker (H8)
     pub(crate) owner: &'static str,
     pub(crate) requires: Vec<usize>,
     pub(crate) optional: Vec<usize>,
@@ -73,13 +75,13 @@ pub(crate) struct View {
 pub(crate) struct Shared {
     pub(crate) statics: Vec<Static>,
     pub(crate) index: HashMap<PluginId, usize>,
-    #[allow(dead_code)] // the broker (H8)
     pub(crate) bus: Bus,
     pub(crate) clock: Clock,
     pub(crate) error: Option<String>,
     pub(crate) view: Mutex<View>,
     pub(crate) sink: Mutex<Option<Sink>>,
     pub(crate) logs: Mutex<VecDeque<LogLine>>,
+    pub(crate) audit: Mutex<Audit>,
     pub(crate) thread: Mutex<Option<ThreadId>>,
 }
 
@@ -99,6 +101,16 @@ impl Shared {
             error: self.error.clone(),
             plugins: lock(&self.view).list.clone(),
         }
+    }
+
+    pub(crate) fn audit(&self, idx: usize, kind: AuditKind, what: &str) {
+        let at = (self.clock)();
+        lock(&self.audit).push(at, &self.statics[idx].manifest.id, kind, what);
+    }
+
+    /// Started under any run: the plugin may use what it was granted now.
+    pub(crate) fn started(&self, idx: usize) -> bool {
+        lock(&self.view).live[idx].is_some()
     }
 
     pub(crate) fn push_log(&self, idx: usize, level: LogLevel, line: &str) {
@@ -231,6 +243,7 @@ impl Host {
             }),
             sink: Mutex::new(None),
             logs: Mutex::new(VecDeque::new()),
+            audit: Mutex::new(Audit::default()),
             thread: Mutex::new(None),
         });
         let (tx, rx) = channel();
@@ -329,6 +342,18 @@ impl Host {
     /// Where the list goes after a pass that changed something.
     pub fn set_sink(&self, sink: Sink) {
         *lock(&self.shared.sink) = Some(sink);
+    }
+
+    /// The audit list, oldest first (at most [`crate::AUDIT_ENTRIES`]).
+    pub fn audit(&self) -> Vec<AuditEntry> {
+        lock(&self.shared.audit).entries()
+    }
+
+    /// A reader of one frame class for a built-in that lists it in `frames`. Built-in code in
+    /// the app calls this when it registers the plugin; the reader returns frames only while
+    /// that plugin is started. Not on `PluginCtx`: the API crate never names a frame tap.
+    pub fn frame_tap(&self, id: &str, class: FrameClass) -> Result<FrameReader, Denied> {
+        crate::link::frame_tap(&self.shared, id, class)
     }
 
     /// Recent [`starorg_plugin_api::PluginCtx::log`] lines, oldest first.

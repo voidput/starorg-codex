@@ -1,21 +1,46 @@
-//! The host side of a plugin's context: one value per start (spec sections 3 and 7).
+//! The host side of a plugin's context, and the broker checks of spec section 7.
 //!
-//! Every call checks that the start it belongs to is still live, so a thread a plugin left
-//! behind after `stop` reaches nothing.
+//! One [`CtxLink`] per plugin start. Every call checks that its start is still live, so a
+//! thread a plugin left behind after `stop` reaches nothing. Every refusal of `subscribe`,
+//! `publisher` and a frame tap is an audit entry; the entry names ids, never values.
 
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
-use starorg_plugin_api::{CtxBackend, Denied, LogLevel, PluginState, Report};
-use starorg_signals::{Publisher, Subscription};
+use starorg_plugin_api::{CtxBackend, Denied, FrameName, LogLevel, PluginId, PluginState, Report};
+use starorg_signals::frames::{Frame, FrameClass, FrameTap};
+use starorg_signals::{
+    Access, Family, Publisher, Selector, SignalDef, SignalId, SubOptions, Subscription,
+};
 
+use crate::audit::AuditKind;
 use crate::host::{Msg, Shared, lock};
+use crate::registry::PluginOrigin;
 
 pub(crate) struct CtxLink {
     shared: Arc<Shared>,
     idx: usize,
     run: u64,
     tx: Sender<Msg>,
+}
+
+/// What a plugin may read: its `signals`, cut by what some plugin publishes, cut by the
+/// catalogue. Sorted ids.
+struct Effective(Vec<SignalId>);
+
+impl Access for Effective {
+    fn allows(&self, def: &SignalDef) -> bool {
+        SignalId::of(def.id).is_some_and(|id| self.0.binary_search(&id).is_ok())
+    }
+}
+
+/// The family owned by some registered plugin's `publish`.
+fn published(shared: &Shared, family: Family) -> bool {
+    shared
+        .statics
+        .iter()
+        .any(|s| s.manifest.capabilities.publish.contains(&family))
 }
 
 impl CtxLink {
@@ -31,15 +56,82 @@ impl CtxLink {
     fn live(&self) -> bool {
         self.shared.live(self.idx, self.run)
     }
+
+    fn deny(&self, what: &str, why: &str) -> Denied {
+        self.shared.audit(self.idx, AuditKind::Denied, what);
+        Denied::new(what, why)
+    }
+
+    fn effective(&self) -> Vec<SignalId> {
+        let caps = &self.shared.statics[self.idx].manifest.capabilities;
+        caps.selector()
+            .ids()
+            .iter()
+            .copied()
+            .filter(|id| published(&self.shared, id.def().family))
+            .collect()
+    }
 }
 
 impl CtxBackend for CtxLink {
     fn subscribe(&self, pattern: &str) -> Result<Subscription, Denied> {
-        Err(Denied::new(pattern, "the broker is not built yet"))
+        // A pattern that does not parse is named by a placeholder: plugin text is not
+        // copied into the audit list.
+        let Ok(asked) = Selector::parse(&[pattern]) else {
+            return Err(self.deny("<not a signal pattern>", "not a signal pattern"));
+        };
+        if !self.live() {
+            return Err(self.deny(pattern, "the plugin is not running"));
+        }
+        let caps = &self.shared.statics[self.idx].manifest.capabilities;
+        let listed = caps.selector().ids();
+        if let Some(id) = asked
+            .ids()
+            .iter()
+            .find(|id| listed.binary_search(id).is_err())
+        {
+            return Err(self.deny(
+                pattern,
+                &format!("{id} is not in the manifest's signals (identity signals by exact id)"),
+            ));
+        }
+        if let Some(id) = asked
+            .ids()
+            .iter()
+            .find(|id| !published(&self.shared, id.def().family))
+        {
+            return Err(self.deny(
+                pattern,
+                &format!("no plugin publishes {}.*", id.def().family.prefix()),
+            ));
+        }
+        let opts = SubOptions {
+            sources: caps.signal_sources,
+            ..SubOptions::default()
+        };
+        self.shared
+            .bus
+            .subscribe(&asked, opts, &Effective(self.effective()))
+            .map_err(|e| self.deny(pattern, &e.to_string()))
     }
 
     fn publisher(&self, family: &str) -> Result<Publisher, Denied> {
-        Err(Denied::new(family, "the broker is not built yet"))
+        let stem = family.strip_suffix(".*").unwrap_or(family);
+        let Some(fam) = Family::ALL.into_iter().find(|f| f.prefix() == stem) else {
+            return Err(self.deny("<not a family>", "not a signal family"));
+        };
+        let what = format!("{}.*", fam.prefix());
+        if !self.live() {
+            return Err(self.deny(&what, "the plugin is not running"));
+        }
+        let st = &self.shared.statics[self.idx];
+        if !st.manifest.capabilities.publish.contains(&fam) {
+            return Err(self.deny(&what, "not in the manifest's publish"));
+        }
+        self.shared
+            .bus
+            .publisher(st.owner, &[fam])
+            .map_err(|e| self.deny(&what, &e.to_string()))
     }
 
     fn dependency(&self, id: &str) -> Result<PluginState, Denied> {
@@ -71,4 +163,66 @@ impl CtxBackend for CtxLink {
             self.shared.push_log(self.idx, level, line);
         }
     }
+}
+
+/// One frame class for one built-in. Reads nothing while that plugin is not started.
+pub struct FrameReader {
+    shared: Arc<Shared>,
+    idx: usize,
+    class: FrameClass,
+    tap: FrameTap,
+}
+
+impl FrameReader {
+    pub fn class(&self) -> FrameClass {
+        self.class
+    }
+
+    /// `None`: no stream, or the plugin is not started.
+    pub fn latest(&self) -> Option<Frame> {
+        if !self.shared.started(self.idx) {
+            return None;
+        }
+        self.tap.latest(self.class)
+    }
+
+    /// Blocks the caller's own thread until a frame newer than `after` is there.
+    pub fn next(&self, after: u64, timeout: Duration) -> Option<Frame> {
+        if !self.shared.started(self.idx) {
+            return None;
+        }
+        self.tap.next(self.class, after, timeout)
+    }
+}
+
+pub(crate) fn frame_tap(
+    shared: &Arc<Shared>,
+    id: &str,
+    class: FrameClass,
+) -> Result<FrameReader, Denied> {
+    let name = match class {
+        FrameClass::Raw => FrameName::Raw,
+        FrameClass::BridgeV1 => FrameName::BridgeV1,
+    };
+    let idx = PluginId::parse(id)
+        .ok()
+        .and_then(|p| shared.index.get(&p).copied())
+        .ok_or_else(|| Denied::new(id, "no such plugin"))?;
+    let st = &shared.statics[idx];
+    let refuse = |why: &str| {
+        shared.audit(idx, AuditKind::Denied, &format!("frames:{}", name.as_str()));
+        Err(Denied::new(name.as_str(), why))
+    };
+    if st.origin != PluginOrigin::BuiltIn {
+        return refuse("frame classes are for built-in plugins only");
+    }
+    if !st.manifest.capabilities.frames.contains(&name) {
+        return refuse("not in the manifest's frames");
+    }
+    Ok(FrameReader {
+        shared: shared.clone(),
+        idx,
+        class,
+        tap: shared.bus.frames(),
+    })
 }

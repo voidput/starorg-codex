@@ -16,5 +16,9 @@ publish.workspace = true
 starorg-plugin-api.workspace = true
 starorg-signals.workspace = true
 
+[dev-dependencies]
+# Frame bodies in the frame-tap tests.
+serde_json.workspace = true
+
 [lints]
 workspace = true

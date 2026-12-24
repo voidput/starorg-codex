@@ -15,6 +15,8 @@ use starorg_plugin_api::{
     Report, StopReason, SwitchOutcome, Unavailable, WaitCause,
 };
 
+use crate::audit::AuditKind;
+use crate::grants;
 use crate::host::{Msg, Shared, lock};
 use crate::link::CtxLink;
 use crate::status::{PluginStatus, SetOutcome, SetResult};
@@ -39,6 +41,8 @@ struct Rt {
     activity: Option<String>,
     /// The last `demand` value the plugin was told in this start.
     told: bool,
+    /// Its implicit grants are in force (switch on, available).
+    granted: bool,
 }
 
 pub(crate) struct Core {
@@ -74,6 +78,7 @@ impl Core {
                 state: PluginState::Off,
                 activity: None,
                 told: false,
+                granted: false,
             })
             .collect();
         Core {
@@ -217,6 +222,11 @@ impl Core {
     /// Steps 1 to 6 of spec section 5, first match wins. `states` holds the new states of
     /// the plugins before `i` in start order, which include every `requires` plugin.
     fn evaluate(&mut self, i: usize, states: &[PluginState]) -> PluginState {
+        // The switch is read first so the row shows it whatever the state; it decides
+        // nothing before step 2.
+        let plugin = self.plugins[i].clone();
+        let on = guard(|| plugin.enabled());
+        self.rt[i].enabled = on == Some(true);
         let st = &self.shared.statics[i];
         if let Availability::Unavailable(u) = &self.rt[i].avail {
             return PluginState::Unavailable(u.clone());
@@ -230,12 +240,10 @@ impl Core {
                 self.shared.statics[r].plugin_ref(),
             ));
         }
-        let plugin = self.plugins[i].clone();
-        let Some(on) = guard(|| plugin.enabled()) else {
+        let Some(on) = on else {
             self.fail(i, PANIC_TEXT.into(), "panic");
             return self.failed_state(i);
         };
-        self.rt[i].enabled = on;
         if !on {
             self.rt[i].failed = None;
             return PluginState::Off;
@@ -527,12 +535,48 @@ impl Core {
         }
     }
 
-    // Audit and grants arrive with the broker (H8).
-    fn audit_lifecycle(&self, _i: usize, _started: bool, _what: &str) {}
-    fn audit_failed(&self, _i: usize, _what: &str) {}
-    fn grants_pass(&mut self) {}
-    fn grants(&self, _i: usize) -> Vec<crate::status::Grant> {
-        Vec::new()
+    fn audit_lifecycle(&self, i: usize, started: bool, what: &str) {
+        let kind = if started {
+            AuditKind::Started
+        } else {
+            AuditKind::Stopped
+        };
+        self.shared.audit(i, kind, what);
+    }
+
+    fn audit_failed(&self, i: usize, what: &str) {
+        self.shared.audit(i, AuditKind::Failed, what);
+    }
+
+    /// Grants follow the switch: on and available grants every manifest entry, off revokes
+    /// them. One audit entry per entry and change.
+    fn grants_pass(&mut self) {
+        for i in 0..self.n() {
+            let want =
+                self.rt[i].enabled && !matches!(self.rt[i].state, PluginState::Unavailable(_));
+            if want == self.rt[i].granted {
+                continue;
+            }
+            self.rt[i].granted = want;
+            let kind = if want {
+                AuditKind::Granted
+            } else {
+                AuditKind::Revoked
+            };
+            for g in grants::implicit(&self.shared.statics[i].manifest, false) {
+                self.shared.audit(i, kind, &grants::what(&g));
+            }
+        }
+    }
+
+    fn grants(&self, i: usize) -> Vec<crate::status::Grant> {
+        if !self.rt[i].granted {
+            return Vec::new();
+        }
+        grants::implicit(
+            &self.shared.statics[i].manifest,
+            self.rt[i].state.is_running(),
+        )
     }
 }
 

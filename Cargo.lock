@@ -4837,6 +4837,7 @@ dependencies = [
 name = "starorg-plugin-host"
 version = "1.12.0"
 dependencies = [
+ "serde_json",
  "starorg-plugin-api",
  "starorg-signals",
 ]
