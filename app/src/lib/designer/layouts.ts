@@ -9,6 +9,7 @@ import type { CockpitDoc, CockpitFileState, CockpitLayoutsView, CockpitObject } 
 import { parseLook, type Look } from './look.ts';
 import { parsePanel, toStored, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
 import { layoutsFor, parseDesigns, type Design } from './designs.ts';
+import { parseOverlaySources, type OverlaySource, type PanelSlot } from './overlaySources.ts';
 
 export interface StoredPanel {
   panel: Panel;
@@ -22,6 +23,8 @@ export interface LoadedLayouts {
   panels: Record<string, StoredPanel>;
   looks: Record<string, Look>;
   layouts: CockpitObject[];
+  /** Panel overlay sources by slot (lib/designer/overlaySources.ts). */
+  overlays: Partial<Record<PanelSlot, OverlaySource>>;
   /**
    * Items this build could not read (made by a newer version, or damaged), by id: not shown, but
    * kept as they came and written back unchanged by every save (`unread`).
@@ -38,7 +41,7 @@ function entries(v: unknown): [string, unknown][] {
 }
 
 export function emptyLayouts(): LoadedLayouts {
-  return { rev: 0, state: 'none', panels: Object.create(null), looks: Object.create(null), layouts: [], dropped: [], unread: { panels: Object.create(null), looks: Object.create(null) } };
+  return { rev: 0, state: 'none', panels: Object.create(null), looks: Object.create(null), layouts: [], overlays: {}, dropped: [], unread: { panels: Object.create(null), looks: Object.create(null) } };
 }
 
 /** A layouts answer read into parsed panels and looks. */
@@ -63,6 +66,7 @@ export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
       out.unread.looks[id] = raw as CockpitObject;
     }
   }
+  out.overlays = parseOverlaySources(view.doc.overlays);
   out.layouts = Array.isArray(view.doc.layouts) ? view.doc.layouts.filter((l) => !!l && typeof l === 'object' && !Array.isArray(l)).slice(0, 16) : [];
   return out;
 }
@@ -72,14 +76,16 @@ export function loadLayouts(view: CockpitLayoutsView | null): LoadedLayouts {
  * (an element this build does not know goes back under its own kind with its own fields), and
  * every item this build could not read written back as it came, so no save loses one.
  */
-export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread'] }): CockpitDoc {
+export function docForSave(l: Pick<LoadedLayouts, 'rev' | 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread']; overlays?: LoadedLayouts['overlays'] }): CockpitDoc {
   const panels: Record<string, CockpitObject> = {};
   for (const [id, raw] of Object.entries(l.unread?.panels ?? {})) if (ID.test(id)) panels[id] = raw;
   for (const [id, p] of Object.entries(l.panels)) if (ID.test(id)) panels[id] = JSON.parse(JSON.stringify(toStored(p.panel))) as CockpitObject;
   const looks: Record<string, CockpitObject> = {};
   for (const [id, raw] of Object.entries(l.unread?.looks ?? {})) if (ID.test(id)) looks[id] = raw;
   for (const [id, k] of Object.entries(l.looks)) if (ID.test(id)) looks[id] = JSON.parse(JSON.stringify(k)) as CockpitObject;
-  return { v: 1, rev: l.rev, panels, looks, layouts: l.layouts.map((x) => JSON.parse(JSON.stringify(x)) as CockpitObject) };
+  const overlays: Record<string, CockpitObject> = {};
+  for (const [k, v] of Object.entries(l.overlays ?? {})) if (v) overlays[k] = { ...v } as unknown as CockpitObject;
+  return { v: 1, rev: l.rev, panels, looks, layouts: l.layouts.map((x) => JSON.parse(JSON.stringify(x)) as CockpitObject), overlays };
 }
 
 /** How many user-made panels there are (the Live screen's preview card shows with one or more). */
@@ -90,9 +96,9 @@ export function userPanelCount(l: LoadedLayouts): number {
 // ---- Item edits (the designer's saves) ----------------------------------------------------------
 
 /** The parts of the document a save replaces. */
-export type LayoutsParts = Pick<LoadedLayouts, 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread'] };
+export type LayoutsParts = Pick<LoadedLayouts, 'panels' | 'looks' | 'layouts'> & { unread?: LoadedLayouts['unread']; overlays?: LoadedLayouts['overlays'] };
 
-const partsOf = (l: LayoutsParts): LayoutsParts => ({ panels: { ...l.panels }, looks: { ...l.looks }, layouts: [...l.layouts], ...(l.unread ? { unread: l.unread } : {}) });
+const partsOf = (l: LayoutsParts): LayoutsParts => ({ panels: { ...l.panels }, looks: { ...l.looks }, layouts: [...l.layouts], ...(l.unread ? { unread: l.unread } : {}), ...(l.overlays ? { overlays: { ...l.overlays } } : {}) });
 
 /** The document with a user panel put in (added or replaced) under `id`. */
 export function putPanel(l: LayoutsParts, id: string, panel: Panel): LayoutsParts {
@@ -146,4 +152,19 @@ export function panelIdsInUse(l: Pick<LoadedLayouts, 'panels' | 'unread'>): stri
 /** Every look id in the file, unread ones included. */
 export function lookIdsInUse(l: Pick<LoadedLayouts, 'looks' | 'unread'>): string[] {
   return [...Object.keys(l.looks), ...Object.keys(l.unread.looks)];
+}
+
+/** The document with a panel overlay source put in its slot. */
+export function putOverlay(l: LayoutsParts, slot: PanelSlot, src: OverlaySource): LayoutsParts {
+  const out = partsOf(l);
+  out.overlays = { ...(out.overlays ?? {}), [slot]: src };
+  return out;
+}
+
+export function dropOverlay(l: LayoutsParts, slot: PanelSlot): LayoutsParts {
+  const out = partsOf(l);
+  const o = { ...(out.overlays ?? {}) };
+  delete o[slot];
+  out.overlays = o;
+  return out;
 }
