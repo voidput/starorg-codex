@@ -88,6 +88,14 @@ unknown table. Back on 2.x the step from 3 to 4 only raises the number, so the l
 Release notes for the first 2.x build with device lights must say that going back to 1.x keeps
 the lights in the file but shows none.
 
+Device lights add one `config.toml` key, `[experimental] devices` (the switch of Virpil LEDs,
+off by default and stored as no key when off); a 1.x build ignores it. They ship behind the app
+feature `virpil`, off by default: a release built without it shows "Device lights are not part
+of this version". Release notes for the first build that turns the feature on must say: the
+experimental switch, that Virpil lights do nothing until device support is measured in (while
+`Layout::MEASURED` is `None`), the udev step on Linux, that nothing is written to a device's
+stored profile, and that the Store build has no device lights yet.
+
 The Plugins list (2.x, [plugin host spec](plans/specs/v2-plugin-host.md)) moves no setting and
 adds no key: Live telemetry, the bridge and the MCP server keep `[experimental] telemetry`,
 `[bridge] enabled` and the MCP server's unsaved switch, so a 1.x `config.toml` works unchanged in

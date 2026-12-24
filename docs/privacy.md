@@ -143,8 +143,8 @@ four fixed addresses.
 
 ## Plugins
 
-Settings -> Advanced -> **Plugins** lists Live telemetry, the telemetry bridge and the local
-MCP server as plugins ([details](user-guide.md#plugins)). In this version every plugin is
+Settings -> Advanced -> **Plugins** lists Live telemetry, the telemetry bridge, the local
+MCP server and Virpil LEDs as plugins ([details](user-guide.md#plugins)). In this version every plugin is
 built into the app: none is downloaded, and nothing in the list can add one.
 
 - **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
@@ -164,6 +164,29 @@ built into the app: none is downloaded, and nothing in the list can add one.
   never a value from the game, a frame, a token or a path. It is held in memory only and gone
   when the app closes. The diagnostics report adds each plugin's state and these counts, with
   no error or reason text.
+
+## Device lights (experimental, off by default)
+
+Devices ([user guide](user-guide.md#devices-experimental)) lights LEDs on your own hardware
+from the game. It is off until you turn it on (`[experimental] devices`), and a build without
+device support has none of it.
+
+- **Nothing leaves this PC.** Device lights have no network access. The Virpil plugin's
+  permissions are its device interface (one report id on Virpil's vendor interface) and a small
+  file of its own; it gets no game value, only what a light should show.
+- **What is read from a device:** its USB vendor, product and usage page, and its serial number
+  when it has one, to tell two devices apart; for Virpil devices also the model codes the device
+  reports. Nothing else is read, and no input (buttons, axes) is read at all.
+- **Where it is kept:** the bindings in the channel's `profile.toml`, keyed by the device's id,
+  which includes the serial number. That file stays on this PC. The Virpil plugin keeps one
+  "written to" mark per device in `<data>/plugins/com.voidput.virpil.kv`, keyed by a hash with no
+  serial in it, so a crash never leaves your device's colours changed.
+- **Left out of the serial number:** layout files you export, the audit list of Settings ->
+  Plugins (ids and counts only, never bytes sent) and the diagnostics report (vendor, product and
+  usage page, the state, counts, and the driver's counters and last error class).
+- **What the app never does:** install a udev rule or run a command for you, write a device's
+  stored profile or firmware, or send anything outside an allowlist of reports the host checks
+  on every call.
 
 ## Local MCP server (experimental, off by default)
 

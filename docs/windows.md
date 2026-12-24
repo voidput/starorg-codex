@@ -189,7 +189,9 @@ the Store app, use the in-app steps above.
 ## Store notes
 
 - The Store version has the same plugins as the direct download (Settings -> Advanced ->
-  Plugins: Live telemetry, the telemetry bridge, the local MCP server).
+  Plugins: Live telemetry, the telemetry bridge, the local MCP server), except device lights:
+  Virpil LEDs reads "Not in the Microsoft Store version" until HID access from the package is
+  checked ([Virpil LEDs on Windows](#virpil-leds-on-windows)).
 - Desktop apps from the Store run with a package identity, and Windows redirects the app's writes
   to `%APPDATA%` and `%LOCALAPPDATA%` into the package's private folder. So the Store version and a
   direct-download copy (or the CLI) keep **separate** settings and backups, and uninstalling the
@@ -246,6 +248,21 @@ Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-
   listens like the direct download and needs no extra package capability. Windows may ask the
   firewall question again after a Store update, because the app's folder changes with each
   version; this has not been checked on a real Store install yet.
+
+## Virpil LEDs on Windows
+
+Device lights ([user guide](user-guide.md#devices-experimental)) talk to a Virpil device's
+control interface through Windows' own HID support: no driver to install is expected (to be
+checked). Nothing is measured on Windows yet:
+
+- **Virpil lights do nothing yet.** Until device support is measured in, the app lists Virpil
+  devices and sends nothing to them.
+- Running next to **VPC Configurator** is not blocked; whether both can use the device at once
+  is not checked yet. A failed write shows as "The device stopped answering" with **Try again**.
+- The game holds the joystick interface; the app opens only the control interface, never the
+  joystick one.
+- The **Microsoft Store version** has no device lights ("Not in the Microsoft Store version"):
+  whether a Store package may open a HID device is not checked yet.
 
 ## Troubleshooting
 

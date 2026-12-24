@@ -25,7 +25,7 @@ Tauri 2 + Svelte 5 app. `unsafe_code` is forbidden workspace-wide.
 | `crates/starorg-devices` | Device lights for the 2.x plugin framework ([spec](docs/plans/specs/v2-devices-and-bindings.md)): device identity, output and input kinds, the `DeviceDriver` and `DeviceIo` traits, the registry with one worker thread per open device (frame merge and diff), the write guard (never-send list, grant, size, rate) and the mock transport and devices. Names no signal (`kind = device` plugins get none). The HID transport over `hidapi` is behind the cargo feature `hid`, off by default ([decision](docs/decisions/hid-library.md)). Only the app and the plugin host may depend on it; the CLI and MCP crates must never depend on it or on `hidapi` (`no_http.rs`, CI `cli-deps`) |
 | `crates/starorg-plugin-virpil` | Virpil LEDs, the first device plugin of the 2.x framework ([spec](docs/plans/specs/v2-virpil-leds.md)): `com.voidput.virpil`, experimental and off by default. The codec (`proto.rs`, the only place that builds a report: identity read, LED frame, reset on report `0x02`), the device table (`data/devices.toml`, our own data), the session (frames, the reset rules, the length probe, the "written to" marker in plugin storage). Byte values no spec gives are not in the repo: `Layout::MEASURED` is `None` and the driver sends nothing until the owner moves them in. Tests use a fake port and a synthetic layout. Only the app may depend on it (app feature `virpil`); the CLI and MCP crates must never (`no_http.rs`, CI `cli-deps`) |
 | `crates/starorg-cli` | The `starorg-codex` binary. Must not pull in GTK or an HTTP client (CI `cli-deps` job) |
-| `app/src-tauri` | Crate `starorg-codex-app`: the Tauri shell. Command contract in `src/contract/` (`types.rs`, `mod.rs`, real backend in `real/`, `mock.rs`; the Plugins half in `plugins.rs`, `real/plugins.rs`, `mock_plugins.rs`). Built-in plugins in `src/plugins/` (one `plugin.toml` each) |
+| `app/src-tauri` | Crate `starorg-codex-app`: the Tauri shell. Command contract in `src/contract/` (`types.rs`, `mod.rs`, real backend in `real/`, `mock.rs`; the Plugins half in `plugins.rs`, `real/plugins.rs`, `mock_plugins.rs`; the Devices half in `devices.rs`, `real/devices.rs`, `mock_devices.rs`). Built-in plugins in `src/plugins/` (one `plugin.toml` each; Virpil LEDs is the crate's, or a stand-in without the `virpil` feature). Device lights runtime in `src/devices/` (registry, the binding engine's own thread, layout files) |
 | `app/src` | Svelte 5 UI. `lib/contract/samples.gen.json` is generated from the Rust mock and type-checked against the TS types |
 | `app/tests` | Node unit tests (`*.test.ts`); golden files in `app/tests/fixtures/` |
 | `fixtures/` | Shared test vectors (coverage, ship names) |
@@ -64,6 +64,11 @@ build needs it.
   dependencies need a licence allowed in `deny.toml`.
 - New workspace crate? Add its `Cargo.lock` entry to `release-please-config.json`; CI checks it
   ([docs/release.md](docs/release.md)).
+- App feature `virpil` (off by default): links `starorg-plugin-virpil` and `hidapi`. CI does
+  not build it yet; when touching `src/devices/` or the Virpil crate run
+  `cargo clippy --all-targets --locked --features virpil -- -D warnings` and its tests in
+  `app/src-tauri` by hand. The default and `store` builds must never link `hidapi`
+  (`cargo tree -p starorg-codex-app -e normal | grep hidapi` prints nothing).
 - Linux needs the WebKitGTK packages from the `Tauri system libraries` step in `ci.yml`.
 - Windows: CI covers it. A local try under Wine is in [docs/windows.md](docs/windows.md)
   (throwaway `WINEPREFIX` only).

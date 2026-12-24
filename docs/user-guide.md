@@ -2204,6 +2204,74 @@ OBS draws the overlay into your stream or recording: anything you switch on is v
 everyone watching. The URL holds no password and no private settings, so showing it on stream
 is safe.
 
+## Devices (experimental)
+
+**Devices** (Cockpit group, Experimental) lights LEDs on your own hardware from the game: the
+gear light green when the gear is down, a red blink on a missile lock. It is off until you turn
+it on, and it only works in a version of the app built with device support.
+
+- **Not in this version.** A build without device support, and the Microsoft Store version, show
+  "Device lights are not part of this version" and never look for a device.
+- **Turn it on:** Settings -> Advanced -> Plugins -> **Virpil LEDs** (the switch is
+  `[experimental] devices` in `config.toml`; off is stored as no key). The lights follow the game
+  through Live telemetry, so it must be on and running too; until then the screen says why and
+  offers **Open Live telemetry setup**.
+- **Virpil lights do nothing yet.** The app lists Virpil devices (model, "measured" or
+  "untested") and lets you set up bindings, but it sends nothing to a Virpil device until support
+  for its lights has been measured on real hardware and added in a later version. Every Virpil
+  card says so. A model the app does not know is listed as **Not supported yet** with **Copy
+  device details** (vendor, product and usage page, and the driver's counters; never the serial
+  number) so you can ask for it.
+- **Connect.** Plug the device in; it shows up within a few seconds while the screen is open.
+  The app looks for devices every 2 seconds while the Devices screen is open or a light is bound,
+  and not at all while Devices is off.
+- **Bind in one click.** Pick a device, click a light (a dot), click **Bind a signal** and pick
+  one (search, grouped by family; "Not confirmed in game yet" marks signals not yet seen
+  changing in a real session). The light follows that signal's defaults: a control on is green,
+  off is dark, a caution state is amber with a slow blink, an alert is white, amber (slow blink)
+  or red (fast blink) by severity, and no value gives the light back to the device. A binding
+  made in one click stores no rules, so better defaults in a later version reach it.
+- **Customise** a binding: rules from the top (the first that matches decides): a state (for a
+  yes/no signal `ON` or `OFF`), caution, an active alert, below or at least a number, no value,
+  or anything else; what the light shows (only the colours that light can show, off, the
+  device's own colour, or "nothing", which lets the next binding decide); steady, slow or fast
+  blink. **Priority** decides which binding on one light goes first; **Back to the defaults**
+  removes your rules.
+- **Test** lights the light white for 2 seconds, then it shows what it showed before. It works
+  with the game closed.
+- **A dot with a number** has more than one binding; the light's panel lists them in the order
+  they are asked.
+- **Options** per device: your name for it, what bound lights show while the game is closed (the
+  device's own colours, the default, or all off), and **Also follow replays and the test
+  generator** (off: only the game lights it).
+- **Lights are per channel.** Each channel's `profile.toml` keeps its own lights, so LIVE and PTU
+  can differ. The screen shows the app's channel ("Lights for LIVE"); the devices follow the
+  channel the game streams. **Copy lights from another channel** copies a channel's whole set
+  here, replacing what this channel has.
+- **Share a layout.** **Export layout...** writes one device's bindings to a file you pick (no
+  serial number, no name); **Import layout...** reads one, says what it would do ("12 lights,
+  replaces the 3 you have on this device") and what it leaves out, and changes nothing until you
+  confirm. A file for another model is refused.
+- **When the game closes,** or Live telemetry stops, or you turn Devices off, or the app quits,
+  every device gets its own colours back.
+- **States:** "Not connected. Its lights are kept for next time." (with **Forget this device**),
+  "Another program is using this device." and "The device stopped answering." (both with **Try
+  again**), and on Linux "Linux does not let this app open the device yet" with the rule to save
+  by hand ([Linux](linux.md#virpil-leds-device-access)). The app never changes system files for
+  you. Lights set up in a newer version are shown and cannot be changed.
+- **Going back to 1.x** keeps the lights in `profile.toml` but shows none.
+
+### Virpil LEDs
+
+The first device plugin. It finds Virpil devices by their vendor id on their control
+interface (never the joystick interface), reads which model each is, and would set LED colours
+while the game runs and give them back when it stops. It does not change the device's stored
+colours, axes, buttons or firmware: VPC Software keeps doing those. A one-time note on the
+Devices screen says this the first time a Virpil device shows up. Until device support is
+measured in, nothing is sent to the device at all (see above). An untested model will offer
+**Try this device** once that works: it lights the first light, asks "Did a light change?", and
+gives it back.
+
 ## Backups and restore
 
 Before the first write into a channel, and whenever the game file was replaced by someone else,
@@ -2423,8 +2491,9 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 ### Plugins
 
 **Settings -> Advanced -> Plugins** lists what runs inside the app as plugins: **Live
-telemetry**, the **Telemetry bridge** and the **Local MCP server**. All three are part of the
-app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
+telemetry**, the **Telemetry bridge**, the **Local MCP server** and **Virpil LEDs** (device
+lights, [Devices](#devices-experimental); "Not in this version" in a build without device
+support). All of them are part of the app ("Built-in"); nothing is downloaded. Each row has the same switch as the plugin's own
 section, in the same place in `config.toml` as before (`[experimental] telemetry`, `[bridge]
 enabled`; the MCP server's switch is never saved). Turn one on or off in either place and the
 other follows. A row also says what the plugin needs ("Needs: Live telemetry"), what uses it,

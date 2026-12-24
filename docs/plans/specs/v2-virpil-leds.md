@@ -9,9 +9,9 @@ updated: 2026-12-23
 
 The Virpil driver as a built-in device plugin: it finds Virpil devices, says which LEDs each
 one has, and turns the wanted LED state into HID feature reports. Phase P3 of
-[the 2.x framework](v2-plugin-framework.md) (sections 5 and 9). Draft; V1 to V8 and V10
-are built at crate level and send nothing until the owner measures the byte layout in (see
-"Built so far" under Tasks); the research list in "Before building" still comes first.
+[the 2.x framework](v2-plugin-framework.md) (sections 5 and 9). Draft; V1 to V11 are built
+and send nothing until the owner measures the byte layout in (see "Built so far" under
+Tasks); the research list in "Before building" still comes first.
 
 ## Scope and non-goals
 
@@ -477,9 +477,8 @@ Sizes: S under a day, M one to three days, L more. V0 is research; the rest ship
 ### Built so far
 
 V1 to V8 (crate side) and V10 are built in `crates/starorg-plugin-virpil`, with three small
-additions to `crates/starorg-devices`. Nothing links the crate yet: the app feature `virpil`,
-the app's mock device and the Devices screen cards (V9) are not built, so behaviour is
-unchanged. Not built: V0 (hardware), V9, V11 beyond this section, V12.
+additions to `crates/starorg-devices`; the app links it behind the feature `virpil` and V9 and
+V11 are built (the last part below). Not built: V0 (hardware), V12.
 
 **No byte the specs do not give is in the code.** The specs give: vendor `0x3344`, interface
 1, usage page `0xFF00`, report `0x02`, 37 bytes with the id laid out as id, command, address
@@ -564,10 +563,48 @@ there is no safe write until the layout is measured).
 What the owner measures before any light can turn on: the values listed above for
 `Layout::MEASURED` (with a comment on where each was measured), the `match` codes and
 `usb_product` of the panel, both grips and the pedals, the panel's labels, and R1 items 1 to
-4b as the table above lists them. Then the app wiring: the `virpil` feature in
-`app/src-tauri` registering `VirpilPlugin` with the device registry and a `Switch` over
-`[experimental] devices`, `Availability::Unavailable(StoreBuild)` in the `store` flavour,
-the app's mock listing a made-up device, and the V9 cards.
+4b as the table above lists them. The app wiring (the `virpil` feature, the switch, the
+Store flavour, the mock's made-up devices, the V9 cards) is built: see the last part below.
+
+App wiring, cards and docs (V8 app side, V9, V11)
+
+- App feature `virpil` (`app/src-tauri/Cargo.toml`, off by default): links the crate and turns
+  on `starorg-devices/hid`. `plugins/virpil.rs` registers `VirpilPlugin` over the app's device
+  registry with a `Switch` over `[experimental] devices` and `devices::availability()`
+  (`StoreBuild` with `store`, whatever else is on). Without the feature a stand-in with the same
+  manifest (`include_str!` of the crate's `plugin.toml`) answers `NotInThisBuild`. The host gets
+  the registry (`Host::set_devices`), so a stopped or failed plugin's driver is removed by the
+  host as well as by `stop`. The plugin still calls `Registry::add_driver` itself (owner and
+  grants from its own manifest), not `Host::add_driver_for`: it has no handle on the host it is
+  registered with.
+- Plugin storage: the real backend's host now has `storage_dir = <data>/plugins`; without it the
+  plugin cannot start (no marker, no frame).
+- `VirpilPlugin::tried(id)` and `lights_work()` (false while `Layout::MEASURED` is `None`) feed
+  the device card. `Layout::MEASURED` stays `None`: nothing is sent to a Virpil device by any
+  build.
+- Cards (V9) on the Devices screen: the one-time first-connect note (dismissed per PC in the
+  window's storage) with the spec's text and the line "Virpil lights do nothing yet";
+  **Measured**, **Untested model** (lights by address; **Try this device** shows only once
+  lights work), **Not supported yet**, **Model not read yet** for a device the app may not open,
+  **No lights**; **Copy device details** (model id without serial, state, the driver's table
+  model, LED count, report length, frames, resets, last error class); the Linux rule card with
+  the file name, the rule and the two commands, each with Copy, and what the rule grants. Every
+  card carries the plain line that Virpil lights do nothing yet.
+- Diagnostics lines: the Devices section of the report has, per Virpil device, its id without
+  the serial, state, units, status, model, LED count, report length, frames, resets and last
+  error class (`devices::virpil_support`).
+- The mock lists made-up Virpil-like devices (vendor `0x3344`, products `0x8001` to `0x8003`,
+  serials `MOCK-V*`), described by a mock driver that writes nothing.
+- Docs (V11): [user guide](../../user-guide.md) "Devices (experimental)" and "Virpil LEDs",
+  [privacy](../../privacy.md) "Device lights", [Linux](../../linux.md) "Virpil LEDs (device
+  access)" and its troubleshooting row, [Windows](../../windows.md) "Virpil LEDs on Windows" and
+  the Store notes line, [release](../../release.md) for the release notes. The provenance note
+  and the decision note wait for Open 1.
+- Still before any light can turn on: the owner's measurements of every `Layout::MEASURED`
+  value with where each was measured, the table's `match` codes, `usb_product` values and the
+  panel's labels, R1 items 1 to 4b, the provenance decision (Open 1); then CI jobs that build and
+  test `--features virpil` on `ubuntu-latest` and `windows-latest`, and `cargo deny --workspace
+  --all-features check` with `hidapi` in the graph.
 
 ## Tests and gates
 

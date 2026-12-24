@@ -10,8 +10,8 @@ updated: 2026-12-23
 Phase P3 of [the 2.x framework](v2-plugin-framework.md). Covers the crate `starorg-devices`
 (device identity, output and input kinds, the registry, the HID transport, the mock device), the
 binding engine in the host (signal to output), where bindings are stored (profile schema 4), the
-contract commands and the Devices screen. Draft: D1, D3 to D11 and D18 are built at crate
-level; nothing in the app uses them yet (see "Built so far" under Tasks).
+contract commands and the Devices screen. Draft: D1, D3 to D19 except D2 are built (see
+"Built so far" under Tasks); D2 waits for a Store build on a test PC.
 
 ## Scope and non-goals
 
@@ -701,7 +701,95 @@ Hold and releases (D11, D18), `crates/starorg-plugin-host/src/bindings/mod.rs`
 - A device gets one driver `release` when it enters a released mode: provider not running,
   `idle = "release"` while the stream is not up, or no usable binding left. `shutdown()`
   releases every device and stops the runner; the app calls it before the host's shutdown.
-- Not built: the test-light (D14) and the per-channel choice of the table (D12).
+- The test-light and the per-channel choice of the table came with D12 and D14 (below).
+
+App half (D12 to D17, D19)
+
+- Contract `app/src-tauri/src/contract/devices.rs` (TS `devices.ts`): the commands of section 11
+  plus `device_retry` ("Try again": `Registry::retry`, then a scan) and `device_try` (Virpil's
+  "Try this device" answer). `device_layout_import` is one command in two steps: without a
+  token it opens the dialog and answers a preview with a token; with the token it replaces the
+  bindings (a token is used once; four previews are kept). `device_test_output` answers nothing
+  and fails with the reason. Event `devices` with `{ reason: "devices" | "outputs" }`, at most 5
+  a second; the window reads the list again. The screen also polls `devices_list` every 2 s.
+- `BindingInput` and `BindingRule` refuse unknown keys (serde `deny_unknown_fields`), so an
+  `action` key is refused at the IPC boundary before the store's R29 check.
+- Runtime `app/src-tauri/src/devices/`: one `Registry` and one `Bindings` per backend.
+  `Bindings` lives on its own thread (`devices-pump`), reached only through a channel: table,
+  provider, devices changed, Test, sync, shutdown. A second thread (`devices-tick`) runs a round
+  every 2 s: the engine starts with the switch on and a device plugin available and stops (one
+  release of every device) when either goes; the engine's table is the streamed channel's
+  (`TelemetryHost::target`, else `background_target`), reloaded when that channel changes or a
+  command saves it; the provider is Live telemetry's plugin row (running or not); the registry
+  is scanned while the screen asked within 6 s or the table has a device. The screen's first
+  command after a while runs a round at once and waits for the engine (`sync`), so it never
+  opens empty and the samples are stable.
+- The hold: `AppHold` takes `host:bindings` on Live telemetry (the Plugins list shows it) and
+  sets `DevicesRuntime::wants_stream`, which `background_choice` ORs with the overlay's wish
+  (`telemetry_devices_wants`), so a binding on an open device keeps the background stream
+  running. The telemetry built-in itself still owns nothing (H11).
+- Per-channel profile mutex: `DevicesRuntime::profile_lock`, taken by every binding change
+  (`ops::edit`: load, change `[devices]`, write sparse, save) and by `save_profile`. The real
+  backend writes `[devices]` into the file as it is on disk, every other key kept.
+- Test-light (D14) is in the engine: `Bindings::test_output` lights an indicator with the white
+  nearest the light can show (a level output its top step, a text output `TEST`) for
+  `TEST_MS` = 2000 on the engine's clock, whatever the mode; the pump wakes for its end. It is
+  refused for a device that is not connected, an output it does not have, image and haptic.
+- A yes/no signal now answers to `When::State("ON")` and `When::State("OFF")` in a map (the
+  words a text output shows), so a user's map can tell true from false.
+- Effective rules: a binding with no map comes with `defaults` (the defaults table in words,
+  each with the colour the light really shows) and `seed` (the defaults written out as rules
+  where a rule can say them: caution, each state key, no value; alerts by severity; numbers
+  below a quarter of the range), where Customise starts. Every rule carries `shown`, the nearest
+  colour on that light.
+- Picker: level and text outputs are listed, not bindable from the screen (Open 7);
+  `bindable: false` in `DeviceOutput`, and `device_binding_save` refuses them on a described
+  device. On a device that is not plugged in any light id is taken (its descriptor comes on the
+  next connect).
+- Remembered devices: entries of the channel's table the registry has not seen this session are
+  listed as `disconnected` with `remembered`. `device_forget` removes the entry; a device seen
+  this session stays listed (the registry has no forget).
+- Layout files (D16, `devices/layout.rs`): export as section 8 (`[layout]` first, then
+  `[[binding]]`; no label, idle or accept). Import: 64 KiB, only `layout` and `binding` at the top
+  and `format`, `device`, `model` in `[layout]`; a newer `format`, a `device` with a serial, or
+  another vendor, product or usage page is refused; the bindings go through `store::load` (R29
+  at any depth, the allowlist, the limits); unknown and identity signals and lights the
+  connected device lacks are listed and skipped. "Copy lights from another channel" replaces the
+  target's whole `[devices]`.
+- `[experimental] devices` in `config.toml` (`devices::switch_of`/`set_switch`, off is no key)
+  is the switch of the device plugin; the row is Virpil LEDs (v2-virpil-leds.md). Without the
+  app feature `virpil` the registry's transport finds nothing (`NoDevices`) and the row is
+  `NotInThisBuild`; with `store` it is `StoreBuild` (D2 not done). Only `virpil` turns on
+  `starorg-devices/hid`; the default and Store builds link no `hidapi` (checked with
+  `cargo tree`).
+- Exit (D18): `DevicesRuntime::shutdown` (engine shutdown: every device released, the hold
+  dropped; then the registry's shutdown) runs before `host.shutdown()` in `RunEvent::Exit`.
+- Diagnostics: a `## Devices` section after `## Plugins` in both backends: the switch, the
+  availability, per device its id without the serial, state, units and the driver's lines.
+- Linux rule text: kept in the app (`devices/rules.rs`, by vendor), not in the driver, because
+  the mock and a build without the crate show the card too.
+- The Devices screen (D14, D15, D17): `DevicesScreen.svelte`, parts in
+  `components/devices/`; every word in `lib/devices.ts` (node tests `tests/devices.test.ts` over
+  the Rust samples and the TS mock). It sits at the end of the Cockpit group (shown with Live
+  telemetry on) but is not a Cockpit page: it opens with Live telemetry off and says why the
+  lights wait. Choices use 44 px buttons (`Choice.svelte`) instead of `Segmented`; dialogs are
+  the app's `Dialog` (bits-ui locks the page scroll). Headless renders of every state under the
+  mock were looked at; none is committed.
+- Mock (`contract/mock_devices.rs`, D13): the real registry and engine over `MockTransport`
+  with the test panel (three bindings on LIVE: one-click, mapped with priority 150, an unknown
+  signal), the strip, a remembered "Left panel", and three made-up Virpil-like devices (vendor
+  `0x3344`, made-up products): not supported yet, an untested family with 8 lights by address,
+  and one in `no_access`. Their driver describes from the product id and writes nothing. The
+  mock's switch is on, so the screen shows devices; TS mock states `&devices=off|unavailable|
+  store|waiting|telemetryoff|empty|live|readonly|busy|error`.
+- Tests: `contract/tests_devices.rs` (every state, effective rules, what a binding may be,
+  sparse writes, read-only and refused tables, Test through the registry, layout round trip with
+  no serial, copy, diagnostics with no serial, IPC, TS mirror), `devices/layout.rs`,
+  `devices/view.rs`, `devices/rules.rs`, `tests/real_devices.rs` (real backend: off by default in
+  each flavour, the config key, `profile.toml` shared with `save_profile`), and the host's
+  `runner_tests` and `bindings_tables` for the test-light and `ON`/`OFF`.
+- Not built: D2 (Store HID check). Not checked by hand in a window: only the node tests,
+  `npm run check`, `npm run build` and headless renders of the mock.
 
 ## Tests and gates
 

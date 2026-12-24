@@ -349,6 +349,38 @@ running, and Activity says the link was ignored (this test link has no relay add
 link from the relay's page brings the window to the front with the dialog. To undo it, delete the
 file, then remove the `x-scheme-handler/starorg-codex` line from `~/.config/mimeapps.list`.
 
+## Virpil LEDs (device access)
+
+Device lights ([user guide](user-guide.md#devices-experimental)) open a Virpil device's
+`hidraw` node, which Linux lets only root open until you add a rule. **The app never installs a
+rule and never runs a command for you.** When it cannot open a device, the Devices screen shows
+"Linux does not let this app open the device yet" with this rule and Copy buttons. Save it as
+root under this name:
+
+```text
+# /etc/udev/rules.d/70-starorg-codex-virpil.rules
+KERNEL=="hidraw*", ATTRS{idVendor}=="3344", TAG+="uaccess"
+```
+
+Then run:
+
+```sh
+sudo udevadm control --reload
+sudo udevadm trigger
+```
+
+and unplug the device and plug it in again.
+
+- The file name must sort before `73-seat-late.rules`, or `uaccess` does nothing; `70-` does.
+- The rule lets the logged-in user open every `hidraw` node of Virpil devices, for every program
+  that user runs, not only this app. A rule for the LED interface only is not tested yet.
+- Check: `ls -l /dev/hidraw*` shows a `+` after the permissions of the Virpil nodes (an ACL).
+- No other system package is needed: the app reads `hidraw` through sysfs, with no libusb and no
+  libudev.
+- Virpil lights do nothing yet: until device support is measured in, the app lists the device
+  and sends nothing to it, rule or not.
+- Running the game under Wine or Proton with the device in use is not checked yet.
+
 ## Build from source
 
 Needs the Rust toolchain from `rust-toolchain.toml` (rustup installs it) and, for the app,
@@ -472,6 +504,7 @@ Tick each box; when something differs, note what you saw.
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. On some older WebKitGTK builds, `--safe-gpu` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn it off: try the app without them (and unset the variable). Otherwise check that the GPU driver is installed and working. "Export .glb" works either way; open the file in Blender |
 | Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage cannot play sounds on most distros (it bundles GStreamer 1.20 without plugins and cannot use the system's): use the .deb, .rpm or a source build. Exporting the sound works everywhere |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |
+| Devices shows "No permission" ("Linux does not let this app open the device yet") for a Virpil device | Save the udev rule the screen shows ([Virpil LEDs](#virpil-leds-device-access)), run the two commands, then unplug the device and plug it in again. The app never installs the rule |
 | LAN view: a phone or tablet cannot open the page (it waits, then times out) | LAN view must be on with Live telemetry on (the card shows the address in use), and the device on the same network. A firewall that blocks incoming connections must let the port through on your home network only: `sudo ufw allow from 192.168.0.0/16 to any port 8766 proto tcp` (ufw; use your network's range), or `sudo firewall-cmd --zone=home --add-port=8766/tcp` with your connection in the `home` zone (firewalld; add `--permanent` to keep it). Use the port shown on the card if you changed it. The stream overlay (127.0.0.1 only) needs no firewall rule |
 | Blueprints shows your character twice, or missions mark nothing `[Owned]` | A character reset gives a new id. Same account and name are merged on their own (the store is backed up first under the channel's `blueprints/backups/`). Otherwise: Blueprints -> Fix owned blueprints -> Re-scan game logs or Re-import from Smart Citizen into your current character, or choose "Any of my characters"; then re-apply. Command line: `starorg-codex blueprints rescan --dry-run`, `blueprints reimport --character <name> --dry-run` |
 | The game wiped your blueprints but the app still marks them `[Owned]` | Blueprints -> Fix owned blueprints -> Reset blueprints, pick the character (and the day of the wipe if you have played since); then re-apply. Old logs do not bring them back. Command line: `starorg-codex blueprints reset --character <name> --dry-run` |
