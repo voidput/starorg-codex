@@ -68,7 +68,7 @@ test('signal ids: dotted lower-case words, at most 64 characters', () => {
   assert.ok(validSignalId('control.ifcs.g_safe'));
   assert.ok(!validSignalId('identity'));
   assert.ok(!validSignalId(`ship.${'a'.repeat(60)}`));
-  assert.ok(!validSignalId('ship.speed‮'));
+  assert.ok(!validSignalId(`ship.speed${String.fromCharCode(0x202e)}`));
   assert.ok(!validSignalId(42));
 });
 
