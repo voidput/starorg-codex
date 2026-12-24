@@ -168,6 +168,8 @@ pub struct MockBackend {
     pub(crate) relay: crate::relay::RelayHost,
     /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
     pub(crate) plugins: crate::plugins::PluginRuntime,
+    /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
+    pub(crate) packs: super::mock_packs::PacksMock,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -536,6 +538,7 @@ impl MockBackend {
             telemetry_cfg: Mutex::new(Default::default()),
             relay,
             plugins: super::mock_plugins::scripted_runtime(),
+            packs: super::mock_packs::PacksMock::new(),
         };
         me.log(
             LogLevel::Info,

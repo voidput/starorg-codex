@@ -1381,14 +1381,25 @@ checked only while the Live telemetry screen is open and reading.
   *Panicky Gremlin*, *Pirate Captain*, *Santa* and *Surfer Dude* (funny) and *Angry Al*
   (rude). A pack in
   **Rude** uses strong language: it says *explicit language* in the list, and the app never
-  picks one for you. Vincent, Jessica, Narrator, Panicky Gremlin, Santa and Angry Al have a
-  line for every alert that speaks except *Quantum available* (low boost and hydrogen say so
-  without the number); Sedona, The Butler, Pirate Captain and Surfer Dude have lines for some
-  alerts only (missile lock and inbound, hull, shields, health, oxygen, fuel, hits, proximity
-  and quantum arrival). An alert a pack has no line for is spoken by this computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
+  picks one for you. Every pack except Sedona has a line for every alert that speaks (low
+  boost and hydrogen say so without the number); Sedona has lines for some alerts only
+  (missile lock and inbound, hull, shields, health, oxygen, fuel, hits, proximity and quantum
+  arrival). An alert a pack has no line for is spoken by this computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
   **Spoken callouts** volume, are files inside the app (nothing is downloaded) and also play
   on a paired LAN view device with its sound on. The voice is also on the Live telemetry
   page's quick settings. Lines generated with ElevenLabs voices (credits under About).
+- **A voice for one alert.** A rule's **Sound** under **Rules** also lists **Recorded voice**:
+  every voice pack that has a line for that alert, grouped as in the Callout voice list, with
+  *explicit language* marked. Pick *Santa*, for example, and that alert plays Santa's line
+  whatever the Callout voice is. The same list has each pack after a tone (for example
+  *Warning + Santa*); the tone is the one the alert plays now. A pack that has no line for an
+  alert is not offered for it. If a saved pack is no longer in the app, the alert plays its
+  default instead.
+- **No silent alert.** When an alert should speak, the voice has no line for it and this
+  computer has no speech voice, it plays its severity's tone instead of nothing. The Sounds part
+  then says how many alerts this affects, for example *Sedona has no line for 34 alerts and
+  this computer has no speech voice: those play a tone instead.* Pick a fuller pack, or a pack
+  for those alerts under Rules, to hear words.
 - **Volume on this PC**: Volume, then Tones and own sounds and Spoken callouts as a share of it.
   **Mute** (also a **Mute sounds** / **Unmute sounds** button on the Live telemetry page and
   the display window's bar; either one mutes both windows at once) and **Critical alerts
@@ -1411,8 +1422,9 @@ checked only while the Live telemetry screen is open and reading.
   the stream started or lines without a time.
 - **Play sounds in the display window**: while the display window is open, it plays the
   sounds and the main window stays silent; closed, the main window plays them. Never both.
-  Toasts stay in the main window. Until the display has been tapped once (browsers start
-  sound only after a tap), its bar shows **Tap to turn on sound** in place of Mute.
+  Toasts stay in the main window. If the display's sound has not started (it was opened with
+  the game and never tapped, or the system paused it), the main window plays the sounds until
+  it has, and the display's bar shows **Tap to turn on sound** in place of Mute.
 
 All of these are saved in `config.toml` (`[experimental]`, `telemetry_sound_*`; a value at
 its default is not written). The rules (after sc-telemetry): boost low and
@@ -1805,7 +1817,7 @@ when the game starts** is on and the game is already running.
   missing). Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
-  plays the sounds and has not been tapped yet.
+  should play the sounds and its sound has not started (the main window plays them meanwhile).
 - **Alert edge.** When an alert fires, a 5 px border round the whole window blinks in its
   colour (red critical, amber warning, violet info) a few times (4, 2 and 1 blinks, never more
   than 3 a second, even when alerts come in a burst), then stays a little dimmer until it goes
@@ -2142,10 +2154,35 @@ game.
 4. Press **Copy OBS URL**, and **Copy size** for the width and height. **Copy URL with options**
    writes the size, corner, theme, background and scale into the URL, for one source shown at
    different sizes in different scenes.
-5. In OBS: **+** then **Browser**. Leave **Local file** unticked, paste the URL into **URL**, enter
-   the **Width** and **Height**, leave **Custom CSS** as OBS sets it. Recommended: tick
-   **Shutdown source when not visible** and **Refresh browser when scene becomes active**, set
-   **Page permissions** to **No access to OBS Studio**, leave **Control audio via OBS** off.
+5. Put it into OBS, in one click or by hand (under the overlay, **Add <overlay> to OBS**):
+   - **Add to OBS** makes a Browser Source named **StarOrg Codex: <overlay name>** in the
+     scene OBS shows now, with the overlay's address and size (and **Control audio via OBS**
+     ticked while the overlay plays alert sounds). Each overlay has its own source: pressed
+     again for the same overlay, it updates that overlay's source (found by its address, so
+     renaming it in OBS or in the app is fine) and never changes another overlay's. It needs OBS 28 or newer with its
+     WebSocket server on: in OBS, **Tools** > **WebSocket Server Settings** > **Enable WebSocket
+     server**. The port there (4455 unless you changed it) goes into **WebSocket port**, and the
+     password (**Show Connect Info**) into **Password**; leave it empty if OBS has none. The app
+     only ever talks to OBS on this PC (`127.0.0.1`).
+   - The password is used for that one connection and not kept, unless you switch on
+     **Remember the password on this PC**: then, once OBS has asked for it and taken it, it goes
+     into this PC's secure store (Windows Credential Manager, or the Secret Service on Linux; an
+     owner-only file when neither is there), never into `config.toml`, and is never shown
+     again. If OBS asks for no password, nothing is remembered and the card says so.
+     **Forget password**, or adding again with the switch off, removes it. The field is
+     emptied after each try.
+   - What the card says when it does not work: **Could not reach OBS** (OBS is not running, or
+     its WebSocket server is off or on another port), **OBS asks for a password**, **OBS did not
+     accept the password**, **This OBS is too old** (OBS 27 or older: add it by hand), that what
+     answered on the port is not OBS's WebSocket server, or that OBS has another source with
+     that name (rename it in OBS). If this overlay's source is not in the scene OBS shows now,
+     Add to OBS puts it there too.
+   - **Or add it by hand**: in OBS, under **Sources**, **+** then **Browser**. Leave **Local
+     file** unticked and paste the address (**Copy address**) into **URL**. Set **Width** and
+     **Height** to the numbers shown (**Copy size**). Tick **Control audio via OBS** when the
+     overlay plays alert sounds, else leave it unticked. Leave **Custom CSS** as OBS sets it.
+     Recommended: tick **Shutdown source when not visible** and **Refresh browser when scene
+     becomes active**, and set **Page permissions** to **No access to OBS Studio**.
 
 - **Look** sets how the overlay is drawn:
   - **Style**: **Graphic** (the default) draws a shield diagram with one arc per shield face,
@@ -2181,6 +2218,23 @@ game.
   kinds: Ship, Combat, Missions and Session (Session is off by default; Leaving armistice shows
   only with Location on).
 - Alerts follow your **Notifications** setting: with Notifications Off, only Test alert shows.
+- **Play alert sounds in the overlay** (overlays with alerts; off by default): the overlay plays
+  the tones and recorded voice lines its alerts have under **Alerts and sounds**, so viewers hear
+  them. Only an alert the overlay shows makes a sound: its severity filter, kinds and privacy
+  switches apply to the sound too. It needs Notifications set to **In app + sound**.
+  - In OBS, tick **Control audio via OBS** on the source (Add to OBS does it), so OBS mixes the
+    sounds into your stream; set the level in OBS's Audio Mixer.
+  - The app window plays the same sounds on your PC. If OBS also captures your desktop audio,
+    viewers hear every alert twice: press **Mute sounds** on the Live telemetry page (the app
+    goes quiet, the overlay keeps playing), or leave this switch off and let OBS capture the app.
+  - Two overlays with sounds on, both in your scene, both play every alert: turn it on for one
+    of them only.
+  - A spoken alert plays its recorded voice line. Where there is none, the overlay plays a tone
+    instead: it never speaks with the computer's own voice (OBS's browser usually has none, and
+    the words could name a place). Your own sound files stay on the PC: the overlay plays the
+    alert's tone for them. Volume, Mute and Critical only of the app do not apply to the overlay.
+  - With the switch on, **Test alert** plays the Hull critical sound, so you can check OBS hears
+    it.
 - With Location off, the mission tracker shows "Contract" with its progress and time left, but
   no title or objective: the app cannot yet tell place names apart in mission text. With **Other players' names** off, contracts made by other players read "Player
   contract" and their objective is not shown.
@@ -2201,8 +2255,8 @@ game.
   **Shutdown source when not visible**, or use **Everything**); a 7th may stay blank.
 
 OBS draws the overlay into your stream or recording: anything you switch on is visible to
-everyone watching. The URL holds no password and no private settings, so showing it on stream
-is safe.
+everyone watching, and with alert sounds on, audible. The URL holds no password and no private
+settings, so showing it on stream is safe.
 
 ## Backups and restore
 
@@ -2627,6 +2681,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | No `[Owned]` markers, or a character twice | Blueprints -> Character for [Owned] tags and Fix owned blueprints; then apply |
 | Update check says it can't see releases | [updates](updates.md) |
 | Developer mode or MCP refuses a dataset (memory) | Settings -> Advanced -> Memory limit ([mcp: memory limit](mcp.md#memory-limit)) |
+| Alert sounds stop now and then, or the first one after start is silent | Sound starts again on its own when a window gets focus, is shown again, or the headset changes; a click or key in the app also starts it. With the display window playing, the main window takes over while the display's sound has not started. Still silent: check Mute, Critical alerts only and the volumes, then Test a rule |
 
 Still stuck: the [Discord server](https://discord.gg/GCkYhbFYNq) or an
 [issue](https://github.com/voidput/starorg-codex/issues), with the diagnostics report attached.

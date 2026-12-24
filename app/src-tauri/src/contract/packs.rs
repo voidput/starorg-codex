@@ -1,0 +1,844 @@
+//! Content packs in contract form (docs/plans/specs/v2-content-packs.md, K1 and K2): the Packs
+//! section of Settings -> Add-ons, and the hand-off of a pack's looks and panels to the
+//! designer. Self-contained like [`super::relay`]: types, the [`PacksBackend`] half of the
+//! backend and the commands live here; both backends implement it over [`crate::packs`].
+//! Mirrored in `app/src/lib/contract/packs.ts`.
+//!
+//! - **Preview before install.** `packs_preview_file` / `packs_preview_folder` open a native
+//!   dialog (the webview never sends a path), read and check the pack into memory and return
+//!   exactly what it holds and what is skipped, with a token. Nothing is written.
+//!   `packs_install { token }` installs that checked copy, not the file again.
+//! - **Nothing is overwritten silently**: an installed id needs `replace: true`
+//!   (`needs-decision` otherwise); the same bytes again are refused.
+//! - Installing writes only `<data>/packs/`; it changes no setting and turns nothing in use on.
+//! - `packs_remove_plan` says what would dangle (a setting or a saved layout that names the
+//!   pack or one of its items) before `packs_remove`; removing changes no setting either.
+//! - `packs_sound_data` returns a pack sound's bytes by pack id and alert id only, like
+//!   `telemetry_sound_data`; `packs_documents` returns the looks or panels of every pack with
+//!   that kind switched on, as JSON text, for the designer's parsers (K2 hand-off).
+//! - `packs_export` builds a `.codexpack` by allowlist from the user's own sounds (and, if
+//!   ticked, bundled voice callouts, which `packs_export_options` offers unticked).
+
+use super::types::*;
+use super::{BackendState, run};
+use crate::packs::store::{InstallError, Installed, Store};
+use crate::packs::{self, PackContents, export};
+pub use crate::packs::{PackDoc, PackInfo, PackKind, PackOrigin, PackSkip, PackSound};
+use serde::{Deserialize, Serialize};
+use starorg_core::telemetry::sound_library::SoundFile;
+use starorg_core::telemetry::sounds::{SoundChoice, SoundSettings};
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+/// A pack as the Packs list shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackView {
+    pub info: PackInfo,
+    /// `null` for a pack folder in `packs/dev/` (shown as "local").
+    pub origin: Option<PackOrigin>,
+    pub local: bool,
+    pub kinds: Vec<PackKind>,
+    /// Kinds offered in the app (each has its own switch).
+    pub kinds_on: Vec<PackKind>,
+    pub sounds: Vec<PackSound>,
+    pub docs: Vec<PackDoc>,
+    pub skipped: Vec<PackSkip>,
+    pub has_icon: bool,
+    pub has_license: bool,
+}
+
+/// `packs_list` and every change: the installed packs, the dev folders, and the dev folders
+/// that could not be read (`file` is the folder's name).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PacksStatus {
+    pub packs: Vec<PackView>,
+    pub dev: Vec<PackView>,
+    pub dev_errors: Vec<PackSkip>,
+}
+
+/// What a pack holds, before anything is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackPreview {
+    /// Pass to `packs_install` (or `packs_cancel_preview`).
+    pub token: String,
+    pub origin: PackOrigin,
+    pub pack: PackView,
+    /// Kinds this version does not know.
+    pub unknown_kinds: Vec<String>,
+    /// Unpacked size.
+    pub bytes: u64,
+    /// The version of this id installed now, if any (installing then needs `replace`).
+    pub installed: Option<String>,
+    /// The very same pack is installed (nothing to do).
+    pub same: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackPreviewRef {
+    pub token: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackInstallRequest {
+    pub token: String,
+    /// The user confirmed replacing the installed copy of this id.
+    pub replace: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackRef {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackKindRequest {
+    pub id: String,
+    pub kind: PackKind,
+    pub on: bool,
+}
+
+/// What removing a pack takes away, and what will point at nothing afterwards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackRemovePlan {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub sounds: u32,
+    pub looks: u32,
+    pub panels: u32,
+    /// Plain sentences: a setting or a saved layout that names the pack or one of its items,
+    /// and how it falls back. Empty: nothing dangles.
+    pub dangling: Vec<String>,
+}
+
+/// One pack sound: of an installed pack, or (`preview` = its token) of the pack previewed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackSoundRef {
+    pub pack: String,
+    pub alert: String,
+    pub preview: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackSoundData {
+    pub pack: String,
+    pub alert: String,
+    pub mime: String,
+    /// Base64.
+    pub data: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackDocumentsRequest {
+    pub kind: PackKind,
+}
+
+/// A look or panel from a pack, for the designer: its text is the pack's file as it came
+/// (within the 256 KB cap), never run; the designer's parser checks it when it is opened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackDocument {
+    pub pack: String,
+    pub pack_name: String,
+    /// Given at install, never the pack's own; `dev:<pack>:<file>` for a dev folder.
+    pub id: String,
+    pub kind: PackKind,
+    pub name: String,
+    pub text: String,
+    pub local: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PackExportSource {
+    /// One of the user's own sound files.
+    Own,
+    /// A bundled voice pack's line (made with the paid voice plan).
+    Voice,
+}
+
+/// A sound the Export dialog offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackExportSound {
+    pub alert: String,
+    /// The alert rule or event kind in words.
+    pub label: String,
+    pub source: PackExportSource,
+    /// Own sound: its library id.
+    pub file: Option<String>,
+    /// Voice line: the bundled pack id.
+    pub pack: Option<String>,
+    /// The own sound's name or the voice pack's name.
+    pub name: String,
+    /// Ticked when the dialog opens: own sounds yes, voice-plan callouts no (decision 10).
+    pub ticked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackExportOptions {
+    pub sounds: Vec<PackExportSound>,
+    /// Own sounds no alert uses are not offered (a pack sound is for an alert).
+    pub unused_own: u32,
+}
+
+/// One ticked sound. A voice line carries its bytes (base64): the bundled files live in the
+/// window's assets, not on disk; Rust checks them like any sound.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackExportPick {
+    pub alert: String,
+    pub source: PackExportSource,
+    pub file: Option<String>,
+    pub pack: Option<String>,
+    pub data: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackExportRequest {
+    pub id: String,
+    pub name: String,
+    pub author: String,
+    pub license: String,
+    pub about: String,
+    pub sounds: Vec<PackExportPick>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackExported {
+    /// The file's name only (never its folder).
+    pub file_name: String,
+    pub bytes: u64,
+    pub sounds: u32,
+}
+
+// ---- previews held in memory -------------------------------------------------------------
+
+/// Previews waiting for Install, by token: at most [`PENDING_MAX`] per store (the oldest goes
+/// first) and [`PENDING_ALL_MAX`] in all (tests run many stores at once).
+struct Pending {
+    token: String,
+    root: PathBuf,
+    origin: PackOrigin,
+    contents: PackContents,
+}
+
+const PENDING_MAX: usize = 4;
+const PENDING_ALL_MAX: usize = 16;
+/// Longest voice line accepted from the window for an export (base64 of the 2 MB sound cap).
+const VOICE_B64_MAX: usize = 3 * 1024 * 1024;
+
+static PENDING: Mutex<Vec<Pending>> = Mutex::new(Vec::new());
+
+fn pending() -> std::sync::MutexGuard<'static, Vec<Pending>> {
+    PENDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn invalid(m: impl Into<String>) -> AppError {
+    AppError::new(ErrorCode::Invalid, m)
+}
+
+fn io(e: std::io::Error) -> AppError {
+    AppError::new(ErrorCode::Internal, e.to_string())
+}
+
+fn view_of(p: &Installed) -> PackView {
+    PackView {
+        info: clean_info(&p.info),
+        origin: Some(p.origin),
+        local: false,
+        kinds: p.kinds.clone(),
+        kinds_on: p.kinds_on.clone(),
+        sounds: p.sounds.clone(),
+        docs: p.docs.clone(),
+        skipped: p.skipped.clone(),
+        has_icon: p.has_icon,
+        has_license: p.has_license,
+    }
+}
+
+/// `installed.json` sits in a folder the user can edit: its text is cleaned again for display.
+fn clean_info(i: &PackInfo) -> PackInfo {
+    use crate::packs::manifest as m;
+    use crate::packs::text::{clean, clean_opt};
+    PackInfo {
+        id: i.id.clone(),
+        name: clean(&i.name, m::NAME_MAX),
+        pack_version: i.pack_version.clone(),
+        author: clean_opt(i.author.as_deref(), 200),
+        license: clean_opt(i.license.as_deref(), m::LICENSE_MAX),
+        about: clean_opt(i.about.as_deref(), m::ABOUT_MAX),
+        sounds_kind: if i.sounds_kind == "voice" {
+            "voice".into()
+        } else {
+            "tones".into()
+        },
+        legacy: i.legacy,
+    }
+}
+
+fn contents_view(c: &PackContents, local: bool) -> PackView {
+    PackView {
+        info: c.info.clone(),
+        origin: None,
+        local,
+        kinds: c.kinds.clone(),
+        kinds_on: c.kinds.clone(),
+        sounds: c.sounds.iter().map(|(s, _)| s.clone()).collect(),
+        docs: c
+            .docs
+            .iter()
+            .map(|(d, _)| {
+                let mut d = d.clone();
+                if local {
+                    d.id = Some(dev_doc_id(&c.info.id, &d));
+                }
+                d
+            })
+            .collect(),
+        skipped: c.skipped.clone(),
+        has_icon: c.icon.is_some(),
+        has_license: c.license_text.is_some(),
+    }
+}
+
+fn dev_doc_id(pack: &str, d: &PackDoc) -> String {
+    format!("dev:{pack}:{}:{}", d.kind.word(), d.file)
+}
+
+/// The list as it is now.
+pub fn status_of(store: &Store) -> PacksStatus {
+    let mut dev = Vec::new();
+    let mut dev_errors = Vec::new();
+    for r in store.dev() {
+        match r {
+            Ok(c) => dev.push(contents_view(&c, true)),
+            Err(e) => dev_errors.push(PackSkip {
+                file: e.folder,
+                reason: e.reason,
+            }),
+        }
+    }
+    PacksStatus {
+        packs: store.list().iter().map(view_of).collect(),
+        dev,
+        dev_errors,
+    }
+}
+
+fn mime_of(format: &str) -> &'static str {
+    match format {
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        _ => "audio/ogg",
+    }
+}
+
+/// A short label of an alert rule or event kind: its id in words ("Missile locked").
+fn alert_label(id: &str) -> String {
+    let words = id.replace('_', " ");
+    let mut c = words.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// What names pack `p` today: sound settings and saved layouts (by the items' ids).
+pub fn dangling(p: &Installed, sounds: &SoundSettings, layouts: Option<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    // A bundled voice pack of the same id keeps playing: only a pack id that is not bundled
+    // dangles.
+    let bundled = starorg_core::telemetry::voice::pack(&p.id).is_some();
+    if !bundled {
+        if sounds.voice.as_deref() == Some(p.id.as_str()) {
+            out.push(format!(
+                "The callout voice is set to {}: callouts are spoken by this computer's voice instead.",
+                p.info.name
+            ));
+        }
+        for (rule, c) in &sounds.rules {
+            let names = match c {
+                SoundChoice::Voice { pack } | SoundChoice::ToneVoice { pack, .. } => pack == &p.id,
+                _ => false,
+            };
+            if names {
+                out.push(format!(
+                    "\"{}\" plays {}'s line: it plays its default sound instead.",
+                    alert_label(rule),
+                    p.info.name
+                ));
+            }
+        }
+    }
+    // Pack sounds chosen for an alert, a severity or a Game.log event (by this pack's id,
+    // bundled or not: a pack sound always comes from an installed pack).
+    let names_sound = |c: &SoundChoice| c.pack_sound().is_some_and(|(pk, _)| pk == p.id);
+    for (sev, c) in [
+        ("info", &sounds.info),
+        ("warn", &sounds.warn),
+        ("critical", &sounds.critical),
+    ] {
+        if names_sound(c) {
+            out.push(format!(
+                "The default {sev} sound is from {}: it plays the {sev} tone instead.",
+                p.info.name
+            ));
+        }
+    }
+    for (id, c) in sounds.rules.iter().chain(sounds.events.iter()) {
+        if names_sound(c) {
+            out.push(format!(
+                "\"{}\" plays a sound from {}: it plays its default sound instead.",
+                alert_label(id),
+                p.info.name
+            ));
+        }
+    }
+    if let Some(text) = layouts {
+        for d in &p.docs {
+            let Some(id) = &d.id else { continue };
+            if text.contains(&format!("\"{id}\"")) {
+                out.push(match d.kind {
+                    PackKind::Look => format!(
+                        "A saved layout uses the look \"{}\": it falls back to the default look.",
+                        d.name
+                    ),
+                    _ => format!(
+                        "A saved layout uses the panel \"{}\": its tile shows empty.",
+                        d.name
+                    ),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// The sounds the Export dialog offers: own sounds an alert or event uses (ticked), then the
+/// bundled voice lines the user's choices use (unticked).
+pub fn export_options(sounds: &SoundSettings, own: &[SoundFile]) -> PackExportOptions {
+    let known = packs::read::known_alerts();
+    let mut out: Vec<PackExportSound> = Vec::new();
+    let mut used_files: Vec<&str> = Vec::new();
+    let mut add = |alert: &str, c: &SoundChoice, out: &mut Vec<PackExportSound>| {
+        if !known.iter().any(|k| k == alert) {
+            return;
+        }
+        match c {
+            SoundChoice::File { file } => {
+                if let Some(f) = own.iter().find(|f| f.id == *file) {
+                    used_files.push(&f.id);
+                    out.push(PackExportSound {
+                        alert: alert.into(),
+                        label: alert_label(alert),
+                        source: PackExportSource::Own,
+                        file: Some(f.id.clone()),
+                        pack: None,
+                        name: f.name.clone(),
+                        ticked: true,
+                    });
+                }
+            }
+            SoundChoice::Voice { pack } | SoundChoice::ToneVoice { pack, .. } => {
+                if let Some(v) = starorg_core::telemetry::voice::pack(pack)
+                    && v.lines.contains_key(alert)
+                {
+                    out.push(voice_item(alert, v));
+                }
+            }
+            _ => {}
+        }
+    };
+    for (rule, c) in &sounds.rules {
+        add(rule, c, &mut out);
+    }
+    for (kind, c) in &sounds.events {
+        add(kind, c, &mut out);
+    }
+    // The callout voice's lines, for the rules that have no line chosen of their own.
+    if let Some(v) = sounds
+        .voice
+        .as_deref()
+        .and_then(starorg_core::telemetry::voice::pack)
+    {
+        for alert in v.lines.keys() {
+            if !out
+                .iter()
+                .any(|s| s.alert == *alert && s.source == PackExportSource::Voice)
+            {
+                out.push(voice_item(alert, v));
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        a.alert
+            .cmp(&b.alert)
+            .then(a.ticked.cmp(&b.ticked).reverse())
+    });
+    let unused_own = own
+        .iter()
+        .filter(|f| !used_files.contains(&f.id.as_str()))
+        .count() as u32;
+    PackExportOptions {
+        sounds: out,
+        unused_own,
+    }
+}
+
+fn voice_item(alert: &str, v: &starorg_core::telemetry::voice::VoicePack) -> PackExportSound {
+    PackExportSound {
+        alert: alert.into(),
+        label: alert_label(alert),
+        source: PackExportSource::Voice,
+        file: None,
+        pack: Some(v.id.clone()),
+        name: v.name.clone(),
+        ticked: false,
+    }
+}
+
+/// The Packs half of the backend. The provided methods are the same for both backends; each
+/// backend says where its store is and how it asks the user for a file.
+pub trait PacksBackend {
+    /// This backend's store (`<data>/packs`).
+    fn packs_store(&self) -> Store;
+    /// A native dialog: a `.codexpack` file, or a folder (`folder`). `None`: cancelled.
+    fn packs_pick(&self, folder: bool) -> Option<PathBuf>;
+    /// A native save dialog for an exported pack. `None`: cancelled.
+    fn packs_save_to(&self, file_name: &str) -> Option<PathBuf>;
+    /// The alert sound settings as saved.
+    fn packs_sound_settings(&self) -> CmdResult<SoundSettings>;
+    /// The user's own sound files.
+    fn packs_own_sounds(&self) -> Vec<SoundFile>;
+    /// One own sound's bytes, checked.
+    fn packs_own_sound(&self, id: &str) -> Option<Vec<u8>>;
+    /// The saved layouts file's text (`cockpit-layouts.json`), when there is one.
+    fn packs_layouts(&self) -> Option<String>;
+    /// After an install, remove or kind switch: the alert sounds learn what is installed now
+    /// (`TelemetryHost::set_installed_packs`).
+    fn packs_changed(&self);
+
+    fn packs_list(&self) -> CmdResult<PacksStatus> {
+        Ok(status_of(&self.packs_store()))
+    }
+
+    /// Add from a file: dialog, then read and check into memory. `null`: cancelled.
+    fn packs_preview_file(&self) -> CmdResult<Option<PackPreview>> {
+        self.packs_preview(false)
+    }
+
+    /// Add from a folder: dialog, then read and check into memory. `null`: cancelled.
+    fn packs_preview_folder(&self) -> CmdResult<Option<PackPreview>> {
+        self.packs_preview(true)
+    }
+
+    #[doc(hidden)]
+    fn packs_preview(&self, folder: bool) -> CmdResult<Option<PackPreview>> {
+        let Some(path) = self.packs_pick(folder) else {
+            return Ok(None);
+        };
+        let (contents, origin) = packs::read_path(&path).map_err(invalid)?;
+        Ok(Some(self.packs_hold(contents, origin)))
+    }
+
+    #[doc(hidden)]
+    fn packs_hold(&self, contents: PackContents, origin: PackOrigin) -> PackPreview {
+        let store = self.packs_store();
+        let now = store.get(&contents.info.id);
+        let token = starorg_core::fsutil::random_id(16);
+        let preview = PackPreview {
+            token: token.clone(),
+            origin,
+            pack: contents_view(&contents, false),
+            unknown_kinds: contents.unknown_kinds.clone(),
+            bytes: contents.bytes,
+            installed: now.as_ref().map(|p| p.version.clone()),
+            same: now.as_ref().is_some_and(|p| {
+                p.sha256 == contents.sha256 && p.version == contents.info.pack_version
+            }),
+        };
+        let mut p = pending();
+        let root = store.root().to_path_buf();
+        if p.iter().filter(|x| x.root == root).count() >= PENDING_MAX
+            && let Some(i) = p.iter().position(|x| x.root == root)
+        {
+            p.remove(i);
+        }
+        if p.len() >= PENDING_ALL_MAX {
+            p.remove(0);
+        }
+        p.push(Pending {
+            token,
+            root,
+            origin,
+            contents,
+        });
+        preview
+    }
+
+    fn packs_cancel_preview(&self, req: PackPreviewRef) -> CmdResult<()> {
+        pending().retain(|p| p.token != req.token);
+        Ok(())
+    }
+
+    /// Install the previewed copy. `needs-decision` when this id is installed and `replace` is
+    /// false; `invalid` when the same pack is installed.
+    fn packs_install(&self, req: PackInstallRequest) -> CmdResult<PacksStatus> {
+        let store = self.packs_store();
+        let (contents, origin) = {
+            let p = pending();
+            let held = p
+                .iter()
+                .find(|p| p.token == req.token && p.root == store.root())
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::Stale,
+                        "That preview is gone; add the pack again.",
+                    )
+                })?;
+            (held.contents.clone(), held.origin)
+        };
+        match store.install(&contents, origin, req.replace) {
+            Ok(_) => {}
+            Err(e @ InstallError::NeedsReplace { .. }) => {
+                return Err(AppError::new(ErrorCode::NeedsDecision, e.to_string()));
+            }
+            Err(e @ InstallError::Same(_)) => return Err(invalid(e.to_string())),
+            Err(InstallError::Io(e)) => return Err(io(e)),
+        }
+        pending().retain(|p| p.token != req.token);
+        self.packs_changed();
+        Ok(status_of(&store))
+    }
+
+    /// What removing pack `id` takes away and what would dangle. Changes nothing.
+    fn packs_remove_plan(&self, req: PackRef) -> CmdResult<PackRemovePlan> {
+        let p = self
+            .packs_store()
+            .get(&req.id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("No pack {}", req.id)))?;
+        let sounds = self.packs_sound_settings()?;
+        let count = |k: PackKind| p.docs.iter().filter(|d| d.kind == k).count() as u32;
+        Ok(PackRemovePlan {
+            id: p.id.clone(),
+            name: clean_info(&p.info).name,
+            version: p.version.clone(),
+            sounds: p.sounds.len() as u32,
+            looks: count(PackKind::Look),
+            panels: count(PackKind::Panel),
+            dangling: dangling(&p, &sounds, self.packs_layouts().as_deref()),
+        })
+    }
+
+    /// Remove pack `id`: its entry and its folder. No setting changes.
+    fn packs_remove(&self, req: PackRef) -> CmdResult<PacksStatus> {
+        let store = self.packs_store();
+        if !store.remove(&req.id).map_err(io)? {
+            return Err(AppError::new(
+                ErrorCode::NotFound,
+                format!("No pack {}", req.id),
+            ));
+        }
+        self.packs_changed();
+        Ok(status_of(&store))
+    }
+
+    /// One kind's switch of an installed pack.
+    fn packs_set_kind(&self, req: PackKindRequest) -> CmdResult<PacksStatus> {
+        let store = self.packs_store();
+        store
+            .set_kind(&req.id, req.kind, req.on)
+            .map_err(io)?
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::NotFound,
+                    format!("No pack {} with {}", req.id, req.kind.word()),
+                )
+            })?;
+        self.packs_changed();
+        Ok(status_of(&store))
+    }
+
+    /// A pack sound's bytes, by ids only: an installed pack, a dev folder (`dev` packs have
+    /// no install) or the previewed pack (`preview`).
+    fn packs_sound_data(&self, req: PackSoundRef) -> CmdResult<PackSoundData> {
+        let store = self.packs_store();
+        let not_found = || {
+            AppError::new(
+                ErrorCode::NotFound,
+                format!("No sound {} in {}", req.alert, req.pack),
+            )
+        };
+        let found = if let Some(t) = &req.preview {
+            pending()
+                .iter()
+                .find(|p| &p.token == t && p.contents.info.id == req.pack)
+                .and_then(|p| {
+                    p.contents
+                        .sounds
+                        .iter()
+                        .find(|(s, _)| s.alert == req.alert)
+                        .cloned()
+                })
+        } else if store.get(&req.pack).is_some() {
+            Some(store.sound(&req.pack, &req.alert).map_err(invalid)?)
+        } else {
+            store
+                .dev_pack(&req.pack)
+                .and_then(|c| c.sounds.into_iter().find(|(s, _)| s.alert == req.alert))
+        };
+        let (s, bytes) = found.ok_or_else(not_found)?;
+        Ok(PackSoundData {
+            pack: req.pack.clone(),
+            alert: s.alert,
+            mime: mime_of(&s.format).into(),
+            data: starorg_core::assetcache::base64(&bytes),
+        })
+    }
+
+    /// Every look or panel of the packs with that kind switched on, and of the dev folders.
+    /// A file that changed on disk since install is left out.
+    fn packs_documents(&self, req: PackDocumentsRequest) -> CmdResult<Vec<PackDocument>> {
+        let store = self.packs_store();
+        let mut out = Vec::new();
+        for p in store.list() {
+            if !p.kinds_on.contains(&req.kind) {
+                continue;
+            }
+            let pack_name = clean_info(&p.info).name;
+            for d in p.docs.iter().filter(|d| d.kind == req.kind) {
+                let (Some(id), Ok(text)) = (&d.id, store.doc_text(&p, d)) else {
+                    continue;
+                };
+                out.push(PackDocument {
+                    pack: p.id.clone(),
+                    pack_name: pack_name.clone(),
+                    id: id.clone(),
+                    kind: d.kind,
+                    name: crate::packs::text::clean(&d.name, packs::read::DOC_NAME_MAX),
+                    text,
+                    local: false,
+                });
+            }
+        }
+        for c in store.dev().into_iter().filter_map(Result::ok) {
+            for (d, text) in c.docs.iter().filter(|(d, _)| d.kind == req.kind) {
+                out.push(PackDocument {
+                    pack: c.info.id.clone(),
+                    pack_name: c.info.name.clone(),
+                    id: dev_doc_id(&c.info.id, d),
+                    kind: d.kind,
+                    name: d.name.clone(),
+                    text: text.clone(),
+                    local: true,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    fn packs_export_options(&self) -> CmdResult<PackExportOptions> {
+        Ok(export_options(
+            &self.packs_sound_settings()?,
+            &self.packs_own_sounds(),
+        ))
+    }
+
+    /// Build the pack, then a save dialog. `null`: cancelled (nothing written).
+    fn packs_export(&self, req: PackExportRequest) -> CmdResult<Option<PackExported>> {
+        let mut sounds = Vec::new();
+        for s in &req.sounds {
+            let bytes = match s.source {
+                PackExportSource::Own => {
+                    let id = s.file.as_deref().unwrap_or("");
+                    self.packs_own_sound(id)
+                        .ok_or_else(|| invalid(format!("No own sound {id}")))?
+                }
+                PackExportSource::Voice => {
+                    let pack = s.pack.as_deref().unwrap_or("");
+                    if !starorg_core::telemetry::voice::has_line(pack, &s.alert) {
+                        return Err(invalid(format!("{pack} has no line for {}", s.alert)));
+                    }
+                    use base64::Engine;
+                    let data = s.data.as_deref().unwrap_or("");
+                    if data.len() > VOICE_B64_MAX {
+                        return Err(invalid("The voice line is larger than a sound may be."));
+                    }
+                    base64::engine::general_purpose::STANDARD
+                        .decode(data)
+                        .map_err(|_| invalid("The voice line's bytes did not arrive."))?
+                }
+            };
+            sounds.push(export::ExportSound {
+                alert: s.alert.clone(),
+                bytes,
+                voice: s.source == PackExportSource::Voice,
+            });
+        }
+        let meta = export::ExportMeta {
+            id: req.id.clone(),
+            name: req.name.clone(),
+            author: req.author.clone(),
+            license: req.license.clone(),
+            about: req.about.clone(),
+        };
+        let bytes = export::build(&meta, &sounds).map_err(invalid)?;
+        let file_name = format!("{}.codexpack", req.id);
+        let Some(path) = self.packs_save_to(&file_name) else {
+            return Ok(None);
+        };
+        starorg_core::fsutil::write_atomic(&path, &bytes).map_err(io)?;
+        Ok(Some(PackExported {
+            file_name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or(file_name),
+            bytes: bytes.len() as u64,
+            sounds: sounds.len() as u32,
+        }))
+    }
+}
+
+macro_rules! packs_commands {
+    ($( $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty ;)*) => {
+        $(
+            #[tauri::command(rename_all = "snake_case")]
+            pub async fn $name(
+                state: tauri::State<'_, BackendState>,
+                $($arg: $ty),*
+            ) -> CmdResult<$ret> {
+                run(&state, move |b| b.$name($($arg),*)).await
+            }
+        )*
+    };
+}
+
+packs_commands! {
+    packs_list() -> PacksStatus;
+    packs_preview_file() -> Option<PackPreview>;
+    packs_preview_folder() -> Option<PackPreview>;
+    packs_cancel_preview(req: PackPreviewRef) -> ();
+    packs_install(req: PackInstallRequest) -> PacksStatus;
+    packs_remove_plan(req: PackRef) -> PackRemovePlan;
+    packs_remove(req: PackRef) -> PacksStatus;
+    packs_set_kind(req: PackKindRequest) -> PacksStatus;
+    packs_sound_data(req: PackSoundRef) -> PackSoundData;
+    packs_documents(req: PackDocumentsRequest) -> Vec<PackDocument>;
+    packs_export_options() -> PackExportOptions;
+    packs_export(req: PackExportRequest) -> Option<PackExported>;
+}
+
+/// Command names, in handler order (the TS client's `PACKS_COMMANDS` matches).
+pub const PACKS_COMMAND_NAMES: &[&str] = &[
+    "packs_list",
+    "packs_preview_file",
+    "packs_preview_folder",
+    "packs_cancel_preview",
+    "packs_install",
+    "packs_remove_plan",
+    "packs_remove",
+    "packs_set_kind",
+    "packs_sound_data",
+    "packs_documents",
+    "packs_export_options",
+    "packs_export",
+];

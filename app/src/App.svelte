@@ -45,6 +45,7 @@
   import SharingScreen from '@/components/screens/SharingScreen.svelte';
   import DisplayWindowScreen from '@/components/screens/DisplayWindowScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
@@ -138,6 +139,11 @@
   useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
   onMount(() => refinery.watch());
+  // Alert sounds: speech voices warmed, and the audio kept running while a stream runs with
+  // sound chosen (a tap or key, focus, visibility, a device change), as the display window does.
+  onMount(() => telemetryAlerts.followInMain());
+  // The audio runs while a stream (or replay) does, and rests otherwise (idle in the tray).
+  $effect(() => telemetryAlerts.setStreamActive(!!(telemetry.status?.streaming || telemetry.status?.replay)));
 
   onMount(() => {
     void app.init().then(() => {

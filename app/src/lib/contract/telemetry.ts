@@ -1172,8 +1172,20 @@ export interface TelemetryVoiceLine {
   rule: string;
 }
 
-/** What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>). */
-export type TelemetrySoundChoice = { kind: 'silent' } | { kind: 'speech' } | { kind: 'tone'; tone: string } | { kind: 'tone_speech'; tone: string } | { kind: 'file'; file: string };
+/**
+ * What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>;
+ * a rule's own choice also voice:<pack>, tone_voice:<tone>:<pack>: a bundled voice pack's line, alone or after a tone).
+ */
+export type TelemetrySoundChoice =
+  | { kind: 'silent' }
+  | { kind: 'speech' }
+  | { kind: 'tone'; tone: string }
+  | { kind: 'tone_speech'; tone: string }
+  | { kind: 'file'; file: string }
+  | { kind: 'voice'; pack: string }
+  | { kind: 'tone_voice'; tone: string; pack: string }
+  /** One sound of an installed content pack (Settings -> Add-ons): `sound` is its alert id there. */
+  | { kind: 'pack_sound'; pack: string; sound: string };
 
 /** Sound choices and this PC's playback preferences (docs/plans/specs/alert-sounds.md). */
 export interface TelemetrySoundSettings {
@@ -1275,6 +1287,8 @@ export interface TelemetryAlertRule {
   /** fraction (0-1, shown as %) | count | value */
   unit: string | null;
   message: string;
+  /** Its spoken callout, or null. */
+  speech: string | null;
   sound: string | null;
   verified: boolean;
   debounce_s: number;

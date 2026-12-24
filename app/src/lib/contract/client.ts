@@ -14,6 +14,7 @@ import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
+import type { PacksCommandMap } from './packs';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -34,7 +35,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -395,6 +396,21 @@ export const COMMANDS = [
   'plugin_set_enabled',
   'plugin_retry',
   'plugins_audit',
+  'overlay_obs_info',
+  'overlay_obs_add',
+  'overlay_obs_forget',
+  'packs_list',
+  'packs_preview_file',
+  'packs_preview_folder',
+  'packs_cancel_preview',
+  'packs_install',
+  'packs_remove_plan',
+  'packs_remove',
+  'packs_set_kind',
+  'packs_sound_data',
+  'packs_documents',
+  'packs_export_options',
+  'packs_export',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.

@@ -61,6 +61,17 @@ starorg-bridge.workspace = true
 # `lan` below, in `default`). Only this crate may depend on it: the CLI and the MCP server never
 # link it (ci.yml cli-deps).
 starorg-lan.workspace = true
+# "Add to OBS" on the stream overlay card (src/overlay/obs.rs): one short obs-websocket 5
+# connection to OBS on 127.0.0.1 only (plain ws://, no TLS), and the challenge/salt SHA-256
+# password scheme. The same tungstenite, sha2 and base64 starorg-relay already links (no new
+# crate in the lock file); the CLI and the MCP server never link them (ci.yml cli-deps).
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+sha2.workspace = true
+base64 = "0.22"
+# Content packs (src/packs/, docs/plans/specs/v2-content-packs.md): reads and writes
+# `.codexpack` archives (zip). The same zip and deflate starorg-data already links (no new
+# crate in the lock file).
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
 # Only with the `lan` feature below (in `default`, so in every shipped build) and in tests.
 qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }

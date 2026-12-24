@@ -58,7 +58,7 @@ my-pack/
   pack.json
   icon.png            optional, 256x256 at most, shown in the list only
   LICENSE             optional, plain text
-  sounds/<alert_id>.<wav|ogg|mp3|flac>
+  sounds/<alert_id>.<wav|ogg|mp3>    (a .flac is skipped and named)
   looks/<name>.json
   panels/<name>.json
   mfds/<name>.json
@@ -90,7 +90,10 @@ my-pack/
   nesting beyond the folders above, no other file names, no encryption, no links, paths
   checked against traversal. Anything else: the whole pack is refused with the reason.
 - Sound files are decoded by the app's own decoder before they are accepted; a file that does
-  not decode, or runs past the length limit, is dropped and named.
+  not decode, or runs past the length limit, is dropped and named. Formats: WAV, Ogg (Vorbis or
+  Opus) and MP3, the own-sound check's (corrected 2026-12-23: FLAC was listed here, but the
+  sound library does not read it and adding it is not worth a new parser in 2.0; a `.flac` file
+  is skipped with that reason, the rest of the pack installs).
 
 ## 4. On disk
 
@@ -149,8 +152,8 @@ payment.
 - Installing or enabling a pack never changes a gate: game actions, LAN view, the bridge, the
   relay, the overlay, any plugin grant.
 - The diagnostics report lists pack ids, versions and kinds; no content.
-- Threat model: add a row for packs (container tricks, decoder bugs, misleading labels,
-  licence of shared sounds) when this spec is agreed.
+- Threat model: T17 and rule R35 in [v2-threat-model.md](v2-threat-model.md) (container
+  tricks, decoder bugs, misleading labels, licence of shared sounds).
 
 ## 8. Phases
 
@@ -160,6 +163,118 @@ payment.
 | K2 | `look` and `panel` kinds, preview renders, `dev/` watch | designer D1, D3 | 2.0 |
 | K3 | `mfd` and `bars` kinds, Export pack | designer D4, cockpit 4 | 2.0 or 2.1 |
 | K4 | Pack repositories | umbrella P5 decisions | 2.2 |
+
+### Built so far
+
+K1 and the container side of K2 are built (branch `feat/v2-packs`, 2026-12-23). User-facing
+note: [content-packs](../../content-packs.md).
+
+- **Where.** A module of the app crate, `app/src-tauri/src/packs/` (no new workspace crate):
+  `archive` (the container checks behind one `ArchiveReader` trait, a zip reader, a folder
+  reader, and a fake in the tests), `manifest`, `read`, `store`, `export`, `text`. Contract:
+  `app/src-tauri/src/contract/packs.rs` (real `real/packs.rs`, mock `mock_packs.rs`), mirrored
+  in `app/src/lib/contract/packs.ts`. UI: Settings > **Add-ons** (`AddonsCategory.svelte`) with
+  `settings/packs/PacksSection.svelte` and `PackExportCard.svelte`, view model `lib/packs.ts`.
+- **Archive crate.** `.codexpack` is read and written with `zip` 9 (deflate, zlib-rs), the
+  crate `starorg-data` already links: no new crate in `Cargo.lock`, no licence change. The CLI
+  and the MCP server carry none of it (a test greps them for the commands).
+- **Limits as section 3**, plus: an entry over 1 MB may not be compressed more than 100 to 1;
+  every read stops one byte past what may still be read, so a lying size is caught; no device
+  or pipe; no entry twice (case folded); no archive inside (zip, gzip, 7z, rar, xz, zstd and
+  bzip2 by their first bytes); `LICENSE` at most 64 KB, the icon a PNG of at most 256 x 256 by
+  its header (kept, not shown yet).
+- **Ids and versions are folder names**, so they are checked harder than the format says: a
+  pack id starts and ends with a letter or digit, has no `..` and is no Windows device name;
+  `pack_version` is `A-Z a-z 0-9 . + -`, 1 to 32, the same ends rule. No other pack text is
+  ever part of a path: stored files are named from checked alert ids and file names only.
+- **Sounds** go through `sound_library::check` (the own-sound check): WAV, Ogg or MP3 by
+  content, 2 MB and 10 s each. FLAC is skipped with that reason (section 3, corrected), as is
+  an alert id this build does not have (rule ids and Game.log event kinds). Two sounds for one
+  alert refuse the pack. The window plays a pack sound through the own-file decode path
+  (`playPackSound` in `alertSound.ts`), keyed by its SHA-256.
+- **Older sound packs.** A `pack.json` without `format` reads as a sounds pack named by its
+  folder (voice pack id rule), with `LINES.md` and `<alert>.<ext>` beside it. A test reads every
+  bundled voice pack folder and gets exactly its `index.json` entry.
+- **Looks and panels** are UTF-8 JSON holding one object, at most 256 KB, kept as text;
+  a file that does not parse is skipped with its line and column. Their `name` is cleaned to 40
+  characters. Install gives each a fresh 16-hex id (never the pack's own); an explicit replace
+  keeps the id of the same file, so layouts keep pointing at it.
+- **Store.** `<data>/packs/installed.json` (id, version, sha256, origin, install time, info,
+  kinds, kinds on, the sounds and documents with their checksums, what was skipped).
+  `<id>/<version>/` is written from the checked copy in memory into a staging folder, renamed
+  into place, each file read-only; every read checks the file's SHA-256. All kinds are on after
+  install. `dev/<folder>/` is read again on every list, and the Packs section lists again every
+  2 s while it is open and a dev folder exists.
+- **Commands.** `packs_list`, `packs_preview_file`, `packs_preview_folder`,
+  `packs_cancel_preview`, `packs_install { token, replace }`, `packs_remove_plan`,
+  `packs_remove`, `packs_set_kind`, `packs_sound_data { pack, alert, preview }`,
+  `packs_documents { kind }` (the designer's hand-off: every look or panel of the packs with that
+  kind on, and of the dev folders, as JSON text with its id), `packs_export_options`,
+  `packs_export`. The preview is held in memory by a token; install uses that checked copy, not
+  the file again. An installed id without `replace` is `needs-decision`; the same bytes again
+  are refused. None are on the display window's list.
+- **What dangles** on remove: the callout voice or a rule's recorded-voice choice naming the
+  pack id (not when a bundled voice pack has that id), and each look or panel id found in
+  `cockpit-layouts.json` in the config folder (a text match on the quoted id until the
+  designer's store can answer). Remove changes no setting.
+- **Export** (section 5, pulled into K1 for sounds only): the own sounds an alert rule or a
+  Game.log event uses (ticked) and the bundled voice lines the user's choices use (unticked,
+  decision 10). A voice line's bytes come from the window's bundled file and are checked like
+  any sound. `pack.json` is built from id, name, author, licence and about only.
+
+**Step 2 (2026-12-23): pack sounds in the alert sounds.**
+
+- **Choices.** `SoundChoice::PackSound { pack, sound }`, config `pack:<pack>:<sound>`, for a
+  severity, a rule or a Game.log event (`sound` is the sound's alert id in the pack, any alert
+  may play it). A voice pack installed as a pack (`sounds.kind: voice`, or an older voice pack
+  folder) may be the callout voice (`telemetry_sound_voice = "<pack id>"`) or a rule's
+  `voice:<pack>` / `tone_voice:<tone>:<pack>`, as a bundled pack; a bundled pack wins on the
+  same id. Pack ids in choices: `sounds::valid_pack_ref` (a bundled id or a content pack id,
+  never a Windows device name); the app's manifest uses the same `valid_pack_id`.
+- **Resolution.** The core does not read `packs/`: the app builds `InstalledPacks` (packs with
+  their sounds switched on: name, voice or not, sounds with the words of an older pack's
+  `LINES.md`) and hands it to `plan_rule_in` / `plan_event_in` (`TelemetryHost::set_installed_packs`
+  at stream start and after every install, remove or kind switch; Test uses
+  `alert_test_with`). A pack sound becomes `file: "pack:<pack>:<sound>"`; a voice line of an
+  installed pack `voice: { pack, rule }`. Gone or switched off: a rule's own choice is passed
+  over (its default plays), a severity or event choice plays the severity's tone, a callout
+  voice is spoken by this computer's voice; the choice is kept in `config.toml`, never an
+  error. Shared cases in `fixtures/alert-sound-plans.json` (with a `packs` field) keep the TS
+  mirror (`soundPlan.ts` with `packSounds.ts`) equal.
+- **Where it plays.** The PC's main and display windows: the file loader sends `pack:` ids to
+  `packs_sound_data` (on the display window's command list), the same decode, 10 s cap and
+  fallback tone as an own file; an installed voice pack's line goes through the same loader.
+  **LAN view and the stream overlay get no pack bytes** (no new served route): as for an own
+  file they play the severity's tone, and for an installed voice pack's line the overlay plays
+  its stand-in tone and a paired device speaks with its own voice, as when a bundled line
+  cannot load.
+- **Pickers.** Each Sound menu lists the packs with sounds on as "Pack: <name>" groups (Test
+  plays the real alert; the Packs section has Play per sound); added voice packs are an
+  "Added packs" group in the Callout voice pickers and under a rule's recorded voices. A saved
+  choice whose pack is gone or off shows as "missing: <name>" (the pack's id once removed),
+  playing the default.
+- **Older builds.** They read `pack:<pack>:<sound>` as no choice (the default plays) and a
+  callout voice that is not bundled as the default voice; their next save of the alert
+  settings drops those keys (their writer keeps only what they understand). Nothing else in
+  `config.toml` changes, and this build's `installed.json` is not read by them.
+- **Review of the boundary** (tests in `packs/tests.rs`, `contract/tests_packs.rs`,
+  `tests/real_packs.rs`): a preview token is 128 random bits, bound to one store and spent by
+  install or cancel; two previews of one pack install once; installs racing on one store leave
+  one entry, one version folder and no staging folder (one lock around the index and the
+  rename); remove while a sound plays: the window has its decoded copy, a later load is
+  not found and the fallback tone plays; a dev folder file swapped for a link after listing is
+  refused (device and inode on Unix; kind and size on Windows); a tampered `installed.json`
+  entry cannot name a file outside its pack (alert ids, formats and file names are checked
+  again on read, and one broken entry leaves the others); looks and sounds changed on disk
+  are not handed over; a voice line for export is capped at 3 MB of base64 before decoding;
+  previews held: at most 4 per store, 16 in all. Install and remove change no setting
+  (tested on the mock and the real backend); dangling references are shown, never written.
+- **Diagnostics.** A "Content packs" section: `<id> <version> (<kinds on>)` per pack and the
+  number of dev folders; never a name, author, text, file name or path (tested).
+
+Not built yet: the designer reading `packs_documents` (its parsers, contrast check and
+preview renders, K2's other half); icons shown; a share code for one item; `mfd` and `bars`
+(K3); repositories (K4).
 
 ## 9. Tests and gates
 

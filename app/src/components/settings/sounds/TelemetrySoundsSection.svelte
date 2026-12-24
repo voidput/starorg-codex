@@ -19,10 +19,14 @@
   import SoundChoiceSelect from './SoundChoiceSelect.svelte';
   import type { AlertSeverity, TelemetryAlerts, TelemetrySoundChoice, TelemetrySoundSettings } from '@/lib/contract/telemetry';
   import { canSpeak } from '@/lib/alertSound';
-  import { durationText, SEVERITIES, withEventChoice } from '@/lib/soundPlan';
+  import { durationText, SEVERITIES, toneInstead, toneInsteadText, withEventChoice } from '@/lib/soundPlan';
   import { severityLabel, severityTone } from '@/lib/telemetryAlerts';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
-  import { DEFAULT_VOICE, effectiveVoice, SYSTEM_VOICE, voiceGroups, voicePack } from '@/lib/voicePacks';
+  import { DEFAULT_VOICE, SYSTEM_VOICE, voiceGroups, voicePack } from '@/lib/voicePacks';
+  import PackVoiceOptions from './PackVoiceOptions.svelte';
+  import { effectiveVoiceIn } from '@/lib/soundPlan';
+  import { soundIndex, voiceSelectValue } from '@/lib/packSounds';
+  import { packs } from '@/lib/stores/packs.svelte';
 
   let { view, onerror }: { view: TelemetryAlerts; onerror: (m: string | null) => void } = $props();
 
@@ -74,7 +78,10 @@
     libError = await telemetryAlerts.deleteSound(id);
   }
 
-  const usesSpeech = $derived([s.info, s.warn, s.critical, ...Object.values(s.rules), ...Object.values(s.events)].some((c) => c.kind === 'speech' || c.kind === 'tone_speech'));
+  packs.ensure();
+  /** Packs added in Settings -> Add-ons with their sounds on. */
+  const idx = $derived(soundIndex(packs.status));
+  const usesSpeech = $derived([s.info, s.warn, s.critical, ...Object.values(s.rules), ...Object.values(s.events)].some((c) => c.kind === 'speech' || c.kind === 'tone_speech' || c.kind === 'voice' || c.kind === 'tone_voice'));
   let speechOk = $state(true);
   $effect(() => {
     if (!usesSpeech) return;
@@ -86,14 +93,21 @@
     return () => synth?.removeEventListener?.('voiceschanged', again);
   });
 
+  /** With no speech voice here: the alerts that speak without a recorded line (they play a tone instead). */
+  const instead = $derived(usesSpeech && !speechOk ? toneInstead(s, view.rules, idx) : null);
+  /** Never nothing while something speaks and no voice is here: the counts, or the plain line. */
+  const insteadText = $derived(usesSpeech && !speechOk ? toneInsteadText(instead) : null);
+
   // Callout voice: this computer's or a bundled pack (`null` = the default, saved as a pick once changed).
-  const voice = $derived(effectiveVoice(s.voice));
+  const voice = $derived(effectiveVoiceIn(s.voice, idx));
+  const shownVoice = $derived(voiceSelectValue(s.voice, idx, voice));
   const groups = voiceGroups();
   const chosen = $derived(voicePack(voice));
+  const added = $derived(idx.packs[voice] ?? null);
   let voiceNote = $state<string | null>(null);
-  const voiceLabel = (id: string) => (id === SYSTEM_VOICE ? "This computer's voice" : (voicePack(id)?.name ?? id));
+  const voiceLabel = (id: string) => (id === SYSTEM_VOICE ? "This computer's voice" : (voicePack(id)?.name ?? idx.packs[id]?.name ?? id));
   async function testVoice() {
-    voiceNote = await telemetryAlerts.previewVoice(voice);
+    voiceNote = await telemetryAlerts.previewVoice(voice, added ? Object.keys(added.sounds)[0] ?? null : undefined);
   }
 
   const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -156,7 +170,7 @@
       <select
         id="tele-voice"
         class="border-input bg-background text-foreground focus-visible:ring-ring h-8 max-w-full min-w-0 rounded-md border px-2 text-[12px] focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-        value={voice}
+        value={shownVoice}
         disabled={busy}
         aria-describedby="tele-voice-hint"
         onchange={(e) => {
@@ -172,6 +186,7 @@
             {/each}
           </optgroup>
         {/each}
+        <PackVoiceOptions shown={shownVoice} effective={voice} />
       </select>
       <Button variant="ghost" size="xs" class={BTN} title="Play a line in {voiceLabel(voice)}" onclick={() => void testVoice()}><Play aria-hidden="true" /> Test</Button>
       {#if chosen?.explicit}<span class="text-warning" data-explicit-note>Explicit language</span>{/if}
@@ -179,7 +194,8 @@
     </div>
     <p id="tele-voice-hint" class="text-muted-foreground">
       Speaks the alerts set to Spoken or tone + spoken, at the Spoken callouts volume.
-      {#if chosen}{chosen.name} has recorded lines for {Object.keys(chosen.lines).length} alerts, bundled with the app; the others are spoken by this computer's voice.{:else}Your system's own speech voices; nothing is sent anywhere.{/if}
+      {#if chosen}{chosen.name} has recorded lines for {Object.keys(chosen.lines).length} alerts, bundled with the app; the others are spoken by this computer's voice.{:else if added}{added.name} (added in Add-ons) has recorded lines for {Object.keys(added.sounds).length} alerts; the others are spoken by this computer's voice. Its lines play on this computer only (LAN view and the stream overlay use this computer's stand-ins).{:else}Your system's own speech voices; nothing is sent anywhere.{/if}
+      A rule can have a recorded voice of its own: pick it in that rule's Sound under Rules.
     </p>
   </div>
 
@@ -238,6 +254,6 @@
     {#if libError}<p class="text-destructive mt-1" role="alert">{libError}</p>{/if}
   </details>
 
-  {#if usesSpeech && !speechOk}<p class="text-warning" role="status">No voice of this computer was found, so spoken callouts without a recorded line are silent; tones still play.</p>{/if}
+  {#if insteadText}<p class="text-warning" role="status" data-tone-instead>{insteadText} Pick a voice with recorded lines (Callout voice, or a rule's own Sound) to hear words.</p>{/if}
   {#if telemetryAlerts.fileProblem}<p class="text-warning" role="status">{telemetryAlerts.fileProblem}</p>{/if}
 </section>

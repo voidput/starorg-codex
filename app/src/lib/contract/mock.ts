@@ -41,6 +41,8 @@
  * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Advanced): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
+ * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
+ * that does not read: the Settings > Add-ons > Packs list).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
@@ -72,6 +74,7 @@ import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { createPluginsMock, pluginsMockFor } from './mock-plugins';
+import { createPacksMock } from './mock-packs';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -175,6 +178,13 @@ const SAMPLES = samples as unknown as {
   /** Absent from samples written before the Plugins list. */
   plugins_list?: T.PluginList;
   plugins_audit?: T.PluginAudit;
+  /** Absent from samples written before content packs. */
+  packs_list_empty?: T.PacksStatus;
+  packs_list?: T.PacksStatus;
+  packs_preview_file?: T.PackPreview | null;
+  packs_sound_data?: T.PackSoundData;
+  packs_documents?: T.PackDocument[];
+  packs_export_options?: T.PackExportOptions;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -1125,6 +1135,21 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // Plugins list (mock-plugins.ts): the Rust sample's rows; `&plugins=none` (no plugin: the
   // card is hidden), `&plugins=error` (the host refused the compiled-in set).
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit);
+  // Content packs (mock-packs.ts): none installed; `&packs=demo` shows the Rust sample list
+  // (an installed pack, a local folder and one that does not read).
+  const noPacks: T.PacksStatus = { packs: [], dev: [], dev_errors: [] };
+  const packsMock = createPacksMock(
+    {
+      empty: SAMPLES.packs_list_empty ?? noPacks,
+      demo: SAMPLES.packs_list ?? noPacks,
+      preview: SAMPLES.packs_preview_file ?? null,
+      soundData: SAMPLES.packs_sound_data ?? { pack: '', alert: '', mime: 'audio/wav', data: '' },
+      documents: SAMPLES.packs_documents ?? [],
+      exportOptions: SAMPLES.packs_export_options ?? { sounds: [], unused_own: 0 },
+    },
+    (c, m) => fail(c, m),
+    params.get('packs') === 'demo',
+  );
 
   const h: Handlers = {
     ...dev.handlers,
@@ -1134,6 +1159,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...lan.handlers,
     ...overlayMock.handlers,
     ...pluginsMock.handlers,
+    ...packsMock.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;

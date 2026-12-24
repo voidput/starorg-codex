@@ -299,6 +299,15 @@ impl Default for AlertFilter {
     }
 }
 
+/// The overlay's own alert sounds ("Play alert sounds in the overlay"): off on every preset.
+/// Only an overlay that shows alerts plays (and only the alerts it shows); OBS mixes them when
+/// the Browser Source has "Control audio via OBS" ticked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sound {
+    pub play: bool,
+}
+
 /// One overlay as saved and served.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -307,6 +316,14 @@ pub struct ViewConfig {
     pub cosmetics: Cosmetics,
     pub privacy: Privacy,
     pub alerts: AlertFilter,
+    pub sound: Sound,
+}
+
+impl ViewConfig {
+    /// The page plays alert sounds: its switch is on and it shows alerts.
+    pub fn plays_sound(&self) -> bool {
+        self.sound.play && self.widgets.alerts
+    }
 }
 
 /// A preset's name and settings (`None`: not a preset id).
@@ -337,6 +354,7 @@ pub fn preset(id: &str) -> Option<(&'static str, ViewConfig)> {
         cosmetics,
         privacy: Privacy::default(),
         alerts: AlertFilter::default(),
+        sound: Sound::default(),
     };
     Some(match id {
         "ship-bar" => (
@@ -652,6 +670,9 @@ pub fn shows(c: &ViewConfig) -> Vec<String> {
     }
     if c.widgets.alerts {
         add("alerts");
+    }
+    if c.plays_sound() {
+        add("alert sounds");
     }
     if c.widgets.mission {
         add("tracked contract and progress");

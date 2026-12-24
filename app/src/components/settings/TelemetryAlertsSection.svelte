@@ -5,7 +5,8 @@
    * choice, Off by default: Metrics never turns them on. In app = toasts and the screen's Alerts
    * panel; In app + sound adds sounds: a choice per severity, per rule and per Game.log event,
    * volumes, Mute and own sound files (sounds/TelemetrySoundsSection.svelte;
-   * docs/plans/specs/alert-sounds.md). Each rule can be switched off, and a threshold rule's
+   * docs/plans/specs/alert-sounds.md). A rule's own sound may be a bundled voice pack's recorded
+   * line ("Recorded voice"), whatever the callout voice. Each rule can be switched off, and a threshold rule's
    * threshold and every cooldown changed; the changes live in config.toml. Alerts are checked
    * only while a stream runs (the Live telemetry screen is open).
    */
@@ -21,7 +22,9 @@
   import { NOTIFICATION_MODES, fromShown, isChanged, severityLabel, severityTone, thresholdText, toShown, unitSuffix, withOverride } from '@/lib/telemetryAlerts';
   import TelemetrySoundsSection from '@/components/settings/sounds/TelemetrySoundsSection.svelte';
   import SoundChoiceSelect from '@/components/settings/sounds/SoundChoiceSelect.svelte';
-  import { choiceLabel, ruleChoice, withRuleChoice } from '@/lib/soundPlan';
+  import { choiceLabel, ruleChoice, voiceComboTone, withRuleChoice } from '@/lib/soundPlan';
+  import { packNameOf, soundIndex } from '@/lib/packSounds';
+  import { packs } from '@/lib/stores/packs.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
@@ -103,6 +106,7 @@
         {#each v.rules as r (r.id)}
           {@const th = thresholdText(r)}
           {@const snd = s ? ruleChoice(s.sounds, r.id, r.severity, r.sound !== null) : null}
+          {@const dflt = r.sound !== null ? s.sounds[r.severity] : ({ kind: 'silent' } as const)}
           <li class="grid gap-1 rounded-md border px-2 py-1.5">
             <div class="flex flex-wrap items-center gap-2">
               <Checkbox id={`rule-${r.id}`} checked={r.enabled} disabled={telemetryAlerts.busy} onCheckedChange={(c) => patch(r, { enabled: c === true })} aria-label={`Alert ${r.id}`} />
@@ -130,7 +134,9 @@
                   id={`snd-${r.id}`}
                   label={`Sound of ${r.id}`}
                   value={snd.own ? snd.choice : null}
-                  defaultLabel={`Default (${choiceLabel(snd.own ? (r.sound !== null ? s.sounds[r.severity] : { kind: 'silent' }) : snd.choice, fileNames)})`}
+                  defaultLabel={`Default (${choiceLabel(dflt, fileNames, soundIndex(packs.status), (id) => packNameOf(packs.status, id))})`}
+                  rule={r.id}
+                  comboTone={voiceComboTone(snd.own ? snd.choice : null, dflt, r.severity)}
                   tones={v.tones}
                   files={telemetryAlerts.library?.files ?? []}
                   disabled={telemetryAlerts.busy}

@@ -1,0 +1,121 @@
+---
+title: "Content packs: sounds, looks and panels you add to the app"
+tags: [docs]
+updated: 2026-12-23
+---
+
+# Content packs: sounds, looks and panels you add to the app
+
+A content pack is a folder, or the same folder zipped as a `.codexpack` file, holding alert
+sounds, looks and panels. Packs are listed under **Settings > Add-ons > Packs**. A pack is data
+only: nothing in it runs, reaches the network, presses a game action or changes a setting. The
+spec is [v2-content-packs](plans/specs/v2-content-packs.md).
+
+## Adding a pack
+
+- **Add from a file** (a `.codexpack`) or **Add from a folder** opens your system's file
+  dialog. The app reads the pack and checks it in memory, then shows a preview: its name,
+  author, licence and about text, every sound (with **Play**), look and panel it adds, what was
+  skipped and why, and any kind this version does not know. Nothing is written until you click
+  **Add pack**.
+- If a pack with the same id is installed, the preview says which version, and **Replace**
+  needs its own tick box. The very same pack twice is refused. A look or panel of the same file
+  keeps its place in your layouts after a replace.
+- Adding a pack turns nothing on in what you use: each kind has a switch (on after adding), and
+  being on only means it is offered in its picker. Nothing is picked for you.
+
+## What a pack may hold
+
+```text
+my-pack/
+  pack.json            format, version, id, name, pack_version, author, licence, about, kinds
+  icon.png             optional, 256 x 256 at most
+  LICENSE              optional, plain text
+  sounds/<alert id>.<wav|ogg|mp3>
+  looks/<name>.json
+  panels/<name>.json
+```
+
+- `pack.json` needs `"format": "starorg-codex-pack"`, `"version": 1`, an `id` (3 to 64 of
+  `a-z 0-9 . -`), a `name`, a `pack_version` and the `kinds` it holds (`sounds`, `look`,
+  `panel`). `needs_app` refuses a pack made for a newer app.
+- **Limits.** A `.codexpack` of at most 32 MB, 64 MB unpacked, 256 files, 8 MB a sound file and
+  256 KB a JSON file. Only the names above; no other files or folders, no links, no encrypted
+  entries, no archive inside the pack, nothing compressed suspiciously far. Anything else
+  refuses the whole pack with the reason.
+- **Sounds** are checked by the same code as your own alert sounds (WAV, Ogg or MP3, read from
+  the content, at most 2 MB and 10 s each). A sound that does not pass, an alert id this version
+  does not have, or a FLAC file (not read in this version) is skipped and named; the rest of
+  the pack still adds.
+- **Looks and panels** are kept as their JSON text. The designer checks each one when you open
+  it; the pack itself gives them nothing to run.
+- Names, author, licence and about text are shown as plain text with control and
+  direction-override characters removed.
+- **Older sound packs.** A folder with only the older `pack.json` (`name`, `author`, `kind`
+  voice or tones) and sound files beside it reads as a sounds pack, named by the folder. The
+  voice packs bundled with the app read exactly as the app reads them today.
+- `mfd` and `bars` kinds come in a later version; a pack that lists them adds the rest.
+
+## Where packs are kept
+
+In the app's data folder, beside your other app data (never in the game folder):
+
+```text
+packs/
+  installed.json       id, version, checksum, where it came from, which kinds are on
+  <id>/<version>/      the checked files, read-only
+  dev/<folder>/        a pack you are making
+```
+
+Every read of an installed file is checked against the checksum taken when it was added; a
+file changed on disk is not used.
+
+The diagnostics report (Settings > Storage and help) lists each pack by id, version and the
+kinds switched on, and how many local folders there are; never a pack's name, text or files.
+
+**Making a pack:** put its folder in `packs/dev/`. It is listed as **local** and read again
+every two seconds while the Packs section is open, so an edited look or panel shows up within a
+couple of seconds, with any error named by file and line.
+
+## Using pack sounds
+
+- Every Sound menu (Settings > Live telemetry > Alerts and sounds: by severity, per rule, per
+  Game.log event) lists each installed pack with sounds switched on as **Pack: <name>**, each
+  of its sounds by name. Any alert can play any sound of a pack. **Test** plays the real alert;
+  **Play** in the Packs list plays one sound.
+- A voice pack (recorded callouts) is listed under **Added packs** in the **Callout voice**
+  pickers and among a rule's recorded voices, like the bundled voices.
+- If the pack is switched off or removed, the choice stays and shows as **missing: <name>**:
+  the alert plays its default sound (the severity's tone) and callouts are spoken by this
+  computer's voice. Turn the pack on again or add it back and the choice plays again.
+- **Where they play:** on this computer only (the main window and the display window). LAN
+  view devices and the stream overlay never receive a pack's sound: they play the severity's
+  tone instead, as they do for your own sound files.
+- **Older versions of the app** read a pack sound choice as the default and a voice pack that
+  is not bundled as the default voice; if an older version saves the alert settings, those
+  choices are gone.
+
+## Removing a pack
+
+**Remove** says what goes and what will point at nothing afterwards: a saved layout that uses
+one of its looks (it falls back to the default look) or panels (an empty tile), or an alert
+setting that names it. Removing deletes the pack's folder only; copies you made from it and
+your settings stay as they are.
+
+## Export a pack
+
+**Settings > Add-ons > Export a pack** saves the sounds your alerts use as a `.codexpack`:
+type an id, name, author, licence and about, tick the sounds, then pick where to save it.
+
+- Your own sounds start ticked. Callouts recorded for the bundled voice packs start unticked:
+  whether they may be shared on is not settled yet.
+- Only what you tick and type goes in. No handle, path, device name, token, setting or session
+  data can be in the file; each sound is named by its alert id.
+- The app re-licenses nothing: sounds you did not make are your responsibility.
+
+## Not in this version
+
+- Pack looks and panels are not yet in the designer's pickers; the designer reads them through
+  `packs_documents`.
+- Pack icons are kept but not shown.
+- Pack repositories (finding packs online) come later; 2.0 is files and folders only.

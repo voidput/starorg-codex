@@ -387,6 +387,41 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   `crates/starorg-cli/tests/no_http.rs:11-24`).
 - Residual: a first-party bug. Review is the defence, as for the rest of the app.
 
+#### T17. Hostile content pack
+
+- Scenario: a `.codexpack` or pack folder from a stranger (shared in a chat, later a pack
+  repository) is built to escape its folder (traversal names, links, a link swapped in while it
+  is read), to exhaust memory or disk (a zip bomb, a lying size, thousands of entries), to crash
+  or confuse a decoder (a malformed sound, a sound whose headers lie about its length), to
+  mislead (a name or label with direction overrides, a look called like another), or to carry
+  someone else's recordings under a licence they never gave. Its JSON documents may be built to
+  break the designer's parser.
+- Rule: R35 a pack is data with no capability ([v2-content-packs.md](v2-content-packs.md)
+  sections 1 and 7): nothing in it runs, is fetched from or is used as a path; the container is
+  read into memory under every limit (32 MB file, 64 MB unpacked, 256 entries, per-file caps,
+  100:1 ratio over 1 MB, reads stop one byte past the cap), with allowed names only, no link,
+  device, encryption or nested archive; a dev folder file is re-checked at read time (the
+  opened file must be the one listed). Sounds pass only the own-sound check (WAV, Ogg, MP3 by
+  content, 2 MB, 10 s) and are decoded only by the window's existing path, which also binds
+  the decoded length; looks and panels are JSON text checked by the designer when opened.
+  Installing writes only `<data>/packs/` from the checked copy (by preview token, 128 random
+  bits, one store, spent by install or cancel), changes no setting and no gate; every stored
+  file is checked against its SHA-256 on every read; a pack id is never a name, and only ids
+  reach the diagnostics report. Pack sounds play on the PC only: LAN view and the stream
+  overlay get no pack bytes and play the severity tone, as for an own file.
+- Check: `app/src-tauri/src/packs/tests.rs` (oversize, zip bomb, traversal, links, devices,
+  encryption, duplicates, nested archives, wrong or newer format, a link swapped in under a
+  read, a tampered `installed.json`, SHA mismatch for sounds and looks, racing installs,
+  diagnostics without names or paths); `contract/tests_packs.rs` (preview writes nothing,
+  token reuse, guessing and another store's token, racing previews, settings unchanged by
+  install and remove, a pack sound falling back when switched off or removed, an export of a
+  seeded state holding no secret); `tests/real_packs.rs` (the same on the real backend).
+- Residual: decoder bugs in the webview (WebView2, WebKitGTK and GStreamer) on a crafted
+  sound; a misleading but clean name; licences of shared sounds, which the app does not
+  check (the Export dialog says so). On Windows the store's read-only flag is cleared before a
+  remove, and a link inside a dev folder needs an administrator or developer mode to make; the
+  dev folder check compares kind and size there, device and inode on Unix.
+
 ### What 2.0 must enforce, and what waits
 
 | Rule area | 2.0 (P1 to P3, built-ins only) | P4 | P5 |
@@ -471,6 +506,14 @@ and gates". Rule ids match the threats above.
   press; rate limit; no queue across states.
 - `kind = device` gets no signals; the binding engine feeds values.
 - Outputs go to "game not running" and devices get the reset on stop, failure and exit.
+
+[v2-content-packs.md](v2-content-packs.md)
+
+- R35 a pack is data with no capability: container limits, allowed names, no link or nested
+  archive, sounds through the own-sound check only, looks and panels as text for the
+  designer's parser; install by preview token into `packs/` only, no setting or gate changed;
+  SHA-256 on every read; ids only in diagnostics; pack bytes never served to LAN view or the
+  overlay.
 
 [v2-virpil-leds.md](v2-virpil-leds.md)
 

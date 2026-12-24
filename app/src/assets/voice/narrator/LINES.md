@@ -36,6 +36,7 @@ fallback in docs/plans/specs/alert-sounds.md (this computer's voice).
 | `ping_high` | "His actions arrived... eventually." |
 | `proximity_warning` | "The ground approached. It did not slow down." |
 | `qt_arrived` | "Against all odds... he arrived." |
+| `qt_available` | "The quantum drive was ready. So, at last, was he." |
 | `quantum_low` | "The quantum fuel ran low. Home was far." |
 | `radiation` | "Something invisible had found him." |
 | `radiation_critical` | "The radiation was winning. Quietly." |

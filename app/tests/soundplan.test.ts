@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { noteFreqs, TONE_IDS, TONE_LABELS, TONES, toneMs } from '../src/lib/alertTones.ts';
 import { choiceKey, choiceLabel, hasSound, migratedSounds, parseChoiceKey, planEvent, planOfAlert, planRule, playbackSteps, playsHere, prefsOf, ruleChoice, soundOwner, withEventChoice, withRuleChoice, type SoundChoice, type SoundPlan } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts } from '../src/lib/contract/telemetry.ts';
+import { DISPLAY_AUDIO_KEY, readDisplayAudio, writeDisplayAudio } from '../src/lib/display.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const fixture = JSON.parse(readFileSync(new URL('../../fixtures/alert-sound-plans.json', import.meta.url), 'utf8'));
@@ -19,7 +20,8 @@ test('the shared cases resolve as on the Rust side', () => {
     for (const [k, v] of Object.entries(c.sounds.rules ?? {})) s.rules[k] = parseChoiceKey(v as string)!;
     for (const [k, v] of Object.entries(c.sounds.events ?? {})) s.events[k] = parseChoiceKey(v as string)!;
     if (c.sounds.voice) s.voice = c.sounds.voice;
-    const got = c.rule ? planRule(s, c.rule[0], c.rule[1], c.rule[2], c.rule[3], c.rule[4]) : planEvent(s, c.event[0], c.event[1]);
+    const packs = c.packs ?? { packs: {} };
+    const got = c.rule ? planRule(s, c.rule[0], c.rule[1], c.rule[2], c.rule[3], c.rule[4], packs) : planEvent(s, c.event[0], c.event[1], packs);
     assert.deepEqual(got, c.plan, c.name);
   }
 });
@@ -110,9 +112,62 @@ test('exactly one window plays: every case of the display setting and window', (
   assert.equal(playsHere(null, true, true), false);
 });
 
+test('a display whose audio does not run hands its sounds to the main window: one owner, no gap', () => {
+  for (const audio of [true, false, null]) {
+    const main = playsHere(true, false, true, audio);
+    const disp = playsHere(true, true, true, audio);
+    assert.equal(Number(main) + Number(disp), 1, `display audio ${audio}: one owner`);
+    // Running, or never said (an older display, storage blocked): the display, as before.
+    assert.equal(disp, audio !== false, `display audio ${audio}`);
+  }
+  // The flip: the same value read by both windows moves the sound from one to the other.
+  assert.deepEqual([playsHere(true, false, true, false), playsHere(true, true, true, false)], [true, false]);
+  assert.deepEqual([playsHere(true, false, true, true), playsHere(true, true, true, true)], [false, true]);
+  // "Play sounds in the display window" off, or the display closed: the main window, whatever its audio.
+  for (const audio of [true, false, null]) {
+    assert.equal(playsHere(false, false, true, audio), true);
+    assert.equal(playsHere(false, true, true, audio), false);
+    assert.equal(playsHere(true, false, false, audio), true);
+  }
+  assert.equal(soundOwner(true, true, false), 'main');
+  assert.equal(soundOwner(true, true, true), 'display');
+});
+
+test("the display's audio state goes through localStorage: written by the display, read by the main window", () => {
+  const m = new Map<string, string>();
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  assert.equal(readDisplayAudio(store), null, 'never said');
+  writeDisplayAudio(store, true);
+  assert.equal(m.get(DISPLAY_AUDIO_KEY), '1');
+  assert.equal(readDisplayAudio(store), true);
+  writeDisplayAudio(store, false);
+  assert.equal(readDisplayAudio(store), false);
+  // Storage blocked: never throws, and the display stays the owner (as before).
+  const blocked = {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {
+      throw new Error('blocked');
+    },
+  };
+  writeDisplayAudio(blocked, true);
+  assert.equal(readDisplayAudio(blocked), null);
+  assert.equal(readDisplayAudio(null), null);
+});
+
 test('the store follows the owner rule, the settings event and the mute-only command', () => {
   const store = readFileSync(new URL('../src/lib/stores/telemetryAlerts.svelte.ts', import.meta.url), 'utf8');
-  assert.match(store, /private plays\(quiet: boolean\): boolean \{\s*return playsHere\(this\.view\?\.settings\.sounds\.display \?\? null, quiet, this\.displayOpen\);/);
+  // The display decides on its own audio state, the main window on what the display last wrote.
+  assert.match(store, /private plays\(quiet: boolean\): boolean \{\s*const displayAudio = quiet \? this\.audioRunning : readDisplayAudio\(/);
+  assert.match(store, /return playsHere\(this\.view\?\.settings\.sounds\.display \?\? null, quiet, this\.displayOpen, displayAudio\);/);
+  assert.match(store, /writeDisplayAudio\(store, r\)/, 'the display writes every change of its audio');
+  // The main window holds no audio at launch: made when a stream starts or an alert needs it, rested without a stream.
+  const main = store.slice(store.indexOf('followInMain(): () => void {'), store.indexOf('followInDisplay(): () => void {'));
+  assert.doesNotMatch(main, /prepare\(\)/, 'no audio context at launch');
+  assert.match(store, /else if \(!active\) rest\(\);/);
+  const app = readFileSync(new URL('../src/App.svelte', import.meta.url), 'utf8');
+  assert.match(app, /telemetryAlerts\.setStreamActive\(/);
   assert.match(store, /onTelemetryAlerts\(\(e\) => \{\s*if \(e\.from !== me\) void this\.refresh\(\);/);
   assert.doesNotMatch(store, /setInterval/, 'no polling: the settings event updates both windows');
   assert.match(store, /telemetryApi\.muteAlerts\(!s\.sounds\.muted\)/, 'Mute sends the switch alone');

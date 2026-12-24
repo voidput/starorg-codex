@@ -44,6 +44,8 @@ export interface OverlayConfig {
   id: string;
   widgets: WidgetName[];
   cosmetics: Cosmetics;
+  /** "Play alert sounds in the overlay" is on and the overlay shows alerts (absent from an older app: off). */
+  sound?: boolean;
 }
 
 export interface Hello {
@@ -84,6 +86,18 @@ export interface BarData {
   crime_stat?: number;
 }
 
+/**
+ * What an alert plays on an overlay with alert sounds (overlay/project.rs `overlay_sound`): the
+ * PC's plan without its words. `spoken`: the plan speaks; the page plays `voice` (a bundled
+ * pack's line) or else the stand-in tone, never this computer's voice.
+ */
+export interface AlertSound {
+  tone: string | null;
+  voice: { pack: string; rule: string } | null;
+  fallback_tone: string;
+  spoken: boolean;
+}
+
 export interface AlertData {
   seq: number;
   rule: string;
@@ -91,6 +105,8 @@ export interface AlertData {
   title: string;
   text?: string;
   ttl_ms: number;
+  /** Only on an overlay that plays alert sounds, and only when the PC has a sound for it. */
+  sound?: AlertSound;
 }
 
 export interface MissionData {

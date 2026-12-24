@@ -25,6 +25,7 @@ mod lan;
 mod loot;
 mod memory;
 mod overlay;
+mod packs;
 mod patch_repos;
 mod plugins;
 mod relay;
@@ -298,6 +299,9 @@ struct AppFile {
     /// Where the remembered telemetry passphrases are (no value; see `telemetry_dial::remember`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     telemetry_passphrase: Option<TokenStoreKind>,
+    /// Where the remembered OBS WebSocket password is (no value; see `contract::overlay`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    obs_password: Option<TokenStoreKind>,
 }
 
 const APP_JSON: &str = "app.json";

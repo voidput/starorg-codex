@@ -1,5 +1,5 @@
 /**
- * Settings page model (components/screens/SettingsScreen.svelte): the six categories as a
+ * Settings page model (components/screens/SettingsScreen.svelte): the categories as a
  * two-level tree (each category opens one page; its children are the sections on that page,
  * jump points in the rail), the searchable index of every setting and action ("Find a setting"),
  * which category holds a section id that other screens jump to (`app.settingsSection`), the live
@@ -8,7 +8,7 @@
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'storage' | 'advanced';
+export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
 
 /** One section of a category: a child in the rail. `anchor` is the DOM id on the page. */
 export interface SettingsChild {
@@ -76,6 +76,15 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     children: [
       { id: 'downloads', label: 'Downloads', anchor: 'network' },
       { id: 'starorg', label: 'StarOrg Tools', anchor: 'starorg' },
+    ],
+  },
+  {
+    id: 'addons',
+    name: 'Add-ons',
+    desc: 'Packs of sounds, looks and panels you add to the app. A pack is data only: nothing in it runs.',
+    children: [
+      { id: 'packs', label: 'Packs', anchor: 'packs' },
+      { id: 'pack-export', label: 'Export a pack', anchor: 'pack-export' },
     ],
   },
   {
@@ -192,6 +201,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'sync-fleet', cat: 'online', sec: 'StarOrg Tools', label: 'Pull fleet and hangar', one: 'Adds your hangar from starorg.tools to Ships.', words: 'ships fleet', anchor: 'sync-fleet', fallback: 'starorg' },
   { id: 'sync-auto', cat: 'online', sec: 'StarOrg Tools', label: 'Sync automatically after the game closes', one: 'Runs the sync switches when you quit the game.', words: 'auto exit', anchor: 'sync-auto', fallback: 'starorg' },
   { id: 'sync-chars', cat: 'online', sec: 'StarOrg Tools', label: 'Characters to push', one: 'Which characters a push covers.', words: 'character', anchor: 'sync-chars', fallback: 'starorg' },
+  // Add-ons
+  { id: 'packs', cat: 'addons', sec: 'Packs', label: 'Packs', one: 'Add, preview, switch and remove packs of sounds, looks and panels.', words: 'addon add-on pack codexpack sounds tones voice look theme panel install remove folder dev', anchor: 'packs' },
+  { id: 'pack-export', cat: 'addons', sec: 'Export a pack', label: 'Export a pack', one: 'Saves your own alert sounds as a .codexpack to share.', words: 'share export codexpack sounds', anchor: 'pack-export' },
   // Storage and help
   { id: 'storage', cat: 'storage', sec: 'Storage', label: 'Cache folder and what it holds', one: 'Sizes of the game data cache, datasets, prices, history and backups.', words: 'disk space cap measure clear history missions shard sessions backups size', anchor: 'storage' },
   { id: 'clear-assets', cat: 'storage', sec: 'Storage', label: 'Clear asset cache', one: 'Deletes decoded sounds, exported models and previews.', dev: true, anchor: 'set-clear-assets', fallback: 'storage' },
@@ -363,6 +375,12 @@ export function gameSummary(channels: readonly { channel: string; set_up: boolea
 
 export function storageSummary(totalBytes: number | null | undefined, sizeText: (n: number) => string): string {
   return totalBytes == null ? 'Sizes not measured yet' : `${sizeText(totalBytes)} on this PC`;
+}
+
+/** Add-ons' line: how many packs are installed (and how many dev folders). */
+export function addonsSummary(packs: number, dev = 0): string {
+  const n = packs === 0 ? 'No packs' : packs === 1 ? '1 pack' : `${packs} packs`;
+  return dev > 0 ? `${n}, ${dev} local` : n;
 }
 
 export function advancedSummary(devMode: boolean): string {
