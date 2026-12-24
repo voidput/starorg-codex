@@ -30,7 +30,7 @@ address and token stay the same from start to start, so a client you connected o
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
 The app's server is a row under Settings -> Add-ons -> **Plugins**, as the built-in plugin
-`com.voidput.mcp` ([user guide](user-guide.md#plugins)). That row is its only place in Settings:
+`tools.starorg.mcp` ([user guide](user-guide.md#plugins)). That row is its only place in Settings:
 its switch (still never saved; turning it on asks about memory first), and under it the
 address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
 command-line server is not a plugin and is not in that list.

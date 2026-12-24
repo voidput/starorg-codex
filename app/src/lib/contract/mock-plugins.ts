@@ -20,8 +20,8 @@ export function pluginsMockFor(param: string | null, sample: T.PluginList | unde
   return base;
 }
 
-const NEEDS_SETUP = new Set(['com.voidput.telemetry']);
-const RELAY = 'com.voidput.relay';
+const NEEDS_SETUP = new Set(['tools.starorg.telemetry']);
+const RELAY = 'tools.starorg.relay';
 
 const NEED: Partial<Record<RelayBlock, string>> = {
   no_address: "the relay's address",
@@ -86,7 +86,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       p.setup = null;
       return;
     }
-    const t = byId('com.voidput.telemetry');
+    const t = byId('tools.starorg.telemetry');
     if (ctx.telemetryRuns && t) {
       t.enabled = true;
       t.state = { state: 'running' };

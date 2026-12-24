@@ -1,7 +1,7 @@
 # The local MCP server as a built-in plugin (docs/plans/specs/v2-bridge-and-mcp-plugins.md,
 # section 3.1). The switch is memory only, as in 1.x: every app start begins off.
 [plugin]
-id = "com.voidput.mcp"
+id = "tools.starorg.mcp"
 name = "Local MCP server"
 description = "Lets an AI assistant on this PC ask read-only questions about your game data."
 version = "1.0.0"

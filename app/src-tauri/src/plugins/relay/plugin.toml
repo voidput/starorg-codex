@@ -3,7 +3,7 @@
 # starts nothing. Sharing itself is `[relay] enabled`, which counts only with `consent = 2`, written
 # by Start sharing: one left on in 1.x is off until the user starts it.
 [plugin]
-id = "com.voidput.relay"
+id = "tools.starorg.relay"
 name = "Telemetry relay"
 description = "Sends the live data you choose off this PC, to the relay address you enter. Nothing is sent until you start it."
 version = "1.0.0"
@@ -12,7 +12,7 @@ kind = ["sink"]
 experimental = true
 
 [depends]
-requires = ["com.voidput.telemetry"]
+requires = ["tools.starorg.telemetry"]
 # No `holds`: as in 1.x, sharing follows a stream a screen or another plugin runs.
 
 [capabilities]

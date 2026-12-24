@@ -138,7 +138,7 @@ fn devices_are_off_until_switched_on_and_bindings_share_the_profile() {
     let row = l
         .plugins
         .iter()
-        .find(|p| p.id == "com.voidput.virpil")
+        .find(|p| p.id == "tools.starorg.virpil")
         .unwrap();
     assert!(!row.enabled);
     match (&row.state, want) {
@@ -329,7 +329,7 @@ fn switched_on_it_lights_and_switched_off_it_releases_first() {
     let set = |on: bool| {
         let r = b
             .plugin_set_enabled(PluginSetRequest {
-                id: "com.voidput.virpil".into(),
+                id: "tools.starorg.virpil".into(),
                 enabled: on,
                 confirm: false,
             })

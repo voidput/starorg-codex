@@ -20,7 +20,7 @@ use crate::table::Table;
 use crate::testing::{PANEL_CMD, PANEL_REPLY, TEST_TABLE, reset_body};
 use crate::{ID, MANIFEST, Switch, VirpilPlugin};
 
-const TELEMETRY: &str = "com.voidput.telemetry";
+const TELEMETRY: &str = "tools.starorg.telemetry";
 const DEVICE: &str = "3344:0001:ff00/TEST-1";
 
 /// A stand-in for the telemetry provider: a switch and nothing else.
@@ -31,7 +31,7 @@ struct Telemetry {
 
 impl Plugin for Telemetry {
     fn manifest(&self) -> &'static str {
-        "[plugin]\nid = \"com.voidput.telemetry\"\nname = \"Telemetry\"\ndescription = \"Stand-in.\"\nversion = \"0.1.0\"\napi = \"1\"\nkind = [\"provider\"]\n[capabilities]\npublish = [\"control.*\", \"game.*\"]\n"
+        "[plugin]\nid = \"tools.starorg.telemetry\"\nname = \"Telemetry\"\ndescription = \"Stand-in.\"\nversion = \"0.1.0\"\napi = \"1\"\nkind = [\"provider\"]\n[capabilities]\npublish = [\"control.*\", \"game.*\"]\n"
     }
     fn enabled(&self) -> bool {
         self.on.load(Ordering::SeqCst)

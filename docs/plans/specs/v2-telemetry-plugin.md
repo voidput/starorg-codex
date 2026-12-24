@@ -2,7 +2,7 @@
 title: "2.x Live telemetry as a built-in plugin (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # 2.x Live telemetry as a built-in plugin (P2)
@@ -52,7 +52,7 @@ Non-goals for 2.0
 
 ### 1. What the plugin owns
 
-| Kernel (host, no game knowledge) | Telemetry plugin `com.voidput.telemetry` |
+| Kernel (host, no game knowledge) | Telemetry plugin `tools.starorg.telemetry` |
 |---|---|
 | Signal bus and the fixed catalogue | Filling the catalogue: `control.*`, `ship.*`, `alert.*`, `mission.*`, `game.*`, `identity.*` |
 | Broker, grants, audit list | gRPC client, dialer, passphrase sources (`telemetry_dial.rs`), port choice |
@@ -80,7 +80,7 @@ spec's (its section 2). Shape only:
 
 ```toml
 [plugin]
-id = "com.voidput.telemetry"
+id = "tools.starorg.telemetry"
 name = "Live telemetry"
 version = "2.0.0"
 api = "1"
