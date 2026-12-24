@@ -1,0 +1,177 @@
+// Looks (lib/designer/look.ts; docs/plans/specs/v2-panel-designer.md 5.2): tokens, parse by
+// allowlist, contrast and tone checks, CSS variables, and the overlay's three themes as looks.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BUILTIN_LOOKS, COLOUR_TOKENS, LOOK_FORMAT, SURFACE_FLOOR, VARIANTS, checkLook, colourDistance, contrastRatio, lookToCssVars, parseColour, parseLook, type Look } from '../src/lib/designer/look.ts';
+
+const RLO = String.fromCharCode(0x202e);
+
+function ok(v: unknown): Look {
+  const r = parseLook(v);
+  assert.ok(r.ok, r.ok ? '' : r.error);
+  return (r as { look: Look }).look;
+}
+
+test('contrast ratio: WCAG 2 figures, see-through colours drawn over what is under them', () => {
+  assert.equal(contrastRatio('#ffffff', '#000000'), 21);
+  assert.equal(contrastRatio('#000000', '#000000'), 1);
+  assert.equal(Math.round(contrastRatio('#767676', '#ffffff') * 100) / 100, 4.54);
+  // White at half opacity on black reads as mid grey.
+  assert.ok(Math.abs(contrastRatio('#ffffff80', '#000000') - contrastRatio('#808080', '#000000')) < 0.05);
+  // A see-through background over a known backdrop.
+  assert.equal(contrastRatio('#ffffff', '#00000000', '#ffffff'), 1);
+  assert.equal(contrastRatio('nope', '#000000'), 1);
+  assert.deepEqual(parseColour('#AbCdEf'), [0xab, 0xcd, 0xef, 1]);
+  assert.equal(parseColour('red'), null);
+  assert.equal(parseColour('#fff'), null);
+});
+
+test('the overlay themes become three built-in looks with the same colour values (app/src/overlay.css)', () => {
+  const css = readFileSync(new URL('../src/overlay.css', import.meta.url), 'utf8');
+  const rule = (sel: string) => {
+    const i = css.indexOf(`${sel} {`);
+    assert.ok(i >= 0, sel);
+    return css.slice(i, css.indexOf('}', i));
+  };
+  const val = (body: string, name: string) => new RegExp(`${name}:\\s*([^;]+);`).exec(body)?.[1]?.trim();
+  const rgba = (s: string) => {
+    const m = /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(s)!;
+    return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}${Math.round(Number(m[4]) * 255).toString(16).padStart(2, '0')}`;
+  };
+  const root = rule('.ov-root');
+  const graphic = rule(".ov-root[data-style='graphic']");
+  const themes = { dark: rule(".ov-root[data-theme='dark']"), light: rule(".ov-root[data-theme='light']") };
+  const gTheme = { dark: rule(".ov-root[data-style='graphic'][data-theme='dark']"), light: rule(".ov-root[data-style='graphic'][data-theme='light']") };
+  // Later and more specific rules win, as in the cascade.
+  const resolve = (name: string, theme: 'hud' | 'dark' | 'light') => (theme !== 'hud' && val(gTheme[theme], name)) || val(graphic, name) || (theme !== 'hud' && val(themes[theme], name)) || val(root, name);
+  for (const theme of ['hud', 'dark', 'light'] as const) {
+    const c = BUILTIN_LOOKS[theme].colour;
+    assert.equal(c.text, resolve('--ov-text', theme), `${theme} text`);
+    assert.equal(c.heading, resolve('--ov-text', theme), `${theme} heading`);
+    assert.equal(c.muted, resolve('--ov-dim', theme), `${theme} muted`);
+    assert.equal(c.accent, resolve('--ov-accent', theme), `${theme} accent`);
+    assert.equal(c.ok, resolve('--ov-good', theme), `${theme} ok`);
+    assert.equal(c.warn, resolve('--ov-warn', theme), `${theme} warn`);
+    assert.equal(c.danger, resolve('--ov-danger', theme), `${theme} danger`);
+    assert.equal(c.on_accent, resolve('--ovg-ink', theme), `${theme} on_accent`);
+    assert.equal(c.edge, rgba(resolve('--ovg-edge', theme)!), `${theme} edge`);
+    assert.equal(c.track, rgba(resolve('--ovg-track', theme)!), `${theme} track`);
+    const plate = resolve('--ov-plate-rgb', theme)!.split(',').map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+    const alpha = Math.round(Number(resolve('--ovg-a', theme)) * 255).toString(16).padStart(2, '0');
+    assert.equal(c.surface, `#${plate}${alpha}`, `${theme} surface`);
+    assert.equal(c.bg, `#${plate}00`, `${theme} bg: see-through`);
+  }
+});
+
+test('the built-in looks pass checkLook and parse as themselves', () => {
+  for (const [k, l] of Object.entries(BUILTIN_LOOKS)) {
+    assert.deepEqual(checkLook(l), [], k);
+    assert.deepEqual(ok(JSON.parse(JSON.stringify(l))), l, k);
+  }
+});
+
+test('a known bright backdrop shows what the outline must cover on a dark see-through look', () => {
+  const f = checkLook(BUILTIN_LOOKS.hud, { backdrop: '#ffffff' });
+  assert.ok(f.some((x) => x.kind === 'contrast' && x.fg === 'danger'));
+  assert.deepEqual(checkLook(BUILTIN_LOOKS.light, { backdrop: '#ffffff' }), []);
+});
+
+test('checkLook names each failing pair: text, muted, on_accent, tones; 3:1 for large values', () => {
+  const l = structuredClone(BUILTIN_LOOKS.hud);
+  l.colour.surface = '#202020';
+  l.colour.text = '#444444';
+  l.colour.muted = '#3a3a3a';
+  l.colour.on_accent = '#52d6fe';
+  l.colour.danger = '#5a3030';
+  const f = checkLook(l);
+  const pairs = f.filter((x) => x.kind === 'contrast').map((x) => (x.kind === 'contrast' ? `${x.fg}/${x.bg}` : ''));
+  assert.deepEqual(pairs, ['text/surface', 'muted/surface', 'on_accent/accent', 'danger/surface']);
+  // A tone between 3 and 4.5 passes only when values are large.
+  const t = structuredClone(BUILTIN_LOOKS.light);
+  t.colour.warn = '#b07800';
+  const r = contrastRatio(t.colour.warn, '#f8fafc');
+  assert.ok(r >= 3 && r < 4.5, String(r));
+  assert.ok(checkLook(t).some((x) => x.kind === 'contrast' && x.fg === 'warn'));
+  t.type.value_size = 24;
+  assert.ok(!checkLook(t).some((x) => x.kind === 'contrast' && x.fg === 'warn'));
+});
+
+test('tone colours must stay apart; a see-through surface keeps its floor unless lowered knowingly', () => {
+  const l = structuredClone(BUILTIN_LOOKS.hud);
+  l.colour.warn = '#ff6060';
+  assert.ok(colourDistance(l.colour.warn, l.colour.danger) < 20);
+  assert.deepEqual(checkLook(l).filter((x) => x.kind === 'tones').map((x) => (x.kind === 'tones' ? [x.a, x.b] : [])), [['warn', 'danger']]);
+  const thin = structuredClone(BUILTIN_LOOKS.hud);
+  thin.colour.surface = '#060e1840';
+  assert.deepEqual(checkLook(thin).filter((x) => x.kind === 'floor').length, 1);
+  assert.equal(lookToCssVars(thin)['--look-surface'], `rgba(6, 14, 24, ${Math.round((Math.ceil(SURFACE_FLOOR * 255) / 255) * 1000) / 1000})`);
+  thin.floor = 'off';
+  assert.deepEqual(checkLook(thin).filter((x) => x.kind === 'floor').length, 0);
+  assert.equal(lookToCssVars(thin)['--look-surface'], 'rgba(6, 14, 24, 0.251)');
+});
+
+test('parseLook: unknown keys dropped, every token from its list or range, refused ones reported and defaulted', () => {
+  const r = parseLook({
+    format: LOOK_FORMAT,
+    version: 1,
+    name: `<style>body{}</style>${RLO}Mine`,
+    script: 'alert(1)',
+    colour: { text: '#FFFFFF', muted: '#ffffff80', bg: '#00000000', accent: 'url(x)', warn: 'red', extra: '#000000' },
+    shape: { corner: 'blob', radius: 4.5, pad: 99, gap: 4 },
+    type: { face: 'Comic Sans', label_size: 12, caps: 'yes' },
+    effects: { glow: 2, scan: 0.5, backdrop: 'grid', motion: 'spin' },
+    frame: { frame: 'elbow', title_at: 'bar', rail: 'left', rail_colors: ['#ff9900', '#cc99cc', 'url(x)', '#ffffff80', '#000000', '#111111', '#222222', '#333333'] },
+    variants: { bar: 'segments', gauge: 'pie', button: 'pill' },
+    floor: 'maybe',
+  });
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const d = BUILTIN_LOOKS.hud;
+  assert.equal(r.look.name, '<style>body{}</style> Mine');
+  assert.ok(!('script' in r.look));
+  assert.ok(!('extra' in r.look.colour));
+  assert.equal(r.look.colour.text, '#ffffff');
+  assert.equal(r.look.colour.muted, d.colour.muted, 'text colours are never see-through');
+  assert.equal(r.look.colour.bg, '#00000000');
+  assert.equal(r.look.colour.accent, d.colour.accent);
+  assert.equal(r.look.colour.warn, d.colour.warn);
+  assert.deepEqual(r.look.shape, { ...d.shape, gap: 4 });
+  assert.deepEqual(r.look.type, { ...d.type, label_size: 12 });
+  assert.deepEqual(r.look.effects, { ...d.effects, scan: 0.5, backdrop: 'grid' });
+  assert.deepEqual(r.look.frame.rail_colors, ['#ff9900', '#cc99cc', '#000000', '#111111']);
+  assert.equal(r.look.frame.frame, 'elbow');
+  assert.deepEqual(r.look.variants, { ...d.variants, bar: 'segments', button: 'pill' });
+  assert.equal(r.look.floor, 'on');
+  const bad = r.issues.map((i) => i.path);
+  for (const p of ['colour.muted', 'colour.accent', 'colour.warn', 'shape.corner', 'shape.radius', 'shape.pad', 'type.face', 'type.caps', 'effects.glow', 'effects.motion', 'frame.rail_colors', 'variants.gauge', '.floor']) assert.ok(bad.includes(p), p);
+  assert.deepEqual(parseLook({ format: LOOK_FORMAT, version: 2 }), { ok: false, error: 'made by a newer version', newer: true });
+  assert.equal(parseLook({ format: 'x', version: 1 }).ok, false);
+  assert.equal(parseLook(null).ok, false);
+  assert.equal(ok({ format: LOOK_FORMAT, version: 1 }).name, 'Look');
+});
+
+test('lookToCssVars: every token as a flat --look-* property; effects off when the machine asks', () => {
+  const l = structuredClone(BUILTIN_LOOKS.hud);
+  l.effects = { glow: 0.6, glow_on: 'all', scan: 0.3, backdrop: 'dots', motion: 'slide' };
+  l.frame.rail_colors = ['#ff9900', '#cc99cc'];
+  const v = lookToCssVars(l);
+  for (const t of COLOUR_TOKENS) assert.ok(v[`--look-${t.replace('_', '-')}`], t);
+  for (const k of Object.keys(VARIANTS)) assert.ok(v[`--look-${k}-variant`], k);
+  assert.equal(v['--look-surface'], 'rgba(6, 14, 24, 0.651)');
+  assert.equal(v['--look-text'], '#eef8ff');
+  assert.equal(v['--look-radius'], '3px');
+  assert.equal(v['--look-caps'], 'uppercase');
+  assert.equal(v['--look-glow'], '0.6');
+  assert.equal(v['--look-rail-count'], '2');
+  assert.equal(v['--look-rail-2'], '#cc99cc');
+  assert.ok(Object.values(v).every((x) => typeof x === 'string' && !/[;{}]/.test(x)), 'no value can end a declaration');
+  for (const env of [{ reducedMotion: true }, { performance: true }, { device: true }]) {
+    const s = lookToCssVars(l, env);
+    assert.equal(s['--look-glow'], '0');
+    assert.equal(s['--look-scan'], '0');
+    assert.equal(s['--look-motion'], 'none');
+  }
+  assert.equal(lookToCssVars(l, { performance: true })['--look-backdrop'], 'none');
+  assert.equal(lookToCssVars(l, { device: true, deviceEffects: true })['--look-glow'], '0.6');
+});
