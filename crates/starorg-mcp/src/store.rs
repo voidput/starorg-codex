@@ -6,8 +6,9 @@
 //! version of the code ([`crate::stamps`]; the layout before keys is taken over when its stamp
 //! names this code) (or, in the app with the setting
 //! on, taken from a verified prebuilt dump of the same build, [`crate::prebuilt`]);
-//! afterwards it is read from there. The fingerprint covers the archive's size and
-//! modification time and the cache format, so a patched `Data.p4k` gets a folder of its own.
+//! afterwards it is read from there. The fingerprint covers the archive's size,
+//! its last bytes (its own index) and the cache format, so a patched `Data.p4k` gets a folder
+//! of its own and one the game only touched (a new modification time) keeps the one it has.
 //! The code that wrote each dataset is in its stamp ([`crate::stamps`]): a dataset is served
 //! only while its stamp names this app's code for it, so an app update extracts again only
 //! the datasets whose code changed and keeps the rest. Parsed datasets stay in memory for
@@ -426,6 +427,20 @@ pub fn incomplete(dir: &Path) -> Option<String> {
 /// `<cache>/<CHANNEL>` of a channel.
 pub fn channel_cache_in(cache_dir: &Path, ch: &ChannelSource) -> PathBuf {
     cache_dir.join(segment(&ch.name.to_ascii_uppercase()))
+}
+
+/// How much of the archive's end its fingerprint reads.
+const ARCHIVE_END: u64 = 64 * 1024;
+
+/// The last [`ARCHIVE_END`] bytes of the archive (all of a smaller one).
+fn archive_end(p4k: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(p4k)?;
+    let len = f.metadata()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(ARCHIVE_END)))?;
+    let mut end = Vec::new();
+    f.take(ARCHIVE_END).read_to_end(&mut end)?;
+    Ok(end)
 }
 
 /// `<cache>/<CHANNEL>/<build>-<fingerprint>` for the channel's current archive.
@@ -900,17 +915,28 @@ impl Store {
         Keep::of(&self.cfg.cache_dir, &self.cfg.channels)
     }
 
-    /// The archive's identity: size, modification time and cache format. The code that
-    /// writes each dataset is in its stamp, not here ([`crate::stamps`]).
+    /// The archive's identity: size, last bytes and cache format. The code that writes each
+    /// dataset is in its stamp, not here ([`crate::stamps`]).
+    ///
+    /// The archive ends with its index (names, checksums and places of the files in it, and
+    /// where that index starts), so a patch changes these bytes. The modification time does
+    /// not count: starting the game can change it on an archive that is the same, and every
+    /// dataset would be extracted again. It stands in only when the end cannot be read.
     pub fn fingerprint(p4k: &Path) -> String {
         let meta = std::fs::metadata(p4k).ok();
         let len = meta.as_ref().map_or(0, std::fs::Metadata::len);
-        let mtime = meta
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_secs());
         let mut h = Sha256::new();
-        h.update(format!("{len}:{mtime}:{CACHE_FORMAT}"));
+        h.update(format!("{len}:{CACHE_FORMAT}:"));
+        match archive_end(p4k) {
+            Ok(end) => h.update(end),
+            Err(_) => {
+                let mtime = meta
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs());
+                h.update(format!("mtime:{mtime}"));
+            }
+        }
         h.finalize()[..4]
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -2134,11 +2160,43 @@ mod tests {
         }
     }
 
+    /// Starting the game can give the archive a new modification time and nothing else: the
+    /// datasets stay. A patch changes the archive's end, its size, or both.
+    #[test]
+    fn a_touched_archive_keeps_its_folder_and_a_patched_one_gets_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let p4k = dir.path().join("Data.p4k");
+        let mut bytes = vec![7u8; 3 * ARCHIVE_END as usize];
+        std::fs::write(&p4k, &bytes).unwrap();
+        let first = Store::fingerprint(&p4k);
+        assert_eq!(first.len(), 8);
+        std::fs::File::options()
+            .write(true)
+            .open(&p4k)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(90))
+            .unwrap();
+        assert_eq!(Store::fingerprint(&p4k), first, "only touched");
+        // The same size, another index.
+        let at = bytes.len() - 100;
+        bytes[at] = 8;
+        std::fs::write(&p4k, &bytes).unwrap();
+        let patched = Store::fingerprint(&p4k);
+        assert_ne!(patched, first);
+        // Another size, the same end.
+        bytes.insert(0, 7);
+        std::fs::write(&p4k, &bytes).unwrap();
+        assert_ne!(Store::fingerprint(&p4k), patched);
+        // A small file and none at all: no panic.
+        std::fs::write(&p4k, b"p4k").unwrap();
+        assert_eq!(Store::fingerprint(&p4k).len(), 8);
+        assert_eq!(Store::fingerprint(&dir.path().join("none")).len(), 8);
+    }
+
     fn store(dir: &Path, fake: Arc<Fake>) -> Store {
         let p4k = dir.join("LIVE/Data.p4k");
         std::fs::create_dir_all(p4k.parent().unwrap()).unwrap();
-        // Written once: a second store over the same dir must see the same archive (the
-        // fingerprint keys on its modified second; rewriting it could cross a second).
+        // Written once: a second store over the same dir must see the same archive.
         if !p4k.exists() {
             std::fs::write(&p4k, b"p4k").unwrap();
         }

@@ -385,7 +385,10 @@ process** (`starorg-codex mcp-extract-worker` / `starorg-codex-app mcp-extract-w
 dataset per process), into a staging folder; the file is then put in place as
 `<cache>/mcp/<CHANNEL>/<build>-<fingerprint>/by-code/<dataset>.<key>.json` and its cost recorded
 in `by-code/measurements.json`. Later questions read the JSON. The fingerprint covers the
-archive's size and time and the cache format, so a game patch gets a folder of its own.
+archive's size, its last 64 KB (the archive's own index) and the cache format, so a game patch
+gets a folder of its own. Its modification time does not count: starting the game can change it
+on the same archive, and everything would be read again. The first start of 2.0 reads the game
+data once more, because folders made before it have the old name.
 
 **One file per version of the code.** `<key>` (16 hex) is a hash of the dataset's code key
 below (and, for a prebuilt dataset, the rule it may be taken under; for the search index, the
