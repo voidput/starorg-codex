@@ -2160,14 +2160,18 @@ game.
      password (**Show Connect Info**) into **Password**; leave it empty if OBS has none. The app
      only ever talks to OBS on this PC (`127.0.0.1`).
    - The password is used for that one connection and not kept, unless you switch on
-     **Remember the password on this PC**: then it goes into this PC's secure store (Windows
-     Credential Manager, or the Secret Service on Linux; an owner-only file when neither is
-     there), never into `config.toml`, and is never shown again. **Forget password**, or adding
-     again with the switch off, removes it.
+     **Remember the password on this PC**: then, once OBS has asked for it and taken it, it goes
+     into this PC's secure store (Windows Credential Manager, or the Secret Service on Linux; an
+     owner-only file when neither is there), never into `config.toml`, and is never shown
+     again. If OBS asks for no password, nothing is remembered and the card says so.
+     **Forget password**, or adding again with the switch off, removes it. The field is
+     emptied after each try.
    - What the card says when it does not work: **Could not reach OBS** (OBS is not running, or
      its WebSocket server is off or on another port), **OBS asks for a password**, **OBS did not
-     accept the password**, **This OBS is too old** (OBS 27 or older: add it by hand), or that OBS
-     has another source with that name (rename it in OBS).
+     accept the password**, **This OBS is too old** (OBS 27 or older: add it by hand), that what
+     answered on the port is not OBS's WebSocket server, or that OBS has another source with
+     that name (rename it in OBS). If this overlay's source is not in the scene OBS shows now,
+     Add to OBS puts it there too.
    - **Or add it by hand**: in OBS, under **Sources**, **+** then **Browser**. Leave **Local
      file** unticked and paste the address (**Copy address**) into **URL**. Set **Width** and
      **Height** to the numbers shown (**Copy size**). Tick **Control audio via OBS** when the
@@ -2218,6 +2222,8 @@ game.
   - The app window plays the same sounds on your PC. If OBS also captures your desktop audio,
     viewers hear every alert twice: press **Mute sounds** on the Live telemetry page (the app
     goes quiet, the overlay keeps playing), or leave this switch off and let OBS capture the app.
+  - Two overlays with sounds on, both in your scene, both play every alert: turn it on for one
+    of them only.
   - A spoken alert plays its recorded voice line. Where there is none, the overlay plays a tone
     instead: it never speaks with the computer's own voice (OBS's browser usually has none, and
     the words could name a place). Your own sound files stay on the PC: the overlay plays the

@@ -39,36 +39,53 @@ Settings** > **Enable WebSocket server**) on `127.0.0.1:<port>`, port 4455 unles
 another (saved as `[overlay] obs_port` when not 4455). Any address other than loopback is
 refused before a socket opens (`obs::add_source`); the host is not configurable.
 
+The whole call, WebSocket handshake included, has one 15 s deadline (each read waits at most
+5 s and never past it), so a listener that keeps sending pings, unknown messages or one header
+line at a time cannot hold the button.
+
 1. Hello (op 0) within 5 s; with `authentication`, Identify (op 1) carries
-   `base64(sha256(base64(sha256(password + salt)) + challenge))`. No Hello: OBS 27 or older
-   (obs-websocket v4) or not OBS.
+   `base64(sha256(base64(sha256(password + salt)) + challenge))`. No Hello in time: "did not
+   answer as OBS 28 or newer does" (OBS 27 and older, or not OBS); text that is not JSON: "not
+   as OBS's WebSocket server does".
 2. `GetCurrentProgramScene`.
 3. **This overlay's own source**: `GetInputList` (kind `browser_source`), then
    `GetInputSettings` for each whose name starts with "StarOrg Codex" (at most 32). The one
    whose `url` is this overlay's page (`http://127.0.0.1:<any port>/o/<id>` or `localhost`, any
    query) gets `SetInputSettings` (overlay mode) and keeps the name it has in OBS. So renaming
    the overlay in the app, or the source in OBS, neither orphans nor duplicates it, and a source
-   made by the first build ("StarOrg Codex overlay") is found the same way.
+   made by the first build ("StarOrg Codex overlay") is found the same way. Then
+   `GetSceneItemId` in the current program scene; not there (600): `CreateSceneItem`, so the
+   source shows in the scene OBS shows now, as a new one would. Sources inside a group are not
+   looked into.
 4. **Else** `CreateInput` in that scene: `inputName` "StarOrg Codex: <overlay name>" (control
    characters dropped, white space folded, the name cut to 64 characters, the id when empty),
    `inputKind` `browser_source`, `inputSettings` `{url, width, height, reroute_audio}`
    (`reroute_audio` is "Control audio via OBS": true while the overlay plays alert sounds),
-   enabled. If that name is held by anything else (601: two overlays with the same name, or
-   another kind of source), it tries "StarOrg Codex: <overlay name> (<id>)" once; held too,
+   enabled. If that name is held by anything else (601: two overlays with the same name, another
+   kind of source or a scene; 602: not an input), it tries "StarOrg Codex: <overlay name> (<id>)" once; held too,
    the card says to rename that source. A source that is not this overlay's is never changed:
    adding overlay B never touches overlay A's.
 
 Plain errors, one sentence each: OBS not reachable (where to turn the WebSocket server on and
-the port), password needed, wrong password (close 4009), too old (no Hello, `rpcVersion` 0,
-close 4010 or request 204), name taken, no answer in time, OBS's own refusal
-comment (capped at 160 characters). None carries the password.
+the port), password needed, wrong password (close 4009), too old (`rpcVersion` 0, close 4010
+or request 204), no Hello, not OBS, name taken, no answer in time, OBS's own refusal comment
+(capped at 160 characters). None carries the password. Scene and source names from OBS reach
+the card message with control characters dropped and cut to 160 characters.
+
+Afterwards only `[overlay] obs_port` is written, into the settings as they are then: a switch
+changed while OBS answered is kept.
 
 **The password.** Typed on the card, sent for the one call (`OverlayObsAddRequest.password`,
 redacted in `Debug`), held in an `ObsPassword` that prints as `ObsPassword(..)`. **Remember
 the password on this PC** (off) keeps it in the app's token store slot `obs-websocket` (OS
-keyring, else an owner-only `starorg-tokens/obs-websocket.token`), and only after OBS took it.
-Adding with the switch off deletes a kept one; **Forget password** too. `overlay_obs_info`
-returns only whether one is kept and where, never the value. It is never in `config.toml`,
+keyring, else an owner-only `starorg-tokens/obs-websocket.token`, read back exactly, spaces
+kept), and only when OBS asked for a password and took this one. If OBS asked for none, nothing
+is remembered, a kept one stays, and the card says "OBS asked for no password, so nothing was
+remembered". Adding with the switch off deletes a kept one; **Forget password** too. Where it is
+kept is recorded in `app.json` (`obs_password`, no value), as the telemetry passphrase does:
+`overlay_obs_info` answers from that record and never reads the secret, so a locked keyring
+never shows as "not saved". The card clears the typed password after every call and when
+another overlay is picked. It is never in `config.toml`,
 a log, an error or Activity.
 
 Commands: `overlay_obs_info`, `overlay_obs_add`, `overlay_obs_forget` (app crate only; the CLI
@@ -198,8 +215,11 @@ line, through the same playback code as the app (`soundPlan.ts` `playbackSteps`,
   sounds") keeps the overlay audible: the card says so, for anyone whose OBS also captures the
   desktop (both would be heard).
 - The page imports `lib/voiceAssets.ts`: the voice lines join the overlay's manifest closure and
-  are served by exact route (`audio/ogg`), fetched only when one plays. The 120 KB gzip budget
-  counts JS and CSS only.
+  are served by exact route (`audio/ogg`). The server reads each one only on its first request
+  (`served_assets::Page::lazy`), so about 10 MB is not loaded while no overlay plays a line.
+  The 120 KB gzip budget counts JS and CSS only.
+- Two overlays with sounds on, both in the stream, both play every alert; the card says to turn
+  it on for one only.
 - **Test alert** with sounds on plays the user's Hull critical sound (critical tone when none).
 - OBS mixes the page's audio only with "Control audio via OBS" ticked (`reroute_audio`); Add to
   OBS ticks it when sounds are on. The URL never carries the sound switch.

@@ -577,8 +577,15 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   log, an error, Activity or `config.toml`. With **Remember the password on this PC** on, it
   is kept in the OS keyring (Windows Credential Manager, or the Secret Service on Linux; an
   owner-only file `starorg-tokens/obs-websocket.token` in the app's config folder where there is
-  none) and never shown again; **Forget password** deletes it. The port, when not 4455, is
-  saved as `[overlay] obs_port`.
+  none) and never shown again, and only once OBS has asked for it and taken it; **Forget
+  password** deletes it. `app.json` records only where it is kept, never the value. The port,
+  when not 4455, is saved as `[overlay] obs_port`.
+- **What a program on the typed port receives.** The password itself is never sent. Whatever
+  program listens on that local port gets, if it asks for a password the way OBS does, a
+  salted hash of it (OBS's own scheme), and that hash lets it try to guess a weak password
+  offline. OBS's protocol gives the app no way to check that it is talking to OBS, so type the
+  password only for the port OBS shows under Tools > WebSocket Server Settings, and use a
+  strong one (OBS's generated password is).
 - Nothing it serves is written to a file; nothing is kept beyond `config.toml`. Activity notes
   only that it started listening (with its loopback port), stopped or could not start.
 - **OBS draws the overlay into your stream or recording.** What you switch on is then part of
