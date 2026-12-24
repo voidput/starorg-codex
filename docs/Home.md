@@ -84,6 +84,7 @@ updated: 2026-12-23
 - [[decisions/starbreaker-as-library|StarBreaker as a library]] ([plain](decisions/starbreaker-as-library.md))
 - [[decisions/own-patch-format|Own patch format]] ([plain](decisions/own-patch-format.md))
 - [[decisions/rename-to-starorg-codex|Rename to starorg-codex (0.3.0)]] ([plain](decisions/rename-to-starorg-codex.md))
+- [[decisions/hid-library|HID library for device lights]] ([plain](decisions/hid-library.md))
 
 ## Board
 - [[plans/now/todo|Now]] ([plain](plans/now/todo.md)) · [[plans/next/backlog|Next]] ([plain](plans/next/backlog.md)) · [[plans/later/ideas|Later]] ([plain](plans/later/ideas.md))
