@@ -43,9 +43,8 @@ deleted (a toast offers **Undo**).
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 15 kinds (readout, bar, gauge, tape,
-  compass, lamp, lamp row, shield diagram, history line, timer, list, button, text, frame,
-  switch). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  with its type and the value it reads now. *Elements*: the 27 kinds in four groups, each with a
+  drawn sample: values, instruments, controls, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
@@ -77,6 +76,54 @@ A label that says something other than the action is shown with both.
 **Save** waits while an issue would drop an element (an element with no signal, a button with no
 action, an empty lamp row). If another window saved the same panel since you opened it, you are
 asked whether to write yours over it or keep theirs.
+
+### Instruments
+
+- **Rings and bars**: two to six levels in one element, as rings inside each other, rings side by
+  side or upright bars. Where the cell is too small it lists name, value and a small bar instead.
+- **Dial**: a round scale with a needle, limits, coloured parts (from the tones) and an optional
+  second mark for a peak.
+- **Steps**: up to eight phases, the one you are in lit; "fill the ones before it" for phases that
+  follow each other.
+- **Progress**: how much of a goal is done, as a ring or a thick bar, with the time left. The goal is
+  the signal's own range, a number, or another signal (3 of 4 objectives).
+- **Chart**: one to three signals of one unit over the last 30 seconds to an hour, with limits.
+- **Banner**: one large message, the first of up to six whose rule holds, and quiet words when none does.
+- **Clock**: this PC's time, UTC, or how long the session has run.
+- **Ship diagram**: the ship seen from above with its shield faces, its hull as the fill and up to six
+  warnings.
+
+Distances show metres below 10 km, then km, Mm and Gm with three figures. An empty gauge keeps its
+start mark and its scale marks, so 0 % does not look like nothing.
+
+### Controls
+
+**One press sends one action.** There are no sequences, macros, timers or repeats, and nothing presses
+by itself: a rule only changes what a control shows and which single action a press would send. Every
+press goes through **Allow game actions**, the wait between presses and, for a dangerous action, the
+question.
+
+Start from a template at the top of *Controls* and change its words, action and rules:
+
+- **On / off switch**: one action turns it on, one off; its rule says when it is on.
+- **Button with states**: up to eight states, each with a rule, a word, an icon, a tone, how it looks
+  (lit, quiet, on its way) and, if you like, its own action. The first state whose rule holds is
+  shown. With none, the button shows its label and sends its own action.
+- **Mode switch**: two to eight choices, the one in force lit.
+- **Page button**: goes to the next, the previous or a named page of the design, or back to following
+  what you do. It sends nothing to the game, so it also works on a view-only screen.
+
+**Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
+rule and a short reason ("Only in a ship") that a dimmed key shows.
+
+A control shows what the game reports, never a guess: after a press it says it was sent, then the
+state changes when the game says so, or the key says "No change". The action is fixed when your finger
+goes down. If it changed in the 0.3 seconds before that, nothing is sent and the key says "It
+changed: press again".
+
+A lit key is filled with the look's accent; a quiet one is dark; one on its way has a striped edge;
+one without data is hatched and says so. The word on it always says the state too. A key whose label
+is not what it presses says the real action under it.
 
 ## Looks
 
@@ -129,7 +176,7 @@ later, and **Duplicate to change it** copies the one shown. Pick a design; it sh
 The shape of the area picks the arrangement; turning a device or resizing changes it at once and
 saves nothing. **This screen is**: Automatic (a coarse pointer is touch), Touch (44 px targets,
 swipe between pages), Pointer (page tabs, Left / Right / Home / End, Page Up / Page Down) or View
-only (buttons show their state and press nothing; no page controls). **Full window** covers the
+only (buttons show their state and press nothing; no page tabs, though a design's own page buttons work). **Full window** covers the
 app window; Escape leaves it.
 
 **Show on the display window** opens the telemetry display window with the design in place of its
@@ -143,8 +190,8 @@ back. The choice is kept on this PC only.
 about your screens; a design carries the panels and the look of yours it uses.
 
 **Import** reads a file (256 KB at most, checked before it is read) or a pasted code or text, and
-shows what it holds before anything is saved: every button as what it shows beside the action it
-really presses (relabelled ones marked), dangerous buttons removed unless you tick to keep them
+shows what it holds before anything is saved: every button, and every state and choice of one, as what
+it shows beside the action it really presses (relabelled ones marked), dangerous actions removed unless you tick to keep them
 (they still ask every time), signals about who you are (shown as "Not shown here" on every
 screen), anything that needs a newer version, and a look's contrast failures. An import is always
 added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
