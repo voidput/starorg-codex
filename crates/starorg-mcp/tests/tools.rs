@@ -385,6 +385,21 @@ impl World {
             .to_string(),
         )
         .unwrap();
+        // Ship and vehicle prices (`mcp --online` keeps these beside the item prices).
+        std::fs::write(
+            uex.join("uex-vehicle-prices.json"),
+            json!({"_fetched": "2026-12-19T00:00:00.000Z",
+                "purchases": [
+                    {"vehicle_name": "Zz Rover", "id_terminal": 2, "terminal_name": "Dumper's GrimHEX", "price_buy": 90720, "date_modified": 1797666552},
+                    {"vehicle_name": "Zz Rover", "id_terminal": 1, "terminal_name": "Guns Ruin", "price_buy": 88000},
+                    {"vehicle_name": "Zz Rover Mk II", "id_terminal": 1, "terminal_name": "Guns Ruin", "price_buy": 120000}
+                ],
+                "rentals": [
+                    {"vehicle_name": "Zz Rover", "id_terminal": 2, "terminal_name": "Dumper's GrimHEX", "price_rent": 3100}
+                ]})
+            .to_string(),
+        )
+        .unwrap();
         // Commodity kiosk prices: three buy laranite, one pays nothing, one name is unknown.
         std::fs::write(
             uex.join("uex-commodity-prices.json"),
@@ -965,6 +980,40 @@ fn loot_screen_reads_only_cached_data() {
     t.warm_npc_gear("LIVE").unwrap();
     assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
     assert!(t.warm_npc_gear("NOPE").is_err());
+}
+
+#[test]
+fn a_vehicle_name_answers_its_sellers_not_its_parts() {
+    let w = World::new();
+    let s = w.server();
+    for q in ["Zz Rover", "ZZCO Zz Rover", "ZZCO_Zz_Rover"] {
+        let buy = ok(&s, "where_to_buy", json!({"item": q}));
+        assert_eq!(buy["vehicle"]["vehicle"], "Zz Rover", "{q}");
+        let rows = &buy["vehicle"]["buy"]["shops"];
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        assert_eq!(rows[0]["terminal"], "Guns Ruin");
+        assert_eq!(rows[0]["price"], 88000);
+        assert_eq!(rows[1]["location"], "Grim HEX, Yela, Crusader, Stanton");
+        assert_eq!(rows[1]["updated"], "2026-12-19");
+        assert_eq!(buy["vehicle"]["rent"]["shops"][0]["price"], 3100);
+        assert_eq!(buy["results"].as_array().unwrap().len(), 0);
+        assert!(buy.get("inexact").is_none());
+    }
+    // In one place: that place's sellers, and the cheapest elsewhere.
+    let at = ok(
+        &s,
+        "where_to_buy",
+        json!({"item": "Zz Rover", "place": "Yela"}),
+    );
+    let b = &at["vehicle"]["buy"];
+    assert_eq!(b["shops"].as_array().unwrap().len(), 1);
+    assert_eq!(b["shopsElsewhere"], 1);
+    assert_eq!(b["cheapestElsewhere"]["terminal"], "Guns Ruin");
+    let how = ok(&s, "how_to_obtain", json!({"item": "Zz Rover Mk II"}));
+    assert_eq!(how["vehicle"]["vehicle"], "Zz Rover Mk II");
+    // An item stays an item.
+    let item = ok(&s, "where_to_buy", json!({"item": "FS-9 LMG"}));
+    assert!(item.get("vehicle").is_none());
 }
 
 #[test]

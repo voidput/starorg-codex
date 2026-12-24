@@ -1980,9 +1980,28 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         return Ok(v);
     };
     let corpus = ctx.corpus(false, false)?;
-    let found = resolve(ctx, q)?;
+    // A ship or vehicle: its sellers, and of the items only one of exactly that name (not
+    // its seats, doors and toys).
+    let vehicle =
+        more::vehicle_sellers(ctx, q, place, corpus.d.terminals.as_deref().unwrap_or(&[]));
+    let found = match resolve(ctx, q) {
+        Ok(f) => f,
+        Err(_) if vehicle.is_some() => Resolved {
+            items: Vec::new(),
+            inexact: None,
+        },
+        Err(e) => return Err(e),
+    };
+    let shown: Vec<&ItemTags> = match vehicle {
+        Some(_) => found
+            .items
+            .iter()
+            .filter(|i| i.name.trim().eq_ignore_ascii_case(q.trim()))
+            .collect(),
+        None => found.items.iter().take(3).collect(),
+    };
     let mut out = Vec::new();
-    for i in found.items.iter().take(3) {
+    for i in shown {
         let r = obtain(
             &corpus.d,
             i,
@@ -2023,8 +2042,16 @@ fn where_to_buy(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         ctx,
         json!({"matches": found.items.len(), "results": out, "source": "UEX (player-reported), not game files"}),
     );
-    if let Some(m) = found.inexact {
-        v["inexact"] = m;
+    match vehicle {
+        Some(veh) => {
+            v["matches"] = json!(out.len());
+            v["vehicle"] = veh;
+        }
+        None => {
+            if let Some(m) = found.inexact {
+                v["inexact"] = m;
+            }
+        }
     }
     if !corpus.shops_loaded {
         v["notes"] = json!([NO_UEX]);
@@ -2310,7 +2337,22 @@ fn camel(v: Value) -> Value {
 
 fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let corpus = ctx.corpus(true, true)?;
-    let (n, reports, marker) = first_report(ctx, &corpus, a.need("item")?, a.str("at"))?;
+    let q = a.need("item")?;
+    let vehicle = more::vehicle_sellers(
+        ctx,
+        q,
+        a.str("at"),
+        corpus.d.terminals.as_deref().unwrap_or(&[]),
+    );
+    let (n, mut reports, mut marker) = match first_report(ctx, &corpus, q, a.str("at")) {
+        Ok(r) => r,
+        Err(_) if vehicle.is_some() => (0, Vec::new(), None),
+        Err(e) => return Err(e),
+    };
+    if vehicle.is_some() {
+        reports.retain(|r| r.item.name.trim().eq_ignore_ascii_case(q.trim()));
+        marker = None;
+    }
     let owner = match a.str("owned_by") {
         Some(who) => Some(owned::select(ctx.ch, who)?),
         None => None,
@@ -2345,7 +2387,12 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         add_harvested(ctx, &r.item, out.last_mut());
         add_carried(ctx, &r.item.class_name, out.last_mut());
     }
+    let out_len = out.len();
     let mut v = with_header(ctx, json!({"matches": n, "results": out}));
+    if let Some(veh) = vehicle {
+        v["matches"] = json!(out_len);
+        v["vehicle"] = veh;
+    }
     if let Some(m) = marker {
         v["inexact"] = m;
     }

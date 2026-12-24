@@ -202,7 +202,8 @@ fn refresh_market(dir: std::path::PathBuf, token: Option<String>) {
             .ok()
             .and_then(|t| t.elapsed().ok())
     };
-    if age(&dir.join(uex::PRICES_FILE)).is_some_and(|a| a < MARKET_TTL) {
+    let fresh = |f: &str| age(&dir.join(f)).is_some_and(|a| a < MARKET_TTL);
+    if fresh(uex::PRICES_FILE) && fresh(uex::VEHICLE_PRICES_FILE) {
         return;
     }
     // The lock holds the fetching server's process id: a server that ended mid-fetch (a
@@ -243,6 +244,18 @@ fn refresh_market(dir: std::path::PathBuf, token: Option<String>) {
                 rep.prices, rep.terminals
             ),
             Err(e) => eprintln!("starorg-codex mcp: UEX market prices not fetched: {e}"),
+        }
+        let v = match uex::fetch_vehicle_prices(&t, &dir, token.as_deref()) {
+            Err(uex::UexError::Token(_)) if token.is_some() => {
+                uex::fetch_vehicle_prices(&t, &dir, None)
+            }
+            r => r,
+        };
+        match v {
+            Ok((buy, rent)) => eprintln!(
+                "starorg-codex mcp: UEX vehicle prices fetched ({buy} for sale, {rent} for rent)"
+            ),
+            Err(e) => eprintln!("starorg-codex mcp: UEX vehicle prices not fetched: {e}"),
         }
         let _ = std::fs::remove_file(&lock);
     });
