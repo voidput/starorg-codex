@@ -1,0 +1,10 @@
+# Navigation as a built-in plugin (docs/plans/specs/nav-game-overlay.md). Works from data inside the
+# app: it reads no file of the game, sends nothing and presses nothing.
+[plugin]
+id = "tools.starorg.nav"
+name = "Navigation"
+description = "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+experimental = true

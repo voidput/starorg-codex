@@ -8,6 +8,10 @@
    * most common or best quality first.
    */
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import { Button } from '@/components/ui/button';
+  import { labHas } from '@/lib/lab';
+  import { openLab } from '@/lib/links';
   import Segmented from '@/components/common/Segmented.svelte';
   import type { MineralDetail, MiningPlace } from '@/lib/contract/types';
   import { pctText, qualityText, slotsText, spotPlace } from '@/lib/sources';
@@ -92,6 +96,11 @@
     </p>
     {#if m.commodity}
       <p class="m-0 text-[12.5px]">Prices, cargo and volatility: {@render ref(m.commodity.id, `${m.commodity.name} on Commodities`)}</p>
+    {/if}
+    {#if m.ores[0] && labHas(app.target?.channel)}
+      {@const channel = app.target.channel}
+      {@const ore = m.ores[0]}
+      <Button variant="outline" size="sm" class="justify-self-start" title="StarOrg Lab, in your browser" onclick={() => void openLab(channel, { kind: 'ore', ore })}><ExternalLink aria-hidden="true" /> Open in Lab map</Button>
     {/if}
   </header>
 

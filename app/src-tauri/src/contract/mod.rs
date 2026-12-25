@@ -52,6 +52,7 @@ pub mod mock_relay;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+pub mod nav;
 pub mod open;
 pub mod overlay;
 pub mod packs;
@@ -85,7 +86,8 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
-/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; content packs the
+/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
+/// [`nav::NavBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
 /// [`design_drafts::DesignDraftsBackend`] half.
@@ -99,6 +101,7 @@ pub trait Backend:
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
+    + nav::NavBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + design_drafts::DesignDraftsBackend
@@ -329,6 +332,8 @@ pub trait Backend:
     /// Footer / About links (Support, Buy me a coffee) in the system browser. The webview
     /// names an allowlisted link; the URL lives in Rust ([`ExternalLink::url`]).
     fn open_link(&self, link: ExternalLink) -> CmdResult<()>;
+    /// "Open in Lab": a StarOrg Lab page in the system browser ([`LabRequest::url`]).
+    fn open_lab(&self, req: LabRequest) -> CmdResult<()>;
 
     // Experimental local MCP server (docs/mcp.md): off at every start, loopback only.
     fn mcp_status(&self) -> CmdResult<McpStatus>;
@@ -504,6 +509,7 @@ commands! {
     open_release_page() -> ();
     install_update() -> UpdateStatus;
     open_link(link: ExternalLink) -> ();
+    open_lab(req: LabRequest) -> ();
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
     set_mcp_design_drafts(req: McpToggle) -> McpStatus;
@@ -655,6 +661,7 @@ macro_rules! contract_handler {
             $crate::contract::open_release_page,
             $crate::contract::install_update,
             $crate::contract::open_link,
+            $crate::contract::open_lab,
             $crate::contract::dev::dev_status,
             $crate::contract::dev::dev_open,
             $crate::contract::dev::dev_close,
@@ -821,6 +828,9 @@ macro_rules! contract_handler {
             $crate::contract::devices::signals_catalogue,
             $crate::contract::joysticks::joystick_slots,
             $crate::contract::joysticks::joystick_slots_save,
+            $crate::contract::nav::nav_daylight,
+            $crate::contract::nav::nav_read,
+            $crate::contract::nav::nav_way,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
@@ -952,6 +962,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "open_release_page",
     "install_update",
     "open_link",
+    "open_lab",
     "dev_status",
     "dev_open",
     "dev_close",
@@ -1118,6 +1129,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "signals_catalogue",
     "joystick_slots",
     "joystick_slots_save",
+    "nav_daylight",
+    "nav_read",
+    "nav_way",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",

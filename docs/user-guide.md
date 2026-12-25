@@ -650,6 +650,13 @@ the ships of that import (with their names, groups and places), and the check li
 before anything is removed. CLI: `starorg-codex fleet import|list|match|clear` (`--prune` for
 the same).
 
+**Open in Lab.** The flask button on a ship (My ships and All ships) opens it on
+[StarOrg Lab](https://lab.starorg.tools) in your browser: *Time to kill*, *Missiles and
+countermeasures* or *Fire targets*, with that ship as the target. LIVE and PTU only, the versions
+the Lab has; while its PTU data is older than LIVE, some Lab pages show LIVE instead. No button shows when several game records share the ship's name. If the Lab does
+not have a ship yet, its page says *Ship not found* and names the ship it shows instead. On **Mining**, *Open in Lab
+map* shows where an ore is found.
+
 ## Shops
 
 **Shops** (Game group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
@@ -2480,6 +2487,11 @@ game.
     instead: it never speaks with the computer's own voice (OBS's browser usually has none, and
     the words could name a place). Your own sound files stay on the PC: the overlay plays the
     alert's tone for them. Volume, Mute and Critical only of the app do not apply to the overlay.
+  - To give viewers other sounds than you hear, set **Change sounds for** in the alert settings
+    (Designer > Notifications) to **Stream** and pick them; **My sounds** changes only what you
+    hear, **Both** changes the two together. A sound that differs says **Different on stream**;
+    **Link again** makes it follow yours, **Use my sounds for all** does so for every one.
+    **Test** under **Stream** plays the alert in your open overlays.
   - With the switch on, **Test alert** plays the Hull critical sound, so you can check OBS hears
     it.
 - With Location off, the mission tracker shows "Contract" with its progress and time left, but
@@ -2626,6 +2638,38 @@ The page shows no lines, and says why, when:
 - the binds changed so much since you saved the order, or were so few, that the app cannot tell
   where they are now.
 
+## Navigation (experimental)
+
+A plugin, off by default (**Settings > Add-ons > Navigation**). Its page is in the **Game** group and
+opens on Nyx I.
+
+- **Day and night:** regions, guild halls, caves and other places, those in light first, with the time
+  left, the next sunset or sunrise and the next day as a bar. Pick another planet or moon, or another
+  kind of place, or search.
+- **A place from a website:** see below. It gets a card with its light.
+- **Where you are:** type `/showlocation` in the game's chat and paste the line into the search box right
+  away (the ground turns, so a minute late is up to 45 km off on Nyx I). With a place open, the page
+  gives the distance along the ground and the bearing.
+
+Times are worked out from the game's data for a level horizon. Hills and height shift them, and **no
+sunrise or sunset has been timed in the game yet**. The app does not read your position: only the line
+you paste, which it does not keep or send.
+
+### A place from a website
+
+StarOrg Lab, or any other site, can open a place in the app with a link. If the browser does not open
+the app, copy the link and paste it into the Navigation page's search box.
+
+```text
+starorg-codex://nav/go?v=1&body=<id>&loc=<x>,<y>,<z>[&n=<name>][&ch=live|ptu][&sel=<Lab id>]
+```
+
+- `body` is the game's code (`Nyx1`, `Stanton1b`). `loc` is metres from the body's centre in the frame
+  that turns with it, as three plain numbers. `n` is the name to show, at most 80 characters.
+- Example: `starorg-codex://nav/go?v=1&body=Nyx1&loc=-861870,164967,488168&n=Western%20Expanse`
+- Strict: no other parts, each at most once, at most 2048 characters. The link only opens the page on
+  that place. While the plugin is off the page says so. A website cannot tell whether the link worked.
+
 ## Links that open a screen
 
 A `starorg-codex://open/...` link opens the app on a screen with its search filled in. The
@@ -2647,6 +2691,7 @@ starorg-codex://open/<screen>[?q=<search, URL-encoded>]
 | `wikelo` | Wikelo | the trade search |
 | `shops` | Shops | the **Items** search |
 | `missions` | Missions & stats | its **Missions** tab (the page has no search box; the search is not used) |
+| `navigation` | Navigation | the search, or a place link in it |
 
 - **It only navigates.** A link never applies, launches the game, saves a setting or turns
   anything on, so the app asks nothing. With unsaved changes on the open screen, the usual

@@ -2,7 +2,7 @@
 exclude = ["fuzz"]
 resolver = "3"
 # app/src-tauri inherits [workspace.package], so the GUI carries the single workspace version.
-members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "crates/starorg-plugin-host", "crates/starorg-devices", "crates/starorg-plugin-virpil", "app/src-tauri"]
+members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "crates/starorg-plugin-host", "crates/starorg-devices", "crates/starorg-plugin-virpil", "crates/starorg-nav", "app/src-tauri"]
 
 [workspace.package]
 version = "2.0.0"
@@ -44,6 +44,9 @@ starorg-devices = { path = "crates/starorg-devices" }
 # Virpil LEDs, the first device plugin (2.x plugin framework, docs/plans/specs/v2-virpil-leds.md):
 # the desktop app only (app feature `virpil`, off by default), never the CLI or the MCP server.
 starorg-plugin-virpil = { path = "crates/starorg-plugin-virpil" }
+# Navigation maths (docs/plans/specs/nav-game-overlay.md): the desktop app only, never the CLI or
+# the MCP server.
+starorg-nav = { path = "crates/starorg-nav" }
 # StarBreaker: our mirror of diogotr7/StarBreaker (no changes of ours), pinned to the commit
 # tested in spec 3.3. Bump only together with STARBREAKER_COMMIT in starorg-data.
 starbreaker-p4k = { git = "https://github.com/voidput/StarBreaker", rev = "041e559215e18e1b13b124cab0e3ecb0f3aa50d4" }

@@ -15,7 +15,8 @@
   import RelayPluginPage from './RelayPluginPage.svelte';
   import VirpilPluginPage from './VirpilPluginPage.svelte';
   import JoysticksPluginPage from './JoysticksPluginPage.svelte';
-  import { BRIDGE_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, refsText } from '@/lib/plugins';
+  import NavPluginPage from './NavPluginPage.svelte';
+  import { BRIDGE_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, refsText } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -47,7 +48,8 @@
       {:else if id === MCP_PLUGIN}<McpPluginPage {p} />
       {:else if id === RELAY_PLUGIN}<RelayPluginPage />
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />
-      {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />{/if}
+      {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />
+      {:else if id === NAV_PLUGIN}<NavPluginPage />{/if}
       {#if on}
         <PluginSection title="What it may do" summary="{p.tier} · version {p.version}">
           <div class="text-muted-foreground grid gap-1.5 text-[12px]">

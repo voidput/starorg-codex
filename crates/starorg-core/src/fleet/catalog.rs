@@ -42,6 +42,10 @@ pub struct Hull {
     /// player records agree on. `None` when no record has a cargo grid or they disagree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cargo_scu: Option<f64>,
+    /// The player record this hull is (`AEGS_Gladius`): the namesake, else the only player
+    /// record with this name. `None` when several share it and none is the namesake.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<String>,
 }
 
 /// Every hull of a build, sorted by stock name the way the preview sorts.
@@ -158,6 +162,8 @@ impl Catalog {
             /// Cargo SCU of the namesake record, and of every player record.
             namesake_cargo: Option<f64>,
             player_cargo: Vec<f64>,
+            namesake_record: Option<String>,
+            player_records: Vec<String>,
         }
         let is_player = |s: &crate::model::Ship| !s.is_template && is_player_hull(s.short_name());
         // Keys a player-hull record names itself by, whatever their prefix, as long as they
@@ -197,6 +203,8 @@ impl Catalog {
                 namesake: false,
                 namesake_cargo: None,
                 player_cargo: Vec::new(),
+                namesake_record: None,
+                player_records: Vec::new(),
             });
             let player = is_player(s);
             if player {
@@ -205,8 +213,11 @@ impl Catalog {
                 if named_after(&a.hull, s.short_name()) {
                     a.namesake = true;
                     a.namesake_cargo = a.namesake_cargo.or(cargo);
+                    a.namesake_record
+                        .get_or_insert_with(|| s.short_name().to_string());
                 }
                 a.player_cargo.extend(cargo);
+                a.player_records.push(s.short_name().to_string());
             } else {
                 a.npc += 1;
             }
@@ -244,6 +255,10 @@ impl Catalog {
                     npc_shared: a.npc,
                     namesake: a.namesake,
                     cargo_scu: a.namesake_cargo.or_else(|| agreed(&a.player_cargo)),
+                    record: a.namesake_record.or(match a.player_records.as_slice() {
+                        [only] => Some(only.clone()),
+                        _ => None,
+                    }),
                 }
             })
             .collect();
@@ -329,12 +344,40 @@ mod tests {
         );
         assert_eq!(g.npc_shared, 1);
         assert!(g.flyable && g.namesake && !g.ground);
+        assert_eq!(g.record.as_deref(), Some("AEGS_Gladius"));
         let u = c.get("vehicle_NameRSI_Ursa").unwrap();
         assert_eq!(u.maker.as_deref(), Some("rsi"));
         assert!(u.ground && u.short.is_none());
         assert!(c.get("vehicle_NameORIG_890Jump").unwrap().namesake);
         assert!(!c.get("vehicle_NameORIG_890Jump_Hijacked").unwrap().namesake);
         assert!(c.get("vehicle_NameConcept").is_none());
+    }
+
+    #[test]
+    fn record_is_the_namesake_or_the_only_player_record() {
+        let stock = StockIni::parse(
+            b"\xEF\xBB\xBFvehicle_NameRSI_Aurora_MR=Aurora MR\nvehicle_NameDRAK_Exec=Exec\n"
+                .to_vec(),
+        );
+        let gd = GameData {
+            ships: vec![
+                ship("RSI_Aurora_GS_MR", "vehicle_NameRSI_Aurora_MR", "rsi"),
+                ship("DRAK_Exec_Military", "vehicle_NameDRAK_Exec", "drak"),
+                ship("DRAK_Exec_Stealth", "vehicle_NameDRAK_Exec", "drak"),
+            ],
+            ..Default::default()
+        };
+        let c = Catalog::build(&gd, &stock);
+        let record = |id: &str| c.get(id).unwrap().record.clone();
+        assert_eq!(
+            record("vehicle_NameRSI_Aurora_MR").as_deref(),
+            Some("RSI_Aurora_GS_MR")
+        );
+        assert_eq!(
+            record("vehicle_NameDRAK_Exec"),
+            None,
+            "two records share it"
+        );
     }
 
     #[test]

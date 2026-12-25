@@ -297,6 +297,7 @@ fn samples() -> Value {
         v[k] = x;
     }
     v["open_link"] = json!(b.open_link(ExternalLink::Support).unwrap());
+    v["open_lab"] = json!(b.open_lab(lab_ship("LIVE", "AEGS_Gladius")).unwrap());
     // Open links (contract/open.rs): the event's payload is the link `open_pending_link` returns.
     v["open_link_event"] = json!(super::open::OPEN_LINK_EVENT);
     v["open_pending_link"] = json!(Some(super::open::OpenLink {
@@ -342,6 +343,7 @@ fn samples() -> Value {
         .chain(super::tests_plugins::plugin_samples())
         .chain(super::tests_devices::device_samples())
         .chain(super::tests_joysticks::joystick_samples())
+        .chain(super::nav::tests::nav_samples())
         .chain(super::tests_packs::packs_samples())
         .chain(super::cockpit::tests::cockpit_samples())
         .chain(super::design_drafts::tests::design_draft_samples())
@@ -1845,6 +1847,7 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::plugins::{name},"))
                 || src.contains(&format!("$crate::contract::devices::{name},"))
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
+                || src.contains(&format!("$crate::contract::nav::{name},"))
                 || src.contains(&format!("$crate::contract::packs::{name},"))
                 || src.contains(&format!("$crate::contract::cockpit::{name},"))
                 || src.contains(&format!("$crate::contract::design_drafts::{name},")),
@@ -3697,6 +3700,41 @@ fn update_check_over_ipc_needs_the_switch_and_takes_a_req() {
         ipc("skip_update", json!({ "version": "0.2.0" })).unwrap()["skipped_version"],
         "0.2.0"
     );
+}
+
+fn lab_ship(channel: &str, record: &str) -> LabRequest {
+    LabRequest {
+        channel: channel.into(),
+        target: LabTarget::Ship {
+            page: LabShipPage::TimeToKill,
+            record: record.into(),
+        },
+    }
+}
+
+#[test]
+fn open_lab_builds_the_address_in_rust() {
+    assert_eq!(
+        lab_ship("LIVE", "AEGS_Gladius").url().as_deref(),
+        Some("https://lab.starorg.tools/ttk.html?channel=live&ship=AEGS_Gladius")
+    );
+    let open = |req: Value| ipc("open_lab", json!({ "req": req }));
+    for ok in [
+        json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "missiles", "record": "AEGS_Gladius" } }),
+        json!({ "channel": "PTU", "target": { "kind": "ship", "page": "fire-targets", "record": "AEGS_Gladius" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold_ore" } }),
+    ] {
+        assert_eq!(open(ok.clone()).unwrap(), Value::Null, "{ok}");
+    }
+    // Another channel, an odd id, an unknown page, an address of the webview's own.
+    for bad in [
+        json!({ "channel": "EPTU", "target": { "kind": "ore", "ore": "gold_ore" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold&x=1" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "home", "record": "AEGS_Gladius" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "url", "url": "https://example.com" } }),
+    ] {
+        assert!(open(bad.clone()).is_err(), "{bad}");
+    }
 }
 
 #[test]

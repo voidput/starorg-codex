@@ -233,6 +233,7 @@ interface Samples {
   window_settings: T.WindowSettings;
   set_window_settings: T.WindowSettings;
   open_link: null;
+  open_lab: null;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;
   telemetry_configure: T.TelemetryConfigureResult;
@@ -368,6 +369,11 @@ interface Samples {
   joystick_slots: T.JoystickSlots;
   joystick_slots_save: T.JoystickSlots;
   joystick_slots_scenes: Record<string, T.JoystickSlots>;
+  nav_daylight: T.NavDaylight;
+  nav_daylight_places: T.NavDaylight;
+  nav_read: T.NavSpot;
+  nav_read_here: T.NavSpot;
+  nav_way: T.NavWay;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

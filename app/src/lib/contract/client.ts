@@ -16,6 +16,7 @@ import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
 import type { JoystickCommandMap } from './joysticks';
+import type { NavCommandMap } from './nav';
 import type { PacksCommandMap } from './packs';
 import type { DesignDraftCommandMap } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
@@ -42,7 +43,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -145,6 +146,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   open_release_page: [Record<string, never>, null];
   install_update: [Record<string, never>, T.UpdateStatus];
   open_link: [{ link: T.ExternalLink }, null];
+  open_lab: [{ req: T.LabRequest }, null];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
   set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
@@ -267,6 +269,7 @@ export const COMMANDS = [
   'open_release_page',
   'install_update',
   'open_link',
+  'open_lab',
   'dev_status',
   'dev_open',
   'dev_close',
@@ -433,6 +436,9 @@ export const COMMANDS = [
   'signals_catalogue',
   'joystick_slots',
   'joystick_slots_save',
+  'nav_daylight',
+  'nav_read',
+  'nav_way',
   'overlay_obs_info',
   'overlay_obs_add',
   'overlay_obs_forget',
@@ -743,6 +749,7 @@ export const api = {
   installUpdate: () => call('install_update', none),
   /** Support / Buy me a coffee in the system browser. An allowlist: the URLs live in Rust. */
   openLink: (link: T.ExternalLink) => call('open_link', { link }),
+  openLab: (req: T.LabRequest) => call('open_lab', { req }),
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),

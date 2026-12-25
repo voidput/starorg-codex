@@ -146,8 +146,14 @@ asked.
 **Support, Buy me a coffee and Patreon** (footer and Footer > About) open `discord.gg`,
 `buymeacoffee.com` or `patreon.com` in your browser, only when you click them. The app itself
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
-link next to the UEX token (Settings > Online and privacy) works the same way. The app can open only these
-four fixed addresses.
+link next to the UEX token (Settings > Online and privacy) works the same way.
+
+**Open in Lab** (Ships and Mining) opens a page of `lab.starorg.tools` in your browser, only when
+you click it. The address names the page, LIVE or PTU, and the ship or ore; nothing about you,
+your fleet or your game is in it.
+
+Apart from these addresses, a sign-in you start and pages this document names, the app opens
+nothing in your browser.
 
 ## Plugins
 
@@ -172,6 +178,13 @@ built into the app: none is downloaded, and nothing in the list can add one.
   never a value from the game, a frame, a token or a path. It is held in memory only and gone
   when the app closes. The diagnostics report adds each plugin's state and these counts, with
   no error or reason text.
+
+## Navigation (experimental, off by default)
+
+Places and planet data come with the app; the page downloads and sends nothing. It gets your position
+only when you paste a `/showlocation` line into it. That is used for the answer on the page and is not
+saved, logged or shared. A place link (`starorg-codex://nav/go`) opens the page on a place and does
+nothing else; Activity does not name the place.
 
 ## Joystick slots (experimental, off by default)
 
