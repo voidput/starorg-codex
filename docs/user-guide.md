@@ -653,7 +653,7 @@ the same).
 **Open in Lab.** The flask button on a ship (My ships and All ships) opens it on
 [StarOrg Lab](https://lab.starorg.tools) in your browser: *Time to kill*, *Missiles and
 countermeasures* or *Fire targets*, with that ship as the target. LIVE and PTU only, the versions
-the Lab has. No button shows when several game records share the ship's name. A ship the Lab does
+the Lab has; while its PTU data is older than LIVE, some Lab pages show LIVE instead. No button shows when several game records share the ship's name. A ship the Lab does
 not have yet opens the page on another ship, so check the name there. On **Mining**, *Open in Lab
 map* shows where an ore is found.
 
