@@ -43,6 +43,7 @@
  * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
+ * Navigation (off by default): `&nav=on` (mock-nav.ts).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
  * that does not read: the Settings > Add-ons > Packs list).
@@ -82,6 +83,7 @@ import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createJoysticksMock } from './mock-joysticks';
+import { createNavMock } from './mock-nav';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
@@ -201,6 +203,11 @@ const SAMPLES = samples as unknown as {
   device_outputs_unknown?: T.DeviceDetail;
   device_bindings?: T.DeviceBindings;
   joystick_slots_scenes?: Record<string, T.JoystickSlots>;
+  nav_daylight?: T.NavDaylight;
+  nav_daylight_places?: T.NavDaylight;
+  nav_read?: T.NavSpot;
+  nav_read_here?: T.NavSpot;
+  nav_way?: T.NavWay;
   signals_catalogue?: T.SignalsCatalogue;
   /** Absent from samples written before content packs. */
   packs_list_empty?: T.PacksStatus;
@@ -1185,11 +1192,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   }
   // Joystick slots (mock-joysticks.ts): off; `&joysticks=<state>` turns it on in that state.
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
+  const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     joysticks: joysticksMock,
+    nav: navMock,
     ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
       ? {
           switches: {
@@ -1262,6 +1271,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...pluginsMock.handlers,
     ...devicesMock.handlers,
     ...joysticksMock.handlers,
+    ...navMock.handlers,
     ...packsMock.handlers,
     open_pending_link: () => null,
     overview: () => {

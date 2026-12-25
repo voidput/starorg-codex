@@ -51,6 +51,7 @@ pub mod mock_relay;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+pub mod nav;
 pub mod open;
 pub mod overlay;
 pub mod packs;
@@ -84,7 +85,8 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
-/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; content packs the
+/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
+/// [`nav::NavBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
 pub trait Backend:
@@ -97,6 +99,7 @@ pub trait Backend:
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
+    + nav::NavBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + Send
@@ -817,6 +820,9 @@ macro_rules! contract_handler {
             $crate::contract::devices::signals_catalogue,
             $crate::contract::joysticks::joystick_slots,
             $crate::contract::joysticks::joystick_slots_save,
+            $crate::contract::nav::nav_daylight,
+            $crate::contract::nav::nav_read,
+            $crate::contract::nav::nav_way,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
@@ -1110,6 +1116,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "signals_catalogue",
     "joystick_slots",
     "joystick_slots_save",
+    "nav_daylight",
+    "nav_read",
+    "nav_way",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",

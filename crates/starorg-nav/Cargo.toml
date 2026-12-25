@@ -1,0 +1,17 @@
+[package]
+name = "starorg-nav"
+description = "Navigation maths for the desktop app: reads a /showlocation line, turns it into a point on a turning planet, and gives distance, bearing and an estimate between two fixes. Pure: no file, clipboard, network or game access"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

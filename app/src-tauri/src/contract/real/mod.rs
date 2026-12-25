@@ -27,6 +27,7 @@ mod joysticks;
 mod lan;
 mod loot;
 mod memory;
+mod nav;
 mod overlay;
 mod packs;
 mod patch_repos;

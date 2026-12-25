@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
-import { BRIDGE_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, pluginAnchor, pluginOfAnchor, pluginPhase } from '../src/lib/plugins.ts';
+import { BRIDGE_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, pluginAnchor, pluginOfAnchor, pluginPhase } from '../src/lib/plugins.ts';
 import type { RelayStatus } from '../src/lib/contract/relay.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import { telemetryOffText } from '../src/lib/cockpitOff.ts';
@@ -36,7 +36,7 @@ test('the link names the plugin; Settings knows it as Add-ons', () => {
 });
 
 test('the ids are the manifests’', () => {
-  for (const [id, f] of [[TELEMETRY_PLUGIN, 'src-tauri/src/plugins/telemetry'], [BRIDGE_PLUGIN, 'src-tauri/src/plugins/bridge'], [RELAY_PLUGIN, 'src-tauri/src/plugins/relay'], [MCP_PLUGIN, 'src-tauri/src/plugins/mcp'], [JOYSTICKS_PLUGIN, 'src-tauri/src/plugins/joysticks'], [VIRPIL_PLUGIN, '../crates/starorg-plugin-virpil']] as const)
+  for (const [id, f] of [[TELEMETRY_PLUGIN, 'src-tauri/src/plugins/telemetry'], [BRIDGE_PLUGIN, 'src-tauri/src/plugins/bridge'], [RELAY_PLUGIN, 'src-tauri/src/plugins/relay'], [MCP_PLUGIN, 'src-tauri/src/plugins/mcp'], [JOYSTICKS_PLUGIN, 'src-tauri/src/plugins/joysticks'], [NAV_PLUGIN, 'src-tauri/src/plugins/nav'], [VIRPIL_PLUGIN, '../crates/starorg-plugin-virpil']] as const)
     assert.ok(readFileSync(new URL(`../${f}/plugin.toml`, import.meta.url), 'utf8').includes(`id = "${id}"`), id);
 });
 
@@ -51,7 +51,7 @@ test('every Cockpit page says what it needs Live telemetry for', () => {
 test('the mock: the app’s own plugins over the other mocks, and a build without devices', () => {
   const sample = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).plugins_list as PluginList;
   const off = pluginsMockFor('off', sample);
-  assert.deepEqual(off.plugins.map((p) => p.id), [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, JOYSTICKS_PLUGIN, VIRPIL_PLUGIN]);
+  assert.deepEqual(off.plugins.map((p) => p.id), [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, VIRPIL_PLUGIN]);
   assert.ok(off.plugins.every((p) => pluginPhase(off, p.id) === 'off'));
   assert.equal(pluginPhase(pluginsMockFor('nodevices', sample), VIRPIL_PLUGIN), 'unavailable');
   let bridge = false;

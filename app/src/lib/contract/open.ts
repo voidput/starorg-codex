@@ -14,10 +14,10 @@ import { call } from './client';
 export const OPEN_LINK_EVENT = 'open-link';
 
 /** The screens an open link can name (`missions` is Missions & stats). */
-export type OpenScreen = 'blueprints' | 'mining' | 'commodities' | 'loot' | 'wikelo' | 'shops' | 'missions';
+export type OpenScreen = 'blueprints' | 'mining' | 'commodities' | 'loot' | 'wikelo' | 'shops' | 'missions' | 'navigation';
 
 /** Every `OpenScreen`, in the Rust enum's order (a Rust test compares them). */
-export const OPEN_SCREENS = ['blueprints', 'mining', 'commodities', 'loot', 'wikelo', 'shops', 'missions'] as const satisfies readonly OpenScreen[];
+export const OPEN_SCREENS = ['blueprints', 'mining', 'commodities', 'loot', 'wikelo', 'shops', 'missions', 'navigation'] as const satisfies readonly OpenScreen[];
 
 /** A checked open link: the screen and its search (trimmed, at most 200 characters, may be empty). */
 export interface OpenLink {

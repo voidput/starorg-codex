@@ -30,16 +30,17 @@ const SAVED_LIMIT: u64 = 1 << 20;
 const EXPERIMENTAL: &str = "experimental";
 const KEY: &str = "joystick_slots";
 
-fn switch_of(cfg: &Config) -> bool {
+/// `[experimental] <key>`; off unless it says `true`.
+pub(super) fn switch_of(cfg: &Config, key: &str) -> bool {
     cfg.extra
         .get(EXPERIMENTAL)
-        .and_then(|t| t.get(KEY))
+        .and_then(|t| t.get(key))
         .and_then(toml::Value::as_bool)
         .unwrap_or(false)
 }
 
-/// Sets `[experimental] joystick_slots`, keeping the table's other keys. Off removes the key.
-fn set_switch(cfg: &mut Config, on: bool) {
+/// Sets `[experimental] <key>`, keeping the table's other keys. Off removes the key.
+pub(super) fn set_switch(cfg: &mut Config, key: &str, on: bool) {
     let entry = cfg
         .extra
         .entry(EXPERIMENTAL)
@@ -51,9 +52,9 @@ fn set_switch(cfg: &mut Config, on: bool) {
         return;
     };
     if on {
-        t.insert(KEY.into(), toml::Value::Boolean(true));
+        t.insert(key.into(), toml::Value::Boolean(true));
     } else {
-        t.remove(KEY);
+        t.remove(key);
     }
     if t.is_empty() {
         cfg.extra.remove(EXPERIMENTAL);
@@ -100,13 +101,13 @@ fn read_game(dir: &Path) -> Facts {
 
 impl JoystickBackend for RealBackend {
     fn joysticks_switch(&self) -> bool {
-        switch_of(&self.config())
+        switch_of(&self.config(), KEY)
     }
 
     fn joysticks_set_switch(&self, on: bool) -> CmdResult<()> {
         let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
-        set_switch(&mut cfg, on);
+        set_switch(&mut cfg, KEY, on);
         cfg.save(self.dirs()).map_err(io)
     }
 

@@ -4,7 +4,7 @@
 //!
 //! - five built-in ids with their real manifests: Live telemetry waiting with "pick a
 //!   channel", the bridge waiting on it, the MCP server off, the telemetry relay off (its
-//!   setup opens first), Joystick slots off;
+//!   setup opens first), Joystick slots and Navigation off;
 //! - `com.example.overlay`, stopped after an error; `com.example.lights`, not in this build;
 //! - one running pair, `com.example.clock` and `com.example.panel`, which holds it.
 //!
@@ -184,6 +184,7 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         ..MockPlugin::new(p::RELAY_MANIFEST, false)
     };
     let joysticks = MockPlugin::new(p::JOYSTICKS_MANIFEST, false);
+    let nav = MockPlugin::new(p::NAV_MANIFEST, false);
     let overlay = MockPlugin {
         start_error: Some("the example page could not open its window"),
         ..MockPlugin::new(OVERLAY, true)
@@ -201,7 +202,7 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         ..MockPlugin::new(PANEL, true)
     };
     [
-        telemetry, bridge, mcp, relay, joysticks, overlay, lights, clock, panel,
+        telemetry, bridge, mcp, relay, joysticks, nav, overlay, lights, clock, panel,
     ]
     .into_iter()
     .map(Arc::new)

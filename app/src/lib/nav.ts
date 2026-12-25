@@ -1,6 +1,6 @@
 /**
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
- * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit, a small tree
+ * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo, Navigation while it is on) · Cockpit, a small tree
  * (Live telemetry › Missions & stats; Sharing › Programs on this PC, Team relay, Phone or tablet;
  * Stream overlay; Cockpits › Designer; Devices › Joysticks; Live telemetry alone while it is off,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
@@ -9,7 +9,7 @@
  */
 import type { TreeItem } from './navTree.ts';
 
-export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
+export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | 'nav' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed last in the Cockpit group. */
 export type DevicesScreenId = 'devices' | 'joysticks';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
@@ -127,6 +127,8 @@ export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', descript
  * is on: under Devices when that shows, else on its own. It does not need Live telemetry.
  */
 export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', description: 'Which stick is in which slot, against the order you saved as good', key: '', badge: 'Experimental' };
+/** Navigation (experimental): last in the Game group while its plugin is on. */
+export const NAVIGATION_ITEM: NavItem = { id: 'nav', label: 'Navigation', description: 'Where it is day or night on Nyx I and other bodies, and for how long', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
@@ -157,6 +159,8 @@ export interface CockpitParts {
   devices: boolean;
   /** Joystick slots is on: Joysticks shows. */
   joysticks?: boolean;
+  /** Navigation is on: it shows in the Game group. */
+  nav?: boolean;
   /** Ways of sharing this build does not have (one that is only off is left out by `sidebarGroups` alone). */
   without: readonly ShareScreenId[];
 }
@@ -177,7 +181,8 @@ export function navGroups(dev: boolean, telemetry: boolean | null = null, parts:
   const cockpit: NavGroup = { ...COCKPIT_GROUP, items: [...(telemetry ? whole : [teleAlone]), ...devices] };
   const middle = [...(telemetry === null ? [] : [cockpit]), ...(dev ? [DEV_GROUP] : [])];
   const last = dev ? { ...app, items: app.items.map((i) => (i.id === 'settings' ? { ...i, key: '0' } : i)) } : app;
-  return [...NAV.slice(0, -1), ...middle, last];
+  const first = NAV.slice(0, -1).map((g) => (parts.nav && g.label === 'Game' ? { ...g, items: [...g.items, NAVIGATION_ITEM] } : g));
+  return [...first, ...middle, last];
 }
 
 /**
@@ -200,7 +205,7 @@ export const flatItems = (groups: readonly NavGroup[]): NavItem[] => groups.flat
 
 export const navItems = (dev: boolean, telemetry: boolean | null = null, parts: CockpitParts = NO_DEVICES): NavItem[] => flatItems(navGroups(dev, telemetry, parts));
 
-const EVERY = [...navItems(true, true, { devices: true, joysticks: true, without: [] }), VIEW_ITEM];
+const EVERY = [...navItems(true, true, { devices: true, joysticks: true, nav: true, without: [] }), VIEW_ITEM];
 export const findNav = (id: ScreenId): NavItem => EVERY.find((i) => i.id === id) ?? NAV_ITEMS[0]!;
 
 export const isScreen = (s: string | null): s is ScreenId => EVERY.some((n) => n.id === s);

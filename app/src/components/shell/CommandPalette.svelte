@@ -19,7 +19,7 @@
   import { cn } from '@/lib/utils';
   import { share } from '@/lib/stores/shareState.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
-  import { JOYSTICKS_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
+  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import { zoomTarget } from '@/lib/uiscale';
 
   let { open = $bindable(false), go }: { open: boolean; go: (s: ScreenId) => void } = $props();
@@ -51,7 +51,7 @@
   });
   const cmds = $derived<Cmd[]>([
     // Hint: the shortcut, else the badge, else the sidebar group (only Dev screens read "Developer").
-    ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, { devices: plugins.phase(VIRPIL_PLUGIN) === 'on', joysticks: plugins.phase(JOYSTICKS_PLUGIN) === 'on', without: share.without }).flatMap((g) =>
+    ...navGroups(devOn, telemetry.status ? telemetry.enabled : null, { devices: plugins.phase(VIRPIL_PLUGIN) === 'on', joysticks: plugins.phase(JOYSTICKS_PLUGIN) === 'on', nav: plugins.phase(NAV_PLUGIN) === 'on', without: share.without }).flatMap((g) =>
       // A page under another carries that one's name ("Sharing: Team relay").
       flatItems([g]).map((n) => ({ id: `go-${n.id}`, label: `Go to ${fullLabel(n)}`, hint: n.key ? `Alt+${n.key}` : (n.badge ?? (g.label === 'Dev' ? 'Developer' : (g.label ?? 'Screen'))), run: () => go(n.id) })),
     ),

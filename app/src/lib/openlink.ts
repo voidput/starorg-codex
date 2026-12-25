@@ -16,10 +16,13 @@ export const OPEN_SCREEN_ID: Record<OpenScreen, ScreenId> = {
   wikelo: 'wikelo',
   shops: 'shops',
   missions: 'tele-missions',
+  navigation: 'nav',
 };
 
 /** The longest search a link fills in (the backend's limit too). */
 export const MAX_OPEN_QUERY = 200;
+/** Navigation takes a whole place link (`starorg-codex://nav/go?...`). */
+const MAX_LINK = 2048;
 
 /** A search for one screen, taken once by that screen (`AppState.takeOpenSearch`). */
 export interface OpenRequest {
@@ -36,7 +39,7 @@ export function openRequestOf(l: unknown): OpenRequest | null {
   if (!l || typeof l !== 'object') return null;
   const { screen, q } = l as { screen?: unknown; q?: unknown };
   if (typeof screen !== 'string' || !Object.hasOwn(OPEN_SCREEN_ID, screen)) return null;
-  const text = typeof q === 'string' ? Array.from(q.trim()).slice(0, MAX_OPEN_QUERY).join('').trim() : '';
+  const text = typeof q === 'string' ? Array.from(q.trim()).slice(0, screen === 'navigation' ? MAX_LINK : MAX_OPEN_QUERY).join('').trim() : '';
   return { screen: OPEN_SCREEN_ID[screen as OpenScreen], q: text };
 }
 
