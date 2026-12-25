@@ -203,6 +203,7 @@ fn alert(rule: &str, text: &str) -> Alert {
         at_ms: 1_700_000_000_123,
         test: false,
         plan: None,
+        stream_plan: None,
         sound_only: false,
     }
 }

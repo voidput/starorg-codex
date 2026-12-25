@@ -3484,6 +3484,7 @@ fn served_of(hidden: bool) -> Value {
             at_ms: now as u64,
             test: false,
             plan: None,
+            stream_plan: None,
             sound_only: false,
         })
         .collect();

@@ -653,8 +653,8 @@ the same).
 **Open in Lab.** The flask button on a ship (My ships and All ships) opens it on
 [StarOrg Lab](https://lab.starorg.tools) in your browser: *Time to kill*, *Missiles and
 countermeasures* or *Fire targets*, with that ship as the target. LIVE and PTU only, the versions
-the Lab has; while its PTU data is older than LIVE, some Lab pages show LIVE instead. No button shows when several game records share the ship's name. A ship the Lab does
-not have yet opens the page on another ship, so check the name there. On **Mining**, *Open in Lab
+the Lab has; while its PTU data is older than LIVE, some Lab pages show LIVE instead. No button shows when several game records share the ship's name. If the Lab does
+not have a ship yet, its page says *Ship not found* and names the ship it shows instead. On **Mining**, *Open in Lab
 map* shows where an ore is found.
 
 ## Shops
@@ -2453,6 +2453,11 @@ game.
     instead: it never speaks with the computer's own voice (OBS's browser usually has none, and
     the words could name a place). Your own sound files stay on the PC: the overlay plays the
     alert's tone for them. Volume, Mute and Critical only of the app do not apply to the overlay.
+  - To give viewers other sounds than you hear, set **Change sounds for** in the alert settings
+    (Designer > Notifications) to **Stream** and pick them; **My sounds** changes only what you
+    hear, **Both** changes the two together. A sound that differs says **Different on stream**;
+    **Link again** makes it follow yours, **Use my sounds for all** does so for every one.
+    **Test** under **Stream** plays the alert in your open overlays.
   - With the switch on, **Test alert** plays the Hull critical sound, so you can check OBS hears
     it.
 - With Location off, the mission tracker shows "Contract" with its progress and time left, but

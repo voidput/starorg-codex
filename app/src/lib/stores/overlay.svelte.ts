@@ -121,8 +121,8 @@ class OverlayView {
   sample(on: boolean) {
     return this.run(overlayApi.sample(on));
   }
-  testAlert(id: string | null) {
-    return this.run(overlayApi.testAlert(id));
+  testAlert(id: string | null, rule: string | null = null) {
+    return this.run(overlayApi.testAlert(id, rule));
   }
 
   /** Reads OBS's port and whether a password is remembered (never the password). */
