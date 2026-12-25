@@ -4677,6 +4677,9 @@ impl Backend for RealBackend {
                 "An assistant may no longer read cockpit designs or hand in drafts"
             },
         );
+        if !req.enabled {
+            self.design_drafts_housekeeping();
+        }
         self.mcp_status()
     }
 

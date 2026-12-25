@@ -535,6 +535,12 @@ pub(crate) mod tests {
         assert!(!ok(&d));
         d.before = Some(json!({"any": "object"}));
         assert!(ok(&d));
+        // A kept version of a design that was deleted then.
+        d.before = Some(
+            json!({"at": 1, "kind": "design", "id": "design-a", "name": "A",
+            "panels": {"panel-a": {}, "panel-b": null}, "looks": {}, "design": null}),
+        );
+        assert!(ok(&d));
         // Content is TypeScript's: any object passes here.
         let mut d = CockpitDoc::empty();
         d.panels.insert(

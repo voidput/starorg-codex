@@ -286,3 +286,51 @@ fn diagnostics_list_the_plugins() {
     );
     assert!(d.text.contains("tools.starorg.mcp: off, switch off"));
 }
+
+/// An assistant's drafts go after 14 days: at the app's start with the switch off too, and when
+/// it is turned off. Younger ones wait on.
+#[test]
+fn old_cockpit_drafts_go_at_the_start_and_with_the_switch() {
+    use starorg_mcp::designs::drafts::{Drafts, FOLDER, Kind, MAX_AGE, NewDraft};
+    let f = fake();
+    let put = || {
+        Drafts::new(&f.dirs)
+            .put(NewDraft {
+                id: None,
+                round: None,
+                kind: Kind::Look,
+                name: "Night".into(),
+                replaces: None,
+                own: Default::default(),
+                found: vec![],
+                document: serde_json::json!({"format": "starorg-codex-layout"}),
+            })
+            .unwrap()
+            .id
+    };
+    let file = |id: &str| f.dirs.data.join(FOLDER).join(format!("{id}.json"));
+    let age = |id: &str, by| {
+        std::fs::File::options()
+            .write(true)
+            .open(file(id))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - by)
+            .unwrap();
+    };
+    let day = std::time::Duration::from_secs(24 * 60 * 60);
+    let (old, young) = (put(), put());
+    age(&old, MAX_AGE + day);
+    age(&young, MAX_AGE - day);
+    // The switch was never on in this run.
+    f.backend.design_drafts_housekeeping();
+    assert!(!file(&old).exists() && file(&young).exists());
+
+    let b: &dyn Backend = f.backend.as_ref();
+    b.set_mcp_design_drafts(McpToggle { enabled: true })
+        .unwrap();
+    let old = put();
+    age(&old, MAX_AGE + day);
+    b.set_mcp_design_drafts(McpToggle { enabled: false })
+        .unwrap();
+    assert!(!file(&old).exists() && file(&young).exists());
+}
