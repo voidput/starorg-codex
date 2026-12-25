@@ -17,9 +17,9 @@
 
 <div class="dz-stage min-w-0 overflow-hidden !p-0" data-frame={seeThrough ? 'overlay' : 'screen'} style:min-height="0" inert>
   <div class="grid w-full gap-2 p-2" style:background={look.colour.bg.length > 7 ? `${look.colour.bg}` : look.colour.bg} style:height="{height}px" style:grid-template-columns="repeat(24, minmax(0, 1fr))" style:grid-template-rows="repeat({compact ? 1 : 12}, minmax(0, 1fr))">
-    {#each shown as s (s.panel.name)}
+    {#each shown as s, i (s.panel.name)}
       <div class="min-h-0 min-w-0" style:grid-column="{s.at[0] + 1} / span {s.at[2]}" style:grid-row="{s.at[1] + 1} / span {s.at[3]}">
-        <CustomPanel panel={s.panel} {look} {sample} input="pointer" preview />
+        <CustomPanel panel={s.panel} {look} {sample} input="pointer" preview turn={i} />
       </div>
     {/each}
   </div>

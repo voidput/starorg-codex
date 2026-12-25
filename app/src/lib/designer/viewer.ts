@@ -101,8 +101,8 @@ export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_00
 /** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */
 export const PREVIEW_T = 19;
 
-/** The maker of the sample ship, for a preview in the ship maker's colours. */
-export const sampleMaker = (): MakerSeen | null => nextMaker(null, sampleValues('ship', PREVIEW_T));
+/** The maker a preview in the ship maker's colours stands in for: the sample ship has none of the real ones. */
+export const SAMPLE_MAKER: MakerSeen = 'drake';
 
 /** A display's name in the keys below: the first keeps `display`, from when there was one. */
 export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : `display-${slot}`);

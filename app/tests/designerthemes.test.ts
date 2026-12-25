@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILTIN_LOOKS, THEME_IDS, checkLook, colourDistance, parseColour, parseLook, type Look } from '../src/lib/designer/look.ts';
-import { GALLERY_THEME_KEY, THEME_MAKER, VIEW_DESIGN_KEY, VIEW_THEME_KEY, inTheme, pageLook, parseTheme, sampleMaker } from '../src/lib/designer/viewer.ts';
+import { GALLERY_THEME_KEY, SAMPLE_MAKER, THEME_MAKER, VIEW_DESIGN_KEY, VIEW_THEME_KEY, inTheme, makerLook, pageLook, parseTheme } from '../src/lib/designer/viewer.ts';
 import { readTheme, swatch, themeGroups, themeName, writeTheme } from '../src/lib/designer/themes.ts';
 import { duplicateDesign, newDesign, parseDesign } from '../src/lib/designer/designs.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
@@ -31,7 +31,7 @@ test("ship maker's colours: also on a design that does not follow it; without a 
   assert.equal(pageLook(d, 0, {}, 'drake', THEME_MAKER), L['maker-drake']);
   assert.equal(pageLook(d, 0, {}, null, THEME_MAKER), L.phosphor);
   assert.equal(pageLook(d, 0, {}, 'other', THEME_MAKER), L.phosphor, 'a maker with no look');
-  assert.ok(sampleMaker());
+  assert.ok(makerLook(SAMPLE_MAKER), 'a preview shows one');
 });
 
 test('a theme that is gone leaves each cockpit its own look', () => {

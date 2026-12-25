@@ -17,7 +17,7 @@
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
   import { themeName } from '@/lib/designer/themes';
   import { designer } from '@/lib/designer/store.svelte';
-  import { PREVIEW_T, sampleMaker, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
+  import { PREVIEW_T, SAMPLE_MAKER, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
 
   let { onopen, onduplicate, actions, full = false, level = 2, theme = null }: { onopen?: (d: Design) => void; onduplicate?: (d: Design) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[Design]>; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3; /** Drawn in this theme (a look's id, or `maker`); null: each its own look. */ theme?: string | null } = $props();
 
@@ -58,7 +58,7 @@
           <div class="dz-frame" style:width="{SHAPE_SIZE[shape][0] * fit}px" style:height="{SHAPE_SIZE[shape][1] * fit}px">
             {#if near[d.id]}
               <div class="origin-top-left" inert aria-hidden="true" style:width="{SHAPE_SIZE[shape][0]}px" style:height="{SHAPE_SIZE[shape][1]}px" style:transform="scale({fit})">
-                <DesignPage page={d.pages[0]!} look={pageLook(d, 0, designer.looks, theme ? sampleMaker() : null, theme)} panelOf={(r) => panelFor(r, {})} sample={sampleValues(b.sample, PREVIEW_T)} context={b.sample} {shape} input="pointer" gap={8} preview />
+                <DesignPage page={d.pages[0]!} look={pageLook(d, 0, designer.looks, theme ? SAMPLE_MAKER : null, theme)} panelOf={(r) => panelFor(r, {})} sample={sampleValues(b.sample, PREVIEW_T)} context={b.sample} {shape} input="pointer" gap={8} preview />
               </div>
             {/if}
           </div>

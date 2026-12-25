@@ -169,7 +169,7 @@
       </div>
       <div class="grid gap-1">
         <span class="text-[12px] font-medium">Theme</span>
-        <ThemePicker label="Theme of this window" value={theme} onchange={setTheme} />
+        <ThemePicker label="Theme of this window" own="Its own look" value={theme} onchange={setTheme} />
       </div>
       <div class="grid gap-1">
         <span class="text-[12px] font-medium">This window is</span>
