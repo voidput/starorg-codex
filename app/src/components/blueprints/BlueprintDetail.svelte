@@ -11,13 +11,15 @@
    */
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import ChannelBadge from '@/components/common/ChannelBadge.svelte';
+  import { Button } from '@/components/ui/button';
   import AwardBadge, { TONE_VAR } from './AwardBadge.svelte';
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
+  import OwnThis from './OwnThis.svelte';
   import { AWARD_TEXT, missionFacts, oddsText, routes, siblings, type Route } from '@/lib/bpdetail';
   import { leftText, missionLeft } from '@/lib/bpmissions';
   import { missionTitle, sourceText } from '@/lib/bpfinder';
-  import { awardTag, chanceText, ownState, ownersOf, type FinderCtx } from '@/lib/bpviews';
+  import { awardTag, chanceText, ownState, ownersOf, type CharOwner, type FinderCtx } from '@/lib/bpviews';
   import type { BlueprintRow } from '@/lib/contract/types';
   import { fmtDate } from '@/lib/format';
   import { app } from '@/lib/stores/app.svelte';
@@ -31,6 +33,8 @@
   const sure = $derived(owners.filter((o) => !o.maybe));
   const maybes = $derived(owners.filter((o) => o.maybe));
   const own = $derived(ownState(r, ctx));
+  /** Marked (or unmarked) here, so it no longer belongs in this list; it stays while it is open. */
+  const leaving = $derived(ctx.keep !== r.key ? null : ctx.mode === 'missing' && own === 'owned' ? 'You own it now: it leaves the Not owned list when you close it.' : ctx.mode === 'owned' && own !== 'owned' ? 'Not owned any more: it leaves the Owned list when you close it.' : null);
   /** Owned: nothing to win, so no best bet and no odds. */
   const had = $derived(own === 'owned');
   const whose = $derived(ctx.chars.length ? ctx.chars.map(ctx.charName).join(', ') : 'any of your characters');
@@ -42,6 +46,9 @@
     moreSibs = {};
   });
   const uid = $props.id();
+  /** Take the mark back where it was made: the page's channel first (with All channels it can be another). */
+  const unmark = (o: CharOwner) => ctx.setOwned?.(r.key, o.id, false, o.markedOn.includes(ctx.channel) ? ctx.channel : o.markedOn[0]!);
+  const when = (o: CharOwner) => (o.maybe ? '' : o.acquired ? `since ${fmtDate(o.acquired)}` : o.marked ? `marked on ${fmtDate(o.marked)}` : '');
 
   const findMission = (generator: string) => dev.findRecord(generator, () => app.go('explorer'));
   const summary = (rs: Route[]) => `${rs.length} mission${rs.length === 1 ? '' : 's'}${rs.length > 1 && !had ? ', surest first' : ''}`;
@@ -122,13 +129,20 @@
               {#if ctx.scopeAll}{#each o.channels as c (c)}<ChannelBadge channel={c} />{/each}{/if}
             </span>
             <span class="text-muted-foreground truncate">{o.maybe ? 'an owned name of theirs could be this blueprint or another one' : o.sources.map(sourceText).join(', ')}</span>
-            <span class="text-muted-foreground font-mono text-[11.5px] whitespace-nowrap">{o.acquired && !o.maybe ? `since ${fmtDate(o.acquired)}` : ''}</span>
+            <span class="text-muted-foreground flex items-center gap-2 font-mono text-[11.5px] whitespace-nowrap">
+              {when(o)}
+              {#if ctx.setOwned && !o.maybe && o.markedOn.length}
+                <Button variant="ghost" size="xs" class="font-sans" data-own-remove={o.id} aria-label="Remove: {o.name} no longer owns {r.name} by hand" title={o.sources.length > 1 ? 'Takes back “Added by hand”; it stays owned by the other source' : 'Takes back “Added by hand”'} onclick={() => unmark(o)}>Remove</Button>
+              {/if}
+            </span>
           </li>
         {/each}
       </ul>
     {:else}
       <p class="text-muted-foreground text-[12.5px]">{ctx.chars.length ? `Not owned by ${whose}` : 'None of your characters owns it'}{ctx.scopeAll ? '' : ` on ${ctx.channel}`}.</p>
     {/if}
+    <OwnThis {ctx} row={r} />
+    {#if leaving}<p class="text-muted-foreground text-[12px]">{leaving}</p>{/if}
   </section>
 {/snippet}
 

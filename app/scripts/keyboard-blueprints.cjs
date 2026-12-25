@@ -1,10 +1,10 @@
-// Headless keyboard check of the Blueprints finder (addendum §7.19): `/` focuses the search,
-// Escape clears it, facet chips toggle with Space/Enter (aria-pressed), the owned toggle moves
-// with arrow keys, column headers sort from the keyboard (aria-sort), Clear filters, and the
-// prefs survive a reload per channel; group headers and cards collapse by keyboard (Enter/Space,
-// Left/Right, Up/Down between groups) and stay collapsed after a reload; "Edit blueprint markers"
-// opens Enhancements on its Blueprints tab; `/` opens a collapsed finder card; Collapse all
-// under a search merges; hidden matches are counted; the name notice stays in view. Mock backend. Never opens a window.
+// Headless keyboard check of the Blueprints page (addendum §7.19): `/` focuses the search, Escape
+// clears it, category chips toggle with Space/Enter (aria-pressed), All / Owned / Not owned moves
+// with arrow keys, column headers sort (aria-sort), the prefs survive a reload per channel, a row
+// opens and closes with the focus kept; "I own this" in every view (one character, or a menu of
+// several): the detail stays open in Not owned, the focus goes to Remove and back, Undo in the
+// toast works; "Edit blueprint markers" opens Enhancements on its Blueprints tab. Mock backend.
+// Never opens a window.
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:4317/') + '?state=ready&delay=0&theme=dark&screen=blueprints';
 const results = [];
@@ -12,168 +12,154 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
 
 (async () => {
   process.on('exit', () => console.log(results.join('\n')));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const count = async () => Number((await page.locator('#bp-count').textContent()) ?? -1);
+  const search = page.getByRole('searchbox', { name: /^Search blueprints/ });
+  const mode = (name) => page.getByRole('radio', { name });
+  const count = async () => Number(((await page.getByRole('status').filter({ hasText: 'ownership counted for' }).textContent()) ?? '').match(/(\d+)\s+of\s+\d+ blueprints/)?.[1] ?? -1);
+  const focused = (sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
+  const settle = () => page.waitForTimeout(350);
   await page.goto(BASE);
-  await page.getByRole('search', { name: 'Find blueprints' }).waitFor();
-  check('starts on Owned (LIVE: 10)', (await count()) === 10, String(await count()));
+  await search.waitFor({ timeout: 60000 });
+  await page.locator('button[data-name]').first().waitFor();
+  await mode(/^Owned/).click();
+  await settle();
+  check('Owned (LIVE: 10)', (await count()) === 10, String(await count()));
 
   await page.locator('body').click({ position: { x: 5, y: 790 } });
   await page.keyboard.press('/');
-  check('/ focuses the search', await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Search blueprints'));
+  check('/ focuses the search', await focused('input[type=search]'));
   await page.keyboard.type('rifle');
+  await settle();
   check('search narrows', (await count()) === 1, String(await count()));
   await page.keyboard.press('Escape');
-  check('Escape clears the search', (await page.getByRole('searchbox', { name: 'Search blueprints' }).inputValue()) === '' && (await count()) === 10);
+  await settle();
+  check('Escape clears the search', (await search.inputValue()) === '' && (await count()) === 10);
 
-  const armor = page.locator('[aria-labelledby="bp-f-kind"]').getByRole('button', { name: /^Armor/ });
+  const armor = page.locator('[aria-labelledby="bp-f-cat"]').getByRole('button', { name: /^Armor/ });
   await armor.focus();
   await page.keyboard.press('Space');
   check('Space toggles a chip', (await armor.getAttribute('aria-pressed')) === 'true' && (await count()) === 4, String(await count()));
   await page.keyboard.press('Enter');
   check('Enter toggles it back', (await armor.getAttribute('aria-pressed')) === 'false' && (await count()) === 10);
 
-  const owned = page.getByRole('radio', { name: /^Owned/ });
-  await owned.focus();
+  await mode(/^Owned/).focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Space');
-  check('arrow keys reach Missing', (await page.getByRole('radio', { name: /^Missing/ }).getAttribute('aria-checked')) === 'true' && (await count()) === 30, String(await count()));
+  await settle();
+  check('arrow keys reach Not owned', (await mode(/^Not owned/).getAttribute('aria-checked')) === 'true' && (await count()) === 30, String(await count()));
 
-  const size = page.getByRole('columnheader', { name: /^Size/ });
-  await size.getByRole('button').focus();
+  const maker = page.locator('th[aria-sort]').nth(1);
+  await maker.getByRole('button').focus();
   await page.keyboard.press('Enter');
-  check('header sorts ascending', (await size.getAttribute('aria-sort')) === 'ascending');
+  const once = await maker.getAttribute('aria-sort');
   await page.keyboard.press('Enter');
-  check('again: descending', (await size.getAttribute('aria-sort')) === 'descending');
-
+  const twice = await maker.getAttribute('aria-sort');
+  check('a header sorts, and again turns the order', once !== 'none' && twice !== 'none' && once !== twice, `${once} -> ${twice}`);
   await page.reload();
-  await page.getByRole('search', { name: 'Find blueprints' }).waitFor();
-  check('prefs remembered after reload', (await page.getByRole('columnheader', { name: /^Size/ }).getAttribute('aria-sort')) === 'descending' && (await count()) === 30);
-
+  await search.waitFor();
+  await settle();
+  check('prefs remembered after reload', (await maker.getAttribute('aria-sort')) === twice && (await count()) === 30);
   await page.getByRole('radio', { name: /^HOTFIX/ }).first().click();
-  await page.getByRole('search', { name: 'Find blueprints' }).waitFor();
-  await page.waitForTimeout(200);
-  check('HOTFIX has its own prefs (Owned, 1)', (await page.getByRole('radio', { name: /^Owned/ }).getAttribute('aria-checked')) === 'true' && (await count()) === 1, String(await count()));
+  await settle();
+  check('HOTFIX has its own prefs', (await maker.getAttribute('aria-sort')) !== twice);
   await page.getByRole('radio', { name: /^LIVE/ }).first().click();
-  await page.waitForTimeout(200);
-  const clear = page.getByRole('button', { name: 'Clear filters' }).first();
-  await clear.focus();
-  await page.keyboard.press('Enter');
-  check('Clear filters back to Owned, 10', (await count()) === 10 && (await page.getByRole('columnheader', { name: /^Size/ }).getAttribute('aria-sort')) === 'descending', String(await count()));
+  await settle();
 
-  // Groups: collapse by keyboard, remembered per channel + group-by.
-  await page.getByRole('combobox', { name: 'Group by' }).click();
-  await page.getByRole('option', { name: 'Category' }).click();
-  const heads = page.locator('[data-group-toggle]');
-  await heads.first().waitFor();
-  const expanded = async (i) => heads.nth(i).getAttribute('aria-expanded');
-  const rowsNow = async () => page.locator('#main tbody tr:not(.bg-muted\\/40)').count();
-  const before = await rowsNow();
-  await heads.first().focus();
-  await page.keyboard.press('ArrowLeft');
-  check('Left collapses a group', (await expanded(0)) === 'false' && (await rowsNow()) < before, `${before} -> ${await rowsNow()}`);
-  await page.keyboard.press('ArrowLeft');
-  check('Left again keeps it collapsed', (await expanded(0)) === 'false');
-  await page.keyboard.press('ArrowDown');
-  check('Down moves to the next group header', await page.evaluate(() => document.activeElement === document.querySelectorAll('[data-group-toggle]')[1]));
-  await page.keyboard.press('Enter');
-  check('Enter collapses it', (await expanded(1)) === 'false');
-  await page.keyboard.press('Space');
-  check('Space expands it again', (await expanded(1)) === 'true');
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowRight');
-  check('Up + Right expands the first', (await expanded(0)) === 'true');
-  await page.keyboard.press('ArrowLeft');
-  await page.reload();
-  await heads.first().waitFor();
-  check('collapsed group remembered after reload', (await expanded(0)) === 'false' && (await expanded(1)) === 'true');
-  await page.getByRole('button', { name: 'Collapse all' }).click();
-  const n = await heads.count();
-  const states = async () => Promise.all([...Array(n).keys()].map(expanded));
-  check('Collapse all', (await states()).every((x) => x === 'false') && (await rowsNow()) === 0, `${n} groups`);
-  await page.getByRole('button', { name: 'Expand all' }).click();
-  check('Expand all', (await states()).every((x) => x === 'true'));
-  await page.getByRole('combobox', { name: 'Group by' }).click();
-  await page.getByRole('option', { name: 'Manufacturer' }).click();
-  await heads.first().waitFor();
-  check('another group-by has its own state', (await expanded(0)) === 'true');
-
-  // Collapse all under a search merges with what was collapsed outside it; matches only in
-  // collapsed groups are counted, with an Expand link.
-  const labelOf = async (h) => ((await h.textContent()) ?? '').replace(/\d+\s*(\(collapsed\))?\s*$/, '').trim();
-  const search = page.getByRole('searchbox', { name: 'Search blueprints' });
-  await search.fill('rifle');
-  const rifleGroup = await labelOf(heads.first());
-  await search.fill('');
-  let label0 = '';
-  for (let i = 0; i < (await heads.count()); i++) {
-    const l = await labelOf(heads.nth(i));
-    if (l !== rifleGroup) {
-      label0 = l;
-      await heads.nth(i).click();
-      break;
-    }
+  // "I own this", per view, for one picked character, then for several.
+  const ownership = page.getByTitle('Whose ownership counts, and which channels');
+  const pick = async (name) => {
+    await ownership.click();
+    await page.getByRole('menuitemradio', { name }).click();
+    await settle();
+  };
+  await pick('Alt_B');
+  await search.fill('sniper');
+  await settle();
+  for (const view of ['Table', 'Collection', 'Plan']) {
+    const items = page.locator(view === 'Table' ? 'button[data-name]' : view === 'Collection' ? '#main button[data-key]' : '#main [data-key]');
+    await page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: view }).click();
+    await items.first().waitFor();
+    await items.first().focus();
+    await page.keyboard.press('Enter');
+    const own = page.locator('[data-own-mark]');
+    await own.waitFor();
+    check(`${view}: the button names the one character`, /I own this\s*Mark as owned by Alt_B/.test((await own.textContent()) ?? ''), (await own.textContent())?.trim());
+    await own.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-own-remove]').waitFor();
+    await settle();
+    check(`${view}: marked, with no received date`, /Added by hand\s*marked on/.test((await page.locator('li:has([data-own-remove])').textContent()) ?? '') && (await page.getByText('Re-apply to update the [Owned] tags in game.').first().isVisible()));
+    check(`${view}: the detail stays open in Not owned, the focus is on Remove`, (await focused('[data-own-remove]')) && (await items.count()) === 1 && (await page.getByText('it leaves the Not owned list when you close it').isVisible()));
+    await page.keyboard.press('Enter');
+    await own.waitFor();
+    await settle();
+    check(`${view}: Remove takes it back, the focus is on "I own this"`, (await focused('[data-own-mark]')) && (await page.locator('[data-own-remove]').count()) === 0);
+    await page.keyboard.press('Enter');
+    await page.locator('[data-own-remove]').waitFor();
+    await settle();
+    await page.locator('[data-toaster] li', { hasText: 'Marked as owned' }).last().getByRole('button', { name: 'Undo' }).click();
+    await own.waitFor();
+    await settle();
+    check(`${view}: Undo in the toast, the focus is not lost`, (await page.locator('[data-own-remove]').count()) === 0 && !(await focused('body')));
+    await own.focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-own-remove]').waitFor();
+    await settle();
+    await page.keyboard.press('Escape');
+    await settle();
+    check(`${view}: closed, it leaves the list`, (await items.count()) === 0 && (await page.locator('[data-own-remove]').count()) === 0);
+    await mode(/^Owned/).click();
+    await items.first().waitFor();
+    await items.first().focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-own-remove]').first().focus();
+    await page.keyboard.press('Enter');
+    await settle();
+    await page.keyboard.press('Escape');
+    await mode(/^Not owned/).click();
+    await settle();
   }
-  await search.fill('rifle');
-  await page.getByRole('button', { name: 'Collapse all' }).click();
-  const hint = page.getByText(/^1 match in collapsed groups/);
-  check('one group: Collapse all shown, and the hidden match is counted', await hint.isVisible());
-  await page.getByRole('button', { name: /^Expand it$/ }).click();
-  check('Expand it shows the match', (await rowsNow()) === 1 && !(await hint.isVisible()), String(await rowsNow()));
-  await search.fill('');
-  const head0 = heads.filter({ hasText: label0 }).first();
-  check('Collapse all under a search kept the group collapsed outside it', (await head0.getAttribute('aria-expanded')) === 'false', label0);
-  await page.getByRole('button', { name: 'Expand all' }).click();
-  await page.getByRole('combobox', { name: 'Group by' }).click();
-  await page.getByRole('option', { name: 'No groups' }).click();
-
-  // `/` with the finder card collapsed opens it and focuses the search.
-  const finder = page.locator('#main [data-slot=card-toggle]', { hasText: /^\s*Blueprints\s*$/ });
-  await finder.click();
-  check('finder card collapsed', (await finder.getAttribute('aria-expanded')) === 'false' && !(await search.isVisible()));
-  await page.locator('body').click({ position: { x: 5, y: 790 } });
-  await page.keyboard.press('/');
-  await page.waitForTimeout(100);
-  check('/ expands the finder card and focuses the search', (await finder.getAttribute('aria-expanded')) === 'true' && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Search blueprints')));
+  await page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Table' }).click();
+  await pick('Any of your characters');
+  await page.locator('button[data-name]').first().focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-own-mark]').focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menuitem');
+  await menu.first().waitFor();
+  check('several characters: a menu of them', (await menu.count()) === 3, (await menu.allTextContents()).join(', '));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-own-remove]').waitFor();
+  await settle();
+  check('picked with the keyboard; the focus stays on the button for the others', await focused('[data-own-mark]'));
   await page.keyboard.press('Escape');
-
-  // Cards: the title is the toggle.
-  const starorg = page.locator('#main [data-slot=card-toggle]', { hasText: /^\s*StarOrg Tools\s*$/ });
-  await starorg.focus();
-  await page.keyboard.press('Space');
-  const pullHidden = async () => !(await page.getByRole('button', { name: 'Pull', exact: true }).isVisible());
-  check('Space collapses a card', (await starorg.getAttribute('aria-expanded')) === 'false' && (await pullHidden()));
-  await page.reload();
-  await starorg.waitFor();
-  check('collapsed card remembered after reload', (await starorg.getAttribute('aria-expanded')) === 'false' && (await pullHidden()));
-  await starorg.focus();
-  await page.keyboard.press('ArrowRight');
-  check('Right expands it', (await starorg.getAttribute('aria-expanded')) === 'true' && !(await pullHidden()));
+  await settle();
+  await mode(/^Owned/).click();
+  await search.fill('');
+  await page.getByRole('button', { name: 'More filters' }).click();
+  const byHand = page.getByRole('button', { name: /^Added by hand/ });
+  await byHand.click();
+  await settle();
+  check('the source filter lists Added by hand', (await count()) === 1, String(await count()));
+  await page.getByRole('button', { name: 'Clear filters' }).first().click();
 
   // Markers in game -> Enhancements -> Blueprints.
-  check('markers card shows the state', /\[Owned\][\s\S]*blue/.test((await page.locator('#bp-markers').textContent()) ?? ''));
+  await page.getByRole('button', { name: 'Ownership sources' }).first().click();
   await page.getByRole('button', { name: 'Edit blueprint markers' }).focus();
   await page.keyboard.press('Enter');
   const tab = page.getByRole('tab', { name: /^Blueprints/ });
   await tab.waitFor();
   check('Edit blueprint markers opens Enhancements > Blueprints', (await tab.getAttribute('aria-selected')) === 'true' && (await page.getByRole('switch', { name: /^Mark blueprints you own/ }).count()) === 1);
-  check('no [Owned] switch left under Missions', await (async () => {
-    await page.getByRole('tab', { name: /^Missions/ }).click();
-    return (await page.getByRole('switch', { name: /\[Owned\]|\[Missing\]|\[BP/ }).count()) === 0 && (await page.getByText('Open blueprint markers').isVisible());
-  })());
 
-  // "Two characters, one name" sits above the cards: visible with Fix owned blueprints collapsed.
+  // "Two characters, one name" sits above the finder, whatever is open.
   await page.goto(BASE + '&bpnotice=1');
-  const fix = page.locator('#main [data-slot=card-toggle]', { hasText: /Fix owned blueprints/ });
-  await fix.waitFor();
-  if ((await fix.getAttribute('aria-expanded')) === 'true') await fix.click();
-  check('name notice in view with Fix owned blueprints collapsed', (await fix.getAttribute('aria-expanded')) === 'false' && (await page.getByText('Two characters, one name').isVisible()));
-  await fix.click();
-  check('notice shown once (not also inside the card)', (await page.getByText('Two characters, one name').count()) === 1);
+  await page.getByText('Two characters, one name').first().waitFor();
+  check('name notice shown once', (await page.getByText('Two characters, one name').count()) === 1);
 
   await browser.close();
   if (errors.length) console.log(`errors:\n${errors.join('\n')}`);

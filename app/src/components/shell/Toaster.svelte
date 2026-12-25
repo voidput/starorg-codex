@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Toast stack, bottom right. Info/success/warning in one polite region; each error is its own
-   * role=alert item so it is announced when it appears (spec 9.6). Hover or focus pauses timers.
+   * role=alert item so it is announced when it appears (spec 9.6). Above dialogs, so what
+   * a slide-over did can be read and undone (its content must then ignore clicks on `[data-toaster]`). Hover or focus pauses timers.
    */
   import X from '@lucide/svelte/icons/x';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -37,7 +38,8 @@
 {/snippet}
 
 <div
-  class="pointer-events-none fixed right-4 bottom-8 z-50 flex flex-col items-end gap-2"
+  data-toaster
+  class="pointer-events-none fixed right-4 bottom-8 z-[60] flex flex-col items-end gap-2"
   role="region"
   aria-label="Notifications"
   onpointerenter={() => (hover = true)}

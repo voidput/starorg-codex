@@ -227,6 +227,10 @@
   {#if sliding && cur}
     <Dialog.Content
       class="data-open:slide-in-from-right-8 top-0 right-0 left-auto flex h-full w-[min(540px,calc(100vw-48px))] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-l p-0 sm:max-w-none data-closed:zoom-out-100 data-open:zoom-in-100"
+      onInteractOutside={(e: Event) => {
+        // Undo in a toast does not close what it is about.
+        if ((e.target as Element | null)?.closest?.('[data-toaster]')) e.preventDefault();
+      }}
       onCloseAutoFocus={(e: Event) => {
         e.preventDefault();
         const el = opener?.isConnected ? opener : lastKey ? root?.querySelector<HTMLElement>(`[data-key="${CSS.escape(lastKey)}"]`) : null;
