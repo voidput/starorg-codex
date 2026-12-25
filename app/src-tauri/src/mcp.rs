@@ -103,6 +103,8 @@ impl McpHost {
             error: s.error.clone(),
             channels: s.channels.clone(),
             stdio: STDIO_COMMAND.into(),
+            // The backend's setting, not this server's state.
+            design_drafts: false,
             requests: lock(&self.shared.requests).iter().rev().cloned().collect(),
             refused,
         }
@@ -234,6 +236,7 @@ mod tests {
             published: None,
             uex_api: None,
             wiki_api: None,
+            designs: None,
         }
     }
 

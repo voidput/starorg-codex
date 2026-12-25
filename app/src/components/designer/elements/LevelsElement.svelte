@@ -14,10 +14,12 @@
   import { TONE_WORD, isMissing, levelOf, readSignal, readingText, toneFor } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { Glide } from '@/lib/designer/glide';
+  import { inUtc } from '@/lib/designer/zone';
   import ToneMark from './ToneMark.svelte';
   import GaugeElement from './GaugeElement.svelte';
 
   let { el, values, variant, labelPx = 14, wide = 1 }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number } = $props();
+  const utc = inUtc();
   let w = $state(0);
   let h = $state(0);
   const slides = new Glide();
@@ -28,7 +30,7 @@
       const wrong = !!def && !def.identity && !accepts('level_item', def);
       const level = wrong ? null : levelOf(r, def);
       const missing = wrong || isMissing(r) || level === null;
-      return { i, it, def, r, wrong, level, missing, glide: slides.of(i, level), tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def) };
+      return { i, it, def, r, wrong, level, missing, glide: slides.of(i, level), tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def, { utc }) };
     }),
   );
   const longest = $derived(Math.max(...items.map((x) => x.label.length)));

@@ -60,6 +60,7 @@
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
+  import { drafts } from '@/lib/stores/designDrafts.svelte';
   import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { TEXT as DAYLIGHT } from '@/lib/daylight';
@@ -166,6 +167,7 @@
   // Cockpits > Display settings "Open the display when the game starts": on each status read above.
   useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
+  onMount(() => drafts.start());
   onMount(() => refinery.watch());
   // Alert sounds: speech voices warmed, and the audio kept running while a stream runs with
   // sound chosen (a tap or key, focus, visibility, a device change), as the display window does.
@@ -196,7 +198,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.hidden} />
+      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.hidden} waiting={drafts.waiting} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">

@@ -217,6 +217,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
   { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices', anchor: 'plugins' },
   { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
+  { id: 'mcp-drafts', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Let an assistant draft cockpit designs', one: 'Your assistant reads your designs and hands in drafts; you save them.', words: 'claude ai assistant mcp cockpit design draft panel look', anchor: 'mcp-drafts' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
 

@@ -18,11 +18,13 @@
   import ControlKey from './ControlKey.svelte';
   import KeyFace from './KeyFace.svelte';
   import KeyStill from './KeyStill.svelte';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
   import '../controls.css';
 
   type El = ToggleEl | SelectorEl | StepperEl | PageEl | WheelEl;
   let { el, values, rule, now, pressable, preview = false, px = 15, wide = 1 }: { el: El; values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview?: boolean; px?: number; wide?: number } = $props();
+  const utc = inUtc();
 
   let w = $state(0);
   let h = $state(0);
@@ -65,7 +67,7 @@
   // stepper
   const def = $derived(el.kind === 'stepper' && el.signal ? signalDef(el.signal) : undefined);
   const r = $derived(el.kind === 'stepper' && el.signal ? readSignal(values, el.signal) : null);
-  const value = $derived(el.kind === 'stepper' && r && !isMissing(r) ? readingText(r, def, { format: el.format, now }) : '');
+  const value = $derived(el.kind === 'stepper' && r && !isMissing(r) ? readingText(r, def, { format: el.format, now, utc }) : '');
   const unit = $derived(el.kind === 'stepper' ? (el.unit ?? unitOf(def, el.format)) : '');
   const upright = $derived(h > w * 1.1);
   const mid = $derived(upright ? { w: w - 8, h: h - 2 * Math.min(h * 0.32, w * 0.8) - 8 } : { w: w - 2 * Math.min(w * 0.3, h * 1.2) - 12, h });

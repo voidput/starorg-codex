@@ -117,7 +117,9 @@
     {/if}
 
     {#if preview}
-      <section class="grid max-h-[45dvh] gap-3 overflow-y-auto rounded-md border p-3" aria-label="What it holds">
+      <!-- It scrolls: the arrow keys need it in the tab order. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <section class="focus-visible:ring-ring/60 grid max-h-[45dvh] gap-3 overflow-y-auto rounded-md border p-3 outline-none focus-visible:ring-2" tabindex="0" aria-label="What it holds">
         <div>
           <h3 class="text-[14px] font-semibold">{preview.kind === 'mfd' ? 'Design' : preview.kind === 'panel' ? 'Panel' : 'Look'}: {preview.name}</h3>
           <p class="text-muted-foreground text-[12px]">

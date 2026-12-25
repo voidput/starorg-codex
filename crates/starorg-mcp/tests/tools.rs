@@ -474,6 +474,7 @@ impl World {
             published: None,
             uex_api: None,
             wiki_api: None,
+            designs: Some(starorg_core::appdirs::AppDirs::under(&self.root)),
         }
     }
 

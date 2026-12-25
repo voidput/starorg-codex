@@ -157,6 +157,7 @@ pub struct MockBackend {
     /// Developer mode assets (mock_assets.rs).
     assets: Mutex<super::mock_assets::AssetMock>,
     mcp: crate::mcp::McpHost,
+    mcp_design_drafts: std::sync::atomic::AtomicBool,
     /// The saved memory limit, GB (`None` = the default).
     memory_gb: Mutex<Option<f64>>,
     /// Settings -> Look and window, in memory.
@@ -544,6 +545,7 @@ impl MockBackend {
             dev: Mutex::new(Default::default()),
             assets: Mutex::new(Default::default()),
             mcp: crate::mcp::McpHost::default(),
+            mcp_design_drafts: Default::default(),
             memory_gb: Mutex::new(None),
             window: Mutex::new(Default::default()),
             tray: crate::tray::TraySlot::default(),
@@ -3770,7 +3772,13 @@ impl Backend for MockBackend {
 
     fn mcp_status(&self) -> CmdResult<McpStatus> {
         self.mcp_to_log();
-        Ok(self.mcp.status())
+        Ok(self.with_design_drafts(self.mcp.status()))
+    }
+
+    fn set_mcp_design_drafts(&self, req: McpToggle) -> CmdResult<McpStatus> {
+        self.mcp_design_drafts
+            .store(req.enabled, std::sync::atomic::Ordering::SeqCst);
+        self.mcp_status()
     }
 
     /// A real loopback server with no game data: every data tool answers with an error.
@@ -3790,6 +3798,7 @@ impl Backend for MockBackend {
                     published: None,
                     uex_api: None,
                     wiki_api: None,
+                    designs: None,
                 })
             })
         } else {
@@ -3798,7 +3807,7 @@ impl Backend for MockBackend {
         self.mcp_to_log();
         // The Plugins list's row follows (a no-op on the host's own thread).
         self.plugins.host().refresh();
-        Ok(st)
+        Ok(self.with_design_drafts(st))
     }
 
     fn mcp_switch(&self) -> crate::mcp::McpSwitch {
@@ -4067,6 +4076,15 @@ impl starorg_mcp::worker::Extractor for NoGameData {
 }
 
 impl MockBackend {
+    fn with_design_drafts(&self, st: McpStatus) -> McpStatus {
+        McpStatus {
+            design_drafts: self
+                .mcp_design_drafts
+                .load(std::sync::atomic::Ordering::SeqCst),
+            ..st
+        }
+    }
+
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
@@ -4697,6 +4715,13 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
         });
     }
     out
+}
+
+/// No folder: the mock has no assistant.
+impl super::design_drafts::DesignDraftsBackend for MockBackend {
+    fn design_drafts_folder(&self) -> Option<starorg_mcp::designs::drafts::Drafts> {
+        None
+    }
 }
 
 impl super::cockpit::CockpitBackend for MockBackend {

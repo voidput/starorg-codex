@@ -47,6 +47,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(contract::telemetry::ScreenHolds::default())
         // The `starorg-codex://open/...` link waiting for the UI (crate::openlink).
         .manage(openlink::PendingOpen::default())
+        // The watch over an assistant's cockpit drafts, while its switch is on.
+        .manage(contract::design_drafts::DraftsWatch::default())
         // The telemetry display window may call only its own commands (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![
             commands::list_channels,
@@ -115,13 +117,14 @@ fn backend() -> (
         let tray = b.tray_slot();
         let bg = b.clone();
         let background: Background = Box::new(move || {
-            // Leftover extraction folders, the cache folder's cap and unfinished patch-repo
-            // previews, off the start-up path.
+            // Leftover extraction folders, the cache folder's cap, unfinished patch-repo previews
+            // and an assistant's old cockpit drafts, off the start-up path.
             let house = bg.clone();
             let _ = std::thread::Builder::new()
                 .name("starorg-storage".into())
                 .spawn(move || {
                     house.patch_repo_housekeeping();
+                    house.design_drafts_housekeeping();
                     house.storage_housekeeping()
                 });
             // "Sync automatically after game exit" (Settings -> Online and privacy -> StarOrg Tools): a cheap

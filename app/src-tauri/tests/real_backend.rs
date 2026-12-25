@@ -4865,3 +4865,25 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
         std::fs::write(out.join("base.txt"), f.base.to_str().unwrap()).unwrap();
     }
 }
+
+/// "Let an assistant draft cockpit designs": saved in `config.toml`, off by default, and the
+/// other settings keep it.
+#[test]
+fn an_assistants_design_drafts_are_a_saved_switch() {
+    let f = Fake::new();
+    let dirs = AppDirs::under(&f.base.join("app"));
+    assert!(!f.backend.mcp_status().unwrap().design_drafts);
+    let on = f
+        .backend
+        .set_mcp_design_drafts(McpToggle { enabled: true })
+        .unwrap();
+    assert!(on.design_drafts && !on.running, "no server is started");
+    assert!(starorg_mcp::designs::allowed(&dirs));
+    let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
+    assert!(toml.contains("[mcp]\ndesign_drafts = true"), "{toml}");
+    let off = f
+        .backend
+        .set_mcp_design_drafts(McpToggle { enabled: false })
+        .unwrap();
+    assert!(!off.design_drafts && !starorg_mcp::designs::allowed(&dirs));
+}

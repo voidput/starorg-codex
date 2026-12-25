@@ -2,7 +2,8 @@
 //!
 //! A person pastes one into Claude Code, which runs the steps itself, or into the Claude chat
 //! app, which cannot run commands and walks the person through them. The prompts never ask Claude to download or install
-//! anything, and the server they connect is local and read-only. `docs/mcp.md` shows the
+//! anything, and the server they connect is local and changes nothing (cockpit drafts, with the
+//! player's switch on, wait for the player's save). `docs/mcp.md` shows the
 //! stdio prompt word for word (a test keeps the two the same).
 
 /// The name the server is registered under in a client.
@@ -24,7 +25,7 @@ pub fn claude_code_http(url: &str) -> String {
 
 /// For the command line server (`starorg-codex mcp`, stdio): set up once, works until removed.
 pub const STDIO_PROMPT: &str = "\
-Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
+Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.
 
 Do these steps in order and tell me what each one showed:
 
@@ -42,7 +43,7 @@ Good to know: the first question about a game build reads the game files once an
 /// through the steps: find the tool's full path, add the server to the app's config file,
 /// restart, check. The command line server over stdio: set up once, no token.
 pub const CHAT_PROMPT: &str = "\
-Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
+Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.
 
 You cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:
 
@@ -64,7 +65,7 @@ pub fn http_prompt(url: &str) -> String {
     let add = claude_code_http(url);
     format!(
         "\
-Connect Claude Code to my StarOrg Codex MCP server. It is running on this computer right now and answers questions about my Star Citizen game data. It is local and read-only.
+Connect Claude Code to my StarOrg Codex MCP server. It is running on this computer right now and answers questions about my Star Citizen game data. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save.
 
 The server needs a token, which I keep out of this chat: Claude Code reads it from the {CLIENT_TOKEN_ENV} environment variable that I set before starting Claude Code. Never ask me for the token, never print or echo that variable, and do not put the token into any command.
 

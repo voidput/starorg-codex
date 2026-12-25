@@ -12,9 +12,11 @@
   import { signalDef } from '@/lib/designer/signals';
   import { isMissing, readSignal, readingText, type MissingReading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, values, now, history = undefined, labelPx = 14, wide = 1 }: { el: ChartEl; values: TelemetrySignals | null; now: number; history?: ChartHistory | null; labelPx?: number; wide?: number } = $props();
+  const utc = inUtc();
   let w = $state(0);
   let h = $state(0);
   const uid = $props.id();
@@ -54,7 +56,7 @@
   const reads = $derived(
     lines.map((l) => {
       const r = readSignal(values, l.it.signal);
-      return { r, text: l.ok && !isMissing(r) ? readingText(r, l.def) : '\u2013' };
+      return { r, text: l.ok && !isMissing(r) ? readingText(r, l.def, { utc }) : '\u2013' };
     }),
   );
   const span = $derived((el.window_s ?? 300) * 1000);
@@ -78,7 +80,7 @@
   const named = $derived(h >= 60 && (legendFits || h >= 60 + px * 1.5 * lines.length));
   const legend = $derived(named ? px * 1.5 * (legendFits ? 1 : lines.length) + (legendFits ? 0 : 6) : h >= 60 ? px * 1.5 : 0);
   const axisX = $derived(h >= 96 ? px * 1.5 : 2);
-  const label = (v: number) => readingText({ t: 'number', v }, first);
+  const label = (v: number) => readingText({ t: 'number', v }, first, { utc });
   const ticks = $derived(ticksOf(range[0], range[1], Math.max(1, Math.min(4, Math.floor((h - legend - axisX) / (px * 2.4))))));
   const axisY = $derived(w >= 170 && h >= 70 ? Math.max(...ticks.major.map((t) => textWidth(label(t).length, px) * wide)) + 13 : 0);
   const box = $derived({ x: axisY, y: legend + 3, w: Math.max(1, w - axisY - 2), h: Math.max(1, h - legend - axisX - 6) });
