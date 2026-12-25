@@ -60,7 +60,8 @@ def main() -> None:
             cluster = clusters[s["cl"]] if "cl" in s else {}
             region = regions[cluster["r"]]["n"] if cluster.get("r") is not None else ""
             near = ", ".join(x for x in (cluster.get("n") or "", region) if x and x != s["n"])
-            places.append([known[body], s["c"], s["n"], s["loc"], near])
+            # A guild hall is a flag on the settlement it stands in.
+            places.append([known[body], "guildhall" if s.get("gh") else s["c"], s["n"], s["loc"], near])
     # The game turns only what is inside the zone. A place in the planet's file but outside it (some
     # ship graveyards in space) has no known position.
     inside = [p for p in places if math.hypot(*p[3]) < bodies[p[0]]["grid"]]

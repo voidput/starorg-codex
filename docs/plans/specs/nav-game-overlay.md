@@ -16,6 +16,10 @@ Builds on the [plugin framework](v2-plugin-framework.md), the [stream overlay](o
 the overlay designer (#160) and Open in Lab (#163). The Lab's side builds on its `live-position`
 spec, whose first phases (shared position, paste) are on its main branch.
 
+**Nyx I first** (owner, 2026-12-25). The page opens on Nyx I and is made for it: its 8 regions, guild
+halls and sites. The other bodies' places stay in the data and the search, with no work of their own
+for now. It makes one check urgent: Nyx I's turn offset has never been checked in the game (step 0b).
+
 ## What the video shows
 
 1. Pick a place, or click any point on a planet, on the website; press Directions, Send to desktop.
@@ -120,11 +124,13 @@ A **Send to StarOrg Codex** button on a map place, on any clicked point of a sur
 snare plan. A website cannot reliably talk to a program on the PC, but it can open a link:
 
 ```text
-starorg-codex://nav/go?v=1&ch=live&sys=Nyx&body=Nyx1&loc=<x>,<y>,<z>&sel=<lab id>&n=<name>
+starorg-codex://nav/go?v=1&body=Nyx1&loc=<x>,<y>,<z>&n=<name>&ch=live&sel=<lab id>
 starorg-codex://nav/snare?v=1&ch=live&sys=Stanton&pos=<x>,<y>,<z>&r=20000
     &from=<id>&to=<id>&cut=<metres before the destination>&n=<name>&plan=<Snares plan, encoded>
 ```
 
+- `nav/go` is built on both sides (Lab: branch `feat/open-in-codex`, not published): v, body and loc are
+  needed, the rest optional. The Lab's Copy button gives the same text, which the page's search box takes.
 - `loc` is metres in the body's own frame. The link carries everything, so the app needs no copy of
   the site list, and a point in the middle of nowhere works like a named place.
 - **A link is untrusted.** Rust parses it: known keys only, plain ids, finite numbers within the

@@ -25,10 +25,12 @@ pub enum OpenScreen {
     Shops,
     /// Missions & stats (the UI's `tele-missions` screen).
     Missions,
+    /// Navigation (the UI's `nav` screen); its text may be a place link ([`crate::navlink`]).
+    Navigation,
 }
 
 impl OpenScreen {
-    pub const ALL: [OpenScreen; 7] = [
+    pub const ALL: [OpenScreen; 8] = [
         OpenScreen::Blueprints,
         OpenScreen::Mining,
         OpenScreen::Commodities,
@@ -36,6 +38,7 @@ impl OpenScreen {
         OpenScreen::Wikelo,
         OpenScreen::Shops,
         OpenScreen::Missions,
+        OpenScreen::Navigation,
     ];
 
     /// The name in a link.
@@ -48,6 +51,7 @@ impl OpenScreen {
             OpenScreen::Wikelo => "wikelo",
             OpenScreen::Shops => "shops",
             OpenScreen::Missions => "missions",
+            OpenScreen::Navigation => "navigation",
         }
     }
 
@@ -68,6 +72,7 @@ impl OpenScreen {
             OpenScreen::Wikelo => "Wikelo",
             OpenScreen::Shops => "Shops",
             OpenScreen::Missions => "Missions & stats",
+            OpenScreen::Navigation => "Navigation",
         }
     }
 }

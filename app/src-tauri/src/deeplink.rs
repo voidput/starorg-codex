@@ -1,8 +1,10 @@
-//! The `starorg-codex://` links: how they reach the app and what the app does with them. Two
+//! The `starorg-codex://` links: how they reach the app and what the app does with them. Three
 //! kinds, routed by host in [`deliver`]:
 //!
 //! - `starorg-codex://open/<screen>?q=<text>` ([`crate::openlink`]): opens a screen with its
 //!   search filled in. Only navigates; works in every build, with or without the relay.
+//! - `starorg-codex://nav/go?...` ([`crate::navlink`]): the Navigation page on one spot. An open
+//!   link from there on.
 //! - `starorg-codex://relay/join?...` (docs/plans/specs/telemetry-relay.md, "Join link"): the
 //!   rest of this page.
 //!
@@ -428,10 +430,10 @@ fn host<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<RelayHost> {
     Some(RelayBackend::relay_host(b.0.as_ref()).clone())
 }
 
-/// An open link goes to [`deliver_open`]; anything else is a relay link: hold `raw` if it is
+/// An open or place link goes to [`deliver_open`]; anything else is a relay link: hold `raw` if it is
 /// a valid join link, then bring the window forward and tell the UI.
 fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
-    if crate::openlink::is_open_link(raw) {
+    if crate::openlink::is_open_link(raw) || crate::navlink::is_nav_link(raw) {
         deliver_open(app, raw);
         return;
     }

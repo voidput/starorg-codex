@@ -4744,6 +4744,7 @@ dependencies = [
  "starorg-devices",
  "starorg-lan",
  "starorg-mcp",
+ "starorg-nav",
  "starorg-net",
  "starorg-plugin-api",
  "starorg-plugin-host",

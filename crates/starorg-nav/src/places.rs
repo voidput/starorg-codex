@@ -21,6 +21,7 @@ pub const KINDS: &[(&str, &str)] = &[
     ("city", "City"),
     ("station", "Station"),
     ("outpost", "Outpost"),
+    ("guildhall", "Guild hall"),
     ("hab", "Habitation"),
     ("logistics", "Logistics site"),
     ("mining", "Extraction site"),

@@ -174,6 +174,8 @@ pub struct MockBackend {
     pub(crate) devices: super::mock_devices::MockDevices,
     /// Joystick slots over made-up files (mock_joysticks.rs).
     pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
+    /// Navigation's switch (contract/nav.rs).
+    pub(crate) nav_on: std::sync::atomic::AtomicBool,
     /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
@@ -551,6 +553,7 @@ impl MockBackend {
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
             joysticks: Default::default(),
+            nav_on: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
             cockpit_doc_reads: Default::default(),

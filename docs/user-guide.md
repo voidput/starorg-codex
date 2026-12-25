@@ -2599,6 +2599,38 @@ The page shows no lines, and says why, when:
 - the binds changed so much since you saved the order, or were so few, that the app cannot tell
   where they are now.
 
+## Navigation (experimental)
+
+A plugin, off by default (**Settings > Add-ons > Navigation**). Its page is in the **Game** group and
+opens on Nyx I.
+
+- **Day and night:** regions, guild halls, caves and other places, those in light first, with the time
+  left, the next sunset or sunrise and the next day as a bar. Pick another planet or moon, or another
+  kind of place, or search.
+- **A place from a website:** see below. It gets a card with its light.
+- **Where you are:** type `/showlocation` in the game's chat and paste the line into the search box right
+  away (the ground turns, so a minute late is up to 45 km off on Nyx I). With a place open, the page
+  gives the distance along the ground and the bearing.
+
+Times are worked out from the game's data for a level horizon. Hills and height shift them, and **no
+sunrise or sunset has been timed in the game yet**. The app does not read your position: only the line
+you paste, which it does not keep or send.
+
+### A place from a website
+
+StarOrg Lab, or any other site, can open a place in the app with a link. If the browser does not open
+the app, copy the link and paste it into the Navigation page's search box.
+
+```text
+starorg-codex://nav/go?v=1&body=<id>&loc=<x>,<y>,<z>[&n=<name>][&ch=live|ptu][&sel=<Lab id>]
+```
+
+- `body` is the game's code (`Nyx1`, `Stanton1b`). `loc` is metres from the body's centre in the frame
+  that turns with it, as three plain numbers. `n` is the name to show, at most 80 characters.
+- Example: `starorg-codex://nav/go?v=1&body=Nyx1&loc=-861870,164967,488168&n=Western%20Expanse`
+- Strict: no other parts, each at most once, at most 2048 characters. The link only opens the page on
+  that place. While the plugin is off the page says so. A website cannot tell whether the link worked.
+
 ## Links that open a screen
 
 A `starorg-codex://open/...` link opens the app on a screen with its search filled in. The
@@ -2620,6 +2652,7 @@ starorg-codex://open/<screen>[?q=<search, URL-encoded>]
 | `wikelo` | Wikelo | the trade search |
 | `shops` | Shops | the **Items** search |
 | `missions` | Missions & stats | its **Missions** tab (the page has no search box; the search is not used) |
+| `navigation` | Navigation | the search, or a place link in it |
 
 - **It only navigates.** A link never applies, launches the game, saves a setting or turns
   anything on, so the app asks nothing. With unsaved changes on the open screen, the usual
