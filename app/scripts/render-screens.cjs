@@ -350,6 +350,9 @@ const shots = [
       const el = document.getElementById('snd-g_load') || document.querySelector('[data-telemetry-sounds]');
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
     });
+    // A rule's fields stay inside its card: the page's own overflow check does not see that.
+    const out = await p.getByRole('list', { name: 'Alert rules' }).getByRole('listitem').evaluateAll((all) => all.filter((li) => [...li.querySelectorAll('*')].some((x) => x.getBoundingClientRect().right > li.getBoundingClientRect().right + 0.5)).length);
+    if (out) throw new Error(`${out} rules stick out of their card`);
   }, '&telemetry=gamelog&alerts=sound'],
   // Port notice (docs/plans/specs/telemetry-port-discovery.md): Settings says 2950, the pretend log 2942.
   ['telemetry-port-notice', 'telemetry', async (p) => {

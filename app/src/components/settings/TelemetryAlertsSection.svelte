@@ -109,7 +109,7 @@
           {@const th = thresholdText(r)}
           {@const snd = s ? ruleChoice(s.sounds, r.id, r.severity, r.sound !== null) : null}
           {@const dflt = r.sound !== null ? s.sounds[r.severity] : ({ kind: 'silent' } as const)}
-          <li class="grid gap-1 rounded-md border px-2 py-1.5">
+          <li class="grid grid-cols-1 gap-1 rounded-md border px-2 py-1.5">
             <div class="flex flex-wrap items-center gap-2">
               <Checkbox id={`rule-${r.id}`} checked={r.enabled} disabled={telemetryAlerts.busy} onCheckedChange={(c) => patch(r, { enabled: c === true })} aria-label={`Alert ${r.id}`} />
               <label for={`rule-${r.id}`} class="mono cursor-pointer">{r.id}</label>
