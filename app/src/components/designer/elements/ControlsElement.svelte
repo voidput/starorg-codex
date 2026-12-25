@@ -6,7 +6,8 @@
    * too). Every game press is ControlKey's: one press, one action, through the app's gate.
    */
   import { getContext } from 'svelte';
-  import type { PageEl, SelectorEl, StepperEl, ToggleEl } from '@/lib/designer/panel';
+  import type { PageEl, SelectorEl, StepperEl, ToggleEl, WheelEl } from '@/lib/designer/panel';
+  import { wheelLayout, wheelStep } from '@/lib/designer/wheel';
   import { aboutAction, blockedBy, gridFor, keyName, pageTarget, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
   import { evalRule, type RuleValues } from '@/lib/designer/rules';
   import { signalDef } from '@/lib/designer/signals';
@@ -20,7 +21,7 @@
   import MissingFace from './MissingFace.svelte';
   import '../controls.css';
 
-  type El = ToggleEl | SelectorEl | StepperEl | PageEl;
+  type El = ToggleEl | SelectorEl | StepperEl | PageEl | WheelEl;
   let { el, values, rule, now, pressable, preview = false, px = 15, wide = 1 }: { el: El; values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview?: boolean; px?: number; wide?: number } = $props();
 
   let w = $state(0);
@@ -29,7 +30,7 @@
   const nav = getContext<(() => PageNav) | undefined>('cockpit-pages');
 
   const shut = $derived(el.kind === 'page' ? null : blockedBy(el.enabled, rule));
-  const rules = $derived(el.kind === 'toggle' ? [el.when] : el.kind === 'selector' ? el.items.flatMap((c) => (c.when ? [c.when] : [])) : []);
+  const rules = $derived(el.kind === 'toggle' ? [el.when] : el.kind === 'selector' || el.kind === 'wheel' ? el.items.flatMap((c) => (c.when ? [c.when] : [])) : []);
   const lost = $derived(unreadable(rules, values));
   const lostWords = $derived(lost ? whyMissing(lost) : null);
 
@@ -46,6 +47,20 @@
   /** A last row with fewer choices is stretched over the width: no hole. */
   const last = $derived(el.kind === 'selector' ? el.items.length - grid.cols * (grid.rows - 1) : 1);
   const spanOf = (i: number) => (i < grid.cols * (grid.rows - 1) ? last : grid.cols);
+
+  // wheel: keys on a ring round the hub, the first at the top (lib/designer/wheel.ts)
+  const ring = $derived(el.kind === 'wheel' ? wheelLayout(el.items.length, w, h) : null);
+  let wheelBox = $state<HTMLDivElement | null>(null);
+  /** Arrow keys go round the wheel; Tab still leaves it. */
+  function wheelKey(e: KeyboardEvent) {
+    if (el.kind !== 'wheel' || !wheelBox) return;
+    const keys = [...wheelBox.querySelectorAll<HTMLElement>('.cp-wheel-slot button')];
+    const at = keys.findIndex((k) => k === document.activeElement || k.contains(document.activeElement));
+    const next = wheelStep(Math.max(0, at), keys.length, e.key);
+    if (next === null || at < 0) return;
+    e.preventDefault();
+    keys[next]?.focus();
+  }
 
   // stepper
   const def = $derived(el.kind === 'stepper' && el.signal ? signalDef(el.signal) : undefined);
@@ -86,6 +101,25 @@
         <span class="cp-choice" style:grid-column="span {spanOf(i)}">{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : 'off', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null)}</span>
       {/each}
     </div>
+  </div>
+{:else if el.kind === 'wheel'}
+  <div class="cp-wheel" role="group" aria-label={el.label ?? 'Wheel'} bind:this={wheelBox} bind:clientWidth={w} bind:clientHeight={h} onkeydown={wheelKey}>
+    {#if ring && ring.r > 0}
+      <svg class="cp-wheel-ring" width={w} height={h} aria-hidden="true">
+        <circle cx={ring.cx} cy={ring.cy} r={ring.r - 1} />
+        <circle class="cp-wheel-hub" cx={ring.cx} cy={ring.cy} r={ring.hub} />
+        {#each el.items as _, i (i)}
+          {@const a = (2 * Math.PI * (i + 0.5)) / el.items.length}
+          <line x1={ring.cx + ring.hub * Math.sin(a)} y1={ring.cy - ring.hub * Math.cos(a)} x2={ring.cx + (ring.r - 1) * Math.sin(a)} y2={ring.cy - (ring.r - 1) * Math.cos(a)} />
+        {/each}
+      </svg>
+      {#if el.label && ring.hub > px * 1.6}<span class="cp-label cp-wheel-label" style:left="{ring.cx}px" style:top="{ring.cy}px" style:max-width="{ring.hub * 1.6}px" style:font-size="{Math.min(px, ring.hub * 0.4)}px" aria-hidden="true">{el.label}</span>{/if}
+      {#each el.items as c, i (i)}
+        {@const lit = !lost && !!c.when && evalRule(c.when, rule)}
+        {@const k = ring.keys[i]}
+        <span class="cp-wheel-slot" style:left="{k.x - ring.key / 2}px" style:top="{k.y - ring.key / 2}px" style:width="{ring.key}px" style:height="{ring.key}px">{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : c.when ? 'off' : 'plain', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null, false)}</span>
+      {/each}
+    {/if}
   </div>
 {:else if el.kind === 'stepper'}
   <div class="cp-stepper" role="group" aria-label={el.label ?? 'Less or more'} data-upright={upright || undefined} bind:clientWidth={w} bind:clientHeight={h}>

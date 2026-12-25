@@ -62,7 +62,7 @@ export function labelSize(size: number, scale: number, wide = 1): number {
   return Math.max(size, least) * scale;
 }
 
-const KEYS: ReadonlySet<string> = new Set(['button', 'toggle', 'selector', 'stepper']);
+const KEYS: ReadonlySet<string> = new Set(['button', 'toggle', 'selector', 'stepper', 'wheel']);
 
 /**
  * Whether the names in a panel's body, `w` wide, need more room than a wide face leaves them at the
