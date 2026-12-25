@@ -10,6 +10,7 @@
   import PluginSection from './PluginSection.svelte';
   import TelemetryPluginPage from './TelemetryPluginPage.svelte';
   import BridgePluginPage from './BridgePluginPage.svelte';
+  import McpDesignDrafts from '@/components/settings/McpDesignDrafts.svelte';
   import McpPluginPage from './McpPluginPage.svelte';
   import RelayPluginPage from './RelayPluginPage.svelte';
   import VirpilPluginPage from './VirpilPluginPage.svelte';
@@ -38,6 +39,7 @@
       {#if settingUp && !p.enabled}<p class="text-[12.5px]" role="status">Choose below what it reads and the channel: that turns it on.</p>{/if}
     </Card.Content>
   </Card.Root>
+  {#if id === MCP_PLUGIN && p.state.state !== 'unavailable'}<McpDesignDrafts />{/if}
   {#if on || settingUp}
     <div class="grid gap-2">
       {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />

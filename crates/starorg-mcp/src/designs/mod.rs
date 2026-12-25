@@ -102,7 +102,7 @@ pub fn definitions() -> Vec<ToolDef> {
                     "id": {"type": "string", "description": "From designs_list."},
                     "shape": {"type": "string", "enum": pictures::SHAPES, "description": "For a design: the screen shape. Default: the one it is made for."},
                     "page": {"type": "integer", "minimum": 1, "maximum": pictures::MAX_PAGE, "description": "For a design: which page. Default: 1."},
-                    "width": {"type": "integer", "minimum": pictures::MIN_WIDTH, "maximum": pictures::MAX_SIDE, "description": "In pixels. Default: 960; the height is at most 1280, so an upright shape comes out narrower."}
+                    "width": {"type": "integer", "minimum": pictures::MIN_WIDTH, "maximum": pictures::MAX_SIDE, "description": "In pixels. Default: 960; the height is at most 1280, so an upright shape comes out narrower, and nothing is drawn larger than its own size."}
                 }),
                 &[],
             ),

@@ -1,0 +1,22 @@
+<script lang="ts">
+  /** What `design_picture` draws, off the screen (lib/designer/picture.ts): one page of a design, a panel or a look, with sample values. */
+  import CustomPanel from './CustomPanel.svelte';
+  import DesignPage from './DesignPage.svelte';
+  import LookPreview from './LookPreview.svelte';
+  import './designer.css';
+  import type { PicturePlan } from '@/lib/designer/picturePlan';
+  import { SAMPLE_MAKER, pageLook } from '@/lib/designer/viewer';
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+
+  let { plan, sample }: { plan: PicturePlan; sample: TelemetrySignals } = $props();
+</script>
+
+<div class="dz" style:width="{plan.w}px" style:height="{plan.h}px" style:background="#05070a" style:overflow="hidden">
+  {#if plan.what === 'design'}
+    <DesignPage page={plan.design.pages[plan.page]!} look={pageLook(plan.design, plan.page, plan.looks, SAMPLE_MAKER)} panelOf={plan.panelOf} {sample} shape={plan.shape} input="pointer" gap={8} preview />
+  {:else if plan.what === 'panel'}
+    <CustomPanel panel={plan.panel} look={plan.look} {sample} input="pointer" preview />
+  {:else}
+    <LookPreview look={plan.look} {sample} height={plan.h} />
+  {/if}
+</div>

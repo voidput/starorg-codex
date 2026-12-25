@@ -84,6 +84,7 @@ import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createJoysticksMock } from './mock-joysticks';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
+import { createDraftsMock } from './mock-drafts';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -743,7 +744,6 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&hooks=windows`: no launch hooks (Windows); `&hooks=nolug`: Linux without the LUG Helper.
   if (params.get('hooks') === 'windows') hooks = { supported: false, cli_on_path: false, scripts: [] };
   if (params.get('hooks') === 'nolug') hooks = { ...hooks, scripts: hooks.scripts.map((x) => ({ ...x, path: null, is_link: false, status: { state: 'missing' } })) };
-  let mcpDrafts = false;
   let mcp: T.McpStatus = clone(params.get('mcp') === 'on' ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status);
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
   // `?tray=none`: a desktop without a system tray (Settings > Look and window says so).
@@ -1253,8 +1253,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
 
+  // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|many|crowded`.
+  const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
+  // For the picture check (scripts/check-design-picture.cjs).
+  if (params.has('drafts')) Object.assign(globalThis, { __designDrafts: designDrafts });
+
   const h: Handlers = {
     ...cockpit.handlers,
+    ...designDrafts.handlers,
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
@@ -2169,10 +2175,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // Experimental local MCP server. The browser cannot listen on a port: "on" shows the
     // sample status of a running server (fixed URL and token). `?mcp=on` starts it on.
-    mcp_status: () => ({ ...clone(mcp), design_drafts: mcpDrafts }),
+    mcp_status: () => ({ ...clone(mcp), design_drafts: designDrafts.isOn() }),
     set_mcp_design_drafts: ({ req }) => {
-      mcpDrafts = req.enabled;
-      return { ...clone(mcp), design_drafts: mcpDrafts };
+      designDrafts.setOn(req.enabled);
+      return { ...clone(mcp), design_drafts: designDrafts.isOn() };
     },
     set_mcp_enabled: ({ req }) => {
       if (req.enabled && !mcp.running) {
@@ -2182,7 +2188,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         mcp = clone(SAMPLES.mcp_status);
         addLog('info', 'mcp', null, 'Local MCP server stopped');
       }
-      return { ...clone(mcp), design_drafts: mcpDrafts };
+      return { ...clone(mcp), design_drafts: designDrafts.isOn() };
     },
     memory_status: () => clone(memory),
     window_settings: () => clone(windowSettings),
@@ -2448,6 +2454,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // One window: no other window saves the cockpit layouts.
     async onCockpitLayouts() {
       return () => {};
+    },
+    async onDesignDrafts(cb) {
+      return designDrafts.onChange(cb);
     },
     async onPacks(cb) {
       return packsMock.onChange(cb);
