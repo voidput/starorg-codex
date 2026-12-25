@@ -8,7 +8,8 @@ updated: 2026-12-25
 # 2.1 cockpit designs over MCP: let Claude draft and edit them
 
 Owner ask (2026-12-25): "for 2.1 lets also allow the mcp to make designs for the cockpit fo people
-to use claude to edit thier designs".
+to use claude to edit thier designs". Confirmed the same day, with
+[overlay designs](overlay-designer.md) to use the same tools.
 
 Tracking issue: [#158](https://github.com/voidput/starorg-codex/issues/158).
 
@@ -32,6 +33,7 @@ Nothing reaches a cockpit, a phone or an overlay before that click.
    MCP server's page. Off: the tools are not listed. The game data tools stay read-only as today.
 3. **One set of rules.** The TypeScript parsers (`parsePanel`, `parseLook`, the layout parser)
    decide what a design may hold, as for Import. Rust does not get a second copy of them.
+   The document kind is a field from the start, so `overlay` joins later without a new tool.
 4. **Works with both ways to connect.** Most players use the command line server
    (`starorg-codex mcp`), which runs without the app. Drafts therefore go through a folder of
    the app's own data, not through the app's process.
@@ -46,6 +48,7 @@ Nothing reaches a cockpit, a phone or an overlay before that click.
 | `designs_list` | The player's designs, panels and looks, and the ready-made ones: id, name, kind, shape |
 | `design_read` | One of them in full, in the Share file format |
 | `design_draft` | Hands in a new design, panel or look, or a changed one (`replaces`: the id and the revision it was read at). Answers with a draft id and what the first check found |
+| `design_picture` | A drawing of a draft or a design with sample values (PNG), so the assistant sees its own layout. Needs the app open; else it says so |
 | `design_draft_status` | What the app made of it: dropped or unknown parts by element, or waiting, saved, discarded |
 
 Annotations: all but `design_draft` are read-only; `design_draft` is not destructive.
@@ -82,8 +85,9 @@ no monitor names are in any answer.
 2. `designs_list`, `design_read`, `design_guide` behind the switch, stdio and HTTP.
 3. `design_draft`, the draft folder and `design_draft_status`.
 4. The draft card with preview and compare, Save as new, Replace, Discard, bring back.
-5. Threat model rows, `docs/mcp.md`, the user guide, the setup prompts (they say "read-only" today).
-6. A trial: Claude makes and then edits one design per screen shape, from plain requests.
+5. `design_picture`: the app draws, never a screenshot of the screen; sample values only.
+6. Threat model rows, `docs/mcp.md`, the user guide, the setup prompts (they say "read-only" today).
+7. A trial: Claude makes and then edits one design per screen shape, from plain requests.
 
 ## Tests
 
@@ -93,8 +97,3 @@ no monitor names are in any answer.
   signals, path-like ids, thousands of files) are refused or shown as Import shows them.
 - An edit of a design changed in between asks first.
 - Every ready-made design read with `design_read` and drafted back is unchanged.
-
-## Open questions
-
-1. A picture of the draft for the assistant (a drawn PNG) would let it see its own work. It needs
-   the app open. In 2.1, or later?
