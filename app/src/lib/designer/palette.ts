@@ -64,7 +64,7 @@ function actionOf(e: DrawElement): string | null {
   if (e.kind === 'toggle') return e.on;
   if (e.kind === 'selector') return e.items[0]?.action ?? '';
   if (e.kind === 'stepper') return e.plus;
-  if (e.kind === 'page' || e.kind === 'sounds') return '';
+  if (e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map') return '';
   return null;
 }
 

@@ -51,6 +51,7 @@
   import CockpitViewScreen from '@/components/screens/CockpitViewScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import '@/lib/stores/contractMap.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { keepFocus } from '@/lib/focusKeeper';
   import { whatsNew } from '@/lib/stores/whatsNew.svelte';

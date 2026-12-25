@@ -59,7 +59,7 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
 export const PALETTE: readonly ElementKind[] = PALETTE_GROUPS.flatMap((g) => g.kinds);
@@ -94,6 +94,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   stepper: 'Less and more',
   page: 'Page button',
   sounds: 'Alert sounds',
+  map: 'Contract on the map',
   placeholder: 'Newer element',
 };
 
@@ -127,6 +128,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   stepper: 'Minus and plus round a value',
   page: 'Goes to a page of your design; nothing goes to the game',
   sounds: 'On, Critical only or Off for the alert sounds',
+  map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
 };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
@@ -158,7 +160,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   toggle: [8, 8],
   selector: [24, 10],
   stepper: [16, 7],
-  page: [8, 6], sounds: [24, 8],
+  page: [8, 6], sounds: [24, 8], map: [12, 8],
 };
 
 /** Kinds that need a signal (`signal`) to be kept on save. */
@@ -275,6 +277,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at, go: 'next' };
     case 'sounds':
       return { kind, at, label: 'Alert sounds' };
+    case 'map':
+      return { kind, at };
     default:
       return { kind, at, signal: signal ?? '' } as Element;
   }
@@ -534,7 +538,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
   if (el.kind === 'selector') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
-  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'clock') return el.label ? `${kind}: ${el.label}` : kind;
+  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;
   if ('signal' in el) return `${kind}: ${('label' in el && el.label) || el.signal || 'no signal'}`;
   return kind;

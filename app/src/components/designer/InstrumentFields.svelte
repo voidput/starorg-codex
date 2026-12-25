@@ -261,6 +261,9 @@
 {:else if el.kind === 'sounds'}
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   <p class="text-muted-foreground text-[11.5px]">On, Critical only or Off for the alert sounds of this PC. On and Critical only also turn on In app + sound. Alerts still show while it is off. A paired device shows it but cannot change it.</p>
+{:else if el.kind === 'map'}
+  {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
+  <p class="text-muted-foreground text-[11.5px]">Opens the place of the contract you track on StarOrg Lab's map, in this PC's browser: up to three places, else its system. It never shows the place's name. Nothing goes to the game. A paired device shows it but opens nothing.</p>
 {/if}
 {#if el.kind === 'button' || el.kind === 'toggle' || el.kind === 'selector' || el.kind === 'stepper'}
   <p class="text-muted-foreground text-[11.5px]">One press sends one action. A rule changes what it shows and which action that is; it never presses by itself.</p>

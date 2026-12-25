@@ -25,6 +25,7 @@
     "telemetry_mission_history",
     "telemetry_sessions",
     "telemetry_usage",
-    "cockpit_layouts_get"
+    "cockpit_layouts_get",
+    "open_lab"
   ]
 }
