@@ -170,7 +170,13 @@ pub(super) fn packs_samples() -> Vec<(&'static str, Value)> {
             }],
             docs: vec![],
         })
-        .unwrap();
+        .unwrap()
+        .map(|mut e| {
+            // The pack names the app's version, so its size follows the length of that number.
+            assert!(e.bytes > 0);
+            e.bytes = 902;
+            e
+        });
     let removed = b
         .packs_remove(PackRef {
             id: SAMPLE_ID.into(),
