@@ -178,6 +178,7 @@ pub fn hull(h: &Hull) -> FleetHull {
         ground: h.ground,
         npc_shared: h.npc_shared,
         cargo_scu: h.cargo_scu,
+        record: h.record.clone(),
     }
 }
 

@@ -2148,6 +2148,8 @@ export interface FleetHull {
   npc_shared: number;
   /** Cargo grid SCU of the stock loadout; null when not known. */
   cargo_scu: number | null;
+  /** The ship's own record, its StarOrg Lab id; null when several records share the name. */
+  record: string | null;
 }
 
 export interface OwnedHull {
@@ -2446,6 +2448,19 @@ export interface UpdateCheckRequest {
 /** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
  *  each lives in Rust (`ExternalLink::url`). */
 export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs';
+
+/** A StarOrg Lab page on one record; Rust builds the address (`LabRequest::url`). */
+export interface LabRequest {
+  /** LIVE or PTU: the Lab has no other data. */
+  channel: string;
+  target: LabTarget;
+}
+export type LabShipPage = 'time-to-kill' | 'missiles' | 'fire-targets';
+export type LabTarget =
+  /** `record`: `FleetHull.record`. */
+  | { kind: 'ship'; page: LabShipPage; record: string }
+  /** `ore`: one of `MineralDetail.ores`. */
+  | { kind: 'ore'; ore: string };
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';

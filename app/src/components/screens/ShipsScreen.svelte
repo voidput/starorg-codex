@@ -10,6 +10,8 @@
    * vectors), so a drag never waits for the back end.
    */
   import { onDestroy, tick, untrack } from 'svelte';
+  import LabMenu from '@/components/ships/LabMenu.svelte';
+  import { labHas } from '@/lib/lab';
   import Rocket from '@lucide/svelte/icons/rocket';
   import FileUp from '@lucide/svelte/icons/file-up';
   import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
@@ -619,6 +621,7 @@
                   {#if ov}<Badge variant="info" title={`An edit in Strings replaces this name${ov.long ? '' : ' (short name)'}; it wins over the prefix and rename.`}>Overridden in Strings</Badge>{/if}
                   {#if !h}<Badge variant="warning">Not in {chName}</Badge>{/if}
                   <span class="mono text-muted-foreground w-8 shrink-0 text-right text-[12px]" title={own ? `You own ${own.count}` : 'Added by hand'}>{own ? `×${own.count}` : ''}</span>
+                  {#if h?.record && labHas(app.target?.channel)}<LabMenu name={label(e.hull)} record={h.record} channel={app.target.channel} />{/if}
                   <span class="flex w-[9.5rem] shrink-0 justify-end gap-0.5 opacity-50 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
                     {@render act(`Rename ${label(e.hull)}`, Pencil, () => startRename(row.key, e.name ?? label(e.hull)))}
                     {#if e.name}{@render act(`Reset ${label(e.hull)} to its stock name`, RotateCcw, () => edit((x) => names.rename(x, e.hull, null)))}{/if}
@@ -700,6 +703,7 @@
                   <span class="text-muted-foreground mono shrink-0 text-[11.5px]">{(h.maker ?? '').toUpperCase()}</span>
                   <span class="text-muted-foreground w-12 shrink-0 text-[11.5px]">{h.ground ? 'ground' : 'ship'}</span>
                   {#if owned.has(fold(h.hull))}<span class="mono text-muted-foreground shrink-0 text-[11.5px]">×{owned.get(fold(h.hull))?.count}</span>{/if}
+                  {#if h.record && labHas(app.target?.channel)}<LabMenu name={h.name.trim()} record={h.record} channel={app.target.channel} />{/if}
                   <Button size="xs" variant={isListed ? 'ghost' : 'outline'} disabled={isListed} aria-label={isListed ? `${h.name.trim()} is in your list` : `Add ${h.name.trim()} to My ships`}
                     onclick={() => { edit((x) => names.addShip(x, h.hull)); said = `${h.name.trim()} added at position ${placed.length + 1}`; }}>{isListed ? 'Listed' : 'Add'}</Button>
                 </li>

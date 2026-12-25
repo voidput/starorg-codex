@@ -4650,6 +4650,23 @@ impl Backend for RealBackend {
         Ok(())
     }
 
+    fn open_lab(&self, req: LabRequest) -> CmdResult<()> {
+        let url = req.checked_url()?;
+        open::that_detached(&url).map_err(|e| {
+            AppError::new(
+                ErrorCode::Internal,
+                format!("cannot open the browser: {e}. The page is {url}"),
+            )
+        })?;
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            "Opened StarOrg Lab in the browser",
+        );
+        Ok(())
+    }
+
     fn install_update(&self) -> CmdResult<UpdateStatus> {
         self.log(LogLevel::Info, None, None, "Installing an update");
         self.update.install(self.updates_on())

@@ -778,72 +778,7 @@ pub(super) fn rules(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
 
 // --- labs map links -----------------------------------------------------------------------
 
-/// The StarOrg Labs map page. It reads its view from the query string and drops values it
-/// does not know, so a link to a place it lacks still opens the system.
-const LABS_MAP: &str = "https://lab.starorg.tools/map.html";
-
-/// What a labs map link opens on.
-#[derive(Default)]
-pub(super) struct MapView<'a> {
-    pub system: Option<&'a str>,
-    /// A starmap record (`StarMapObject.Stanton1_Lorville`) or its bare name.
-    pub place: Option<&'a str>,
-    /// Open the place's surface (a planet or moon).
-    pub surface: bool,
-    /// An ore element (`quantainium_raw`), shown on the mining tab.
-    pub ore: Option<&'a str>,
-}
-
-/// `StarMapObject.Stanton1` -> `Stanton1`; anything but letters, digits, `_` and `-` -> None.
-fn map_id(record: &str) -> Option<&str> {
-    let id = record.strip_prefix("StarMapObject.").unwrap_or(record);
-    (!id.is_empty()
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-    .then_some(id)
-}
-
-/// `gold_ore` / `quantainium_raw` -> the map's ore id (`gold`, `quantainium`; it spells
-/// aluminium the British way).
-fn map_ore(element: &str) -> Option<String> {
-    let e = element.to_ascii_lowercase();
-    let base = e
-        .strip_suffix("_ore")
-        .or_else(|| e.strip_suffix("_raw"))
-        .unwrap_or(&e);
-    let base = if base == "aluminum" {
-        "aluminium"
-    } else {
-        base
-    };
-    map_id(base).map(str::to_string)
-}
-
-/// A link to the labs map for the channel (LIVE and PTU only: the map has no others).
-pub(super) fn labs_map(channel: &str, v: &MapView<'_>) -> Option<String> {
-    let ch = channel.to_ascii_lowercase();
-    if ch != "live" && ch != "ptu" {
-        return None;
-    }
-    let mut q = vec![format!("channel={ch}")];
-    if let Some(sys) = v.system.and_then(map_id) {
-        q.push(format!("sys={sys}"));
-    }
-    if let Some(id) = v.place.and_then(map_id) {
-        q.push(format!("sel={id}"));
-        if v.surface {
-            q.push(format!("surf={id}"));
-        }
-    }
-    if let Some(ore) = v.ore.and_then(map_ore) {
-        q.push("tab=mining".into());
-        q.push(format!("ore={ore}"));
-    } else if v.surface {
-        q.push("tab=mining".into());
-    }
-    Some(format!("{LABS_MAP}?{}", q.join("&")))
-}
+pub(super) use starorg_core::lab::{MapView, map as labs_map};
 
 /// A starmap place's map link (its own record; a surface place opens its body's surface).
 fn place_map(ctx: &Ctx<'_>, p: &Value) -> Option<String> {

@@ -31,3 +31,12 @@ export async function openLink(link: T.ExternalLink): Promise<void> {
     toast('error', `Could not open ${LINKS[link].label}`, `${toContractError(e).message} The link is ${LINKS[link].url}`);
   }
 }
+
+/** A StarOrg Lab page on one record (lib/lab.ts), in the browser. */
+export async function openLab(channel: string, target: T.LabTarget): Promise<void> {
+  try {
+    await api.openLab({ channel, target });
+  } catch (e) {
+    toast('error', 'Could not open StarOrg Lab', toContractError(e).message);
+  }
+}

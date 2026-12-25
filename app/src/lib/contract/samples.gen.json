@@ -20954,6 +20954,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -20963,6 +20964,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -20972,6 +20974,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -20981,6 +20984,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -20990,6 +20994,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -20999,6 +21004,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -21008,6 +21014,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -21017,6 +21024,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -21026,6 +21034,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -21035,6 +21044,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -21044,6 +21054,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -21053,6 +21064,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -21062,6 +21074,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -21071,6 +21084,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -21080,6 +21094,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -21089,6 +21104,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -21098,6 +21114,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -21107,6 +21124,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -21116,6 +21134,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -21125,6 +21144,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
@@ -21369,6 +21389,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -21378,6 +21399,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -21387,6 +21409,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -21396,6 +21419,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -21405,6 +21429,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -21414,6 +21439,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -21423,6 +21449,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -21432,6 +21459,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -21441,6 +21469,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -21450,6 +21479,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -21459,6 +21489,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -21468,6 +21499,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -21477,6 +21509,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -21486,6 +21519,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -21495,6 +21529,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -21504,6 +21539,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -21513,6 +21549,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -21522,6 +21559,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -21531,6 +21569,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -21540,6 +21579,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
@@ -21674,6 +21714,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -21683,6 +21724,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -21692,6 +21734,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -21701,6 +21744,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -21710,6 +21754,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -21719,6 +21764,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -21728,6 +21774,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -21737,6 +21784,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -21746,6 +21794,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -21755,6 +21804,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -21764,6 +21814,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -21773,6 +21824,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -21782,6 +21834,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -21791,6 +21844,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -21800,6 +21854,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -21809,6 +21864,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -21818,6 +21874,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -21827,6 +21884,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -21836,6 +21894,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -21845,6 +21904,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
@@ -27897,6 +27957,7 @@
     "shops_ready": false,
     "uex_folder": "/home/pilot/.cache/starorg-codex/mcp/uex"
   },
+  "open_lab": null,
   "open_link": null,
   "open_link_event": "open-link",
   "open_pending_link": {
@@ -38187,6 +38248,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -38196,6 +38258,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -38205,6 +38268,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -38214,6 +38278,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -38223,6 +38288,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -38232,6 +38298,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -38241,6 +38308,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -38250,6 +38318,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -38259,6 +38328,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -38268,6 +38338,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -38277,6 +38348,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -38286,6 +38358,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -38295,6 +38368,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -38304,6 +38378,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -38313,6 +38388,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -38322,6 +38398,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -38331,6 +38408,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -38340,6 +38418,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -38349,6 +38428,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -38358,6 +38438,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
