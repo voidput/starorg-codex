@@ -14,13 +14,15 @@
   import { share } from '@/lib/stores/shareState.svelte';
 
   share.ensure();
+  /** The stream overlay too: while it is off this is where it is turned on (the sidebar leaves it out). */
+  const ROWS = [...SHARE_SCREENS, 'share-overlay'] as const;
   const TONE = { on: 'success', off: 'muted', attention: 'warning' } as const;
 </script>
 
 <div class="grid max-w-[900px] gap-3">
   <p class="text-muted-foreground text-[13px]">Each is off until you turn it on, and each says what it sends.</p>
   <ul class="grid gap-2" aria-label="Ways of sharing">
-    {#each SHARE_SCREENS as id (id)}
+    {#each ROWS as id (id)}
       {const s = $derived(share.states[id])}
       {#if s.mark !== 'gone'}
         <li class="bg-card flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-4 py-3">
