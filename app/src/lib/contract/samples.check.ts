@@ -232,6 +232,7 @@ interface Samples {
   window_settings: T.WindowSettings;
   set_window_settings: T.WindowSettings;
   open_link: null;
+  open_lab: null;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;
   telemetry_configure: T.TelemetryConfigureResult;

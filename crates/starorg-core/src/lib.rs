@@ -23,6 +23,7 @@ pub mod groups;
 pub mod gz;
 pub mod hooks;
 pub mod ini;
+pub mod lab;
 pub mod legacy;
 pub mod lock;
 pub mod memlimit;

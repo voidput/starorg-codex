@@ -1516,6 +1516,7 @@ fn mock_catalog() -> starorg_core::fleet::Catalog {
                 npc_shared: if ground { 0 } else { 2 },
                 namesake: true,
                 cargo_scu: mock_cargo(id),
+                record: id.strip_prefix("vehicle_Name").map(str::to_string),
             })
             .collect(),
     )
@@ -3745,6 +3746,17 @@ impl Backend for MockBackend {
             None,
             None,
             &format!("Opened the {} link ({})", link.label(), link.url()),
+        );
+        Ok(())
+    }
+
+    fn open_lab(&self, req: LabRequest) -> CmdResult<()> {
+        let url = req.checked_url()?;
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &format!("Opened StarOrg Lab ({url})"),
         );
         Ok(())
     }

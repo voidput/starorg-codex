@@ -144,6 +144,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   open_release_page: [Record<string, never>, null];
   install_update: [Record<string, never>, T.UpdateStatus];
   open_link: [{ link: T.ExternalLink }, null];
+  open_lab: [{ req: T.LabRequest }, null];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
   memory_status: [Record<string, never>, T.MemoryStatus];
@@ -265,6 +266,7 @@ export const COMMANDS = [
   'open_release_page',
   'install_update',
   'open_link',
+  'open_lab',
   'dev_status',
   'dev_open',
   'dev_close',
@@ -730,6 +732,7 @@ export const api = {
   installUpdate: () => call('install_update', none),
   /** Support / Buy me a coffee in the system browser. An allowlist: the URLs live in Rust. */
   openLink: (link: T.ExternalLink) => call('open_link', { link }),
+  openLab: (req: T.LabRequest) => call('open_lab', { req }),
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),

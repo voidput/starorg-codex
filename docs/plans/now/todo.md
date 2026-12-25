@@ -132,7 +132,7 @@ Apply
 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links — [[specs/v21-timers-sounds-links]] ([plain](../specs/v21-timers-sounds-links.md))
 
 - [ ] Owner: T1 (online hangar timing source), publish `starorg-codex-designs`, confirm the Sedona voice
-- [ ] 2.1: Open in Lab links
+- [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): built on `feat/open-in-lab`; owner: open a few ships and ores from the app
 - [ ] 2.1: refinery orders on the bridge
 - [ ] 2.1: hangar and contested-zone timers, then their sounds
 - [ ] 2.1: alert sounds on a paired device ([#114](https://github.com/voidput/starorg-codex/issues/114))

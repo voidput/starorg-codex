@@ -146,8 +146,14 @@ asked.
 **Support, Buy me a coffee and Patreon** (footer and Footer > About) open `discord.gg`,
 `buymeacoffee.com` or `patreon.com` in your browser, only when you click them. The app itself
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
-link next to the UEX token (Settings > Online and privacy) works the same way. The app can open only these
-four fixed addresses.
+link next to the UEX token (Settings > Online and privacy) works the same way.
+
+**Open in Lab** (Ships and Mining) opens a page of `lab.starorg.tools` in your browser, only when
+you click it. The address names the page, LIVE or PTU, and the ship or ore; nothing about you,
+your fleet or your game is in it.
+
+Apart from these addresses, a sign-in you start and pages this document names, the app opens
+nothing in your browser.
 
 ## Plugins
 

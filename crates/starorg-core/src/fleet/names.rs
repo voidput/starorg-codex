@@ -277,6 +277,7 @@ mod tests {
             npc_shared: 0,
             namesake: true,
             cargo_scu: None,
+            record: None,
         }
     }
 

@@ -326,6 +326,8 @@ pub trait Backend:
     /// Footer / About links (Support, Buy me a coffee) in the system browser. The webview
     /// names an allowlisted link; the URL lives in Rust ([`ExternalLink::url`]).
     fn open_link(&self, link: ExternalLink) -> CmdResult<()>;
+    /// "Open in Lab": a StarOrg Lab page in the system browser ([`LabRequest::url`]).
+    fn open_lab(&self, req: LabRequest) -> CmdResult<()>;
 
     // Experimental local MCP server (docs/mcp.md): off at every start, loopback only.
     fn mcp_status(&self) -> CmdResult<McpStatus>;
@@ -498,6 +500,7 @@ commands! {
     open_release_page() -> ();
     install_update() -> UpdateStatus;
     open_link(link: ExternalLink) -> ();
+    open_lab(req: LabRequest) -> ();
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
     memory_status() -> MemoryStatus;
@@ -648,6 +651,7 @@ macro_rules! contract_handler {
             $crate::contract::open_release_page,
             $crate::contract::install_update,
             $crate::contract::open_link,
+            $crate::contract::open_lab,
             $crate::contract::dev::dev_status,
             $crate::contract::dev::dev_open,
             $crate::contract::dev::dev_close,
@@ -940,6 +944,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "open_release_page",
     "install_update",
     "open_link",
+    "open_lab",
     "dev_status",
     "dev_open",
     "dev_close",
