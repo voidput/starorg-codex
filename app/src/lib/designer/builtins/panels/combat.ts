@@ -4,7 +4,7 @@
  * front, back, left, right. A value the game does not send says so: no panel here calls it clear.
  * Read-only data; one author at a time owns this file.
  */
-import type { BannerEl, ButtonEl, Element, LampEl, ReadoutEl, Rect, ShieldEl, ShipEl, StackEl, TextSize, ToneRule } from '../../panel.ts';
+import type { BannerEl, ButtonEl, Element, ReadoutEl, Rect, ShieldEl, ShipEl, StackEl, TextSize, ToneRule } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
 import { inShip, panels } from '../_panels.ts';
 
@@ -81,11 +81,11 @@ function gunsReady(at: Rect, ready: Rect, fitted: Rect): StackEl {
 type Setting = Omit<ReadoutEl, 'at'>;
 const WEAPONS: Setting = { kind: 'readout', signal: 'control.power.weapons', label: 'Weapons', map: { ON: 'On', OFF: 'Off' }, tones: [{ is: 'OFF', tone: 'danger' }] };
 const GIMBALS: Setting = { kind: 'readout', signal: 'control.weapons.gimbals', label: 'Gimbals', map: { FREE: 'Free', LOCKED: 'Locked' } };
-const GUN_STATE: readonly (Setting | Omit<LampEl, 'at'>)[] = [
+const GUN_STATE: readonly Setting[] = [
   WEAPONS,
   GIMBALS,
   { kind: 'readout', signal: 'control.weapons.pip_lag', label: 'Pip', map: { LEAD: 'Lead', LAG: 'Lag' } },
-  { kind: 'lamp', signal: 'control.weapons.stagger', label: 'Stagger', map: { ON: 'On', OFF: 'Off' } },
+  { kind: 'readout', signal: 'control.weapons.stagger', label: 'Stagger', map: { ON: 'On', OFF: 'Off' } },
 ];
 /** The four settings in `columns`, inside `at` (its sides divide evenly). */
 function gunState([x, y, w, h]: Rect, columns: number): Element[] {

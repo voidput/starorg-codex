@@ -476,11 +476,12 @@ const shots = [
     await p.getByRole('tab', { name: /^Stats/ }).click();
     await p.waitForTimeout(400);
   }, '&telemetry=missions'],
-  // Sharing: the four rows; then each way of sharing on its own page.
+  // Sharing: its three rows (Stream overlay is an entry of its own in the sidebar); then each way of sharing on its own page.
   ['cockpit-sharing', 'tele-sharing', async (p) => {
     const rows = p.getByRole('list', { name: 'Ways of sharing' }).getByRole('listitem');
     await rows.first().waitFor();
-    if ((await rows.count()) !== 4) throw new Error(`${await rows.count()} ways of sharing`);
+    const names = await rows.getByRole('heading').allInnerTexts();
+    if (names.join() !== 'Programs on this PC,Team relay,Phone or tablet') throw new Error(`ways of sharing: ${names.join()}`);
   }, '&telemetry=on&plugins=on&lan=on&overlay=on&relay=sharing'],
   ['cockpit-share-bridge', 'share-bridge', async (p) => p.getByRole('button', { name: /^Key presses/ }).waitFor(), '&plugins=on'],
   ['cockpit-share-bridge-off', 'share-bridge', async (p) => p.getByText('Telemetry bridge is off.').waitFor(), '&plugins=mix'],

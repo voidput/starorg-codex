@@ -142,7 +142,7 @@
   onkeydowncapture={touched}
 >
   {#if why}
-    <p class={cn('text-muted-foreground min-w-0 flex-1 leading-snug', slim ? 'truncate text-[13px]' : 'line-clamp-2 text-[14px]')} role="status" title={why}>{why}</p>
+    <p class={cn('text-muted-foreground min-w-0 flex-1 leading-snug', slim ? 'truncate text-[13px]' : 'line-clamp-3 text-[14px]')} role="status" title={why}>{why}</p>
   {:else if controls.loadError}
     <p class="text-warning min-w-0 flex-1 truncate text-[14px]" role="status">The game's actions could not be read.</p>
   {:else if !controls.list}
