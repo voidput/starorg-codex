@@ -452,6 +452,10 @@ each layer comes from.
   is listed under Not owned and progress says e.g. *10 owned · 4 maybe*. Ownership is per
   character and channel (PTU progress is not LIVE progress). The list shows as soon as the
   build's blueprints are read and reloads after an import, a pull or a re-scan.
+- **Some blueprints you own may be missing.** The app finds them in Game.log and the older logs
+  the game keeps in `logbackups`. If a log was deleted, for example by reinstalling the game, the
+  blueprints received in it cannot be found there. An import from Smart Citizen or a pull from
+  StarOrg Tools can add them.
 - **Search** (`/` focuses it, Down goes to the list, Escape clears it) matches the name, record,
   type and maker, and the title, faction and star system of a mission that awards the
   blueprint: type a mission or faction to see what it can award. Matches are highlighted.

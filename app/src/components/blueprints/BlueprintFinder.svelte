@@ -309,6 +309,12 @@
   />
   <FinderFilters {v} {prefs} {set} {flip} {scopeAll} characters={data?.characters ?? []} {nFilters} onclear={() => set(clearFacets(prefs))} sortNote={byMission ? 'Missions: most still to get first' : null} />
 
+  {#if v && v.total > 0}
+    <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]" role="note">
+      <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <span>Some blueprints you own may be missing here. The app finds them in Game.log and the older logs the game keeps, so any whose log was deleted cannot be found.{#if onsources}{' '}<button type="button" class="text-primary underline-offset-2 hover:underline" onclick={onsources}>Ownership sources</button> has other ways to add them.{/if}</span>
+    </p>
+  {/if}
   {#if skipped}
     <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]" role="note">
       <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />

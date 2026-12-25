@@ -124,7 +124,7 @@
       <Dialog.Title>{mode ? TITLES[mode] : ''}</Dialog.Title>
       <Dialog.Description>
         {#if mode === 'rescan'}
-          Reads Game.log and every log backup of {target.channel}{view.shared_with ? ` and ${view.shared_with}` : ''} from the start and rebuilds the blueprints found there. Entries from Smart Citizen or StarOrg Tools stay unless you tick Replace.
+          Reads Game.log and every log backup of {target.channel}{view.shared_with ? ` and ${view.shared_with}` : ''} from the start and rebuilds the blueprints found there. Entries from Smart Citizen or StarOrg Tools stay unless you tick Replace. A blueprint whose log was deleted cannot be found.
         {:else if mode === 'reset'}
           For after a wipe: removes the blueprints one character has received so far, from the game logs, Smart Citizen and StarOrg Tools. They stay removed when the logs are read again. Blueprints you receive from now on are added as usual. A copy of the list is saved first.
         {:else}

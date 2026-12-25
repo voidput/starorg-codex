@@ -40,7 +40,7 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 - Two new alerts: Pull up (sinking fast close to the ground with the gear up; not yet tried in flight) and High heart rate (off until you turn it on).
 - Hold to switch off: on cockpit screens, turning off shields, weapons or G-safe, and opening or unlocking doors, takes a 0.6 second hold.
 - Full dashboard and Pocket show peak G and the coupled, G-safe and ESP state while you fly.
-
+- Blueprints: a note says that some you own may be missing, because the app finds them in the game's logs and old logs can be gone.
 - WHERE TO GET lines on about 125 more armour and clothing items. Home asks to re-apply once for this.
 
 ### Where things moved
