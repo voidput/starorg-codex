@@ -24,7 +24,7 @@
    * - Session (id `events`): this session, the server, Game.log events and People; Stats: Play
    *   time, Ships, Mission stats and Shard history;
    * - Recordings: recordings and the raw frame, then the endpoint and schema.
-   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpit > Display window and the
+   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpits > Display settings and the
    * display's bar): on Live telemetry, once the window has been left alone for 10 s, a change of
    * what you do in game brings back Now with the Cockpit at the top. A tab you pick waits for
    * the next change; Missions & stats is never switched.
@@ -269,7 +269,7 @@
     const up = connected;
     untrack(() => controls.sync(r, up));
   });
-  // "Cockpit buttons" (Cockpit > Display window; one switch for both PC windows, on by default):
+  // "Cockpit buttons" (Cockpits > Display settings; one switch for both PC windows, on by default):
   // the cockpit's lamps, gauges and pills press their game actions.
   function readCockpitButtons(): boolean {
     try {

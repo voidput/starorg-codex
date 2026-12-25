@@ -130,8 +130,8 @@
       id="tele-sound-display"
       size="sm"
       class={ROW}
-      label="Play sounds in the display window"
-      hint="While the display window is open it plays the sounds and this window stays silent; closed, this window plays them. Never both."
+      label="Play sounds in the display"
+      hint="While a display is open it plays the sounds and this window stays silent; closed, this window plays them. Never both."
       checked={s.display}
       disabled={busy}
       onchange={(on) => void save({ ...s, display: on })}

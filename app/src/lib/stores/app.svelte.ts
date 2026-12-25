@@ -12,21 +12,21 @@ import type * as T from '@/lib/contract/types';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
-import { findNav, isScreen, type ScreenId } from '@/lib/nav';
+import { findNav, landingOf, type OldScreenId, type ScreenId } from '@/lib/nav';
 import { openRequestOf, searchFor, type OpenRequest } from '@/lib/openlink';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
 import { blockedReason, warningText } from '@/lib/messages';
 import { hiddenOlder, visibleChannels, type HiddenChannel } from '@/lib/channelvis';
 import { ApplyQueue, autoTitle, feedQueue, notDoneTail, queuedToast, queueRefusal, TRIGGER_WORDS, type Decision } from '@/lib/applyQueue';
 
-function initialScreen(): ScreenId {
+function initialPlace(): { screen: ScreenId; settings: boolean } {
   try {
-    const s = new URLSearchParams(window.location.search).get('screen');
-    return isScreen(s) ? s : 'home';
+    return landingOf(new URLSearchParams(window.location.search).get('screen')) ?? { screen: 'home', settings: false };
   } catch {
-    return 'home';
+    return { screen: 'home', settings: false };
   }
 }
+const FIRST = initialPlace();
 
 /** Unsaved edits a screen holds (Enhancements). Navigation and Apply ask before dropping them. */
 export interface Draft {
@@ -57,7 +57,11 @@ class AppState {
   /** The wizard is open (first run, or re-run from Settings). */
   wizard = $state(false);
   /** Current screen; `?screen=` deep-links it (headless renders). */
-  screen = $state<ScreenId>(initialScreen());
+  screen = $state<ScreenId>(FIRST.screen);
+  /** Cockpits opens its "Display settings" part on its next open (a link to the older Display window page). */
+  displaySettings = $state(FIRST.settings);
+  /** Cockpit view opens in full window on its next open ("This window" on a cockpit's card). */
+  viewFull = $state(false);
   /** Bumped on every navigation so the frame moves focus to <main>. */
   navSeq = $state(0);
   /** Refresh counter: screens reload their data when this or the channel changes. */
@@ -356,7 +360,9 @@ class AppState {
     else proceed();
   }
 
-  go(s: ScreenId): void {
+  go(to: ScreenId | OldScreenId): void {
+    const { screen: s, settings } = landingOf(to)!;
+    if (settings) this.displaySettings = true;
     if (this.openRequest && this.openRequest.screen !== s) this.openRequest = null;
     if (s === this.screen) {
       this.navSeq++;

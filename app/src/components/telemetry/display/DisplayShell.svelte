@@ -202,7 +202,7 @@
 <div class={['td-root bg-background text-foreground flex h-full flex-col', below && belowOn && 'td-with-bar']} oncontextmenu={noMenu} role="presentation">
   {@render bar({ link, channel: v.target?.channel ?? null, now: v.gameContext?.word ?? null, place: shortPlace, toggle, ontoggle })}
   {#if above}{@render above()}{/if}
-  <main class="min-h-0 flex-1" aria-label="Telemetry display">
+  <main class="min-h-0 flex-1" aria-label="Cockpit display">
     {#if extra}
       <div class="h-full overflow-y-auto">{@render extra()}</div>
     {:else if !st}

@@ -1,23 +1,20 @@
 <script lang="ts">
   /**
-   * Cockpit > Cockpit view (docs/plans/specs/v2-panel-designer.md 5.4): one of your screen
-   * designs live in this window, or full window (Escape leaves it), and the same design on the
-   * telemetry display windows ("Show on the display window": the display draws it in place of its
-   * classic pages until "Classic pages" is chosen; both windows share the choice through
-   * localStorage, no new Rust command). This window's input kind is set here (Automatic: a coarse
-   * pointer is touch), never stored in the design. The stream runs while the page is open, as on
-   * Live telemetry.
+   * Cockpit view (docs/plans/specs/v2-panel-designer.md 5.4): one cockpit live in this window, or
+   * full window (Escape leaves it). Not in the sidebar: Cockpits ("This window", which opens it in
+   * full window) and the Designer lead here, and "Back to Cockpits" leads back. This window's input
+   * kind is set here (Automatic: a coarse pointer is touch), never stored in the design. The stream
+   * runs while the page is open, as on Live telemetry.
    */
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minimize from '@lucide/svelte/icons/minimize';
   import Copy from '@lucide/svelte/icons/copy';
-  import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
   import { Button } from '@/components/ui/button';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
-  import ReadyMade from '@/components/designer/ReadyMade.svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { missingScreen, showInView } from '@/lib/designer/show';
@@ -31,14 +28,11 @@
   import AlertNow from '@/components/telemetry/AlertNow.svelte';
   import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
-  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor, viewWin } from '@/lib/designer/viewer';
-  import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
-  import { DISPLAY_SLOTS, displayName, type DisplaySlot } from '@/lib/display';
-  import { displays } from '@/lib/stores/displays.svelte';
+  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor } from '@/lib/designer/viewer';
+  import OpenOn from '@/components/telemetry/displays/OpenOn.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { followPage } from '@/lib/followPage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
-  import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
@@ -68,7 +62,6 @@
     controls.confirmOpen = false;
     controls.confirm = null;
   });
-  $effect(() => displayWin.watch());
 
   const uid = $props.id();
   const read = (k: string) => {
@@ -88,15 +81,9 @@
   };
   let chosen = $state(read(VIEW_DESIGN_KEY('main')));
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
-  /** The displays that show a design: the open ones, or the first with none open. */
-  const withDesign = $derived((displayWin.open ? displayWin.openSlots : [DISPLAY_SLOTS[0]]).filter((s) => displays.shows[s]));
-  /** Named by number once there is more than one to tell apart. */
-  const numbered = $derived(displayWin.openSlots.length > 1 || withDesign.some((s) => s > 1));
-  const readInput = (s: DisplaySlot): string => parseInputChoice(read(VIEW_INPUT_KEY(viewWin(s)))) ?? 'auto';
-  let displayInputs = $state<Record<DisplaySlot, string>>({ 1: readInput(1), 2: readInput(2), 3: readInput(3) });
-  let full = $state(false);
-  /** The ready-made list in place of the design (its own button; always with no design to show). */
-  let browse = $state(false);
+  /** Asked for by a card's "This window": at once, as soon as there is something to show. */
+  let full = $state(app.viewFull);
+  app.viewFull = false;
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.shown, chosen));
@@ -118,6 +105,11 @@
   const input = $derived(screenInput(inputChoice === 'auto' ? null : inputChoice, coarse));
   const context = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
   const shape = $derived(shapeOf(box.w, box.h));
+  // Nothing was ever picked here and there is none of your own: Cockpits has them all.
+  const nothing = $derived(designer.loaded && !design && !gone);
+  $effect(() => {
+    if (nothing) untrack(() => app.go('tele-screens'));
+  });
 
   // Full window: a modal dialog (bits-ui): focus kept inside and starting on the way out, the
   // page behind inert and not scrolling, Escape leaves, focus back on "Full window".
@@ -132,7 +124,6 @@
     const mine = duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name)));
     try {
       await designer.change((l) => putDesign(l, mine));
-      browse = false;
       pick(mine.id);
       toast('success', `${mine.name} is yours`, 'Edit in the Designer changes it.');
     } catch (e) {
@@ -143,35 +134,22 @@
     inputChoice = v;
     write(VIEW_INPUT_KEY('main'), v === 'auto' ? null : v);
   }
-  function setDisplayInput(s: DisplaySlot, v: string) {
-    displayInputs[s] = v;
-    write(VIEW_INPUT_KEY(viewWin(s)), v === 'auto' ? null : v);
-  }
-  function classicOnDisplay(s: DisplaySlot) {
-    const name = numbered ? displayName(s) : 'The display window';
-    displays.setScreen(s, null);
-    toast('info', `${name} shows its classic pages again`);
-  }
 </script>
 
 {#if !designer.loaded}
   <p class="text-muted-foreground text-[13px]">Reading your designs…</p>
-{:else if !design || browse}
-  <div class="dz grid gap-4">
+{:else if !design}
+  <div class="grid justify-items-start gap-3">
     <DesignerFileNotice />
     {#if gone}<p class="text-[14px]" role="status" data-screen-missing><span class="font-semibold">{gone}.</span> Its pack was removed or switched off (Settings > Add-ons > Packs).</p>{/if}
-    <div class="flex flex-wrap items-center gap-2">
-      <p class="min-w-0 flex-1 text-[14px]">{design ? 'Pick another screen design.' : designer.data.state === 'newer' || designer.data.state === 'damaged' ? 'None of your screen designs can be shown. These always work.' : 'Pick a screen design to start: a second monitor, a touch strip, a tablet or a phone shows it live while you play.'}</p>
-      {#if design}<Button variant="outline" onclick={() => (browse = false)}>Back to {design.name}</Button>{/if}
-      <Button variant="outline" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Make your own</Button>
-    </div>
-    <ReadyMade full={noRoom || designer.data.state === 'newer'} onopen={(d) => ((browse = false), pick(d.id))} onduplicate={(d) => void copy(d)} />
+    <Button variant="outline" onclick={() => app.go('tele-screens')}><ArrowLeft aria-hidden="true" /> Back to Cockpits</Button>
   </div>
 {:else}
   <div class="dz grid gap-3">
     <div class="flex flex-wrap items-end gap-3">
+      <Button variant="outline" onclick={() => app.go('tele-screens')}><ArrowLeft aria-hidden="true" /> Back to Cockpits</Button>
       <div class="grid gap-1">
-        <label for="{uid}-d" class="text-[12px] font-medium">Design</label>
+        <label for="{uid}-d" class="text-[12px] font-medium">Cockpit</label>
         <select id="{uid}-d" class="border-input bg-background h-8 rounded-md border px-2 text-[13px]" value={gone ? '' : design.id} onchange={(e) => pick(e.currentTarget.value)}>
           {#if gone}<option value="">{gone}</option>{/if}
           {#if designer.designs.length}
@@ -182,19 +160,11 @@
         </select>
       </div>
       <div class="grid gap-1">
-        <span class="text-[12px] font-medium">This screen is</span>
-        <Segmented ariaLabel="Input of this screen" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
+        <span class="text-[12px] font-medium">This window is</span>
+        <Segmented ariaLabel="Input of this window" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
       <Button variant="outline" bind:ref={fullBtn} disabled={!!gone} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
-      <ShowOnDisplay {design} label={displayWin.openSlots.length > 1 ? 'Show on a display' : 'Show on the display window'} size="default" disabled={!!gone} />
-      {#each withDesign as s (s)}
-        <div class="grid gap-1">
-          <span class="text-[12px] font-medium">{numbered ? displayName(s) : 'The display window'} is</span>
-          <Segmented ariaLabel="Input of {numbered ? displayName(s).toLowerCase() : 'the display window'}" size="sm" value={displayInputs[s]} onchange={(v) => setDisplayInput(s, v)} options={[{ id: 'auto', label: 'Automatic' }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
-        </div>
-        <Button variant="ghost" onclick={() => classicOnDisplay(s)}>Classic pages on {numbered ? displayName(s).toLowerCase() : 'the display'}</Button>
-      {/each}
-      <Button variant="ghost" onclick={() => (browse = true)}><LayoutDashboard aria-hidden="true" /> All ready-made</Button>
+      <OpenOn {design} size="default" disabled={!!gone} />
       {#if readyMade}
         <Button variant="ghost" disabled={noRoom} onclick={() => void copy(design)}><Copy aria-hidden="true" /> Duplicate to change it</Button>
       {:else}
@@ -205,13 +175,12 @@
     <p class="text-muted-foreground text-[12px]" aria-live="polite">
       {shape ? `${SHAPE_LABEL[shape]} here` : ''}{shape && !design.pages.some((p) => p.forms[shape]) ? ': automatic, reflowed from the nearest arrangement' : ''}.
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}
-      {withDesign.map((s) => ` ${numbered ? displayName(s) : 'The display window'} shows ${displays.screenName(s)}.`).join('')}
     </p>
     <div class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
       {#if gone}
         <div class="grid h-full place-content-center gap-1 p-4 text-center text-[13px]" role="status" data-screen-missing>
           <p class="font-semibold">{gone}</p>
-          <p class="text-muted-foreground">Its pack was removed or switched off (Settings > Add-ons > Packs). Pick another design above.</p>
+          <p class="text-muted-foreground">Its pack was removed or switched off (Settings > Add-ons > Packs). Pick another cockpit above.</p>
         </div>
       {:else if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}
     </div>

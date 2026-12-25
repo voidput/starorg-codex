@@ -12,10 +12,9 @@ const TEXT: Record<CockpitScreenId, string> = {
   'share-relay': 'The relay sends its live data to your team.',
   'share-lan': 'LAN view shows its live data on your device.',
   'share-overlay': 'The overlay shows its live data in OBS.',
-  'tele-screens': 'Your screens show its live data.',
-  'tele-display': 'The display window shows its live data.',
+  'tele-screens': 'Cockpits show its live data.',
   'tele-designer': 'Panels show sample data until it is on.',
-  'tele-view': 'Your screens show its live data.',
+  'tele-view': 'Cockpits show its live data.',
 };
 
 export const telemetryOffText = (s: CockpitScreenId): string => TEXT[s];

@@ -156,7 +156,7 @@ export function readSaved(slot: DisplaySlot = mySlot()): DisplayGeometry | null 
 }
 
 /**
- * Change the remembered geometry from the main window (Cockpit > Display window), for the next
+ * Change the remembered geometry from the main window (Cockpits > Display settings), for the next
  * open: `f` gets the saved one (or null) and returns the new one, or null to forget the place.
  * The frame is written down first ([`openFrame`]), so a saved size never turns a first-ever
  * display borderless. False when storage is blocked.
@@ -220,7 +220,7 @@ export function shownPage(slot: DisplaySlot = mySlot()): DisplayPage | null {
   }
 }
 
-/** The display says what it shows now, for Cockpit > Display window in the main window. */
+/** The display says what it shows now, for Cockpits > Display settings in the main window. */
 export function publishShown(p: DisplayPage): void {
   try {
     localStorage.setItem(displayKeys(mySlot()).shown, p);

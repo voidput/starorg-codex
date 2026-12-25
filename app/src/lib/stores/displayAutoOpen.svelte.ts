@@ -1,12 +1,12 @@
 /**
- * "Open the display when the game starts" (Cockpit > Display window) with runes; the rules are
+ * "Open the display when the game starts" (Cockpits > Display settings) with runes; the rules are
  * lib/displayAutoOpen.ts.
  * - `autoOpenSetting`: the switches, "Open it" and "Check for the game every" (localStorage),
  *   followed through the `storage` event when the other window changes them.
  * - `useDisplayAutoOpen`: the main window calls it once while it initialises (App.svelte). It
  *   feeds the game status (`app.overview`), the display's open state and the stream to
  *   `autoOpenStep` and carries out what it says:
- *   - open: as "Open telemetry display" does (what was opened last, a display or a set, where and
+ *   - open: as "Open cockpit" does (what was opened last, a display or a set, where and
  *     how it was: `displays.openLast`), but without taking the focus from the game; close: only
  *     the displays opened here;
  *   - hold / release: the background stream for "on a server" (`telemetry.start(target,
@@ -129,7 +129,7 @@ export function useDisplayAutoOpen(): void {
     } catch (e) {
       st = autoOpenFailed(st);
       tick++;
-      toast('error', 'Telemetry display', toContractError(e).message);
+      toast('error', 'Cockpit display', toContractError(e).message);
     }
   }
 

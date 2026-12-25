@@ -1,4 +1,4 @@
-// Display sets and the "Open telemetry display" button (src/lib/displaySets.ts): the defensive
+// Display sets and the "Open cockpit" button (src/lib/displaySets.ts): the defensive
 // parser, the monitor a line means, how a line opens, what stays as it is, the button's rules.
 // Synthetic values only. Run: npm test.
 import { test } from 'node:test';
@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import {
   DISPLAY_LAST_KEY,
   DISPLAY_SETS_KEY,
+  FIRST_SCREEN,
   MAX_SETS,
   MAX_SET_DEVICES,
   MAX_SET_NAME,
@@ -15,10 +16,12 @@ import {
   countText,
   deviceName,
   deviceStop,
+  devicesFor,
   devicesOf,
   entriesFromDevices,
   entriesFromOpen,
   findMonitor,
+  firstOpen,
   freeSlot,
   freshSetId,
   lastValue,
@@ -32,6 +35,7 @@ import {
   setProblem,
   setsJson,
   staysPut,
+  usedBefore,
   windowsOf,
   type DeviceEntry,
   type DisplaySet,
@@ -40,6 +44,8 @@ import {
   type WindowEntry,
 } from '../src/lib/displaySets.ts';
 import type { LanDevice, LanStatus } from '../src/lib/contract/lan.ts';
+import { VIEW_CHOSEN_KEY, VIEW_DESIGN_KEY, viewWin } from '../src/lib/designer/viewer.ts';
+import { builtinDesignOf } from '../src/lib/designer/builtins/designs.ts';
 import { DISPLAY_SLOTS, displayKeys, type MonitorInfo } from '../src/lib/display.ts';
 
 const mon = (name: string | null, x: number, y: number, width: number, height: number): MonitorInfo => ({ name, x, y, width, height, scale: 1, primary: x === 0 && y === 0 });
@@ -239,14 +245,14 @@ test('the button: opens what was last, closes what is open', () => {
   assert.deepEqual(parseLast(null), { slot: 1 });
   for (const l of [{ slot: 2 }, { set: 'set-1' }] as const) assert.deepEqual(parseLast(lastValue(l)), l);
   for (const bad of ['slot:4', 'slot:', 'set:', 'set:../x', 'x']) assert.deepEqual(parseLast(bad), { slot: 1 });
-  assert.deepEqual(buttonDoes({ slot: 1 }, [], sets), { kind: 'open', slot: 1, label: 'Open telemetry display' });
-  assert.equal(buttonDoes({ slot: 2 }, [], sets).label, 'Open telemetry display 2');
-  assert.equal(buttonDoes({ set: 'set-1' }, [], sets).label, 'Open displays: Desk');
-  assert.deepEqual(buttonDoes({ set: 'gone' }, [], sets), { kind: 'open', slot: 1, label: 'Open telemetry display' });
-  assert.deepEqual(buttonDoes({ slot: 1 }, [1], sets), { kind: 'close', slots: [1], label: 'Close telemetry display' });
-  assert.deepEqual(buttonDoes({ slot: 1 }, [1, 3], sets), { kind: 'close', slots: [1], label: 'Close telemetry display 1' });
-  assert.deepEqual(buttonDoes({ slot: 1 }, [2, 3], sets), { kind: 'close', slots: [3], label: 'Close telemetry display 3' });
-  assert.deepEqual(buttonDoes({ set: 'set-1' }, [1, 2], sets), { kind: 'close', slots: [1, 2], label: 'Close telemetry displays' });
+  assert.deepEqual(buttonDoes({ slot: 1 }, [], sets), { kind: 'open', slot: 1, label: 'Open cockpit' });
+  assert.equal(buttonDoes({ slot: 2 }, [], sets).label, 'Open cockpit');
+  assert.equal(buttonDoes({ set: 'set-1' }, [], sets).label, 'Open Desk');
+  assert.deepEqual(buttonDoes({ set: 'gone' }, [], sets), { kind: 'open', slot: 1, label: 'Open cockpit' });
+  assert.deepEqual(buttonDoes({ slot: 1 }, [1], sets), { kind: 'close', slots: [1], label: 'Close cockpit' });
+  assert.deepEqual(buttonDoes({ slot: 1 }, [1, 3], sets), { kind: 'close', slots: [1], label: 'Close cockpit on display 1' });
+  assert.deepEqual(buttonDoes({ slot: 1 }, [2, 3], sets), { kind: 'close', slots: [3], label: 'Close cockpit on display 3' });
+  assert.deepEqual(buttonDoes({ set: 'set-1' }, [1, 2], sets), { kind: 'close', slots: [1, 2], label: 'Close cockpits' });
   // Devices only: nothing to close, a click sends it again, also with a display open.
   const devices = [set('set-1', 'Tablets', [dev('p1')])];
   for (const open of [[], [1, 2]] as const) assert.equal(buttonDoes({ set: 'set-1' }, open, devices).kind, 'open-set');
@@ -254,6 +260,39 @@ test('the button: opens what was last, closes what is open', () => {
   assert.equal(freeSlot([]), 1);
   assert.equal(freeSlot([1, 3]), 2);
   assert.equal(freeSlot([1, 2, 3]), null);
+});
+
+test('a display nobody picked a screen for opens with Full dashboard once; every choice after that stays', () => {
+  assert.equal(builtinDesignOf(FIRST_SCREEN.id)?.name, FIRST_SCREEN.name);
+  const store = (o: Record<string, string>) => ({ getItem: (k: string) => o[k] ?? null });
+  // What the store asks (displays.svelte.ts `#firstScreen`), over what is stored.
+  const at = (o: Record<string, string>, slot: 1 | 2 = 1) => firstOpen({ screen: o[VIEW_DESIGN_KEY(viewWin(slot))] ?? null, chosen: VIEW_CHOSEN_KEY(viewWin(slot)) in o, used: usedBefore(store(o), slot) });
+  assert.equal(at({}), 'new', 'never opened, never chose');
+  // 1.x: one display, which saved its place, frame and page and showed the classic pages.
+  for (const k of ['window', 'frame', 'page']) assert.equal(at({ [`starorg.telemetry.display.${k}`]: 'x' }), 'upgrade', k);
+  assert.equal(at({ 'starorg.telemetry.display.window': 'x' }, 2), 'new', 'display 2 is its own');
+  const used = { 'starorg.telemetry.display.window': 'x' };
+  assert.equal(at({ ...used, [VIEW_CHOSEN_KEY('display')]: '1' }), 'keep', 'chose Classic pages');
+  assert.equal(at({ ...used, [VIEW_DESIGN_KEY('display')]: 'mine' }), 'keep', 'has a screen, picked before the marker was there');
+  // The marker is written with every choice, the display's own Classic pages button and a set's line included.
+  const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.match(read('lib/designer/screenChoice.ts'), /localStorage\.setItem\(VIEW_CHOSEN_KEY\(win\), '1'\);/);
+  assert.match(read('DisplayApp.svelte'), /function classicPages\(\) \{\s*designId = null;\s*writeScreen\(win, null\);/);
+  const s = read('lib/stores/displays.svelte.ts');
+  assert.match(s, /this\.setScreen\(slot, e\.screen, e\.screen_name\);/);
+  // The button, a menu pick and the open when the game starts all ask first.
+  assert.match(s, /this\.#firstScreen\(slot\);\s*await displayWin\.openSlot\(slot\);/);
+  assert.match(s, /this\.#firstScreen\(b\.slot\);\s*await displayWin\.openSlot\(b\.slot, false\);/);
+});
+
+test('a cockpit goes to a phone or tablet only where it can', () => {
+  const now = lanNow({ devices: [phone(), phone({ id: 'p2', screens: false })] });
+  const screens = { read: true, has: (id: string) => id === 'd1', fromPack: (id: string) => id === 'pack:a/x' };
+  assert.deepEqual(devicesFor('d1', now, screens).map((d) => d.id), ['p1'], '"Screens on this device" is off on the other');
+  assert.deepEqual(devicesFor('pack:a/x', now, screens), [], "a pack's screen stays on this PC");
+  assert.deepEqual(devicesFor('d1', { ...now, available: false }, screens), []);
+  assert.deepEqual(devicesFor('d1', { ...now, state: 'off' }, screens), []);
+  assert.deepEqual(devicesFor('d1', null, screens), []);
 });
 
 test('sets are this PC\'s: their own keys, never in the layouts file that is exported', () => {

@@ -159,10 +159,10 @@
 
   const handleLabel = $derived(
     mode === 'fullscreen'
-      ? 'Telemetry display (fullscreen: pick Windowed or Borderless to move the window)'
+      ? 'Cockpit display (fullscreen: pick Windowed or Borderless to move the window)'
       : mode === 'windowed'
-        ? 'Telemetry display (move the window by its title bar)'
-        : 'Telemetry display: press and drag here to move the window',
+        ? 'Cockpit display (move the window by its title bar)'
+        : 'Cockpit display: press and drag here to move the window',
   );
 </script>
 

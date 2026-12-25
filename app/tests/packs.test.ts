@@ -268,7 +268,7 @@ test('Remove says which window shows a screen of the pack', () => {
   const pack = { docs: [{ kind: 'mfd' as const, file: 'a', name: 'Night desk', bytes: 1, sha256: '', id: 's1' }, { kind: 'panel' as const, file: 'b', name: 'P', bytes: 1, sha256: '', id: 'p1' }] };
   assert.deepEqual(shownScreens(pack, { main: 'p1', displays: [null, null, null] }), []);
   assert.equal(shownScreens(pack, { main: 's1', displays: ['s1'] }).length, 2);
-  assert.match(shownScreens(pack, { main: null, displays: ['s1'] })[0]!, /display window shows the screen "Night desk"/);
+  assert.match(shownScreens(pack, { main: null, displays: ['s1'] })[0]!, /^Display 1 shows the screen "Night desk"/);
   // The other displays by number, and a display set that would open it (once, however often it has it).
   const more = shownScreens(pack, { main: null, displays: [null, 's1', null], sets: [{ name: 'Desk', entries: [{ screen: 's1' }, { screen: 's1' }] }, { name: 'Other', entries: [{ screen: null }] }] });
   assert.equal(more.length, 2);

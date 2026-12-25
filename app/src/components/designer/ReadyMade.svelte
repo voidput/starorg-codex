@@ -2,22 +2,22 @@
   /**
    * The ready-made screen designs (lib/designer/builtins/designs.ts): each drawn with synthetic
    * values on the screen shape picked above the list, with Open (shows it live in Cockpit view as
-   * it is) and Duplicate (your own copy to change). Used by Designer > Screens and by Cockpit view
-   * while you have no design of your own. A preview is built once its card comes near the window.
+   * it is) and Duplicate (your own copy to change). Used by Designer > Screens and by Cockpits,
+   * which gives the cards its own buttons (`actions`). A preview is built once its card comes near the window.
    */
   import Play from '@lucide/svelte/icons/play';
   import Copy from '@lucide/svelte/icons/copy';
   import { Button } from '@/components/ui/button';
   import Segmented from '@/components/common/Segmented.svelte';
   import DesignPage from './DesignPage.svelte';
-  import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
+  import type { Snippet } from 'svelte';
   import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
   import { PREVIEW_T, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
 
-  let { onopen, onduplicate, onDisplay = false, full = false, level = 2 }: { onopen: (d: Design) => void; onduplicate: (d: Design) => void; /** With "Show on display" (the Screens page). */ onDisplay?: boolean; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
+  let { onopen, onduplicate, actions, full = false, level = 2 }: { onopen?: (d: Design) => void; onduplicate?: (d: Design) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[Design]>; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
 
   const uid = $props.id();
   let shape = $state<Shape>('wide');
@@ -67,9 +67,10 @@
           <p class="text-muted-foreground text-[11.5px]">Made for {d.made_for ?? 'pointer'} · {BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look{d.hints.follow_maker ? ", follows the ship's maker" : ''} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}{d.logic?.on ? ' that follow what you do' : ''}</p>
         </div>
         <div class="flex flex-wrap items-center gap-1 self-end">
-          <Button size="sm" class="pointer-coarse:min-h-11" aria-label="Open {d.name}" onclick={() => onopen(d)}><Play aria-hidden="true" /> Open</Button>
-          <Button size="sm" class="pointer-coarse:min-h-11" variant="outline" aria-label="Duplicate {d.name}" disabled={full} onclick={() => onduplicate(d)}><Copy aria-hidden="true" /> Duplicate</Button>
-          {#if onDisplay}<ShowOnDisplay design={d} class="pointer-coarse:min-h-11" />{/if}
+          {#if actions}{@render actions(d)}{:else}
+          <Button size="sm" class="pointer-coarse:min-h-11" aria-label="Open {d.name}" onclick={() => onopen?.(d)}><Play aria-hidden="true" /> Open</Button>
+          <Button size="sm" class="pointer-coarse:min-h-11" variant="outline" aria-label="Duplicate {d.name}" disabled={full} onclick={() => onduplicate?.(d)}><Copy aria-hidden="true" /> Duplicate</Button>
+          {/if}
         </div>
       </li>
     {/each}

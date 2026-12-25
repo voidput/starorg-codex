@@ -38,7 +38,7 @@ export function pagesFor(actions: boolean): readonly DisplayPage[] {
 }
 
 /**
- * "Actions page" on Cockpit > Display window (localStorage, '1' shown, '0' not; both windows).
+ * "Actions page" on Cockpits > Display settings (localStorage, '1' shown, '0' not; both windows).
  * Shown by default: see [`actionsPageOn`].
  */
 export const DISPLAY_ACTIONS_KEY = 'starorg.telemetry.display.actionsPage';
@@ -237,7 +237,7 @@ export function parsePage(v: string | null | undefined, pages: readonly DisplayP
  * Whether the display shows its Actions page (`store` is localStorage). Saved: as saved. Nothing
  * saved: on, for everyone (the owner's call: the display should have its actions without a
  * switch to find first; presses still need "Allow game actions" and a running game). Only the
- * switch in Cockpit > Display window writes the key.
+ * switch in Cockpits > Display settings writes the key.
  */
 export function actionsPageOn(store: Pick<Storage, 'getItem'>): boolean {
   return store.getItem(DISPLAY_ACTIONS_KEY) !== '0';
@@ -254,7 +254,7 @@ export const pageWithActions = (page: DisplayPage, actionsOn: boolean): DisplayP
 export const parseActionsPage = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
 
 /**
- * "Cockpit buttons" on Cockpit > Display window (localStorage, '1' on, '0' off): the cockpit's
+ * "Cockpit buttons" on Cockpits > Display settings (localStorage, '1' on, '0' off): the cockpit's
  * lamps, gauges and pills press their game actions (docs/plans/specs/telemetry-interactive-cockpit.md,
  * stage 1.5). One switch for both PC windows (the display's Cockpit page and the Live telemetry
  * page); a paired device follows its own "Allow actions". See [`cockpitButtonsOn`].
@@ -264,7 +264,7 @@ export const DISPLAY_COCKPIT_BUTTONS_KEY = 'starorg.telemetry.display.cockpitBut
 /**
  * Whether the cockpit's elements are buttons (`store` is localStorage). Nothing saved: on (the
  * owner's call; presses still need "Allow game actions" and a running game). Only the switch in
- * Cockpit > Display window writes the key.
+ * Cockpits > Display settings writes the key.
  */
 export function cockpitButtonsOn(store: Pick<Storage, 'getItem'>): boolean {
   return store.getItem(DISPLAY_COCKPIT_BUTTONS_KEY) !== '0';
@@ -274,7 +274,7 @@ export function cockpitButtonsOn(store: Pick<Storage, 'getItem'>): boolean {
 export const parseCockpitButtons = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
 
 /**
- * Cockpit > Display window's "Page it shows": what the open display shows (following included),
+ * Cockpits > Display settings's "Page it shows": what the open display shows (following included),
  * else the saved page it opens on.
  */
 export const pageShownOf = (open: boolean, shown: DisplayPage | null, saved: DisplayPage): DisplayPage => (open && shown ? shown : saved);
@@ -418,7 +418,7 @@ export function displayStartStep(o: { canStart: boolean; enabled: boolean; targe
   return { started: o.target, start: true };
 }
 
-// ---- The monitor choice (Cockpit > Display window; docs/plans/specs/cockpit-group.md) ---------
+// ---- The monitor choice (Cockpits > Display settings; docs/plans/specs/cockpit-group.md) ---------
 
 /** One monitor as `telemetry_display_monitors` lists it (physical px; contract/telemetry.ts `DisplayMonitor`). */
 export interface MonitorInfo {
