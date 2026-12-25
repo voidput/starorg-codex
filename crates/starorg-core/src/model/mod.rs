@@ -60,7 +60,9 @@ use std::collections::BTreeMap;
 ///   `selfRepairCount`, `selfRepairHealthRatio`), from `ItemResourceComponentParams.selfRepair`.
 /// - 11: the scope of every contract reputation entry (`ReputationReward::scope`, from
 ///   `contractResultReputationAmounts.reputationScope`): the standing and affinity tracks.
-pub const GAMEDATA_SCHEMA: u32 = 11;
+/// - 12: the chance an ace pilot joins a contract's fight (`Contract::ace_chance`, from
+///   `AllEncounters_AcePilotChance_BP`).
+pub const GAMEDATA_SCHEMA: u32 = 12;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

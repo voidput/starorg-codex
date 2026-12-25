@@ -637,4 +637,11 @@ fn contract_spawns_resolve_selector_tags_to_vehicles() {
     let wave = &c.spawns[1].slots[0].options[0];
     assert_eq!(wave.ships, ["fill_raider"]);
     assert_eq!(wave.amount, 2.0);
+    // The template's ace-pilot chance; a contract without a template has none.
+    assert_eq!(c.ace_chance, Some(0.1));
+    let salvage = gd
+        .contracts
+        .iter()
+        .find(|c| c.debug_name == "TEST_Salvage_VE");
+    assert_eq!(salvage.unwrap().ace_chance, None);
 }

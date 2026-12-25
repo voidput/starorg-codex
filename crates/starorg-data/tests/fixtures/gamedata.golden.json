@@ -1,5 +1,5 @@
 {
-  "schema": 11,
+  "schema": 12,
   "build": null,
   "datacore": null,
   "components": [
@@ -708,7 +708,8 @@
             }
           ]
         }
-      ]
+      ],
+      "aceChance": 0.1
     }
   ],
   "blueprints": [

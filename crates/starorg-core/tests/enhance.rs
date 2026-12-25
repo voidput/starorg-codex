@@ -2114,6 +2114,48 @@ mod variants {
         }
 
         #[test]
+        fn ace_pilot_chance_per_variant_or_one_value() {
+            let hostile = |name: &str, desc: &str, ace: Option<f64>| {
+                let mut c = contract(name, desc, 100.0);
+                c.spawns = vec![group(
+                    "WaveShips_BP",
+                    "Wave1",
+                    SpawnRole::Hostile,
+                    vec![option(&["AI/Faction/Criminal"], &["fill_moth"], 1.0)],
+                )];
+                c.ace_chance = ace;
+                c
+            };
+            let (g, stock) = run(
+                vec![
+                    // Very Easy has none: left off.
+                    hostile("Var_A_VeryEasy", "var_shared", None),
+                    hostile("Var_A_Easy", "var_shared", Some(0.05)),
+                    hostile("Var_A_Hard", "var_shared", Some(0.2)),
+                    hostile("Var_A_Super", "var_shared", Some(0.33)),
+                    // Every variant the same: one value.
+                    hostile("Var_B_Easy", "var_hard", Some(0.25)),
+                    hostile("Var_B_Hard", "var_hard", Some(0.25)),
+                ],
+                &Profile::default(),
+            );
+            let b = added(&g, &stock, "var_shared");
+            assert!(
+                b.contains("<EM4>Hostiles:</EM4> Filler Moth\\n<EM4>Ace pilot chance (Easy):</EM4> 5%\\n<EM4>Ace pilot chance (Hard):</EM4> 20%\\n<EM4>Ace pilot chance (Super):</EM4> 33%\\n"),
+                "{b}"
+            );
+            let h = added(&g, &stock, "var_hard");
+            assert!(h.contains("<EM4>Ace pilot chance:</EM4> 25%\\n"), "{h}");
+            assert!(g.warnings.is_empty(), "{:?}", g.warnings);
+            // No ace chance: no line.
+            let (g, stock) = run(
+                vec![hostile("Var_C_Easy", "var_shared", None)],
+                &Profile::default(),
+            );
+            assert!(!added(&g, &stock, "var_shared").contains("Ace pilot"));
+        }
+
+        #[test]
         fn spawns_switch() {
             let mut p = Profile::default();
             p.mission.spawns = false;
