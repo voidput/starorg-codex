@@ -68,9 +68,9 @@ Up to three display windows ("slots"); everything below holds for each of them.
 
 ## What the window is
 
-- Opened and closed from the main window: a labelled button "Open telemetry display" / "Close
-  telemetry display" (Live telemetry next to Start/Stop, its quick settings, Cockpit > Display
-  window) with a menu of screens and sets. Never reopened at
+- Opened and closed from the main window: a labelled button "Open cockpit" / "Close
+  cockpit" (Live telemetry next to Start/Stop, its quick settings) with a menu of sets and cockpits,
+  and the page Cockpits ([cockpit-group](cockpit-group.md)). Never reopened at
   app start, no tray entry, no shortcut.
 - Label `telemetry-display`, URL `index.html?window=display`, title "StarOrg Codex telemetry
   display", windowed or borderless (see [Window modes](#window-modes)), resizable, default 1920x540 (three quarters of
@@ -163,7 +163,7 @@ fourth page while it is on: see [Actions page and quick buttons](#actions-page-a
 One switch, **off by default**, stored with the display's settings (localStorage
 `starorg.telemetry.display.follow`, `'1'` on; both windows follow it through the `storage`
 event): **Follow** in the bar (a `role="switch"`, 44 px, between the tabs and Mute) and
-"Follow what I'm doing" on Cockpit > Display window > What it shows.
+"Follow what I'm doing" on Cockpits > Display settings > What it shows.
 
 - **Context.** `followPage(context, snapshot)` (`src/lib/followPage.ts`) on the stream's
   debounced `telemetry.context`, refined by the latest snapshot: `foot` (on foot, EVA), in a
@@ -347,7 +347,7 @@ centred), so this stays simple:
 - `tests/followpage.test.ts` (the context's page) and `tests/follow.test.ts` (the switch's
   default, the mappings, `followStep`'s wait, pause and first context, the mock walk read back
   through `followPage`). `scripts/render-screens.cjs` `cockpit-display-follow` (the switch on
-  Cockpit > Display window) and `cockpit-live-follow` (the Live page from Actions back to Now
+  Cockpits > Display settings) and `cockpit-live-follow` (the Live page from Actions back to Now
   as the walk takes a seat).
 
 - Several displays: `display.rs` (`slots_are_one_to_three…`, `a_monitors_own_point…`, `sanitize`
@@ -403,7 +403,7 @@ Owner ask 2026-12-21: "telemetry display also needs buttons for actions and such
   also opens it. Remote: unchanged, `pc_only` (named, never offered, refused by the PC).
 - **Page choice.** `ALL_DISPLAY_PAGES` = Cockpit, Missions, Session, Actions; `pagesFor(on)`
   drives the bar's tabs, the swipe strip (`DisplayPages` `order`), `stepPage` / `pageAt` and
-  `parsePage`. "Actions page" on Cockpit > Display window > What it shows (localStorage
+  `parsePage`. "Actions page" on Cockpits > Display settings > What it shows (localStorage
   `starorg.telemetry.display.actionsPage`, '1' / '0', both windows through `storage`); while on,
   Actions is also in "Page it shows". Default (`actionsPageOn`): on for everyone, whether the
   display was used before or not (the owner's call, 2026-12-21: the display should have its

@@ -22,9 +22,9 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 
 - Plugins: Live telemetry, the telemetry bridge, the telemetry relay, Joystick slots and the local MCP server each have one switch and a page of their own under Settings > Add-ons > Plugins. What is off leaves the rest of the app.
 - Ready-made screens: Full dashboard (it follows what you do), Pocket for a phone, Flight, Landing, Combat, Gunner, Quantum, Ship systems, Ground vehicle, Mining, Missions, Controls pad, On foot, and Session and server. Open one as it is, or duplicate it and change it.
-- Several telemetry displays: up to three windows, each with its own screen. A display set opens them all on their monitors in one click, and sets the screen of your paired phones and tablets.
+- Cockpits: one page to open a cockpit in a window of its own, in this window or on a paired phone. Up to three displays, each with its own. A display set opens them all on their monitors in one click, and sets the cockpit of your paired phones and tablets.
 - Looks for 17 ship makers: a screen can take the colours of the ship you fly.
-- Designer: make your own panels and screens from live values, with your own colours and rules, for a second monitor, a tablet or a touch strip. Show a screen in the app or on the display window, or use a panel as an OBS overlay.
+- Designer: make your own panels and screens from live values, with your own colours and rules, for a second monitor, a tablet or a touch strip. Show a screen in the app or on a display, or use a panel as an OBS overlay.
 - Screens on a phone or tablet: a device you paired over LAN view can show the ready-made screens and your own in its browser. Devices paired before 2.0 need Screens on this device turned on; keys press only while Allow actions is on. Each device has a cockpit screen of its own: pick it on the device, or for it on the PC.
 - To build with: rings and bars, a dial, jump steps, progress, a chart, a banner, a clock and a view of your ship; buttons that show their state, on/off switches, a mode selector, a stepper and page buttons; and templates to start from.
 - Packs: add sounds, looks, panels and whole screens from a file you got from someone, and make a pack of your own. A pack is data only: nothing in it runs.
@@ -45,7 +45,8 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 
 ### Where things moved
 
-- The sidebar has a Cockpit group: Live telemetry, Sharing (programs on this PC, team relay, phone or tablet), Stream overlay and Screens (Designer, Cockpit view, Display window). With Live telemetry off it is one entry.
+- The sidebar has a Cockpit group: Live telemetry, Sharing (programs on this PC, team relay, phone or tablet), Stream overlay and Cockpits (with the Designer). With Live telemetry off it is one entry.
+- The telemetry display is a cockpit display now: Open telemetry display is Open cockpit. It opens Full dashboard once, and says so if you used the display before; the pages it had are Classic pages, last in the menu beside the button. What you pick after that stays. Its monitor, mode and the rest are in Cockpits > Display settings.
 - The local MCP server moved from Settings > Advanced to Settings > Add-ons > Plugins.
 - Live telemetry's settings moved to its page under Plugins. LAN view has its own place in Settings. The stream overlay for OBS has its own page in the sidebar.
 - A HOTFIX channel with the same version as LIVE is hidden. Show older channels in Settings > Game brings it back.
@@ -61,11 +62,13 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 
 ## To check against the final build
 
-- The 14 ready-made screens, by these names, on Cockpit > Screens; Full dashboard changes page by
+- A 1.x profile that used the telemetry display: Open cockpit opens Full dashboard and says so once;
+  after Classic pages on the display it stays on those.
+- The 14 ready-made screens, by these names, on Cockpit > Cockpits; Full dashboard changes page by
   itself; Pocket fits a phone over LAN view.
 - 17 makers' looks, and a screen that follows the ship.
 - Every element named under "To build with" is in the Designer's list, and templates are offered.
-- A pack with a whole screen in it opens under Screens.
+- A pack with a whole screen in it opens under Cockpits.
 - MCP (`--online`): `uex_marketplace` answers what players ask for an item on UEX's marketplace, such as Pure Carinite.
 - MCP: `ship` questions by plain name, and where to buy one.
 

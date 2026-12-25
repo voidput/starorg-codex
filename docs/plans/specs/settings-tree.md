@@ -158,9 +158,9 @@ page reserves the wider of the two.
   call as the card's Copy OBS URL) with its size, and a link to the overlay card
   (`stream-overlay`).
 - **Telemetry display**: Open / Close (`displayWin.toggle`, the strip button's store), **Open
-  it when the game starts** (`autoOpenSetting.set('open')`, as Cockpit > Display window),
+  it when the game starts** (`autoOpenSetting.set('open')`, as Cockpits > Display settings),
   **Window mode** (`DisplayModeSetting` with `stack`: the choice under the text) and a link to
-  Cockpit > Display window (monitor, first page, the rest of auto-open).
+  Cockpits > Display settings (monitor, first page, the rest of auto-open).
 - **All telemetry settings** -> Settings -> Live telemetry.
 
 Order: Notifications, LAN view, Stream overlay, Telemetry display, Telemetry bridge. The panel

@@ -105,7 +105,7 @@ const forgetDisplays = (p) => p.evaluate(() => {
   for (const k of Object.keys(localStorage)) if (/^starorg\.telemetry\.display(Sets|\.|$)|^starorg\.cockpit\.display/.test(k)) localStorage.removeItem(k);
 });
 const openSet = async (p) => {
-  await p.getByRole('button', { name: 'Open Flight desk', exact: true }).click();
+  await p.getByRole('list', { name: 'Saved sets' }).getByRole('button', { name: 'Open Flight desk', exact: true }).click();
   await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').nth(2).waitFor();
 };
 const closeDisplays = async (p) => {
@@ -488,7 +488,7 @@ const shots = [
   ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
   ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
   ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],
-  ['cockpit-screens', 'tele-screens', async (p) => p.getByRole('button', { name: /^Edit / }).first().waitFor(), '&plugins=on&designer=demo'],
+  ['cockpit-screens', 'tele-screens', async (p) => p.getByRole('list', { name: 'Your cockpits' }).getByRole('button', { name: /^Open .* on…$/ }).first().waitFor(), '&plugins=on&designer=demo'],
   ['cockpit-telemetry-off', 'telemetry', async (p) => p.getByText('Live telemetry is off.').waitFor(), '&plugins=off'],
   ['whats-new', 'home', async (p) => p.getByRole('heading', { name: 'What is new in 2.0' }).waitFor(), '&whatsnew=1'],
   ['cockpit-sharing-overlay', 'share-overlay', async (p) => {
@@ -620,17 +620,19 @@ const shots = [
     await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor({ state: 'attached' });
   }, '&telemetry=on&lan=on'],
   ['cockpit-display', 'tele-display', async (p) => {
-    await p.getByRole('combobox', { name: 'Monitor the display window opens on' }).waitFor();
+    await p.getByRole('combobox', { name: 'Monitor the display opens on' }).waitFor();
   }, '&telemetry=on'],
   // Display sets and several displays (lib/displaySets.ts): the button's menu, the editor made by
   // hand and saved, a set opened (three popups, each its own screen, the monitor that is not there
   // said), saved again from what is open, and closed all at once by the menu.
-  ['cockpit-displays-menu', 'tele-display', async (p) => {
+  ['cockpit-displays-menu', 'telemetry', async (p) => {
     await withSet(p);
-    await p.getByRole('button', { name: 'Pick a screen or a display set' }).focus();
+    await p.getByRole('button', { name: 'Pick a cockpit or a display set' }).focus();
     await p.keyboard.press('Enter');
     await p.getByRole('menuitem', { name: /^Flight desk/ }).waitFor();
-    await p.getByRole('menuitem', { name: 'Full dashboard' }).waitFor();
+    const items = await p.getByRole('menuitem').allInnerTexts();
+    const at = (n) => items.findIndex((t) => t.trim().startsWith(n));
+    if (!(at('Flight desk') < at('Full dashboard') && at('Full dashboard') < at('Classic pages') && at('Classic pages') < at('All cockpits'))) throw new Error(`the order is ${JSON.stringify(items)}`);
     await forgetDisplays(p);
   }, '&telemetry=on&designer=demo'],
   ['cockpit-displays-editor', 'tele-display', async (p) => {
@@ -653,7 +655,7 @@ const shots = [
   ['cockpit-displays-open', 'tele-display', async (p) => {
     await withSet(p);
     await openSet(p);
-    const rows = await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').allInnerTexts();
+    const rows = await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').evaluateAll((ls) => ls.map((l) => [l.querySelector('span').textContent, l.querySelector('select').selectedOptions[0].text, l.querySelectorAll('span')[1].textContent].join(' ')));
     const want = [/Display 1[\s\S]*Flight[\s\S]*Fullscreen, MOCK-EDGE/, /Display 2[\s\S]*Classic pages[\s\S]*Borderless, MOCK-MAIN/, /Display 3[\s\S]*missing: Old desk[\s\S]*Windowed/];
     want.forEach((w, i) => { if (!w.test(rows[i] ?? '')) throw new Error(`display ${i + 1} reads ${JSON.stringify(rows[i])}`); });
     await p.getByText(/Display 3: MOCK-OTHER is not connected, so it opened windowed\./).waitFor();
@@ -670,47 +672,101 @@ const shots = [
   ['cockpit-displays-save', 'tele-display', async (p) => {
     await withSet(p);
     await openSet(p);
-    await p.getByRole('button', { name: 'Save what is open now as a set' }).click();
+    await p.getByRole('button', { name: 'Save as a set' }).click();
     const d = p.getByRole('dialog', { name: 'New display set' });
     if ((await d.getByLabel('Monitor of display 1').inputValue()) !== '1') throw new Error('the monitor of display 1 is not kept');
     if (!/missing: Old desk/.test(await d.getByLabel('Screen of display 3').innerText())) throw new Error('the missing screen is not kept');
     await d.getByLabel('Name').fill('Saved from open');
     await d.getByRole('button', { name: 'Save' }).click();
     await d.waitFor({ state: 'detached' });
-    await p.getByRole('button', { name: 'Open Saved from open' }).waitFor();
-    await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
-    await p.getByRole('menuitem', { name: 'Close all' }).click();
-    await p.getByRole('button', { name: 'Open displays: Flight desk' }).waitFor();
+    await p.getByRole('list', { name: 'Saved sets' }).getByRole('button', { name: 'Open Saved from open' }).waitFor();
+    await p.getByRole('button', { name: 'Close all' }).click();
+    await p.getByText('Nothing is open.').waitFor();
     if (p.context().pages().filter((x) => x.url().includes('window=display') && !x.isClosed()).length) throw new Error('Close all left a display open');
     await closeDisplays(p);
   }, '&telemetry=on'],
-  ['cockpit-displays-pick', 'tele-display', async (p) => {
-    // Two single screens from the menu, each in a display of its own; then "Show on display" asks which.
+  ['cockpit-displays-pick', 'tele-screens', async (p) => {
+    // Open puts each cockpit in a display of its own; one that is open says where and comes to the
+    // front; with all three in use Open asks which one to replace.
+    const list = p.getByRole('list', { name: 'Open displays' });
+    const shows = (n) => list.getByLabel(`Cockpit on display ${n}`).evaluate((e) => e.selectedOptions[0].text);
     for (const name of ['Flight', 'Combat']) {
-      await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
-      await p.getByRole('menuitem', { name, exact: true }).click();
-      await p.getByRole('list', { name: 'Open displays' }).getByText(name, { exact: true }).waitFor();
+      await p.getByRole('button', { name: `Open ${name}`, exact: true }).click();
+      await p.getByRole('button', { name: `Bring ${name} to the front` }).waitFor();
     }
-    await p.getByRole('navigation').getByRole('button', { name: 'Screens', exact: true }).first().click();
-    await p.getByRole('button', { name: 'Show Landing on a display' }).click();
-    await p.getByRole('menuitem', { name: /^Display 2\s*shows Combat/ }).click();
-    await p.getByText('Landing on display 2').waitFor();
-    await p.getByRole('button', { name: 'Show Mining controls on a display' }).click();
-    await p.getByRole('menuitem', { name: /^Display 2\s*shows Landing/ }).waitFor();
-    await p.getByRole('menuitem', { name: 'A new display' }).waitFor();
+    await p.getByText('On display 2', { exact: true }).waitFor();
+    await p.getByRole('button', { name: 'Bring Flight to the front' }).click();
+    if ((await list.getByRole('listitem').count()) !== 2) throw new Error('an open cockpit opened again');
+    await p.getByRole('button', { name: 'Open Landing on…' }).click();
+    await p.getByRole('menuitem', { name: /^Display 2\s*replaces Combat/ }).click();
+    await p.getByRole('button', { name: 'Bring Landing to the front' }).waitFor();
+    if ((await shows(2)) !== 'Landing') throw new Error(`display 2 shows ${await shows(2)}`);
+    await p.getByRole('button', { name: 'Open Classic pages', exact: true }).click();
+    await p.getByRole('button', { name: 'Bring Classic pages to the front' }).waitFor();
+    await p.getByRole('button', { name: 'Open Combat', exact: true }).click();
+    await p.getByText('All 3 displays are in use. Pick the one to replace.').waitFor();
+    await p.getByRole('menuitem', { name: /^Display 1\s*replaces Flight/ }).click();
+    await p.getByRole('button', { name: 'Bring Combat to the front' }).waitFor();
+    if ((await shows(1)) !== 'Combat') throw new Error(`display 1 shows ${await shows(1)}`);
+    await list.getByLabel('Cockpit on display 1').selectOption({ label: 'Flight' });
+    await p.getByRole('button', { name: 'Bring Flight to the front' }).waitFor();
     await closeDisplays(p);
   }, '&telemetry=on&designer=demo'],
-  ['cockpit-displays-view', 'tele-display', async (p) => {
-    for (const name of ['Flight', 'Combat']) {
-      await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
-      await p.getByRole('menuitem', { name, exact: true }).click();
-      await p.getByRole('list', { name: 'Open displays' }).getByText(name, { exact: true }).waitFor();
-    }
-    await p.getByRole('navigation').getByRole('button', { name: 'Cockpit view', exact: true }).first().click();
-    await p.getByText(/Display 1 shows Flight\. Display 2 shows Combat\./).waitFor();
-    await p.getByRole('button', { name: 'Classic pages on display 2' }).waitFor();
-    await closeDisplays(p);
+  ['cockpit-displays-here', 'tele-screens', async (p) => {
+    // "This window": full window at once, Escape leaves it, and the way back.
+    await p.getByRole('button', { name: 'Open Flight on…' }).click();
+    await p.getByRole('menuitem', { name: /^This window/ }).click();
+    await p.getByRole('dialog', { name: 'Flight, full window' }).waitFor();
+    await p.keyboard.press('Escape');
+    await p.getByRole('dialog', { name: 'Flight, full window' }).waitFor({ state: 'detached' });
+    await p.getByRole('button', { name: 'Back to Cockpits' }).click();
+    await p.getByRole('heading', { name: 'Open now' }).waitFor();
+    await forgetDisplays(p);
   }, '&telemetry=on&designer=demo'],
+  ['cockpit-displays-device', 'tele-screens', async (p) => {
+    // Only the tablet has "Screens on this device" on; a pack's cockpit is offered to no device.
+    await p.getByRole('button', { name: 'Open Flight on…' }).click();
+    if (await p.getByRole('menuitem', { name: /^Test phone/ }).count()) throw new Error('a phone with its screens off is offered');
+    await p.getByRole('menuitem', { name: /^Test tablet/ }).click();
+    await p.getByText('Flight on Test tablet').waitFor();
+    await p.getByRole('button', { name: 'Open Classic pages on…' }).click();
+    if (await p.getByRole('menuitem', { name: /^Test tablet|^This window/ }).count()) throw new Error('Classic pages are offered to a device or this window');
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-first-open', 'telemetry', async (p) => {
+    // What the button's first click opens: never opened (Full dashboard, nothing said), a 1.x
+    // display (Full dashboard, said once), Classic pages picked (they stay).
+    const go = async (seed) => {
+      await p.evaluate((o) => {
+        for (const k of Object.keys(localStorage)) if (/^starorg\.(cockpit\.display|telemetry\.display)/.test(k)) localStorage.removeItem(k);
+        for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v);
+      }, seed);
+      await p.reload();
+      const click = async (name) => p.getByRole('button', { name, exact: true }).first().click();
+      const said = [];
+      for (let i = 0; i < 2; i++) {
+        await click('Open cockpit');
+        await p.getByRole('button', { name: 'Close cockpit', exact: true }).first().waitFor();
+        await p.waitForTimeout(300);
+        said.push(await p.getByText('The display opens with Full dashboard now').count());
+        if (i === 0) await p.getByRole('button', { name: 'Dismiss' }).first().click().catch(() => {});
+        await p.waitForTimeout(200);
+        await click('Close cockpit');
+        await p.getByRole('button', { name: 'Open cockpit', exact: true }).first().waitFor();
+      }
+      return { screen: await p.evaluate(() => localStorage.getItem('starorg.cockpit.display.design')), said };
+    };
+    const place = JSON.stringify({ width: 1200, height: 600, x: null, y: null, fullscreen: false, monitor: null });
+    const full = 'builtin-design-dashboard';
+    const fresh = await go({});
+    if (fresh.screen !== full || fresh.said[0]) throw new Error(`never opened: ${JSON.stringify(fresh)}`);
+    const old = await go({ 'starorg.telemetry.display.window': place, 'starorg.telemetry.display.page': 'missions' });
+    if (old.screen !== full || old.said[0] !== 1) throw new Error(`a 1.x display: ${JSON.stringify(old)}`);
+    const classic = await go({ 'starorg.telemetry.display.window': place, 'starorg.cockpit.display.chosen': '1' });
+    if (classic.screen !== null || classic.said.some(Boolean)) throw new Error(`Classic pages picked: ${JSON.stringify(classic)}`);
+    const mine = await go({ 'starorg.telemetry.display.window': place, 'starorg.cockpit.display.design': 'builtin-design-combat' });
+    if (mine.screen !== 'builtin-design-combat' || mine.said.some(Boolean)) throw new Error(`a screen picked: ${JSON.stringify(mine)}`);
+    await closeDisplays(p);
+  }, '&telemetry=on'],
   // A set with paired phones and tablets: the editor, a result with a line that stopped, a build without LAN view.
   ['cockpit-devices-editor', 'tele-display', async (p) => {
     await p.getByRole('button', { name: 'New set' }).click();
@@ -736,31 +792,31 @@ const shots = [
     await d.getByText('"Screens on this device" is off.').waitFor({ state: 'detached' });
     await d.getByRole('button', { name: 'Remove display 1' }).click();
     await d.getByRole('button', { name: 'Save' }).click();
-    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).click();
+    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).first().click();
     await p.getByText(/Test tablet: Combat opens now\.\s*Test phone: Flight opens when it comes back\./).waitFor();
     // Devices only: nothing to close, the button sends again.
-    await p.getByRole('button', { name: 'Open displays: Whole desk' }).waitFor();
+    await p.getByRole('button', { name: 'Open Whole desk' }).first().waitFor();
     await forgetDisplays(p);
   }, '&telemetry=on&lan=on'],
   ['cockpit-devices-result', 'tele-display', async (p) => {
     await withSet(p, DEVICE_SET);
-    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).click();
+    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).first().click();
     const t = p.getByRole('alert').filter({ hasText: 'Whole desk: not every display opened' });
     await t.getByText(/Test tablet: Combat opens now\.\s*Test phone: "Screens on this device" is off\./).waitFor();
     await t.getByRole('button', { name: 'LAN view settings' }).waitFor();
-    await p.getByRole('list', { name: 'Open displays' }).getByText('Flight', { exact: true }).waitFor();
+    await p.getByLabel('Cockpit on display 1').waitFor();
     await closeDisplays(p);
   }, '&telemetry=on&lan=on'],
-  ['cockpit-devices-menu', 'tele-display', async (p) => {
+  ['cockpit-devices-menu', 'telemetry', async (p) => {
     await withSet(p, DEVICE_SET);
-    await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
+    await p.getByRole('button', { name: 'Pick a cockpit or a display set' }).click();
     await p.getByRole('menuitem', { name: /^Whole desk\s*1 display, 2 devices$/ }).waitFor();
     await p.getByRole('menuitem', { name: /^Tablets\s*1 device$/ }).waitFor();
     await forgetDisplays(p);
   }, '&telemetry=on&lan=on'],
   ['cockpit-devices-save', 'tele-display', async (p) => {
     // No display is open; the tablet has a screen set from the PC.
-    await p.getByRole('button', { name: 'Save what is open now as a set' }).click();
+    await p.getByRole('button', { name: 'Save as a set' }).click();
     const d = p.getByRole('dialog', { name: 'New display set' });
     if ((await d.getByLabel('Device of phone or tablet 1').inputValue()) !== '0011223344556677') throw new Error('the tablet is not taken');
     if (await d.getByLabel('Screen of display 1').count()) throw new Error('a display that is not open');
@@ -776,7 +832,7 @@ const shots = [
     if (kept !== 3) throw new Error(`${kept} lines kept`);
     await forgetDisplays(p);
   }, '&telemetry=on&lan=unavailable'],
-  // "Follow what I'm doing" (src/lib/follow.ts): the switch on Cockpit > Display window, turned on
+  // "Follow what I'm doing" (src/lib/follow.ts): the switch on Cockpits > Display settings, turned on
   // with its details open; then the Live telemetry page following the mock's context walk
   // (`&context=walk`: on foot, then a ship at 15 s) from Actions back to Now. The switch and the
   // tab are put back after (the browser context is shared by the shots).
@@ -823,7 +879,7 @@ const shots = [
   }, '&telemetry=missions'],
   // "Follow what I'm doing" in Settings > Add-ons > Live telemetry (search finds it).
   ['settings-telemetry-follow', 'settings', async (p) => {
-    await openPlugin(p, TELEMETRY, 'Display window');
+    await openPlugin(p, TELEMETRY, 'Cockpit display');
     const row = p.locator('#tele-follow');
     await row.waitFor();
     await row.evaluate((el) => {

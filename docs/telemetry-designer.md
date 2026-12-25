@@ -9,7 +9,7 @@ updated: 2026-12-24
 The Designer makes the displays you put on a second screen: **panels** (elements bound to live
 values), **looks** (how they are drawn) and **screen designs** (pages of panels for one screen:
 a second monitor either way up, a wide touch strip, a tablet, a phone). **Cockpit view** shows a
-design live, in the main window, full window, or on the telemetry display window.
+design live in the main window; **Cockpits** opens it in a display window of its own or on a phone.
 
 Written from the code: `app/src/components/screens/DesignerScreen.svelte`,
 `CockpitViewScreen.svelte`, `app/src/components/designer/` and the pure modules in
@@ -19,8 +19,9 @@ Written from the code: `app/src/components/screens/DesignerScreen.svelte`,
 
 ## Where it is
 
-Sidebar, COCKPIT group (shown while Live telemetry is on): **Designer** and **Cockpit view**. The
-Live telemetry page's Now tab has a **Your own screens** card with both, and your designs one
+Sidebar, COCKPIT group (shown while Live telemetry is on): **Cockpits**, with
+the **Designer** under it. The
+Live telemetry page's Now tab has a **Your own cockpits** card with both, and your designs one
 press away.
 
 Values and words are drawn larger on a larger screen, so a page reads from where you sit: as the
@@ -194,17 +195,18 @@ you are on foot. A page with a look of its own keeps it.
 
 ## Cockpit view
 
-With no design of your own it starts with the ready-made ones; **All ready-made** brings the list back
-later, and **Duplicate to change it** copies the one shown. Pick a design; it shows live (the stream starts while the page is open, as on Live telemetry).
+**Open** in the Designer, or **Open on… > This window** on a card of Cockpits, leads here; **Back to
+Cockpits** goes back. **Duplicate to change it** copies the one shown. Pick a design; it shows live (the stream starts while the page is open, as on Live telemetry).
 The shape of the area picks the arrangement; turning a device or resizing changes it at once and
-saves nothing. **This screen is**: Automatic (a coarse pointer is touch), Touch (44 px targets,
+saves nothing. **This window is**: Automatic (a coarse pointer is touch), Touch (44 px targets,
 swipe between pages), Pointer (page tabs, Left / Right / Home / End, Page Up / Page Down) or View
 only (buttons show their state and press nothing; no page tabs, though a design's own page buttons work). **Full window** covers the
 app window; Escape leaves it.
 
-**Show on the display window** opens the telemetry display window with the design in place of its
-classic pages (and sets the display's own input kind); **Classic pages** on either window goes
-back. The choice is kept on this PC only.
+**Open** puts it in a display window of its own, and **Open on…** on a display you pick, in place of
+what that shows, or on a paired phone or tablet. How a display is used (touch, pointer, view only)
+is **This display is** in Cockpits > Display settings. **Classic pages** on the display, or in the
+menu beside **Open cockpit**, goes back to the display's own pages. The choice is kept on this PC only.
 
 ## Sharing
 

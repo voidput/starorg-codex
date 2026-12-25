@@ -113,10 +113,10 @@ couple of seconds, with any error named by file and line.
 
 ## Using pack screens
 
-- The **Screens** page lists them below your own, under **Pack: <name>**, read-only, with **Open**,
-  **Show on display** and **Duplicate**; so does **Screens > Designer > Screens**. **Open** shows one
-  live in Cockpit view, where it is also in the **Design** list; **Show on the display window** works as
-  for your own. Its buttons press through Allow game actions like any other; dangerous ones were
+- **Cockpits** lists them below your own and the ready-made ones, under **Pack: <name>**, read-only.
+  **Open** and **Open on…** work as for your own, except that a phone or tablet shows none from a
+  pack. **Cockpits > Designer > Screens** lists them too, with **Open** (live in this window) and
+  **Duplicate**. Their buttons press through Allow game actions like any other; dangerous ones were
   removed.
 - **Duplicate** makes a design of your own, with its own copies of the panels and looks, and opens it
   for editing. Your own designs stay limited to 16; pack screens do not count.

@@ -47,7 +47,7 @@ The player picks a preset in the app, sets size, corner, theme and transparency 
 
 ### Entry points
 
-- **Live telemetry page**: a labelled **Stream overlay** button (OBS icon plus text) next to "Open telemetry display" and "Relay settings". Opens a drawer following `RelayDrawer.svelte`. While on: "Stream overlay: on, N connected". While any sensitive switch is on in any overlay, a one-line reminder: "Stream overlay shows: location" (the switched-on kinds).
+- **Live telemetry page**: a labelled **Stream overlay** button (OBS icon plus text) next to "Open cockpit" and "Relay settings". Opens a drawer following `RelayDrawer.svelte`. While on: "Stream overlay: on, N connected". While any sensitive switch is on in any overlay, a one-line reminder: "Stream overlay shows: location" (the switched-on kinds).
 - **Settings -> Advanced -> Experimental -> Stream overlay (OBS)**: the same content as a section after `BridgeSection.svelte`, inserted with one line in `AdvancedCategory.svelte`.
 
 ### Steps
