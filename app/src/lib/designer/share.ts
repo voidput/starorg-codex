@@ -38,6 +38,9 @@ export const SHARE_FORMAT = 'starorg-codex-layout';
 export const SHARE_VERSION = 1;
 export type ShareKind = 'panel' | 'look' | 'mfd';
 export const FILE_MAX_BYTES = 256 * 1024;
+/** The panels and looks one design brings along (more are not read). */
+export const MAX_FILE_PANELS = 64;
+export const MAX_FILE_LOOKS = 8;
 export const CODE_MAX_CHARS = 64 * 1024;
 export const INFLATED_MAX_BYTES = 512 * 1024;
 export const FILE_SUFFIX = '.codexlayout.json';
@@ -271,10 +274,10 @@ export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; prev
   }
   const app = typeof own(doc, 'app') === 'string' ? cleanApp(own(doc, 'app') as string) : null;
   // Each kind carries only its own items: a look file's panels (or a panel file's looks) are not read.
-  const panels = list(kind === 'look' ? undefined : own(doc, 'panels'), kind === 'panel' ? 1 : 64)
+  const panels = list(kind === 'look' ? undefined : own(doc, 'panels'), kind === 'panel' ? 1 : MAX_FILE_PANELS)
     .map((p, i) => previewPanel(p, i, opts, unreadable))
     .filter((p): p is PanelPreview => !!p);
-  const looks = list(kind === 'panel' ? undefined : own(doc, 'looks'), kind === 'look' ? 1 : 8)
+  const looks = list(kind === 'panel' ? undefined : own(doc, 'looks'), kind === 'look' ? 1 : MAX_FILE_LOOKS)
     .map((l, i) => previewLook(l, i, unreadable))
     .filter((l): l is LookPreview => !!l);
   let design: DesignPreview | null = null;
