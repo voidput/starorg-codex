@@ -828,10 +828,12 @@ pub struct Owner {
     pub channel: String,
     /// geid.
     pub character: String,
-    /// `log`, `import:smart-citizen`, `starorg:<guild>`.
+    /// `log`, `import:smart-citizen`, `starorg:<guild>`, `manual`.
     pub sources: Vec<String>,
-    /// Earliest source time.
+    /// Earliest source time; not known (`None`) when it was only marked by hand.
     pub acquired: Option<String>,
+    /// When it was marked by hand.
+    pub marked: Option<String>,
     pub favorite: bool,
     /// The name could be several blueprints (an import that matched several, or a name
     /// several blueprints have): listed, never marked (§4).
@@ -1092,8 +1094,12 @@ pub fn build(inputs: &[ChannelInput]) -> Finder {
             e.channels.push(inp.channel.clone());
         }
         for (geid, set) in sets {
-            for (norm, e) in &set.entries {
-                owned += 1;
+            owned += set.count() as u32;
+            for (key, e) in &set.entries {
+                // Marked by hand: that blueprint or none, never another one of its name.
+                let by_hand = key.starts_with(super::MANUAL_KEY);
+                let by_hand_name = by_hand.then(|| normalize(&e.name));
+                let norm = by_hand_name.as_ref().unwrap_or(key);
                 let unique = |m: Option<&HashMap<String, Vec<String>>>| {
                     m.and_then(|m| m.get(norm))
                         .filter(|v| v.len() == 1)
@@ -1127,14 +1133,18 @@ pub fn build(inputs: &[ChannelInput]) -> Finder {
                     };
                     (None, c)
                 } else {
-                    let k = e
+                    let hit = e
                         .ids
                         .iter()
                         .map(|i| i.to_ascii_lowercase())
-                        .find(|k| by_key.get(k).is_some_and(|&i| i < catalog_rows))
-                        .or_else(|| unique(names))
-                        .or_else(|| unique(Some(&names_all)));
-                    let c = if k.is_some() {
+                        .find(|k| by_key.get(k).is_some_and(|&i| i < catalog_rows));
+                    let k = if by_hand {
+                        hit
+                    } else {
+                        hit.or_else(|| unique(names))
+                            .or_else(|| unique(Some(&names_all)))
+                    };
+                    let c = if k.is_some() || by_hand {
                         Vec::new()
                     } else {
                         several(names)
@@ -1175,7 +1185,8 @@ pub fn build(inputs: &[ChannelInput]) -> Finder {
                     channel: inp.channel.clone(),
                     character: geid.to_string(),
                     sources: e.sources.iter().map(|s| s.kind.clone()).collect(),
-                    acquired: e.sources.iter().filter_map(|s| s.time.clone()).min(),
+                    acquired: e.received().map(str::to_string),
+                    marked: e.marked().map(str::to_string),
                     favorite: e.favorite,
                     ambiguous,
                 };
@@ -1193,6 +1204,15 @@ pub fn build(inputs: &[ChannelInput]) -> Finder {
             characters: inp.characters.characters.len() as u32,
             owned,
             skipped,
+        });
+    }
+    // Another source says which one it is: no "maybe" beside a sure owner.
+    for r in &mut rows {
+        let owners = &r.owners;
+        r.maybe.retain(|m| {
+            !owners
+                .iter()
+                .any(|o| o.channel == m.channel && o.character == m.character)
         });
     }
     // A name row takes what all its candidates agree on (kind, type, maker, size ...).
@@ -1263,6 +1283,10 @@ fn add_owner(list: &mut Vec<Owner>, owner: Owner) {
                 }
             }
             o.acquired = match (o.acquired.take(), owner.acquired) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            o.marked = match (o.marked.take(), owner.marked) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
             };

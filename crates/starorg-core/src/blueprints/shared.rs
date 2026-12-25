@@ -660,6 +660,7 @@ mod tests {
         Source {
             kind: kind.into(),
             time: Some(time.into()),
+            marked: None,
             file: file.map(Into::into),
         }
     }
@@ -1003,6 +1004,7 @@ mod tests {
             Source {
                 kind: SOURCE_SMART_CITIZEN.into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );
@@ -1092,6 +1094,7 @@ mod tests {
             Source {
                 kind: SOURCE_SMART_CITIZEN.into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );

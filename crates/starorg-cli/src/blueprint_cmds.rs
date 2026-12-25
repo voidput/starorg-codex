@@ -433,7 +433,7 @@ fn rescan_cmd(g: &GlobalOpts, channel: &str, dry_run: bool, replace: bool) -> Ex
             ch.name,
             rep.scan.files_read,
             if replace {
-                ", every set rebuilt from the logs only"
+                ", every set rebuilt from the logs, and what was added by hand"
             } else {
                 ""
             },
@@ -544,7 +544,7 @@ fn characters(g: &GlobalOpts, channel: &str) -> ExitCode {
     let mut rows = Vec::new();
     for (geid, ch_) in &chars.characters {
         let owned = blueprints::load_set(&data, geid)
-            .map(|s| s.entries.len())
+            .map(|s| s.count())
             .unwrap_or(0);
         let is_active = active.as_ref().is_some_and(|a| a.characters.contains(geid));
         rows.push(
@@ -563,7 +563,7 @@ fn characters(g: &GlobalOpts, channel: &str) -> ExitCode {
         }
     }
     let unattributed = blueprints::load_unattributed(&data)
-        .map(|s| s.entries.len())
+        .map(|s| s.count())
         .unwrap_or(0);
     if g.json {
         println!(
@@ -913,7 +913,7 @@ fn import_cmd(
         Err(e) => return fail(g, exit::ERROR, "io", &e),
     };
     let rep = import::merge_with(&export, catalog.as_ref(), set, replace);
-    let count_after = set.entries.len();
+    let count_after = set.count();
     let name = store
         .characters
         .characters

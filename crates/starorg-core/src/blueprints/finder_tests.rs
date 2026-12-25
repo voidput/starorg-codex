@@ -267,6 +267,7 @@ fn entry(name: &str, ids: &[&str], ambiguous: bool, kind: &str, time: &str) -> O
         sources: vec![Source {
             kind: kind.into(),
             time: Some(time.into()),
+            marked: None,
             file: None,
         }],
     }
@@ -672,6 +673,7 @@ fn merged_geids_join_up_across_channels() {
         Source {
             kind: SOURCE_LOG.into(),
             time: None,
+            marked: None,
             file: None,
         },
     );

@@ -2160,7 +2160,7 @@ impl RealBackend {
                     name: c.name.clone(),
                     last_seen: c.last_seen.clone(),
                     owned: blueprints::load_set(&data, g)
-                        .map(|s| s.entries.len() as u32)
+                        .map(|s| s.count() as u32)
                         .unwrap_or(0),
                 })
                 .collect(),
@@ -2172,7 +2172,7 @@ impl RealBackend {
                 larger: pick.larger,
             },
             unattributed: blueprints::load_unattributed(&data)
-                .map(|s| s.entries.len() as u32)
+                .map(|s| s.count() as u32)
                 .unwrap_or(0),
             last_scan: std::fs::metadata(blueprints::dir(&data).join(blueprints::SCAN_JSON))
                 .and_then(|m| m.modified())
@@ -3819,7 +3819,7 @@ impl Backend for RealBackend {
             .entries
             .into_values()
             .map(|e| OwnedBlueprint {
-                acquired: e.sources.iter().filter_map(|s| s.time.clone()).min(),
+                acquired: e.received().map(str::to_string),
                 sources: e.sources.iter().map(|s| s.kind.clone()).collect(),
                 name: e.name,
                 ambiguous: e.ambiguous,
@@ -4168,6 +4168,110 @@ impl Backend for RealBackend {
             before: rep.before as u32,
             after: rep.after as u32,
             removed: rep.removed,
+        })
+    }
+
+    fn set_blueprint_owned(
+        &self,
+        req: SetBlueprintOwnedRequest,
+    ) -> CmdResult<SetBlueprintOwnedResult> {
+        let f = self.resolve(&req.target)?;
+        let ch = f.channel(&req.target.channel)?;
+        let id =
+            f.id.clone()
+                .ok_or_else(|| err(ErrorCode::NotFound, "no characters for this install"))?;
+        // The build as read before; never extracts. Taking a mark back works without it.
+        let build = self.bp_catalog(&f, ch, true);
+        let item = build.as_ref().and_then(|c| {
+            c.iter().find(|i| {
+                i.id.eq_ignore_ascii_case(&req.blueprint)
+                    || i.record.eq_ignore_ascii_case(&req.blueprint)
+            })
+        });
+        if req.owned && item.is_none() {
+            return Err(match build {
+                None => err(
+                    ErrorCode::NotFound,
+                    format!("The blueprints of {} are not read yet.", ch.name),
+                ),
+                Some(_) => err(
+                    ErrorCode::NotFound,
+                    format!("This blueprint is not in {}'s build.", ch.name),
+                ),
+            });
+        }
+        let key = item.map_or(req.blueprint.as_str(), |i| i.id.as_str());
+        // A scan of the logs in this app ends first; another process with the store is busy.
+        let _one = self.scans_lock();
+        let _l = self.blueprint_lock(&id, ch)?;
+        let data = self.data_dir(&f, ch);
+        let mut store = Store::load(&data).map_err(io)?;
+        let who = store.characters.canonical(&req.character);
+        let Some(character_name) = store
+            .characters
+            .characters
+            .get(&who)
+            .map(|c| c.name.clone())
+        else {
+            return Err(err(ErrorCode::NotFound, "no such character"));
+        };
+        let mut set = blueprints::load_set(&data, &who).map_err(io)?;
+        let named = |set: &blueprints::OwnedSet| {
+            let e = set
+                .entries
+                .values()
+                .find(|e| e.ids.iter().any(|i| i.eq_ignore_ascii_case(key)));
+            e.map(|e| e.name.clone())
+        };
+        let name = item
+            .map(|i| i.name.clone())
+            .or_else(|| named(&set))
+            .unwrap_or_else(|| key.strip_prefix("name:").unwrap_or(key).to_string());
+        let changed = if req.owned {
+            set.mark(key, &name, &fsutil::rfc3339(fsutil::unix_now()))
+        } else {
+            set.unmark(key)
+        };
+        // As the finder tells an owner: by id, else by a name only this blueprint has.
+        let norm = blueprints::normalize(&name);
+        let alone = build.as_ref().is_none_or(|c| {
+            c.iter()
+                .filter(|i| blueprints::normalize(&i.name) == norm)
+                .count()
+                <= 1
+        });
+        let owned = set.is_marked(key)
+            || set.entries.iter().any(|(k, e)| {
+                !e.ambiguous
+                    && (e.ids.iter().any(|i| i.eq_ignore_ascii_case(key)) || (alone && *k == norm))
+            });
+        if changed {
+            *store.set_mut(&data, &who).map_err(io)? = set;
+            store.save(&data).map_err(io)?;
+            for name in blueprints::store_channels(&ch.name) {
+                if let Ok(c) = f.channel(&name) {
+                    self.forget_tables(&f, c);
+                }
+            }
+            self.mem().mission_owned = None;
+            self.log(
+                LogLevel::Info,
+                None,
+                Some(&ch.name),
+                if req.owned {
+                    "Marked a blueprint as owned by hand"
+                } else {
+                    "Removed a blueprint's mark as owned by hand"
+                },
+            );
+        }
+        Ok(SetBlueprintOwnedResult {
+            channel: ch.name.clone(),
+            character: who,
+            character_name,
+            name,
+            owned,
+            changed,
         })
     }
 

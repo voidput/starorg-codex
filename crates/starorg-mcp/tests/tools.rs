@@ -381,6 +381,7 @@ impl World {
             Source {
                 kind: "log".into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );

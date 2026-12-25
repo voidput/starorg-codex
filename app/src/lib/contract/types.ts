@@ -1865,8 +1865,12 @@ export interface BlueprintFinderCharacter {
 export interface BlueprintOwner {
   channel: string;
   character: string;
+  /** `log`, `import:smart-citizen`, `starorg:<guild>`, `manual`. */
   sources: string[];
+  /** Null when it was only marked by hand: nobody knows when it was received. */
   acquired: string | null;
+  /** When it was marked by hand. */
+  marked: string | null;
   favorite: boolean;
   ambiguous: boolean;
 }
@@ -2022,6 +2026,26 @@ export interface ImportReport {
 }
 
 /** Reset one character's owned blueprints (after a wipe). */
+/** Mark a blueprint as owned by hand, or take that mark back (`owned: false`). */
+export interface SetBlueprintOwnedRequest {
+  target: ChannelRef;
+  character: string;
+  /** Blueprint id (`BlueprintRow.key`) or record; to take a mark back also a `name:` key. */
+  blueprint: string;
+  owned: boolean;
+}
+
+export interface SetBlueprintOwnedResult {
+  channel: string;
+  character: string;
+  character_name: string;
+  name: string;
+  /** The character owns it now, from any source. */
+  owned: boolean;
+  /** False: it was like this already, nothing was written. */
+  changed: boolean;
+}
+
 export interface ResetCharacterRequest {
   target: ChannelRef;
   /** geid. */

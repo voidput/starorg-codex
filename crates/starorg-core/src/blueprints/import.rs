@@ -195,6 +195,7 @@ pub fn merge_with(
             Source {
                 kind: SOURCE_SMART_CITIZEN.into(),
                 time: export.exported_at.clone(),
+                marked: None,
                 file: None,
             },
         );
@@ -302,6 +303,7 @@ mod tests {
             Source {
                 kind: SOURCE_LOG.into(),
                 time: Some("2026-10-01T00:00:00Z".into()),
+                marked: None,
                 file: Some("Game.log".into()),
             },
         );
@@ -389,6 +391,7 @@ mod tests {
             Source {
                 kind: SOURCE_LOG.into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );

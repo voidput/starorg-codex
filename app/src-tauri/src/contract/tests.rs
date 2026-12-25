@@ -233,6 +233,16 @@ fn samples() -> Value {
         })
         .unwrap()
     );
+    v["set_blueprint_owned"] = json!(
+        MockBackend::default()
+            .set_blueprint_owned(SetBlueprintOwnedRequest {
+                target: live(),
+                character: "1000000000001".into(),
+                blueprint: "BP_CRAFT_SYN_Test_Sniper".into(),
+                owned: true
+            })
+            .unwrap()
+    );
     // Separate inserts: one json! with every sample hits the macro recursion limit.
     for (k, x) in [
         ("fleet_view", json!(fleet_view)),
@@ -3964,6 +3974,64 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         b.blueprint_finder(req(&["NOPE"])).unwrap_err().code,
         ErrorCode::NotFound
     );
+}
+
+/// "I own this" in the mock: marked once, kept by a re-scan with Replace, gone with a reset;
+/// only a window of the PC may ask for it.
+#[test]
+fn a_blueprint_marked_by_hand_in_the_mock() {
+    let b = MockBackend::default();
+    let live = ChannelRef {
+        install: "inst-7f3a".into(),
+        channel: "LIVE".into(),
+    };
+    let ask = |blueprint: &str, owned| {
+        b.set_blueprint_owned(SetBlueprintOwnedRequest {
+            target: live.clone(),
+            character: "1000000000001".into(),
+            blueprint: blueprint.into(),
+            owned,
+        })
+    };
+    let owners = || {
+        b.blueprint_finder(BlueprintFinderRequest {
+            install: live.install.clone(),
+            channels: vec!["LIVE".into()],
+        })
+        .unwrap()
+        .rows
+        .into_iter()
+        .find(|r| r.name == "Test Sniper")
+        .unwrap()
+        .owners
+    };
+    let count = || b.list_characters(live.clone()).unwrap().characters[0].owned;
+    let was = count();
+    assert_eq!(ask("bp-nope", true).unwrap_err().code, ErrorCode::NotFound);
+    let r = ask("BP_CRAFT_SYN_Test_Sniper", true).unwrap();
+    assert!(r.changed && r.owned);
+    assert!(!ask("BP_CRAFT_SYN_Test_Sniper", true).unwrap().changed);
+    assert_eq!(count(), was + 1);
+    b.rescan_logs(RescanRequest {
+        target: live.clone(),
+        dry_run: false,
+        replace: true,
+    })
+    .unwrap();
+    let o = owners();
+    assert_eq!((o.len(), o[0].sources[0].as_str()), (1, "manual"));
+    assert!(o[0].acquired.is_none() && o[0].marked.is_some());
+    b.reset_character(ResetCharacterRequest {
+        target: live.clone(),
+        character: "1000000000001".into(),
+        before: None,
+        dry_run: false,
+    })
+    .unwrap();
+    assert!(owners().is_empty());
+    for l in ["telemetry-display", "telemetry-display-2"] {
+        assert!(!crate::display::display_may_call(l, "set_blueprint_owned"));
+    }
 }
 
 /// The mock's official sample patch has two options: switching one stores `<qid>#<option>`

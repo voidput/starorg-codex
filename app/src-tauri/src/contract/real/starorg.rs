@@ -363,7 +363,7 @@ impl RealBackend {
         let a = self.app_file();
         let ticked = a.sync_ticks(channel).cloned();
         let mut chars = Vec::new();
-        let mut union: BTreeSet<String> = BTreeSet::new();
+        let mut union = OwnedSet::new(None);
         if let Some(f) = self.installs().into_iter().find(|f| f.id.is_some())
             && let Some(ch) = f.install.channel(channel)
         {
@@ -374,13 +374,14 @@ impl RealBackend {
             {
                 let set =
                     blueprints::load_set(&data, &g).unwrap_or_else(|_| OwnedSet::new(Some(&g)));
+                let owned = set.count() as u32;
                 let on = ticked.as_ref().is_none_or(|t| t.contains(&g));
                 if on {
-                    union.extend(set.entries.keys().cloned());
+                    union.entries.extend(set.entries);
                 }
                 chars.push(SyncCharacter {
                     ticked: on,
-                    owned: set.entries.len() as u32,
+                    owned,
                     id: g,
                     name: c.name,
                 });
@@ -406,7 +407,7 @@ impl RealBackend {
             token_store: acc.token_store.filter(|_| acc.signed_in),
             last_sync: acc.last_sync.clone(),
             sync_characters: chars,
-            push_count: union.len() as u32,
+            push_count: union.count() as u32,
             unavailable: (!so::syncs(channel)).then(|| so::SYNC_LIVE_ONLY.to_string()),
         })
     }
@@ -651,6 +652,7 @@ impl RealBackend {
             let src = blueprints::Source {
                 kind: format!("starorg:{from}"),
                 time: r.acquired_at.clone(),
+                marked: None,
                 file: None,
             };
             if set.add(&r.name, src) {
@@ -762,6 +764,9 @@ impl RealBackend {
                 None => unmatched.push(e.name.clone()),
             }
         }
+        // A name that fits several is settled when one of them was marked by hand.
+        let mut seen: BTreeSet<String> = names.values().map(|n| blueprints::normalize(n)).collect();
+        unmatched.retain(|n| seen.insert(blueprints::normalize(n)));
         let r = if ids.is_empty() {
             net::AddResult::default()
         } else {
