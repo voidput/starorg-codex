@@ -31,6 +31,7 @@ import {
   BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
   MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
 } from '../src/lib/designer/look.ts';
+import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
@@ -38,7 +39,7 @@ import {
   PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
-import { INPUT_KINDS, SHAPES, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
+import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
 import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
 import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
@@ -145,7 +146,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
 export const COMMON: Fields = {
   at: { t: 'at', req: true, about: `[x, y, w, h] in whole cells of the panel's own ${PANEL_GRID} by ${PANEL_GRID} grid. Elements of one list may not overlap.` },
   show: rule('Drawn only while it holds; its place stays empty.'),
-  size: oneOf(SIZES, 'Text size; only for kinds that draw words or figures.'),
+  size: oneOf(SIZES, `Text size; only for kinds that draw words or figures. Figures are the look's value size times ${SIZES.map((z) => `${SIZE_FACTOR[z].value} (${z})`).join(', ')}; words shrink to ${MIN_WORD_PX} px in a tight place.`),
 };
 
 const cells: Field = { t: 'numbers', about: `[columns, rows] on a page, at most [${PAGE_COLS}, ${PAGE_MAX_ROWS}]; a page is ${PAGE_ROWS} rows high.` };
@@ -291,6 +292,12 @@ export function checkTables(): void {
 
 // ---- The guide ----------------------------------------------------------------------------------------
 
+/** Which of a panel's `shapes` a tile takes, by its width over its height on the screen (`shapeOf`: the nearest ratio). */
+const TILE_SHAPES = `A tile takes the shape nearest to its width / height in pixels: ${SHAPES.map((s, i) => {
+  const next = SHAPES[i + 1];
+  return next ? `${s} from ${Math.sqrt(SHAPE_RATIO[s] * SHAPE_RATIO[next]).toFixed(2)}` : `${s} below that`;
+}).join(', ')}. On a 1920 by 1080 page a cell is about ${Math.round(1920 / PAGE_COLS)} by ${Math.round(1080 / PAGE_ROWS)} px.`;
+
 /** A small design that uses each part once: a panel of its own, a ready-made one, a look, two shapes. */
 export const EXAMPLE = {
   format: SHARE_FORMAT,
@@ -380,6 +387,7 @@ export function guide(): Record<string, unknown> {
           'Start from what is there: designs_list, then design_read of the design nearest to the wish. Ready-made panels can be used by id without copying them.',
           'Few, large elements read best: the player looks at it while flying.',
           'Arrange every shape the player will use; one left out is reflowed.',
+          'The check does not measure text. Look at design_picture: where words come out small, give the panel a larger tile or fewer elements.',
           `On a touch screen a key needs ${TOUCH_MIN_PX} px each way.`,
         ],
         limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_STACKS, name: MAX_NAME, label: MAX_LABEL },
@@ -391,7 +399,7 @@ export function guide(): Record<string, unknown> {
         logic: `Page logic: the first rule that holds picks the page, else default. wait_ms (${WAIT_MS_DEFAULT} unless given) keeps it from flickering.`,
         design: DESIGN,
       },
-      panels: { grid: `Elements sit on the panel's own ${PANEL_GRID} by ${PANEL_GRID} grid, whatever its size on the page. At most ${MAX_ELEMENTS} in one arrangement, those inside stacks included.`, panel: PANEL, element: COMMON },
+      panels: { tile_shapes: TILE_SHAPES, grid: `Elements sit on the panel's own ${PANEL_GRID} by ${PANEL_GRID} grid, whatever its size on the page. At most ${MAX_ELEMENTS} in one arrangement, those inside stacks included.`, panel: PANEL, element: COMMON },
       rules: {
         what: 'One shape for show, when and page logic. A rule on a value that is missing never holds.',
         leaf: '{"signal": id, and exactly one of: "is": value, "not": value, "above": number, "below": number, "between": [low, high]}',
