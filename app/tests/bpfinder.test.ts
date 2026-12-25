@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mockFinder, seedOwned, normalize, type FinderChan } from '../src/lib/contract/mock-finder.ts';
-import { DEFAULT_PREFS, earnFor, earnId, matchScore, missionFold, missionOf, missionTitle, parsePrefs, query, revealPrefs, toggle, fold, type FinderPrefs } from '../src/lib/bpfinder.ts';
+import { DEFAULT_PREFS, earnFor, earnId, matchScore, missionFold, missionOf, missionTitle, parsePrefs, query, revealPrefs, sourceText, toggle, fold, type FinderPrefs } from '../src/lib/bpfinder.ts';
 import { clearFacets, filterCount } from '../src/lib/bpdetail.ts';
 import type { BlueprintFinder } from '../src/lib/contract/types.ts';
 
@@ -293,4 +293,36 @@ test('mission search text is folded once per mission', () => {
   assert.equal(missionFold(m), missionFold(m));
   assert.match(missionFold(m), /^ .* $/);
   assert.equal(missionFold(m), ` ${fold([missionTitle(m), ...m.reputation, ...m.systems].join(' '))} `);
+});
+
+test('marked by hand: one exact blueprint, its own label and source filter, no received date', () => {
+  const sniper = sample.rows.find((r) => r.name === 'Test Sniper')!;
+  const rifle = sample.rows.find((r) => r.name === 'Synthetic Rifle Mk1')!;
+  const at = '2026-12-01T10:00:00Z';
+  const live = chan('LIVE');
+  live.marked = new Map([['1000000000001', new Map([[sniper.key, { name: sniper.name, at }], [rifle.key, { name: rifle.name, at }]])]]);
+  const f = mockFinder(sample, [live], chars);
+  const row = (n: string) => f.rows.find((r) => r.name === n)!;
+  assert.deepEqual(row('Test Sniper').owners, [{ channel: 'LIVE', character: '1000000000001', sources: ['manual'], acquired: null, marked: at, favorite: false, ambiguous: false }]);
+  // Beside a log source: one owner, the log's date stays the received one.
+  const both = row('Synthetic Rifle Mk1').owners.find((o) => o.character === '1000000000001')!;
+  assert.deepEqual([[...both.sources].sort(), both.acquired, both.marked], [['log', 'manual'], '2026-11-10T20:11:00Z', at]);
+  // Counted once with the log, once more for the new one.
+  const before = mockFinder(sample, [chan('LIVE')], chars);
+  assert.equal(f.channels[0]!.owned, before.channels[0]!.owned + 1);
+
+  const v = view(P(), ['LIVE'], f);
+  assert.deepEqual(v.facets.source.map((s) => [s.id, s.label, s.count]).at(-1), ['manual', 'Added by hand', 2]);
+  assert.deepEqual(names(view(P({ source: ['manual'] }), ['LIVE'], f).rows), ['Synthetic Rifle Mk1', 'Test Sniper']);
+  assert.equal(sourceText('manual'), 'Added by hand');
+  // By acquired, both ways: not known sorts last.
+  for (const desc of [false, true]) assert.equal(names(view(P({ sort: 'acquired', desc }), ['LIVE'], f).rows).at(-1), 'Test Sniper');
+});
+
+test('a row marked while it is open stays listed until it is closed', () => {
+  const rifle = sample.rows.find((r) => r.name === 'Synthetic Rifle Mk1')!;
+  const q = (keep: string | null) => query(sample, P({ owned: 'missing' }), { channels: ['LIVE'], characterName: nameOf, keep });
+  assert.ok(!q(null).rows.includes(rifle));
+  assert.ok(q(rifle.key).rows.includes(rifle));
+  assert.equal(q(rifle.key).owned.missing, q(null).owned.missing, 'the counts tell the truth');
 });

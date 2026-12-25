@@ -10,6 +10,8 @@ export interface FinderChan {
   channel: string;
   owned: Map<string, T.OwnedBlueprint[]>;
   forgotten: Set<string>;
+  /** Marked by hand: character -> blueprint key -> name and when. */
+  marked?: Map<string, Map<string, { name: string; at: string }>>;
 }
 
 export interface FinderCharacter {
@@ -72,13 +74,27 @@ function mergeEarn(row: T.BlueprintRow, c: T.BlueprintRow, channel: string) {
 export const UNATTRIBUTED = 'unattributed';
 
 /** An owned entry; `ids` = blueprint ids an import matched (the Rust store has them). */
-type Entry = T.OwnedBlueprint & { ids?: string[] };
+type Entry = T.OwnedBlueprint & { ids?: string[]; marked?: string };
+
+/** Key of an entry marked by hand (core `MANUAL_KEY`): that blueprint, whatever its name. */
+const MANUAL_KEY = 'ID:';
+const markedEntries = (m: Map<string, { name: string; at: string }> | undefined): [string, Entry][] =>
+  [...(m ?? [])].map(([k, x]) => [`${MANUAL_KEY}${k}`, { name: x.name, ambiguous: false, favorite: false, sources: ['manual'], acquired: null, ids: [k], marked: x.at }]);
+
+/** Core `OwnedSet::count`: a name that is also marked by hand counts once. */
+export function ownedCount(c: Pick<FinderChan, 'owned' | 'marked'> | undefined, who: string): number {
+  const have = new Set((c?.owned.get(who) ?? []).map((b) => normalize(b.name)));
+  const per = new Map<string, number>();
+  for (const m of c?.marked?.get(who)?.values() ?? []) per.set(normalize(m.name), (per.get(normalize(m.name)) ?? 0) + 1);
+  return have.size + [...per].reduce((n, [k, x]) => n + x - (have.has(k) ? 1 : 0), 0);
+}
 
 function addOwner(list: T.BlueprintOwner[], o: T.BlueprintOwner) {
   const e = list.find((x) => x.channel === o.channel && x.character === o.character);
   if (!e) return void list.push(o);
   for (const s of o.sources) if (!e.sources.includes(s)) e.sources.push(s);
   e.acquired = e.acquired && o.acquired ? (e.acquired < o.acquired ? e.acquired : o.acquired) : (e.acquired ?? o.acquired);
+  e.marked = e.marked && o.marked ? (e.marked < o.marked ? e.marked : o.marked) : (e.marked ?? o.marked);
   e.favorite ||= o.favorite;
   e.ambiguous &&= o.ambiguous;
 }
@@ -135,8 +151,11 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
       // Entries keyed by normalised name, in key order (a BTreeMap on the Rust side).
       const entries = new Map<string, Entry>();
       for (const b of list) entries.set(normalize(b.name), b);
-      for (const [norm, b] of [...entries].sort((x, y) => byte(x[0], y[0]))) {
-        owned++;
+      for (const [k, b] of markedEntries(ch.marked?.get(who))) entries.set(k, b);
+      owned += ownedCount(ch, who);
+      for (const [entry, b] of [...entries].sort((x, y) => byte(x[0], y[0]))) {
+        const byHand = entry.startsWith(MANUAL_KEY);
+        const norm = byHand ? normalize(b.name) : entry;
         const look = (m: Map<string, string[]> | undefined, ok: (n: number) => boolean) => {
           const v = m?.get(norm);
           return v && ok(v.length) ? [...v] : null;
@@ -148,18 +167,19 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
           const ids = (b.ids ?? []).map((x) => x.toLowerCase()).filter(inCatalog);
           candidates = ids.length ? ids : (look(names, (n) => n > 0) ?? look(namesAll, (n) => n > 0) ?? []);
         } else {
-          key = (b.ids ?? []).map((x) => x.toLowerCase()).find(inCatalog) ?? look(names, (n) => n === 1)?.[0] ?? look(namesAll, (n) => n === 1)?.[0] ?? null;
-          if (key === null) candidates = look(names, (n) => n > 1) ?? look(namesAll, (n) => n > 1) ?? [];
+          key = (b.ids ?? []).map((x) => x.toLowerCase()).find(inCatalog) ?? (byHand ? null : (look(names, (n) => n === 1)?.[0] ?? look(namesAll, (n) => n === 1)?.[0] ?? null));
+          if (key === null && !byHand) candidates = look(names, (n) => n > 1) ?? look(namesAll, (n) => n > 1) ?? [];
         }
         const ambiguous = key === null && (b.ambiguous || candidates.length > 0);
-        key ??= `name:${norm}`;
+        // A mark no read build has: its own row under its id, so Remove takes exactly that one.
+        key ??= byHand ? b.ids![0]!.toLowerCase() : `name:${norm}`;
         let i = byKey.get(key);
         if (i === undefined) {
           rows.push({ key, name: b.name, record: null, kind: 'other', type_label: null, class: null, manufacturer: null, manufacturer_name: null, size: null, grade: null, channels: [], candidates: [], owners: [], maybe: [], earn: [], earn_read: [], added: null });
           byKey.set(key, (i = rows.length - 1));
         }
         for (const c of candidates) if (!rows[i]!.candidates.includes(c)) rows[i]!.candidates.push(c);
-        const owner = (): T.BlueprintOwner => ({ channel: ch.channel, character: who, sources: [...b.sources], acquired: b.acquired, favorite: b.favorite, ambiguous });
+        const owner = (): T.BlueprintOwner => ({ channel: ch.channel, character: who, sources: [...b.sources], acquired: b.acquired, marked: b.marked ?? null, favorite: b.favorite, ambiguous });
         for (const c of candidates) {
           const ci = byKey.get(c);
           if (ci !== undefined) addOwner(rows[ci]!.maybe, owner());
@@ -170,6 +190,8 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
     const cat = catalog(sample, ch.channel);
     outChans.push({ channel: ch.channel, catalog: cat ? cat.length : null, characters: live.length, owned, skipped: 0 });
   }
+  // Another source says which one it is: no "maybe" beside a sure owner.
+  for (const r of rows) r.maybe = r.maybe.filter((m) => !r.owners.some((o) => o.channel === m.channel && o.character === m.character));
   // A name row takes what all its candidates agree on.
   for (let i = catalogRows; i < rows.length; i++) {
     const r = rows[i]!;

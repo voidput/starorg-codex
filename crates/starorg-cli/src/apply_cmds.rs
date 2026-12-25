@@ -872,13 +872,13 @@ fn blueprint_summary(data: &Path) -> Value {
         .characters
         .keys()
         .filter_map(|g| blueprints::load_set(data, g).ok())
-        .map(|s| s.entries.len())
+        .map(|s| s.count())
         .sum();
     let setting = blueprints::active_setting(data).ok().flatten();
     json!({
         "characters": chars.characters.len(),
         "owned_entries": owned,
-        "unattributed": blueprints::load_unattributed(data).map(|s| s.entries.len()).unwrap_or(0),
+        "unattributed": blueprints::load_unattributed(data).map(|s| s.count()).unwrap_or(0),
         "active": match setting.as_deref() {
             None => "auto",
             Some("any") => "any",

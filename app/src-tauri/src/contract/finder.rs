@@ -84,6 +84,7 @@ fn owner(o: finder::Owner) -> BlueprintOwner {
         character: o.character,
         sources: o.sources,
         acquired: o.acquired,
+        marked: o.marked,
         favorite: o.favorite,
         ambiguous: o.ambiguous,
     }

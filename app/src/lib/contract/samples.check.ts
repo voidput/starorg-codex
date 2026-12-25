@@ -89,6 +89,7 @@ interface Samples {
   import_smart_citizen: T.ImportReport;
   rescan_logs: T.RescanReport;
   reset_character: T.ResetReport;
+  set_blueprint_owned: T.SetBlueprintOwnedResult;
   starorg_status: T.StarOrgStatus;
   starorg_pull: T.SyncReport;
   starorg_push: T.SyncReport;

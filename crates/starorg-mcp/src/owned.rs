@@ -98,9 +98,11 @@ mod tests {
             Source {
                 kind: "log".into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );
+        assert!(set.mark("AB-1", "Twin Name", "2026-11-12T00:00:00Z"));
         blueprints::save_set(dir.path(), &set).unwrap();
         let ch = ChannelSource {
             name: "LIVE".into(),
@@ -119,6 +121,13 @@ mod tests {
         assert_eq!(a.characters, ["Pilot_A"]);
         assert!(a.owns(&bp("FS-9 LMG")));
         assert!(!a.owns(&bp("Arrowhead Sniper Rifle")));
+        // Marked by hand: that blueprint, not another of the same name.
+        let twin = |id: &str| BlueprintLike {
+            id: Some(id.into()),
+            ..bp("Twin Name")
+        };
+        assert!(a.owns(&twin("ab-1")));
+        assert!(!a.owns(&twin("ab-2")));
         // `active` with no setting = the newest session's character (Pilot_B), but it owns
         // nothing while Pilot_A does: auto falls back to Pilot_A.
         let active = select(&ch, "active").unwrap();

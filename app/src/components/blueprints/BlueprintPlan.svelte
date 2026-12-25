@@ -24,6 +24,7 @@
   import AwardBadge, { TONE_VAR } from './AwardBadge.svelte';
   import BlueprintDetail from './BlueprintDetail.svelte';
   import BlueprintHead from './BlueprintHead.svelte';
+  import OwnThis from './OwnThis.svelte';
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
   import AddedChip from './AddedChip.svelte';
@@ -313,6 +314,7 @@
         {/if}
         <BlueprintHead {ctx} row={cur} id="bp-plan-title">
           {#snippet actions()}
+            <OwnThis {ctx} row={cur} />
             <Button variant="outline" size="sm" onclick={() => onview('table')}><Table aria-hidden="true" /> Show in Table</Button>
             <Button variant="ghost" size="icon-sm" aria-label="Close" title="Close (Esc)" onclick={() => closeBlueprint(cur.key)}><X aria-hidden="true" /></Button>
           {/snippet}

@@ -455,8 +455,22 @@ each layer comes from.
   build's blueprints are read and reloads after an import, a pull or a re-scan.
 - **Some blueprints you own may be missing.** The app finds them in Game.log and the older logs
   the game keeps in `logbackups`. If a log was deleted, for example by reinstalling the game, the
-  blueprints received in it cannot be found there. An import from Smart Citizen or a pull from
-  StarOrg Tools can add them.
+  blueprints received in it cannot be found there. Add them by hand (next point), or with an
+  import from Smart Citizen or a pull from StarOrg Tools.
+- **I own this:** open a blueprint (in any view) and press **I own this** at the top of its
+  detail to mark it as owned by a character, on the channel picked at the top (HOTFIX shares LIVE's
+  list). With several characters and none picked under Ownership, a menu asks which. Once one of
+  them owns it, the others are offered under **Who owns it** instead. It then
+  shows *Added by hand* with the day you marked it, never as the day you received it, and counts
+  everywhere: the `[Owned]`, `[Missing]` and `[BP Owned]` tags after the next apply, progress, the
+  mission lists and, if you turned it on, the push to StarOrg Tools (without a received time).
+  - It marks exactly that blueprint, also when others share its name.
+  - **Remove** beside it under **Who owns it**, or **Undo** in the message, takes it back. Only the mark goes: a
+    blueprint a log, an import or StarOrg Tools also names stays owned.
+  - It stays when you re-scan the logs or re-import, also with Replace. **Reset blueprints**
+    clears it; you can mark it again.
+  - In *Not owned* the blueprint stays open until you close it, then it leaves that list.
+  - An older version (1.13) shows and counts it, but its own re-scan with Replace removes it.
 - **Search** (`/` focuses it, Down goes to the list, Escape clears it) matches the name, record,
   type and maker, and the title, faction and star system of a mission that awards the
   blueprint: type a mission or faction to see what it can award. Matches are highlighted.

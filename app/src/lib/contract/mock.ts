@@ -66,7 +66,7 @@ import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
 import { WHATS_NEW_KEY } from '../whatsNew';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
-import { mockFinder, mockMaterials, seedOwned } from './mock-finder';
+import { mockFinder, mockMaterials, ownedCount, seedOwned } from './mock-finder';
 import { createDevMock, type DevMockData } from './mock-dev';
 import devData from './mock-dev.gen.json';
 import { createAssetMock, type AssetMockData } from './mock-assets';
@@ -226,6 +226,8 @@ interface Chan {
   active: T.ActiveCharacter;
   owned: Map<string, T.OwnedBlueprint[]>;
   forgotten: Set<string>;
+  /** Marked by hand: character -> blueprint key -> name and when. */
+  marked: Map<string, Map<string, { name: string; at: string }>>;
   lastImport?: string | null;
   /** LIVE has run the loc-reference pass; other channels start approximate. */
   exactGroups?: boolean;
@@ -707,6 +709,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         active: { mode: 'auto', character: null, resolved: chars[0]!.id, fallback_from: null, larger: params.get('bphint') === 'larger' ? (chars[1]?.id ?? null) : null },
         owned,
         forgotten: new Set(),
+        marked: new Map(),
       });
     }
   }
@@ -831,9 +834,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     starorg.unavailable = syncs(channel) ? null : SYNC_LIVE_ONLY;
     const chars = SAMPLES.list_characters.characters;
     const ticked = new Set(starorg.sync_characters.length ? starorg.sync_characters.filter((x) => x.ticked).map((x) => x.id) : chars.map((x) => x.id));
-    starorg.sync_characters = chars.map((x) => ({ id: x.id, name: x.name, ticked: ticked.has(x.id), owned: c?.owned.get(x.id)?.length ?? 0 }));
+    starorg.sync_characters = chars.map((x) => ({ id: x.id, name: x.name, ticked: ticked.has(x.id), owned: ownedCount(c, x.id) }));
     const union = new Set<string>();
-    for (const t of ticked) for (const b of c?.owned.get(t) ?? []) union.add(b.name);
+    for (const t of ticked) for (const b of [...(c?.owned.get(t) ?? []), ...(c?.marked.get(t)?.values() ?? [])]) union.add(b.name);
     starorg.push_count = union.size;
     starorg.enabled = settings.network.starorg;
     starorg.environment = settings.starorg.environment;
@@ -843,7 +846,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const charactersView = (c: Chan): T.CharactersView => ({
     ...clone(SAMPLES.list_characters),
     channel: c.summary.channel,
-    characters: SAMPLES.list_characters.characters.filter((x) => !c.forgotten.has(x.id)).map((x) => ({ ...x, owned: c.owned.get(x.id)?.length ?? 0 })),
+    characters: SAMPLES.list_characters.characters.filter((x) => !c.forgotten.has(x.id)).map((x) => ({ ...x, owned: ownedCount(c, x.id) })),
     active: clone(c.active),
     last_import: c.lastImport ?? null,
     shared_with: c.summary.channel === 'HOTFIX' ? 'LIVE' : null,
@@ -1362,7 +1365,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const k = r.counts;
       if (c.profile.missions && c.profile.mission.owned_marker) {
         const who = c.active.resolved ?? '';
-        r.owned = { mode: 'auto', characters: [who], count: c.owned.get(who)?.length ?? 0, ambiguous: 0 };
+        r.owned = { mode: 'auto', characters: [who], count: ownedCount(c, who), ambiguous: 0 };
       }
       if (c.summary.interrupted_apply) {
         r.recovered = 'An earlier apply was interrupted; the file from before it was put back first.';
@@ -2014,14 +2017,34 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       if (!who) fail('not-found', 'No such character in the logs.');
       if (req.before && !/^\d{4}-\d{2}-\d{2}/.test(req.before)) fail('invalid', 'Give a date like 2026-05-01.');
       // The mock's entries carry no times: a reset takes them all.
-      const removed = (c.owned.get(req.character) ?? []).map((b) => b.name);
-      if (!req.dry_run) c.owned.delete(req.character);
+      const removed = [...new Set([...(c.owned.get(req.character) ?? []), ...(c.marked.get(req.character)?.values() ?? [])].map((b) => b.name))];
+      if (!req.dry_run) {
+        c.owned.delete(req.character);
+        c.marked.delete(req.character);
+      }
       return { ...clone(SAMPLES.reset_character), channel: c.summary.channel, dry_run: req.dry_run, character: req.character, name: who!.name, before: removed.length, after: 0, removed };
+    },
+    set_blueprint_owned: async ({ req }) => {
+      if (delay > 0) await sleep(Math.min(delay, 1500));
+      const c = chan(req.target);
+      const channel = c.summary.channel;
+      const who = SAMPLES.list_characters.characters.find((x) => x.id === req.character && !c.forgotten.has(x.id)) ?? fail('not-found', 'no such character');
+      if (!SAMPLES.blueprint_finder.channels.some((x) => x.channel === channel && x.catalog !== null)) fail('not-found', `The blueprints of ${channel} are not read yet.`);
+      const q = req.blueprint.toLowerCase();
+      const row = SAMPLES.blueprint_finder.rows.find((r) => r.channels.includes(channel) && r.record !== null && (r.key === q || r.record.toLowerCase() === q)) ?? fail('not-found', `This blueprint is not in ${channel}'s build.`);
+      const marks = c.marked.get(req.character) ?? new Map<string, { name: string; at: string }>();
+      c.marked.set(req.character, marks);
+      const had = marks.has(row.key);
+      if (req.owned && !had) marks.set(row.key, { name: row.name, at: NOW });
+      if (!req.owned) marks.delete(row.key);
+      const owned = req.owned || (c.owned.get(req.character) ?? []).some((b) => b.name === row.name && !b.ambiguous);
+      return { channel, character: req.character, character_name: who.name, name: row.name, owned, changed: had !== req.owned };
     },
     forget_character: ({ req }) => {
       const c = chan(req.target);
       if (!CHARACTER_IDS.includes(req.character)) fail('not-found', 'No such character in the logs.');
       c.owned.delete(req.character);
+      c.marked.delete(req.character);
       c.forgotten.add(req.character);
       if (c.active.character === req.character || c.active.resolved === req.character) {
         c.active = { mode: 'auto', character: null, resolved: CHARACTER_IDS.find((x) => !c.forgotten.has(x)) ?? null, fallback_from: null, larger: null };
@@ -2303,7 +2326,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     const base = clone(installs[0]!.channels[2]!);
     const summary: T.ChannelSummary = { ...base, channel: name, set_up: false, status: { state: 'not-applied' }, language: 'english', language_value: null };
     installs[0]!.channels.push(summary);
-    chans.set(`${installs[0]!.id}/${name}`, { ...clone({ ...chans.get(`${installs[0]!.id}/PTU`)!, owned: new Map(), forgotten: new Set<string>() }), summary, owned: new Map(), forgotten: new Set() });
+    chans.set(`${installs[0]!.id}/${name}`, { ...clone({ ...chans.get(`${installs[0]!.id}/PTU`)!, owned: new Map(), forgotten: new Set<string>() }), summary, owned: new Map(), forgotten: new Set(), marked: new Map() });
   }
   // `&older=PTU,...`: those channels' game is older than LIVE's (hidden unless `&showolder=1`).
   each('older', (c) => (c.summary.build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' }));
