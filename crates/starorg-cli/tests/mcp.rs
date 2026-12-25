@@ -106,6 +106,32 @@ fn stdio_server_lists_tools_and_answers_from_the_cache() {
     assert_eq!(answers[5]["result"]["isError"], true);
 }
 
+/// The player's switch, as the app stores it.
+fn allow_design_drafts(f: &Fake) {
+    let dir = f.base.join("home").join("config").join("starorg-codex");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config.toml"), "[mcp]\ndesign_drafts = true\n").unwrap();
+}
+
+/// The line a person sees says what the server may do now.
+#[test]
+fn the_first_line_says_whether_drafts_are_allowed() {
+    let f = Fake::new();
+    let first = |f: &Fake| {
+        let out = f.cmd(&["mcp"]).stdin(Stdio::null()).output().unwrap();
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
+    let off = first(&f);
+    assert!(off.contains("experimental, read-only;"), "{off}");
+    allow_design_drafts(&f);
+    let on = first(&f);
+    assert!(on.contains("cockpit design drafts allowed"), "{on}");
+}
+
 /// A client may close the server's stderr, and send a line that is no UTF-8: the server
 /// answers the next question all the same (it used to exit on either).
 #[test]
@@ -355,12 +381,7 @@ fn design_tools_follow_the_players_switch() {
     assert_eq!(off[1]["error"]["code"], -32602);
 
     let dir = |k: &str| f.base.join("home").join(k).join("starorg-codex");
-    std::fs::create_dir_all(dir("config")).unwrap();
-    std::fs::write(
-        dir("config").join("config.toml"),
-        "[mcp]\ndesign_drafts = true\n",
-    )
-    .unwrap();
+    allow_design_drafts(&f);
     let mine = dir("config").join(starorg_mcp::designs::layouts::FILE);
     std::fs::write(&mine, r#"{"v":1,"rev":4,"panels":{},"looks":{}}"#).unwrap();
     let ready = starorg_mcp::designs::guide::ready_made(starorg_mcp::designs::drafts::Kind::Look);

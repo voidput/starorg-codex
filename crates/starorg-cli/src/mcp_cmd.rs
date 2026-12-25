@@ -375,9 +375,15 @@ pub fn run(
     }
     let quiet = g.quiet;
     if !quiet {
+        let drafts = starorg_mcp::designs::allowed(&dirs);
         let names: Vec<&str> = cfg.channels.iter().map(|c| c.name.as_str()).collect();
         log_line!(
-            "starorg-codex mcp: experimental, read-only; channels {} (cache {}; memory limit per extraction {})",
+            "starorg-codex mcp: experimental, {}; channels {} (cache {}; memory limit per extraction {})",
+            if drafts {
+                "game data read-only, cockpit design drafts allowed (you save them in the app)"
+            } else {
+                "read-only"
+            },
             if names.is_empty() {
                 "none found".to_string()
             } else {
