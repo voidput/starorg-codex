@@ -236,7 +236,8 @@ data** button. A dataset that could not be read is named there and in Activity.
   - The **blueprint list** under a contract's text, optionally with name tags.
   - **[Owned]** marks a blueprint the chosen character owns (blue, EM4, by default; *Colour the
     whole line* colours the full line); **[Missing]** marks one they do not own (off by
-    default, only when an owned set is known).
+    default, only when an owned set is known). A blueprint you own can lack [Owned] when the
+    game log it was received in is gone.
   - In titles, **[BP]** when a contract can reward a blueprint, **[BP?]** when only some of its
     variants can, and **[BP Owned]** when you own every blueprint it can award (on by default;
     it needs an owned set, so until one is known titles keep [BP] / [BP?]). A **[BP?]**

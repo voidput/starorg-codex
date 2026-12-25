@@ -717,7 +717,7 @@
           <Card.Root>
             <Card.Header>
               <Card.Title>[Owned] and [Missing]</Card.Title>
-              <Card.Description>Marks on the blueprint lines of a contract, from the owned set of the character picked under Blueprints.</Card.Description>
+              <Card.Description>Marks on the blueprint lines of a contract, from the owned set of the character picked under Blueprints. A blueprint you own can lack [Owned]: the app finds them in the game's logs, and old logs may be gone.</Card.Description>
               <Card.Action><Button variant="outline" size="sm" onclick={() => app.go('blueprints')}>Choose the character</Button></Card.Action>
             </Card.Header>
             <Card.Content class="grid gap-1">
