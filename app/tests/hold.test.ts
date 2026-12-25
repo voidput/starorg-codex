@@ -2,7 +2,7 @@
 // (lib/cockpit/hold.ts; docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPAT_MS, GATE_STALE_MS, gateStep, idleGate, type GateInput, type GatePass, type GateState, ARMED_FOR_MS, ARM_MS, HOLD_LAP_MS, HoldDriver, MAX_HOLD_MS, OFF_HOLD_MS, SLOP_PX, TAP_MAX_MS, beyondSlop, holdLine, holdMs, holdProgress, holdStep, idleHold, isPrimaryPress, keyEvent, nextDue, type HoldClock, type HoldEvent, type HoldMode, type HoldResult, type HoldSend, type HoldState } from '../src/lib/cockpit/hold.ts';
+import { COMPAT_MS, GATE_STALE_MS, gateStep, idleGate, type GateInput, type GatePass, type GateState, ARMED_FOR_MS, ARM_MS, HOLD_LAP_MS, HoldDriver, MAX_HOLD_MS, OFF_HOLD_MS, OWED_MS, SLOP_PX, TAP_MAX_MS, beyondSlop, holdLine, holdMs, holdProgress, holdStep, idleHold, isPrimaryPress, keyEvent, nextDue, type HoldClock, type HoldEvent, type HoldMode, type HoldResult, type HoldSend, type HoldState } from '../src/lib/cockpit/hold.ts';
 
 /** Run events from idle; returns every result. */
 function run(mode: HoldMode, evs: HoldEvent[]): HoldResult[] {
@@ -155,10 +155,11 @@ test('an assistive click (no press before it) passes on; the click that ends a g
   assert.deepEqual(sent(run('arm', [aclick(0)])), [{ kind: 'click' }]);
   assert.deepEqual(sent(run('tap', [down(0), up(50), click(51)])), [{ kind: 'tap' }]);
   assert.deepEqual(sent(run('arm', [down(0), up(300), click(301)])), [], 'an early release is not a click');
-  // The gesture's click is that gesture's, however late it comes (no clock).
+  // A pointer's click is never sent on its own, however late it comes.
   assert.deepEqual(sent(run('tap', [down(0), up(50), click(50 + 5000)])), [{ kind: 'tap' }]);
   // Even a click with detail 0 right after a press is the press's own (a webview without detail).
-  assert.deepEqual(sent(run('tap', [down(0), up(50), aclick(5000)])), [{ kind: 'tap' }]);
+  assert.deepEqual(sent(run('tap', [down(0), up(50), aclick(50 + OWED_MS - 1)])), [{ kind: 'tap' }]);
+  assert.deepEqual(sent(run('tap', [down(0), up(50), aclick(50 + OWED_MS)])), [{ kind: 'tap' }, { kind: 'click' }], 'a press whose click never came');
   // Once that click came, the next assistive click is one again.
   assert.deepEqual(sent(run('tap', [down(0), up(50), click(51), aclick(9000)])), [{ kind: 'tap' }, { kind: 'click' }]);
   // A pointer click (detail > 0) with no press before it is never assistive.
@@ -188,7 +189,8 @@ test('a late release after a cancel, the armed lapse or the 10 s hold sends noth
 test('a press begun while the control was inert owes its click: released once free, nothing is sent', () => {
   for (const mode of ['tap', 'holdable', 'arm', 'tap_on_hold_off'] as const) {
     for (const by of ['pointer', 'key'] as const) {
-      for (const c of [click, aclick]) {
+      // A key's click never comes (its default is prevented), so only a pointer owes one.
+      for (const c of by === 'pointer' ? [click, aclick] : [click]) {
         // `touch`: the press the control ignored (pending, stale, actions off); then it frees up.
         const r = run(mode, [{ kind: 'touch', by, now: 0 }, up(1500, by), c(1501)]);
         assert.deepEqual(sent(r), [], `${mode} ${by}`);
@@ -197,6 +199,23 @@ test('a press begun while the control was inert owes its click: released once fr
   }
   // A real assistive click after that one is passed on again.
   assert.deepEqual(sent(run('tap_on_hold_off', [{ kind: 'touch', by: 'pointer', now: 0 }, click(1501), aclick(3000)])), [{ kind: 'click' }]);
+});
+
+test('a press whose click never comes does not swallow the next one', () => {
+  const off = (by: 'pointer' | 'key') => run('tap_on_hold_off', [down(0, by), tick(OFF_HOLD_MS), up(800, by)]).at(-1)!.state;
+  // Held by a key: nothing is owed after its release.
+  assert.deepEqual([off('key').owed, nextDue(off('key'))], [false, null]);
+  // Held by a finger: the click that follows is that hold's, once; without one the debt ends by itself.
+  assert.deepEqual([off('pointer').owed, nextDue(off('pointer'))], [true, 800 + OWED_MS]);
+  assert.equal(holdStep(off('pointer'), click(810)).state.owed, false);
+  assert.equal(holdStep(off('pointer'), tick(800 + OWED_MS)).state.owed, false);
+  // A new press that is not the machine's own ends it at once.
+  assert.equal(holdStep(off('pointer'), { kind: 'free', now: 900 }).state.owed, false);
+  // Let go only after the press ended by itself: the time runs from the release, not from the end.
+  const late = run('holdable', [down(0), tick(MAX_HOLD_MS), up(30_000)]).at(-1)!.state;
+  assert.equal(nextDue(late), 30_000 + OWED_MS);
+  assert.equal(run('tap', [down(0), { kind: 'cancel', reason: 'escape', now: 50 }, tick(9000)]).at(-1)!.state.owed, true, 'the finger is still down');
+  assert.equal(run('tap', [down(0), { kind: 'cancel', reason: 'pointercancel', now: 50 }, tick(50 + OWED_MS)]).at(-1)!.state.owed, false, 'no release comes');
 });
 
 test('keys: an early release of a dangerous control opens the PC\'s dialog (a non-timed path)', () => {

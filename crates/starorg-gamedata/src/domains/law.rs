@@ -11,7 +11,7 @@
 
 use crate::collate::compare_names;
 use crate::domain::{Domain, DomainError, ParseContext, field};
-use crate::localization::{Localization, is_unresolved, localize, localize_str};
+use crate::localization::{Localization, localize};
 use crate::output::js_key_order;
 use crate::records::{GameRecord, num, ref_path, ref_path_str, ref_short_name, str_};
 use serde::Serialize;
@@ -116,21 +116,6 @@ pub fn set_parameters(value: Option<&Value>) -> Option<Map<String, Value>> {
     (!out.is_empty()).then_some(out)
 }
 
-/// Some name keys exist only with a `,P` suffix in the string table.
-fn localize_name(localization: &Localization, key: Option<&Value>) -> Option<String> {
-    let name = localize(localization, key);
-    let Some(key) = key.and_then(Value::as_str).filter(|_| is_unresolved(name)) else {
-        return name.map(str::to_string);
-    };
-    let suffixed_key = format!("{key},P");
-    let suffixed = localize_str(localization, &suffixed_key);
-    if is_unresolved(suffixed) {
-        name.map(str::to_string)
-    } else {
-        suffixed.map(str::to_string)
-    }
-}
-
 /// Last path segment of a reference: the crime's or commodity's file name.
 fn file_of(reference: Option<&Value>) -> Option<String> {
     ref_path(reference).map(|p| p.rsplit('/').next().unwrap_or_default().to_string())
@@ -172,7 +157,7 @@ pub fn parse_crime(record: &GameRecord, localization: &Localization) -> Crime {
     Crime {
         name: record.short_name.clone(),
         record_name: record.name.clone(),
-        display_name: localize_name(localization, v.get("name")),
+        display_name: localize(localization, v.get("name")).map(str::to_string),
         category: segments.get(at_index).copied().unwrap_or_default().to_string(),
         triggers: v
             .get("triggers")
@@ -205,7 +190,7 @@ pub fn parse_jurisdiction(
     Jurisdiction {
         name: record.short_name.clone(),
         record_name: record.name.clone(),
-        display_name: localize_name(localization, v.get("name")),
+        display_name: localize(localization, v.get("name")).map(str::to_string),
         parent: file_of(v.get("parentJurisdiction")),
         respects_parent_laws: bool_of(v.get("respectsParentJurisdictionLaws")),
         is_prison: bool_of(v.get("isPrison")),
@@ -229,7 +214,7 @@ pub fn parse_jurisdiction(
             .collect(),
         impounding: list(v.get("impoundingDefinitions"))
             .map(|d| Impounding {
-                name: localize_name(localization, d.get("name")),
+                name: localize(localization, d.get("name")).map(str::to_string),
                 trigger: str_(d.get("trigger")).map(str::to_string),
                 seconds: num(d.get("impoundingTimeSeconds")),
                 fine: num(d.get("impoundingFineUEC")),

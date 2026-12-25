@@ -16,7 +16,7 @@
 // text under 16 device px at the Edge sizes, a cockpit taller than the 2560x720 window in a
 // ship, a context menu that is not prevented, tabs that do not follow a tap or a swipe, keys, a
 // bar taller than 48 px, on more than one row or with space under it (every size and mode).
-// `main` renders the main window's Live screen too (its "Open telemetry display" button).
+// `main` renders the main window's Live screen too (its "Open cockpit" button).
 // `mode` renders the three window modes (Windowed, Borderless, Fullscreen) at 2560x720 and
 // 1280x360, dark and light, and checks what the bar shows in each (handle, Close, resize edges).
 // `follow` renders the bar with "Follow what I'm doing" on; `follow-walk` (by name only, about a
@@ -39,7 +39,8 @@
 // idle, a hold in progress, armed, sending, failed, disabled with the window's reason said once,
 // and the "Cockpit buttons" setting off; each keeps the target sizes, fits the window and reads
 // its badges and reasons at 4.5:1.
-// `touch-swipe` sends touch events alone (as WebKitGTK may: no pointercancel) to a tap control
+// `panel-hold` touches a design's keys: a risky switch is held, an ordinary key tapped, and the alert
+// line over them, then on again by touch and by keyboard. `touch-swipe` sends touch events alone (as WebKitGTK may: no pointercancel) to a tap control
 // on the Cockpit page: a swipe travelling inside it, and a still finger with a scroll under it,
 // send nothing; a still tap sends once. `alone` also checks the display opened alone asks to
 // start the stream once (its own start is its join). The Actions page checks one grid (one
@@ -932,7 +933,7 @@ const subContrast = (arg) => {
     }
   }
 
-  // "Actions page" turned off (Cockpit > Display window): three tabs, a saved Actions page opens
+  // "Actions page" turned off (Cockpits > Display settings): three tabs, a saved Actions page opens
   // on the Cockpit.
   if (wanted('actions-switched-off')) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 400 }, colorScheme: 'dark', reducedMotion: 'reduce' });
@@ -956,7 +957,7 @@ const subContrast = (arg) => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       await page.goto(`${BASE}?backend=mock&state=ready&screen=telemetry&telemetry=missions&theme=${theme}`);
-      await page.getByRole('button', { name: 'Open telemetry display' }).waitFor();
+      await page.getByRole('button', { name: 'Open cockpit' }).waitFor();
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${OUT}/main-live-${theme}.png` });
       await ctx.close();
@@ -1023,7 +1024,7 @@ const subContrast = (arg) => {
               if (b.tabbable !== 1) fail(tag, `${b.tabbable} toolbar buttons in the Tab order`);
               if (b.sticky !== 'sticky') fail(tag, `the quick bar is not in the sticky header (${b.sticky})`);
               if (st.id === 'ready' && !b.n) fail(tag, 'no quick bar buttons');
-              if (st.id === 'off' && (b.n || !/^Game actions are off .*"Metrics \+ actions" under Settings > Live telemetry\.$/.test(b.reason))) fail(tag, `off: ${b.n} buttons, "${b.reason}"`);
+              if (st.id === 'off' && (b.n || !/^Game actions are off .*"Metrics \+ actions" under Settings > Add-ons > Live telemetry\.$/.test(b.reason))) fail(tag, `off: ${b.n} buttons, "${b.reason}"`);
               if (b.clipped) fail(tag, `the bar's reason is cut off: "${b.reason}"`);
             }
             if (tab === 'actions') {
@@ -1313,6 +1314,95 @@ const subContrast = (arg) => {
     }
   }
 
+  // A design's keys under real touches: a risky switch (Shields on) sends nothing on a tap and says
+  // "Hold to switch off", is one plain press after 0.6 s; an ordinary key is one press per tap. The
+  // alert line shows over them, closes on a tap and goes by itself.
+  if (wanted('panel-hold')) {
+    const tag = '1920x720-panel-hold';
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 720 }, hasTouch: true, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      localStorage.setItem('starorg.cockpit.display.design', 'builtin-design-dashboard');
+      localStorage.setItem('starorg.cockpit.display.input', 'touch');
+    });
+    await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=dark&telemetry=triggers&fire=warn`);
+    const alert = page.locator('[data-alert-now]');
+    await alert.waitFor();
+    if (!/^Warning:/.test((await alert.innerText()).trim())) fail(tag, `the alert line reads ${await alert.innerText()}`);
+    await page.waitForTimeout(600);
+    // Its words let taps through to what is under them; the X closes it.
+    const under = await alert.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = el.querySelector('[data-alert-close]').getBoundingClientRect();
+      const at = (px, py) => !!document.elementFromPoint(px, py)?.closest('[data-alert-now]');
+      return { words: at(r.left + r.width / 3, r.top + r.height / 2), x: at(x.left + x.width / 2, x.top + x.height / 2), w: x.width, h: x.height };
+    });
+    if (under.words || !under.x || under.w < 44 || under.h < 44) fail(tag, `the alert line takes ${JSON.stringify(under)}`);
+    await alert.locator('[data-alert-close]').tap();
+    if (await alert.count()) fail(tag, 'the X does not close the alert line');
+    const cdp = await ctx.newCDPSession(page);
+    const sent = () => page.evaluate(() => (window.__mockTriggers ?? []).length);
+    const finger = async (key, ms) => {
+      const b = await key.boundingBox();
+      const n = await sent();
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+      await page.waitForTimeout(ms);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(250);
+      return (await sent()) - n;
+    };
+    const shields = page.locator('button[data-action="v_power_toggle_shields"]');
+    const lights = page.locator('button[data-action="v_lights"]');
+    // Only once its state is read: before that it says "Hold to switch" (either way).
+    await page.locator('span.sr-only', { hasText: 'Hold 0.6 seconds to switch off.' }).first().waitFor({ state: 'attached' });
+    const tap = await finger(shields, 60);
+    const hint = (await shields.locator('[data-hold-plate]').allTextContents()).join('');
+    await page.screenshot({ path: `${OUT}/${tag}.png` });
+    if (tap !== 0) fail(tag, `a tap on Shields (on) sent ${tap} press(es)`);
+    if (hint !== 'Hold to switch off') fail(tag, `the hint reads "${hint}"`);
+    const held = await finger(shields, 800);
+    if (held !== 1) fail(tag, `a 0.8 s hold on Shields sent ${held} press(es), not 1`);
+    // On again right after: a plain tap, not swallowed as the hold's late click.
+    await page.waitForTimeout(3500);
+    const on = await finger(shields, 60);
+    if (on !== 1) fail(tag, `a tap to switch Shields on again sent ${on} press(es), not 1`);
+    // The same by keyboard, where no click follows: a hold for off, then one press for on.
+    await page.waitForTimeout(3500);
+    const n0 = await sent();
+    await shields.focus();
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(800);
+    await page.keyboard.up(' ');
+    await page.waitForTimeout(3500);
+    if ((await sent()) - n0 !== 1) fail(tag, `Space held on Shields sent ${(await sent()) - n0} press(es), not 1`);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(250);
+    if ((await sent()) - n0 !== 2) fail(tag, `Enter after a held Space sent ${(await sent()) - n0 - 1} press(es), not 1`);
+    // A long touch that gets no click (Android): the next tap is a tap.
+    await page.waitForTimeout(3500);
+    const n1 = await sent();
+    await shields.evaluate(async (el) => {
+      const fire = (type, end) => {
+        const r = el.getBoundingClientRect();
+        const t = new Touch({ identifier: 9, target: el, clientX: r.left + 20, clientY: r.top + 20 });
+        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: end ? [] : [t], targetTouches: end ? [] : [t], changedTouches: [t] }));
+      };
+      fire('touchstart');
+      await new Promise((s) => setTimeout(s, 800));
+      fire('touchend', true);
+    });
+    await page.waitForTimeout(3500);
+    await finger(shields, 60);
+    if ((await sent()) - n1 !== 2) fail(tag, `a hold without a click, then a tap, sent ${(await sent()) - n1} press(es), not 2`);
+    const plain = await finger(lights, 60);
+    if (plain !== 1) fail(tag, `a tap on Lights sent ${plain} press(es), not 1`);
+    const last = await page.evaluate(() => (window.__mockTriggers ?? []).slice(-2));
+    if (last.some((t) => t && typeof t === 'object' && t.hold_ms)) fail(tag, `a hold went out: ${JSON.stringify(last)}`);
+    console.log(`${tag}: ${JSON.stringify({ tap, held, plain, last })}`);
+    await noteCalls(page);
+    await ctx.close();
+  }
+
   // Touch events alone (as WebKitGTK may send a touch: no pointer events, so no pointercancel):
   // a swipe that starts on a tap control and travels inside it while the strip scrolls sends
   // nothing; a still tap sends once.
@@ -1378,15 +1468,17 @@ const subContrast = (arg) => {
     await ctx.close();
   }
 
-  // Settings > Live telemetry > Connection: the display window's mode (closed:
+  // Settings > Add-ons > Live telemetry > Cockpit display: its mode (closed:
   // Windowed and Borderless; a first-ever user sees Windowed).
   if (wanted('main') || wanted('settings')) {
     for (const theme of ['dark', 'light']) {
       const tag = `settings-display-mode-${theme}`;
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
+      await page.addInitScript(() => localStorage.setItem('starorg:settings-tree', JSON.stringify(['addons', 'addons/plugins'])));
       await page.goto(`${BASE}?backend=mock&state=ready&screen=settings&telemetry=missions&theme=${theme}`);
-      await page.locator('[data-cat="telemetry"]').click();
+      await page.locator('[data-tree-node="addons/plugins/tools.starorg.telemetry"]:visible').click();
+      await page.locator('[data-plugin-section] > h3 > button', { hasText: 'Cockpit display' }).click();
       await page.locator('#tele-display-mode').waitFor();
       await page.evaluate(() => {
         const m = document.getElementById('main');

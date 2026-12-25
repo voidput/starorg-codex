@@ -181,8 +181,12 @@ pub struct TelemetryMock {
     pub overlay: starorg_core::config::OverlayPrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
+    /// The Game.log watches (in memory).
+    pub watches: Vec<TelemetryLogWatch>,
     /// "Keep <Settings port>" answered for this log port (in memory).
     pub port_kept_over: Option<u16>,
+    /// Where a remembered OBS password is (no value; in memory).
+    pub obs_password: Option<crate::contract::types::TokenStoreKind>,
     /// "Remember passphrase on this PC" and where (in memory).
     pub remember: TelemetryPassphraseMemory,
     /// The remembered passphrases' store: memory only, never a keyring.
@@ -226,8 +230,10 @@ impl Default for TelemetryMock {
             bridge: starorg_core::config::BridgePrefs::default(),
             lan: starorg_core::config::LanPrefs::default(),
             overlay: starorg_core::config::OverlayPrefs::default(),
+            watches: Vec::new(),
             sounds: Vec::new(),
             port_kept_over: None,
+            obs_password: None,
             remember: TelemetryPassphraseMemory::default(),
             tokens: MockTokens::default(),
             #[cfg(test)]
@@ -273,7 +279,21 @@ fn version_of(b: &Build) -> Option<starorg_core::build::GameVersion> {
         .and_then(starorg_core::build::GameVersion::from_branch)
 }
 
+/// The newest synthetic line's time in a watch test (2026-12-24T12:00:00Z).
+const MOCK_LOG_MS: i64 = 1_798_113_600_000;
+
 impl MockBackend {
+    fn change_watches(&self, f: impl FnOnce(&mut Vec<TelemetryLogWatch>)) -> TelemetryLogWatches {
+        let all = {
+            let mut t = self.tele();
+            f(&mut t.watches);
+            t.watches.sort_by_key(|w| w.slot);
+            t.watches.clone()
+        };
+        self.telemetry.set_log_watches(all.clone());
+        TelemetryLogWatches::of(all)
+    }
+
     /// Live telemetry's switch (the relay counts only while it is on).
     pub(crate) fn telemetry_settings_enabled(&self) -> bool {
         self.tele().settings.enabled
@@ -434,8 +454,34 @@ impl MockBackend {
 }
 
 impl TelemetryBackend for MockBackend {
+    fn telemetry_plugins_changed(&self) {
+        self.plugins.host().refresh();
+    }
+    fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        self.cockpit_doc_reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        crate::contract::cockpit::CockpitBackend::cockpit_layouts_get(self)
+            .ok()
+            .map(|v| v.doc)
+    }
+
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
+    }
+
+    fn telemetry_game_channel(&self, channels: &[ChannelRef]) -> Option<ChannelRef> {
+        let o = self.overview().ok()?;
+        channels
+            .iter()
+            .find(|r| {
+                o.installs.iter().any(|i| {
+                    i.id == r.install
+                        && i.channels
+                            .iter()
+                            .any(|c| c.channel == r.channel && c.game_running)
+                })
+            })
+            .cloned()
     }
 
     /// Synthetic game data for the mock's mission lines: the delivery run has a timer, the
@@ -606,7 +652,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Live telemetry first.",
+                "Turn on Live telemetry under Settings > Add-ons > Live telemetry first.",
             ));
         }
         self.tele_offered(&req)?;
@@ -614,9 +660,14 @@ impl TelemetryBackend for MockBackend {
         let rec = self.tele().settings.record_active();
         self.telemetry.set_record(rec);
         let alerts = self.tele().alerts.clone();
+        self.telemetry.set_installed_packs(
+            crate::contract::packs::PacksBackend::packs_store(self).sound_index(),
+        );
         self.telemetry.set_alerts(&alerts);
         self.telemetry
             .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
+        self.telemetry
+            .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
         // The stream already running for the telemetry bridge: the screen takes it over.
         if !self.telemetry.attach(&req, sink.clone()) {
             self.telemetry.start_mock(req, sink);
@@ -800,12 +851,14 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Live telemetry first.",
+                "Turn on Live telemetry under Settings > Add-ons > Live telemetry first.",
             ));
         }
         // The mock build's floors, as for the mock stream.
         self.telemetry
             .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
+        self.telemetry
+            .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
         self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
@@ -850,7 +903,41 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         let a = self.tele().alerts.clone();
-        crate::telemetry::alert_test(&a, &req.rule).map_err(|(c, m)| AppError::new(c, m))
+        let packs = crate::contract::packs::PacksBackend::packs_store(self).sound_index();
+        crate::telemetry::alert_test_with(&a, &packs, &req.rule)
+            .map_err(|(c, m)| AppError::new(c, m))
+    }
+
+    fn telemetry_log_watches(&self) -> CmdResult<TelemetryLogWatches> {
+        Ok(TelemetryLogWatches::of(self.tele().watches.clone()))
+    }
+
+    fn telemetry_log_watch_save(&self, req: TelemetryLogWatch) -> CmdResult<TelemetryLogWatches> {
+        let w = req
+            .checked()
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        Ok(self.change_watches(|all| {
+            all.retain(|x| x.slot != w.slot);
+            all.push(w);
+        }))
+    }
+
+    fn telemetry_log_watch_remove(
+        &self,
+        req: TelemetryLogWatchRef,
+    ) -> CmdResult<TelemetryLogWatches> {
+        Ok(self.change_watches(|all| all.retain(|x| x.slot != req.slot)))
+    }
+
+    /// Against the synthetic lines, through the same reader as the real one.
+    fn telemetry_log_watch_test(
+        &self,
+        req: TelemetryLogWatchTest,
+    ) -> CmdResult<TelemetryLogWatchResult> {
+        use starorg_telemetry::gamelog::{mock, watch};
+        let lines = mock::session_lines(MOCK_LOG_MS, false).join("\n") + "\n";
+        watch::scan_bytes(lines.as_bytes(), &req.pattern)
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))
     }
 
     fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {
@@ -925,6 +1012,14 @@ impl TelemetryBackend for MockBackend {
             data: starorg_core::assetcache::base64(bytes),
         })
     }
+}
+
+/// A made-up name for one of the mock ship's two guns; the other shows its tidied class.
+pub fn mock_gun_names() -> starorg_telemetry::guns::GunNames {
+    starorg_telemetry::guns::GunNames::from_game_weapons(&serde_json::json!({"shipWeapons": [
+        {"recordName": "EntityClassDefinition.MOCK_LaserRepeater_S2", "name": "Mock Badger Repeater"}
+    ]}))
+    .expect("one gun")
 }
 
 /// The mock stream's body ("Mock Planet") with a made-up quantum floor of 3,200 m, above the

@@ -291,7 +291,7 @@ pub fn migrate_rule_ids<T: Clone>(map: &mut std::collections::BTreeMap<String, T
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Notifications {
-    /// No alert is evaluated (the default).
+    /// Nobody is told of an alert (the default). The user's own screens still show what holds.
     #[default]
     Off,
     /// Toasts and the screen's Alerts panel.
@@ -976,8 +976,10 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
 }
 
 pub mod sound_library;
+pub mod sound_strip;
 pub mod sounds;
 pub mod voice;
+pub mod watches;
 
 #[cfg(test)]
 mod tests;

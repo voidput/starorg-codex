@@ -1,0 +1,8 @@
+HTTP/1.1 200 OK
+Content-Length: <len>
+Connection: close
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+Content-Type: application/json
+
+{"interval_s":0.25,"t":["<wall>"],"series":{"speed":[82.7248],"g":[1.0],"heart_rate":[101.7986],"shield":[0.7946],"boost":[0.0548],"vsi":[29.4632],"hydrogen":[0.8617],"hull":[0.9114]}}

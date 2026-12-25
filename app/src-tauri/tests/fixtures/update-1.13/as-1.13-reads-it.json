@@ -1,0 +1,340 @@
+{
+  "settings": {
+    "appearance": {
+      "theme": "light",
+      "accent": "rose",
+      "palette": "void",
+      "reduce_effects": false,
+      "ui_scale": 110,
+      "maker_accent": "default"
+    },
+    "network": {
+      "check_updates": false,
+      "published_dumps": false,
+      "starorg": false,
+      "uex": true
+    },
+    "data": {
+      "prebuilt_dumps": false
+    },
+    "default_channel": "LIVE",
+    "safe_gpu": false,
+    "advanced": {
+      "developer_mode": true
+    },
+    "starorg": {
+      "environment": "production",
+      "import_game_log": true,
+      "push_blueprints": false,
+      "pull_blueprints": false,
+      "pull_fleet": false,
+      "auto_sync": false
+    },
+    "patch_repos": {
+      "download": false
+    },
+    "show_older_channels": true,
+    "auto_apply": true
+  },
+  "window": {
+    "close_to_tray": true,
+    "minimize_to_tray": false,
+    "start_minimized": false,
+    "tray_available": true
+  },
+  "profile": {
+    "preset": null,
+    "ships": true,
+    "components": true,
+    "ship_weapons": true,
+    "fps_weapons": false,
+    "missiles": true,
+    "missions": true,
+    "quest_hints": true,
+    "obtain": true,
+    "obtain_mode": "normal",
+    "obtain_shops": false,
+    "obtain_prices": false,
+    "missing_names": true,
+    "repair_time": true,
+    "lines_off": [],
+    "stats_above": false,
+    "header": "--- STATS ---",
+    "tags": {
+      "components": {
+        "enabled": true,
+        "elements": [
+          "class",
+          "size",
+          "grade"
+        ],
+        "styles": {},
+        "separator": "dash",
+        "enclosing": "square",
+        "placement": "prefix"
+      },
+      "ship_weapons": {
+        "enabled": true,
+        "elements": [
+          "damage",
+          "size"
+        ],
+        "styles": {
+          "damage": "short"
+        },
+        "separator": "dash",
+        "enclosing": "square",
+        "placement": "prefix"
+      },
+      "missiles": {
+        "enabled": true,
+        "elements": [
+          "tracking",
+          "size"
+        ],
+        "styles": {},
+        "separator": "dash",
+        "enclosing": "square",
+        "placement": "prefix"
+      },
+      "short_names": false,
+      "tool_size_tag": false
+    },
+    "mission": {
+      "title_blueprint": true,
+      "title_reputation": true,
+      "title_rep_factions": true,
+      "title_em": true,
+      "blueprints": true,
+      "item_rewards": true,
+      "spawns": true,
+      "details": true,
+      "rep_affinity": true,
+      "bullet_tags": true,
+      "owned_marker": true,
+      "max_list": 25,
+      "header_em": 3,
+      "label_em": 4,
+      "title_bp_em": 4,
+      "title_rep_em": 4,
+      "title_owned": true,
+      "owned_em": 4,
+      "owned_line": false,
+      "missing_marker": false,
+      "missing_em": 0,
+      "variant_em": 4,
+      "reward_em": 0
+    },
+    "branding": false,
+    "colour_test": false,
+    "patches_disabled": [
+      "hockrow-p2m4-desc"
+    ],
+    "patches_enabled": []
+  },
+  "overrides": [
+    {
+      "key": "item_NameA",
+      "value": "Filler Alpha Prime",
+      "original": "Filler Alpha"
+    }
+  ],
+  "patches": [
+    [
+      "hockrow-p2m4-desc",
+      false
+    ],
+    [
+      "hockrow-recoveritem-desc",
+      true
+    ],
+    [
+      "missing-names",
+      true
+    ],
+    [
+      "name-fixes",
+      true
+    ],
+    [
+      "quest-items",
+      true
+    ],
+    [
+      "user-my-typo-fix",
+      true
+    ]
+  ],
+  "characters": {
+    "channel": "LIVE",
+    "characters": [
+      {
+        "id": "300003",
+        "name": "Test_Pilot",
+        "last_seen": "2026-03-02T10:00:00.000Z",
+        "owned": 1
+      }
+    ],
+    "active": {
+      "mode": "auto",
+      "character": null,
+      "resolved": "300003",
+      "fallback_from": null,
+      "larger": null
+    },
+    "unattributed": 0,
+    "last_scan": "2026-12-24T08:15:03Z",
+    "notice": null,
+    "last_import": null,
+    "shared_with": null,
+    "setting_warning": null
+  },
+  "owned": [
+    {
+      "name": "Fake Rifle Kestrel",
+      "ambiguous": false,
+      "favorite": false,
+      "sources": [
+        "log"
+      ],
+      "acquired": "2026-03-02T10:05:00.000Z"
+    }
+  ],
+  "ships": [
+    "shared",
+    {
+      "enabled": true,
+      "style": "numeric",
+      "separator": " ",
+      "symbol": "!",
+      "rest": "stock",
+      "prefix_short": false,
+      "groups": [
+        {
+          "id": "g1",
+          "name": "Combat"
+        }
+      ],
+      "ships": [
+        {
+          "hull": "SYN_Alpha",
+          "group": "g1",
+          "name": "Rusty",
+          "short": null
+        }
+      ]
+    }
+  ],
+  "backups": 1,
+  "set_up": [
+    [
+      "LIVE",
+      true
+    ],
+    [
+      "PTU",
+      false
+    ]
+  ],
+  "telemetry": {
+    "enabled": true,
+    "port": 2942,
+    "triggers": true,
+    "record": true,
+    "gamelog": true,
+    "people": true,
+    "sessions": true,
+    "missions": true
+  },
+  "alerts": {
+    "notifications": "in_app_sound",
+    "overrides": {},
+    "sounds": {
+      "info": {
+        "kind": "tone",
+        "tone": "warn"
+      },
+      "warn": {
+        "kind": "tone",
+        "tone": "warn"
+      },
+      "critical": {
+        "kind": "file",
+        "file": "628bad4b2d6a3b07"
+      },
+      "rules": {},
+      "events": {},
+      "volume": 60,
+      "tone_volume": 100,
+      "speech_volume": 100,
+      "muted": false,
+      "critical_only": true,
+      "display": true,
+      "voice": null
+    }
+  },
+  "sounds": {
+    "files": [
+      {
+        "id": "628bad4b2d6a3b07",
+        "name": "ding",
+        "format": "wav",
+        "bytes": 8864,
+        "duration_ms": 200,
+        "sha256": "628bad4b2d6a3b07bb20a677dc485eee99465c1337ae2fa89fd9f83c4fa6ea59"
+      }
+    ],
+    "max_files": 32,
+    "max_bytes": 2097152,
+    "max_duration_ms": 10000,
+    "path": "@BASE@/app/data/telemetry/sounds"
+  },
+  "bridge": [
+    true,
+    48765,
+    true,
+    []
+  ],
+  "lan": [
+    true,
+    null,
+    48766
+  ],
+  "lan_devices": {
+    "version": 1,
+    "devices": [
+      {
+        "id": "00112233445566aa",
+        "name": "Test tablet",
+        "added_ms": 1700000000000,
+        "last_seen_ms": null,
+        "allow_actions": false,
+        "paired_by": "qr"
+      }
+    ]
+  },
+  "overlay": [
+    true,
+    48768,
+    {
+      "ship-bar": {
+        "privacy": {
+          "ship_name": true
+        }
+      }
+    }
+  ],
+  "relay": [
+    "wss://relay.example.org",
+    "alpha",
+    "Test Pilot",
+    [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  ]
+}

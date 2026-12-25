@@ -50,6 +50,13 @@ cargo test -p starorg-codex-app        # gpu, contract and IPC tests (mock runti
 - **Mock backend:** `contract/mock.rs` (`MockBackend`: synthetic, stateful, no disk or network),
   compiled for tests and behind the non-default feature `mock-backend` for the window
   (`cargo run -p starorg-codex-app --features mock-backend`).
+- **Plugins half:** `contract/plugins.rs` (`plugins_list`, `plugin_set_enabled`, `plugin_retry`,
+  `plugins_audit`, the `plugins` event) over one `starorg-plugin-host` host per backend: the real
+  backend registers the built-ins of `src-tauri/src/plugins/` (Live telemetry, the bridge, the MCP
+  server, the relay, Joystick slots; thin wrappers over the switches Settings uses), the mock (`contract/mock_plugins.rs`)
+  runs the same host over scripted plugins, one per state, for the samples. UI:
+  `components/settings/PluginsSection.svelte`, words in `lib/plugins.ts`; `?plugins=none|error`
+  in the in-browser mock.
 - **TS mirror:** `src/lib/contract/` — `types.ts`, `client.ts` (`api.*`, `ContractError`,
   transport chosen at runtime: Tauri inside the window, the in-browser mock otherwise or with
   `?backend=mock`), `mock.ts` (seeded from `samples.gen.json`; a lazy chunk the Tauri window

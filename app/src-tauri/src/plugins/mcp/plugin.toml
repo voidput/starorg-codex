@@ -1,0 +1,18 @@
+# The local MCP server as a built-in plugin (docs/plans/specs/v2-bridge-and-mcp-plugins.md,
+# section 3.1). The switch is memory only, as in 1.x: every app start begins off.
+[plugin]
+id = "tools.starorg.mcp"
+name = "Local MCP server"
+description = "Lets an AI assistant on this PC ask read-only questions about your game data."
+version = "1.0.0"
+api = "1"
+kind = ["server"]
+experimental = true
+session_only = true
+
+[capabilities]
+trusted = [
+  "listen-loopback",          # port 0: the system picks a free one
+  "game-data",                # the app's game data store and its extraction worker
+  "app-data",                 # the owned-blueprint store and character names
+]

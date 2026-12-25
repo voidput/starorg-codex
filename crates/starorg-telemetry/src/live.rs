@@ -122,6 +122,7 @@ fn to_frame(seq: u64, msg: &DynamicMessage) -> Frame {
         seq,
         received_ms: now_ms(),
         snapshot: Snapshot::from_json(&raw),
+        guns: crate::guns::of(&raw, None),
         raw,
         qt_floor: None,
         qt_no_data: false,

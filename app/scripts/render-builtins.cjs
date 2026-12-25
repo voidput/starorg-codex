@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+/**
+ * Draws the built-in panels and screen designs with synthetic values into contact sheets (PNG),
+ * and measures them: cut or overlapping words, type under 11 px, touch buttons under 44 px.
+ *
+ *   node scripts/render-builtins.cjs --out <folder> [--panels foot,builtin-speed|all]
+ *        [--designs on-foot|all] [--looks hud,maker-drake|all] [--frames strip,wide,desk,tall,column,phone,phone-up,tablet-up]
+ *        [--samples auto,none,na,low,high] [--input touch|pointer|view] [--overview] [--sizes] [--strict]
+ *
+ * With neither --panels nor --designs: all of both. --overview adds a sheet per screen with every design. --sizes writes the px of every word drawn (sizes.txt). `auto` is the activity a panel or page is for;
+ * the default is `auto,none,low`. Findings are printed and written to findings.txt; --strict exits
+ * 1 when there is one. It serves the app's sources with the project's own Vite on a free port and
+ * drives a local Chromium over its DevTools port: no new dependency. CHROME_BIN names the browser
+ * when it is not chromium or google-chrome-stable.
+ */
+const { spawn } = require('node:child_process');
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
+
+const app = resolve(__dirname, '..');
+const args = { samples: 'auto,none,low' };
+for (let i = 2; i < process.argv.length; i++) {
+  const m = /^--([a-z]+)$/.exec(process.argv[i]);
+  if (!m) fail(`not an option: ${process.argv[i]}`);
+  args[m[1]] = m[1] === 'strict' || m[1] === 'overview' || m[1] === 'sizes' ? true : process.argv[++i];
+}
+if (!args.out) fail('--out <folder> is needed');
+const list = (v) => (v ? String(v).split(',').map((x) => x.trim()).filter(Boolean) : []);
+const all = !args.panels && !args.designs;
+const job = { panels: all ? ['all'] : list(args.panels), designs: all ? ['all'] : list(args.designs), looks: list(args.looks), frames: list(args.frames), samples: list(args.samples), input: args.input ?? null, overview: args.overview === true };
+
+function fail(m) {
+  console.error(m);
+  process.exit(2);
+}
+
+function launch(profile) {
+  const bins = process.env.CHROME_BIN ? [process.env.CHROME_BIN] : ['chromium', 'google-chrome-stable', 'google-chrome'];
+  const flags = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu', '--hide-scrollbars', '--force-prefers-reduced-motion', 'about:blank'];
+  return new Promise((ok, no) => {
+    const next = (i) => {
+      if (i >= bins.length) return no(new Error('no Chromium found: set CHROME_BIN'));
+      const p = spawn(bins[i], flags, { stdio: ['ignore', 'ignore', 'pipe'] });
+      let err = '';
+      p.on('error', () => next(i + 1));
+      p.stderr.on('data', (d) => {
+        err += d;
+        const m = /DevTools listening on (ws:\S+)/.exec(err);
+        if (m) ok({ proc: p, ws: m[1] });
+      });
+    };
+    next(0);
+  });
+}
+
+/** A DevTools connection to one page: `send(method, params)`. */
+async function connect(browserWs, url) {
+  const port = new URL(browserWs).port;
+  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)));
+  let id = 0;
+  const wait = new Map();
+  const errors = [];
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    const w = wait.get(m.id);
+    if (!w) return;
+    wait.delete(m.id);
+    if (m.error) w.no(new Error(m.error.message));
+    else w.ok(m.result);
+  };
+  const send = (method, params = {}) => new Promise((ok, no) => (wait.set(++id, { ok, no }), ws.send(JSON.stringify({ id, method, params }))));
+  const run = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  await send('Runtime.enable');
+  return { send, run, errors, close: () => ws.close() };
+}
+
+(async () => {
+  const out = resolve(args.out);
+  mkdirSync(out, { recursive: true });
+  const profile = mkdtempSync(join(tmpdir(), 'render-builtins-'));
+  let server, chrome;
+  let code = 0;
+  try {
+    const { createServer } = await import('vite');
+    server = await createServer({ root: app, configFile: join(app, 'vite.config.ts'), cacheDir: join(profile, 'vite'), logLevel: 'error', server: { port: 0, strictPort: false, host: '127.0.0.1', hmr: false, watch: null } });
+    await server.listen();
+    const port = server.httpServer.address().port;
+    chrome = await launch(join(profile, 'chrome'));
+    const page = await connect(chrome.ws, `http://127.0.0.1:${port}/scripts/render/index.html`);
+    for (let i = 0; !(await page.run('window.ready === true')); i++) {
+      if (i > 600) throw new Error(`the page did not start: ${page.errors.join('; ')}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const sheets = await page.run(`window.planSheets(${JSON.stringify(job)})`);
+    if (!sheets.length) throw new Error('nothing to draw');
+    const lines = [];
+    const small = [];
+    for (const s of sheets) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: s.width, height: 1200, deviceScaleFactor: 1, mobile: false });
+      const r = await page.run(`window.drawSheet(${JSON.stringify(s)})`);
+      // The compositor draws the viewport only: make it the sheet's size.
+      await page.send('Emulation.setDeviceMetricsOverride', { width: s.width, height: r.h, deviceScaleFactor: 1, mobile: false });
+      const shot = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: r.w, height: r.h, scale: 1 } });
+      const file = join(out, `${s.name}.png`);
+      writeFileSync(file, Buffer.from(shot.data, 'base64'));
+      console.log(`${file}  ${r.w}x${r.h}  ${r.findings.length} findings`);
+      if (args.sizes) for (const f of r.sizes) small.push(`${s.name} | ${f.tile} | ${f.panel} | ${f.cls} | ${f.text} | ${f.px} | ${f.k}`);
+      for (const f of r.findings) lines.push(`${s.name} | ${f.tile} | ${f.panel} | ${f.what} | ${f.text} | ${f.detail}`);
+    }
+    if (args.sizes) writeFileSync(join(out, 'sizes.txt'), small.join('\n'));
+    for (const e of page.errors) lines.push(`page error | ${e}`);
+    writeFileSync(join(out, 'findings.txt'), lines.join('\n') + (lines.length ? '\n' : ''));
+    console.log(lines.length ? lines.join('\n') : 'No findings.');
+    if (args.strict && lines.length) code = 1;
+    page.close();
+  } catch (e) {
+    console.error(e.message ?? e);
+    code = 2;
+  } finally {
+    if (chrome) {
+      const gone = new Promise((r) => chrome.proc.once('exit', r));
+      chrome.proc.kill();
+      await gone;
+    }
+    await server?.close();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+  process.exit(code);
+})();

@@ -795,6 +795,65 @@ pub fn caution_for(g: &Group, st: &State, alert: Alert, frame: Option<&Value>) -
     }
 }
 
+// ---- a group on its own ------------------------------------------------------------------
+
+/// The path that decides whether a group needs a vehicle: the one it reads now, else its
+/// plain path, else the first of its per-mode paths.
+fn shown_path<'g>(g: &'g Group, f: &Value) -> &'g str {
+    group_path(g, f)
+        .or_else(|| non_empty(&g.path))
+        .or_else(|| {
+            g.path_by_master
+                .as_ref()?
+                .values()
+                .next()
+                .map(String::as_str)
+        })
+        .unwrap_or("")
+}
+
+fn has_vehicle(f: &Value) -> bool {
+    matches!(f.get("vehicle"), Some(Value::Object(_) | Value::Array(_)))
+}
+
+fn reads_vehicle(path: &str) -> bool {
+    VEHICLE_ROOTS.iter().any(|r| path.starts_with(r))
+}
+
+/// A group's state without an action: what the signal bus publishes for it. The same rules
+/// as [`action_state`], minus what belongs to one button (lit, the capability gate, the
+/// button text).
+#[derive(Debug, Clone, PartialEq)]
+pub enum GroupState {
+    /// No frame.
+    NoData,
+    /// The group reads a vehicle field and the player is in none.
+    NoShip,
+    /// The frame has no usable value at the group's path.
+    Absent,
+    Known {
+        state: State,
+        /// The map's caution rule ([`Alert::Auto`]).
+        caution: bool,
+    },
+}
+
+pub fn group_state(g: &Group, frame: Option<&Value>) -> GroupState {
+    let Some(f) = frame.filter(|f| !f.is_null()) else {
+        return GroupState::NoData;
+    };
+    if !has_vehicle(f) && reads_vehicle(shown_path(g, f)) {
+        return GroupState::NoShip;
+    }
+    match state_for(g, f) {
+        Some(state) => {
+            let caution = caution_for(g, &state, Alert::Auto, Some(f));
+            GroupState::Known { state, caution }
+        }
+        None => GroupState::Absent,
+    }
+}
+
 // ---- views -------------------------------------------------------------------------------
 
 /// Ship capabilities from game data, by name (`mining`, `salvage`, ...). `None` = not known.
@@ -880,19 +939,8 @@ pub fn action_state(
             Some(reason::NO_DATA.into()),
         ));
     };
-    let path = g
-        .and_then(|g| {
-            group_path(g, f).or_else(|| non_empty(&g.path)).or_else(|| {
-                g.path_by_master
-                    .as_ref()?
-                    .values()
-                    .next()
-                    .map(String::as_str)
-            })
-        })
-        .unwrap_or("");
-    let has_vehicle = matches!(f.get("vehicle"), Some(Value::Object(_) | Value::Array(_)));
-    if !has_vehicle && (cap.is_some() || VEHICLE_ROOTS.iter().any(|r| path.starts_with(r))) {
+    let path = g.map_or("", |g| shown_path(g, f));
+    if !has_vehicle(f) && (cap.is_some() || reads_vehicle(path)) {
         return Some(view(
             "NO SHIP",
             Tone::Na,

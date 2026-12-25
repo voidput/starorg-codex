@@ -1,7 +1,7 @@
 ---
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
@@ -23,8 +23,13 @@ device's page (`app/remote.html`, `app/src/remote.ts`, `RemoteApp.svelte`, `app/
 
 - In every shipped build: the app crate's `lan` cargo feature is in `default`. A build without
   it never opens a socket and shows no LAN control.
-- **Off until the user turns it on.** The **LAN view** card (Settings -> Live telemetry, and the
-  same card on Cockpit -> Sharing) has **Turn on** / **Turn off**, the address (blank:
+- **Which game it shows.** With no Live telemetry page open the PC picks the channel: the one whose
+  game runs, else the one shown last, else the default channel. It matters when more than one
+  channel's `USER.cfg` has the telemetry line.
+- **A refresh keeps a pairing going.** The page waits on for the PC's Accept after a refresh, for up
+  to five minutes, in that tab.
+- **Off until the user turns it on.** The **LAN view** card (Settings > LAN view, and the
+  same card on Cockpit > Sharing) has **Turn on** / **Turn off**, the address (blank:
   automatic), the port, **Pair a device** (only while listening) and the paired devices. The
   Live telemetry page's **Telemetry settings** drawer has a **LAN view** switch, a status line,
   **Pair a device** and a link to the card.
@@ -84,7 +89,8 @@ app adds no firewall rule itself.
   and one rate-limited Activity line with the address class (`10.x`, `172.16-31.x`,
   `192.168.x`), never a code, secret or address.
 - **On the PC:** `lan-devices.json` in the config folder, owner-only: id, name, when added, last
-  seen (to the minute), `allow_actions`, how it paired; no key, no address. One master secret
+  seen (to the minute), `allow_actions`, `screens`, `screen` and `screen_rev` (below), how it
+  paired; no key, no address. One master secret
   `M` (32 random bytes) in the OS keyring (an owner-only file without one), made at the first
   pairing. At most **8** devices.
 - **On the device:** `codex-lan-device` in the browser's `localStorage` for the PC's address and
@@ -112,6 +118,28 @@ app adds no firewall rule itself.
   `telemetry_mission_cooldowns`, `telemetry_sessions`, `telemetry_usage`, `telemetry_history`,
   `telemetry_control_states`; built by allowlist or scrubbed (every `path` and `giver` emptied,
   error texts replaced). `POST /api/me`: its name and whether its actions are ready.
+- **Screens**, only while the device's own **Screens on this device** switch is on (asked at
+  pairing, ticked; off for a device paired before 2.0; read at every request, `403 screens_off`):
+  `POST /api/c/cockpit_screens` (the user's own screens by name, then the one it opens, rebuilt
+  from a list of field names) at most 2 a second, and `POST /api/c/cockpit_signals` (the values
+  the open screen reads) at most 10 a second, else `429`. Held back there: CrimeStat and its
+  alerts, places, jurisdiction changes and the last log event, log watches and the words around
+  them, everything of identity class. Served: armistice and monitored-space readings. Not
+  offered: a pack's screens. Nothing here writes; keys press through the section below. Details:
+  [the spec](plans/specs/telemetry-lan-view.md#screens-on-devices). The switch takes nothing away
+  from what the other routes serve.
+- **The cockpit screen the PC sets for a device** (`lan_device_screen { id, screen }`, `null`: the
+  device chooses; the PC's main window only). Saved with the device as `screen`, with a number,
+  `screen_rev`, that goes up each time, the same screen again included. `POST /api/me` then carries
+  `screen: {id, rev}`, only while that device's screens are on, and only its own. An open page gets
+  an empty `me` event on its stream and asks at once; else at its next turn (4 s) or when it comes
+  back. The page follows a number it has not seen once (`ScreenChoice`, `lib/remote/screens.ts`):
+  after that Back or another pick there stands until the PC sets one again. It keeps the open
+  screen, the last one and the number followed in its storage, so a refresh changes nothing.
+  Refused: a screen no device can open (gone, or a pack's) and a device whose screens are off. A
+  screen deleted later is `404 no_screen`: the page goes to its list and says so. In
+  `lan-devices.json` a missing field reads as "the device chooses" and so does a value that is no
+  screen id.
 - While a device's stream is open, LAN view holds the live stream by the bridge's rule, so it
   runs with the Live page closed; it is let go 10 s after the last device's stream closes.
 - **Never served:** the telemetry passphrase; any file path; wallet balance and player name;
@@ -199,8 +227,9 @@ do not count toward the block: any web page on a paired phone can cause them.
   for now; the list could not be saved, so it returns after a restart"), writes a warning line
   to Activity, and is saved by the next write of the list. The page shows "Removed on the PC"
   with a way back to pairing.
-- Activity: `LAN view: paired <name>`, `removed <name>`, `removed all devices (N) and replaced
-  the pairing secret`, renames and each change of the actions switch.
+- Activity: `LAN view: paired <name>` (with `(screens on)`), `removed <name>`, `removed all devices (N) and replaced
+  the pairing secret`, renames, each change of the actions or screens switch, and
+  `cockpit screen set for <name>` / `<name> chooses its cockpit screen`.
 
 ## Not verified
 

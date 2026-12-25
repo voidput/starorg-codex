@@ -1279,6 +1279,37 @@ export interface MiningInfo {
   mineral: MineralDetail | null;
 }
 
+export interface MiningScanRequest {
+  target: ChannelRef | null;
+  /** The RS number a mining scan shows (one rock's, or a cluster's sum). */
+  signature: number;
+}
+
+/** One reading of a scanned number: `rocks` rocks of `rock_signature` each. */
+export interface MiningScanMatch {
+  rocks: number;
+  rock_signature: number;
+  /** The number asked minus `rocks` times `rock_signature`; null on an exact match. */
+  off: number | null;
+  kind: string | null;
+  tier: string | null;
+  /** `asteroid` or `surface`, when every rock of this signature is of that one site. */
+  site: string | null;
+  names: string[];
+  more_names: number;
+  /** The ores they can hold, the largest expected share first. */
+  holds: string[];
+  more_holds: number;
+}
+
+/** `mining_scan`; `exact` false: nothing adds up, `matches` are the closest, nearest first. */
+export interface MiningScan {
+  state: CommodityDataState;
+  signature: number;
+  exact: boolean;
+  matches: MiningScanMatch[];
+}
+
 export interface LineSchema {
   key: string;
   label: string;
@@ -1834,14 +1865,18 @@ export interface BlueprintFinderCharacter {
 export interface BlueprintOwner {
   channel: string;
   character: string;
+  /** `log`, `import:smart-citizen`, `starorg:<guild>`, `manual`. */
   sources: string[];
+  /** Null when it was only marked by hand: nobody knows when it was received. */
   acquired: string | null;
+  /** When it was marked by hand. */
+  marked: string | null;
   favorite: boolean;
   ambiguous: boolean;
 }
 
 export interface BlueprintRow {
-  /** Blueprint id (lower case) or `name:<normalised>` for a name no single blueprint has. */
+  /** Blueprint id (lower case) or `name:<normalised>` for a name no single blueprint has. One marked by hand that no read build has keeps its id (`record` is null). */
   key: string;
   name: string;
   record: string | null;
@@ -1988,6 +2023,26 @@ export interface ImportReport {
   removed: string[];
   /** Nothing was taken: the export is older than the character's blueprint reset (its time). */
   before_reset?: string | null;
+}
+
+/** Mark a blueprint as owned by hand, or take that mark back (`owned: false`). */
+export interface SetBlueprintOwnedRequest {
+  target: ChannelRef;
+  character: string;
+  /** Blueprint id (`BlueprintRow.key`) or record. */
+  blueprint: string;
+  owned: boolean;
+}
+
+export interface SetBlueprintOwnedResult {
+  channel: string;
+  character: string;
+  character_name: string;
+  name: string;
+  /** The character owns it now, from any source. */
+  owned: boolean;
+  /** False: it was like this already, nothing was written. */
+  changed: boolean;
 }
 
 /** Reset one character's owned blueprints (after a wipe). */
@@ -2390,15 +2445,21 @@ export interface UpdateCheckRequest {
 
 /** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
  *  each lives in Rust (`ExternalLink::url`). */
-export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates';
+export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs';
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
 export type * from './assets';
 export type * from './telemetry';
 export type * from './relay';
+export type * from './open';
 export type * from './lan';
+export type * from './cockpit';
 export type * from './overlay';
+export type * from './plugins';
+export type * from './devices';
+export type * from './joysticks';
+export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
 /** One HTTP request the local MCP server answered. */

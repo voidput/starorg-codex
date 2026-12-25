@@ -1,0 +1,288 @@
+//! The Plugins list on the real backend (docs/plans/specs/v2-plugin-host.md, H10 and H11)
+//! against a synthetic fake install: the host is built with the backend, its list follows the
+//! switches where they were in 1.x, and `config.toml` is never rewritten by the host. No real
+//! game, no CIG file; the channels and builds are made up.
+
+use starorg_codex_app::contract::Backend;
+use starorg_codex_app::contract::plugins::*;
+use starorg_codex_app::contract::real::{DialogSlot, RealBackend, RealConfig, SourceFactory};
+use starorg_codex_app::contract::telemetry::*;
+use starorg_codex_app::contract::types::{ChannelRef, McpToggle};
+use starorg_core::appdirs::AppDirs;
+use starorg_core::apply::Ctx;
+use starorg_core::discovery::{DiscoveryEnv, DiscoveryRequest};
+use starorg_core::source::GameSource;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+struct NoSource;
+impl SourceFactory for NoSource {
+    fn source(&self, _: &AppDirs) -> Result<Box<dyn GameSource>, String> {
+        Err("no extraction in these tests".into())
+    }
+}
+
+#[allow(dead_code)]
+struct Fake {
+    _t: tempfile::TempDir,
+    lib: PathBuf,
+    dirs: AppDirs,
+    backend: Arc<RealBackend>,
+}
+
+fn fake() -> Fake {
+    // Never dial a real game that may be listening on this PC.
+    let closed: Vec<u16> = (0..5)
+        .map(|_| {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .port()
+        })
+        .collect();
+    starorg_core::telemetry::discover::test_set_fixed_ports(Some(closed));
+    let t = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(t.path()).unwrap();
+    let lib = base.join("games/StarCitizen");
+    let d = lib.join("PTU");
+    std::fs::create_dir_all(d.join("Data")).unwrap();
+    std::fs::write(d.join("Data.p4k"), b"fake archive").unwrap();
+    std::fs::write(
+        d.join("build_manifest.id"),
+        r#"{"Data":{"Branch":"sc-alpha-5.0.0-ptu","RequestedP4ChangeNum":"13189690","Version":"5.0.0.1"}}"#,
+    )
+    .unwrap();
+    std::fs::write(d.join("USER.cfg"), "g_language = english\r\n").unwrap();
+    let dirs = AppDirs::under(&base.join("app"));
+    let backend = Arc::new(RealBackend::new(RealConfig {
+        ctx: Ctx::new(dirs.clone(), "0.0.0-test", "test"),
+        discovery: DiscoveryRequest {
+            game_dir: Some(lib.clone()),
+            prefix: None,
+        },
+        env: DiscoveryEnv::from_process(),
+        source: Arc::new(NoSource),
+        dialogs: DialogSlot::default(),
+    }));
+    Fake {
+        _t: t,
+        lib,
+        dirs,
+        backend,
+    }
+}
+
+impl Fake {
+    fn ptu(&self) -> ChannelRef {
+        ChannelRef {
+            install: self.backend.overview().unwrap().installs[0].id.clone(),
+            channel: "PTU".into(),
+        }
+    }
+
+    /// Live telemetry on for PTU and the bridge on, through Settings' own commands, as a 1.x
+    /// build leaves them.
+    fn set_up_as_1x(&self) {
+        self.backend
+            .telemetry_configure(TelemetryConfigureRequest {
+                target: Some(self.ptu()),
+                settings: TelemetrySettings {
+                    enabled: true,
+                    port: starorg_core::telemetry::DEFAULT_PORT,
+                    triggers: false,
+                    record: false,
+                    gamelog: false,
+                    people: false,
+                    sessions: false,
+                    missions: false,
+                },
+                replace_other: false,
+            })
+            .unwrap();
+        self.backend
+            .telemetry_bridge_configure(TelemetryBridgeSettings {
+                enabled: true,
+                port: starorg_core::config::BRIDGE_PORT,
+            })
+            .unwrap();
+        // A key this build does not know, as a newer or older build may leave one.
+        let path = self.dirs.config_toml();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        text.push_str("\n[future_table]\nkept = \"yes\"\n");
+        std::fs::write(&path, text).unwrap();
+    }
+
+    fn config(&self) -> String {
+        std::fs::read_to_string(self.dirs.config_toml()).unwrap()
+    }
+
+    fn user_cfg(&self) -> String {
+        std::fs::read_to_string(self.lib.join("PTU/USER.cfg")).unwrap()
+    }
+
+    fn set(&self, id: &str, enabled: bool, confirm: bool) -> PluginSetResult {
+        self.backend
+            .plugin_set_enabled(PluginSetRequest {
+                id: id.into(),
+                enabled,
+                confirm,
+            })
+            .unwrap()
+    }
+
+    /// As `crate::run` does once the backend is shared.
+    fn attach(&self) {
+        let shared: Arc<dyn Backend> = self.backend.clone();
+        self.backend.plugins_attach(Arc::downgrade(&shared));
+    }
+}
+
+#[test]
+fn the_host_is_built_with_the_backend_and_shuts_down_once() {
+    let f = fake();
+    f.attach();
+    let l = f.backend.plugins_list().unwrap();
+    assert_eq!(l.api, "1");
+    assert_eq!(l.error, None);
+    let ids: Vec<&str> = l.plugins.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "tools.starorg.telemetry",
+            "tools.starorg.bridge",
+            "tools.starorg.mcp",
+            "tools.starorg.virpil",
+            "tools.starorg.relay",
+            "tools.starorg.joysticks"
+        ]
+    );
+    // Nothing on in a new config: no grant, nothing started.
+    assert!(l.plugins.iter().all(|p| !p.enabled && p.grants.is_empty()));
+    assert!(f.backend.plugins_audit().unwrap().entries.is_empty());
+    f.backend.plugins_host().shutdown();
+    f.backend.plugins_host().shutdown();
+    // After shutdown a switch is refused, never waited for.
+    let r = f
+        .backend
+        .plugin_set_enabled(PluginSetRequest {
+            id: "tools.starorg.mcp".into(),
+            enabled: true,
+            confirm: false,
+        })
+        .unwrap();
+    assert_eq!(r.outcome, PluginSetOutcome::Refused);
+}
+
+fn row<'a>(l: &'a PluginList, id: &str) -> &'a PluginInfo {
+    l.plugins.iter().find(|p| p.id == id).unwrap()
+}
+
+/// Spec section 7 and "Config untouched": a 1.x `config.toml` with telemetry and the bridge on
+/// arrives on and granted, with no prompt and no write; switching the bridge off and on from
+/// the list changes only `[bridge] enabled`.
+#[test]
+fn a_1x_config_arrives_on_and_granted_and_is_never_rewritten() {
+    let f = fake();
+    f.set_up_as_1x();
+    let before = f.config();
+    f.attach();
+    let l = f.backend.plugins_list().unwrap();
+    let t = row(&l, "tools.starorg.telemetry");
+    let b = row(&l, "tools.starorg.bridge");
+    assert!(t.enabled && b.enabled);
+    assert!(!t.grants.is_empty() && !b.grants.is_empty());
+    assert!(b.grants.iter().all(|g| g.origin == "implicit"));
+    assert_eq!(t.state, PluginStateInfo::Running, "{:?}", t.state);
+    assert_eq!(f.config(), before, "a pass writes nothing");
+    f.set("tools.starorg.bridge", false, false);
+    let off = f.config();
+    assert!(!f.backend.telemetry_bridge_prefs().enabled);
+    f.set("tools.starorg.bridge", true, false);
+    let on = f.config();
+    assert!(f.backend.telemetry_bridge_prefs().enabled);
+    // Off is "no key" (an empty `[bridge]` goes): the two saves differ only in that table's
+    // one line, and on again is the file as the 1.x build left it.
+    let strip = |t: &str| -> Vec<String> {
+        t.lines()
+            .filter(|l| !l.trim().is_empty() && *l != "[bridge]" && *l != "enabled = true")
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(strip(&off), strip(&on));
+    assert!(on.contains("[bridge]\nenabled = true"));
+    assert_eq!(on, before);
+    assert!(on.contains("[future_table]"), "unknown tables are kept");
+}
+
+/// "Old and new paths agree" on the real backend.
+#[test]
+fn settings_paths_and_the_list_agree() {
+    let f = fake();
+    f.attach();
+    f.backend
+        .set_mcp_enabled(McpToggle { enabled: true })
+        .unwrap();
+    let l = f.backend.plugins_list().unwrap();
+    assert!(row(&l, "tools.starorg.mcp").enabled);
+    assert_eq!(row(&l, "tools.starorg.mcp").state, PluginStateInfo::Running);
+    f.set("tools.starorg.mcp", false, false);
+    assert!(!f.backend.mcp_status().unwrap().running);
+    f.backend
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: starorg_core::config::BRIDGE_PORT,
+        })
+        .unwrap();
+    assert!(row(&f.backend.plugins_list().unwrap(), "tools.starorg.bridge").enabled);
+    f.set("tools.starorg.bridge", false, false);
+    assert!(!f.backend.telemetry_bridge_prefs().enabled);
+    assert_eq!(
+        f.backend.telemetry_bridge_status().unwrap().state,
+        TelemetryBridgeState::Off
+    );
+}
+
+/// LT8: switched off from the list, Live telemetry goes through Settings' own off path: the
+/// bridge pauses (its switch kept), and no channel's `USER.cfg` keeps the line.
+#[test]
+fn telemetry_off_from_the_list_removes_the_user_cfg_line() {
+    let f = fake();
+    f.set_up_as_1x();
+    f.attach();
+    assert!(f.user_cfg().contains("telemetry"));
+    let r = f.set("tools.starorg.telemetry", false, false);
+    assert_eq!(r.outcome, PluginSetOutcome::NeedsConfirm);
+    assert!(f.user_cfg().contains("telemetry"), "nothing changed yet");
+    let r = f.set("tools.starorg.telemetry", false, true);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(!f.user_cfg().contains("server.game.telemetry"));
+    assert!(!f.backend.telemetry_status().unwrap().settings.enabled);
+    let b = row(&r.list, "tools.starorg.bridge");
+    assert!(b.enabled, "the bridge keeps its switch");
+    match &b.state {
+        PluginStateInfo::Waiting {
+            cause: PluginWaitCause::Provider { state, .. },
+        } => assert_eq!(*state, PluginProviderState::Off),
+        s => panic!("{s:?}"),
+    }
+    // Switching it on from the list needs its setup: nothing written.
+    let r = f.set("tools.starorg.telemetry", true, false);
+    assert_eq!(r.outcome, PluginSetOutcome::NeedsSetup);
+    assert!(!f.user_cfg().contains("server.game.telemetry"));
+}
+
+/// H13: the report lists each plugin's state and audit counts, by id only.
+#[test]
+fn diagnostics_list_the_plugins() {
+    let f = fake();
+    f.set_up_as_1x();
+    f.attach();
+    let d = f.backend.export_diagnostics().unwrap();
+    assert!(d.text.contains("## Plugins\napi 1\n"), "{}", d.text);
+    assert!(
+        d.text
+            .contains("tools.starorg.telemetry: running, switch on; audit: granted")
+    );
+    assert!(d.text.contains("tools.starorg.mcp: off, switch off"));
+}

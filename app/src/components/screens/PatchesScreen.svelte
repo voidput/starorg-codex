@@ -292,7 +292,7 @@
     {#if repos && !repos.download}
       <p class="text-muted-foreground text-[12.5px]">
         Downloading from patch repositories is off; patches already downloaded keep applying.
-        <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'network'), app.go('settings'))}>Settings → Online and privacy</button>
+        <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'network'), app.go('settings'))}>Settings > Online and privacy</button>
       </p>
     {/if}
     {#if repos?.rate_limited_until}

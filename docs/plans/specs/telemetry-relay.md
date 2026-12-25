@@ -2,23 +2,22 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
 
-**Release switch (2026-12-19):** left out of release builds until the stop and sign-out races
-are fixed. The app crate's `relay` cargo feature (`crate::relay::RELAY_AVAILABLE`) is not in
-`default`: without it the host starts nothing, makes no relay or sign-in request, never opens
-the keyring for the relay, ignores join links, and `relay_status` says `available: false`, so
-the window shows no relay control. To bring it back, add `relay` to `default` in
-`app/src-tauri/Cargo.toml` and drop the "Not in this version" sentences from
-[user guide](../../user-guide.md), [privacy](../../privacy.md), [Linux](../../linux.md) and
-[Windows](../../windows.md).
+**In every shipped build since 2.0 (owner decision, 2026-12-23).** The app crate's `relay` cargo
+feature (`crate::relay::RELAY_AVAILABLE`) is in `default`, like `lan` and `overlay`; it was left
+out of the 1.x releases from 2026-12-19 while the stop and sign-out races were open. It stays
+off until the user sets it up and starts it. `--no-default-features` is the build without it: the
+host starts nothing, makes no relay or sign-in request, never opens the keyring for the relay,
+ignores join links, `relay_status` says `available: false` and the Plugins list says "Not in this
+version". CI builds and tests both ways.
 
 Active, 2026-12-18. Built so far: the publisher core (`crates/starorg-relay`) and the app's
-backend host and contract, and the `starorg-codex://` link handler (see "Build status" below).
-Not built yet: the Settings UI. Originally drafted 2026-12-18. Asked for by the owner: a way to give the app a relay
+backend host and contract, the `starorg-codex://` link handler, the drawer, the setup wizard and
+the built-in plugin (see "Build status" and "As a plugin" below). Originally drafted 2026-12-18. Asked for by the owner: a way to give the app a relay
 address so a team that hosts its own relay can see each other, with a choice of what is sent
 and nothing chosen by default.
 
@@ -299,6 +298,34 @@ must be checked before anything ships, because the relay already emits this name
 - The sign-in Activity line names the relay's host only, not the Discord name.
 - docs/privacy.md lists the sign-in's own requests (login page, code exchange, renewal).
 
+## Open links share the handler (2026-12-23)
+
+The same scheme now carries a second, relay-independent link for the local MCP server's
+answers ([user guide](../../user-guide.md#links-that-open-a-screen)):
+
+```text
+starorg-codex://open/<screen>[?q=<url-encoded text>]
+screen = blueprints | mining | commodities | loot | wikelo | shops | missions
+```
+
+- `deeplink.rs` routes by host: `open` goes to `app/src-tauri/src/openlink.rs`, everything
+  else to the join-link path above, unchanged. Same three arrival paths, same `[exe, link]`
+  rule, same `MAX_LINK`.
+- Strict parse (`parse_open_link`): scheme and host in any case, a known screen name (any
+  case) and nothing after it, no port, userinfo or fragment; only `q`, at most once; `q`
+  form-decoded, trimmed, at most 200 characters, no control or invisible format characters
+  (the relay's `display_label` set). No `q` opens the screen only.
+- It only navigates: no confirm dialog, no setting, nothing applied, launched or turned on.
+  The window comes forward (`tray::show_main`), event `open-link` carries `{screen, q}`, and
+  the link is held in its own `PendingOpen` (managed state, not the relay host; latest wins,
+  10 minutes) for a cold start; the UI takes it with `open_pending_link` on mount and after
+  each event (`watchOpenLinks` in `app/src/lib/openlink.ts`).
+- Activity: "Link: opened <screen> ..." without the search text; refused links give their
+  length and reason only.
+- Because open links work without the relay, dev, AppImage and portable runs register the
+  scheme at start-up in every build again (the release switch had turned that off); the other
+  registration rules stay. Relay links in a build without the relay are still ignored.
+
 ## Open questions
 
 1. A written protocol document. sc-tel-relay's `README.md` is the only description. A
@@ -316,3 +343,52 @@ must be checked before anything ships, because the relay already emits this name
    share telemetry (not designed).
 7. Windows Store build: is an outbound connection to a user-typed host acceptable under
    the current listing?
+
+## As a plugin (built 2026-12-23)
+
+`tools.starorg.relay` (`app/src-tauri/src/plugins/relay/`) is a thin wrapper over
+`crate::relay::RelayHost`, like the bridge's. What is sent did not change by one field.
+
+- **Switch** (owner, 2026-12-24; before that it was Start / Stop sharing itself): `[relay] plugin`,
+  "the relay is part of my app", off by default and for every 1.x file. `RelayHost::set_plugin` is
+  the only writer besides an accepted join link. Off: `RelayHost::on` gates every connection,
+  request, renewal, keyring and marks read, `relay_status` says `plugin: false`, the commands are
+  refused, and the window shows `PluginOff` on the Sharing page and no relay part elsewhere. Turning
+  it off stops sharing at once and keeps the address, room, door, token and groups; turning it on
+  never starts sharing.
+- **Start sharing** is the window's command (`set_relay_settings`), after a question naming the relay,
+  the kinds of data and who reads them (`RelayStartDialog.svelte`, `relay.askStart`); with something
+  missing the setup wizard opens there instead.
+- **UI**: one self-contained component, `components/telemetry/RelayPanel.svelte` (the Sharing block
+  always open, then the `PluginSection`s Relay and room, Sign-in, What is sent), plus the short
+  controls in the plugin's row (`RelayPluginRow.svelte`).
+- **State**: the host's `Running` is the publisher's `Connected`, or sharing not started. Every other
+  state is `Waiting` with its own reason: `no_address`, `no_room`, `no_door`, `signed_out`,
+  `no_groups`, `waiting_for_game`, `starting`, `connecting`, `in_lobby`, `sign_in_expired`,
+  `error_replaced`, `error_refused`, `error_unreachable`. `Failed` is not used: it is sticky in the
+  plugin host, and a relay that is back must not read as stopped. The texts are fixed; the relay's
+  own words stay on the Sharing screen.
+- **Follows the relay**: `RelayHost::set_on_change` nudges the plugin host (`Host::nudger`, which
+  only queues) whenever the publisher, the settings or the sign-in change.
+- **Keyring**: the row never opens it; `RelayHost::facts` answers from what was read before.
+- **Address change**: saving another relay origin while sharing is on stops it and turns the switch
+  off. Token, password and invite are kept per relay (the last two per room), so none is ever read
+  for another address.
+- **Consent**: the switch counts only with `[relay] consent = 2` (`RelayPrefs::sharing`), which only
+  Start sharing in 2.x writes and every switch-off removes. `RelayHost::load_prefs` reads a switch
+  without it as off, so nothing can start before `settle_update` turned it off at start (`was_on`
+  keeps the question until the next change). Sign out switches sharing off as well.
+- **Backoff**: only a connection that held for 60 s starts it over; renewed sign-ins the relay
+  refuses again wait for it too. Every send ends after 10 s, and at once on a stop.
+- **Left-on switch**: at start, `[relay] enabled` with neither a password or invite for that room
+  nor a sign-in to that relay on this PC goes off (`RelayHost::settle_left_on`): it cannot be told
+  that the user started sharing here. An unreadable keyring leaves it (nothing starts without the
+  secrets).
+- **Browser refusal**: a sign-in the user or Discord refuses comes back to the app as `error=...`
+  and is said ("not allowed in the browser"); it used to end without a word.
+
+What the relay's server must have for the sign-in: its own Discord application with the redirect
+`https://<relay>/auth/callback` (the app has no Discord id or secret and is not registered
+anywhere); `GET /auth/login?port=&state=&challenge=`, ending in a redirect to
+`http://127.0.0.1:<port>/cb?code=&state=` (or `error=`) within 120 seconds; `POST /auth/exchange`
+and `POST /auth/refresh`; a `client` token; close code 4401 when the token is no longer good.

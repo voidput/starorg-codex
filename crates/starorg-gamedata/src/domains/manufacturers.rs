@@ -9,7 +9,7 @@
 
 use crate::collate::locale_compare;
 use crate::domain::{Domain, DomainError, ParseContext, field};
-use crate::localization::{Localization, localize};
+use crate::localization::{LocRefs, Localization, loc_refs, localize};
 use crate::output::js_key_order;
 use crate::records::GameRecord;
 use serde::Serialize;
@@ -31,6 +31,9 @@ pub struct Manufacturer {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +59,11 @@ pub fn parse_manufacturer(record: &GameRecord, localization: &Localization) -> M
         id: record.id.clone(),
         name: text("Name"),
         description: text("Description"),
+        loc: loc_refs(
+            localization,
+            loc.and_then(|l| l.get("Name")),
+            loc.and_then(|l| l.get("Description")),
+        ),
     }
 }
 
@@ -295,7 +303,8 @@ mod tests {
         // Digits sort before letters; rows without a description omit the field.
         assert_eq!(
             body["manufacturers"][0],
-            json!({"code": "987", "recordName": "SCItemManufacturer.987", "id": "id-987", "name": "987"})
+            json!({"code": "987", "recordName": "SCItemManufacturer.987", "id": "id-987", "name": "987",
+                   "nameKey": "manufacturer_Name987"})
         );
         assert_eq!(body["manufacturers"][1]["code"], "AEGS");
         assert_eq!(

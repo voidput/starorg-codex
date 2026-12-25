@@ -233,6 +233,16 @@ fn samples() -> Value {
         })
         .unwrap()
     );
+    v["set_blueprint_owned"] = json!(
+        MockBackend::default()
+            .set_blueprint_owned(SetBlueprintOwnedRequest {
+                target: live(),
+                character: "1000000000001".into(),
+                blueprint: "BP_CRAFT_SYN_Test_Sniper".into(),
+                owned: true
+            })
+            .unwrap()
+    );
     // Separate inserts: one json! with every sample hits the macro recursion limit.
     for (k, x) in [
         ("fleet_view", json!(fleet_view)),
@@ -287,6 +297,13 @@ fn samples() -> Value {
         v[k] = x;
     }
     v["open_link"] = json!(b.open_link(ExternalLink::Support).unwrap());
+    // Open links (contract/open.rs): the event's payload is the link `open_pending_link` returns.
+    v["open_link_event"] = json!(super::open::OPEN_LINK_EVENT);
+    v["open_pending_link"] = json!(Some(super::open::OpenLink {
+        screen: super::open::OpenScreen::Blueprints,
+        q: "P8-AR Rifle".into(),
+    }));
+    v["open_pending_link_none"] = json!(None::<super::open::OpenLink>);
     for (k, x) in super::tests_telemetry::telemetry_samples() {
         v[k] = x;
     }
@@ -318,6 +335,11 @@ fn samples() -> Value {
         .chain(super::tests_relay::relay_samples())
         .chain(super::tests_lan::lan_samples())
         .chain(super::tests_overlay::overlay_samples())
+        .chain(super::tests_plugins::plugin_samples())
+        .chain(super::tests_devices::device_samples())
+        .chain(super::tests_joysticks::joystick_samples())
+        .chain(super::tests_packs::packs_samples())
+        .chain(super::cockpit::tests::cockpit_samples())
     {
         v[k] = x;
     }
@@ -907,10 +929,17 @@ fn samples_match_the_committed_file() {
     let committed = std::fs::read_to_string(&path)
         .unwrap_or_default()
         .replace("\r\n", "\n");
+    let differs = committed
+        .lines()
+        .zip(text.lines())
+        .enumerate()
+        .find(|(_, (a, b))| a != b)
+        .map(|(i, (a, b))| format!("line {}: file {a:?}, now {b:?}", i + 1));
     assert!(
         committed == text,
-        "{} is out of date: run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm run check",
-        path.display()
+        "{} is out of date ({}): run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm run check",
+        path.display(),
+        differs.as_deref().unwrap_or("one is longer")
     );
 }
 
@@ -1771,6 +1800,11 @@ fn fleet_import_prune_drops_ships_the_new_fleet_lacks() {
 }
 
 #[test]
+fn open_pending_link_over_ipc_is_null_until_a_link_arrives() {
+    assert_eq!(ipc("open_pending_link", json!({})), Ok(Value::Null));
+}
+
+#[test]
 fn ts_client_lists_every_command() {
     let ts = std::fs::read_to_string(app_src().join("client.ts")).unwrap();
     let start = ts
@@ -1795,8 +1829,14 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::assets::{name},"))
                 || src.contains(&format!("$crate::contract::telemetry::{name},"))
                 || src.contains(&format!("$crate::contract::relay::{name},"))
+                || src.contains(&format!("$crate::contract::open::{name},"))
                 || src.contains(&format!("$crate::contract::lan::{name},"))
-                || src.contains(&format!("$crate::contract::overlay::{name},")),
+                || src.contains(&format!("$crate::contract::overlay::{name},"))
+                || src.contains(&format!("$crate::contract::plugins::{name},"))
+                || src.contains(&format!("$crate::contract::devices::{name},"))
+                || src.contains(&format!("$crate::contract::joysticks::{name},"))
+                || src.contains(&format!("$crate::contract::packs::{name},"))
+                || src.contains(&format!("$crate::contract::cockpit::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -2467,12 +2507,23 @@ fn commodity_samples() -> Vec<(&'static str, Value)> {
             id: "ResourceType.Raw_Fixtanium".into(),
         })
         .unwrap();
-    use super::mock_commodities::{mock_all_details, mock_all_minerals};
+    use super::mock_commodities::{MOCK_SCANS, mock_all_details, mock_all_minerals};
+    let scans: Vec<MiningScan> = MOCK_SCANS
+        .iter()
+        .map(|n| {
+            b.mining_scan(MiningScanRequest {
+                target: Some(live()),
+                signature: *n,
+            })
+            .unwrap()
+        })
+        .collect();
     vec![
         ("mining_list_not_read", json!(mining_not_read)),
         ("mining_list", json!(mining)),
         ("mining_detail", json!(mineral)),
         ("mining_details_all", json!(mock_all_minerals())),
+        ("mining_scans", json!(scans)),
         ("commodity_list_not_read", json!(not_read)),
         ("commodity_list", json!(ready)),
         ("commodity_list_priced", json!(priced)),
@@ -3701,6 +3752,15 @@ fn open_link_takes_only_allowlisted_links() {
         ipc("open_link", json!({ "link": "store-updates" })).unwrap(),
         Value::Null
     );
+    // The designs repository: nothing opens while its address is empty, and the window has the
+    // same (empty) address, so it offers no link.
+    assert_eq!(ExternalLink::Designs.url(), DESIGNS_REPO_URL);
+    assert!(DESIGNS_REPO_URL.is_empty() || DESIGNS_REPO_URL.starts_with("https://github.com/"));
+    assert!(ts.contains(&format!("DESIGNS_REPO_URL: string = '{DESIGNS_REPO_URL}'")));
+    assert_eq!(
+        ipc("open_link", json!({ "link": "designs" })).is_ok(),
+        !DESIGNS_REPO_URL.is_empty()
+    );
     // Never a URL, never an unknown name.
     for bad in [
         json!({ "link": "https://example.com" }),
@@ -3921,6 +3981,64 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         b.blueprint_finder(req(&["NOPE"])).unwrap_err().code,
         ErrorCode::NotFound
     );
+}
+
+/// "I own this" in the mock: marked once, kept by a re-scan with Replace, gone with a reset;
+/// only a window of the PC may ask for it.
+#[test]
+fn a_blueprint_marked_by_hand_in_the_mock() {
+    let b = MockBackend::default();
+    let live = ChannelRef {
+        install: "inst-7f3a".into(),
+        channel: "LIVE".into(),
+    };
+    let ask = |blueprint: &str, owned| {
+        b.set_blueprint_owned(SetBlueprintOwnedRequest {
+            target: live.clone(),
+            character: "1000000000001".into(),
+            blueprint: blueprint.into(),
+            owned,
+        })
+    };
+    let owners = || {
+        b.blueprint_finder(BlueprintFinderRequest {
+            install: live.install.clone(),
+            channels: vec!["LIVE".into()],
+        })
+        .unwrap()
+        .rows
+        .into_iter()
+        .find(|r| r.name == "Test Sniper")
+        .unwrap()
+        .owners
+    };
+    let count = || b.list_characters(live.clone()).unwrap().characters[0].owned;
+    let was = count();
+    assert_eq!(ask("bp-nope", true).unwrap_err().code, ErrorCode::NotFound);
+    let r = ask("BP_CRAFT_SYN_Test_Sniper", true).unwrap();
+    assert!(r.changed && r.owned);
+    assert!(!ask("BP_CRAFT_SYN_Test_Sniper", true).unwrap().changed);
+    assert_eq!(count(), was + 1);
+    b.rescan_logs(RescanRequest {
+        target: live.clone(),
+        dry_run: false,
+        replace: true,
+    })
+    .unwrap();
+    let o = owners();
+    assert_eq!((o.len(), o[0].sources[0].as_str()), (1, "manual"));
+    assert!(o[0].acquired.is_none() && o[0].marked.is_some());
+    b.reset_character(ResetCharacterRequest {
+        target: live.clone(),
+        character: "1000000000001".into(),
+        before: None,
+        dry_run: false,
+    })
+    .unwrap();
+    assert!(owners().is_empty());
+    for l in ["telemetry-display", "telemetry-display-2"] {
+        assert!(!crate::display::display_may_call(l, "set_blueprint_owned"));
+    }
 }
 
 /// The mock's official sample patch has two options: switching one stores `<qid>#<option>`

@@ -15,7 +15,8 @@
    *   had focus, focus moves to its New code.
    * - New code while a device waits: not pressable (`aria-disabled`, still focusable) and the
    *   visible reason next to it (`aria-describedby`), in both states.
-   * - A device asking to pair: its name and the 4-digit check, Accept and Decline.
+   * - A device asking to pair: its name and the 4-digit check, "Show screens on this device" (on;
+   *   the device list has the same switch), Accept and Decline.
    * Renders nothing while there is neither.
    */
   import { tick } from 'svelte';
@@ -30,6 +31,9 @@
 
   const pairing = $derived(lan.status?.pairing ?? null);
   const request = $derived(lan.status?.request ?? null);
+  // Ticked for every new request: an answer to one is not kept for the next.
+  let without = $state<string | null>(null);
+  const screens = $derived(request !== null && without !== request.request);
   const qr = $derived(pairing && lan.qr && lan.qr.url === pairing.url ? lan.qr : null);
 
   // The countdown ticks once a second while a window is open.
@@ -112,8 +116,12 @@
   {@const r = request}
   <div class="border-primary/50 grid gap-1.5 rounded-md border p-2 text-[13px]" role="alertdialog" aria-label="A device asks to pair">
     <p><strong>{r.name}</strong> asks to pair. Check number <span class="mono text-[16px] font-semibold">{r.check}</span>: accept only when the device shows the same.</p>
+    <label class="flex items-start gap-2">
+      <input type="checkbox" class="accent-primary mt-0.5 size-4 shrink-0" checked={screens} onchange={(e) => (without = e.currentTarget.checked ? null : r.request)} />
+      <span>Show screens on this device: the ready-made ones and yours. It can then read these screens and their live values. You can change it in the device list.</span>
+    </label>
     <div class="flex gap-2">
-      <Button size="sm" variant="outline" onclick={() => void lan.decide(r.request, true)}>Accept</Button>
+      <Button size="sm" variant="outline" onclick={() => void lan.decide(r.request, true, screens)}>Accept</Button>
       <Button size="sm" variant="outline" onclick={() => void lan.decide(r.request, false)}>Decline</Button>
     </div>
   </div>

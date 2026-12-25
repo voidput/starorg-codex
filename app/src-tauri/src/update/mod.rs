@@ -424,7 +424,7 @@ impl Updater {
 fn network_off() -> AppError {
     AppError::new(
         ErrorCode::NetworkOff,
-        "Turn on \"Check for updates\" under Settings -> Online and privacy first.",
+        "Turn on \"Check for updates\" under Settings > Online and privacy first.",
     )
 }
 

@@ -102,6 +102,19 @@ armed release or "off", and `components/telemetry/controls/CockpitButton.svelte`
 - The press book, pending, answers and rollbacks are the buttons' own (above); the cockpit's
   one status speaks them.
 
+## A group on its own (2.x signals)
+
+Each map group also has a signal id for the 2.x signal bus (`gear` is `control.gear`,
+`power_shields` is `control.power.shields`). The table is `CONTROL_SIGNALS` in
+`crates/starorg-telemetry/src/publish.rs`; the ids and their state keys are in
+`crates/starorg-signals/src/table.rs`. A test holds the map and the two tables together.
+
+`controls::group_state` gives a group's state without an action: no data, no ship, absent, or
+the state with its caution flag. It uses the same path and vehicle rules as a button. What
+belongs to one button stays out of it: lit, the capability gate (`NO MINING`) and the button
+text. Nothing reads these signals yet (see the
+[signals spec](plans/specs/v2-signals.md)).
+
 ## Ship capabilities
 
 From the streamed channel's game data already in memory (`shipcaps::derive`): mining (a mining

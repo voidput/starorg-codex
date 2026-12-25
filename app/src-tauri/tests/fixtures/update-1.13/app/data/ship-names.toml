@@ -1,0 +1,16 @@
+schema = 1
+enabled = true
+style = "numeric"
+separator = " "
+symbol = "!"
+rest = "stock"
+prefix_short = false
+
+[[group]]
+id = "g1"
+name = "Combat"
+
+[[ship]]
+hull = "SYN_Alpha"
+group = "g1"
+name = "Rusty"

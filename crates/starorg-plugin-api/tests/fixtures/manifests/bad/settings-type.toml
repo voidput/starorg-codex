@@ -1,0 +1,13 @@
+# expect: settings.brightness.type Settings
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[settings.brightness]
+type = "float"
+label = "Brightness"
+default = 1

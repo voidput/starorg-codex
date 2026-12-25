@@ -16,9 +16,16 @@ The game-context tracker the Live screen shows sits beside it in
 
 ## When alerts run
 
-- Only while a live stream runs (the Live telemetry screen is open) and the user's own
+- The rules are read while a live stream runs. Anybody is told only while the user's own
   Notifications choice is not Off. It is Off by default and separate from Metrics and game
   actions.
+- With Notifications Off the result goes to one place: the `alert.*` values of the user's own
+  screens (the ready-made screens and the designer's, in the app and on the display window;
+  `telemetry_signals`, `SignalFeed::screens`). The signal bus itself (plugins,
+  lights) and the stream overlay's panel sources read `N/A` then, the bridge and the Alerts panel
+  are empty, and no toast, sound or callout is made. Turning Notifications on takes what holds then as
+  the baseline, so there is no burst (`AlertEngine::rearm`).
+- A rule the user switched off reads `N/A` everywhere ("Alert switched off" on a screen).
 - Frame rules see every frame the screen gets (at most 10 a second). Event rules see the new
   Game.log events when "Read Game.log events" is on too, and the frames' own game events
   (`events.events[].type`, counted once although the game repeats one on about three frames).
@@ -53,7 +60,7 @@ The game-context tracker the Live screen shows sits beside it in
 
 ## Changing a rule
 
-Settings -> Live telemetry -> Alerts and sounds lists every rule. Per rule the user
+Settings > Add-ons > Live telemetry > Alerts and sounds lists every rule. Per rule the user
 can turn it off, change its cooldown and, for a threshold rule, its threshold (the re-arm point
 moves with it). The changes are saved in `config.toml`
 (`[experimental.telemetry_alerts.<id>]`: `enabled`, `cooldown_s`, `value`, `rearm`); a saved
@@ -62,7 +69,7 @@ user's own.
 
 ## Default rules
 
-50 rules: 38 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+53 rules: 41 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -119,6 +126,8 @@ is a reasonable guess, not observed behaviour.
 | `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
 | `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
 | `qt_available` | `$qt_floor_margin` ≥ 0 in NAV with `$quantum_seen` (re-arms at −250 or −15 % of the floor, the deeper) | info | vehicle | 300 s | on | no |
+| `pull_up` | `$time_to_ground` ≤ 4 s (re-arms at 8), in a spaceship with the gear up, not landed; for 0.3 s | critical | pilot | 10 s | on | no |
+| `heart_rate_high` | `actor.vitals.heart_rate` ≥ 160 (re-arms at 130) for 3 s while alive | warn | any | 120 s | off | no |
 
 Notes on the table:
 
@@ -178,10 +187,17 @@ Notes on the table:
   with a 300 s cooldown, so low NAV flight around the floor does not repeat it; switching to
   NAV above the floor is a baseline, not a crossing. Unverified: the floor is modelled and has
   never been checked in flight.
+- `pull_up`: `$time_to_ground` is the radar altitude divided by the sink rate, in seconds. It reads
+  999 (far away) below a sink rate of 20 m/s and in quantum travel, and has no value without a radar
+  altitude, so a slow approach is silent. It counts the present sink rate only: rising ground
+  ahead in level flight is not seen. Unverified: the 4 s and the 20 m/s have never been tried in flight.
+- `heart_rate_high` is off by default: how high a sprint alone takes the pulse is not known. 160 is
+  where the panels turn the pulse red.
 
 ## Kept different from sc-telemetry on purpose
 
-- Opt-in: nothing is evaluated until the user picks a Notifications choice.
+- Opt-in: nobody is told of anything until the user picks a Notifications choice; only the
+  user's own screens show what holds.
 - A replay fires nothing (sc-telemetry re-baselines on a replay loop and alerts on it).
 - Audio stays in the webview: no OS player, no TTS process, no audio router, no bridge-side
   playback; sc-telemetry's `settings` block (sounds, TTS, speech gap, queue) is not ported.

@@ -71,6 +71,8 @@ struct MockChannel {
     patches: Vec<PatchView>,
     active: ActiveCharacter,
     owned: HashMap<String, Vec<OwnedBlueprint>>,
+    /// Marked by hand: character -> blueprint id -> name.
+    marked: HashMap<String, BTreeMap<String, String>>,
     /// Characters whose entries were deleted (`forget_character`).
     forgotten: BTreeSet<String>,
     /// File name of the last Smart Citizen import.
@@ -166,6 +168,18 @@ pub struct MockBackend {
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
     /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
     pub(crate) relay: crate::relay::RelayHost,
+    /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
+    pub(crate) plugins: crate::plugins::PluginRuntime,
+    /// Device lights over the mock device (mock_devices.rs), made on first use.
+    pub(crate) devices: super::mock_devices::MockDevices,
+    /// Joystick slots over made-up files (mock_joysticks.rs).
+    pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
+    /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
+    pub(crate) packs: super::mock_packs::PacksMock,
+    /// The cockpit layouts document, in memory (contract/cockpit.rs).
+    cockpit: Mutex<Option<Vec<u8>>>,
+    /// How often the stream overlay's panel sources read that document (a test counts it).
+    pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -173,7 +187,7 @@ pub const REPO_PATCH_REFUSED: &str =
     "Patches from a repository are switched off or copied, not deleted.";
 
 /// `preview_patch_repo` while "Download text fixes from patch repositories" is off.
-pub const PATCH_REPOS_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings -> Online and privacy first.";
+pub const PATCH_REPOS_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings > Online and privacy first.";
 
 /// A channel's Patches list: its built-in and own patches (the official copy of
 /// [`repos::REPLACED`] in its built-in's row while the official repo is on), then the pinned
@@ -202,7 +216,7 @@ pub const MOCK_UEX_FETCHED: &str = "2026-11-21T09:00:00Z";
 
 /// `fetch_uex` while "Download UEX market prices" is off.
 pub const UEX_OFF: &str =
-    "Turn on \"Download UEX market prices\" under Settings -> Online and privacy first.";
+    "Turn on \"Download UEX market prices\" under Settings > Online and privacy first.";
 
 fn mock_uex_fetched(t: &str) -> ObtainStatus {
     ObtainStatus {
@@ -387,6 +401,7 @@ fn mock_channel(summary: ChannelSummary) -> MockChannel {
         },
         exact_groups,
         owned: owned_sets,
+        marked: HashMap::new(),
         forgotten: BTreeSet::new(),
         last_import: None,
         names_profile: Default::default(),
@@ -533,6 +548,12 @@ impl MockBackend {
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
             relay,
+            plugins: super::mock_plugins::scripted_runtime(),
+            devices: Default::default(),
+            joysticks: Default::default(),
+            packs: super::mock_packs::PacksMock::new(),
+            cockpit: Mutex::new(None),
+            cockpit_doc_reads: Default::default(),
         };
         me.log(
             LogLevel::Info,
@@ -554,6 +575,13 @@ impl MockBackend {
             available,
         );
         self.telemetry.set_relay_tap(self.relay.tap());
+        self
+    }
+
+    /// This relay host in place of the mock's (tests: their own stand-ins).
+    #[cfg(test)]
+    pub(crate) fn with_relay_host(mut self, host: crate::relay::RelayHost) -> Self {
+        self.relay = host;
         self
     }
 
@@ -581,6 +609,15 @@ impl MockBackend {
     pub fn set_game_running(&self, r: &ChannelRef, running: bool) {
         let _ = self.with_channel(r, |c, _| {
             c.summary.game_running = running;
+            Ok(())
+        });
+    }
+
+    /// Tests: the build of a channel is this game version.
+    #[cfg(test)]
+    pub(crate) fn set_game_version(&self, r: &ChannelRef, version: &str) {
+        let _ = self.with_channel(r, |c, _| {
+            c.summary.build.game_version = Some(version.into());
             Ok(())
         });
     }
@@ -1202,6 +1239,13 @@ fn starorg_view(s: &mut MockState, channel: &str) {
     s.starorg.unavailable = (!starorg_core::starorg::syncs(channel))
         .then(|| starorg_core::starorg::SYNC_LIVE_ONLY.to_string());
     let key = (INSTALL_ID.to_string(), channel.to_string());
+    let count = |id: &str| s.channels.get(&key).map_or(0, |c| owned_count(c, id));
+    let counts: HashMap<&str, u32> = CHARACTERS.iter().map(|c| (c.0, count(c.0))).collect();
+    let marked = s
+        .channels
+        .get(&key)
+        .map(|c| c.marked.clone())
+        .unwrap_or_default();
     let owned = s
         .channels
         .get(&key)
@@ -1223,7 +1267,7 @@ fn starorg_view(s: &mut MockState, channel: &str) {
             id: (*id).into(),
             name: (*name).into(),
             ticked: ticked.contains(*id),
-            owned: owned.get(*id).map_or(0, |v| v.len() as u32),
+            owned: counts[*id],
         })
         .collect();
     // Q22: push sends the union of the ticked characters' owned sets.
@@ -1232,6 +1276,12 @@ fn starorg_view(s: &mut MockState, channel: &str) {
         .filter_map(|id| owned.get(id))
         .flatten()
         .map(|b| b.name.as_str())
+        .chain(
+            ticked
+                .iter()
+                .filter_map(|id| marked.get(id))
+                .flat_map(|m| m.values().map(String::as_str)),
+        )
         .collect();
     s.starorg.push_count = union.len() as u32;
     s.starorg.enabled = s.settings.network.starorg;
@@ -1273,7 +1323,7 @@ fn sync_off(what: &str) -> AppError {
     AppError::new(
         ErrorCode::Invalid,
         format!(
-            "{what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync."
+            "{what} is off under Settings > Online and privacy > StarOrg Tools > What to sync."
         ),
     )
 }
@@ -1782,7 +1832,7 @@ impl Backend for MockBackend {
                 let who = c.active.resolved.clone().unwrap_or_default();
                 r.owned = Some(OwnedSelection {
                     mode: OwnedMode::Auto,
-                    count: c.owned.get(&who).map_or(0, |v| v.len() as u32),
+                    count: owned_count(c, &who),
                     characters: vec![who],
                     ambiguous: 0,
                 });
@@ -2303,6 +2353,15 @@ impl Backend for MockBackend {
         let (_, read) = self.shop_state(req.target.as_ref());
         let read = req.target.as_ref().map(|_| read);
         Ok(super::mock_commodities::mock_mining_detail(read, &req.id))
+    }
+
+    fn mining_scan(&self, req: MiningScanRequest) -> CmdResult<MiningScan> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        let read = req.target.as_ref().map(|_| read);
+        Ok(super::mock_commodities::mock_mining_scan(
+            read,
+            req.signature,
+        ))
     }
 
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile> {
@@ -2885,6 +2944,7 @@ impl Backend for MockBackend {
                         e.add_source(bp::Source {
                             kind: k.clone(),
                             time: b.acquired.clone(),
+                            marked: None,
                             file: None,
                         });
                     }
@@ -2897,10 +2957,14 @@ impl Backend for MockBackend {
                     continue;
                 }
                 characters.seen(id, None, who, Some(seen));
-                sets.push(to_set(
+                let mut set = to_set(
                     Some(id),
                     c.owned.get(*id).map(Vec::as_slice).unwrap_or_default(),
-                ));
+                );
+                for (bp, n) in c.marked.get(*id).into_iter().flatten() {
+                    set.mark(bp, n, NOW);
+                }
+                sets.push(set);
             }
             inputs.push(finder::ChannelInput {
                 channel: name.clone(),
@@ -3038,6 +3102,7 @@ impl Backend for MockBackend {
                 ));
             }
             c.owned.remove(&req.character);
+            c.marked.remove(&req.character);
             c.forgotten.insert(req.character.clone());
             if c.active.character.as_deref() == Some(req.character.as_str())
                 || c.active.resolved.as_deref() == Some(req.character.as_str())
@@ -3077,13 +3142,24 @@ impl Backend for MockBackend {
                 None => "2026-11-30T12:00:00Z".to_string(),
             };
             // The mock's entries carry no times: a reset takes them all.
-            let removed: Vec<String> = c
+            let mut removed: Vec<String> = c
                 .owned
                 .get(&req.character)
                 .map(|set| set.iter().map(|b| b.name.clone()).collect())
                 .unwrap_or_default();
+            for n in c
+                .marked
+                .get(&req.character)
+                .into_iter()
+                .flat_map(|m| m.values())
+            {
+                if !removed.contains(n) {
+                    removed.push(n.clone());
+                }
+            }
             if !req.dry_run {
                 c.owned.remove(&req.character);
+                c.marked.remove(&req.character);
             }
             Ok(ResetReport {
                 channel: c.summary.channel.clone(),
@@ -3094,6 +3170,58 @@ impl Backend for MockBackend {
                 before: removed.len() as u32,
                 after: 0,
                 removed,
+            })
+        })
+    }
+
+    fn set_blueprint_owned(
+        &self,
+        req: SetBlueprintOwnedRequest,
+    ) -> CmdResult<SetBlueprintOwnedResult> {
+        self.with_channel(&req.target, |c, _| {
+            let Some((_, who, _)) = CHARACTERS
+                .iter()
+                .find(|(id, _, _)| *id == req.character && !c.forgotten.contains(*id))
+            else {
+                return Err(AppError::new(ErrorCode::NotFound, "no such character"));
+            };
+            let channel = c.summary.channel.clone();
+            let build = super::mock_finder::catalog(&channel).ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::NotFound,
+                    format!("The blueprints of {channel} are not read yet."),
+                )
+            })?;
+            let item = build
+                .iter()
+                .find(|i| {
+                    i.id.eq_ignore_ascii_case(&req.blueprint)
+                        || i.record.eq_ignore_ascii_case(&req.blueprint)
+                })
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::NotFound,
+                        format!("This blueprint is not in {channel}'s build."),
+                    )
+                })?;
+            let key = item.id.to_ascii_lowercase();
+            let marks = c.marked.entry(req.character.clone()).or_default();
+            let changed = if req.owned {
+                marks.insert(key, item.name.clone()).is_none()
+            } else {
+                marks.remove(&key).is_some()
+            };
+            let owned = req.owned
+                || c.owned
+                    .get(&req.character)
+                    .is_some_and(|l| l.iter().any(|b| b.name == item.name && !b.ambiguous));
+            Ok(SetBlueprintOwnedResult {
+                channel,
+                character: req.character.clone(),
+                character_name: (*who).into(),
+                name: item.name.clone(),
+                owned,
+                changed,
             })
         })
     }
@@ -3208,7 +3336,7 @@ impl Backend for MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ));
         }
         s.starorg.connected = true;
@@ -3366,7 +3494,7 @@ impl Backend for MockBackend {
         if !(p.push_blueprints || p.pull_blueprints || p.pull_fleet) {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.",
+                "Nothing to sync: turn on a StarOrg switch under Settings > Online and privacy > StarOrg Tools > What to sync.",
             ));
         }
         let mut reports = Vec::new();
@@ -3551,6 +3679,8 @@ impl Backend for MockBackend {
             }
             text.push('\n');
         }
+        text.push_str(&crate::plugins::diagnostics_section(self.plugins.host()));
+        text.push_str(&crate::devices::diagnostics_section(self));
         text.push_str("## Recent log\n");
         let s = self.lock();
         for e in s.log.iter().rev().take(50) {
@@ -3604,6 +3734,12 @@ impl Backend for MockBackend {
 
     // No browser here: the activity log records the click instead.
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
+        if link.url().is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "This link has no address in this version.",
+            ));
+        }
         self.log(
             LogLevel::Info,
             None,
@@ -3645,7 +3781,13 @@ impl Backend for MockBackend {
             self.mcp.disable()
         };
         self.mcp_to_log();
+        // The Plugins list's row follows (a no-op on the host's own thread).
+        self.plugins.host().refresh();
         Ok(st)
+    }
+
+    fn mcp_switch(&self) -> crate::mcp::McpSwitch {
+        self.mcp.switch()
     }
 
     fn memory_status(&self) -> CmdResult<MemoryStatus> {
@@ -3934,14 +4076,14 @@ impl MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ));
         }
         match (&s.starorg.connected, &s.starorg.guild) {
             (true, Some(g)) => Ok(g.clone()),
             _ => Err(AppError::new(
                 ErrorCode::NeedsDecision,
-                "Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).",
+                "Sign in to StarOrg Tools first (Settings > Online and privacy > StarOrg Tools).",
             )),
         }
     }
@@ -4052,6 +4194,17 @@ fn patch_detail(p: PatchView) -> PatchDetail {
     }
 }
 
+/// A name that is also marked by hand counts once.
+fn owned_count(c: &MockChannel, who: &str) -> u32 {
+    let list = c.owned.get(who).map_or(&[][..], Vec::as_slice);
+    let more = c.marked.get(who).map_or(0, |m| {
+        m.values()
+            .filter(|n| !list.iter().any(|b| b.name == **n))
+            .count()
+    });
+    (list.len() + more) as u32
+}
+
 fn characters_view(c: &MockChannel) -> CharactersView {
     CharactersView {
         channel: c.summary.channel.clone(),
@@ -4062,7 +4215,7 @@ fn characters_view(c: &MockChannel) -> CharactersView {
                 id: (*id).into(),
                 name: (*name).into(),
                 last_seen: Some((*seen).into()),
-                owned: c.owned.get(*id).map_or(0, |v| v.len() as u32),
+                owned: owned_count(c, id),
             })
             .collect(),
         active: c.active.clone(),
@@ -4529,4 +4682,10 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
         });
     }
     out
+}
+
+impl super::cockpit::CockpitBackend for MockBackend {
+    fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
+        super::cockpit::CockpitStore::Memory(&self.cockpit)
+    }
 }

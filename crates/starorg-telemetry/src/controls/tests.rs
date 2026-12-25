@@ -733,3 +733,72 @@ fn view_goes_stale_after_three_seconds() {
     assert_eq!(class_name(&f), Some("TEST_Ship"));
     assert_eq!(class_name(&json!({})), None);
 }
+
+// ---- group_state: the same answer as the buttons of the group ------------------------------
+
+/// For every mapped action without a capability gate, the group's own state gives the text
+/// its button shows.
+#[test]
+fn group_state_agrees_with_every_button() {
+    let frames = [
+        None,
+        Some(json!({"actor": {"state": {"operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT"}}})),
+        Some(ship(json!({}), json!({}))),
+        Some(ship(
+            json!({
+                "lights_enabled": true,
+                "flight": {
+                    "state": {"gear": format!("{P}DEPLOYING"), "vtol": format!("{P}DEPLOYING")},
+                    "settings": {"ifcs_g_safe": av(true, false), "ifcs_coupled": av(false, false)}
+                },
+                "master_mode": {"mode": "VEHICLE_MASTER_MODE_NAVIGATION", "spooled": false},
+                "annunciators": {"qdrv": "ANNUNCIATOR_STATE_MAJOR_FLASHING"},
+                "doors": {"open_state": "DOOR_OPEN_STATE_OPENED"}
+            }),
+            json!({"weapons": {"weapons": [{"ready_to_fire": true}]}}),
+        )),
+    ];
+    for frame in &frames {
+        let f = frame.as_ref();
+        for name in idx().actions() {
+            if mode_cap(name).is_some() {
+                continue;
+            }
+            let (g, _) = idx().get(name).unwrap();
+            let button = action_state(idx(), name, f, None, Alert::Auto).unwrap();
+            match group_state(g, f) {
+                GroupState::NoData => assert_eq!(button.reason.as_deref(), Some(reason::NO_DATA)),
+                GroupState::NoShip => assert_eq!(button.reason.as_deref(), Some(reason::NO_SHIP)),
+                GroupState::Absent => assert_eq!(button.reason.as_deref(), Some(reason::ABSENT)),
+                GroupState::Known { state, caution } => {
+                    assert_eq!(button.reason, None, "{name}");
+                    let text: String = state.label.chars().take(TEXT_MAX).collect();
+                    assert_eq!(button.text, text, "{name}");
+                    assert_eq!(button.caution, caution, "{name}");
+                    assert_eq!(button.on, state.on, "{name}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn group_state_names_why_there_is_no_state() {
+    let g = |id: &str| idx().map.groups.iter().find(|g| g.id == id).unwrap();
+    let on_foot = json!({"actor": {"state": {}}});
+    assert_eq!(group_state(g("gear"), None), GroupState::NoData);
+    assert_eq!(
+        group_state(g("gear"), Some(&Value::Null)),
+        GroupState::NoData
+    );
+    assert_eq!(group_state(g("gear"), Some(&on_foot)), GroupState::NoShip);
+    // The operator mode is the player's, not the ship's.
+    assert_eq!(
+        group_state(g("operator"), Some(&on_foot)),
+        GroupState::Absent
+    );
+    assert_eq!(
+        group_state(g("gear"), Some(&ship(json!({}), json!({})))),
+        GroupState::Absent
+    );
+}

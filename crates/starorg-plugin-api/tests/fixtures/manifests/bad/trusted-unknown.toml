@@ -1,0 +1,11 @@
+# expect: capabilities.trusted Trusted
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[capabilities]
+trusted = ["keyring"]

@@ -102,7 +102,12 @@ pub mod validate;
 /// and an item takes its name tag. Variants sharing a description key whose `Carried by:` lines
 /// differ show the groups all of them share, so the shared WHERE TO GET block is written again
 /// (it was left stock as contested). A `<-=MISSING=->` description gets no stat block.
-pub const OUTPUT_VERSION: u32 = 20;
+/// 21 = items whose name key ends in `,P` (or is otherwise not the exact key the record names)
+/// read their real name from the game's files, as the published data has it. About 125 armour,
+/// clothing and undersuit descriptions gain WHERE TO GET lines (`Loot:`, `Buy:`, `Carried by:`)
+/// they were left out of for having no name, and the `Carried by:` counts include those items.
+/// Only where the game data is read on this computer; text made from published data is the same.
+pub const OUTPUT_VERSION: u32 = 21;
 
 /// What is new in the generated text, per [`OUTPUT_VERSION`], in words for players: status
 /// shows them under the `enhancer update` reason ([`output_notes`]). Every version above 1
@@ -172,6 +177,10 @@ pub const OUTPUT_NOTES: &[(u32, &[&str])] = &[
             "Carried by: which NPC groups carry an item",
             "Stat blocks and WHERE TO GET no longer land inside an item's or vehicle's name",
         ],
+    ),
+    (
+        21,
+        &["WHERE TO GET on about 125 more armour and clothing items"],
     ),
 ];
 

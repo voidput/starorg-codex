@@ -1,0 +1,35 @@
+[package]
+name = "starorg-plugin-virpil"
+description = "Virpil LEDs, the first device plugin of the desktop app's 2.x plugin framework: finds Virpil devices, says which LEDs each has, turns the wanted LED state into HID feature reports and gives the LEDs back. Experimental, off by default (only the app may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri depends on this crate, behind its own feature `virpil` (off by default):
+# the CLI and the MCP server never carry device code (crates/starorg-cli/tests/no_http.rs and
+# ci.yml's cli-deps job). No network code, no async runtime.
+
+[features]
+# Passes the HID transport through, for the `#[ignore]` hardware tests only
+# (tests/hardware.rs). The app turns `starorg-devices/hid` on itself.
+hid = ["starorg-devices/hid"]
+
+[dependencies]
+starorg-plugin-api.workspace = true
+starorg-devices.workspace = true
+# The device table (data/devices.toml), compiled in.
+toml.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+# The host test (task V8): a real plugin host, the binding engine and the mock transport.
+starorg-plugin-host.workspace = true
+starorg-signals.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -14,7 +14,8 @@
    * refined, quality per place, rock physics and difficulty. Its list
    * loads the first time the tab opens, then stays for the build like the commodity list.
    *
-   * Under the Mining list and detail, the Refinery orders card (the player's own orders with a
+   * Over the Mining list, the signature lookup (MiningSignature.svelte): a scanned number in, the
+   * rocks it can be out. Under the list and detail, the Refinery orders card (the player's own orders with a
    * countdown, marked READY by Game.log refinery notices while Live telemetry runs). It needs no
    * game data, so it shows in every state of the screen, as one instance below them all.
    *
@@ -43,6 +44,7 @@
   import CommodityDetailView from '@/components/commodities/CommodityDetailView.svelte';
   import MiningDetailView from '@/components/commodities/MiningDetailView.svelte';
   import MiningPlaceView from '@/components/commodities/MiningPlaceView.svelte';
+  import MiningSignature from '@/components/commodities/MiningSignature.svelte';
   import RefineryOrdersCard from '@/components/commodities/RefineryOrdersCard.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
@@ -181,6 +183,30 @@
   let mMissing = $state<string | null>(null);
   const mCurrent = $derived(mMissing !== null || mPending !== null ? null : currentId(minerals, mPicked));
   const mReady = $derived(mdir?.state === 'ready');
+
+  // An open link's search (starorg-codex://open/commodities|mining?q=): the shared search box,
+  // with the group or kind that could hide the match cleared. On Mining, once its list is
+  // there: "By place" when the search names a place and no resource, else "By resource".
+  let mViewFromLink = $state(false);
+  $effect(() => {
+    const t = tab;
+    const q = app.takeOpenSearch(t);
+    if (!q) return;
+    untrack(() => {
+      query = q;
+      if (t === 'mining') {
+        mKind = '';
+        mViewFromLink = true;
+      } else group = '';
+    });
+  });
+  $effect(() => {
+    if (!mViewFromLink || !mReady) return;
+    untrack(() => {
+      mViewFromLink = false;
+      mView = minerals.length === 0 && places.length > 0 ? 'place' : 'resource';
+    });
+  });
   /** The Mining datasets this build has not read yet, for the top line. */
   const notRead = $derived(
     mdir?.state === 'ready'
@@ -462,6 +488,7 @@
           <span class="inline-flex items-center gap-2"><Info class="size-3.5 shrink-0" aria-hidden="true" /> Mining data</span>
         {/if}
       </p>
+      <div class="@container"><MiningSignature /></div>
     {/if}
 
     <!-- List beside the detail from 40rem of content width (a container query, not the window's);

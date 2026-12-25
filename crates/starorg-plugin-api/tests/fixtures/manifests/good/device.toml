@@ -1,0 +1,20 @@
+# A device plugin: no signals; HID entries.
+[plugin]
+id = "com.example.panel-leds"
+name = "Example panel LEDs"
+description = "Drives the LEDs of an example panel."
+version = "0.2.0"
+api = "1"
+kind = ["device"]
+
+[capabilities]
+hid = [{ vendor = 0xffff, usage_page = 0xff00, feature_reports = [0x02] }]
+storage = "1KiB"
+
+[settings.brightness]
+type = "int"
+label = "Brightness"
+help = "0 is off."
+default = 2
+min = 0
+max = 3

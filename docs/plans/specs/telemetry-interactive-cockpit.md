@@ -104,6 +104,13 @@ One component for the Actions tab, the Actions page, the controls panel and the 
   states, not disablers: the button stays pressable while the gate is ready, as the Actions tab does.
 - **Dangerous.** PC: `ActionDialog` every time, also from the quick bar and inside a chip's
   detail. Device: shown disabled with the reason, never sent. Never in a default set.
+- **Helmet and air.** `toggleEquipHelmet` is one press for on and off, and the game does not say
+  whether the helmet is on. Where the last air reading says not breathable (and in EVA without a
+  good reading) the button reads "No air here" (or "Open space") and the press asks in the same
+  dialog, "Press anyway". Good air or no reading: as any other action, and nothing calls the air
+  safe. `lib/cockpit/helmetAir.ts` decides, `controls.tap` is its one call site, so it holds for
+  every button and panel key. A paired device asks too, in its own page: it is served the air
+  reading, and what it sends stays one plain press without a confirmation.
 
 ### 2.2 Quick-actions bar (`QuickBar`)
 
@@ -138,7 +145,7 @@ End) and an **Auto** toggle (`role="switch"`, labelled "Auto", state as text "Au
 
 ### 2.4 How panel Auto composes with page-level Follow
 
-- **Follow** (the existing switch, one owner: the display bar and Cockpit > Display window; key
+- **Follow** (the existing switch, one owner: the display bar and Cockpits > Display settings; key
   `starorg.telemetry.display.follow`) picks the **page**. Each page of a layout lists the
   contexts it is for (`contexts: FollowPage[]`); `DISPLAY_FOLLOW` becomes "the first page of the
   layout that lists this context", and the default layouts list every context on the first page,
@@ -372,16 +379,30 @@ interface Hints { aspect?: string; size?: [number, number]; mode?: 'windowed' | 
 
 | Setting | Owner | Stored | Also shown |
 |---|---|---|---|
-| Layout of a surface, pages, panel options (tab, Auto, set) | the surface's edit mode | the document | Cockpit > Display window lists which layout each window uses (same store) |
+| Layout of a surface, pages, panel options (tab, Auto, set) | the surface's edit mode | the document | Cockpits > Display settings lists which layout each window uses (same store) |
 | Quick bars | "Edit bar" sheet | the document | |
 | Follow | unchanged | `starorg.telemetry.display.follow` | |
-| Window mode, monitor, size, fullscreen at open, keep on top | Cockpit > Display window, per window row; the window's own bar | per-slot keys + Rust | Settings > Live telemetry (mode, same component) |
+| Window mode, monitor, size, fullscreen at open, keep on top | Cockpits > Display settings, per window row; the window's own bar | per-slot keys + Rust | Settings > Live telemetry (mode, same component) |
 | Allow game actions, notifications, sounds, LAN device switches | unchanged | unchanged | never changed by a layout or an import |
 | Ship maker look | Settings > Look and window | `app.json` | a shared layout can only suggest it (section 8) |
 
 ## 7. Multiple display windows and pop-outs
 
-Today: one window, label `telemetry-display`, one capability file, one reopen slot, keys without
+**As built for 2.0** (details in [telemetry-display-window](telemetry-display-window.md#several-displays-and-display-sets-20)):
+three display windows, per-slot state, display sets, the split button, sounds in the lowest open
+slot. It differs from the plan below in this:
+
+- The slot's screen is its own localStorage key, not an `assign` in the layouts document, and
+  so are the sets: neither is in the exported file.
+- The commands take `slot`, no `kind`: there are no pop-outs. `telemetry_display_open` has
+  `place`, which moves an open display by reopening it.
+- A monitor that is not there: the display opens windowed where the desktop puts it (not always the
+  main one) and a message says so.
+- Paired phones and tablets are lines of a set (`kind: 'device'`), beside the three windows or on
+  their own: [how](telemetry-display-window.md#several-displays-and-display-sets-20).
+- Not built: pop-outs, keep on top.
+
+The plan, as written before (one window then): one window, label `telemetry-display`, one capability file, one reopen slot, keys without
 a slot. For N:
 
 - **Labels.** `telemetry-display` stays slot 1 (old keys and saved state keep working);
@@ -407,10 +428,26 @@ a slot. For N:
   `starorg.telemetry.pop.<slot>.window|frame|ontop`; slot 1 reads the old names. The window's
   layout or panel comes from `assign` in the document by slot, never from the URL
   (`?window=display&slot=2`, `?window=pop&slot=1` carry the slot only).
+- **Display sets** (owner, 2026-12-24). A set is a named list of displays: for each one the cockpit
+  screen it shows (own, ready-made or from a pack), the monitor it goes to, and windowed, borderless
+  or fullscreen. The **Open cockpit** button (was **Open telemetry display**) is a split button: click opens the last
+  used display or set, the arrow lists single screens and the saved sets, **Close all** closes them.
+  Cockpits > Display settings edits the sets and has **Save as a set**. A set can be
+  opened by "Open it by itself" too. A monitor that is not there: that display opens windowed on the
+  main one and says so; a screen that is gone says "missing". Stored beside the layouts, not in the
+  exported file (monitor names are this PC's).
+- **Paired devices in a set** (owner, 2026-12-24). A phone or tablet is a display like the others:
+  each has a cockpit screen of its own, never the PC's. The device picks it itself (its Screens tab,
+  remembered there); the PC can also set it, per device in its row and as a line of a set. Only
+  for a device with "Screens on this device" on; the device opens it at once when connected, else when it comes
+  back, and a tap on Back there still wins until the PC sets it again.
+- **Sets under Wayland.** An app cannot place a window there. To test first: fullscreen on a chosen
+  output (the protocol allows it; the app does not use it today). If it works, a set's monitor counts
+  for fullscreen displays, and the page says that windowed ones go where the desktop puts them.
 - **Pop-out.** Any panel's menu has **Pop out**: a small borderless or windowed window showing an
   independent copy of that panel (same options), a slim bar (drag handle, title, keep on top,
   close), minimum 240x160, zoom from `zoom_for`. Remembered per slot; never reopened at app start
-  (as the display today); Cockpit > Display window gets **Open all** for the remembered ones.
+  (as the display today); Cockpits > Display settings gets **Open all** for the remembered ones.
 - **Keep on top.** X11 and Windows: `set_always_on_top` from Rust. Wayland: a client cannot ask
   for it; the control is shown disabled with the desktop's own way named (the window menu's "Keep
   above", or a window rule). It never covers a game in exclusive fullscreen on any system.
@@ -559,10 +596,10 @@ from there; this app's tokens, maker accent and wording). Amends rule 0, 2.6 and
   Sliding off, a scroll, Escape (wherever focus is), blur, the control turning inert or what it
   presses changing mid-press cancel and send nothing. The action is pinned at the press
   (`cockpitPlan`): the release sends that action or nothing. The browser's click belongs to its
-  press, never to a clock: every press, an ignored one on an inert control included, owes one
-  click, and only a click with no press before it and no pointer behind it (`detail` 0) is
+  press: every pointer press, an ignored one on an inert control included, owes one click until
+  700 ms after its release (a long touch may get none, and a key's never comes), and only a click with no press before it and no pointer behind it (`detail` 0) is
   assistive. A key released early on a dangerous control opens the dialog (a non-timed path).
-- **One setting**, "Cockpit buttons" on Cockpit > Display window (`DISPLAY_COCKPIT_BUTTONS_KEY`,
+- **One setting**, "Cockpit buttons" on Cockpits > Display settings (`DISPLAY_COCKPIT_BUTTONS_KEY`,
   on by default), for both PC windows. A device follows its own "Allow actions": holds are taps
   there and the dangerous lamps read "On the PC only". No change to the LAN allow lists,
   `display-commands.json` or the Rust refusals.

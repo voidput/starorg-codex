@@ -24,10 +24,16 @@
  * - Game actions (stage 5) are not `call`able: `call('telemetry_trigger')` is refused here like
  *   every unserved command. Only the Actions page presses, through `actions` (`me`, `list`,
  *   `press`), and the PC answers those only for a device it allows to press.
+ * - Screen designs: `screens` (`list`, `one`), and while a screen is open (`screens.want`) a read
+ *   of `telemetry_signals` asks the PC for that screen's signals only (`/api/c/cockpit_signals`).
+ *   The PC answers both only while its switch for this device is on, and leaves out what a device
+ *   may not see (app/src-tauri/src/lan/screens.rs). `actions.me` carries the screen the PC set for
+ *   this device; a `me` event on the stream says it changed (`onMe`: ask now, not in 4 s).
  */
 import type { Transport } from '../contract/client';
 import type { TelemetryAlert, TelemetryEvent } from '../contract/telemetry';
 import { parseReady, type PressResult, type RemoteActionList, type RemoteActionsApi, type RemotePressAnswer } from './actions.ts';
+import { parsePcScreen, parseScreens, type RemoteScreensApi } from './screens.ts';
 import type { AppError, ErrorCode } from '../contract/types';
 import { unhex, utf8 } from './hmac.ts';
 import { authorization, newNonce, openMac, sessionKey, type Paired } from './protocol.ts';
@@ -52,6 +58,10 @@ const NOT_HERE = 'Not available on a paired device.';
 export const STATUS_POLL_MS = 5000;
 /** The first read after the stream came up: the PC sets `lan_note` just after it opened. */
 export const STATUS_FIRST_MS = 1000;
+/** After a `429` on the screens routes: how long nothing is asked, and how old the shown values may
+ *  get meanwhile. */
+const BACKOFF_MS = 1000;
+const BACKOFF_SHOW_MS = 3000;
 
 /** The event the status poll fires: not another window's (`windowLabel`), so the store reads. */
 const FROM_PC = { from: 'pc' } as const;
@@ -97,11 +107,13 @@ export interface RemoteOptions {
   onLink?: (up: boolean) => void;
   /** Alerts that came with an event (the page's banner; never a sound by itself). */
   onAlerts?: (alerts: TelemetryAlert[]) => void;
+  /** The PC changed something for this device: ask `me` now (it says only that). */
+  onMe?: () => void;
   fetch?: typeof fetch;
 }
 
 /** The PC's transport, with the Actions page's own three requests. */
-export type RemoteTransport = Transport & { actions: RemoteActionsApi };
+export type RemoteTransport = Transport & { actions: RemoteActionsApi; screens: RemoteScreensApi };
 
 export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
   const f = o.fetch ?? globalThis.fetch.bind(globalThis);
@@ -187,8 +199,9 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async me() {
       const r = await signed('POST', '/api/me', '{}');
       if (!r.ok) throw new RemoteError('internal', 'The PC could not answer this.');
-      const v = (await r.json()) as { name?: unknown; actions?: unknown };
-      return { name: typeof v.name === 'string' ? v.name : '', actions: parseReady(v.actions) };
+      const v = (await r.json()) as { name?: unknown; actions?: unknown; screens?: unknown; screen?: unknown };
+      const screen = v.screens === true ? parsePcScreen(v.screen) : null;
+      return { name: typeof v.name === 'string' ? v.name : '', actions: parseReady(v.actions), ...(v.screens === true ? { screens: true as const } : {}), ...(screen ? { screen } : {}) };
     },
     async list() {
       const r = await signed('POST', '/api/c/telemetry_actions', '{}');
@@ -213,10 +226,70 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     },
   };
 
+  /** The signals of the open screen; null: none is open, and none are read. */
+  let wanted: readonly string[] | null = null;
+  /** The last answer with values, numbered here (the PC does not say how often its values changed). */
+  let last: { at: number; seq: number; key: string; v: Record<string, unknown> } | null = null;
+  let seq = 0;
+  let quietUntil = 0;
+  /** The open screen's values. Told to slow down, the page sends nothing for a second and shows
+   *  what it has; with nothing fresh to show it is an error, as any lost connection. */
+  async function values(): Promise<unknown> {
+    const held = () => (last && Date.now() - last.at < BACKOFF_SHOW_MS ? last.v : null);
+    if (Date.now() < quietUntil) {
+      const v = held();
+      if (v) return v;
+    }
+    const ids = wanted;
+    try {
+      const v = (await ask('/api/c/cockpit_signals', { ids })) as Record<string, unknown>;
+      const key = JSON.stringify([v.version, v.values]);
+      if (key !== last?.key) seq += 1;
+      const out = { ...v, seq };
+      if (ids === wanted) last = { at: Date.now(), seq, key, v: out };
+      return out;
+    } catch (e) {
+      if (!(e instanceof RemoteError) || e.code !== 'busy') throw e;
+      quietUntil = Date.now() + BACKOFF_MS;
+      const v = ids === wanted ? held() : null;
+      if (v) return v;
+      throw e;
+    }
+  }
+  /** A screens request; over the rate (a quick tap back and forth) it waits and asks again. */
+  async function askScreens(body: unknown): Promise<unknown> {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await ask('/api/c/cockpit_screens', body);
+      } catch (e) {
+        if (tries >= 3 || !(e instanceof RemoteError) || e.code !== 'busy') throw e;
+        await new Promise((res) => setTimeout(res, BACKOFF_MS / 2));
+      }
+    }
+  }
+  async function ask(path: string, body: unknown): Promise<unknown> {
+    const r = await signed('POST', path, JSON.stringify(body));
+    if (r.status === 429) throw new RemoteError('busy', 'Too many tries: wait a minute.');
+    if (r.status === 403) throw new RemoteError('invalid', 'Screens are off for this device on the PC.');
+    if (r.status === 404) throw new RemoteError('not-found', 'This screen is no longer on the PC.');
+    if (!r.ok) throw new RemoteError('internal', 'The PC could not answer this.');
+    return r.json();
+  }
+  const screens: RemoteScreensApi = {
+    list: async () => parseScreens(await askScreens({})),
+    one: (id) => askScreens({ id }),
+    want(ids) {
+      wanted = ids;
+      last = null;
+    },
+  };
+
   return {
     kind: 'remote',
     actions,
+    screens,
     async call(cmd, args) {
+      if (cmd === 'telemetry_signals' && wanted) return (await values()) as never;
       if (!(REMOTE_SERVED as readonly string[]).includes(cmd)) {
         throw new RemoteError('not-implemented', NOT_HERE);
       }
@@ -251,6 +324,7 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
               const p = parseSse(buf);
               buf = p.rest;
               for (const e of p.events) {
+                if (e.event === 'me') o.onMe?.();
                 if (e.event !== 'telemetry') continue;
                 try {
                   const ev = JSON.parse(e.data) as TelemetryEvent;
@@ -295,7 +369,19 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onRelayLink() {
       return () => {};
     },
+    async onOpenLink() {
+      return () => {};
+    },
     async onLan() {
+      return () => {};
+    },
+    async onPlugins() {
+      return () => {};
+    },
+    async onCockpitLayouts() {
+      return () => {};
+    },
+    async onPacks() {
       return () => {};
     },
   };
@@ -317,6 +403,10 @@ export function unpairedTransport(): Transport {
     onTelemetryAlerts: none,
     onRelay: none,
     onRelayLink: none,
+    onOpenLink: none,
     onLan: none,
+    onPlugins: none,
+    onCockpitLayouts: none,
+    onPacks: none,
   };
 }

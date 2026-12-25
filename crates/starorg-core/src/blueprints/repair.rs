@@ -19,7 +19,7 @@
 //! store as it was before the change. They are never removed automatically.
 
 use super::logscan::{self, ScanReport, Store};
-use super::{Character, OwnedSet, SOURCE_LOG, clean_id, clean_name, normalize};
+use super::{Character, OwnedSet, SOURCE_LOG, SOURCE_MANUAL, clean_id, clean_name, normalize};
 use crate::fsutil;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -371,7 +371,8 @@ pub struct CharacterDiff {
     pub removed: Vec<String>,
 }
 
-/// Snapshot of every set: (character, normalised name -> display name).
+/// Snapshot of every set: character -> what it holds ([`OwnedSet::held`]: a blueprint that is
+/// also marked by hand is there once, and stays there when a log no longer names it).
 pub type Snapshot = BTreeMap<Option<String>, BTreeMap<String, String>>;
 
 /// Load and record every set of the store.
@@ -383,18 +384,11 @@ pub fn snapshot(channel_data: &Path, store: &mut Store) -> Result<Snapshot, Stri
             continue;
         }
         let s = store.set_mut(channel_data, &g)?;
-        out.insert(Some(g), names(s));
+        out.insert(Some(g), s.held());
     }
     let u = store.unattributed_mut(channel_data)?;
-    out.insert(None, names(u));
+    out.insert(None, u.held());
     Ok(out)
-}
-
-fn names(s: &OwnedSet) -> BTreeMap<String, String> {
-    s.entries
-        .iter()
-        .map(|(k, e)| (k.clone(), e.name.clone()))
-        .collect()
 }
 
 /// The difference between two snapshots, by character (merged-away characters count into
@@ -452,7 +446,8 @@ pub fn diff(store: &Store, before: &Snapshot, after: &Snapshot) -> Vec<Character
 pub struct RebuildReport {
     pub characters: Vec<CharacterDiff>,
     pub scan: ScanReport,
-    /// `replace`: entries from every source were dropped first, not only the log ones.
+    /// `replace`: entries from every source but a mark by hand were dropped first, not only the
+    /// log ones.
     pub replace: bool,
 }
 
@@ -485,8 +480,8 @@ impl RebuildReport {
 /// Re-read every log of the channel from the start, rebuilding the log-derived part of the
 /// sets: the `log` source is dropped from every entry (entries left with no source go), then
 /// the logs are scanned as if never seen. Entries from an import or StarOrg Tools stay, unless
-/// `replace`, which starts every set empty. Changes `store`; the caller saves it, or does not
-/// for a dry run. A save backs the store up first.
+/// `replace`, which starts every set with only what was marked by hand. Changes `store`; the
+/// caller saves it, or does not for a dry run. A save backs the store up first.
 pub fn rebuild_from_logs(
     channel_dir: &Path,
     channel_data: &Path,
@@ -589,14 +584,14 @@ pub fn reset_character(
         .ok_or_else(|| "no such character".to_string())?;
     store.backup = Some(backup_dir(channel_data, "reset"));
     let set = store.set_mut(channel_data, &id)?;
-    let before = set.entries.len();
+    let before = set.count();
     let removed = set.reset(at);
     Ok(ResetReport {
         id,
         name,
         at: at.to_string(),
         before,
-        after: set.entries.len(),
+        after: set.count(),
         removed,
     })
 }
@@ -631,13 +626,14 @@ pub fn parse_reset_time(text: &str) -> Option<String> {
     ok.then(|| format!("{d}T{hms}Z"))
 }
 
-/// Drop source `kind` from every entry (every source when `all`); entries left with no source
-/// go. Returns the display names removed.
+/// Drop source `kind` from every entry (with `all` every source but [`SOURCE_MANUAL`]: nothing
+/// that is read again could bring a mark by hand back); entries left with no source go. Returns
+/// the display names removed.
 pub fn strip(set: &mut OwnedSet, kind: &str, all: bool) -> Vec<String> {
     let mut removed = Vec::new();
     set.entries.retain(|_, e| {
         if all {
-            e.sources.clear();
+            e.sources.retain(|s| s.kind == SOURCE_MANUAL);
         } else {
             e.sources.retain(|s| s.kind != kind);
         }
@@ -748,6 +744,7 @@ mod tests {
         Source {
             kind: kind.into(),
             time: Some(t.into()),
+            marked: None,
             file: None,
         }
     }

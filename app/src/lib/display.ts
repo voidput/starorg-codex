@@ -4,8 +4,19 @@
  * helpers, unit-tested in tests/display.test.ts.
  */
 
-/** The window's label (display.rs `DISPLAY_LABEL`). */
+/** The first display's label (display.rs `DISPLAY_LABEL`, slot 1). */
 export const DISPLAY_LABEL = 'telemetry-display';
+/** The displays there can be (display.rs `Slot`). */
+export const DISPLAY_SLOTS = [1, 2, 3] as const;
+export type DisplaySlot = (typeof DISPLAY_SLOTS)[number];
+/** A display's window label (display.rs `DISPLAY_LABELS`). */
+export const labelOf = (slot: DisplaySlot): string => (slot === 1 ? DISPLAY_LABEL : `${DISPLAY_LABEL}-${slot}`);
+/** The display a window label names, exactly; null for any other window (display.rs `slot_of`). */
+export const slotOf = (label: string): DisplaySlot | null => DISPLAY_SLOTS.find((s) => labelOf(s) === label) ?? null;
+/** The lowest open display: the one that plays alert sounds; null with none open. */
+export const lowestSlot = (open: readonly DisplaySlot[]): DisplaySlot | null => DISPLAY_SLOTS.find((s) => open.includes(s)) ?? null;
+/** "Display 2". */
+export const displayName = (slot: DisplaySlot): string => `Display ${slot}`;
 /** The main window's label (tauri.conf.json). */
 export const MAIN_LABEL = 'main';
 /** Event name of the display opening or closing (display.rs `DISPLAY_EVENT`). */
@@ -27,7 +38,7 @@ export function pagesFor(actions: boolean): readonly DisplayPage[] {
 }
 
 /**
- * "Actions page" on Cockpit > Display window (localStorage, '1' shown, '0' not; both windows).
+ * "Actions page" on Cockpits > Display settings (localStorage, '1' shown, '0' not; both windows).
  * Shown by default: see [`actionsPageOn`].
  */
 export const DISPLAY_ACTIONS_KEY = 'starorg.telemetry.display.actionsPage';
@@ -45,6 +56,50 @@ export const DISPLAY_GEOMETRY_KEY = 'starorg.telemetry.display.window';
 
 /** The window's frame when not fullscreen (localStorage, shared by both windows; display.rs `DisplayFrame`). */
 export const DISPLAY_FRAME_KEY = 'starorg.telemetry.display.frame';
+
+/**
+ * Whether the display window's audio runs (localStorage, '1' runs, '0' not; written by the
+ * display only, at open, on every change and '0' as it closes when its `pagehide` runs; a crash
+ * leaves the last value, and a closed display never owns the sound anyway). The main window reads it when an
+ * alert comes, so it plays while the display owns sound but cannot (soundPlan.ts `soundOwner`).
+ */
+export const DISPLAY_AUDIO_KEY = 'starorg.telemetry.display.audio';
+
+/** What each display keeps for itself (localStorage). */
+export interface DisplayKeys {
+  /** Size, place, fullscreen and monitor. */
+  window: string;
+  frame: string;
+  page: string;
+  shown: string;
+  audio: string;
+}
+
+/** A display's own keys: slot 1 has the names from when there was one display, so nothing saved is lost. */
+export function displayKeys(slot: DisplaySlot): DisplayKeys {
+  if (slot === 1) return { window: DISPLAY_GEOMETRY_KEY, frame: DISPLAY_FRAME_KEY, page: DISPLAY_PAGE_KEY, shown: DISPLAY_SHOWN_KEY, audio: DISPLAY_AUDIO_KEY };
+  const k = `starorg.telemetry.display.${slot}`;
+  return { window: `${k}.window`, frame: `${k}.frame`, page: `${k}.page`, shown: `${k}.shown`, audio: `${k}.audio` };
+}
+
+/** A display's audio as it last said: true runs, false not, null never said (storage blocked too). */
+export function readDisplayAudio(store: Pick<Storage, 'getItem'> | null | undefined, slot: DisplaySlot = 1): boolean | null {
+  try {
+    const v = store?.getItem(displayKeys(slot).audio);
+    return v === '1' ? true : v === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The display says whether its audio runs. */
+export function writeDisplayAudio(store: Pick<Storage, 'setItem'> | null | undefined, running: boolean, slot: DisplaySlot = 1): void {
+  try {
+    store?.setItem(displayKeys(slot).audio, running ? '1' : '0');
+  } catch {
+    /* storage blocked: the main window keeps the display as the owner (as before) */
+  }
+}
 
 /** The frame: the OS title bar and edges, or none (display.rs `DisplayFrame`). */
 export type DisplayFrame = 'windowed' | 'borderless';
@@ -73,10 +128,11 @@ export function frameFor(saved: DisplayFrame | null, geometry: DisplayGeometry |
  * the geometry of that first open is saved (`frameFor` would read a saved size with no frame as
  * a display from before modes existed, and turn it borderless).
  */
-export function openFrame(store: Pick<Storage, 'getItem' | 'setItem'>): DisplayFrame {
-  const saved = parseFrame(store.getItem(DISPLAY_FRAME_KEY));
-  const frame = frameFor(saved, parseGeometry(store.getItem(DISPLAY_GEOMETRY_KEY)));
-  if (!saved) store.setItem(DISPLAY_FRAME_KEY, frame);
+export function openFrame(store: Pick<Storage, 'getItem' | 'setItem'>, slot: DisplaySlot = 1): DisplayFrame {
+  const k = displayKeys(slot);
+  const saved = parseFrame(store.getItem(k.frame));
+  const frame = frameFor(saved, parseGeometry(store.getItem(k.window)));
+  if (!saved) store.setItem(k.frame, frame);
   return frame;
 }
 
@@ -157,9 +213,19 @@ export function isDisplayWindow(search: string): boolean {
   }
 }
 
+/** The display this page is, from its URL (`&slot=2`; display.rs `Slot::url`); 1 without one. */
+export function displaySlot(search: string): DisplaySlot {
+  try {
+    const v = new URLSearchParams(search).get('slot');
+    return DISPLAY_SLOTS.find((s) => String(s) === v) ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
 /** The label of the window this page runs in, from its URL (the mock has no Tauri window). */
 export function windowLabel(search: string): string {
-  return isDisplayWindow(search) ? DISPLAY_LABEL : MAIN_LABEL;
+  return isDisplayWindow(search) ? labelOf(displaySlot(search)) : MAIN_LABEL;
 }
 
 /** A remembered page, or the first one; `pages`: the pages shown now (Actions may be hidden). */
@@ -171,7 +237,7 @@ export function parsePage(v: string | null | undefined, pages: readonly DisplayP
  * Whether the display shows its Actions page (`store` is localStorage). Saved: as saved. Nothing
  * saved: on, for everyone (the owner's call: the display should have its actions without a
  * switch to find first; presses still need "Allow game actions" and a running game). Only the
- * switch in Cockpit > Display window writes the key.
+ * switch in Cockpits > Display settings writes the key.
  */
 export function actionsPageOn(store: Pick<Storage, 'getItem'>): boolean {
   return store.getItem(DISPLAY_ACTIONS_KEY) !== '0';
@@ -188,7 +254,7 @@ export const pageWithActions = (page: DisplayPage, actionsOn: boolean): DisplayP
 export const parseActionsPage = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
 
 /**
- * "Cockpit buttons" on Cockpit > Display window (localStorage, '1' on, '0' off): the cockpit's
+ * "Cockpit buttons" on Cockpits > Display settings (localStorage, '1' on, '0' off): the cockpit's
  * lamps, gauges and pills press their game actions (docs/plans/specs/telemetry-interactive-cockpit.md,
  * stage 1.5). One switch for both PC windows (the display's Cockpit page and the Live telemetry
  * page); a paired device follows its own "Allow actions". See [`cockpitButtonsOn`].
@@ -198,7 +264,7 @@ export const DISPLAY_COCKPIT_BUTTONS_KEY = 'starorg.telemetry.display.cockpitBut
 /**
  * Whether the cockpit's elements are buttons (`store` is localStorage). Nothing saved: on (the
  * owner's call; presses still need "Allow game actions" and a running game). Only the switch in
- * Cockpit > Display window writes the key.
+ * Cockpits > Display settings writes the key.
  */
 export function cockpitButtonsOn(store: Pick<Storage, 'getItem'>): boolean {
   return store.getItem(DISPLAY_COCKPIT_BUTTONS_KEY) !== '0';
@@ -208,7 +274,7 @@ export function cockpitButtonsOn(store: Pick<Storage, 'getItem'>): boolean {
 export const parseCockpitButtons = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
 
 /**
- * Cockpit > Display window's "Page it shows": what the open display shows (following included),
+ * Cockpits > Display settings's "Page it shows": what the open display shows (following included),
  * else the saved page it opens on.
  */
 export const pageShownOf = (open: boolean, shown: DisplayPage | null, saved: DisplayPage): DisplayPage => (open && shown ? shown : saved);
@@ -219,9 +285,10 @@ export const pageShownOf = (open: boolean, shown: DisplayPage | null, saved: Dis
  * `p` (following moved the display elsewhere without saving) it is cleared first, so the display
  * still hears of the pick. Throws when storage is blocked.
  */
-export function writePage(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, p: DisplayPage): void {
-  if (store.getItem(DISPLAY_PAGE_KEY) === p) store.removeItem(DISPLAY_PAGE_KEY);
-  store.setItem(DISPLAY_PAGE_KEY, p);
+export function writePage(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, p: DisplayPage, slot: DisplaySlot = 1): void {
+  const k = displayKeys(slot).page;
+  if (store.getItem(k) === p) store.removeItem(k);
+  store.setItem(k, p);
 }
 
 /**
@@ -351,7 +418,7 @@ export function displayStartStep(o: { canStart: boolean; enabled: boolean; targe
   return { started: o.target, start: true };
 }
 
-// ---- The monitor choice (Cockpit > Display window; docs/plans/specs/cockpit-group.md) ---------
+// ---- The monitor choice (Cockpits > Display settings; docs/plans/specs/cockpit-group.md) ---------
 
 /** One monitor as `telemetry_display_monitors` lists it (physical px; contract/telemetry.ts `DisplayMonitor`). */
 export interface MonitorInfo {

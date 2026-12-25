@@ -32,7 +32,7 @@
   const relayHost = $derived(relaySendsTo(relay.status));
   /** Where live data goes besides this PC: the relay while sharing, paired devices while LAN view listens. */
   const sends = $derived(
-    [relayHost ? `Relay sharing is also on: the live data you chose under Live telemetry → Relay settings goes to ${relayHost}.` : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
+    [relayHost ? `Relay sharing is also on: the live data you chose under Live telemetry > Relay settings goes to ${relayHost}.` : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
   );
   onMount(() => {
     if (!relay.status) void relay.load(true);

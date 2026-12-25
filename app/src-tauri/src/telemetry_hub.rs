@@ -99,6 +99,11 @@ pub struct HubAlert {
     pub test: bool,
     pub boot: String,
     pub supersedes: Vec<String>,
+    /// What the PC plays for it (set only with "In app + sound"), for the stream overlay's
+    /// alert sounds (`crate::overlay::project::overlay_sound`, which never passes on the words).
+    /// Not part of the bridge's JSON.
+    #[serde(skip)]
+    pub plan: Option<starorg_telemetry::alerts::SoundPlan>,
 }
 
 /// The rules each default rule supersedes (overrides never change it).
@@ -448,6 +453,7 @@ impl BridgeHub {
                     test: a.test,
                     boot: s.boot.clone(),
                     supersedes: supersedes_of(&a.rule),
+                    plan: a.plan.clone(),
                 };
                 s.alerts.push_front(item);
             }

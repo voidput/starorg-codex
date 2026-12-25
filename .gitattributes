@@ -8,3 +8,8 @@ fixtures/ship-names-vectors.json -text
 app/tests/fixtures/** -text
 # The action map is checked against the upstream file's sha256.
 crates/starorg-telemetry/data/action_state_map.json -text
+# Exported looks and panels are compared byte for byte (Rust and TS).
+fixtures/pack-export/** -text
+fixtures/pack-sample/** -text
+# A profile the released 1.13.0 wrote, byte for byte (USER.cfg and global.ini are CRLF).
+app/src-tauri/tests/fixtures/update-1.13/** -text

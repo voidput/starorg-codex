@@ -1,0 +1,13 @@
+# expect: settings.port.default Settings
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[settings.port]
+type = "port"
+label = "Port"
+default = 70000

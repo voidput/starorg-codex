@@ -1,0 +1,99 @@
+/**
+ * Where a panel can show (docs/plans/specs/v2-panel-designer.md 4 "Surfaces"): a custom panel is
+ * offered on a surface only when every signal it binds is served there, and the designer says
+ * which surface drops it and why. The lists are the app's own: the display window's commands
+ * (src-tauri/display-commands.json, which serves `telemetry_signals`), a paired device (as part of
+ * a screen, src-tauri/src/lan/screens.rs), and the stream overlay (panel sources: the panel's own
+ * signals, never identity ones, CrimeStat only with its switch, buttons as state lamps). Identity-class bindings read "Not shown here" on every surface. Pure; node tests
+ * (tests/designersurfaces.test.ts).
+ */
+import { signalsOf, walk, type Panel } from './panel.ts';
+
+/** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`); `alert.fired` counts CrimeStat alerts too. */
+export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.crimestat_raised', 'alert.crimestat_high', 'alert.fired'];
+/** Alert summaries an overlay source with that switch off works out without the CrimeStat alerts. */
+export const ALERT_SUMMARIES: readonly string[] = ['alert.active.count', 'alert.active.severity'];
+
+const KEYS = ['button', 'toggle', 'selector', 'stepper'];
+function count(p: Panel, kinds: readonly string[]): number {
+  let n = 0;
+  for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => kinds.includes(e.kind) && n++);
+  return n;
+}
+import { isIdentitySignal, signalDef } from './signals.ts';
+import { signalWords } from './catalog.ts';
+
+/** What custom panels need of the display window's list (src-tauri/display-commands.json; the test reads that file). */
+export const DISPLAY_SERVES: readonly string[] = ['telemetry_signals', 'telemetry_trigger'];
+export const DEFAULT_SERVES: SurfaceServes = { display: DISPLAY_SERVES };
+
+/** A plain signal a paired device never gets (lan/screens.rs `may_see`; a test compares them): CrimeStat, places, jurisdictions (the last event's text names them), log watches. */
+export const heldFromDevices = (id: string): boolean => CRIME_STAT_SIGNALS.includes(id) || id === 'game.log.place' || id === 'game.log.last_event' || /^game\.log\.(watch[1-8]|jurisdiction_changed)(\.|$)/.test(id);
+
+export type Surface = 'main' | 'display' | 'device' | 'overlay';
+export const SURFACE_LABEL: Readonly<Record<Surface, string>> = { main: 'This window', display: 'Cockpit display', device: 'Phone or tablet (LAN view)', overlay: 'Stream overlay' };
+
+/** The commands a surface serves that custom panels read (`telemetry_signals`) and press with (`telemetry_trigger`). */
+export interface SurfaceServes {
+  display: readonly string[];
+}
+
+export interface SurfaceReport {
+  surface: Surface;
+  /** The panel shows there at all. */
+  shown: boolean;
+  /** Why parts of it (or all of it) do not. */
+  reasons: string[];
+}
+
+/** For each surface: whether the panel shows, and the reasons for what does not. */
+export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERVES): SurfaceReport[] {
+  const ids = signalsOf(panel);
+  const identity = ids.filter(isIdentitySignal);
+  const unknown = ids.filter((id) => !signalDef(id));
+  const buttons = count(panel, KEYS);
+  const common = [
+    ...identity.map((id) => `${signalWords(id)} is about who you are: it reads "Not shown here"`),
+    ...unknown.map((id) => `${id} is not in this version: it reads "Needs a newer version"`),
+  ];
+  const per = (surface: Surface, list: readonly string[] | null): SurfaceReport => {
+    if (surface === 'main') return { surface, shown: true, reasons: common };
+    if (surface === 'overlay') {
+      // What the stream overlay serves (app/src-tauri/src/designer/panel_overlay.rs): the panel's own
+      // signals, never identity ones, CrimeStat only with its switch, buttons as state lamps.
+      const crime = ids.filter((id) => CRIME_STAT_SIGNALS.includes(id));
+      const sparks = count(panel, ['spark']);
+      const charts = count(panel, ['chart']);
+      const pages = count(panel, ['page']);
+      const extra = [
+        ...crime.map((id) => `${signalWords(id)} only with the source's CrimeStat switch on${id === 'alert.fired' ? ': it counts CrimeStat alerts too' : ''}`),
+        ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out unless the source's CrimeStat switch is on`),
+        ...(buttons ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: no action is served, nothing presses`] : []),
+        ...(sparks ? [`${sparks} history ${sparks === 1 ? 'line reads' : 'lines read'} N/A: the history is not sent`] : []),
+        ...(charts ? ['A chart starts empty and fills while the source is open: the history is not sent'] : []),
+        ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
+      ];
+      return { surface, shown: true, reasons: [...common, ...extra] };
+    }
+    if (surface === 'device') {
+      const held = ids.filter(heldFromDevices);
+      return {
+        surface,
+        shown: true,
+        reasons: [
+          ...common,
+          'As part of a screen, on a device with "Screens on this device" on',
+          ...held.map((id) => `${signalWords(id)} is not sent to devices: it reads "NO DATA"`),
+          ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out`),
+          ...(buttons ? [`${buttons} ${buttons === 1 ? 'control presses' : 'controls press'} only while the PC allows actions from that device; dangerous ones stay on the PC`] : []),
+        ],
+      };
+    }
+    const signalsServed = !!list && list.includes('telemetry_signals');
+    if (!signalsServed) return { surface, shown: false, reasons: ['This surface is not sent live values for custom panels'] };
+    const presses = list!.includes('telemetry_trigger');
+    const extra = buttons && !presses ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: presses are not served here`] : [];
+    return { surface, shown: true, reasons: [...common, ...extra] };
+  };
+  return [per('main', null), per('display', serves.display), per('device', null), per('overlay', null)];
+}

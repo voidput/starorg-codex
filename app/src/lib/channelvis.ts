@@ -4,9 +4,12 @@
  * lower than LIVE's is an old leftover install: hidden from the channel switcher, Home's other
  * channels and the channel pickers unless Settings > "Show older channels" is on.
  *
+ * A HOTFIX with LIVE's own version and build is the same game twice: hidden too, until one of the
+ * two moves on.
+ *
  * Compared on the numeric dotted game version (4.10.0 < 5.0.0). Only when both versions are equal
  * the build number (Data.RequestedP4ChangeNum, one counter across all branches) breaks the tie;
- * equal builds are shown. Unknown version or build on either side: shown.
+ * a test channel (PTU, EPTU, ...) of an equal build is shown. Unknown version or build on either side: shown.
  */
 
 /** What this needs of a ChannelSummary (lib/contract/types.ts). */
@@ -28,6 +31,7 @@ export interface HiddenChannel {
 const LIVE = 'LIVE';
 
 const isLive = (c: VisChannel) => c.channel.trim().toUpperCase() === LIVE;
+const isHotfix = (c: VisChannel) => c.channel.trim().toUpperCase() === 'HOTFIX';
 
 /** "4.10.0" -> [4, 10, 0]; null when it is not a numeric dotted version. */
 function parts(v: string | null | undefined): number[] | null {
@@ -59,12 +63,17 @@ export function olderThanLive(c: VisChannel, live: VisChannel): boolean {
   return a != null && b != null && a < b;
 }
 
+/** True when `c` is a HOTFIX on exactly LIVE's version and build (both known). */
+export function sameAsLive(c: VisChannel, live: VisChannel): boolean {
+  return isHotfix(c) && compareGameVersions(c.build.game_version, live.build.game_version) === 0 && c.build.change != null && c.build.change === live.build.change;
+}
+
 /** The channels hidden while "Show older channels" is off, in list order. */
 export function hiddenOlder(channels: readonly VisChannel[]): HiddenChannel[] {
   const live = channels.find(isLive);
   if (!live) return [];
   return channels
-    .filter((c) => olderThanLive(c, live))
+    .filter((c) => olderThanLive(c, live) || sameAsLive(c, live))
     .map((c) => ({ channel: c.channel, version: c.build.game_version!.trim(), change: c.build.change, live: live.build.game_version!.trim(), liveChange: live.build.change }));
 }
 
@@ -75,9 +84,10 @@ export function visibleChannels<C extends VisChannel>(channels: readonly C[], sh
   return channels.filter((c) => !hidden.has(c.channel));
 }
 
-/** "PTU hidden: older than LIVE (4.9.1 < 4.10.0)"; with equal versions the builds are named. */
+/** "PTU hidden: older than LIVE (4.9.1 < 4.10.0)"; with equal versions the builds are named; "HOTFIX hidden: same version as LIVE (5.0.205)". */
 export function hiddenReason(h: HiddenChannel): string {
   const same = compareGameVersions(h.version, h.live) === 0;
+  if (same && h.change === h.liveChange) return `${h.channel} hidden: same version as LIVE (${h.version})`;
   const a = same && h.change != null ? `${h.version} build ${h.change}` : h.version;
   const b = same && h.liveChange != null ? `${h.live} build ${h.liveChange}` : h.live;
   return `${h.channel} hidden: older than LIVE (${a} < ${b})`;

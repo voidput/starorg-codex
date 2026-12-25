@@ -1,0 +1,135 @@
+/*
+ * Looks with a palette (lib/designer/palette.ts), and the two frames made for them. The panel's own
+ * accent is in `--look-accent` like any other look's; `--look-p1` to `--look-p6` are the accents in
+ * turn from there, for the rows and columns of one element. A tone always wins over an accent.
+ * Nothing here applies to a look without a palette but the frames `tab` and `band`.
+ */
+
+/* Tab: a line along the top, the title on a filled tab hanging from it. */
+.cp[data-frame='tab'] {
+  border-color: transparent;
+  border-top-color: var(--look-accent);
+}
+.cp[data-frame='tab'] .cp-head:not(.cp-sr) {
+  margin-top: calc(var(--look-pad) * -1);
+  margin-left: calc(var(--look-pad) * -1);
+}
+.cp[data-frame='tab'][data-rail='left'] .cp-head {
+  margin-left: -4px;
+}
+.cp[data-frame='tab'] .cp-title {
+  padding: 2px 16px 2px max(8px, var(--look-pad));
+  background: var(--look-accent);
+  color: var(--look-on-accent);
+  border-radius: 0 0 min(12px, var(--look-radius)) 0;
+}
+.cp[data-frame='tab']:not([data-corner='round']) .cp-title {
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+/* Band: a thick line over the panel and a thinner one under it; open at the sides. */
+.cp[data-frame='band'] {
+  border-color: transparent;
+  border-top: calc(var(--look-edge-width) * 2) solid var(--look-accent);
+  border-bottom-color: var(--look-accent);
+}
+/* A filled title bar runs over the rail's end, not beside it. */
+.cp[data-spread][data-title-at='bar'][data-rail='right'] .cp-head {
+  position: relative;
+  z-index: 1;
+  margin-right: calc((var(--look-pad) + var(--look-rail-size, 10px) + 4px) * -1);
+}
+.cp[data-spread][data-title-at='bar'][data-rail='left'] .cp-head {
+  position: relative;
+  z-index: 1;
+  margin-left: calc((var(--look-pad) + var(--look-rail-size, 10px) + 4px) * -1);
+}
+
+/* ---- rows: a block of the accent beside each one ---- */
+.cp[data-rows='on']:not([data-readout='row']) .cp-readout {
+  border-left: 4px solid var(--look-accent);
+  padding-left: 7px;
+}
+.cp[data-rows='on'] .cp-readout[data-tone='warn'] {
+  border-left-color: var(--look-warn);
+}
+.cp[data-rows='on'] .cp-readout[data-tone='danger'] {
+  border-left-color: var(--look-danger);
+}
+.cp[data-rows='on'] :is(.cp-lamps > li, .cp-list li, .cp-guns li) {
+  --row: var(--look-p1);
+}
+.cp[data-rows='on'] :is(.cp-lamps > li, .cp-list li, .cp-guns li):nth-child(6n + 2) {
+  --row: var(--look-p2);
+}
+.cp[data-rows='on'] :is(.cp-lamps > li, .cp-list li, .cp-guns li):nth-child(6n + 3) {
+  --row: var(--look-p3);
+}
+.cp[data-rows='on'] :is(.cp-lamps > li, .cp-list li, .cp-guns li):nth-child(6n + 4) {
+  --row: var(--look-p4);
+}
+.cp[data-rows='on'] :is(.cp-lamps > li, .cp-list li, .cp-guns li):nth-child(6n + 5) {
+  --row: var(--look-p5);
+}
+.cp[data-rows='on'] :is(.cp-lamps > li, .cp-list li, .cp-guns li):nth-child(6n) {
+  --row: var(--look-p6);
+}
+.cp[data-rows='on'] .cp-list li:not(.cp-list-empty) {
+  border-left: 4px solid var(--row);
+}
+.cp[data-rows='on'] .cp-guns li:not(.cp-list-empty) {
+  box-shadow: inset 4px 0 0 var(--row);
+  padding-left: 10px;
+}
+.cp[data-rows='on'][data-lamp='tile'] .cp-lamps .cp-lamp:not([data-tone='warn'], [data-tone='danger'], [data-unverified]) {
+  border-left: 4px solid var(--row);
+}
+.cp[data-rows='on'][data-lamp='dot'] .cp-lamps .cp-lamp:not([data-lit], [data-tone='warn'], [data-tone='danger']) .cp-lamp-dot {
+  border-color: var(--row);
+}
+
+/* ---- parts: the columns, rings and lines of one element take turns too ---- */
+.cp[data-spread='parts'] :is(.cp-level-row, .cp-level-col, .cp-level-gauge) {
+  --look-accent: var(--look-p1);
+}
+.cp[data-spread='parts'] :is(.cp-level-row, .cp-level-col, .cp-level-gauge):nth-child(6n + 2) {
+  --look-accent: var(--look-p2);
+}
+.cp[data-spread='parts'] :is(.cp-level-row, .cp-level-col, .cp-level-gauge):nth-child(6n + 3) {
+  --look-accent: var(--look-p3);
+}
+.cp[data-spread='parts'] :is(.cp-level-row, .cp-level-col, .cp-level-gauge):nth-child(6n + 4) {
+  --look-accent: var(--look-p4);
+}
+.cp[data-spread='parts'] :is(.cp-level-row, .cp-level-col, .cp-level-gauge):nth-child(6n + 5) {
+  --look-accent: var(--look-p5);
+}
+.cp[data-spread='parts'] .cp-swatch[data-depth]:not([data-tone]) {
+  opacity: 1;
+}
+.cp[data-spread='parts'] .cp-ring-fill:not([data-tone='ok'], [data-tone='warn'], [data-tone='danger']) {
+  opacity: 1;
+  stroke: var(--look-p1);
+}
+.cp[data-spread='parts'] .cp-ring-fill[data-depth='1']:not([data-tone='ok'], [data-tone='warn'], [data-tone='danger']) {
+  stroke: var(--look-p2);
+}
+.cp[data-spread='parts'] .cp-ring-fill[data-depth='2']:not([data-tone='ok'], [data-tone='warn'], [data-tone='danger']) {
+  stroke: var(--look-p3);
+}
+.cp[data-spread='parts'] .cp-ring-fill[data-depth='3']:not([data-tone='ok'], [data-tone='warn'], [data-tone='danger']) {
+  stroke: var(--look-p4);
+}
+.cp[data-spread='parts'] .cp-ring-fill[data-depth='4']:not([data-tone='ok'], [data-tone='warn'], [data-tone='danger']) {
+  stroke: var(--look-p5);
+}
+.cp[data-spread='parts'] .cp-ring-fill[data-depth='5']:not([data-tone='ok'], [data-tone='warn'], [data-tone='danger']) {
+  stroke: var(--look-p6);
+}
+/* The lines of a chart keep their dashes: a colour is never what tells them apart. */
+.cp[data-spread='parts'] .cp-chart-line[data-line='1'] {
+  stroke: var(--look-p3);
+}
+.cp[data-spread='parts'] .cp-chart-line[data-line='2'] {
+  stroke: var(--look-p4);
+}

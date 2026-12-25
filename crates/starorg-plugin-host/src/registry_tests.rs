@@ -1,0 +1,247 @@
+//! H5: registry, seal, graph errors, start order.
+
+use std::sync::Arc;
+
+use starorg_plugin_api::{Plugin, PluginId, Version};
+use starorg_signals::Family;
+
+use crate::registry::{PluginOrigin, Registry, SealError};
+use crate::testing::{Log, Scripted, manifest};
+
+fn id(s: &str) -> PluginId {
+    PluginId::parse(s).unwrap()
+}
+
+fn reg(plugins: &[Arc<Scripted>]) -> Registry {
+    let mut r = Registry::new();
+    for p in plugins {
+        r.register_builtin(p.clone() as Arc<dyn Plugin>);
+    }
+    r
+}
+
+fn errors(r: Registry) -> Vec<SealError> {
+    match r.seal() {
+        Ok(_) => panic!("sealed, but should not"),
+        Err(e) => e.0,
+    }
+}
+
+#[test]
+fn a_four_node_graph_starts_providers_first_in_registration_order() {
+    let log = Log::default();
+    // Registered dependents first: d needs b and c, b needs a, c needs a; e is optional-only.
+    let d = Scripted::plain("d", &["b", "c"], false, &log);
+    let c = Scripted::plain("c", &["a"], false, &log);
+    let b = Scripted::plain("b", &["a"], false, &log);
+    let a = Scripted::plain("a", &[], false, &log);
+    let sealed = reg(&[d, c, b, a]).seal().unwrap();
+    let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
+    assert_eq!(
+        order,
+        [
+            "com.example.a",
+            "com.example.c",
+            "com.example.b",
+            "com.example.d"
+        ]
+    );
+}
+
+#[test]
+fn optional_edges_never_order_a_start() {
+    let log = Log::default();
+    let a_text = "[plugin]\nid = \"com.example.a\"\nname = \"a\"\ndescription = \"S.\"\n\
+                  version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n\
+                  [depends]\noptional = [\"com.example.b\"]\n";
+    let a = Scripted::new(a_text.into(), &log);
+    let b = Scripted::plain("b", &[], false, &log);
+    let sealed = reg(&[a, b]).seal().unwrap();
+    let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
+    assert_eq!(order, ["com.example.a", "com.example.b"]);
+}
+
+#[test]
+fn a_cycle_is_found_over_requires_and_optional_together() {
+    let log = Log::default();
+    let a = Scripted::plain("a", &["b"], false, &log);
+    let b_text = "[plugin]\nid = \"com.example.b\"\nname = \"b\"\ndescription = \"S.\"\n\
+                  version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n\
+                  [depends]\noptional = [\"com.example.a\"]\n";
+    let b = Scripted::new(b_text.into(), &log);
+    assert_eq!(
+        errors(reg(&[a, b])),
+        [SealError::Cycle(vec![
+            id("com.example.a"),
+            id("com.example.b"),
+            id("com.example.a")
+        ])]
+    );
+}
+
+#[test]
+fn an_unknown_dependency_is_named() {
+    let log = Log::default();
+    let a = Scripted::plain("a", &["ghost"], false, &log);
+    assert_eq!(
+        errors(reg(&[a])),
+        [SealError::UnknownId {
+            id: id("com.example.a"),
+            dep: id("com.example.ghost")
+        }]
+    );
+}
+
+#[test]
+fn a_duplicate_id_is_refused() {
+    let log = Log::default();
+    let a1 = Scripted::plain("a", &[], false, &log);
+    let a2 = Scripted::plain("a", &[], false, &log);
+    assert_eq!(
+        errors(reg(&[a1, a2])),
+        [SealError::DuplicateId(id("com.example.a"))]
+    );
+}
+
+#[test]
+fn two_owners_of_one_family_are_refused() {
+    let log = Log::default();
+    let caps = |f: &str| format!("[capabilities]\npublish = [\"{f}\"]\n");
+    let a = Scripted::new(
+        manifest(
+            "com.example.a",
+            "provider",
+            &[],
+            false,
+            &caps("control.*\", \"ship.*"),
+        ),
+        &log,
+    );
+    let b = Scripted::new(
+        manifest("com.example.b", "provider", &[], false, &caps("ship.*")),
+        &log,
+    );
+    assert_eq!(
+        errors(reg(&[a, b])),
+        [SealError::TwoOwners {
+            family: Family::Ship,
+            a: id("com.example.a"),
+            b: id("com.example.b")
+        }]
+    );
+}
+
+#[test]
+fn built_in_only_keys_and_ids_are_refused_for_a_loaded_plugin() {
+    let log = Log::default();
+    let extra = "[capabilities]\npublish = [\"game.*\"]\nframes = [\"raw\"]\n\
+         trusted = [\"install\", \"net-user-address\"]\n";
+    let loaded = Scripted::new(
+        manifest("com.example.loaded", "provider", &[], false, extra),
+        &log,
+    );
+    let squatter = Scripted::plain("x", &[], false, &log);
+    let squatter_text = squatter
+        .manifest()
+        .replace("com.example.x", "tools.starorg.telemetry");
+    let squatter = Scripted::new(squatter_text, &log);
+    let old_squatter = Scripted::plain("y", &[], false, &log);
+    let old_text = old_squatter
+        .manifest()
+        .replace("com.example.y", "com.voidput.telemetry");
+    let old_squatter = Scripted::new(old_text, &log);
+    let mut r = Registry::new();
+    r.register(loaded.clone(), PluginOrigin::Loaded);
+    r.register(squatter, PluginOrigin::Loaded);
+    r.register(old_squatter, PluginOrigin::Loaded);
+    let e = errors(r);
+    let lid = id("com.example.loaded");
+    assert_eq!(
+        e,
+        [
+            SealError::BuiltInOnly {
+                id: lid.clone(),
+                key: "publish"
+            },
+            SealError::BuiltInOnly {
+                id: lid.clone(),
+                key: "frames"
+            },
+            SealError::BuiltInOnly {
+                id: lid,
+                key: "trusted"
+            },
+            SealError::BadManifest {
+                id: "tools.starorg.telemetry".into(),
+                why: "ids starting with tools.starorg. are built-in only".into()
+            },
+            SealError::BadManifest {
+                id: "com.voidput.telemetry".into(),
+                why: "ids starting with com.voidput. are built-in only".into()
+            },
+        ]
+    );
+    // The same manifest, built in, is fine.
+    let mut r = Registry::new();
+    r.register_builtin(loaded);
+    assert!(r.seal().is_ok());
+}
+
+#[test]
+fn kind_rules_and_bad_manifests_are_reported_with_every_other_problem() {
+    let log = Log::default();
+    let device = Scripted::new(
+        manifest(
+            "com.example.dev",
+            "device",
+            &[],
+            false,
+            "[capabilities]\nsignals = [\"control.*\"]\n",
+        ),
+        &log,
+    );
+    let holder = Scripted::new(manifest("com.example.holder", "sink", &[], true, ""), &log);
+    let broken = Scripted::new("[plugin]\nid = \"com.example.broken\"\n".into(), &log);
+    let garbage = Scripted::new("not toml [".into(), &log);
+    let lonely = Scripted::plain("lonely", &["ghost"], false, &log);
+    let e = errors(reg(&[device, holder, broken, garbage, lonely]));
+    assert_eq!(e.len(), 5, "{e:?}");
+    assert!(
+        matches!(&e[0], SealError::KindRule { id, why } if id == "com.example.dev" && why.starts_with("capabilities.signals"))
+    );
+    assert!(
+        matches!(&e[1], SealError::KindRule { id, why } if id == "com.example.holder" && why.starts_with("depends.holds"))
+    );
+    assert!(
+        matches!(&e[2], SealError::BadManifest { id, why } if id == "com.example.broken" && why.starts_with("plugin.name"))
+    );
+    assert!(matches!(&e[3], SealError::BadManifest { id, .. } if id == "#3"));
+    assert!(matches!(&e[4], SealError::UnknownId { .. }));
+    let text = crate::registry::SealErrors(e).to_string();
+    assert_eq!(text.lines().count(), 5);
+}
+
+#[test]
+fn min_app_is_checked_when_the_app_version_is_known() {
+    let log = Log::default();
+    let text = Scripted::plain("a", &[], false, &log).manifest().replace(
+        "kind = [\"provider\"]",
+        "kind = [\"provider\"]\nmin_app = \"2.0.0\"",
+    );
+    let a = Scripted::new(text, &log);
+    let mut r = Registry::for_app(Version::new(1, 12, 0));
+    r.register_builtin(a.clone());
+    assert!(matches!(
+        &errors(r)[..],
+        [SealError::BadManifest { why, .. }] if why.contains("needs a newer app")
+    ));
+    let mut r = Registry::for_app(Version::new(2, 0, 0));
+    r.register_builtin(a);
+    assert!(r.seal().is_ok());
+}
+
+#[test]
+fn an_empty_registry_seals() {
+    let sealed = Registry::new().seal().unwrap();
+    assert!(sealed.order().is_empty());
+}

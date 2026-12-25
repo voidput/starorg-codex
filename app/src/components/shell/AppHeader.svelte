@@ -20,14 +20,15 @@
   import JobProgress from '@/components/common/JobProgress.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { TRIGGER_WORDS } from '@/lib/applyQueue';
+  import { needsApply } from '@/lib/home';
   import type { NavItem } from '@/lib/nav';
 
   let { page }: { page: NavItem } = $props();
   const ch = $derived(app.channel);
   // Set up: Apply stays usable ("Apply when game closes"), so only say that the game runs.
   const why = $derived(ch?.game_running ? (ch.set_up && !app.busy ? `Game running on ${ch.channel}` : app.blocked) : null);
-  /** "Apply when game closes": the game runs, or the queue waits for the exit to settle. */
-  const waitMode = $derived(!!ch?.set_up && (ch.game_running || app.queued));
+  /** "Apply when game closes": the game runs and something waits to be applied, or the queue waits for the exit to settle. */
+  const waitMode = $derived(!!ch?.set_up && ((ch.game_running && needsApply(ch)) || app.queued));
   const auto = $derived(app.autoRun);
 </script>
 

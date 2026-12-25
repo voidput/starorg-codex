@@ -676,19 +676,8 @@ impl Domain for Wikelo {
             }
             (!out.is_empty()).then_some(out)
         };
-        // Ours: a key some text exists only under with the `,P` suffix
-        // (`@TheCollector_Mod_ATLS_Geo_Grad1_Name` -> `..._Name,P`), as the game and
-        // sc-gamedata's own lookup resolve it. This port's shared lookup does not (yet).
         let title = |key: &Option<String>| {
-            let k = key.as_deref()?;
-            let found = localize_str(ctx.localization, k)
-                .filter(|t| !t.starts_with('@'))
-                .or_else(|| {
-                    let bare = k.strip_prefix('@')?;
-                    ctx.localization.get(&format!("{bare},P"))
-                })
-                .or_else(|| localize_str(ctx.localization, k))?;
-            Some(found.to_string())
+            localize_str(ctx.localization, key.as_deref()?).map(str::to_string)
         };
         // A template trade takes its title and blueprints from the contracts running it.
         for trade in &mut trades {

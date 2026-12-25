@@ -87,6 +87,7 @@ pub trait ReplaySource: Send {
             seq: i as u64 + 1,
             received_ms: self.t_ms(i),
             snapshot: Snapshot::from_json(&raw),
+            guns: crate::guns::of(&raw, None),
             raw,
             qt_floor: None,
             qt_no_data: false,

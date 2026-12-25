@@ -1057,8 +1057,8 @@ pub struct CommodityDetailRequest {
 // `starorg_mcp::mining`. Same cached data and states as the commodity list.
 pub use starorg_mcp::mining::{
     CurveSource as MiningCurveSource, Difficulty, ElementPhysics, Grade as MiningGrade, LaserClass,
-    MineralDetail, MineralSummary, MiningDirectory, MiningInfo, MiningPlace, OverrideUse,
-    PlaceQuality, Recommendation, ShipOption, Tool as MiningTool,
+    MineralDetail, MineralSummary, MiningDirectory, MiningInfo, MiningPlace, MiningScan,
+    MiningScanMatch, OverrideUse, PlaceQuality, Recommendation, ShipOption, Tool as MiningTool,
 };
 
 /// Every mineral of `target`'s build, from its cached game data. `None`: `no-channel`.
@@ -1072,6 +1072,13 @@ pub struct MiningListRequest {
 pub struct MiningDetailRequest {
     pub target: Option<ChannelRef>,
     pub id: String,
+}
+
+/// `signature`: the RS number a mining scan shows (one rock's, or a cluster's sum).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MiningScanRequest {
+    pub target: Option<ChannelRef>,
+    pub signature: f64,
 }
 
 /// Never prints the token.
@@ -2027,7 +2034,7 @@ pub struct OwnedBlueprint {
     pub name: String,
     pub ambiguous: bool,
     pub favorite: bool,
-    /// `log`, `import:smart-citizen`, `starorg:<guild>`.
+    /// `log`, `import:smart-citizen`, `starorg:<guild>`, `manual`.
     pub sources: Vec<String>,
     pub acquired: Option<String>,
 }
@@ -2090,9 +2097,13 @@ pub struct BlueprintFinderCharacter {
 pub struct BlueprintOwner {
     pub channel: String,
     pub character: String,
-    /// `log`, `import:smart-citizen`, `starorg:<guild>`.
+    /// `log`, `import:smart-citizen`, `starorg:<guild>`, `manual`.
     pub sources: Vec<String>,
+    /// `None` when it was only marked by hand: nobody knows when it was received.
     pub acquired: Option<String>,
+    /// When it was marked by hand.
+    #[serde(default)]
+    pub marked: Option<String>,
     pub favorite: bool,
     /// The name could be several blueprints (an import that matched several, or a name
     /// several blueprints have): listed, never marked.
@@ -2102,7 +2113,8 @@ pub struct BlueprintOwner {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlueprintRow {
     /// Blueprint id (lower case), or `name:<normalised name>` for an owned name that matched
-    /// no single blueprint of the read builds.
+    /// no single blueprint of the read builds. A blueprint marked by hand that no read build
+    /// has keeps its id (`record` is `None`).
     pub key: String,
     pub name: String,
     /// Record short name (`BP_CRAFT_…`); `None` for a name-only row.
@@ -2304,6 +2316,35 @@ pub struct ImportReport {
     pub before_reset: Option<String>,
 }
 
+/// Mark a blueprint as owned by hand, or take that mark back. Main window only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetBlueprintOwnedRequest {
+    /// HOTFIX writes LIVE's store, as everywhere.
+    pub target: ChannelRef,
+    /// geid (also one that another channel of the install merged).
+    pub character: String,
+    /// Blueprint id ([`BlueprintRow::key`]) or record short name; to take a mark back also the
+    /// id of a blueprint this build no longer has.
+    pub blueprint: String,
+    /// `false` removes only the mark; what a log, an import or StarOrg Tools says stays.
+    pub owned: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetBlueprintOwnedResult {
+    /// The channel asked for.
+    pub channel: String,
+    pub character: String,
+    /// The character's name.
+    pub character_name: String,
+    /// The blueprint's display name.
+    pub name: String,
+    /// Whether the character owns it now, from any source.
+    pub owned: bool,
+    /// `false`: it was like this already, nothing was written.
+    pub changed: bool,
+}
+
 /// Reset one character's owned blueprints (after a wipe).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResetCharacterRequest {
@@ -2336,8 +2377,8 @@ pub struct ResetReport {
 pub struct RescanRequest {
     pub target: ChannelRef,
     pub dry_run: bool,
-    /// Start every set empty: only what the logs show is kept (imported and StarOrg entries
-    /// go too).
+    /// Start every set again: only what the logs show and what was marked by hand is kept
+    /// (imported and StarOrg entries go).
     #[serde(default)]
     pub replace: bool,
 }
@@ -2937,7 +2978,13 @@ pub enum ExternalLink {
     Uex,
     /// The Microsoft Store's Downloads and updates page (Store build, an update is waiting).
     StoreUpdates,
+    /// The community repository of designs. Not offered while [`DESIGNS_REPO_URL`] is empty.
+    Designs,
 }
+
+/// The community repository of designs (packs with screens, looks, panels and sounds). Empty until
+/// it is public: then nothing links to it. The window's copy is in `app/src/lib/links.ts`.
+pub const DESIGNS_REPO_URL: &str = "";
 
 impl ExternalLink {
     pub const fn url(self) -> &'static str {
@@ -2947,6 +2994,7 @@ impl ExternalLink {
             Self::Patreon => "https://www.patreon.com/cw/StarOrgTools",
             Self::Uex => "https://uexcorp.space",
             Self::StoreUpdates => STORE_UPDATES_URL,
+            Self::Designs => DESIGNS_REPO_URL,
         }
     }
 
@@ -2957,6 +3005,7 @@ impl ExternalLink {
             Self::Patreon => "Patreon",
             Self::Uex => "UEX Corp",
             Self::StoreUpdates => "Microsoft Store",
+            Self::Designs => "Community designs",
         }
     }
 

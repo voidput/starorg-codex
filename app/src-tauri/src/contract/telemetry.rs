@@ -54,6 +54,7 @@
 //!   Nothing about any of them goes to the network (the loopback bridge's `/api/missions`
 //!   serves only the server health).
 
+pub use super::signals::TelemetrySignals;
 use super::types::*;
 use super::{BackendState, run};
 use serde::{Deserialize, Serialize};
@@ -748,6 +749,8 @@ pub struct TelemetryAlertRule {
     /// `fraction` (0..1, shown as a percentage), `count` or `value`.
     pub unit: Option<String>,
     pub message: String,
+    /// Its spoken callout, or none (the Sounds settings tell which alerts speak).
+    pub speech: Option<String>,
     /// Tone id, or none.
     pub sound: Option<String>,
     /// Its data source was seen changing in a recording.
@@ -764,7 +767,7 @@ pub struct TelemetryAlertRule {
     pub default_rearm: Option<f64>,
 }
 
-/// Settings -> Live telemetry -> Notifications, and the screen's Alerts panel.
+/// Settings -> Add-ons -> Live telemetry -> Notifications, and the screen's Alerts panel.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TelemetryAlerts {
     pub settings: TelemetryAlertSettings,
@@ -819,6 +822,48 @@ pub struct TelemetrySoundLibrary {
 pub struct TelemetrySoundRef {
     pub id: String,
 }
+
+/// One of the user's Game.log watches (`starorg_core::telemetry::watches`).
+pub type TelemetryLogWatch = starorg_core::telemetry::watches::LogWatch;
+
+/// The user's Game.log watches (`config.toml` on this computer; no design, pack, page or
+/// diagnostics text holds them).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetryLogWatches {
+    /// By slot.
+    pub watches: Vec<TelemetryLogWatch>,
+    pub max: u32,
+    pub pattern_min: u32,
+    pub pattern_max: u32,
+    pub active_max_s: u32,
+}
+
+impl TelemetryLogWatches {
+    pub fn of(watches: Vec<TelemetryLogWatch>) -> Self {
+        use starorg_core::telemetry::watches as w;
+        Self {
+            watches,
+            max: w::WATCHES as u32,
+            pattern_min: w::PATTERN_MIN as u32,
+            pattern_max: w::PATTERN_MAX as u32,
+            active_max_s: w::ACTIVE_MAX_S,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryLogWatchRef {
+    pub slot: u8,
+}
+
+/// `telemetry_log_watch_test`: a pattern against the Game.log there is now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryLogWatchTest {
+    pub pattern: String,
+}
+
+/// The one place where matching lines are handed out: this window, on request, never kept.
+pub type TelemetryLogWatchResult = starorg_telemetry::gamelog::watch::Scan;
 
 /// `telemetry_alerts_mute`: the quick Mute's new state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1282,6 +1327,19 @@ pub trait TelemetryBackend {
     fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary>;
     /// A library sound's bytes by id (never a path).
     fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData>;
+    /// The user's Game.log watches.
+    fn telemetry_log_watches(&self) -> CmdResult<TelemetryLogWatches>;
+    /// Add the watch of a slot, or replace it. The running reader takes it from its next line on.
+    fn telemetry_log_watch_save(&self, req: TelemetryLogWatch) -> CmdResult<TelemetryLogWatches>;
+    fn telemetry_log_watch_remove(
+        &self,
+        req: TelemetryLogWatchRef,
+    ) -> CmdResult<TelemetryLogWatches>;
+    /// Reads the Game.log there is now once, read-only; nothing of the answer is kept.
+    fn telemetry_log_watch_test(
+        &self,
+        req: TelemetryLogWatchTest,
+    ) -> CmdResult<TelemetryLogWatchResult>;
     /// The Game.log view now (`None` while the reader does not run).
     fn telemetry_gamelog(&self) -> CmdResult<Option<GameLogView>> {
         Ok(self.telemetry_host().gamelog_view())
@@ -1416,6 +1474,35 @@ pub trait TelemetryBackend {
             .telemetry_host()
             .control_states(|class| self.telemetry_ship_caps(class)))
     }
+    /// The cockpit layouts document as saved (the stream overlay's panel sources, their panels
+    /// and looks; crate::overlay::panels). `None`: this backend keeps none.
+    fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
+        None
+    }
+    /// Every plain signal's latest value (`super::signals`; the panel designer's renderer polls
+    /// it while a custom panel is on screen), the alerts as the rules see them with Notifications
+    /// Off too. For the user's own screens; any other reader takes
+    /// [`Self::telemetry_signals_served`]. Identity-class signals are never in it. Reading only.
+    fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
+        let host = self.telemetry_host();
+        Ok(super::signals::view(
+            host.signal_bus(),
+            Some(super::signals::OwnScreens {
+                alerts: host.screen_alerts(),
+                replay: host.replay_state().is_some(),
+            }),
+            crate::telemetry::now_ms(),
+        ))
+    }
+    /// [`Self::telemetry_signals`] as the bus has them: the alerts read `N/A` while Notifications
+    /// is Off (the stream overlay's panel sources, `crate::overlay::panels`). Not a command.
+    fn telemetry_signals_served(&self) -> CmdResult<TelemetrySignals> {
+        Ok(super::signals::view(
+            self.telemetry_host().signal_bus(),
+            None,
+            crate::telemetry::now_ms(),
+        ))
+    }
     /// What game data says a ship class can do (`None`: unknown, so nothing is gated).
     fn telemetry_ship_caps(&self, _class_name: &str) -> Option<TelemetryShipCaps> {
         None
@@ -1481,8 +1568,14 @@ pub trait TelemetryBackend {
                 break;
             }
         }
+        // The Plugins list reads the switches and the server's state again.
+        self.telemetry_plugins_changed();
         out
     }
+    /// Live telemetry's or the bridge's switch, channel or server changed: the plugin host
+    /// runs a pass so the Plugins list agrees (the real and the mock backend; a no-op on the
+    /// host's own thread). Never called under a lock the host's built-ins read through.
+    fn telemetry_plugins_changed(&self) {}
     /// Work out again which channel a background consumer wants (the stream overlay, the
     /// telemetry bridge, a held LAN view device) from the switches and the channel streaming now, without starting or
     /// stopping anything. Both backends' `telemetry_stop` run it before
@@ -1510,6 +1603,61 @@ pub trait TelemetryBackend {
     /// `crate::contract::overlay::overlay_wants_background`).
     fn telemetry_overlay_wants(&self) -> bool {
         false
+    }
+    /// The device lights' binding engine holds the stream with the Live page closed (a
+    /// binding sits on an open device: `crate::devices::DevicesRuntime::wants_stream`).
+    fn telemetry_devices_wants(&self) -> bool {
+        false
+    }
+    /// The channel among `channels` whose game process runs now, looked at only when it decides
+    /// something (`None`: none, or this backend does not know).
+    fn telemetry_game_channel(&self, _channels: &[ChannelRef]) -> Option<ChannelRef> {
+        None
+    }
+    /// The app's default channel among `channels`.
+    fn telemetry_default_channel(&self, _channels: &[ChannelRef]) -> Option<ChannelRef> {
+        None
+    }
+    /// The channel to stream (or look at) with no window saying which: a stream that is settled
+    /// ([`crate::telemetry::TelemetryHost::settled`]), else the channel whose game runs, the
+    /// stream there is, the channel a window streamed last, the app's default, the first one that
+    /// is set up ([`crate::telemetry::background_target`]).
+    fn telemetry_background_pick(&self, st: &TelemetryStatus) -> Option<ChannelRef> {
+        let host = self.telemetry_host();
+        let running = host.target();
+        let set = crate::telemetry::set_up_channels(&st.channels);
+        // One channel set up (nearly everyone): there is nothing to choose.
+        let choice = set.len() > 1 && !(running.is_some() && host.settled());
+        let game = choice.then(|| self.telemetry_game_channel(&set)).flatten();
+        if game.is_some() {
+            return game;
+        }
+        let prefer: Vec<ChannelRef> = host
+            .last_seen()
+            .into_iter()
+            .chain(self.telemetry_default_channel(&set))
+            .collect();
+        crate::telemetry::background_target(&st.channels, running.as_ref(), &prefer)
+    }
+    /// Run every few seconds (lib.rs): a stream run for a background consumer alone that waits for
+    /// its game, while another set-up channel's game runs, moves to that one. Cheap otherwise.
+    fn telemetry_background_follow(&self) {
+        let host = self.telemetry_host();
+        if host.closed() || host.attached() || host.settled() {
+            return;
+        }
+        let Some(running) = host.target() else {
+            return;
+        };
+        let Ok(st) = self.telemetry_status() else {
+            return;
+        };
+        if self
+            .telemetry_background_pick(&st)
+            .is_some_and(|t| t != running)
+        {
+            let _ = self.telemetry_bridge_sync();
+        }
     }
     /// A ship class's display name from the streamed channel's game data (`None`: not
     /// loaded, or not a known class). The stream overlay shows it instead of the ship's own
@@ -1669,7 +1817,7 @@ pub fn background_wanted(telemetry_on: bool, bridge: bool, lan: bool, overlay: b
 pub fn has_stream_channel<B: TelemetryBackend + ?Sized>(b: &B) -> bool {
     b.telemetry_host().target().is_some()
         || b.telemetry_status()
-            .is_ok_and(|st| crate::telemetry::background_target(&st.channels, None).is_some())
+            .is_ok_and(|st| crate::telemetry::background_target(&st.channels, None, &[]).is_some())
 }
 
 /// What a [`bridge_sync_pass`] did.
@@ -1779,8 +1927,7 @@ struct BackgroundChoice {
 /// One rule for the background stream's channel, for the sync and for a screen's release
 /// (`TelemetryBackend::telemetry_background_refresh`): only while Live telemetry is on and a
 /// consumer (the bridge, a held LAN view device, the stream overlay) wants it, the channel
-/// streaming now when it is offered, else the offered channel carrying the telemetry line
-/// ([`crate::telemetry::background_target`]).
+/// `TelemetryBackend::telemetry_background_pick` names.
 fn background_choice<B: TelemetryBackend + ?Sized>(
     b: &B,
     st: &TelemetryStatus,
@@ -1799,14 +1946,13 @@ fn background_choice<B: TelemetryBackend + ?Sized>(
     // LAN view holds the stream by the same rule while a paired device has its event stream
     // open (crate::lan::LanHost::wants_stream); never with Live telemetry off.
     let lan_want = st.settings.enabled && host.lan().wants_stream();
-    let running = host.target();
     let target = background_wanted(
         st.settings.enabled,
         bridge_ok,
         lan_want,
-        b.telemetry_overlay_wants(),
+        b.telemetry_overlay_wants() || b.telemetry_devices_wants(),
     )
-    .then(|| crate::telemetry::background_target(&st.channels, running.as_ref()))
+    .then(|| b.telemetry_background_pick(st))
     .flatten();
     BackgroundChoice {
         bad_port,
@@ -1861,6 +2007,10 @@ telemetry_commands! {
     telemetry_sound_import() -> TelemetrySoundLibrary;
     telemetry_sound_rename(req: TelemetrySoundRename) -> TelemetrySoundLibrary;
     telemetry_sound_data(req: TelemetrySoundRef) -> TelemetrySoundData;
+    telemetry_log_watches() -> TelemetryLogWatches;
+    telemetry_log_watch_save(req: TelemetryLogWatch) -> TelemetryLogWatches;
+    telemetry_log_watch_remove(req: TelemetryLogWatchRef) -> TelemetryLogWatches;
+    telemetry_log_watch_test(req: TelemetryLogWatchTest) -> TelemetryLogWatchResult;
     telemetry_gamelog() -> Option<GameLogView>;
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
@@ -1871,6 +2021,7 @@ telemetry_commands! {
     telemetry_mission_history_clear() -> TelemetryMissionHistory;
     telemetry_mission_cooldowns() -> Option<MissionCooldowns>;
     telemetry_control_states() -> TelemetryControlStates;
+    telemetry_signals() -> TelemetrySignals;
     telemetry_bridge_status() -> TelemetryBridgeStatus;
     telemetry_bridge_configure(req: TelemetryBridgeSettings) -> TelemetryBridgeStatus;
     telemetry_bridge_triggers(req: TelemetryBridgeTriggers) -> TelemetryBridgeStatus;
@@ -2259,45 +2410,81 @@ pub async fn telemetry_replay_control<R: tauri::Runtime>(
     .await
 }
 
-/// Open the telemetry display window, or bring it to the front (`crate::display`). Async:
+/// Open a telemetry display window, or bring it to the front (`crate::display`). Async:
 /// a window built from a sync command deadlocks on Windows. `focus` false (left out: true):
-/// opened without taking the focus, for the open when the game starts.
+/// opened without taking the focus, for the open when the game starts. `slot` (left out: 1):
+/// which display. `place` (left out: false): an open one is moved to where `req` says, by
+/// opening it again there (a display set).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_open<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     req: crate::display::DisplayOpenRequest,
     focus: Option<bool>,
+    slot: Option<crate::display::Slot>,
+    place: Option<bool>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    crate::display::open(&app, &req, focus.unwrap_or(true)).map_err(|e| {
+    let (slot, focus) = (slot.unwrap_or_default(), focus.unwrap_or(true));
+    let failed = |e: String| {
         AppError::new(
             ErrorCode::Internal,
             format!("The telemetry display did not open: {e}"),
         )
-    })
+    };
+    if place.unwrap_or(false) {
+        // It may wait for an earlier reopen: off the async threads.
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::display::place(&app, slot, &req, focus)
+        })
+        .await
+        .map_err(|e| failed(e.to_string()))?
+        .map_err(|e| failed(e.to_string()));
+    }
+    crate::display::open(&app, slot, &req, focus).map_err(|e| failed(e.to_string()))
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_close<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    slot: Option<crate::display::Slot>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    Ok(crate::display::close(&app))
+    Ok(crate::display::close(&app, slot.unwrap_or_default()))
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_status<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    slot: Option<crate::display::Slot>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    Ok(crate::display::status(&app))
+    Ok(crate::display::status(&app, slot.unwrap_or_default()))
 }
 
-/// Windowed, borderless or fullscreen, for the open display (its bar, or Settings in the main
-/// window); closed, nothing (`crate::display::set_mode`).
+/// The open displays with the monitor each is on (`crate::display::windows`), for the main
+/// window's list and "Save what is open now".
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_windows<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<Vec<crate::display::DisplayWindow>> {
+    Ok(crate::display::windows(&app))
+}
+
+/// Windowed, borderless or fullscreen, for the open display `slot` (its bar, or Settings in the
+/// main window); closed, nothing (`crate::display::set_mode`). A display switches only itself.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_mode<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
     req: crate::display::DisplayModeRequest,
+    slot: Option<crate::display::Slot>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    Ok(crate::display::set_mode(&app, req.mode, &req.saved))
+    let own = crate::display::slot_of(window.label());
+    let slot = slot.or(own).unwrap_or_default();
+    if own.is_some_and(|o| o != slot) {
+        return Err(AppError::new(
+            ErrorCode::Invalid,
+            "A display window changes only its own mode.",
+        ));
+    }
+    Ok(crate::display::set_mode(&app, slot, req.mode, &req.saved))
 }
 
 /// The monitors there are now, for the display window's monitor choice (Cockpit > Display
@@ -2336,6 +2523,10 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_sound_rename",
     "telemetry_sound_delete",
     "telemetry_sound_data",
+    "telemetry_log_watches",
+    "telemetry_log_watch_save",
+    "telemetry_log_watch_remove",
+    "telemetry_log_watch_test",
     "telemetry_gamelog",
     "telemetry_people_clear",
     "telemetry_sessions",
@@ -2346,6 +2537,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_mission_history_clear",
     "telemetry_mission_cooldowns",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",
@@ -2353,6 +2545,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_display_open",
     "telemetry_display_close",
     "telemetry_display_status",
+    "telemetry_display_windows",
     "telemetry_display_mode",
     "telemetry_display_monitors",
 ];

@@ -159,8 +159,8 @@ pub fn where_summary(report: &ObtainReport, shops_loaded: Option<bool>) -> Where
 
     let mut contracts: Vec<String> = Vec::new();
     for a in &report.contract_awards {
-        if !contracts.contains(&a.contract) {
-            contracts.push(a.contract.clone());
+        if !contracts.iter().any(|c| c == a.label()) {
+            contracts.push(a.label().to_string());
         }
     }
     if !contracts.is_empty() {

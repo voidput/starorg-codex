@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 # Local MCP server (experimental)
@@ -16,7 +16,7 @@ Three ways to run it, same tools:
 
 | | Command line, stdio | Command line, HTTP | App |
 |---|---|---|---|
-| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Advanced -> **Local MCP server** |
+| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings > Add-ons > Plugins > **Local MCP server** |
 | Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`; a free port unless `--port` | streamable HTTP on `127.0.0.1`, a free port |
 | Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start unless `STARORG_MCP_TOKEN` gives one | bearer token, new at every start |
 | Stops | when the client closes stdin | Ctrl+C | when switched off, and when the app exits |
@@ -29,12 +29,18 @@ Code reads it from `STARORG_MCP_CLIENT_TOKEN` (see [Connect a client](#connect-a
 address and token stay the same from start to start, so a client you connected once keeps
 working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
+The app's server is the built-in plugin `tools.starorg.mcp` ([user guide](user-guide.md#plugins)),
+with a page of its own under Settings > Add-ons > **Plugins**. That page is its only place in
+Settings: its switch (still never saved; turning it on asks about memory first), and under it the
+address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
+command-line server is not a plugin and is not in that list.
+
 ## Let Claude set it up
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
 adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
---setup-prompt` prints the same text, and Settings -> Advanced -> Local MCP server has it
-under **Prompt for Claude Code**.
+--setup-prompt` prints the same text, and the Local MCP server's page in Settings > Add-ons > Plugins has
+it under **How to connect** > **Prompt for Claude Code**.
 
 ```text
 Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
@@ -73,7 +79,7 @@ You cannot run commands on my computer, so walk me through it one step at a time
 Good to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.
 ```
 
-By hand, the same thing: Claude menu -> Settings -> Developer -> **Edit Config**, add the
+By hand, the same thing: Claude menu -> Settings > Developer > **Edit Config**, add the
 `starorg-codex` entry shown under [Connect a client](#connect-a-client) (with the full path of
 `starorg-codex` as `command` when the app does not find it), save, quit the app completely and
 start it again. Claude in a web browser (claude.ai) cannot use it: a browser chat only reaches
@@ -102,6 +108,33 @@ UEX_TOKEN=... starorg-codex mcp --online       # also UEX's 15-day averages
 claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
 ```
 
+When UEX refuses the token (expired or mistyped), each request is asked once more without it, so the public endpoints keep working; only the endpoints that need a token then fail, with the token error.
+
+Shop answers (`where_to_buy`, `shop_inventory`, the shop lines of `how_to_obtain`) read the
+same UEX files the app downloads. Under `--online` a server fetches them in the background
+into `<cache>/mcp/online/uex-market/` when they are missing or older than 6 hours, one server
+at a time (a lock file with its process id); until they are there, shop answers say there is
+no shop data.
+
+Ships and ground vehicles: the game files do not say who sells them (the server sets shop
+stock), so `--online` also fetches UEX's vehicle purchase and rental prices
+(`uex-vehicle-prices.json`, same folder and schedule; the app does not download it). When the
+name asked is a ship or vehicle, with or without its maker (`ATLS GEO`, `Drake Cutlass Black`,
+`ARGO_ATLS_GEO`), `where_to_buy` and `how_to_obtain` add a `vehicle` block: the sellers to buy
+(`buy`) and to rent (`rent`) at, cheapest first, each with `shopsElsewhere` and
+`cheapestElsewhere` for a place. Items then count only when their name is exactly the one
+asked, so the vehicle's seats, doors and toys are left out. Without the file, a vehicle the
+game data knows gets a note that there is no vehicle shop data rather than an empty list.
+
+The list of published builds is saved in `<cache>/mcp/online/dump-channels.json`. A server
+started within 10 minutes of the last listing uses it without asking GitHub (a gateway starts
+one server per session, and GitHub allows an address about 60 unsigned API calls an hour).
+When the API refuses (its unsigned limit), the repository's releases feed
+(`github.com/voidput/sc-gamedata-dumps/releases.atom`, not counted against that limit) is
+asked instead; it only says which builds exist, and every file still comes through the
+verified API. When neither answers, a saved listing of any age is used, with a line on
+stderr; only with none saved does the server stop.
+
 What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
 are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`
 tool says so per channel. The string table and the `string` tool need a game install.
@@ -115,13 +148,14 @@ always listed):
 | `diff` (`from_build`, `to_build`) | a dataset between any two published builds (a usable local copy of a build is preferred) | the dumps |
 | `datasets`, `dataset_search`, `dataset_read` | any dataset's collections, a search over record names (or every text field), one record or a page | the build's datasets |
 | `uex_commodities`, `uex_commodity_prices`, `uex_commodity_averages`, `uex_terminals`, `uex_trade_routes`, `uex_commodity_ranking` | commodities, prices per terminal (best sell first), 15-day averages (needs `UEX_TOKEN`), terminals, trade routes (best profit first), UEX's ranking (an endpoint UEX marks deprecated) | UEX Corp API, player-reported |
+| `uex_marketplace` (`item`, `operation`) | what players ask for an item (or offer to pay): lowest, median and highest of the open offers and of those sold out in the last 90 days, and the open offers. Pure and plain Carinite are two items. Asking prices, not confirmed sales; what players wrote (titles, descriptions, names) is neither answered nor kept | UEX Corp's marketplace |
 | `wiki_search`, `wiki_page` | search and article text (lead section, or `full`) | starcitizen.tools (`sct`, default; CC BY-SA 4.0) or star-citizen.wiki (`scw`; CC BY-NC-SA 4.0, non-commercial) |
 | `wiki_vehicle`, `wiki_item` | the Star Citizen Wiki's record of a vehicle or an item | api.star-citizen.wiki v2 |
 
 Every network answer names its source; wiki answers carry the page link and the licence, and
 the text keeps it: attribute the wiki when you use it. Answers are cached on disk in
-`<cache>/mcp/online/` (UEX: 10 minutes for prices and routes, 12 hours for the commodity and
-terminal lists; wikis: 1 hour; dumps: by commit, as for the app). A dump the app's rules refuse
+`<cache>/mcp/online/` (UEX: 10 minutes for prices, offers and routes, 12 hours for the commodity, item
+and terminal lists; wikis: 1 hour; dumps: by commit, as for the app). A dump the app's rules refuse
 (an older extraction, a known bad file) is refused here too, with the reason.
 
 This covers what SCMCP (`voidput/SCMCP`) offered: patch history (`builds`, `diff`), generic
@@ -203,20 +237,48 @@ variable.
 ## Tools
 
 Every tool takes an optional `channel` (`LIVE`, `PTU`, ...; default the app's default channel,
-else LIVE). Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
+else LIVE). An argument a tool does not take is an error that names it and what the tool takes
+(a misheard name is not ignored). A value in another JSON type that says the same thing is taken
+as meant (a shop id as a number, `"500"` for a number, `"true"`); any other wrong type is an error
+that names the argument, and so is a text of more than 500 characters.
+
+**Map links.** `planet`, `travel` (each end), `law` with `at`, and `where_mined` add `map`: a
+link to the StarOrg Labs map (`https://lab.starorg.tools/map.html`) opened on the place (a
+planet or moon on its surface, mining tab) or the ore's mining layer. The map is baked from its
+own build of the game, which can be older than the one the answer read; a place it does not
+know opens the system instead. Only LIVE and PTU get links (the map has no other channels).
+
+**App links.** Answers about an item, an ore or a body add `app`, a
+`starorg-codex://open/<screen>?q=<text>` link that opens the StarOrg Codex app on that screen
+with its search filled: `blueprints` (an item a blueprint makes, a mission's blueprints),
+`loot` (`where_found`, `how_to_obtain` without a blueprint), `shops` (`where_to_buy`),
+`mining` (`where_mined`, `planet`). Screens the link accepts: blueprints, mining, commodities,
+loot, wikelo, shops, missions. The link only navigates: it never applies, launches or turns
+anything on. Lists are paginated: `limit` (default 10, at most 50) and the `nextCursor` of the
 previous page as `cursor`. Answers are compact JSON.
 
 | Tool | Asks | Reads |
 |---|---|---|
 | `search` | items, ship weapons and components, and ships by name, class, maker, type (fuzzy, typos allowed) | `game-search-index` (from item-tags + ships), ship-components |
-| `item` | one item or ship: identity, tags, loot eligibility, stats | item-tags; the stats dataset of its type (fps-weapons, weapons, armor, ship-components, consumables) or ships |
-| `where_to_buy` | shops for an item (cheapest first), or what a place sells | item-tags + UEX files, if there |
+| `item` | one item or ship: identity, tags, loot eligibility, stats (an FPS weapon: game-weapons' full stats joined with fps-weapons); `crafted` for an item a blueprint makes (below); `magazine` (name, key, rounds) for a weapon; a ship's `loadout` as short lines per category and `loadoutPorts`, the parts it holds; `alsoMatches`: up to six other things the words name (`Q7` a module and a ship), ships first | item-tags; the stats dataset of its type (weapons + fps-weapons, armor, ship-components, consumables) or ships; blueprints |
+| `where_to_buy` | shops for an item (cheapest first), or what a place sells (of several shops eight rows each, with `itemCount`; `shop_inventory` lists one in full). `vehicles`: ships and vehicles whose names hold the words asked ("Cutlass"), to ask with. A commodity gets a note that kiosks are not item shops | item-tags + UEX files, if there |
 | `shop_inventory` | everything one shop sells (`terminal`: a UEX terminal name or id), by category, with buy and sell prices, the day UEX last confirmed each row and the class name when linked; `category` keeps one category. A name several shops fit (a place) answers their list with ids | UEX files; item-tags (+ ship-components) to name and link rows |
-| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy` |
-| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares) | mining-spawns, item-sources, commodities |
-| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy` |
-| `mission` | missions and contracts by name, giver, type, with the blueprints and items contracts award | missions, blueprints, item-sources |
-| `compare` | 2 to 4 items or ships side by side, every numeric stat they share | as `item` |
+| `where_found` | loot spawns: best areas with place, container, contents, size and rarity, odds per box, fixed racks, other tables; `carriedBy`: NPCs whose bodies can hold it (below); `harvested`: where a plant or other harvestable grows (below) | item-tags, loot, item-sources; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `where_mined` | where an ore is mined: bodies and belts that roll a rock with it (most common first), and loot-area spots (caves, asteroid bases, the Rock Cracker) that place one, and the quality it comes in (range, place overrides, the values the game shows with estimated shares). A harvestable asked here (not an ore) gets `harvested`; a misspelt ore name (`quantanium`) is answered with the closest ore and `inexact` (a typo only: one edit for 4 to 6 letters and never a replaced letter, two from 7 letters). Listed names work too (`Quantainium (Raw)`). `body` reads as a place also for presets without one (`Lagrange points`), and `system` is a star system or absent | mining-spawns, item-sources, commodities; bodies |
+| `scan_signature` | what a mining scan shows: with `signature`, the rocks it can be as a count of one rock's signature (a cluster shows the sum), with mining kind, tier, site, scanner names and the ores it can hold (`holds`, the largest expected share first), or the three closest marked `inexact`; without it, the table of every rock signature, optionally filtered by `ore` | mining-spawns |
+| `contract` | what a contract needs and gives (`unlocks`: contracts finishing it opens; `owned_by`: a pool's blueprints owned, `1/10`), by words in its title, contractor, type or codename: the standing range (rank names and the reputation each starts at), other reputation conditions (`not`: must not hold), crime stat, earlier contracts to finish (count and which grant the unlock), buy-in, for a Wikelo trade the `handIns` (what to bring); reputation amounts per faction and scope, payout (`calculated`: no amount in the records), items, blueprint pools with chance, badges; cooldown (no unit in the records), once only, localities. Variants alike are merged (`variants`, `where` combined); sorted by rank needed; `unreleased` adds not-for-release rows | contracts, reputation, item-tags; wikelo-trades for a Wikelo contract |
+| `reputation` | a faction's reputation tracks (scopes): ranks in order with the reputation each starts at and its drift, and the rep released contracts give on the track (min, max, examples). Inferred: the ladder is the ranks contracts name plus the ranks of their record-name family; the game's scope records are not extracted | contracts, reputation |
+| `law` | crimes (`crime`: felony, CrimeStat points, lifetime, cool-off, late-fine escalation; a drug or good given there is answered under `goods`: which jurisdictions control or prohibit it), jurisdictions (`jurisdiction`, or `at` a place: its own or its nearest parent's) with base fine, stolen goods allowed, prohibited goods, controlled substances, local crimes. No fine formula in the records | law, starmap |
+| `refine` | refining methods with the game's yield, cost and speed ratings (best yield first), an ore's raw and refined form (`ore`), workload levels and settings. No percentages, prices, durations or stations in the records | refining |
+| `travel` | straight-line distance between two places of one system; with `ship` (its default drive) or `drive`, an estimated quantum time (top speed, stage-one acceleration up and down, spool; a ship's name is looked up among ships, `inexact` when it was a guess). A place without a position uses its parent's (`positionOf`); different systems are not routed | starmap, ship-components, ships |
+| `cargo` | a ship's cargo SCU and grids (`ship`, looked up among ships only: `C2` is the Hercules; other ships of the same words under `alsoMatches`), or ships with at least `min_scu`, largest first (variants of one name and capacity merged), with the game's loading rules | ships, cargo |
+| `rules` | global settings by `topic`: salvage, quantum, cargo, refining | salvage, quantum, cargo, refining |
+| `planet` | a planet, moon, belt or Lagrange point: atmosphere (pressure, temperature at altitude 0, gases), gravity, day length, weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem layers, the nearest thing to biomes in the data) with the mining rocks (deposit, tier, scan signature, density) and hand pickups on each; others list their spawn-table groups with shares. No creature spawns are extracted | bodies, mining-spawns |
+| `voice_guide` | every player-facing name, for a voice assistant's speech recognition and name matching: ores (the game's commodity name, with mining kinds), harvestables, systems, bodies (with map key), stations, ships, weapons, components, commodities, factions (contractors). Skins folded into the base name (`Vendetta "Snow Camo" HMG` -> `Vendetta HMG`); string keys, class names and test records left out; alphabetical (the data gives no use counts). `spoken` has say-forms for Roman numerals (`Nyx I` -> `Nyx One`). `kinds` picks lists, `limit` caps each. Meant for a program at start-up | mining-spawns, commodities, item-tags, starmap, ships, weapons, contracts |
+| `reward_pools` | the pools missions award crafting blueprints from (`owned_by`: `owned` count and the `missing` names): per pool matching `query` (pool name, a blueprint in it, or a contract, mission or generator awarding from it) its blueprints with weight and share, and `awardedBy` (contract, mission, generator, chance). Share = weight / pool total, one blueprint per award (inferred). Pools nothing awards from say so | blueprints |
+| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `mission` | missions and contracts by name, giver, type, with the blueprints (each with its reward pool, the contract's chance to award from it, its weight and the pool's total) and items contracts award | missions, blueprints, item-sources |
+| `compare` | 2 to 4 items or ships side by side, every numeric stat they share (FPS weapons with the joined stats) | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
 | `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`) | that dataset, twice |
 | `status` | channels, cached builds and datasets, what extracting each cost, server memory | nothing |
@@ -234,7 +296,7 @@ default, and `ownedBy.warnings` says so.
 ### Names, typos and ship weapons
 
 An item argument is a class name or a name. An exact name, or a name holding every word asked,
-is a match. Anything else (a typo, or an item that does not exist) is answered about the
+is a match. Records the game gives no name (props, packaging) come after the named ones. Anything else (a typo, or an item that does not exist) is answered about the
 **closest** name, and the answer then carries an `inexact` object: `asked`, `used` (key and
 name), up to four `others`, and a note. A client should tell the user it guessed rather than
 answer as if it had found the item; with nothing close, the tool returns an error pointing at
@@ -267,11 +329,62 @@ in all; `where`, which always says the data ties no NPC to a place or mission; a
 `assumptions`. Unlootable and test actors are left out. The field is missing while the NPC
 loadouts are not read for the build.
 
+### Harvestables
+
+A plant, fungus or the like picked by hand (item-tags subType `Harvestable`) is not a rock, so
+`where_mined` has no ore for it. `where_found` and `how_to_obtain` add `harvested`: one row per
+planet or moon, `body` (display name), `system`, `key`, and `from`:
+
+- `spawn table`: a provider preset entry of `game-mining-spawns` `locations[]` (no `rock`),
+  with `spawnShare` (its weight, summed over entries; comparable only between spawn-table rows)
+  and `patch` (fewest and most placed in one spawn);
+- `planet file`: rows of the body's planet file (`source: planetFile`), with `grounds` and the
+  highest `density` the file gives (unit not stated);
+- `resource library`: only `game-bodies` `planetResources[]` (`minable: false`) names the body.
+
+No record links the item to a preset or a library entry: the join is by name (lower case,
+`harvestable_` / `plant_` dropped, letters and digits only, and a looser match without `the`).
+When a name fits the plant's commodity boxes first, the plant is answered as a fourth result.
+`where_mined` asked for a harvestable answers the same rows under `harvested`; a hand-mined
+mineral (`Harvestable_Mineral_...`) is pointed at `where_mined` (`seeAlso`).
+
+### Crafted stats
+
+`item` adds `crafted` to an item a blueprint makes (`game-blueprints` `produces`):
+`blueprint` (name, record), `properties[]` and, when the item's stats record has the fields,
+`stats[]`. Each property is the blueprint's slot modifiers combined: `slots`, `kind` (`factor`
+or `additive`), `q0` and `q1000` (every slot at that material quality), `min` and `max` (any mix
+of slot qualities), and `noRange` for slots whose modifier records no range (left out). `stats`
+applies them to the base stats the record has (`base`, `q0`, `q1000`, `min`, `max`, `from`,
+`estimated`): `alpha`, `fireRate`, `dps` of a weapon, with a row per fire mode (`mode`) when
+it has several; `shieldHealth`, `powerOutput` (additive steps), `coolantOutput`, `driveSpeed`,
+`quantumFuelRequirement` and `health` of a ship component; and for armour `damageTaken` (the
+share of damage let through, one row per value with the damage types in `of`),
+`temperatureMin`, `temperatureMax` and `radiationDissipationRate`. `estimated` is true when a property applied sits on two or more slots, so the value
+rests on the combine rule below; false means one slot each. `materials` lists each slot's
+material with the quality it is recorded to come in (`game-commodities`, place overrides
+included, not below the recipe's minimum quality; a refined material without a recorded quality
+takes its raw ore's), and properties and stats give `atMaterialLow` and `atMaterialHigh`: every
+slot at the low or high end of that. They are absent when a slot's material has no recorded
+quality. The game data states only the per-slot ranges (quality 0 to 1000, start
+and end values, a `Linear` or `LinearIntegerAdditive` range type). What the answer adds is
+inferred and says so in `rules` and `statsNote`: linear inside a range, slots multiplying
+(factors) or adding (steps), and the property-to-stat link read from the names
+(`gpp_weapon_damage` to alpha, `gpp_weapon_firerate` to fire rate, both to dps,
+`gpp_shield_maxhealth` to shield health and so on). The armour formulas are inferred too:
+damage mitigation scales the blocked share (`1 - (1 - multiplier) x factor`, not below 0), a
+temperature bound moves away from the middle of the stock range by its factor, radiation
+dissipation is multiplied. A quality outside every range (the 500 / 501 gap of two-range
+modifiers, ranges that start at 500) takes the value at the nearest range end. A recorded
+factor below 0.25 or above 4 is marked `suspect`, shown as recorded and applied to no stat. Local extraction
+reads the modifiers (`modifiers[]` on cost nodes, `slot` on choices, `summary.withModifiers`),
+with sc-gamedata's field names; a dataset written before that answers a note instead.
+
 ### Shop prices
 
 Shop stock is server-side and in no game file. Prices come only from UEX (player-reported)
 files in the cache folder, `<cache>/mcp/uex/uex-item-prices.json` and `uex-terminals.json`
-(the `status` tool prints the folder). The app downloads them when Settings -> Online and privacy ->
+(the `status` tool prints the folder). The app downloads them when Settings > Online and privacy >
 *Download UEX market prices* is on and you press **Fetch now**; or put the files
 `sc-gamedata fetch uex-item-prices uex-terminals` writes there yourself (same shape). The MCP
 server itself never downloads anything; it reads a file again once it changed, and answers
@@ -300,8 +413,35 @@ extracts each needed dataset from `Data.p4k` (read only) in a **separate short-l
 process** (`starorg-codex mcp-extract-worker` / `starorg-codex-app mcp-extract-worker`, one
 dataset per process), into a staging folder; the file is then put in place as
 `<cache>/mcp/<CHANNEL>/<build>-<fingerprint>/by-code/<dataset>.<key>.json` and its cost recorded
-in `by-code/measurements.json`. Later questions read the JSON. The fingerprint covers the
-archive's size and time and the cache format, so a game patch gets a folder of its own.
+in `by-code/measurements.json`. Later questions read the JSON. The fingerprint covers what
+the datasets read and nothing else: name, size and checksum of each input entry, taken from the
+archive's own directory, in name order, plus the cache format. The launcher applies small patches
+under the same version and change number, and most touch only audio, textures or models: those
+keep the folder, as does a new modification time (starting the game can change it). A patch that
+adds, removes or changes an input gets a folder of its own, and every dataset is read again. The
+first start of 2.0 reads the game data once more, because folders made before it have the old
+name.
+
+*The inputs* are what the code declares (`starorg-gamedata/src/inputs.rs` collects them; nothing
+is listed twice): `Data/Game2.dcb` (`Data/Game.dcb`), `Data/Localization/english/global.ini`, and
+each domain's `files()` and `follows()`: every `.socpak` below `Data/ObjectContainers/` (the star
+map follows containers from file to file), `**/Libs/Planets/resources/*.resource` and
+`Data/Scripts/Loadouts/**`. A domain is handed only the files it declares, so reading anything
+else fails its dataset (and a test) instead of going stale unseen. The checksum is the entry's
+CRC-32C of the content; an entry with content whose field is 0 counts by the archive's SHA-256 of
+its stored bytes.
+
+*Remembered.* Reading the directory (about 490 MB) takes a moment, so the fingerprint is kept
+in memory and in `<cache>/mcp/archive-identity.json` per archive path, size and modification
+time. A damaged file, or one from a version that reads other inputs, is computed again. An
+archive modified in the last 3 seconds is not remembered. When the directory cannot be read (it
+is being written, or is a p4k v2 container), the archive's size and last 64 KB stand in.
+
+*While the launcher is patching.* The worker reads only from an archive whose directory is whole
+(as many entries as declared), and every file it reads must match its size and checksum there; a
+mismatch fails the dataset. When the worker is done, the server reads the directory again: if the
+fingerprint is no longer the folder's, the file is thrown away and the tool answers that
+`Data.p4k` changed while it was read. A patch that touched no input during the read keeps it.
 
 **One file per version of the code.** `<key>` (16 hex) is a hash of the dataset's code key
 below (and, for a prebuilt dataset, the rule it may be taken under; for the search index, the
@@ -321,8 +461,9 @@ this version's key is taken over, not extracted again: hard-linked (copied where
 possible) into `by-code` with its stamp and measurement, as a pair; the file stays for the
 older version. Older versions never look inside `by-code`. A stamp names this version's key
 only while the code that writes the dataset is unchanged, so the takeover saves the
-extraction only for those datasets: from 1.12.0 to this release all 30 dataset keys are the
-same (checked by building both, 2026-12-22), so a 1.12.0 cache is taken over whole. A later
+extraction only for those datasets: from 1.12.0 to 1.13.0 all 30 dataset keys are the
+same (checked by building both, 2026-12-22), so a 1.12.0 cache is taken over whole there. 2.0
+changes the shared core (every read is checked), so all its keys are new. A later
 change to the extraction code (or to a starorg-core module the keys hash) re-extracts the
 datasets it covers as any app update does. Until 1.12.0's files go with their folder, a
 dataset taken over by a hard link counts twice toward the cache size on disk, as on Windows
@@ -389,7 +530,7 @@ The string table is cheap anyway (it reads `global.ini` only).
 
 ### Prebuilt datasets
 
-In the app, while Settings -> Game -> "Download prebuilt game data" is on (the default,
+In the app, while Settings > Game > "Download prebuilt game data" is on (the default,
 for people updating too; stored as `[data] prebuilt_dumps` in `config.toml`), a dataset the
 cache lacks for build `B` of channel `C` is first looked for in
 [voidput/sc-gamedata-dumps](https://github.com/voidput/sc-gamedata-dumps), which publishes one
@@ -471,6 +612,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-commodities` | 1 | 4.10.200.58746 | `resources`, `items`, `damage`, `byGroup`, `summary` (quality) | `description` | compatible; redacted dumps filled |
 | `game-consumables` | 1 | 4.10.200.58746 | `consumables`, `subtypes`, `summary` | | compatible |
 | `game-containers` | 1 | 4.10.200.58746 | `containers`, `summary` | | compatible |
+| `game-contracts` | 1 | | `contracts`, `localities`, `summary` (contract requirements and rewards) | | compatible; the local extraction equals LIVE 5.0.205.51942 r2's |
 | `game-fps-weapons` | 1 | | `weapons`, `summary` | | not for 4.10.200.58746 (stale records) |
 | `game-item-sources` | 1 | 4.10.200.58746 | `areas`, `contractAwards`, `summary` (loot areas, awards) | | compatible |
 | `game-item-tags` | 1 | | `items`, `summary.withAmmo`, `summary.tags` (item tags) | | not for 4.10.200.58746: no `ammoItems`, stale records |
@@ -510,8 +652,8 @@ search index additions, are ignored by the checks and the typed readers). Filled
 build's string table, its refining, manufacturers, ships, missions and starmap files are byte
 for byte the unredacted ones sc-gamedata wrote (refining: all 69 description keys, beside its
 9 name keys, give text); commodities
-differs in one value, a `PH - ` description that sc-gamedata now drops as a placeholder and this
-app's domain keeps (so the filled file is what this app extracts). The new `game-tag-index`
+differed in one value, a `PH - ` description that sc-gamedata drops as a placeholder (this
+app's domains do too since they carry the localization keys). The new `game-tag-index`
 dataset is not in the table: nothing in this app reads tag indexes.
 
 `<cache>` is `~/.cache/starorg-codex` on Linux and `%LOCALAPPDATA%\StarOrg Tools\Codex\cache`
@@ -570,7 +712,10 @@ in the app shows these numbers first. Details: addendum 7.18.
   `localhost`/`127.0.0.1` (DNS rebinding), caps request bodies at 1 MiB, and answers one
   endpoint, `/mcp`. A request must arrive whole within 10 seconds of its connection, and the
   body is read only after the origin and token checks, so a program without the token cannot
-  hold one of the 8 connections for longer or make the server read more than 16 KiB.
+  hold one of the 8 connections for longer or make the server read more than 16 KiB. A ninth
+  request at the same time waits for a free connection, up to 12 seconds, then gets `503`.
+- Answers and errors write your home folder as `~`, so a path in them does not carry your
+  account's name.
 - Your owned blueprints, character names and fleet are personal data. They are answered only to
   the local client you connected; StarOrg Codex sends them nowhere. What that client (an AI
   assistant) then does with an answer is up to the client and its provider: an assistant that
@@ -591,4 +736,25 @@ JSON-RPC 2.0, MCP revisions 2025-06-18 (preferred), 2025-03-26 and 2024-11-05; `
 `ping`, `tools/list`, `tools/call`. Streamable HTTP: `POST /mcp` answers with one
 `application/json` body (`202` for notifications), `GET` is `405` (no server-initiated stream),
 `DELETE` ends the session; `Mcp-Session-Id` is issued at `initialize`; `MCP-Protocol-Version`
-is checked when sent. Code: `crates/starorg-mcp`; the CLI links it without the `http` feature.
+is checked when sent. Over stdio a line that is no message (broken JSON, not UTF-8, over 1 MiB) is
+answered with an error and the next line is read; only the end of input ends the server. A tool
+that fails inside fails its own call. Requests are answered in order, so a question that reads the
+game holds up the ones after it, and `notifications/cancelled` does not stop a running one. Code:
+`crates/starorg-mcp`; the CLI links it with the `http` feature.
+
+## Checks before a release
+
+`crates/starorg-mcp/tests/tools/hardening.rs` asks every tool the same table of good, odd and
+broken questions on synthetic data (CI). A new tool fails it until it has a row there. Against a
+real install, by hand:
+
+```sh
+git clone --depth 1 -b <LIVE build> https://github.com/voidput/sc-gamedata-dumps .tmp/dump
+STARORG_GAME_DIR="<folder that holds LIVE>" STARORG_DUMP_DIR=$PWD/.tmp/dump \
+  cargo test --release -p starorg-cli --test mcp_real -- --ignored --nocapture
+```
+
+It reads the game only, writes its cache to a temporary folder (`STARORG_MCP_CHECK_DIR` keeps
+one), and checks names as people type them, answers that must agree with each other, and ship,
+weapon, loot, law and planet numbers against the published dump, which sc-gamedata extracted on
+its own. It ends with each tool's largest answer and slowest time.

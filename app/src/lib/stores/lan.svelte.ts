@@ -46,6 +46,12 @@ class LanView {
     void this.read();
   }
 
+  /** `lan_status` as it is now; null when it cannot be read. */
+  refresh(): Promise<LanStatus | null> {
+    this.asked = true;
+    return this.read();
+  }
+
   /** Keeps `status` fresh until the returned function is called (counted: several views may watch). */
   watch(): () => void {
     this.asked = true;
@@ -141,8 +147,8 @@ class LanView {
     return this.run(lanApi.pairCancel());
   }
 
-  decide(request: string, accept: boolean) {
-    return this.run(lanApi.decide(request, accept));
+  decide(request: string, accept: boolean, screens = false) {
+    return this.run(lanApi.decide(request, accept, screens));
   }
 
   /** Remove a device. Refused (or removed only in memory): `removeError`, and the list is read again. */
@@ -163,6 +169,15 @@ class LanView {
   /** "Allow actions" for one device (the card asks before turning it on). */
   allowActions(id: string, on: boolean) {
     return this.run(lanApi.allowActions(id, on));
+  }
+
+  screens(id: string, on: boolean) {
+    return this.run(lanApi.screens(id, on));
+  }
+
+  /** The cockpit screen of one device (null: it chooses); the same one again opens it there again. */
+  deviceScreen(id: string, screen: string | null) {
+    return this.run(lanApi.deviceScreen(id, screen));
   }
 
   clear() {

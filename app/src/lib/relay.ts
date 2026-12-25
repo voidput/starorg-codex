@@ -7,8 +7,8 @@ import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkChec
 import type { StatusTone } from './format';
 
 /**
- * Sharing with a relay is part of this build (`RelayStatus.available`; off in release builds for
- * now). Fails closed: no status yet, or one without the field, counts as not available, so no
+ * Sharing with a relay is part of this build (`RelayStatus.available`; every shipped build
+ * has it). Fails closed: no status yet, or one without the field, counts as not available, so no
  * relay control or relay sentence shows until the backend said it may.
  */
 export function relayAvailable(s: Pick<RelayStatus, 'available'> | null | undefined): boolean {
@@ -42,15 +42,15 @@ export const GROUP_HINT: Record<RelayGroup, string> = {
 export const NOT_SENDING_YET = 'Nothing is sent for this yet.';
 
 /** Shown before the first enable (and kept short while on). */
-export const RELAY_WARNING = "The relay's operator can read everything you send, and everyone in the room sees your Discord user id and server nickname.";
+export const RELAY_WARNING = "The relay's operator and everyone in the room can read everything you send, and see your Discord user id and server nickname.";
 
 /** What a join link does, in the dialog. */
 export const JOIN_ONLY_FILLS = 'Accepting only fills in the address and room. It does not turn on sharing or choose any data.';
 
 /** Why nothing is sent, one sentence each. */
 export const BLOCK_TEXT: Record<RelayBlock, string> = {
-  telemetry_off: 'Live telemetry is off.',
-  not_live: 'The game is not streaming: open the Live telemetry screen while you play.',
+  telemetry_off: 'Live telemetry is off: turn it on in Settings > Add-ons > Plugins.',
+  not_live: 'The game is not streaming: open the Live telemetry page while you play.',
   relay_off: 'Sharing is off.',
   no_address: 'Enter the relay address.',
   no_room: 'Enter the room.',
@@ -112,6 +112,21 @@ export function setupBlock(blocked: RelayBlock[] | null | undefined): RelayBlock
   return (Array.isArray(blocked) ? blocked.find((b) => SETUP_BLOCKS.has(b)) : undefined) ?? null;
 }
 
+/**
+ * The user has to sign in (again): no sign-in for this relay, or the relay no longer takes the
+ * one kept here (`needs_sign_in`; the kept one still names its account then). Not while the
+ * keyring is read.
+ */
+export function signInNeeded(s: Pick<RelayStatus, 'sign_in'> & Partial<Pick<RelayStatus, 'publisher'>>): boolean {
+  if (s.publisher?.state === 'needs_sign_in') return true;
+  return !s.sign_in.signed_in && !s.sign_in.checking;
+}
+
+/** The relay's parts show: it is in this build and its plugin is on. Fails closed, as [`relayAvailable`]. */
+export function relayOn(s: Pick<RelayStatus, 'available' | 'plugin'> | null | undefined): boolean {
+  return relayAvailable(s) && s?.plugin === true;
+}
+
 /** A setup block in a few words, for "Still needed: …" under Start sharing. */
 export const NEED_WORD: Record<RelayBlock, string> = {
   telemetry_off: 'Live telemetry on',
@@ -160,13 +175,13 @@ export function keyringChecking(s: Pick<RelayStatus, 'sign_in'> | null | undefin
  * The drawer's three steps, each done or not: join (address, room, password or invite), sign in,
  * data chosen. `null`: not known while the keyring is being read ([`keyringChecking`]).
  */
-export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean | null; signIn: boolean | null; data: boolean } {
+export function relaySteps(s: (Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> & Partial<Pick<RelayStatus, 'publisher'>>) | null): { join: boolean | null; signIn: boolean | null; data: boolean } {
   if (!s) return { join: false, signIn: false, data: false };
   const checking = keyringChecking(s);
   const placed = !!s.origin && !!s.settings.room;
   return {
     join: placed && !!s.door ? true : placed && checking ? null : false,
-    signIn: s.sign_in.signed_in ? true : checking ? null : false,
+    signIn: s.sign_in.signed_in ? !signInNeeded(s) : checking ? null : false,
     data: Array.isArray(s.groups) && s.groups.some((g) => g.sends),
   };
 }
@@ -275,9 +290,11 @@ export function expiryText(expires: number | null | undefined, now = Date.now())
 
 export type JoinModel =
   | { kind: 'refused'; message: string }
-  | { kind: 'join'; host: string; relay: string; room: string; hasInvite: boolean; inviteText: string; replaces: string | null; replaceText: string | null; turnsSharingOff: boolean; pauseText: string | null; sendsText: string };
+  | { kind: 'join'; host: string; relay: string; room: string; hasInvite: boolean; inviteText: string; replaces: string | null; replaceText: string | null; turnsSharingOff: boolean; pauseText: string | null; pluginText: string | null; sendsText: string };
 
 /** In the dialog when sharing is on and the link names another relay or room. */
+/** In the dialog while the plugin is off. */
+export const JOIN_PLUGIN_ON = 'The Telemetry relay is off in Settings. Accepting also turns it on. It does not start sharing.';
 export const JOIN_TURNS_OFF = 'Sharing is on now. Accepting turns it off, so nothing is sent to this room until you turn sharing on again.';
 
 /** The confirm dialog's content from `relay_parse_link`. A refused link shows the reason only. */
@@ -299,6 +316,7 @@ export function joinModel(check: RelayLinkCheck): JoinModel {
     replaceText: j.replaces ? `This replaces the relay you have now (${j.replaces}).` : null,
     turnsSharingOff: !!j.turns_sharing_off,
     pauseText: j.turns_sharing_off ? JOIN_TURNS_OFF : null,
+    pluginText: j.turns_plugin_on ? JOIN_PLUGIN_ON : null,
     sendsText: sends.length ? `Once you turn sharing on, these are sent: ${sends.map((g) => GROUP_LABEL[g] ?? g).join(', ')}. The link changes none of them.` : 'No data is chosen. You pick what to send yourself.',
   };
 }
@@ -306,6 +324,62 @@ export function joinModel(check: RelayLinkCheck): JoinModel {
 /** The text pasted in "Join from a link": trimmed; anything else the backend refuses with a reason. */
 export function cleanLink(text: string): string {
   return text.trim();
+}
+
+/** "Sharing with <host> was on before the update. Start it again?"; null when there is nothing to ask. */
+export function wasOnText(s: Pick<RelayStatus, 'was_on' | 'settings' | 'host'> | null | undefined): string | null {
+  return s?.was_on && !s.settings.enabled ? `Sharing with ${s.host ?? 'your relay'} was on before the update. Start it again?` : null;
+}
+
+/** The same while the plugin is off: turning it on comes first. */
+export const WAS_ON_OFF = (host: string | null): string => `Sharing with ${host ?? 'your relay'} was on before the update. Turn the Telemetry relay on to start it again.`;
+
+/** The pause between an answered join dialog and the next link's: a second click meant for the first never lands on it. */
+export const JOIN_GAP_MS = 600;
+
+/**
+ * The join link in the confirm dialog, and the one that came while it was open. What the user
+ * reads never changes under the pointer: a new link waits (the latest one only) until this one
+ * is answered, then opens its own dialog after [`JOIN_GAP_MS`].
+ */
+export class JoinQueue<T> {
+  private open: T | null = null;
+  private next: T | null = null;
+  private show: (j: T | null) => void;
+  private later: (f: () => void) => void;
+
+  constructor(show: (j: T | null) => void, later: (f: () => void) => void = (f) => void setTimeout(f, JOIN_GAP_MS)) {
+    this.show = show;
+    this.later = later;
+  }
+
+  /** A checked link arrived. */
+  offer(j: T): void {
+    if (this.open !== null || this.next !== null) {
+      this.next = j;
+      return;
+    }
+    this.open = j;
+    this.show(j);
+  }
+
+  /** The dialog was answered (used, cancelled or closed). */
+  done(): void {
+    if (this.open === null) return;
+    this.open = null;
+    this.show(null);
+    if (this.next === null) return;
+    this.later(() => {
+      const j = this.next;
+      this.next = null;
+      if (j !== null) this.offer(j);
+    });
+  }
+
+  /** Another link waits for its own dialog. */
+  get waiting(): boolean {
+    return this.next !== null;
+  }
 }
 
 /** Where join links that reached the app come from (`api.onRelayLink`, `relayApi.pendingLink`). */

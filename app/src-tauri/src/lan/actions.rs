@@ -323,7 +323,16 @@ pub(super) fn me(core: &Core, req: &Request) -> Reply {
         return super::unauthorized();
     };
     let (ready, _) = ready_now(core, d.allow_actions);
-    Reply::json(200, &json!({"name": d.name, "actions": ready.as_str()}))
+    let mut v = json!({"name": d.name, "actions": ready.as_str()});
+    // Only when on: the page shows its Screens tab for it.
+    if d.screens {
+        v["screens"] = true.into();
+        // The cockpit screen the PC set for this device, and which setting of it this is.
+        if let Some(id) = d.screen {
+            v["screen"] = json!({"id": id, "rev": d.screen_rev});
+        }
+    }
+    Reply::json(200, &v)
 }
 
 fn actions_off(ready: Ready) -> Reply {

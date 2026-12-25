@@ -438,6 +438,7 @@ mod tests {
             raw,
             qt_floor: None,
             qt_no_data: false,
+            guns: Vec::new(),
         }
     }
 

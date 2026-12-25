@@ -12,20 +12,21 @@ import type * as T from '@/lib/contract/types';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
-import { findNav, isScreen, type ScreenId } from '@/lib/nav';
+import { findNav, landingOf, type OldScreenId, type ScreenId } from '@/lib/nav';
+import { openRequestOf, searchFor, type OpenRequest } from '@/lib/openlink';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
 import { blockedReason, warningText } from '@/lib/messages';
 import { hiddenOlder, visibleChannels, type HiddenChannel } from '@/lib/channelvis';
 import { ApplyQueue, autoTitle, feedQueue, notDoneTail, queuedToast, queueRefusal, TRIGGER_WORDS, type Decision } from '@/lib/applyQueue';
 
-function initialScreen(): ScreenId {
+function initialPlace(): { screen: ScreenId; settings: boolean } {
   try {
-    const s = new URLSearchParams(window.location.search).get('screen');
-    return isScreen(s) ? s : 'home';
+    return landingOf(new URLSearchParams(window.location.search).get('screen')) ?? { screen: 'home', settings: false };
   } catch {
-    return 'home';
+    return { screen: 'home', settings: false };
   }
 }
+const FIRST = initialPlace();
 
 /** Unsaved edits a screen holds (Enhancements). Navigation and Apply ask before dropping them. */
 export interface Draft {
@@ -56,7 +57,11 @@ class AppState {
   /** The wizard is open (first run, or re-run from Settings). */
   wizard = $state(false);
   /** Current screen; `?screen=` deep-links it (headless renders). */
-  screen = $state<ScreenId>(initialScreen());
+  screen = $state<ScreenId>(FIRST.screen);
+  /** Cockpits opens its "Display settings" part on its next open (a link to the older Display window page). */
+  displaySettings = $state(FIRST.settings);
+  /** What Cockpit view shows on its next open, taken once by it (`viewHere`, lib/designer/show.ts): kept here too, so it needs no storage. */
+  viewNext: { id: string; full: boolean; theme: string | null } | null = null;
   /** Bumped on every navigation so the frame moves focus to <main>. */
   navSeq = $state(0);
   /** Refresh counter: screens reload their data when this or the channel changes. */
@@ -69,6 +74,9 @@ class AppState {
   settingsSection = $state<string | null>(null);
   /** An Enhancements tab (e.g. 'blueprints') the Enhancements screen opens on its next open. */
   enhancementsTab = $state<string | null>(null);
+  /** A search from a `starorg-codex://open/...` link, for one screen to take once
+   * (`takeOpenSearch`). Dropped when the user navigates to another screen first. */
+  openRequest = $state.raw<OpenRequest | null>(null);
   pending = $state.raw<Pending | null>(null);
   /** The last Interface size change, for the shell's polite live region. */
   scaleNote = $state('');
@@ -352,7 +360,10 @@ class AppState {
     else proceed();
   }
 
-  go(s: ScreenId): void {
+  go(to: ScreenId | OldScreenId): void {
+    const { screen: s, settings } = landingOf(to)!;
+    if (settings) this.displaySettings = true;
+    if (this.openRequest && this.openRequest.screen !== s) this.openRequest = null;
     if (s === this.screen) {
       this.navSeq++;
       return;
@@ -361,6 +372,28 @@ class AppState {
       this.screen = s;
       this.navSeq++;
     });
+  }
+
+  /**
+   * An open link (lib/openlink.ts): the screen, and its search for that screen to take. Only
+   * navigates (with the unsaved-changes guard, as the sidebar): nothing is applied or saved.
+   * A screen that needs setup, or a Cockpit page while Live telemetry is off, shows what the
+   * shell shows for it then (App.svelte).
+   */
+  openLink(l: unknown): void {
+    const req = openRequestOf(l);
+    if (!req) return;
+    this.openRequest = req;
+    this.go(req.screen);
+  }
+
+  /** The search an open link left for `screen` (empty: the link had none), cleared; null when
+   * no link is waiting for it. Screens call it in an effect, so a link for the screen already
+   * open arrives too; an empty search leaves the screen's own search as it is. */
+  takeOpenSearch(screen: ScreenId): string | null {
+    const q = searchFor(this.openRequest, screen);
+    if (q !== null) this.openRequest = null;
+    return q;
   }
 
   /** A tab of the open screen that has its own sidebar entry (Commodities | Mining): the

@@ -70,13 +70,32 @@ fn u64_at(b: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(b[at..at + 8].try_into().expect("8 bytes"))
 }
 
-/// Read the declared entry count from the last bytes of an archive.
+/// Where the central directory is and what it declares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Located {
+    pub entries: u64,
+    /// Bytes of the directory.
+    pub size: u64,
+    /// Absolute file offset of its first entry.
+    pub offset: u64,
+}
+
+/// Read the declared entry count from the last bytes of an archive (see [`locate`]).
+pub fn declared_entry_count(tail: &[u8], tail_offset: u64) -> Result<DeclaredCount, EocdError> {
+    Ok(match locate(tail, tail_offset)? {
+        Some(l) => DeclaredCount::Known(l.entries),
+        None => DeclaredCount::UnknownV2,
+    })
+}
+
+/// The central directory's place from the last bytes of an archive; `None` for a p4k v2
+/// container.
 ///
 /// `tail` is the end of the file and `tail_offset` the absolute file offset of `tail[0]`
 /// (used to place the ZIP64 record, whose locator holds an absolute offset).
-pub fn declared_entry_count(tail: &[u8], tail_offset: u64) -> Result<DeclaredCount, EocdError> {
+pub fn locate(tail: &[u8], tail_offset: u64) -> Result<Option<Located>, EocdError> {
     if tail.len() >= V2_FOOTER_LEN && tail.ends_with(&V2_MAGIC) {
-        return Ok(DeclaredCount::UnknownV2);
+        return Ok(None);
     }
     let eocd = find_eocd(tail).ok_or(EocdError::NotFound(tail.len()))?;
     let entries_on_disk = u16_at(tail, eocd + 8);
@@ -92,7 +111,11 @@ pub fn declared_entry_count(tail: &[u8], tail_offset: u64) -> Result<DeclaredCou
         || cd_size == 0xFFFF_FFFF
         || cd_offset == 0xFFFF_FFFF;
     if !zip64 {
-        return Ok(DeclaredCount::Known(u64::from(total16)));
+        return Ok(Some(Located {
+            entries: u64::from(total16),
+            size: u64::from(cd_size),
+            offset: u64::from(cd_offset),
+        }));
     }
 
     let loc = eocd.checked_sub(LOCATOR_LEN).ok_or(EocdError::NoLocator)?;
@@ -112,7 +135,11 @@ pub fn declared_entry_count(tail: &[u8], tail_offset: u64) -> Result<DeclaredCou
                 .filter(|&r| u32_at(tail, r) == EOCD64_SIG)
         })
         .ok_or(EocdError::NoZip64Record)?;
-    Ok(DeclaredCount::Known(u64_at(tail, record + 32)))
+    Ok(Some(Located {
+        entries: u64_at(tail, record + 32),
+        size: u64_at(tail, record + 40),
+        offset: u64_at(tail, record + 48),
+    }))
 }
 
 /// Search backwards for the EOCD signature.
@@ -146,6 +173,17 @@ fn find_eocd(tail: &[u8]) -> Option<usize> {
 
 /// Read the tail of an open archive file and return its declared entry count.
 pub fn read_declared_entry_count<F: Read + Seek>(file: &mut F) -> Result<DeclaredCount, EocdError> {
+    let (tail, tail_offset) = read_tail(file)?;
+    declared_entry_count(&tail, tail_offset)
+}
+
+/// Read the tail of an open archive file and locate its central directory ([`locate`]).
+pub fn read_located<F: Read + Seek>(file: &mut F) -> Result<Option<Located>, EocdError> {
+    let (tail, tail_offset) = read_tail(file)?;
+    locate(&tail, tail_offset)
+}
+
+fn read_tail<F: Read + Seek>(file: &mut F) -> Result<(Vec<u8>, u64), EocdError> {
     let io = |e: std::io::Error| EocdError::Io(e.to_string());
     let len = file.seek(SeekFrom::End(0)).map_err(io)?;
     let tail_len = len.min(MAX_TAIL as u64);
@@ -153,7 +191,7 @@ pub fn read_declared_entry_count<F: Read + Seek>(file: &mut F) -> Result<Declare
     file.seek(SeekFrom::Start(tail_offset)).map_err(io)?;
     let mut tail = vec![0u8; tail_len as usize];
     file.read_exact(&mut tail).map_err(io)?;
-    declared_entry_count(&tail, tail_offset)
+    Ok((tail, tail_offset))
 }
 
 /// Compare the declared count with the number of entries StarBreaker parsed. Any difference

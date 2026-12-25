@@ -4,7 +4,7 @@
    * 1.5): a lamp lens, the Shields gauge, a pill, a readout cell, a NAV / SCM segment or an inline
    * "Turn on" presses its game action directly. What it presses and whether it can come from the
    * cockpit (lib/cockpit/cockpitPress.svelte.ts); the press itself from the hold machine
-   * (lib/cockpit/hold.ts): a tap; a holdable action sends how long it was held (10 s at most); a
+   * (lib/cockpit/hold.ts, fed by lib/cockpit/holdPress.svelte.ts): a tap; a holdable action sends how long it was held (10 s at most); a
    * dangerous one is held 1 s to arm and sent on release (armed for 3 s); Shields and G-safe
    * switch on with a tap and off with a 0.6 s hold. Sliding off, a scroll or swipe taking over
    * (with touch events alone: a tap's finger more than 12 px from where it began, a touchmove the
@@ -39,10 +39,12 @@
    *   going round every 2 s; arming fills once. With reduced motion it moves in four steps and the
    *   countdown stays in words.
    */
-  import { onDestroy, untrack, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
   import Power from '@lucide/svelte/icons/power';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { HoldDriver, gateStep, holdLine, holdProgress, idleGate, idleHold, isPrimaryPress, keyEvent, travel, type GateInput, type GatePass, type HoldMode, type HoldResult, type Rect } from '@/lib/cockpit/hold';
+  import { holdLine, type HoldMode } from '@/lib/cockpit/hold';
+  import { HoldPress } from '@/lib/cockpit/holdPress.svelte';
+  import HoldRing from './HoldRing.svelte';
   import { cockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { COCKPIT_CONTROLS, type CockpitControl } from '@/lib/cockpit/cockpitControls';
   import { controls } from '@/lib/stores/controls.svelte';
@@ -86,196 +88,21 @@
   const mode = $derived<HoldMode>(tapOnly ? 'tap' : v.choice.mode);
   const inert = $derived(!!v.disabled || v.pending);
   const fixed = $derived(!!COCKPIT_CONTROLS[control].fixed);
-  let el = $state<HTMLButtonElement | null>(null);
 
-  let hs = $state(idleHold('tap'));
-  let now = $state(0);
-  let rect: Rect | null = null;
   /** What the press pressed (its choice at pointer or key down): the release sends only that. */
   let pin: { tap: string | null; off: string | null } | null = null;
-  const driver = new HoldDriver(
-    untrack(() => mode),
-    (r: HoldResult) => onResult(r),
-  );
-  function onResult(r: HoldResult) {
-    hs = r.state;
-    now = Date.now();
-    if (r.note) cp.note(r.note, control);
-    if (r.send) {
+  const hp = new HoldPress(() => ({ mode, inert, target: `${v.choice.tap}|${v.choice.off}|${controls.shipClass}` }), {
+    begin: () => (pin = { tap: v.choice.tap, off: v.choice.off }),
+    result: (r) => {
+      if (r.note) cp.note(r.note, control);
+      if (!r.send) return;
       const send = tapOnly && r.send.kind === 'click' ? { kind: 'tap' as const } : r.send;
-      cp.press(control, send, el, r.send.kind === 'click' ? null : pin);
-    }
-  }
-  function step(ev: Parameters<HoldDriver['dispatch']>[0]) {
-    driver.dispatch(ev);
-    hs = driver.state;
-    now = Date.now();
-  }
-  $effect(() => driver.setMode(mode));
-  // Turned inert mid-press (the link went stale, actions went off): cancelled, nothing sent.
-  $effect(() => {
-    if (inert && untrack(() => hs.phase) !== 'idle') untrack(() => step({ kind: 'cancel', reason: 'disabled' }));
+      cp.press(control, send, hp.el, r.send.kind === 'click' ? null : pin);
+    },
   });
-  // What it presses changed mid-press (the state, a failed read, another ship): cancelled.
-  const target = $derived(`${v.choice.tap}|${v.choice.off}|${controls.shipClass}`);
-  $effect(() => {
-    void target;
-    if (untrack(() => hs.phase) !== 'idle') untrack(() => step({ kind: 'cancel', reason: 'changed' }));
-  });
-  onDestroy(() => driver.dispose());
-
-  // The ring follows the hold while it shows (and only then).
-  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $effect(() => {
-    if (hs.phase === 'idle' || !hs.ring) return;
-    let raf = 0;
-    const tick = () => {
-      now = Date.now();
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  });
-  const progress = $derived(holdProgress(hs, now, reduced));
-  const pressing = $derived(hs.phase !== 'idle');
-  const armed = $derived(hs.phase === 'armed' || (hs.mode === 'tap_on_hold_off' && hs.ready));
-
-  function begin(by: 'pointer' | 'key') {
-    pin = { tap: v.choice.tap, off: v.choice.off };
-    step({ kind: 'down', by });
-  }
-  /** One physical press, whichever events the engine sends (pointer events, touch events, or
-   *  touch events then compatibility mouse events: WebKitGTK), counted once (`gateStep`). */
-  let gate = idleGate();
-  let settleTimer: ReturnType<typeof setTimeout> | null = null;
-  function gated(input: GateInput): GatePass {
-    const r = gateStep(gate, input);
-    gate = r.state;
-    return r.pass;
-  }
-  /** Where the touch press began (touch events: a pan is told apart by how far it went). */
-  let from: { x: number; y: number } | null = null;
-  function startAt(t: HTMLElement, at: { x: number; y: number } | null = null) {
-    const r = t.getBoundingClientRect();
-    rect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    from = at;
-    // A press over an unfinished one (its release was lost) restarts the press (hold.ts `down`).
-    begin('pointer');
-  }
-  function down(e: PointerEvent) {
-    if (!isPrimaryPress(e)) return;
-    if (gated({ kind: 'pointerdown', pointerType: e.pointerType ?? '', now: Date.now() }) !== 'down') return;
-    // Inert: nothing starts, but the press owes its click (released once free, it sends nothing).
-    if (inert) return step({ kind: 'touch', by: 'pointer' });
-    const t = e.currentTarget as HTMLElement;
-    try {
-      t.setPointerCapture(e.pointerId);
-    } catch {
-      /* the pointer is gone already */
-    }
-    startAt(t);
-  }
-  function move(e: PointerEvent) {
-    if (gated({ kind: 'pointermove', pointerType: e.pointerType ?? '', now: Date.now() }) !== 'move') return;
-    if (hs.phase === 'idle' || !rect) return;
-    step({ kind: 'move', x: e.clientX, y: e.clientY, rect });
-  }
-  function up(e: PointerEvent) {
-    if (!isPrimaryPress(e)) return;
-    if (gated({ kind: 'pointerup', pointerType: e.pointerType ?? '', now: Date.now() }) !== 'up') return;
-    if (hs.phase !== 'idle') step({ kind: 'up', by: 'pointer' });
-  }
-  function pcancel(e: PointerEvent) {
-    if (gated({ kind: 'pointercancel', pointerType: e.pointerType ?? '', now: Date.now() }) === 'cancel') cancel('pointercancel');
-  }
-  /** A lost capture cancels only when no release follows in the same turn (WebKit may send it
-   *  before the pointerup it belongs to). */
-  function lost() {
-    gated({ kind: 'lost', now: Date.now() });
-    if (settleTimer) clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      settleTimer = null;
-      if (gated({ kind: 'settle', now: Date.now() }) === 'cancel') cancel('lostpointercapture');
-    }, 0);
-  }
-  const ids = (e: TouchEvent) => Array.from(e.changedTouches ?? [], (t) => t.identifier);
-  function tstart(e: TouchEvent) {
-    const t = e.changedTouches?.[0];
-    if (!t) return;
-    if (gated({ kind: 'touchstart', id: t.identifier, only: (e.touches?.length ?? 1) <= 1, now: Date.now() }) !== 'down') return;
-    if (inert) return step({ kind: 'touch', by: 'pointer' });
-    startAt(e.currentTarget as HTMLElement, { x: t.clientX, y: t.clientY });
-    // A scroll anywhere while a touch tap is down: the engine took the gesture (no touchcancel
-    // says so), nothing is sent.
-    if (mode === 'tap') watchScroll(true);
-  }
-  function onScroll() {
-    if (gate.owner === 'touch' && hs.phase !== 'idle' && hs.mode === 'tap') step({ kind: 'cancel', reason: 'scrolled' });
-  }
-  let scrollWatched = false;
-  function watchScroll(on: boolean) {
-    if (on === scrollWatched || typeof document === 'undefined') return;
-    scrollWatched = on;
-    if (on) document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    else document.removeEventListener('scroll', onScroll, { capture: true });
-  }
-  function tmove(e: TouchEvent) {
-    if (gated({ kind: 'touchmove', ids: ids(e), now: Date.now() }) !== 'move') return;
-    // A hold is never turned into a pan (where touch-action is not honoured).
-    if (mode !== 'tap' && e.cancelable) e.preventDefault();
-    const t = Array.from(e.changedTouches ?? []).find((x) => x.identifier === gate.touchId) ?? e.changedTouches?.[0];
-    if (hs.phase === 'idle' || !rect || !t) return;
-    // A tap's move the engine will not let us cancel: it is panning already.
-    if (mode === 'tap' && !e.cancelable) return step({ kind: 'cancel', reason: 'scrolled' });
-    step({ kind: 'move', x: t.clientX, y: t.clientY, rect, travel: from ? travel(from, { x: t.clientX, y: t.clientY }) : undefined });
-  }
-  function tend(e: TouchEvent) {
-    watchScroll(false);
-    const pass = gated({ kind: e.type === 'touchcancel' ? 'touchcancel' : 'touchend', ids: ids(e), now: Date.now() });
-    if (pass === 'up' && hs.phase !== 'idle') step({ kind: 'up', by: 'pointer' });
-    else if (pass === 'cancel') cancel('pointercancel');
-  }
-  // Touch listeners by hand: a hold's touchmove must be able to prevent the pan (not passive).
-  $effect(() => {
-    const b = el;
-    if (!b) return;
-    b.addEventListener('touchstart', tstart, { passive: true });
-    b.addEventListener('touchmove', tmove, { passive: false });
-    b.addEventListener('touchend', tend, { passive: true });
-    b.addEventListener('touchcancel', tend, { passive: true });
-    return () => {
-      b.removeEventListener('touchstart', tstart);
-      b.removeEventListener('touchmove', tmove);
-      b.removeEventListener('touchend', tend);
-      b.removeEventListener('touchcancel', tend);
-      watchScroll(false);
-      if (settleTimer) clearTimeout(settleTimer);
-    };
-  });
-  const cancel = (reason: 'pointercancel' | 'lostpointercapture' | 'blur' | 'hidden') => {
-    if (hs.phase !== 'idle') step({ kind: 'cancel', reason });
-  };
-  function key(e: KeyboardEvent) {
-    const k = keyEvent({ type: e.type === 'keyup' ? 'keyup' : 'keydown', key: e.key, repeat: e.repeat }, 0);
-    if (k.prevent) e.preventDefault();
-    if (!k.event || k.event.kind === 'cancel') return; // Escape: the window's listener below
-    if (k.event.kind === 'down') {
-      if (inert) step({ kind: 'touch', by: 'key' });
-      else begin('key');
-    } else if (k.event.kind === 'up') step({ kind: 'up', by: 'key' });
-  }
-  /** Escape cancels a press wherever focus is (a touch hold does not focus the button), before
-   *  the window's own Escape (leave full screen) sees it. */
-  function escape(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || hs.phase === 'idle') return;
-    e.stopPropagation();
-    e.preventDefault();
-    step({ kind: 'cancel', reason: 'escape' });
-  }
-  function click(e: MouseEvent) {
-    // `detail` 0: no pointer behind it (a screen reader, a switch). The machine decides.
-    step({ kind: 'click', assistive: e.detail === 0 });
-  }
+  const hs = $derived(hp.hs);
+  const pressing = $derived(hp.pressing);
+  const armed = $derived(hp.armed);
   const noMenu = (e: Event) => e.preventDefault();
 
   // ---- what it shows ----------------------------------------------------------------------------
@@ -289,7 +116,7 @@
     if (!small) return null;
     if (pressing && armed) return { text: hs.mode === 'tap_on_hold_off' ? 'RELEASE = OFF' : 'RELEASE TO SEND', cls: 'bg-destructive text-background' };
     if (pressing && hs.ring) {
-      const secs = holdLine(hs, now)?.match(/(\d+\.\d) s/)?.[1] ?? '';
+      const secs = holdLine(hs, hp.now)?.match(/(\d+\.\d) s/)?.[1] ?? '';
       return { text: secs ? `HOLD ${secs}\u00a0s` : 'HOLD', cls: 'bg-card text-foreground' };
     }
     if (pressing) return null;
@@ -303,7 +130,7 @@
   const badgeOut = $derived.by((): { text: string; cls: string; mark: 'arm' | 'power' | null; cue?: string | null } | null => {
     if (pressing && hs.ring) {
       if (small) return null;
-      const line = holdLine(hs, now);
+      const line = holdLine(hs, hp.now);
       if (armed) return { text: line ?? 'Release', cls: 'bg-destructive text-background px-1.5 py-1 text-[13px]', mark: null };
       return line ? { text: line, cls: 'text-foreground', mark: null } : null;
     }
@@ -342,9 +169,6 @@
   };
 </script>
 
-<svelte:window onblur={() => cancel('blur')} onkeydowncapture={escape} />
-<svelte:document onvisibilitychange={() => document.visibilityState !== 'visible' && cancel('hidden')} />
-
 {#snippet badge()}
   {#if badgeOut}
     <span class={cn('cb-badge mono inline-flex shrink-0 items-center gap-0.5 text-[11.5px] leading-none font-semibold whitespace-nowrap', look === 'overlay' && 'bg-card/90 rounded px-1 py-0.5', badgeOut.cls)} data-badge>
@@ -357,7 +181,7 @@
 {/snippet}
 
 <button
-  bind:this={el}
+  bind:this={hp.el}
   type="button"
   data-cockpit-btn={control}
   class={cn(
@@ -388,15 +212,15 @@
   aria-busy={busy || undefined}
   aria-describedby={describedBy}
   aria-label={look === 'overlay' ? label : undefined}
-  onpointerdown={down}
-  onpointermove={move}
-  onpointerup={up}
-  onpointercancel={pcancel}
-  onlostpointercapture={lost}
-  onblur={() => hs.by === 'key' && cancel('blur')}
-  onkeydown={key}
-  onkeyup={key}
-  onclick={click}
+  onpointerdown={hp.down}
+  onpointermove={hp.move}
+  onpointerup={hp.up}
+  onpointercancel={hp.pcancel}
+  onlostpointercapture={hp.lost}
+  onblur={hp.blur}
+  onkeydown={hp.key}
+  onkeyup={hp.key}
+  onclick={hp.click}
   oncontextmenu={noMenu}
 >
   {#if look === 'overlay'}
@@ -415,11 +239,7 @@
   {#if hint}<span id="{uid}-hint" class="sr-only" aria-hidden="true">{hint}</span>{/if}
   {#if v.choice.unverified && look !== 'segment' && look !== 'inline'}<span id="{uid}-unv" class="sr-only" aria-hidden="true">The game does not report this state.</span>{/if}
   {#if pressing && hs.ring}
-    {@const hue = armed || mode === 'arm' ? 'text-destructive' : 'text-primary'}
-    <svg class="cb-ring pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-      {#if mode === 'holdable'}<rect x="1.5" y="1.5" rx="6" class={cn('cb-ring-full', hue)} style="width: calc(100% - 3px); height: calc(100% - 3px)"></rect>{/if}
-      <rect x="1.5" y="1.5" rx="6" pathLength="100" class={cn('cb-ring-track', hue)} style="width: calc(100% - 3px); height: calc(100% - 3px); stroke-dashoffset: {100 - progress * 100}"></rect>
-    </svg>
+    <HoldRing progress={hp.progress} danger={armed || mode === 'arm'} full={mode === 'holdable'} />
   {/if}
 </button>
 
@@ -440,19 +260,6 @@
   }
   .cb-plate {
     white-space: normal;
-  }
-  .cb-ring-track,
-  .cb-ring-full {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 3;
-  }
-  .cb-ring-track {
-    stroke-dasharray: 100;
-  }
-  /* A hold's whole track, at once: a short hold still reads as one. */
-  .cb-ring-full {
-    opacity: 0.4;
   }
   .cb-armed :global([data-badge]),
   .cb-armed :global(.text-muted-foreground),

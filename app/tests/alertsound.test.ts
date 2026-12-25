@@ -78,13 +78,20 @@ const spoken: string[] = [];
     this.text = t;
   }
 };
+const voiceListeners: (() => void)[] = [];
 (globalThis as Record<string, unknown>).speechSynthesis = {
   getVoices: () => [{ localService: true, lang: 'en-US' }],
   speak: (u: { text: string }) => spoken.push(u.text),
   cancel: () => {},
+  addEventListener: (t: string, f: () => void) => t === 'voiceschanged' && voiceListeners.push(f),
+};
+/** The browser's voice list changes (as `voiceschanged` reports it). */
+const voicesNow = (list: unknown[]) => {
+  (globalThis as unknown as { speechSynthesis: { getVoices: () => unknown[] } }).speechSynthesis.getVoices = () => list;
+  for (const f of voiceListeners) f();
 };
 
-const { MAX_FILE_MS, playFile, playSteps, playTone, setFileLoader, setVoiceUrl, stopAll } = await import('../src/lib/alertSound.ts');
+const { MAX_FILE_MS, playFile, playSteps, playTone, setFileLoader, setVoiceUrl, stopAll, warmVoices } = await import('../src/lib/alertSound.ts');
 const { tonePattern } = await import('../src/lib/alertTones.ts');
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -181,4 +188,54 @@ test('a voice line that plays is not spoken, and its end counts its loading time
     setVoiceUrl(null);
     stopAll();
   }
+});
+
+test('no speech voice and no recorded line: the stand-in tone plays, never silence', async () => {
+  warmVoices();
+  voicesNow([]);
+  spoken.length = 0;
+  sources.length = 0;
+  setVoiceUrl(null);
+  try {
+    // A pack line that is not there, then no voice of this computer: the fallback tone.
+    const p = await playSteps([{ kind: 'speech', text: 'Hull half', volume: 1, voice: { pack: 'sedona', rule: 'hull_half' }, fallback: 'warn', fallbackGain: 0.18 }], 'warn');
+    assert.equal(p.toneInstead, true);
+    assert.ok(p.ms > 0 && sources.length > 0, 'a tone sounded');
+    assert.deepEqual(spoken, []);
+    // Without a fallback (a tone already played before the words), nothing more.
+    sources.length = 0;
+    const q = await playSteps([{ kind: 'speech', text: 'Hull half', volume: 1 }], 'warn');
+    assert.equal(q.toneInstead, false);
+    assert.equal(sources.length, 0);
+  } finally {
+    voicesNow([{ localService: true, lang: 'en-US' }]);
+    stopAll();
+  }
+});
+
+test('a voice that loads late still speaks the first alert: the list is warmed and kept', async () => {
+  spoken.length = 0;
+  sources.length = 0;
+  warmVoices();
+  voicesNow([{ localService: true, lang: 'en-US' }]);
+  // WebView2 answers an empty list now and then; the voice seen before still speaks.
+  (globalThis as unknown as { speechSynthesis: { getVoices: () => unknown[] } }).speechSynthesis.getVoices = () => [];
+  try {
+    const p = await playSteps([{ kind: 'speech', text: 'Fuel low', volume: 1, fallback: 'warn', fallbackGain: 0.18 }], 'warn');
+    assert.equal(p.toneInstead, false);
+    await tick(20);
+    assert.deepEqual(spoken, ['Fuel low']);
+  } finally {
+    voicesNow([{ localService: true, lang: 'en-US' }]);
+  }
+});
+
+test('a speech voice here: the words are spoken and the fallback stays unused', async () => {
+  spoken.length = 0;
+  sources.length = 0;
+  const p = await playSteps([{ kind: 'speech', text: 'Shields down', volume: 1, fallback: 'critical', fallbackGain: 0.18 }], 'critical');
+  assert.equal(p.toneInstead, false);
+  assert.equal(sources.length, 0);
+  await tick(20);
+  assert.deepEqual(spoken, ['Shields down']);
 });

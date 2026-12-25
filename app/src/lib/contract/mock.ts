@@ -34,15 +34,23 @@
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
  * LAN view (off, no device paired, by default): `&lan=on` or `&lan=pairing` (a pairing window
- * open with its QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (LAN
+ * open with its QR code: the Settings > LAN view card), `&lan=disabled` (LAN
  * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
- * COCKPIT > Sharing card), `&overlay=unavailable` (a build without it).
+ * Cockpit > Stream overlay card), `&overlay=unavailable` (a build without it).
+ * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
+ * (the host refused the compiled-in plugins: the card shows why and no rows).
+ * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
+ * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
+ * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
+ * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
+ * that does not read: the Settings > Add-ons > Packs list).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
+ * `&whatsnew=1` shows the one-time "What is new in 2.0" on Home (without it, as if closed).
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -55,9 +63,10 @@ import staleCases from './stale.gen.json';
 import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
 import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
+import { WHATS_NEW_KEY } from '../whatsNew';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
-import { mockFinder, mockMaterials, seedOwned } from './mock-finder';
+import { mockFinder, mockMaterials, ownedCount, seedOwned } from './mock-finder';
 import { createDevMock, type DevMockData } from './mock-dev';
 import devData from './mock-dev.gen.json';
 import { createAssetMock, type AssetMockData } from './mock-assets';
@@ -69,6 +78,12 @@ import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, M
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
+import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
+import type * as R from './relay';
+import { createDevicesMock, devicesMockFor } from './mock-devices';
+import { createJoysticksMock } from './mock-joysticks';
+import { createPacksMock } from './mock-packs';
+import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -134,6 +149,7 @@ const SAMPLES = samples as unknown as {
   mining_list_not_read: T.MiningDirectory;
   mining_list: T.MiningDirectory;
   mining_details_all: T.MineralDetail[];
+  mining_scans: T.MiningScan[];
   commodity_list_not_read: T.CommodityDirectory;
   commodity_list: T.CommodityDirectory;
   commodity_list_priced: T.CommodityDirectory;
@@ -169,6 +185,32 @@ const SAMPLES = samples as unknown as {
   /** Absent from samples written before the stream overlay. */
   overlay_status_unavailable?: T.OverlayStatus;
   overlay_status?: T.OverlayStatus;
+  /** Absent from samples written before the Plugins list. */
+  plugins_list?: T.PluginList;
+  plugins_audit?: T.PluginAudit;
+  /** Absent from samples written before device lights. */
+  devices_list?: T.DevicesStatus;
+  devices_list_off?: T.DevicesStatus;
+  devices_list_unavailable?: T.DevicesStatus;
+  devices_list_provider_waiting?: T.DevicesStatus;
+  device_outputs?: T.DeviceDetail;
+  device_outputs_strip?: T.DeviceDetail;
+  device_outputs_remembered?: T.DeviceDetail;
+  device_outputs_no_access?: T.DeviceDetail;
+  device_outputs_untested?: T.DeviceDetail;
+  device_outputs_unknown?: T.DeviceDetail;
+  device_bindings?: T.DeviceBindings;
+  joystick_slots_scenes?: Record<string, T.JoystickSlots>;
+  signals_catalogue?: T.SignalsCatalogue;
+  /** Absent from samples written before content packs. */
+  packs_list_empty?: T.PacksStatus;
+  packs_list?: T.PacksStatus;
+  packs_preview_file?: T.PackPreview | null;
+  packs_sound_data?: T.PackSoundData;
+  packs_documents?: T.PackDocument[];
+  packs_documents_panel?: T.PackDocument[];
+  packs_documents_screen?: T.PackDocument[];
+  packs_export_options?: T.PackExportOptions;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -184,6 +226,8 @@ interface Chan {
   active: T.ActiveCharacter;
   owned: Map<string, T.OwnedBlueprint[]>;
   forgotten: Set<string>;
+  /** Marked by hand: character -> blueprint key -> name and when. */
+  marked: Map<string, Map<string, { name: string; at: string }>>;
   lastImport?: string | null;
   /** LIVE has run the loc-reference pass; other channels start approximate. */
   exactGroups?: boolean;
@@ -627,6 +671,7 @@ function autoNoteLine(channel: string, why: T.AutoApply, kind: T.AutoApplyNoteKi
 export function createMockTransport(opts: { delay?: number; ready?: boolean } = {}): Transport {
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const delay = opts.delay ?? (params.has('delay') ? Number(params.getAll('delay').at(-1)) : 250);
+  if (params.get('state') === 'ready') globalThis.localStorage?.setItem(WHATS_NEW_KEY, params.has('whatsnew') ? '0' : '1');
   const startReady = opts.ready ?? params.get('state') === 'ready';
 
   /** Every command this page called: the display renders check the display window's against
@@ -664,6 +709,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         active: { mode: 'auto', character: null, resolved: chars[0]!.id, fallback_from: null, larger: params.get('bphint') === 'larger' ? (chars[1]?.id ?? null) : null },
         owned,
         forgotten: new Set(),
+        marked: new Map(),
       });
     }
   }
@@ -691,7 +737,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const starorg: T.StarOrgStatus = { ...clone(SAMPLES.starorg_status), ...signedOut, expired: false, sync_characters: [] };
   const signIn = () =>
     Object.assign(starorg, { ...clone(SAMPLES.set_starorg_guild), sync_characters: starorg.sync_characters, push_count: starorg.push_count, last_sync: starorg.last_sync });
-  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync.`);
+  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings > Online and privacy > StarOrg Tools > What to sync.`);
   let hooks: T.HooksStatus = clone(SAMPLES.hooks_status);
   // `&hooks=windows`: no launch hooks (Windows); `&hooks=nolug`: Linux without the LUG Helper.
   if (params.get('hooks') === 'windows') hooks = { supported: false, cli_on_path: false, scripts: [] };
@@ -788,9 +834,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     starorg.unavailable = syncs(channel) ? null : SYNC_LIVE_ONLY;
     const chars = SAMPLES.list_characters.characters;
     const ticked = new Set(starorg.sync_characters.length ? starorg.sync_characters.filter((x) => x.ticked).map((x) => x.id) : chars.map((x) => x.id));
-    starorg.sync_characters = chars.map((x) => ({ id: x.id, name: x.name, ticked: ticked.has(x.id), owned: c?.owned.get(x.id)?.length ?? 0 }));
+    starorg.sync_characters = chars.map((x) => ({ id: x.id, name: x.name, ticked: ticked.has(x.id), owned: ownedCount(c, x.id) }));
     const union = new Set<string>();
-    for (const t of ticked) for (const b of c?.owned.get(t) ?? []) union.add(b.name);
+    for (const t of ticked) for (const b of [...(c?.owned.get(t) ?? []), ...(c?.marked.get(t)?.values() ?? [])]) union.add(b.name);
     starorg.push_count = union.size;
     starorg.enabled = settings.network.starorg;
     starorg.environment = settings.starorg.environment;
@@ -800,7 +846,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const charactersView = (c: Chan): T.CharactersView => ({
     ...clone(SAMPLES.list_characters),
     channel: c.summary.channel,
-    characters: SAMPLES.list_characters.characters.filter((x) => !c.forgotten.has(x.id)).map((x) => ({ ...x, owned: c.owned.get(x.id)?.length ?? 0 })),
+    characters: SAMPLES.list_characters.characters.filter((x) => !c.forgotten.has(x.id)).map((x) => ({ ...x, owned: ownedCount(c, x.id) })),
     active: clone(c.active),
     last_import: c.lastImport ?? null,
     shared_with: c.summary.channel === 'HOTFIX' ? 'LIVE' : null,
@@ -811,8 +857,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       : (SAMPLES.list_characters.notice ?? null),
   });
   const starorgGuild = (): string => {
-    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
-    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).');
+    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings > Online and privacy first.');
+    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings > Online and privacy > StarOrg Tools).');
     return starorg.guild!;
   };
   const firstRun = () => !installs.some((i) => i.channels.some((c) => c.set_up));
@@ -1020,24 +1066,28 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
+    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', gunsDemo: Math.min(24, Number(params.get('guns')) || 0) || undefined, holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
       // The display page with the same mock parameters, in a popup of its last size.
-      openDisplay: (req) => {
+      wayland: params.get('session') === 'wayland',
+      openDisplay: (req, slot) => {
         if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
         const q = new URLSearchParams(window.location.search);
         q.set('window', 'display');
+        if (slot > 1) q.set('slot', String(slot));
         q.delete('screen');
-        return window.open(`?${q}`, 'starorg-telemetry-display', `popup,width=${req.width ?? 1280},height=${req.height ?? 360}`);
+        return window.open(`?${q}`, `starorg-telemetry-display-${slot}`, `popup,width=${req.width ?? 1280},height=${req.height ?? 360}`);
       },
     },
   );
   // `&telemetry=missions` (or `gamelog`) also turns on Game.log events and Missions;
   // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES), `&away=<state>` an
   // away view on the Now tab (AWAY_DEMO_STATES).
-  const teleParam = params.get('telemetry');
+  // `&plugins=mix|on` start Live telemetry too, unless `&telemetry=` says otherwise.
+  const ownPlugins = params.get('plugins');
+  const teleParam = params.get('telemetry') ?? (ownPlugins === 'on' || ownPlugins === 'mix' || ownPlugins === 'nodevices' ? 'on' : null);
   if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
@@ -1096,13 +1146,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
   // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
   // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
+  // Without `relay=` (or with `&relay=off`) the relay plugin is off, as in a new install;
+  // `&relay=on`: on, nothing set up.
   // `&relay=unavailable`: a build without the relay (no relay control anywhere).
   const relay = createRelayMock(
-    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m) => addLog('info', null, null, m),
       telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
+      changed: () => pluginsMock.changed(),
     },
   );
 
@@ -1115,15 +1168,102 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&overlay=on` answers switched on and listening (the card, for renders);
   // `&overlay=unavailable` is a build without the overlay.
   const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
-  const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
+  const overlayMock = createOverlayMock(
+    overlayArgs.sample,
+    (c, m) => fail(c, m),
+    overlayArgs.demo,
+    (slot) => (cockpit.handlers.cockpit_layouts_get().doc.overlays?.[slot] as { name: string } | undefined) ?? null,
+  );
+  // Plugins list (mock-plugins.ts): the Rust sample's rows; `&plugins=none` (no plugin: the
+  // card is hidden), `&plugins=error` (the host refused the compiled-in set).
+  /** The windows that read Live telemetry's status again when its plugin switch changes. */
+  const telemetryChanged = new Set<() => void>();
+  let virpilOn = ownPlugins === 'on' || ownPlugins === 'mix';
+  if (ownPlugins === 'on') {
+    void telemetry.handlers.telemetry_bridge_configure({ req: { enabled: true, port: 8765 } });
+    mcp = clone(SAMPLES.set_mcp_enabled);
+  }
+  // Joystick slots (mock-joysticks.ts): off; `&joysticks=<state>` turns it on in that state.
+  const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
+  const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
+    relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
+    setRelayPlugin: (on) => relay.setPlugin(on),
+    telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
+    joysticks: joysticksMock,
+    ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
+      ? {
+          switches: {
+            'tools.starorg.telemetry': {
+              get: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
+              set: (on: boolean) => {
+                const s = telemetry.handlers.telemetry_status({}) as T.TelemetryStatus;
+                void telemetry.handlers.telemetry_configure({ req: { target: null, settings: { ...s.settings, enabled: on }, replace_other: false } });
+                telemetryChanged.forEach((f) => f());
+              },
+            },
+            'tools.starorg.bridge': {
+              get: () => (telemetry.handlers.telemetry_bridge_status({}) as T.TelemetryBridgeStatus).settings.enabled,
+              set: (on: boolean) => {
+                const s = telemetry.handlers.telemetry_bridge_status({}) as T.TelemetryBridgeStatus;
+                void telemetry.handlers.telemetry_bridge_configure({ req: { ...s.settings, enabled: on } });
+              },
+            },
+            'tools.starorg.mcp': { get: () => mcp.running, set: (on: boolean) => void (mcp = clone(on ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status)) },
+            'tools.starorg.virpil': { get: () => virpilOn, set: (on: boolean) => void (virpilOn = on) },
+          },
+        }
+      : {}),
+  });
+  // Device lights (mock-devices.ts): the Rust samples (mock device, made-up Virpil-like
+  // devices); `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error`.
+  const devicesMock = createDevicesMock(
+    devicesMockFor(params.get('devices'), {
+      list: SAMPLES.devices_list ?? { channel: { install: '', channel: 'LIVE' }, availability: 'not_in_this_build', enabled: false, lights_work: false, provider: { state: 'off', reason: null, setup: null }, driving: null, read_only: false, load_error: null, warnings: [], devices: [] },
+      off: SAMPLES.devices_list_off,
+      unavailable: SAMPLES.devices_list_unavailable,
+      waiting: SAMPLES.devices_list_provider_waiting,
+      outputs: [SAMPLES.device_outputs, SAMPLES.device_outputs_strip, SAMPLES.device_outputs_remembered, SAMPLES.device_outputs_no_access, SAMPLES.device_outputs_untested, SAMPLES.device_outputs_unknown].filter((x): x is T.DeviceDetail => !!x),
+      bindings: SAMPLES.device_bindings ? [SAMPLES.device_bindings] : [],
+      catalogue: SAMPLES.signals_catalogue ?? { version: 1, signals: [] },
+    }),
+    (c, m) => fail(c, m),
+  );
+  // Content packs (mock-packs.ts): none installed; `&packs=damaged` (the list does not read); `&packs=demo` shows the Rust sample list
+  // (an installed pack, a local folder and one that does not read).
+  const noPacks: T.PacksStatus = { packs: [], dev: [], dev_errors: [], index: { state: 'ok', unread: 0, copies: [] } };
+  const packsMock = createPacksMock(
+    {
+      empty: SAMPLES.packs_list_empty ?? noPacks,
+      demo: SAMPLES.packs_list ?? noPacks,
+      preview: SAMPLES.packs_preview_file ?? null,
+      soundData: SAMPLES.packs_sound_data ?? { pack: '', alert: '', mime: 'audio/wav', data: '' },
+      documents: [...(SAMPLES.packs_documents ?? []), ...(SAMPLES.packs_documents_panel ?? []), ...(SAMPLES.packs_documents_screen ?? [])],
+      exportOptions: SAMPLES.packs_export_options ?? { sounds: [], unused_own: 0 },
+    },
+    (c, m) => fail(c, m),
+    params.get('packs') === 'demo',
+    () => cockpit.handlers.cockpit_layouts_get().doc,
+    params.get('packs') === 'damaged',
+  );
+
+  // The cockpit layouts file (mock-cockpit.ts): in memory, empty at first; `&designer=demo` starts
+  // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
+  const designerParam = params.get('designer');
+  const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
 
   const h: Handlers = {
+    ...cockpit.handlers,
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
     ...relay.handlers,
     ...lan.handlers,
     ...overlayMock.handlers,
+    ...pluginsMock.handlers,
+    ...devicesMock.handlers,
+    ...joysticksMock.handlers,
+    ...packsMock.handlers,
+    open_pending_link: () => null,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -1225,7 +1365,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const k = r.counts;
       if (c.profile.missions && c.profile.mission.owned_marker) {
         const who = c.active.resolved ?? '';
-        r.owned = { mode: 'auto', characters: [who], count: c.owned.get(who)?.length ?? 0, ambiguous: 0 };
+        r.owned = { mode: 'auto', characters: [who], count: ownedCount(c, who), ambiguous: 0 };
       }
       if (c.summary.interrupted_apply) {
         r.recovered = 'An earlier apply was interrupted; the file from before it was put back first.';
@@ -1356,7 +1496,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No network here: the three files appear with the sample's time.
     fetch_uex: () => {
-      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings -> Online and privacy first.');
+      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings > Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);
       addLog('info', 'uex', null, 'Downloaded UEX market data: 24,146 prices for 2,438 items, 2,598 for 124 commodities, at 826 terminals (7.9 MB)');
       return clone(uex);
@@ -1436,6 +1576,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const all = SAMPLES.mining_details_all;
       const hit = all.find((m) => m.id.toLowerCase() === q) ?? all.find((m) => m.commodity?.id.toLowerCase() === q || m.ores.some((o) => o.toLowerCase() === q)) ?? all.find((m) => m.commodity && short(m.id) === q);
       return { state: 'ready' as const, mineral: hit ? clone(hit) : null };
+    },
+    mining_scan: ({ req }) => {
+      const none = { signature: req.signature, exact: false, matches: [] };
+      if (!req.target) return { state: 'no-channel' as const, ...none };
+      if (!dataRead.has(id(req.target))) return { state: unread, ...none };
+      // The mock knows a few numbers; any other gets the last one's "closest" answer.
+      const all = SAMPLES.mining_scans;
+      return { ...clone(all.find((x) => x.signature === req.signature) ?? all[all.length - 1]!), signature: req.signature };
     },
     get_profile: ({ req }) => clone(chan(req).profile),
     preset_profile: ({ preset }) => presetProfile(preset),
@@ -1641,7 +1789,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return reposView();
     },
     preview_patch_repo: ({ req }) => {
-      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings -> Online and privacy first.');
+      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings > Online and privacy first.');
       return repoMock.preview(req.url);
     },
     cancel_patch_repo_preview: ({ req }) => {
@@ -1869,14 +2017,34 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       if (!who) fail('not-found', 'No such character in the logs.');
       if (req.before && !/^\d{4}-\d{2}-\d{2}/.test(req.before)) fail('invalid', 'Give a date like 2026-05-01.');
       // The mock's entries carry no times: a reset takes them all.
-      const removed = (c.owned.get(req.character) ?? []).map((b) => b.name);
-      if (!req.dry_run) c.owned.delete(req.character);
+      const removed = [...new Set([...(c.owned.get(req.character) ?? []), ...(c.marked.get(req.character)?.values() ?? [])].map((b) => b.name))];
+      if (!req.dry_run) {
+        c.owned.delete(req.character);
+        c.marked.delete(req.character);
+      }
       return { ...clone(SAMPLES.reset_character), channel: c.summary.channel, dry_run: req.dry_run, character: req.character, name: who!.name, before: removed.length, after: 0, removed };
+    },
+    set_blueprint_owned: async ({ req }) => {
+      if (delay > 0) await sleep(Math.min(delay, 1500));
+      const c = chan(req.target);
+      const channel = c.summary.channel;
+      const who = SAMPLES.list_characters.characters.find((x) => x.id === req.character && !c.forgotten.has(x.id)) ?? fail('not-found', 'no such character');
+      if (!SAMPLES.blueprint_finder.channels.some((x) => x.channel === channel && x.catalog !== null)) fail('not-found', `The blueprints of ${channel} are not read yet.`);
+      const q = req.blueprint.toLowerCase();
+      const row = SAMPLES.blueprint_finder.rows.find((r) => r.channels.includes(channel) && r.record !== null && (r.key === q || r.record.toLowerCase() === q)) ?? fail('not-found', `This blueprint is not in ${channel}'s build.`);
+      const marks = c.marked.get(req.character) ?? new Map<string, { name: string; at: string }>();
+      c.marked.set(req.character, marks);
+      const had = marks.has(row.key);
+      if (req.owned && !had) marks.set(row.key, { name: row.name, at: NOW });
+      if (!req.owned) marks.delete(row.key);
+      const owned = req.owned || (c.owned.get(req.character) ?? []).some((b) => b.name === row.name && !b.ambiguous);
+      return { channel, character: req.character, character_name: who.name, name: row.name, owned, changed: had !== req.owned };
     },
     forget_character: ({ req }) => {
       const c = chan(req.target);
       if (!CHARACTER_IDS.includes(req.character)) fail('not-found', 'No such character in the logs.');
       c.owned.delete(req.character);
+      c.marked.delete(req.character);
       c.forgotten.add(req.character);
       if (c.active.character === req.character || c.active.resolved === req.character) {
         c.active = { mode: 'auto', character: null, resolved: CHARACTER_IDS.find((x) => !c.forgotten.has(x)) ?? null, fallback_from: null, larger: null };
@@ -1885,7 +2053,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     starorg_status: ({ channel }) => starorgView(channel),
     starorg_login: ({ channel }) => {
-      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
+      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings > Online and privacy first.');
       signIn();
       return starorgView(channel);
     },
@@ -1940,7 +2108,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       liveOnly(channel);
       starorgGuild();
       const p = settings.starorg;
-      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');
+      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings > Online and privacy > StarOrg Tools > What to sync.');
       const reports: T.SyncReport[] = [];
       const skipped: string[] = [];
       const target = { install: installs[0]!.id, channel };
@@ -2041,7 +2209,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No system browser in the mock: the activity log records the click.
     open_link: ({ link }) => {
-      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store' };
+      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },
@@ -2158,7 +2326,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     const base = clone(installs[0]!.channels[2]!);
     const summary: T.ChannelSummary = { ...base, channel: name, set_up: false, status: { state: 'not-applied' }, language: 'english', language_value: null };
     installs[0]!.channels.push(summary);
-    chans.set(`${installs[0]!.id}/${name}`, { ...clone({ ...chans.get(`${installs[0]!.id}/PTU`)!, owned: new Map(), forgotten: new Set<string>() }), summary, owned: new Map(), forgotten: new Set() });
+    chans.set(`${installs[0]!.id}/${name}`, { ...clone({ ...chans.get(`${installs[0]!.id}/PTU`)!, owned: new Map(), forgotten: new Set<string>() }), summary, owned: new Map(), forgotten: new Set(), marked: new Map() });
   }
   // `&older=PTU,...`: those channels' game is older than LIVE's (hidden unless `&showolder=1`).
   each('older', (c) => (c.summary.build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' }));
@@ -2166,6 +2334,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&autoapply=1`: Settings > Game > "Always apply automatically when needed" on.
   settings.auto_apply = params.get('autoapply') === '1';
   if (params.get('installs') === '0') installs.length = 0;
+  // A switch changed in a plugin's own settings: the Plugins list says so, as the host does.
+  for (const name of ['telemetry_configure', 'telemetry_bridge_configure', 'set_mcp_enabled'] as const) {
+    const f = h[name] as unknown as (a: unknown) => unknown;
+    (h as unknown as Record<string, unknown>)[name] = (a: unknown) => {
+      const r = f(a);
+      pluginsMock.changed();
+      return r;
+    };
+  }
   const failing = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
   // `&busy=<n>`: the first n plan_setup calls find another process reading (code busy).
   let busyLeft = Number(params.get('busy') ?? 0);
@@ -2233,8 +2410,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return telemetry.onTelemetry(cb);
     },
     // One mock per page: no other window changes its status.
-    async onTelemetryStatus() {
-      return () => {};
+    async onTelemetryStatus(cb) {
+      const f = () => cb({ from: 'plugins' });
+      telemetryChanged.add(f);
+      return () => void telemetryChanged.delete(f);
     },
     async onTelemetryAlerts() {
       return () => {};
@@ -2248,9 +2427,24 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onRelayLink(cb) {
       return relay.onRelayLink(cb);
     },
+    // A link cannot reach the browser mock: no event ever (`?screen=` opens a screen instead).
+    async onOpenLink() {
+      return () => {};
+    },
     // No LAN view in this version: no event ever.
     async onLan() {
       return () => {};
+    },
+    // Plugins changes answer their own command; the relay's row follows the relay.
+    async onPlugins(cb) {
+      return pluginsMock.onChange(cb);
+    },
+    // One window: no other window saves the cockpit layouts.
+    async onCockpitLayouts() {
+      return () => {};
+    },
+    async onPacks(cb) {
+      return packsMock.onChange(cb);
     },
   };
 }

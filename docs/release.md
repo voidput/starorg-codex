@@ -1,7 +1,7 @@
 ---
 title: Release process
 tags: [release, ci]
-updated: 2026-11-15
+updated: 2026-12-23
 ---
 
 # Release process
@@ -22,7 +22,7 @@ and the throwaway dry run (first done for v0.0.1 in M0; still the way to test a 
 - `scripts/gen-notices.sh` (`about.toml`, `scripts/notices/`): `THIRD_PARTY_NOTICES.md`, the license
   texts of every shipped Rust crate (cargo-about) and frontend npm package. The release's `notices`
   job regenerates it from the release commit, uploads it as a release asset and passes it to the
-  `cli`, `app` and `store` jobs (CLI archives, the app's Footer -> About, installer resources).
+  `cli`, `app` and `store` jobs (CLI archives, the app's Footer > About, installer resources).
 - `.github/actions/windows-signing`: Azure Artifact Signing for the NSIS/MSI installers and the
   Windows CLI exe, only when the `AZURE_*` secrets and variables exist ([windows](windows.md#code-signing)).
 - `app/scripts/msix.ts`: writes `AppxManifest.xml` and stages the Store package
@@ -51,7 +51,9 @@ Config uses `release-type: simple` with extra-files that bump, together:
 
 - `Cargo.toml` `$.workspace.package.version`
 - `Cargo.lock` entries for every workspace member: `starorg-core`, `starorg-data`, `starorg-gamedata`, `starorg-net`,
-  `starorg-mcp`, `starorg-cli`, `starorg-codex-app`. Filter on `@.name.value`, not `@.name`: release-please's TOML parser wraps
+  `starorg-mcp`, `starorg-cli`, `starorg-codex-app`, and the 2.x crates (`starorg-signals`,
+  `starorg-plugin-api`, `starorg-plugin-host`, `starorg-devices`, ...; `release-please-config.json`
+  is the list). Filter on `@.name.value`, not `@.name`: release-please's TOML parser wraps
   each value in a tagged object, so `@.name=="x"` silently matches nothing ("No entries modified").
 - `app/package.json` `$.version`, `app/package-lock.json` `$.version` and `$.packages[''].version`
 
@@ -79,11 +81,64 @@ From the colour settings on, unknown `[enhance]` keys are **ignored with a warni
 (`profile-unknown-key` in apply and `build` reports); known keys are still validated and a
 bad value is still an error. So later additions read in this and newer builds.
 
+Profile schema 4 (2.x device lights) adds a `[devices]` table with its own `format`. A 1.x
+build reads a schema-4 file without complaint (it reads only `schema`, `preset` and
+`[enhance]`), shows no lights, and on save writes `schema = 3` and keeps `[devices]` as an
+unknown table. Back on 2.x the step from 3 to 4 only raises the number, so the lights come back.
+Release notes for the first 2.x build with device lights must say that going back to 1.x keeps
+the lights in the file but shows none.
+
+Device lights add one `config.toml` key, `[experimental] devices` (the switch of Virpil LEDs,
+off by default and stored as no key when off); a 1.x build ignores it. They ship behind the app
+feature `virpil`, off by default: a release built without it shows "Device lights are not part
+of this version". Release notes for the first build that turns the feature on must say: the
+experimental switch, that Virpil lights do nothing until device support is measured in (while
+`Layout::MEASURED` is `None`), the udev step on Linux, that nothing is written to a device's
+stored profile, and that the Store build has no device lights yet.
+
+The Plugins list (2.x, [plugin host spec](plans/specs/v2-plugin-host.md)) moves no setting and
+adds no key: Live telemetry, the bridge and the MCP server keep `[experimental] telemetry`,
+`[bridge] enabled` and the MCP server's unsaved switch, so a 1.x `config.toml` works unchanged in
+both directions and nothing is migrated. No profile schema change and no `OUTPUT_VERSION` change
+come with it. Release notes for the first 2.x alpha with the list say so in one line: "Plugins
+list in Settings > Advanced; Live telemetry, the telemetry bridge and the local MCP server are
+built-in plugins with the same switches as before; no setting moved."
+
+The update from 1.13 is tested with a profile the released 1.13.0 wrote with every setting used
+(`app/src-tauri/tests/fixtures/update-1.13`, `a_1_13_profile_keeps_everything_and_nothing_new_is_on`):
+nothing is lost, only what was on is on, and relay sharing stops. On 2026-12-24 the real 1.13.0 also
+opened what 2.0 left and gave the same answers, except that relay sharing stayed off.
+
+The telemetry relay is in the default build from 2.0 (the installers and the Store package; the
+1.x releases left it out). Release notes for 2.0 must say, in these words or shorter:
+
+- New: share chosen live telemetry with a relay your team runs (Settings > Add-ons > Plugins >
+  Telemetry relay). Off until you turn the plugin on, set it up and start sharing.
+- Whoever runs the relay and everyone in the room can read what you share, your Discord user id
+  and the name the relay shows. Other players' names, your wallet and ids are never sent.
+- `starorg-codex://relay/join` links work again: they fill in the setup, turn the plugin on if it is
+  off, and start nothing.
+- Sharing left on in 1.x is off after the update; the app asks once whether to start it again. The
+  sign-in, password and choices are kept.
+
+## Release notes by hand
+
+release-please writes the changelog from commit titles. A release that needs words for players has
+them in `docs/release-notes-<version>.md`, between `<!-- notes start -->` and `<!-- notes end -->`:
+[2.0.0](release-notes-2.0.0.md). Go through its check list, put the text above the list in
+the release pull request's `CHANGELOG.md` entry, and after publishing check that the GitHub release
+starts with it (the app's **What's new** reads that body, 40 lines at most). release-please rewrites
+its pull request on every push to `main`: add the text last, right before merging, or edit the
+published release.
+
+`feat!:` or `BREAKING CHANGE:` since 1.13.0 is what makes release-please pick 2.0.0
+(`feat(plugins)!: built-in plugin ids move ...` has it). Check the version in the pull request's title.
+
 ## Secrets and variables
 
 The signing secrets (the updater key and password, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
 `AZURE_TENANT_ID` and the four `MS_STORE_*` secrets) are environment secrets of the **`release`**
-environment (Settings -> Environments), which only `main` may use and which needs the owner's
+environment (Settings > Environments), which only `main` may use and which needs the owner's
 approval. Only the `cli`, `app` and `store` jobs name that environment, so no other workflow run
 or branch can read them. Do not add them as repository secrets. Variables and the Discord
 webhooks stay repository-wide.
@@ -145,5 +200,5 @@ releases are signed as before.
 
 ## Branch protection
 
-Rulesets on GitHub (Settings -> Rules): `main` blocks deletion and force pushes and requires signed
+Rulesets on GitHub (Settings > Rules): `main` blocks deletion and force pushes and requires signed
 commits; `release tags` (`refs/tags/v*`) blocks deleting, moving or force-updating a release tag.

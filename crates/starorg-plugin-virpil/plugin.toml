@@ -1,0 +1,22 @@
+# The Virpil LEDs plugin (v2-virpil-leds.md, "Manifest"), compiled in with include_str!.
+[plugin]
+id = "tools.starorg.virpil"
+name = "Virpil LEDs"
+description = "Lists Virpil devices and keeps the lights you set up. No light changes yet: nothing is sent to a device."
+version = "0.1.0"
+api = "1"
+kind = ["device"]
+experimental = true
+
+[depends]
+# Assumption (spec Open 3): no device is opened until telemetry runs.
+requires = ["tools.starorg.telemetry"]
+# The binding engine holds the stream, not the driver.
+holds = false
+
+[capabilities]
+# A device plugin gets output values, not signals: no `signals` key. No inputs in P3.
+actions = false
+hid = [{ vendor = 0x3344, usage_page = 0xFF00, feature_reports = [0x02] }]
+# The "written to" marker per device.
+storage = "64KiB"

@@ -1,16 +1,20 @@
 //! A manual LAN view host for driving pairing from a real browser (never part of `cargo test`'s
-//! default run: `#[ignore]`). It listens on a private address of this PC on the mock backend,
+//! default run: `#[ignore]`). It listens on a private address of this PC, or on 127.0.0.1 only, on the mock backend,
 //! serves the built paired page from `app/dist`, and takes the PC's side from files in a
 //! control folder, so a headless browser (or a phone) can pair against it:
 //!
 //! ```sh
-//! LAN_HARNESS_IP=10.2.43.225 LAN_HARNESS_PORT=8790 LAN_HARNESS_DIR=$PWD/target/lan-harness \
+//! LAN_HARNESS_IP=127.0.0.1 LAN_HARNESS_PORT=8790 LAN_HARNESS_DIR=$PWD/target/lan-harness \
 //!   cargo test -p starorg-codex-app --features lan lan::harness -- --ignored --nocapture
 //! ```
 //!
 //! Commands (write one word to `<dir>/cmd`; it is taken and removed): `open` (a pairing window;
 //! its URL goes to `<dir>/pair.url` and its code to `<dir>/pair.code`, files only), `accept`,
-//! `decline`, `cancel`, `restart` (a new host over the same device file, like an app restart),
+//! `decline`, `cancel`, `screens` and `actions` (turn that switch on for every device, `noscreens`
+//! and `noactions` off; `actions`
+//! also allows game actions), `screen <id>` (the PC sets that cockpit screen for every
+//! device; `screen` alone: the device chooses), `layouts` (saves `<dir>/layouts.json` as the cockpit
+//! layouts file), `restart` (a new host over the same device file, like an app restart),
 //! `quit`. `<dir>/state.json` says whether a window is open and what request waits; every
 //! Activity line the host writes goes to `<dir>/activity.log`.
 
@@ -62,7 +66,12 @@ struct Run {
 impl Run {
     fn new(ip: IpAddr, port: u16, dir: &Path, dist: &Path, tokens: Arc<dyn TokenStore>) -> Self {
         let mut b = MockBackend::default();
-        b.telemetry.set_lan(LanHost::with_availability(true));
+        // 127.0.0.1: a loopback socket of this PC only (a headless browser on it).
+        b.telemetry.set_lan(if ip.is_loopback() {
+            LanHost::loopback_for_tests()
+        } else {
+            LanHost::with_availability(true)
+        });
         let b = Arc::new(b);
         let weak: BackendRef = Arc::downgrade(&b) as _;
         let lan = b.telemetry.lan().clone();
@@ -82,13 +91,18 @@ impl Run {
                 let _ = b.telemetry_bridge_sync();
             }
         }));
-        let changes = lan.sync(Some((ip, port)));
+        let asked = if ip.is_loopback() {
+            IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2))
+        } else {
+            ip
+        };
+        let changes = lan.sync(Some((asked, port)));
         eprintln!("harness: {changes:?}");
         // LAN view's own settings, and Live telemetry on (the mock's PTU channel streams):
         // a device's open event stream then holds the stream, as in the app.
         b.tele().lan = starorg_core::config::LanPrefs {
             enabled: true,
-            bind: Some(ip.to_string()),
+            bind: Some(asked.to_string()),
             port,
         };
         if std::env::var("LAN_HARNESS_TELEMETRY").as_deref() != Ok("off") {
@@ -205,6 +219,41 @@ fn harness() {
                 }
             }
             "cancel" => h.pair_cancel(),
+            "layouts" => {
+                use crate::contract::cockpit::{CockpitBackend as _, CockpitLayoutsSave};
+                let Some(r) = &run else { break };
+                let text = fs::read_to_string(dir.join("layouts.json")).unwrap_or_default();
+                let base_rev = r.b.cockpit_layouts_get().map_or(0, |v| v.doc.rev);
+                let out = serde_json::from_str(&text)
+                    .map_err(|e| e.to_string())
+                    .and_then(|doc| {
+                        r.b.cockpit_layouts_save(CockpitLayoutsSave { doc, base_rev })
+                            .map_err(|e| e.message)
+                    });
+                eprintln!("harness: layouts -> {:?}", out.map(|v| v.doc.rev));
+            }
+            "screens" | "noscreens" | "actions" | "noactions" => {
+                let Some(r) = &run else { break };
+                let devices = lock(&h.core.devices).list();
+                for d in devices {
+                    if c.ends_with("screens") {
+                        let _ = h.device_screens(&d.id, c == "screens");
+                    } else {
+                        let _ = h.device_update(&d.id, None, Some(c == "actions"));
+                    }
+                }
+                if c == "actions" {
+                    r.b.tele().settings.triggers = true;
+                }
+            }
+            _ if c == "screen" || c.starts_with("screen ") => {
+                let id = c.strip_prefix("screen ").map(str::to_owned);
+                let devices = lock(&h.core.devices).list();
+                for d in devices {
+                    let out = h.device_screen(&d.id, id.clone());
+                    eprintln!("harness: {c} -> {:?}", out.map_err(|e| e.message));
+                }
+            }
             "restart" => {
                 drop(run.take());
                 run = Some(Run::new(ip, port, &dir, &dist, tokens.clone()));

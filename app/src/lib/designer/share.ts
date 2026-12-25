@@ -1,0 +1,499 @@
+/**
+ * Sharing panels, looks and screen designs (docs/plans/specs/v2-panel-designer.md 6; cockpit spec
+ * 8): a file, or a code for chat, and the import preview shown before anything is saved.
+ *
+ * File (`<name>.codexlayout.json`): the cockpit layout file's envelope with the kinds this spec
+ * adds:
+ *
+ *   { "format": "starorg-codex-layout", "version": 1, "kind": "panel" | "look" | "mfd",
+ *     "name", "app", "panels": [...], "looks": [...], "layouts": [...] }
+ *
+ * `mfd` is one design with the user panels and the user look it uses. Ids are replaced by short
+ * indexes (`u0`: the file's first panel, `l0`: its first look; built-in ids stay). No author, no
+ * date, no input kind of a screen. A bare panel or look document is read too.
+ *
+ * Code: `SCL1.` + base64url(deflate-raw(minified JSON)) + `.` + CRC-32 of the JSON's UTF-8 bytes
+ * (8 lower-case hex); `SCL0.` the same without compression where the webview has no
+ * `CompressionStream`. Base64url without padding.
+ *
+ * Import (untrusted): the size caps first (a file 256 KB, a code 64 K characters, inflated 512 KB
+ * with a counting reader that stops early), never parsing more; then format and version (newer:
+ * refused); then every panel through `parsePanel` (dangerous buttons removed unless kept by hand),
+ * every look through `parseLook` and `checkLook`, the design through `parseDesign`. The preview
+ * lists each button as its label beside its real action (relabelled ones marked), identity
+ * bindings by name, what needs a newer version, removed dangerous buttons, contrast failures.
+ * Applying gives everything fresh ids and a name no existing item has ("Name (imported)",
+ * numbered on a clash): nothing is ever written over.
+ *
+ * Pure apart from the code's (de)compression streams; node tests (tests/designershare.test.ts).
+ */
+import { BUILTIN_PANELS } from './builtins/index.ts';
+import { DESIGN_KIND, designLookRefs, designPanelRefs, parseDesign, type Design } from './designs.ts';
+import { copyName, freshId } from './editor.ts';
+import { BUILTIN_LOOKS, LOOK_FORMAT, checkLook, isBuiltinLookId, parseLook, type Look, type LookFailure, type LookIssue } from './look.ts';
+import { DANGEROUS_ACTIONS, PANEL_FORMAT, buttonsOf, parsePanel, toStored, type ButtonEntry, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
+import type { InputKind } from './shapes.ts';
+
+export const SHARE_FORMAT = 'starorg-codex-layout';
+export const SHARE_VERSION = 1;
+export type ShareKind = 'panel' | 'look' | 'mfd';
+export const FILE_MAX_BYTES = 256 * 1024;
+export const CODE_MAX_CHARS = 64 * 1024;
+export const INFLATED_MAX_BYTES = 512 * 1024;
+export const FILE_SUFFIX = '.codexlayout.json';
+
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
+const own = (o: Raw, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
+
+export interface ShareFile {
+  fileName: string;
+  text: string;
+}
+
+/** A file name from an item's name: lower-case words joined by `-`, never empty. */
+export function fileNameFor(name: string): string {
+  const base = name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return `${base || 'shared'}${FILE_SUFFIX}`;
+}
+
+/**
+ * A panel as it is written out: rebuilt by allowlist (nothing but named fields leaves), and an
+ * element kind this build does not know (a `placeholder`) written back under its own kind name
+ * with its place, so a newer build reading the file still knows what it was.
+ */
+export function cleanPanel(p: Panel): Panel {
+  const r = parsePanel(JSON.parse(JSON.stringify(toStored(p, false))), { source: 'stored' });
+  return toStored(r.ok ? r.panel : p, false);
+}
+
+function cleanLook(l: Look): Look {
+  const r = parseLook(JSON.parse(JSON.stringify(l)));
+  return r.ok ? r.look : l;
+}
+
+function envelope(kind: ShareKind, name: string, app: string, body: { panels?: Panel[]; looks?: Look[]; layouts?: Raw[] }): ShareFile {
+  const doc = { format: SHARE_FORMAT, version: SHARE_VERSION, kind, name, app, ...body };
+  return { fileName: fileNameFor(name), text: `${JSON.stringify(doc, null, 2)}\n` };
+}
+
+export function exportPanel(p: Panel, app: string): ShareFile {
+  return envelope('panel', p.name, app, { panels: [cleanPanel(p)] });
+}
+
+export function exportLook(l: Look, app: string): ShareFile {
+  return envelope('look', l.name, app, { looks: [cleanLook(l)] });
+}
+
+/**
+ * One of the user's own panels or looks as a file of a content pack (`panels/<name>.json`,
+ * `looks/<name>.json`): the bare document, rebuilt by the same clean-up as sharing, so it
+ * carries no id of this PC. `packs_export` names the file from the document's name.
+ */
+export function packDocText(kind: 'panel', p: Panel): string;
+export function packDocText(kind: 'look', l: Look): string;
+export function packDocText(kind: 'panel' | 'look', x: Panel | Look): string {
+  return `${JSON.stringify(kind === 'panel' ? cleanPanel(x as Panel) : cleanLook(x as Look), null, 2)}\n`;
+}
+
+/**
+ * One design with the user panels and the user look it uses (`mfd`). `userPanel` / `userLook`
+ * give the user's own by id (null: a built-in or a missing one, kept by id).
+ */
+export function exportDesign(d: Design, app: string, userPanel: (id: string) => Panel | null, userLook: (id: string) => Look | null): ShareFile {
+  const panels: Panel[] = [];
+  const panelIdx = new Map<string, string>();
+  for (const ref of designPanelRefs(d)) {
+    const p = userPanel(ref);
+    if (p) {
+      panelIdx.set(ref, `u${panels.length}`);
+      panels.push(cleanPanel(p));
+    }
+  }
+  const looks: Look[] = [];
+  const lookIdx = new Map<string, string>();
+  for (const ref of designLookRefs(d)) {
+    const l = userLook(ref);
+    if (l) {
+      lookIdx.set(ref, `l${looks.length}`);
+      looks.push(cleanLook(l));
+    }
+  }
+  const pageIdx = new Map(d.pages.map((p, i) => [p.id, `page-${i + 1}`]));
+  const out: Raw = {
+    kind: DESIGN_KIND,
+    id: 'd0',
+    name: d.name,
+    ...(d.made_for ? { made_for: d.made_for } : {}),
+    hints: { shape: d.hints.shape, look: lookIdx.get(d.hints.look) ?? d.hints.look, ...(d.hints.follow_maker ? { follow_maker: true } : {}) },
+    pages: d.pages.map((p, i) => {
+      const ids = new Map(p.panels.map((x, k) => [x.id, `p${k + 1}`]));
+      const forms: Raw = {};
+      for (const [s, items] of Object.entries(p.forms)) forms[s] = (items ?? []).map((it) => ({ p: ids.get(it.p) ?? it.p, x: it.x, y: it.y, w: it.w, h: it.h }));
+      return {
+        id: `page-${i + 1}`,
+        name: p.name,
+        ...(p.look ? { look: lookIdx.get(p.look) ?? p.look } : {}),
+        panels: p.panels.map((x) => ({ id: ids.get(x.id)!, panel: panelIdx.get(x.panel) ?? x.panel })),
+        forms,
+      };
+    }),
+    ...(d.logic ? { logic: { on: d.logic.on, rules: d.logic.rules.filter((r) => pageIdx.has(r.page)).map((r) => ({ when: r.when, page: pageIdx.get(r.page)! })), default: d.logic.default ? (pageIdx.get(d.logic.default) ?? null) : null, wait_ms: d.logic.wait_ms } } : {}),
+  };
+  return envelope('mfd', d.name, app, { panels, looks, layouts: [out] });
+}
+
+// ---- Reading ------------------------------------------------------------------------------------
+
+export type ReadResult = { ok: true; doc: Raw; bytes: number } | { ok: false; error: string };
+
+/** UTF-8 length of a text (what the file caps count). */
+export function byteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+/** A shared text read as JSON: the byte cap first (never parsed past it), then JSON. */
+export function readShareText(text: string, maxBytes = FILE_MAX_BYTES): ReadResult {
+  if (typeof text !== 'string') return { ok: false, error: 'Not text.' };
+  // A UTF-8 byte is at least one UTF-16 unit, so a text over the cap in units is over it in bytes.
+  if (text.length > maxBytes) return { ok: false, error: `Larger than ${Math.round(maxBytes / 1024)} KB.` };
+  const bytes = byteLength(text);
+  if (bytes > maxBytes) return { ok: false, error: `Larger than ${Math.round(maxBytes / 1024)} KB.` };
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'Not a shared panel, look or design (the text is not JSON).' };
+  }
+  const o = obj(v);
+  if (!o) return { ok: false, error: 'Not a shared panel, look or design.' };
+  return { ok: true, doc: o, bytes };
+}
+
+export interface PanelPreview {
+  index: number;
+  name: string;
+  panel: Panel;
+  buttons: ButtonEntry[];
+  removed: ButtonEntry[];
+  newer: NewerItem[];
+  identity: { path: string; signal: string; count?: number }[];
+  issues: PanelIssue[];
+  /** Actions the game does not list now (they show disabled until it does). */
+  unlisted: string[];
+}
+
+export interface LookPreview {
+  index: number;
+  name: string;
+  look: Look;
+  failures: LookFailure[];
+  issues: LookIssue[];
+}
+
+export interface DesignPreview {
+  design: Design;
+  pages: { name: string; panels: string[] }[];
+  /** Panel refs the file does not carry and this build has no built-in for. */
+  missing: string[];
+}
+
+export interface ImportPreview {
+  kind: ShareKind;
+  name: string;
+  /** Set when the file says which app version made it. */
+  app: string | null;
+  madeFor: InputKind | null;
+  panels: PanelPreview[];
+  looks: LookPreview[];
+  design: DesignPreview | null;
+  /** Items that could not be read at all. */
+  unreadable: string[];
+}
+
+export interface PreviewOpts {
+  keepDangerous?: boolean;
+  dangerous?: readonly string[];
+  /** Actions the game lists now; null when unknown (nothing marked). */
+  gameActions?: ReadonlySet<string> | null;
+}
+
+function previewPanel(raw: unknown, index: number, opts: PreviewOpts, unreadable: string[]): PanelPreview | null {
+  const text = JSON.stringify(raw);
+  const r = parsePanel(raw, { source: 'import', keepDangerous: !!opts.keepDangerous, dangerous: opts.dangerous ?? DANGEROUS_ACTIONS, textLength: text?.length ?? 0 });
+  if (!r.ok) {
+    unreadable.push(`Panel ${index + 1}: ${r.error}`);
+    return null;
+  }
+  const buttons = buttonsOf(r.panel, { dangerous: opts.dangerous ?? DANGEROUS_ACTIONS });
+  const unlisted = opts.gameActions ? [...new Set(buttons.map((b) => b.action).filter((a) => !opts.gameActions!.has(a)))] : [];
+  return { index, name: r.panel.name, panel: r.panel, buttons, removed: r.removed, newer: r.newer, identity: r.identity, issues: r.issues, unlisted };
+}
+
+function previewLook(raw: unknown, index: number, unreadable: string[]): LookPreview | null {
+  const r = parseLook(raw, { textLength: JSON.stringify(raw)?.length ?? 0 });
+  if (!r.ok) {
+    unreadable.push(`Look ${index + 1}: ${r.error}`);
+    return null;
+  }
+  return { index, name: r.look.name, look: r.look, failures: checkLook(r.look), issues: r.issues };
+}
+
+const list = (v: unknown, cap: number): unknown[] => (Array.isArray(v) ? v.slice(0, cap) : []);
+
+/** What a shared document holds, read for the preview; an error when it cannot be imported at all. */
+export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; preview: ImportPreview } | { ok: false; error: string } {
+  const unreadable: string[] = [];
+  const format = own(doc, 'format');
+  // A bare panel or look document.
+  if (format === PANEL_FORMAT) {
+    const p = previewPanel(doc, 0, opts, unreadable);
+    if (!p) return { ok: false, error: unreadable[0] ?? 'Not a panel.' };
+    return { ok: true, preview: { kind: 'panel', name: p.name, app: null, madeFor: null, panels: [p], looks: [], design: null, unreadable } };
+  }
+  if (format === LOOK_FORMAT) {
+    const l = previewLook(doc, 0, unreadable);
+    if (!l) return { ok: false, error: unreadable[0] ?? 'Not a look.' };
+    return { ok: true, preview: { kind: 'look', name: l.name, app: null, madeFor: null, panels: [], looks: [l], design: null, unreadable } };
+  }
+  if (format !== SHARE_FORMAT) return { ok: false, error: 'Not a shared panel, look or design.' };
+  const version = own(doc, 'version');
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { ok: false, error: 'The file has no version.' };
+  if (version > SHARE_VERSION) return { ok: false, error: 'Made by a newer version of the app: update to import it.' };
+  const kind = own(doc, 'kind');
+  if (kind !== 'panel' && kind !== 'look' && kind !== 'mfd') {
+    return { ok: false, error: typeof kind === 'string' && /^[a-z]{1,16}$/.test(kind) ? `A ${kind} file: this version imports panels, looks and designs.` : 'Not a shared panel, look or design.' };
+  }
+  const app = typeof own(doc, 'app') === 'string' ? cleanApp(own(doc, 'app') as string) : null;
+  // Each kind carries only its own items: a look file's panels (or a panel file's looks) are not read.
+  const panels = list(kind === 'look' ? undefined : own(doc, 'panels'), kind === 'panel' ? 1 : 64)
+    .map((p, i) => previewPanel(p, i, opts, unreadable))
+    .filter((p): p is PanelPreview => !!p);
+  const looks = list(kind === 'panel' ? undefined : own(doc, 'looks'), kind === 'look' ? 1 : 8)
+    .map((l, i) => previewLook(l, i, unreadable))
+    .filter((l): l is LookPreview => !!l);
+  let design: DesignPreview | null = null;
+  if (kind === 'mfd') {
+    const r = parseDesign(list(own(doc, 'layouts'), 1)[0]);
+    if (!r) return { ok: false, error: 'The file holds no design.' };
+    const names = new Map<string, string>();
+    panels.forEach((p) => names.set(`u${p.index}`, p.name));
+    const missing: string[] = [];
+    const pages = r.design.pages.map((pg) => ({
+      name: pg.name,
+      panels: pg.panels.map((x) => {
+        const n = names.get(x.panel) ?? (Object.hasOwn(BUILTIN_PANELS, x.panel) ? BUILTIN_PANELS[x.panel]!.name : null);
+        if (n === null && !missing.includes(x.panel)) missing.push(x.panel);
+        return n ?? `${x.panel} (needs a newer version)`;
+      }),
+    }));
+    design = { design: r.design, pages, missing };
+  }
+  if (kind === 'panel' && !panels.length) return { ok: false, error: unreadable[0] ?? 'The file holds no panel.' };
+  if (kind === 'look' && !looks.length) return { ok: false, error: unreadable[0] ?? 'The file holds no look.' };
+  const name = design?.design.name ?? panels[0]?.name ?? looks[0]?.name ?? 'Imported';
+  return { ok: true, preview: { kind, name, app, madeFor: design?.design.made_for ?? null, panels, looks, design, unreadable } };
+}
+
+function cleanApp(s: string): string | null {
+  return /^[0-9A-Za-z.+-]{1,32}$/.test(s) ? s : null;
+}
+
+export interface ImportTaken {
+  panelIds: Iterable<string>;
+  lookIds: Iterable<string>;
+  designIds: Iterable<string>;
+  panelNames: Iterable<string>;
+  lookNames: Iterable<string>;
+  designNames: Iterable<string>;
+}
+
+export interface ImportResult {
+  panels: { id: string; panel: Panel }[];
+  looks: { id: string; look: Look }[];
+  design: Design | null;
+}
+
+/**
+ * What an import adds: every item with a fresh id and a name no existing item has ("(imported)",
+ * numbered on a clash); a design's refs moved to the new ids. Nothing is written over.
+ */
+export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => number = Math.random): ImportResult {
+  const panelIds = [...taken.panelIds];
+  const lookIds = [...taken.lookIds];
+  const panelNames = [...taken.panelNames];
+  const lookNames = [...taken.lookNames];
+  const pmap = new Map<string, string>();
+  const panels = p.panels.map((x) => {
+    const id = freshId('panel', [...panelIds, ...Object.keys(BUILTIN_PANELS)], rand);
+    panelIds.push(id);
+    const name = panelNames.includes(x.panel.name) ? copyName(x.panel.name, panelNames, 'imported') : x.panel.name;
+    panelNames.push(name);
+    pmap.set(`u${x.index}`, id);
+    return { id, panel: { ...x.panel, name } };
+  });
+  const lmap = new Map<string, string>();
+  const looks = p.looks.map((x) => {
+    const id = freshId('look', lookIds, rand);
+    lookIds.push(id);
+    const name = lookNames.includes(x.look.name) ? copyName(x.look.name, lookNames, 'imported') : x.look.name;
+    lookNames.push(name);
+    lmap.set(`l${x.index}`, id);
+    return { id, look: { ...x.look, name } };
+  });
+  let design: Design | null = null;
+  if (p.design) {
+    const d = structuredClone(p.design.design) as Design;
+    d.id = freshId('design', taken.designIds, rand);
+    // Names of this PC's packs are no part of a shared file.
+    delete d.pack_items;
+    const names = [...taken.designNames];
+    if (names.includes(d.name)) d.name = copyName(d.name, names, 'imported');
+    const look = (ref: string) => lmap.get(ref) ?? (isBuiltinLookId(ref) ? ref : 'hud');
+    d.hints = { ...d.hints, look: look(d.hints.look) };
+    for (const pg of d.pages) {
+      if (pg.look) pg.look = look(pg.look);
+      for (const x of pg.panels) x.panel = pmap.get(x.panel) ?? x.panel;
+    }
+    design = d;
+  }
+  return { panels, looks, design };
+}
+
+/** The built-in look a ref names, for a preview (user looks are looked up by the caller). */
+export const builtinLook = (ref: string): Look | null => (isBuiltinLookId(ref) ? BUILTIN_LOOKS[ref] : null);
+
+// ---- Codes --------------------------------------------------------------------------------------
+
+let CRC: Uint32Array | null = null;
+
+/** CRC-32 (IEEE) of bytes. */
+export function crc32(bytes: Uint8Array): number {
+  if (!CRC) {
+    CRC = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      CRC[n] = c >>> 0;
+    }
+  }
+  let c = 0xffffffff;
+  for (const b of bytes) c = CRC[(c ^ b) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+export function toBase64Url(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function fromBase64Url(s: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]*$/.test(s)) return null;
+  try {
+    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+const hex8 = (n: number) => n.toString(16).padStart(8, '0');
+
+async function pipeAll(input: Uint8Array, stream: { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }, cap: number): Promise<Uint8Array | null> {
+  const writer = stream.writable.getWriter();
+  // Fed in small chunks (queued, not awaited: the reader below pulls them through), so a reader
+  // that stops at the cap leaves the rest unfed.
+  for (let i = 0; i < input.length; i += 4096) void writer.write(input.subarray(i, i + 4096) as Uint8Array<ArrayBuffer>).catch(() => {});
+  void writer.close().catch(() => {});
+  const reader = stream.readable.getReader();
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      n += value.length;
+      // A counting reader: stops as soon as the output passes the cap (a deflate bomb).
+      if (n > cap) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      parts.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}
+
+/**
+ * A share code for minified JSON text: `SCL1.` (deflate-raw) where the webview can compress, else
+ * `SCL0.`; null when the code would be longer than an import takes (CODE_MAX_CHARS): share the
+ * file instead.
+ */
+export async function encodeShareCode(json: string): Promise<string | null> {
+  const code = await encodeRaw(json);
+  return code.length <= CODE_MAX_CHARS ? code : null;
+}
+
+async function encodeRaw(json: string): Promise<string> {
+  const bytes = new TextEncoder().encode(json);
+  const sum = hex8(crc32(bytes));
+  if (typeof CompressionStream === 'function') {
+    const z = await pipeAll(bytes, new CompressionStream('deflate-raw') as unknown as { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }, Number.MAX_SAFE_INTEGER);
+    if (z) return `SCL1.${toBase64Url(z)}.${sum}`;
+  }
+  return `SCL0.${toBase64Url(bytes)}.${sum}`;
+}
+
+/** The JSON text a share code carries: caps, base64url, inflate (stopping past 512 KB) and checksum checked. */
+export async function decodeShareCode(code: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  const c = code.trim();
+  if (c.length > CODE_MAX_CHARS) return { ok: false, error: `The code is longer than ${CODE_MAX_CHARS / 1024} K characters.` };
+  const m = /^SCL([01])\.([A-Za-z0-9_-]+)\.([0-9a-fA-F]{8})$/.exec(c);
+  if (!m) return { ok: false, error: /^SCL[2-9]\./.test(c) ? 'Made by a newer version of the app: update to import it.' : 'Not a share code (it starts with SCL1. or SCL0.).' };
+  const raw = fromBase64Url(m[2]!);
+  if (!raw) return { ok: false, error: 'The code is damaged.' };
+  let bytes: Uint8Array | null = raw;
+  if (m[1] === '1') {
+    if (typeof DecompressionStream !== 'function') return { ok: false, error: 'This window cannot read compressed codes.' };
+    bytes = await pipeAll(raw, new DecompressionStream('deflate-raw') as unknown as { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }, INFLATED_MAX_BYTES);
+    if (!bytes) return { ok: false, error: `The code is damaged or holds more than ${INFLATED_MAX_BYTES / 1024} KB.` };
+  } else if (bytes.length > INFLATED_MAX_BYTES) return { ok: false, error: `The code holds more than ${INFLATED_MAX_BYTES / 1024} KB.` };
+  if (hex8(crc32(bytes)) !== m[3]!.toLowerCase()) return { ok: false, error: 'The code is damaged (its checksum does not match).' };
+  try {
+    return { ok: true, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    return { ok: false, error: 'The code is damaged.' };
+  }
+}
+
+/** A file's text or a pasted code, read into a document under the right caps. */
+export async function readShared(input: string): Promise<ReadResult> {
+  const t = input.trim();
+  if (/^SCL\d\./.test(t)) {
+    const d = await decodeShareCode(t);
+    if (!d.ok) return d;
+    return readShareText(d.text, INFLATED_MAX_BYTES);
+  }
+  return readShareText(input);
+}
+
+/** The minified JSON a code carries for a file (the file's own text, minified). */
+export function minify(file: ShareFile): string {
+  return JSON.stringify(JSON.parse(file.text));
+}

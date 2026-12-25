@@ -1,0 +1,9 @@
+schema = 1
+id = "user-my-typo-fix"
+title = "My typo fix"
+description = "Synthetic"
+
+[[loc]]
+key = "filler_key_001"
+op = "append"
+value = " fixed"

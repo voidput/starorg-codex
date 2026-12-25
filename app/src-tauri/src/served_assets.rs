@@ -73,7 +73,22 @@ pub struct Served {
 pub struct Page {
     pub html: Arc<Vec<u8>>,
     pub files: Vec<Served>,
+    /// Closure files read only when first asked for ([`LAZY_EXT`]: the voice lines, about
+    /// 10 MB in all, most never played).
+    pub lazy: Vec<Lazy>,
     pub manifest_hash: String,
+}
+
+/// File extensions served from [`Page::lazy`]: not read when the server starts.
+pub const LAZY_EXT: &[&str] = &["ogg"];
+
+/// A closure file read on its first request: its route, the build path to read and its type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lazy {
+    pub route: String,
+    pub path: String,
+    pub content_type: String,
+    pub immutable: bool,
 }
 
 pub fn page(assets: &dyn RemoteAssets, entry: &str) -> Option<Page> {
@@ -82,8 +97,18 @@ pub fn page(assets: &dyn RemoteAssets, entry: &str) -> Option<Page> {
     manifest.get(entry)?;
     let (html, _) = assets.get(entry)?;
     let mut files = Vec::new();
+    let mut lazy = Vec::new();
     for f in closure_of(&manifest, entry) {
         if f == entry {
+            continue;
+        }
+        if LAZY_EXT.contains(&f.rsplit('.').next().unwrap_or_default()) {
+            lazy.push(Lazy {
+                route: format!("/{f}"),
+                content_type: media_type(&f, "application/octet-stream"),
+                immutable: f.starts_with("assets/"),
+                path: f,
+            });
             continue;
         }
         if let Some((bytes, t)) = assets.get(&f) {
@@ -98,6 +123,7 @@ pub fn page(assets: &dyn RemoteAssets, entry: &str) -> Option<Page> {
     Some(Page {
         html: Arc::new(html),
         files,
+        lazy,
         manifest_hash: short_hash(&m),
     })
 }
@@ -123,6 +149,8 @@ pub fn media_type(path: &str, guess: &str) -> String {
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "json" => "application/json",
+        // Voice pack lines (LAN view and the stream overlay play them).
+        "ogg" => "audio/ogg",
         _ => guess,
     }
     .to_owned()
@@ -155,6 +183,52 @@ mod tests {
         );
         let bad = json!({"overlay.html": {"file": "../x", "css": ["a//b.css", "%2e%2e/c.css", "/d.css"]}});
         assert!(closure_of(&bad, "overlay.html").is_empty());
+    }
+
+    #[test]
+    fn voice_lines_are_not_read_when_the_page_is_built() {
+        use std::sync::Mutex;
+        struct Counting(MemoryAssets, Mutex<Vec<String>>);
+        impl RemoteAssets for Counting {
+            fn get(&self, path: &str) -> Option<(Vec<u8>, String)> {
+                self.1.lock().unwrap().push(path.to_owned());
+                self.0.get(path)
+            }
+        }
+        let a = Counting(
+            MemoryAssets(vec![
+                (
+                    MANIFEST.into(),
+                    br#"{"overlay.html":{"file":"assets/o.js","assets":["assets/v-1.ogg"]}}"#
+                        .to_vec(),
+                    "application/json".into(),
+                ),
+                (
+                    "overlay.html".into(),
+                    b"<html>".to_vec(),
+                    "text/html".into(),
+                ),
+                (
+                    "assets/o.js".into(),
+                    b"1".to_vec(),
+                    "text/javascript".into(),
+                ),
+                ("assets/v-1.ogg".into(), vec![0; 64], "audio/ogg".into()),
+            ]),
+            Mutex::default(),
+        );
+        let p = page(&a, "overlay.html").unwrap();
+        assert!(!a.1.lock().unwrap().iter().any(|f| f.ends_with(".ogg")));
+        assert_eq!(p.files.len(), 1);
+        assert_eq!(
+            p.lazy,
+            vec![Lazy {
+                route: "/assets/v-1.ogg".into(),
+                path: "assets/v-1.ogg".into(),
+                content_type: "audio/ogg".into(),
+                immutable: true,
+            }]
+        );
     }
 
     #[test]

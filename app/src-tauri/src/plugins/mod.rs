@@ -1,0 +1,471 @@
+//! The app's plugin host (docs/plans/specs/v2-plugin-host.md): one
+//! [`starorg_plugin_host::Host`] per backend, behind the [`crate::contract::plugins`] commands.
+//!
+//! The host runs plugin code on its own thread. A built-in reaches the app only through the
+//! backend link the app sets once the backend is shared ([`PluginRuntime::attach`]); until
+//! then every built-in reads as off and does nothing, so a backend built for a test runs no
+//! plugin unless the test attaches it.
+
+use std::sync::{Arc, OnceLock, Weak};
+
+use starorg_plugin_api::Version;
+use starorg_plugin_host::{Host, HostOptions, Registry};
+use starorg_signals::Bus;
+
+use crate::contract::Backend;
+
+pub mod bridge;
+pub mod joysticks;
+pub mod mcp;
+pub mod relay;
+pub mod telemetry;
+pub mod virpil;
+
+/// Live telemetry's plugin id (fixed: grants and bindings refer to it).
+pub const TELEMETRY_ID: &str = "tools.starorg.telemetry";
+/// The telemetry bridge's plugin id.
+pub const BRIDGE_ID: &str = "tools.starorg.bridge";
+/// The local MCP server's plugin id.
+pub const MCP_ID: &str = "tools.starorg.mcp";
+/// The telemetry relay's plugin id.
+pub const RELAY_ID: &str = "tools.starorg.relay";
+/// Joystick slots' plugin id.
+pub const JOYSTICKS_ID: &str = "tools.starorg.joysticks";
+
+/// The built-ins' manifests, embedded; the graph test reads the same texts.
+pub const TELEMETRY_MANIFEST: &str = include_str!("telemetry/plugin.toml");
+pub const BRIDGE_MANIFEST: &str = include_str!("bridge/plugin.toml");
+pub const MCP_MANIFEST: &str = include_str!("mcp/plugin.toml");
+pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
+pub const JOYSTICKS_MANIFEST: &str = include_str!("joysticks/plugin.toml");
+
+/// Settings anchors of the built-ins' own sections (`app/src/lib/settings.ts`): Live
+/// telemetry's Connection card, the bridge's section, the MCP server's own row in Settings >
+/// Add-ons > Plugins (its connection details live there, McpPluginRow.svelte).
+pub const TELEMETRY_SETUP: &str = "telemetry";
+pub const BRIDGE_SETUP: &str = "telemetry-bridge";
+pub const MCP_SETUP: &str = "mcp-server";
+/// The relay's entry (the Plugins list opens its setup, or Cockpit > Sharing).
+pub const RELAY_SETUP: &str = "tele-relay";
+
+/// The last sentence of Live telemetry's pause confirm.
+pub const TELEMETRY_PAUSE_NOTE: &str = "The telemetry line is removed from USER.cfg.";
+
+/// The backend as the built-ins see it: set once, weak, so a plugin never keeps the backend
+/// alive.
+pub type BackendLink = Arc<OnceLock<Weak<dyn Backend>>>;
+
+/// The backend behind a link, while it lives.
+pub fn backend(link: &BackendLink) -> Option<Arc<dyn Backend>> {
+    link.get().and_then(Weak::upgrade)
+}
+
+/// A registry that refuses a manifest whose `min_app` is newer than this app.
+pub fn app_registry() -> Registry {
+    match Version::parse(env!("CARGO_PKG_VERSION")) {
+        Ok(v) => Registry::for_app(v),
+        Err(_) => Registry::new(),
+    }
+}
+
+/// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
+/// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
+/// relay (unavailable without the `relay` feature) and Joystick slots, each over `link`;
+/// Virpil's driver goes into `devices`' registry.
+pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
+    let mut r = app_registry();
+    r.register_builtin(Arc::new(telemetry::TelemetryPlugin::new(link.clone())));
+    r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
+    r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
+    virpil::register(&mut r, link, devices);
+    r.register_builtin(Arc::new(relay::RelayPlugin::new(
+        link.clone(),
+        crate::relay::RELAY_AVAILABLE,
+    )));
+    r.register_builtin(Arc::new(joysticks::JoysticksPlugin::new(link.clone())));
+    r
+}
+
+/// The host and the link its built-ins read the backend through.
+pub struct PluginRuntime {
+    host: Host,
+    link: BackendLink,
+}
+
+impl PluginRuntime {
+    /// Seals `registry` and starts the host. A registry that does not seal gives a host that
+    /// runs nothing and shows why (`PluginList::error`); the rest of the app works.
+    pub fn new(registry: Registry, bus: Bus, link: BackendLink) -> Self {
+        Self::with_options(registry, bus, link, HostOptions::default())
+    }
+
+    /// [`Self::new`] with a clock or a storage folder (the mock: a fixed clock).
+    pub fn with_options(
+        registry: Registry,
+        bus: Bus,
+        link: BackendLink,
+        options: HostOptions,
+    ) -> Self {
+        let host = match registry.seal() {
+            Ok(sealed) => Host::with_options(sealed, bus, options),
+            Err(errors) => Host::refused(errors, bus),
+        };
+        Self { host, link }
+    }
+
+    /// The compiled-in plugins over `bus`. They read as off until [`Self::attach`]. Plugin
+    /// storage (Virpil's "written to" marker) goes to `storage_dir`; without one the device
+    /// plugin cannot start. The host removes a stopped plugin's device drivers from
+    /// `devices`' registry.
+    pub fn builtins(
+        bus: Bus,
+        devices: &crate::devices::DevicesRuntime,
+        storage_dir: Option<std::path::PathBuf>,
+    ) -> Self {
+        let link = BackendLink::default();
+        let rt = Self::with_options(
+            builtin_registry(&link, devices),
+            bus,
+            link,
+            HostOptions {
+                storage_dir,
+                ..HostOptions::default()
+            },
+        );
+        rt.host.set_devices(devices.registry().clone());
+        rt
+    }
+
+    /// The link the built-ins read the backend through.
+    pub fn link(&self) -> &BackendLink {
+        &self.link
+    }
+
+    /// A host with no plugin: an empty list, and the Plugins card stays hidden.
+    pub fn empty(bus: Bus) -> Self {
+        Self::new(app_registry(), bus, BackendLink::default())
+    }
+
+    pub fn host(&self) -> &Host {
+        &self.host
+    }
+
+    /// The backend is shared now: the built-ins can reach it. Runs a pass, so the list shows
+    /// the switches as saved. A second call changes nothing.
+    pub fn attach(&self, b: Weak<dyn Backend>) {
+        // The relay changes by itself (its connection): a change asks for a pass.
+        if let Some(b) = b.upgrade() {
+            b.relay_host().set_on_change(self.host.nudger());
+        }
+        let _ = self.link.set(b);
+        self.host.refresh();
+    }
+
+    /// The app quits: every plugin stops in reverse start order, each once; nothing starts
+    /// again.
+    pub fn shutdown(&self) {
+        self.host.shutdown();
+    }
+}
+
+/// The diagnostics report's Plugins section (spec section 7, H13): per plugin its id, its
+/// switch, its state name with only a fixed code (a reason's code, the provider's id), and its
+/// audit counts by kind. Never a failure's text, an activity line, a reason's text, a grant's
+/// scope beyond the manifest, a value or a path: nothing a player or this PC can be found by.
+pub fn diagnostics_section(host: &Host) -> String {
+    use starorg_plugin_api::{PluginState, WaitCause};
+    use std::collections::BTreeMap;
+    use std::fmt::Write as _;
+    let list = host.list();
+    let mut out = format!("## Plugins\napi {}\n", list.api);
+    if list.error.is_some() {
+        out.push_str("host refused the compiled-in plugins (nothing runs)\n");
+    }
+    let mut counts: BTreeMap<(String, &'static str), u64> = BTreeMap::new();
+    for e in host.audit() {
+        *counts
+            .entry((e.plugin.to_string(), e.kind.as_str()))
+            .or_default() += u64::from(e.count);
+    }
+    for p in &list.plugins {
+        let state = match &p.state {
+            PluginState::Waiting(WaitCause::Own(r)) => format!("waiting ({})", code(&r.code)),
+            PluginState::Waiting(WaitCause::Provider { id, .. }) => format!("waiting for {id}"),
+            s => s.name().to_owned(),
+        };
+        let switch = if p.enabled { "on" } else { "off" };
+        let _ = write!(out, "{}: {state}, switch {switch}", p.id);
+        let audit: Vec<String> = counts
+            .iter()
+            .filter(|((id, _), _)| *id == p.id)
+            .map(|((_, kind), n)| format!("{kind} {n}"))
+            .collect();
+        if !audit.is_empty() {
+            let _ = write!(out, "; audit: {}", audit.join(", "));
+        }
+        out.push('\n');
+    }
+    out.push('\n');
+    out
+}
+
+/// A reason code as the report shows it: snake case only, anything else a placeholder.
+fn code(c: &str) -> &str {
+    if !c.is_empty()
+        && c.len() <= 40
+        && c.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        c
+    } else {
+        "other"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use starorg_plugin_api::{Manifest, PluginKind, Readiness, Trusted};
+
+    /// Built as `crate::run` builds it; a broken graph fails here, never in a session. Runs in
+    /// every flavour the gates build (the Store line filters on `plugins`).
+    #[test]
+    fn compiled_in_manifests_are_valid() {
+        let link = BackendLink::default();
+        let devices = crate::devices::DevicesRuntime::new(
+            starorg_devices::Registry::new(Arc::new(crate::devices::NoDevices)),
+            Bus::new(),
+        );
+        let r = builtin_registry(&link, &devices);
+        assert_eq!(r.len(), 6);
+        let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
+        let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
+        assert_eq!(
+            order,
+            [
+                TELEMETRY_ID,
+                BRIDGE_ID,
+                MCP_ID,
+                crate::devices::VIRPIL_ID,
+                RELAY_ID,
+                JOYSTICKS_ID
+            ]
+        );
+    }
+
+    /// B8 and LT5: what each built-in asks for, pinned.
+    #[test]
+    fn the_built_in_manifests_ask_for_what_their_specs_say() {
+        let t = Manifest::parse(TELEMETRY_MANIFEST).unwrap();
+        assert_eq!(t.id.as_str(), TELEMETRY_ID);
+        assert_eq!(t.kinds, [PluginKind::Provider]);
+        assert!(t.depends.requires.is_empty());
+        assert!(t.capabilities.signals.is_empty());
+        assert_eq!(t.capabilities.publish.len(), 6);
+        assert!(!t.capabilities.trusted.contains(&Trusted::Press));
+        assert!(!t.session_only);
+
+        let b = Manifest::parse(BRIDGE_MANIFEST).unwrap();
+        assert_eq!(b.id.as_str(), BRIDGE_ID);
+        assert_eq!(
+            b.depends
+                .requires
+                .iter()
+                .map(|i| i.as_str())
+                .collect::<Vec<_>>(),
+            [TELEMETRY_ID]
+        );
+        assert!(b.depends.holds);
+        assert!(b.capabilities.signals.is_empty(), "no typed signal family");
+        assert!(b.capabilities.publish.is_empty());
+        assert!(!b.session_only);
+
+        let m = Manifest::parse(MCP_MANIFEST).unwrap();
+        assert_eq!(m.id.as_str(), MCP_ID);
+        assert!(m.depends.requires.is_empty() && m.depends.optional.is_empty());
+        assert!(m.capabilities.signals.is_empty());
+        assert!(m.capabilities.frames.is_empty());
+        assert!(m.capabilities.publish.is_empty());
+        assert!(!m.capabilities.trusted.contains(&Trusted::Press));
+        assert!(!m.capabilities.actions);
+        assert!(m.session_only);
+
+        // Joystick slots reads and nothing else: no signal, network, key press or USER.cfg.
+        let j = Manifest::parse(JOYSTICKS_MANIFEST).unwrap();
+        assert_eq!(j.id.as_str(), JOYSTICKS_ID);
+        assert!(j.depends.requires.is_empty() && j.depends.optional.is_empty());
+        assert_eq!(
+            j.capabilities.trusted,
+            [Trusted::Install, Trusted::GameLog, Trusted::AppData]
+        );
+        assert!(j.capabilities.signals.is_empty() && j.capabilities.publish.is_empty());
+        assert!(j.capabilities.net.is_empty() && !j.capabilities.actions);
+        assert!(!j.session_only);
+        for x in [&t, &b, &m, &j] {
+            assert!(x.min_app.is_none(), "a 1.x-numbered app must load it");
+            assert!(x.experimental);
+        }
+    }
+
+    /// LT5: the table of section 3 over every link status and channel case.
+    #[test]
+    fn telemetry_readiness_table() {
+        use crate::contract::mock::MockBackend;
+        use crate::contract::telemetry::{CvarState, TelemetryBackend};
+        use starorg_telemetry::live::LinkStatus as L;
+        let mut st = MockBackend::default().telemetry_status().unwrap();
+        let code = |r: Readiness| match r {
+            Readiness::Ready => "ready".to_string(),
+            Readiness::Blocked(r) => {
+                assert_eq!(r.fix.as_ref().map(|f| f.as_str()), Some(TELEMETRY_SETUP));
+                r.code
+            }
+        };
+        let ok = L::Connected;
+        for c in &mut st.channels {
+            c.telemetry_line.state = CvarState::Missing;
+        }
+        assert_eq!(
+            code(telemetry::readiness_of(&st, None, &ok, false)),
+            "pick_channel"
+        );
+        // Only a channel older than 5.0 carries the line.
+        let old = st.channels.iter().position(|c| !c.offered).unwrap();
+        st.channels[old].telemetry_line.state = CvarState::Set;
+        assert_eq!(
+            code(telemetry::readiness_of(&st, None, &ok, false)),
+            "game_too_old"
+        );
+        // An offered channel carries it.
+        let new = st.channels.iter().position(|c| c.offered).unwrap();
+        st.channels[new].telemetry_line.state = CvarState::Set;
+        for (link, want) in [
+            (L::Disabled, "ready"),
+            (L::Connecting, "ready"),
+            (L::Connected, "ready"),
+            (L::GameNotRunning, "ready"),
+            (L::Unreachable { reason: "x".into() }, "ready"),
+            (L::NoSchema { reason: "x".into() }, "no_schema"),
+            (L::PassphraseRefused { tried: vec![] }, "passphrase"),
+            (L::NoPassphraseYet, "passphrase"),
+        ] {
+            assert_eq!(code(telemetry::readiness_of(&st, None, &link, false)), want);
+        }
+        assert_eq!(
+            code(telemetry::readiness_of(&st, None, &ok, true)),
+            "port_question"
+        );
+        // A screen streams a channel: no channel question even with no line.
+        st.channels[new].telemetry_line.state = CvarState::Missing;
+        st.channels[old].telemetry_line.state = CvarState::Missing;
+        let r = crate::contract::types::ChannelRef {
+            install: st.channels[new].install.clone(),
+            channel: st.channels[new].channel.clone(),
+        };
+        assert_eq!(
+            code(telemetry::readiness_of(&st, Some(&r), &ok, false)),
+            "ready"
+        );
+    }
+
+    /// H13: the report's section, golden from the mock's scripted plugins.
+    #[test]
+    fn diagnostics_section_golden_from_the_mock() {
+        use crate::contract::plugins::PluginBackend;
+        let b = crate::contract::mock::MockBackend::default();
+        let text = diagnostics_section(b.plugins_host());
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/plugins/diagnostics-section.txt");
+        if std::env::var_os("UPDATE_CONTRACT_SAMPLES").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &text).unwrap();
+        }
+        let want = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        assert_eq!(
+            text,
+            want,
+            "{} is out of date: run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app",
+            path.display()
+        );
+        assert!(
+            crate::contract::Backend::export_diagnostics(&b)
+                .unwrap()
+                .text
+                .contains("## Plugins\napi 1\n")
+        );
+    }
+
+    /// H13: whatever a plugin's texts hold (a handle, a path, a balance, a token), the section
+    /// carries none of it.
+    #[test]
+    fn diagnostics_section_holds_no_player_data() {
+        use starorg_plugin_api::{
+            Plugin, PluginCtx, PluginError, Reason, StopReason, SwitchOutcome,
+        };
+        const SECRETS: [&str; 5] = [
+            "Syn_Pilot_42",
+            "/home/synthetic-user/StarCitizen",
+            "1234567 aUEC",
+            "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+            "Port 8765",
+        ];
+        struct Leaky {
+            manifest: &'static str,
+            blocked: bool,
+        }
+        impl Plugin for Leaky {
+            fn manifest(&self) -> &'static str {
+                self.manifest
+            }
+            fn enabled(&self) -> bool {
+                true
+            }
+            fn set_enabled(&self, _: bool) -> Result<SwitchOutcome, PluginError> {
+                Ok(SwitchOutcome::Done)
+            }
+            fn readiness(&self) -> Readiness {
+                if self.blocked {
+                    Readiness::Blocked(Reason::new(
+                        "Syn_Pilot_42 /home/synthetic-user/StarCitizen",
+                        SECRETS.join(" "),
+                    ))
+                } else {
+                    Readiness::Ready
+                }
+            }
+            fn start(&self, _: PluginCtx) -> Result<(), PluginError> {
+                Err(PluginError::new(SECRETS.join(" ")))
+            }
+            fn stop(&self, _: StopReason) {}
+            fn activity(&self) -> Option<String> {
+                Some(SECRETS.join(" "))
+            }
+        }
+        let mut r = app_registry();
+        r.register_builtin(Arc::new(Leaky {
+            manifest: "[plugin]\nid = \"com.example.failing\"\nname = \"Failing\"\n\
+                       description = \"Fails.\"\nversion = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n",
+            blocked: false,
+        }));
+        r.register_builtin(Arc::new(Leaky {
+            manifest: "[plugin]\nid = \"com.example.blocked\"\nname = \"Blocked\"\n\
+                       description = \"Waits.\"\nversion = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n",
+            blocked: true,
+        }));
+        let rt = PluginRuntime::new(r, Bus::new(), BackendLink::default());
+        let text = diagnostics_section(rt.host());
+        assert!(
+            text.contains("com.example.failing: failed, switch on"),
+            "{text}"
+        );
+        assert!(
+            text.contains("com.example.blocked: waiting (other)"),
+            "{text}"
+        );
+        for s in SECRETS {
+            assert!(!text.contains(s), "{s} in {text}");
+        }
+    }
+}

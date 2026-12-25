@@ -662,7 +662,7 @@
       {/if}
     </div>
     <div class="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1 text-[12px]">
-      <span class="min-w-0 flex-1 truncate font-medium">{assets && view.sounds ? (view.query ? `Sound events “${view.query}”` : 'Sound events') : page?.title || (view.query ? `Search “${view.query}”` : 'Every record')}</span>
+      <span class="min-w-28 flex-1 truncate font-medium">{assets && view.sounds ? (view.query ? `Sound events “${view.query}”` : 'Sound events') : page?.title || (view.query ? `Search “${view.query}”` : 'Every record')}</span>
       {#if listLoading}<LoaderCircle class="text-muted-foreground size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{/if}
       <span class="text-muted-foreground mono ml-auto shrink-0" aria-live="polite">
         {#if assets && view.sounds}{int(triggers.length)} of {int(triggerTotal)}{:else if page}{int(items.length)} of {int(page.total)}{page.matched > page.total ? ` (${int(page.matched)} with folded groups)` : ''}{/if}

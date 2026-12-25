@@ -177,3 +177,43 @@ fn a_name_two_blueprints_share_marks_neither() {
     let g = generate(&gd, &stock, &Profile::default(), &sel);
     assert!(!added(&g, &stock, "zeta_haul_desc").contains("[Owned]"));
 }
+
+/// A mark by hand is one blueprint: its twin of the same name stays unmarked, and so do the
+/// titles that would need both.
+#[test]
+fn a_blueprint_marked_by_hand_is_tagged_alone() {
+    let (mut gd, stock) = fixture();
+    let mut twin = gd
+        .blueprints
+        .iter()
+        .find(|b| b.id == "bp-bp_craft_zeta_rifle_01")
+        .unwrap()
+        .clone();
+    let id = twin.id.clone();
+    let mut set = OwnedSet::new(Some(GEID));
+    assert!(set.mark(&id, "Filler rifle", "2026-05-01T10:00:00Z"));
+    let dir = channel_with(&set);
+    let sel = blueprints::select(dir.path(), None).unwrap();
+    let g = generate(&gd, &stock, &Profile::default(), &sel);
+    let desc = added(&g, &stock, "zeta_haul_desc");
+    assert!(desc.contains("- Filler rifle <EM4>[Owned]</EM4>"), "{desc}");
+    assert!(!desc.contains("Filler pistol <EM4>[Owned]"), "{desc}");
+    // The hash the "re-apply" hint compares moves with a mark, and back.
+    let none = channel_with(&OwnedSet::new(Some(GEID)));
+    let before = blueprints::select(none.path(), None).unwrap().hash;
+    assert_ne!(sel.hash, before);
+
+    // Only the twin is in the mission's pool: nothing there is marked.
+    twin.id = "bp-bp_craft_zeta_rifle_02".into();
+    twin.record_name = "CraftingBlueprintRecord.BP_CRAFT_zeta_rifle_02".into();
+    gd.blueprints.push(twin);
+    for e in &mut gd.blueprint_pools[0].blueprints {
+        if e.blueprint.eq_ignore_ascii_case("BP_CRAFT_zeta_rifle_01") {
+            e.blueprint = "BP_CRAFT_zeta_rifle_02".into();
+        }
+    }
+    let g = generate(&gd, &stock, &Profile::default(), &sel);
+    let desc = added(&g, &stock, "zeta_haul_desc");
+    assert!(desc.contains("Filler rifle"), "{desc}");
+    assert!(!desc.contains("Filler rifle <EM4>[Owned]"), "{desc}");
+}

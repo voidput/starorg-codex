@@ -436,7 +436,7 @@ jobs:
         run: npm ci --ignore-scripts
       # The app exe only (assets are embedded): no installer, no updater artifacts. The worker
       # runs from the same exe, so nothing else goes into the package. `--features store` adds to
-      # the app's `default` features, so LAN view and the stream overlay are in it too.
+      # the app's `default` features, so LAN view, the stream overlay and the relay are in it.
       - name: Build the Store flavour
         if: steps.identity.outputs.configured == 'true'
         working-directory: app

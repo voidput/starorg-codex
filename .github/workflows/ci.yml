@@ -60,19 +60,12 @@ jobs:
         run: |
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
-      # The telemetry relay (app/src-tauri/src/relay.rs): left out of release builds for now
-      # (the `relay` feature is not in `default`). The tests above build relay hosts with it on
-      # and off explicitly; this keeps the build that turns it back on clean and its tests green.
-      - name: Relay feature
-        if: hashFiles('app/src-tauri/Cargo.toml') != ''
-        working-directory: app/src-tauri
-        run: |
-          cargo clippy --all-targets --locked --features relay -- -D warnings
-          cargo test --locked --features relay --lib relay
-      # LAN view and the stream overlay (src/lan.rs, src/overlay.rs) are in `default`, so in every
-      # shipped build and in the checks above. This keeps the build without them
-      # (`--no-default-features`: no LAN or overlay control, no socket) clean and its tests green.
-      - name: Without LAN view and the overlay
+      # LAN view, the stream overlay and the telemetry relay (src/lan.rs, src/overlay.rs,
+      # src/relay.rs) are in `default`, so in every shipped build and in the checks above. This
+      # keeps the build without them (`--no-default-features`: no control for them, no socket, no
+      # relay request or keyring read, "Not in this version" in the Plugins list) clean and its
+      # tests green.
+      - name: Without LAN view, the overlay and the relay
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri
         run: |
@@ -87,16 +80,29 @@ jobs:
         working-directory: app/src-tauri
         run: |
           cargo clippy --all-targets --locked --features store -- -D warnings
-          cargo test --locked --features store --lib update
+          cargo test --locked --features store --lib -- update plugins
+      # Virpil device lights (spec v2-virpil-leds.md): the app feature `virpil` is off by default
+      # and in no shipped build yet, so nothing above compiles `hidapi` or starorg-plugin-virpil.
+      # This builds and tests them with the feature on (hidapi's pure-Rust hidraw and Windows
+      # backends need no system library). The #[ignore] hardware tests stay out. On windows-latest
+      # (main only) it covers the Windows HID backend.
+      - name: Virpil feature (HID on)
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        run: |
+          cargo clippy --locked --all-targets -p starorg-codex-app -p starorg-devices -p starorg-plugin-virpil --features starorg-codex-app/virpil,starorg-plugin-virpil/hid -- -D warnings
+          cargo test --locked -p starorg-codex-app --lib --features virpil
+          cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features starorg-devices/hid,starorg-plugin-virpil/hid
 
   deny:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # --all-features: optional dependencies no default feature enables (hidapi, behind the app
+      # feature `virpil`) are in the checked graph, so licences, bans and advisories cover them.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
-          arguments: --workspace
+          arguments: --workspace --all-features
 
   cli-deps:
     name: CLI has no GTK or HTTP client
@@ -109,10 +115,11 @@ jobs:
       # Without the `online` feature (`mcp --online`) the CLI holds no HTTP client and no GUI
       # library; with it (the default, release builds) the only client is ureq, the one
       # starorg-net uses for the app, and still no GUI library. The CLI and the MCP server (its
-      # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code.
+      # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code,
+      # nor the device lights crate, the Virpil driver or the HID library.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-signals|starorg-plugin-api|starorg-plugin-host|starorg-devices|starorg-plugin-virpil|hidapi|starorg-telemetry|tungstenite|tokio-tungstenite) '
           for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
             # shellcheck disable=SC2086 # the spec is a package plus its flags
             tree=$(cargo tree -p $spec --locked -e normal --prefix none)
@@ -154,6 +161,19 @@ jobs:
           for p in starorg-cli starorg-codex-app; do
             if cargo tree -p "$p" --locked -e normal,features --prefix none | grep -qE 'test-hooks|test-loopback'; then
               echo "::error::$p enables a test-hooks or test-loopback feature in its normal dependency tree"
+              exit 1
+            fi
+          done
+
+      # The app's `virpil` feature (off by default) is the only way to HID: the default and the
+      # Store flavour must never link hidapi (docs/decisions/hid-library.md). The `rust` job
+      # builds the feature on; this keeps it out of the shipped trees.
+      - name: No HID library in the shipped app builds
+        run: |
+          for flags in "" "--features store"; do
+            # shellcheck disable=SC2086 # flags is a flag list
+            if cargo tree -p starorg-codex-app --locked -e normal --prefix none $flags | grep -q '^hidapi '; then
+              echo "::error::hidapi is in the app tree (flags: ${flags:-default})"
               exit 1
             fi
           done

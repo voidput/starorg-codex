@@ -22,11 +22,14 @@ updated: 2026-12-23
 - [LAN view: Live telemetry on your phone or tablet, pairing, what a device sees, action gates](telemetry-lan-view.md)
 - [Stream overlay (OBS): Browser Sources on this PC, what each switch serves, limits](telemetry-overlay.md)
 - [Live telemetry missions: contracts, cooldowns, earnings, server health and stats](telemetry-missions.md)
+- [Content packs: sounds, looks and panels you add, the checks, export](content-packs.md)
+- [Designer: your own panels, looks and screen designs, Cockpit view, sharing](telemetry-designer.md)
 - [Uninstall: back to stock, remove, delete data](uninstall.md)
 
 ## Maintainers
 
 - [Release process](release.md)
+- [Release notes 2.0.0 (draft)](release-notes-2.0.0.md)
 - [CI and security checks](ci.md)
 - [Windows real-install test checklist](windows-test-checklist.md)
 - [Microsoft Store listing draft](store-listing.md)
@@ -65,7 +68,18 @@ updated: 2026-12-23
 - [Blueprints Plan: summed materials](plans/specs/blueprint-plan-materials.md)
 - [Ship maker theme: the accent and cockpit frames follow your ship's maker](plans/specs/maker-theme.md)
 - [Apply when the game closes, and always apply automatically when needed](plans/specs/apply-on-game-close.md)
-- Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
+- [2.x: plugin framework and device integrations (draft)](plans/specs/v2-plugin-framework.md)
+- [2.x plugin framework threat model](plans/specs/v2-threat-model.md)
+- [2.x signals: the catalogue and the bus (P1)](plans/specs/v2-signals.md)
+- [2.x plugin host: manifests, dependencies, lifecycle and grants (P2)](plans/specs/v2-plugin-host.md)
+- [2.x Live telemetry as a built-in plugin (P2)](plans/specs/v2-telemetry-plugin.md)
+- [2.x the telemetry bridge and the MCP server as built-in plugins (P2)](plans/specs/v2-bridge-and-mcp-plugins.md)
+- [2.x devices and bindings (P3)](plans/specs/v2-devices-and-bindings.md)
+- [2.x Virpil LEDs: the first device plugin (P3)](plans/specs/v2-virpil-leds.md)
+- [2.x plugin repo structure: built-ins, third-party repos and the plugin index](plans/specs/v2-plugin-repo-structure.md)
+- [2.x panel designer: user-made panels, looks and overlays](plans/specs/v2-panel-designer.md)
+- [2.x content packs: user-added sounds, looks, panels and layouts](plans/specs/v2-content-packs.md)
+- Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md) · [HID library for device lights](decisions/hid-library.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 
 ## Repo

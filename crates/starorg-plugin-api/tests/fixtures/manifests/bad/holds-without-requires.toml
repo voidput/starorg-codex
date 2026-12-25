@@ -1,0 +1,12 @@
+# expect: depends.holds HoldsWithoutRequires
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[depends]
+optional = ["com.example.feed"]
+holds = true

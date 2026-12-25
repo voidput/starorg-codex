@@ -400,11 +400,11 @@ test('a client-side failure names only the kind of exception', () => {
 
 test('a QR link opened again in the open tab is read (fragment change, no reload)', () => {
   const app = readFileSync(new URL('../src/RemoteApp.svelte', import.meta.url), 'utf8');
-  assert.match(app, /let secret = \$state\(firstSecret\)/);
+  assert.match(app, /let secret = \$state\(firstSecret \?\? loadSecret\(tab, Date\.now\(\)\)\)/);
   assert.match(app, /addEventListener\('hashchange', onHash\)/);
   assert.match(app, /removeEventListener\('hashchange', onHash\)/);
   const pair = readFileSync(new URL('../src/components/remote/RemotePair.svelte', import.meta.url), 'utf8');
-  assert.match(pair, /error = pairFailText\(pairFailureOf\(err\), via\)/);
+  assert.match(pair, /const f = pairFailureOf\(err\);[\s\S]*error = pairFailText\(f, how\)/);
 });
 
 test('remote view: the full screen button only where the browser has the Fullscreen API', () => {

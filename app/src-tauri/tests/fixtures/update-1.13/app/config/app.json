@@ -1,0 +1,26 @@
+{
+  "appearance": {
+    "theme": "light",
+    "accent": "rose",
+    "palette": "void",
+    "reduce_effects": false,
+    "ui_scale": 110,
+    "maker_accent": "default"
+  },
+  "network": {
+    "check_updates": false,
+    "published_dumps": false,
+    "starorg": false,
+    "uex": true
+  },
+  "safe_gpu": false,
+  "show_older_channels": true,
+  "auto_apply": true,
+  "sync": {},
+  "dev": {
+    "developer_mode": true,
+    "folders": []
+  },
+  "starorg": {},
+  "uex_token": null
+}

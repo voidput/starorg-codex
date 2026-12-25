@@ -255,14 +255,14 @@ test('the store decides by pure rules: unlisted ignored, dangerous asks on the P
   const store = src('../src/lib/stores/controls.svelte.ts');
   assert.match(store, /const d = tapDecision\(\{[^}]*listed: this\.listed\.has\(action\)[^}]*needsConfirm: padNeedsConfirm\(kind, action, this\.list\)/);
   assert.match(store, /if \(d === 'ignore'\) return;/);
-  assert.match(store, /if \(d === 'confirm'\) \{\s*this\.confirm = /);
+  assert.match(store, /if \(d === 'confirm' \|\| air\) \{\s*this\.confirm = /);
   assert.match(store, /lateConfirm\(\{ action, open: this\.confirmOpen, openFor: this\.confirm\?\.action \?\? null, remote \}\) === 'dialog'/);
   assert.match(store, /const reads = readsAfter\(w\.ok\);[\s\S]{0,120}this\.#fast = reads\.map\(\(ms\) => setTimeout\(\(\) => void this\.#read\(false\), ms\)\)/);
   assert.match(store, /if \(this\.ready !== 'ready'\) \{[\s\S]{0,300}return;\s*\}\s*await this\.#send\(p\.action, true, p\.hold\)/, 'the dialog sends nothing once actions went off');
   const ab = src('../src/components/telemetry/controls/ActionButton.svelte');
   const btns = ab.match(/<button[\s\S]*?>/g) ?? [];
   assert.ok(btns.length >= 3);
-  for (const b of btns) assert.match(b, /onkeydown=\{noRepeat\}/, b.slice(0, 80));
+  for (const b of btns) assert.match(b, /onkeydown=\{(held \? hp\.key : )?noRepeat\}/, b.slice(0, 80));
   // No "?" mark: an unverified state is not shown; why is the button's title and description.
   assert.doesNotMatch(ab, /data-unverified|>\?</);
   assert.doesNotMatch(ab, /aria-live/, 'no live region per button: the window status line speaks');

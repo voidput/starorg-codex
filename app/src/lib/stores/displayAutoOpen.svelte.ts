@@ -1,13 +1,14 @@
 /**
- * "Open the display when the game starts" (Cockpit > Display window) with runes; the rules are
+ * "Open the display when the game starts" (Cockpits > Display settings) with runes; the rules are
  * lib/displayAutoOpen.ts.
  * - `autoOpenSetting`: the switches, "Open it" and "Check for the game every" (localStorage),
  *   followed through the `storage` event when the other window changes them.
  * - `useDisplayAutoOpen`: the main window calls it once while it initialises (App.svelte). It
  *   feeds the game status (`app.overview`), the display's open state and the stream to
  *   `autoOpenStep` and carries out what it says:
- *   - open: as "Open telemetry display" does (saved size, place, monitor and frame:
- *     `openRequest`), but without taking the focus from the game;
+ *   - open: as "Open cockpit" does (what was opened last, a display or a set, where and
+ *     how it was: `displays.openLast`), but without taking the focus from the game; close: only
+ *     the displays opened here;
  *   - hold / release: the background stream for "on a server" (`telemetry.start(target,
  *     'background')` / `telemetry.release('background')`, the hold reasons in
  *     stores/telemetry.svelte.ts). A stream already running is joined, never restarted. On
@@ -38,7 +39,7 @@ import {
   type AutoTrigger,
   type CheckEvery,
 } from '@/lib/displayAutoOpen';
-import { openRequest } from '@/lib/displayWindow';
+import type { DisplaySlot } from '@/lib/display';
 import { isTelemetryScreen } from '@/lib/nav';
 import { telemetryTarget } from '@/lib/telemetry';
 import { app } from '@/lib/stores/app.svelte';
@@ -106,19 +107,29 @@ export function useDisplayAutoOpen(): void {
   let holding = $state(false);
   let hidden = $state(typeof document !== 'undefined' && document.visibilityState !== 'visible');
 
+  /** The displays opened here, for "Close it when the game closes". */
+  let opened: readonly DisplaySlot[] = [];
+
   async function open() {
     try {
-      // The display's own answer, not this window's copy (it may not have arrived yet).
-      if ((await telemetryApi.displayStatus()).open) {
+      // The displays' own answer, not this window's copy (it may not have arrived yet).
+      if ((await telemetryApi.displayWindows()).length) {
         st = autoOpenFailed(st);
         tick++;
         return;
       }
-      await telemetryApi.displayOpen(openRequest(), false);
+      // Loaded when it is needed: it brings the screen designs, which the app's start does not.
+      const { displays } = await import('@/lib/stores/displays.svelte');
+      opened = await displays.openLast();
+      // Nothing opened here (a set of phones and tablets only): no display to wait for or to close.
+      if (!opened.length) {
+        st = autoOpenFailed(st);
+        tick++;
+      }
     } catch (e) {
       st = autoOpenFailed(st);
       tick++;
-      toast('error', 'Telemetry display', toContractError(e).message);
+      toast('error', 'Cockpit display', toContractError(e).message);
     }
   }
 
@@ -201,7 +212,7 @@ export function useDisplayAutoOpen(): void {
       holding = st.holding;
       for (const a of out.actions) {
         if (a === 'open') void open();
-        else if (a === 'close') void telemetryApi.displayClose().catch(() => {});
+        else if (a === 'close') for (const s of opened) void telemetryApi.displayClose(s).catch(() => {});
         else if (a === 'hold') void hold();
         else if (a === 'drop') telemetry.holds.drop('background');
         else release();

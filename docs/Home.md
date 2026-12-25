@@ -21,10 +21,13 @@ updated: 2026-12-23
 - [[telemetry-lan-view|LAN view: Live telemetry on your phone or tablet, pairing, what a device sees, action gates]] ([plain](telemetry-lan-view.md))
 - [[telemetry-overlay|Stream overlay (OBS): Browser Sources on this PC, what each switch serves, limits]] ([plain](telemetry-overlay.md))
 - [[telemetry-missions|Live telemetry missions: contracts, cooldowns, earnings, server health and stats]] ([plain](telemetry-missions.md))
+- [[content-packs|Content packs: sounds, looks and panels you add, the checks, export]] ([plain](content-packs.md))
+- [[telemetry-designer|Designer: your own panels, looks and screen designs, Cockpit view, sharing]] ([plain](telemetry-designer.md))
 - [[uninstall|Uninstall: back to stock, remove, delete data]] ([plain](uninstall.md))
 
 ## Maintainers
 - [[release|Release process]] ([plain](release.md))
+- [[release-notes-2.0.0|Release notes 2.0.0 (draft)]] ([plain](release-notes-2.0.0.md))
 - [[ci|CI and security checks]] ([plain](ci.md))
 - [[windows-test-checklist|Windows real-install test checklist]] ([plain](windows-test-checklist.md))
 - [[store-listing|Microsoft Store listing draft]] ([plain](store-listing.md))
@@ -62,6 +65,17 @@ updated: 2026-12-23
 - [[plans/specs/blueprint-plan-materials|Blueprints Plan: summed materials]] ([plain](plans/specs/blueprint-plan-materials.md))
 - [[plans/specs/maker-theme|Ship maker theme: the accent and cockpit frames follow your ship's maker]] ([plain](plans/specs/maker-theme.md))
 - [[plans/specs/apply-on-game-close|Apply when the game closes, and always apply automatically when needed]] ([plain](plans/specs/apply-on-game-close.md))
+- [[plans/specs/v2-plugin-framework|2.x: plugin framework and device integrations (draft)]] ([plain](plans/specs/v2-plugin-framework.md))
+- [[plans/specs/v2-threat-model|2.x plugin framework threat model]] ([plain](plans/specs/v2-threat-model.md))
+- [[plans/specs/v2-signals|2.x signals: the catalogue and the bus (P1)]] ([plain](plans/specs/v2-signals.md))
+- [[plans/specs/v2-plugin-host|2.x plugin host: manifests, dependencies, lifecycle and grants (P2)]] ([plain](plans/specs/v2-plugin-host.md))
+- [[plans/specs/v2-telemetry-plugin|2.x Live telemetry as a built-in plugin (P2)]] ([plain](plans/specs/v2-telemetry-plugin.md))
+- [[plans/specs/v2-bridge-and-mcp-plugins|2.x the telemetry bridge and the MCP server as built-in plugins (P2)]] ([plain](plans/specs/v2-bridge-and-mcp-plugins.md))
+- [[plans/specs/v2-devices-and-bindings|2.x devices and bindings (P3)]] ([plain](plans/specs/v2-devices-and-bindings.md))
+- [[plans/specs/v2-virpil-leds|2.x Virpil LEDs: the first device plugin (P3)]] ([plain](plans/specs/v2-virpil-leds.md))
+- [[plans/specs/v2-plugin-repo-structure|2.x plugin repo structure: built-ins, third-party repos and the plugin index]] ([plain](plans/specs/v2-plugin-repo-structure.md))
+- [[plans/specs/v2-panel-designer|2.x panel designer: user-made panels, looks and overlays]] ([plain](plans/specs/v2-panel-designer.md))
+- [[plans/specs/v2-content-packs|2.x content packs: user-added sounds, looks, panels and layouts]] ([plain](plans/specs/v2-content-packs.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)
@@ -73,6 +87,7 @@ updated: 2026-12-23
 - [[decisions/starbreaker-as-library|StarBreaker as a library]] ([plain](decisions/starbreaker-as-library.md))
 - [[decisions/own-patch-format|Own patch format]] ([plain](decisions/own-patch-format.md))
 - [[decisions/rename-to-starorg-codex|Rename to starorg-codex (0.3.0)]] ([plain](decisions/rename-to-starorg-codex.md))
+- [[decisions/hid-library|HID library for device lights]] ([plain](decisions/hid-library.md))
 
 ## Board
 - [[plans/now/todo|Now]] ([plain](plans/now/todo.md)) · [[plans/next/backlog|Next]] ([plain](plans/next/backlog.md)) · [[plans/later/ideas|Later]] ([plain](plans/later/ideas.md))

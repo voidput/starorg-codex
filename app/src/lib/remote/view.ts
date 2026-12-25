@@ -22,7 +22,7 @@ export const STOPPED_ON_DEVICE = 'Not reading the game yet. The PC starts it by 
  *  again every few seconds while its stream is up (transport.ts `STATUS_POLL_MS`), so a note
  *  the PC sets after the page connected still shows. */
 export const LAN_NOTES: Record<string, string> = {
-  no_line: 'The game on the PC is not set up for live telemetry yet. Finish the setup on the PC in Settings > Live telemetry, then start the game.',
+  no_line: 'The game on the PC is not set up for live telemetry yet. Finish the setup on the PC in Settings > Add-ons > Live telemetry, then start the game.',
   start_failed: 'The PC could not start reading the game. Open Live telemetry on the PC to see why.',
 };
 

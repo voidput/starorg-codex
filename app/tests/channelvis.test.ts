@@ -1,7 +1,7 @@
 // Older channels hidden from the switcher and pickers (lib/channelvis.ts). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareGameVersions, hiddenOlder, hiddenReason, olderThanLive, visibleChannels, type VisChannel } from '../src/lib/channelvis.ts';
+import { compareGameVersions, hiddenOlder, hiddenReason, olderThanLive, sameAsLive, visibleChannels, type VisChannel } from '../src/lib/channelvis.ts';
 
 const ch = (channel: string, game_version: string | null, change: number | null = null): VisChannel => ({ channel, build: { game_version, change } });
 const names = (l: VisChannel[]) => l.map((c) => c.channel);
@@ -34,6 +34,18 @@ test('equal versions: the build number breaks the tie, equal builds are shown', 
   assert.equal(olderThanLive(ch('HOTFIX', '4.10.0', 13_165_946), live), false);
   assert.equal(olderThanLive(ch('HOTFIX', '4.10.0', null), live), false);
   assert.equal(olderThanLive(ch('HOTFIX', '4.10.0', 1), ch('LIVE', '4.10.0', null)), false);
+});
+
+test('a HOTFIX on exactly the LIVE build is hidden, and comes back when it moves ahead', () => {
+  const live = ch('LIVE', '5.0.205', 13_486_822);
+  const list = [live, ch('HOTFIX', '5.0.205', 13_486_822), ch('PTU', '5.0.205', 13_486_822)];
+  assert.deepEqual(names(visibleChannels(list, false)), ['LIVE', 'PTU']);
+  assert.deepEqual(names(visibleChannels(list, true)), ['LIVE', 'HOTFIX', 'PTU']);
+  assert.equal(sameAsLive(ch('hotfix', '5.0.205', 13_486_822), live), true);
+  assert.equal(sameAsLive(ch('HOTFIX', '5.0.205', 13_486_900), live), false, 'a newer hotfix is shown');
+  assert.equal(sameAsLive(ch('HOTFIX', '5.0.205', null), live), false, 'an unknown build is shown');
+  assert.equal(sameAsLive(ch('HOTFIX', '5.0.205', null), ch('LIVE', '5.0.205', null)), false);
+  assert.equal(hiddenReason(hiddenOlder(list)[0]!), 'HOTFIX hidden: same version as LIVE (5.0.205)');
 });
 
 test('unknown version on either side, or no LIVE: everything is shown', () => {

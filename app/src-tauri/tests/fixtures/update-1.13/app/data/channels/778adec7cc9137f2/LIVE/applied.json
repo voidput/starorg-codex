@@ -1,0 +1,33 @@
+{
+  "branch": "sc-alpha-4.10.0",
+  "game_version": "4.10.0",
+  "change": 13165946,
+  "version": "4.10.200.58746",
+  "fingerprint": {
+    "change": 13165946,
+    "p4k_size": 12,
+    "p4k_mtime_ns": 1798100103150921058
+  },
+  "cache_key": "f1c205cb3acbeb84224b6bc8",
+  "profile_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "patch_set_hash": "3d6fb9d8c19e14cb4145ba5978e5d96dcd7dcb0836db2c506c4395ef443f84a8",
+  "patches": {
+    "hockrow-p2m4-desc": "d9918efccfd242d60181e8571a5543b6028453607f3095b66800f07b618dbda8:0",
+    "hockrow-recoveritem-desc": "0c394947320ee9ed03e63db92d243137a9fb951aec705170d0f4b5ce7107aec2:0",
+    "missing-names": "97e70db15c4de83c6e5512fca40f73c26c66540d479526a30e01f7076a51486c:0",
+    "name-fixes": "74679b5cc76d891fd71d380baccbe6cbeca6835436627f95e540de3be19338c0:0",
+    "quest-items": "3ff8c6f1a11667162ec763a107807ca7ab4966cb657798f051db87566747f8db:0"
+  },
+  "overrides_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "owned_hash": "",
+  "owned_count": 0,
+  "ship_names_hash": "",
+  "app_version": "0.0.0-test",
+  "output_version": 20,
+  "output_sha256": "5ac7db0b561aaea0a385abe1c19b7351ea2ca81a7e78130e1d1b5ed6d11d5686",
+  "time": "2026-12-24T08:15:03Z",
+  "backup": "20261224-081503-pre-existing",
+  "warnings": [],
+  "real_target": "@BASE@/prefix/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE/Data/Localization/english/global.ini",
+  "user_cfg_changed": false
+}

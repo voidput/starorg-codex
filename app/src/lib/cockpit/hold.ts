@@ -23,10 +23,11 @@
  * disabled, what it presses changing mid-press. After a cancel (or a hold that sent itself) the
  * rest of the gesture does nothing.
  * Keys: Space or Enter down (not a repeat) is the press, its key up the release, Escape cancels.
- * The click: tied to the gesture, never to a clock. Every press (`down`, and `touch`: a press the
- * control ignored because it was inert) owes one click, and the next click pays it and does
- * nothing, however late it comes (a press that gets no click, a key's or a scrolled one, makes
- * the next assistive click do nothing: never a stray send). A click owed nothing and with no pointer behind it (`assistive`:
+ * The click: tied to the gesture. Every pointer press (`down`, and `touch`: a press the control
+ * ignored because it was inert) owes one click, which pays it and does nothing. The debt lasts
+ * until `OWED_MS` after the finger lifts, however long it was down: a press that gets no click (a
+ * long touch on Android, a scrolled one) must not swallow the next real one. A new press ends it
+ * (`free`), and a key press owes none (its default is prevented). A click owed nothing and with no pointer behind it (`assistive`:
  * `detail` 0, a screen reader or switch) is passed on as `click`: a tap, or the PC's dialog for a
  * dangerous action (the non-timed path). A pointer's click (`detail` above 0) is never assistive.
  * Pointer and touch: the press gate (`gateStep`) lets one input own a press, so a finger the
@@ -37,6 +38,8 @@
 
 export type HoldMode = 'tap' | 'holdable' | 'arm' | 'tap_on_hold_off';
 
+/** How long after its release a press's own click can still come (it follows at once). */
+export const OWED_MS = 700;
 /** Below this a holdable control's release is a tap; the shortest hold sent. */
 export const TAP_MAX_MS = 350;
 /** The longest hold sent (Rust `trigger::MAX_HOLD_MS`); a hold this long sends itself. */
@@ -63,6 +66,8 @@ export type HoldEvent =
   | { kind: 'cancel'; reason: CancelReason; now: number }
   /** A press the control ignored (it was inert then): it owes its click all the same. */
   | { kind: 'touch'; by: 'pointer' | 'key'; now: number }
+  /** A new press that is not this machine's: the last one's click is not coming any more. */
+  | { kind: 'free'; now: number }
   /** The element's click; `assistive`: no pointer behind it (`detail` 0). */
   | { kind: 'click'; assistive: boolean; now: number }
   /** The timer: time-based steps only (armed, lapsed, the 10 s hold). */
@@ -86,8 +91,10 @@ export interface HoldState {
   ring: boolean;
   /** Tap on, hold off: held long enough for off ("Release to switch off" was said). */
   ready: boolean;
-  /** A press began whose click has not come yet: the next click is that press's own. */
+  /** A pointer press began whose click has not come yet: the next click is that press's own. */
   owed: boolean;
+  /** When that press was let go (`owed` ends `OWED_MS` later); null: still down, or nothing owed. */
+  released: number | null;
 }
 
 /** What a step sends; null: nothing. */
@@ -111,7 +118,7 @@ export interface HoldResult {
 }
 
 export function idleHold(mode: HoldMode): HoldState {
-  return { mode, phase: 'idle', by: null, at: 0, ring: false, ready: false, owed: false };
+  return { mode, phase: 'idle', by: null, at: 0, ring: false, ready: false, owed: false, released: null };
 }
 
 /** `clamp(elapsed, 350, 10000)`, whole ms. */
@@ -129,13 +136,24 @@ export function beyondSlop(x: number, y: number, r: Rect, slop = SLOP_PX): boole
   return x < r.left - slop || x > r.right + slop || y < r.top - slop || y > r.bottom + slop;
 }
 
+/** The reasons after which the browser may never report the pointer's release. */
+const TAKEN: readonly CancelReason[] = ['pointercancel', 'lostpointercapture', 'scrolled', 'blur', 'hidden'];
+
+/** The press is let go: a pointer's click is due now, a key's never comes. */
+function letGo(s: HoldState, by: 'pointer' | 'key', now: number): HoldState {
+  return by === 'pointer' ? { ...s, owed: true, released: now } : { ...s, owed: false, released: null };
+}
+
 function end(s: HoldState): HoldState {
   return { ...s, phase: 'idle', by: null, ring: false, ready: false };
 }
 
 /** The time-based steps up to `now`: the ring, armed, lapsed, ready for off, the 10 s hold. */
 function advance(s: HoldState, now: number): HoldResult {
-  if (s.phase === 'idle') return { state: s, send: null, note: null };
+  if (s.phase === 'idle') {
+    const over = s.owed && s.released !== null && now - s.released >= OWED_MS;
+    return { state: over ? { ...s, owed: false, released: null } : s, send: null, note: null };
+  }
   const t = now - s.at;
   let state = s;
   let note: HoldNote | null = null;
@@ -172,7 +190,9 @@ export function holdStep(s0: HoldState, ev: HoldEvent): HoldResult {
   const a = advance(s0, ev.now);
   if (a.send || (a.note === 'expired' && ev.kind !== 'down')) {
     // The timed step wins; a click still pays what is owed, a touch still owes.
-    if (ev.kind === 'click' || ev.kind === 'touch') return { ...a, state: { ...a.state, owed: ev.kind === 'touch' } };
+    if (ev.kind === 'click') return { ...a, state: { ...a.state, owed: false, released: null } };
+    if (ev.kind === 'touch') return { ...a, state: { ...a.state, owed: ev.by === 'pointer', released: null } };
+    if (ev.kind === 'up') return { ...a, state: letGo(a.state, ev.by, ev.now) };
     return a;
   }
   const s = a.state;
@@ -185,15 +205,18 @@ export function holdStep(s0: HoldState, ev: HoldEvent): HoldResult {
       // A pointer press over an unfinished one (its release was lost; the press gate lets a lone
       // touch begin anew): the old press ends unsent and the new one gets its own clock, so its
       // release is never judged by the old press's time (armed, ready for off).
-      const r = advance({ ...s, phase: 'down', by: ev.by, at: ev.now, ring: false, ready: false, owed: true }, ev.now);
+      const r = advance({ ...s, phase: 'down', by: ev.by, at: ev.now, ring: false, ready: false, owed: ev.by === 'pointer', released: null }, ev.now);
       return s.phase === 'idle' ? r : { ...r, note: r.note ?? 'cancelled' };
     }
     case 'touch':
-      return keep({ state: { ...s, owed: true } });
+      return keep({ state: { ...s, owed: ev.by === 'pointer', released: null } });
+    case 'free':
+      return s.phase === 'idle' ? keep({ state: { ...s, owed: false, released: null } }) : keep({});
     case 'up': {
-      if (s.phase === 'idle' || s.by !== ev.by) return keep({});
+      if (s.phase === 'idle') return keep({ state: letGo(s, ev.by, ev.now) });
+      if (s.by !== ev.by) return keep({});
       const t = ev.now - s.at;
-      const done = end(s);
+      const done = letGo(end(s), ev.by, ev.now);
       switch (s.mode) {
         case 'tap':
           return keep({ state: done, send: { kind: 'tap' } });
@@ -217,21 +240,21 @@ export function holdStep(s0: HoldState, ev: HoldEvent): HoldResult {
       return keep({ state: end(s), note: 'cancelled' });
     }
     case 'cancel':
-      // What is owed stays owed (even after a scroll took the pointer: a stray click is never
-      // sent; at worst one later assistive click is swallowed).
+      // What is owed stays owed until after the release. The engine took the pointer: no release
+      // may follow, so the time runs from here (a release that comes after all starts it anew).
       if (s.phase === 'idle') return keep({});
-      return keep({ state: end(s), note: 'cancelled' });
+      return keep({ state: s.by === 'pointer' && TAKEN.includes(ev.reason) ? letGo(end(s), 'pointer', ev.now) : end(s), note: 'cancelled' });
     case 'click':
       // A press's own click (however late), or one while pressed: handled by the press.
       if (s.phase !== 'idle') return keep({});
-      if (s.owed) return keep({ state: { ...s, owed: false } });
+      if (s.owed) return keep({ state: { ...s, owed: false, released: null } });
       return ev.assistive ? keep({ send: { kind: 'click' } }) : keep({});
   }
 }
 
-/** When the next time-based step is due, or null (idle, or nothing left to time). */
+/** When the next time-based step is due, or null (nothing left to time). */
 export function nextDue(s: HoldState): number | null {
-  if (s.phase === 'idle') return null;
+  if (s.phase === 'idle') return s.owed && s.released !== null ? s.released + OWED_MS : null;
   const ra = ringAfter(s.mode);
   if (!s.ring && ra !== null) return s.at + ra;
   switch (s.mode) {
@@ -424,8 +447,11 @@ export class HoldDriver {
   #clock: HoldClock;
   #timer: unknown = null;
   #onResult: (r: HoldResult) => void;
+  #onState: (s: HoldState) => void;
 
-  constructor(mode: HoldMode, onResult: (r: HoldResult) => void, clock: HoldClock = realClock) {
+  /** `onState`: every new state, also those of the timer that send and say nothing. */
+  constructor(mode: HoldMode, onResult: (r: HoldResult) => void, clock: HoldClock = realClock, onState: (s: HoldState) => void = () => {}) {
+    this.#onState = onState;
     this.state = idleHold(mode);
     this.#onResult = onResult;
     this.#clock = clock;
@@ -450,6 +476,7 @@ export class HoldDriver {
 
   #apply(r: HoldResult) {
     this.state = r.state;
+    this.#onState(r.state);
     this.#stop();
     const due = nextDue(r.state);
     if (due !== null) this.#timer = this.#clock.set(() => {

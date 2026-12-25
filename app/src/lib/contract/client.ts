@@ -13,6 +13,12 @@ import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatu
 import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
+import type { PluginCommandMap, PluginList } from './plugins';
+import type { DeviceCommandMap } from './devices';
+import type { JoystickCommandMap } from './joysticks';
+import type { PacksCommandMap } from './packs';
+import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
+import type { OpenCommandMap, OpenLink } from './open';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -27,11 +33,15 @@ const DISPLAY_EVENT = 'telemetry-display';
 const RELAY_EVENT = 'relay';
 /** Event name of "a join link is waiting" (relay.ts has it too). */
 const RELAY_LINK_EVENT = 'relay-link';
+/** Event name of "an open link arrived" (open.ts has it too). */
+const OPEN_LINK_EVENT = 'open-link';
 /** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
 const LAN_EVENT = 'lan';
+/** Event name of the Plugins list after a host pass that changed it (plugins.ts has it too). */
+const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DeviceCommandMap, JoystickCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -66,6 +76,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   commodity_detail: [{ req: T.CommodityDetailRequest }, T.CommodityInfo];
   mining_list: [{ req: T.MiningListRequest }, T.MiningDirectory];
   mining_detail: [{ req: T.MiningDetailRequest }, T.MiningInfo];
+  mining_scan: [{ req: T.MiningScanRequest }, T.MiningScan];
   get_profile: [{ req: T.ChannelRef }, T.Profile];
   preset_profile: [{ preset: T.Preset }, T.Profile];
   save_profile: [{ req: T.SaveProfileRequest }, T.Profile];
@@ -105,6 +116,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   rescan_logs: [{ req: T.RescanRequest }, T.RescanReport];
   forget_character: [{ req: T.CharacterRequest }, T.CharactersView];
   reset_character: [{ req: T.ResetCharacterRequest }, T.ResetReport];
+  set_blueprint_owned: [{ req: T.SetBlueprintOwnedRequest }, T.SetBlueprintOwnedResult];
   fleet_view: [{ req: T.FleetViewRequest }, T.FleetView];
   fleet_import: [{ req: T.FleetImportRequest }, T.FleetImportReport];
   fleet_match: [{ req: T.FleetMatchRequest }, T.FleetView];
@@ -185,6 +197,7 @@ export const COMMANDS = [
   'commodity_detail',
   'mining_list',
   'mining_detail',
+  'mining_scan',
   'get_profile',
   'preset_profile',
   'save_profile',
@@ -224,6 +237,7 @@ export const COMMANDS = [
   'rescan_logs',
   'forget_character',
   'reset_character',
+  'set_blueprint_owned',
   'fleet_view',
   'fleet_import',
   'fleet_match',
@@ -339,6 +353,10 @@ export const COMMANDS = [
   'telemetry_sound_rename',
   'telemetry_sound_delete',
   'telemetry_sound_data',
+  'telemetry_log_watches',
+  'telemetry_log_watch_save',
+  'telemetry_log_watch_remove',
+  'telemetry_log_watch_test',
   'telemetry_gamelog',
   'telemetry_people_clear',
   'telemetry_sessions',
@@ -349,6 +367,7 @@ export const COMMANDS = [
   'telemetry_mission_history_clear',
   'telemetry_mission_cooldowns',
   'telemetry_control_states',
+  'telemetry_signals',
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
@@ -356,6 +375,7 @@ export const COMMANDS = [
   'telemetry_display_open',
   'telemetry_display_close',
   'telemetry_display_status',
+  'telemetry_display_windows',
   'telemetry_display_mode',
   'telemetry_display_monitors',
   'relay_status',
@@ -369,6 +389,7 @@ export const COMMANDS = [
   'relay_accept_join',
   'relay_pending_link',
   'relay_dismiss_link',
+  'open_pending_link',
   'lan_status',
   'lan_configure',
   'lan_pair_begin',
@@ -377,6 +398,7 @@ export const COMMANDS = [
   'lan_pair_cancel',
   'lan_pair_decide',
   'lan_device_update',
+  'lan_device_screen',
   'lan_device_remove',
   'lan_devices_clear',
   'overlay_status',
@@ -388,6 +410,44 @@ export const COMMANDS = [
   'overlay_url',
   'overlay_sample',
   'overlay_test_alert',
+  'plugins_list',
+  'plugin_set_enabled',
+  'plugin_retry',
+  'plugins_audit',
+  'devices_list',
+  'device_outputs',
+  'device_bindings',
+  'device_binding_save',
+  'device_binding_delete',
+  'device_options_save',
+  'device_forget',
+  'device_test_output',
+  'device_retry',
+  'device_try',
+  'device_layout_export',
+  'device_layout_import',
+  'device_bindings_copy',
+  'signals_catalogue',
+  'joystick_slots',
+  'joystick_slots_save',
+  'overlay_obs_info',
+  'overlay_obs_add',
+  'overlay_obs_forget',
+  'packs_list',
+  'packs_preview_file',
+  'packs_preview_folder',
+  'packs_cancel_preview',
+  'packs_install',
+  'packs_remove_plan',
+  'packs_remove',
+  'packs_set_kind',
+  'packs_start_clean',
+  'packs_sound_data',
+  'packs_documents',
+  'packs_export_options',
+  'packs_export',
+  'cockpit_layouts_get',
+  'cockpit_layouts_save',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -413,8 +473,16 @@ export interface Transport {
   onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
   /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
   onRelayLink(cb: () => void): Promise<() => void>;
+  /** Subscribe to "an open link arrived" (`starorg-codex://open/...`; also fetch `open_pending_link` on mount). */
+  onOpenLink(cb: (l: OpenLink) => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
   onLan(cb: (e: LanEvent) => void): Promise<() => void>;
+  /** Subscribe to the Plugins list after a host pass that changed it (the mock: never). */
+  onPlugins(cb: (e: PluginList) => void): Promise<() => void>;
+  /** Subscribe to a window's save of the cockpit layouts file (the designer's panels, looks and designs). */
+  onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
+  /** Subscribe to "a content pack was added, removed or switched" (no payload). */
+  onPacks(cb: () => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -471,8 +539,22 @@ async function tauriTransport(): Promise<Transport> {
     async onRelayLink(cb) {
       return listen<null>(RELAY_LINK_EVENT, () => cb());
     },
+    async onOpenLink(cb) {
+      return listen<OpenLink>(OPEN_LINK_EVENT, (ev) => cb(ev.payload));
+    },
     async onLan(cb) {
       return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
+    },
+    async onPlugins(cb) {
+      return listen<PluginList>(PLUGINS_EVENT, (ev) => cb(ev.payload));
+    },
+    async onCockpitLayouts(cb) {
+      // cockpit.ts `COCKPIT_LAYOUTS_EVENT` (not imported: cockpit.ts imports this module).
+      return listen<CockpitLayoutsEvent>('cockpit-layouts', (ev) => cb(ev.payload));
+    },
+    async onPacks(cb) {
+      // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
+      return listen<null>('packs', () => cb());
     },
   };
 }
@@ -573,6 +655,8 @@ export const api = {
   miningList: (target: T.ChannelRef | null) => call('mining_list', { req: { target } }),
   /** One mineral in full: places with quality, rock profile, difficulty and the laser estimate. */
   miningDetail: (target: T.ChannelRef | null, id: string) => call('mining_detail', { req: { target, id } }),
+  /** What a scanned signature can be: the rocks, how many, and what they can hold; the closest when nothing adds up. */
+  miningScan: (target: T.ChannelRef | null, signature: number) => call('mining_scan', { req: { target, signature } }),
   getProfile: (req: T.ChannelRef) => call('get_profile', { req }),
   presetProfile: (preset: T.Preset) => call('preset_profile', { preset }),
   saveProfile: (req: T.SaveProfileRequest) => call('save_profile', { req }),
@@ -612,6 +696,7 @@ export const api = {
   rescanLogs: (req: T.RescanRequest) => call('rescan_logs', { req }),
   forgetCharacter: (req: T.CharacterRequest) => call('forget_character', { req }),
   resetCharacter: (req: T.ResetCharacterRequest) => call('reset_character', { req }),
+  setBlueprintOwned: (req: T.SetBlueprintOwnedRequest) => call('set_blueprint_owned', { req }),
   fleetView: (req: T.FleetViewRequest) => call('fleet_view', { req }),
   fleetImport: (req: T.FleetImportRequest) => call('fleet_import', { req }),
   fleetMatch: (req: T.FleetMatchRequest) => call('fleet_match', { req }),
@@ -674,10 +759,15 @@ export const api = {
   onTelemetryAlerts: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryAlerts(cb),
   /** The telemetry display window opened or closed (the Live page's button). */
   onTelemetryDisplay: async (cb: (e: DisplayStatus) => void) => (await getTransport()).onTelemetryDisplay(cb),
-  /** The telemetry relay's connection (Settings > Live telemetry > Share with a relay). */
+  /** The telemetry relay's connection (Settings > Add-ons > Live telemetry > Share with a relay). */
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
   /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
+  /** A `starorg-codex://open/<screen>?q=` link reached the app (also fetch `openApi.pendingLink()` on mount). */
+  onOpenLink: async (cb: (l: OpenLink) => void) => (await getTransport()).onOpenLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
+  onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
+  /** A content pack was added, removed or switched (the designer reads the pack items again). */
+  onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
 };

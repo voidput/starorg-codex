@@ -292,12 +292,12 @@ test('add flow: closing before Fetch cancels nothing; a failed Fetch shows why',
   const f = addFlow(false);
   await addCancel(f, api);
   assert.deepEqual(calls, []);
-  const failing = { ...api, previewPatchRepo: async () => Promise.reject(new Error('Turn on "Download text fixes from patch repositories" under Settings -> Online and privacy first.')) };
+  const failing = { ...api, previewPatchRepo: async () => Promise.reject(new Error('Turn on "Download text fixes from patch repositories" under Settings > Online and privacy first.')) };
   f.url = 'https://github.com/a/b';
   addNext(f);
   await addFetch(f, failing, null);
   assert.equal(f.step, 'notice');
-  assert.match(f.problem!, /Settings -> Online and privacy/);
+  assert.match(f.problem!, /Settings > Online and privacy/);
   assert.equal(f.fetched, null);
 });
 

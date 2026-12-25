@@ -1,0 +1,8 @@
+HTTP/1.1 200 OK
+Content-Length: <len>
+Connection: close
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+Content-Type: application/json
+
+{"signals":{"zone":{"kind":"other","text":"Leaving Armistice Zone - Caution Advised","since":1767225000.0},"armistice":false,"jurisdiction":null,"nearby":[{"class":"RSI_Constellation_Andromeda","display":"RSI Constellation Andromeda","count":1,"first_seen":1767225570.0,"last_seen":1767225570.0},{"class":"MISC_Freelancer","display":"MISC Freelancer","count":1,"first_seen":1767225300.0,"last_seen":1767225300.0},{"class":"DRAK_Cutlass_Black","display":"DRAK Cutlass Black","count":2,"first_seen":1767224900.0,"last_seen":1767224920.0},{"class":"AEGS_Avenger_Titan","display":"AEGS Avenger Titan","count":1,"first_seen":1767224910.0,"last_seen":1767224910.0}],"nearby_count":5,"nearby_classes":4,"own_ship":{"class":"MOCK_Gladius","display":"MOCK Gladius","source":"telemetry"}}}

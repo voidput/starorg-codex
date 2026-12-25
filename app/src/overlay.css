@@ -417,6 +417,13 @@ body {
   color: var(--ov-text);
   white-space: nowrap;
 }
+/* Beside the ship a word is wider than the margin there: it runs along the arc instead. */
+.ovg-face[data-side] {
+  writing-mode: vertical-rl;
+}
+.ovg-face[data-side='Left'] {
+  transform: translate(-50%, -50%) rotate(180deg);
+}
 
 /* Segmented gauges: hull with ticks, fuel tanks of ten cells. */
 .ovg-meter { display: grid; gap: calc(2px * var(--ov-k)); min-width: 0; }

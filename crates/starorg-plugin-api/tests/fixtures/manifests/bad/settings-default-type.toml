@@ -1,0 +1,13 @@
+# expect: settings.brightness.default Settings
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[settings.brightness]
+type = "int"
+label = "Brightness"
+default = "2"

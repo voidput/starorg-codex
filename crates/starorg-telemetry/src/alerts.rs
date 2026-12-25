@@ -119,7 +119,9 @@ impl Op {
 /// read above 0 on this vehicle), `$qt_floor_margin` (metres above the body's estimated quantum
 /// floor, negative below it; none without a floor from the app, [`AlertEngine::set_qt_floor`],
 /// or without an altitude; a threshold on it re-arms no higher than [`QT_REARM_MIN_M`] or
-/// [`QT_REARM_SHARE`] of the floor below it, whichever is deeper).
+/// [`QT_REARM_SHARE`] of the floor below it, whichever is deeper), `$time_to_ground` (seconds to
+/// the ground at the present sink rate: radar altitude / sink rate; [`TTG_MAX_S`] while not
+/// sinking at [`TTG_MIN_SINK`] or more, or in quantum travel; none without both readings).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Cond {
@@ -276,8 +278,9 @@ pub const EVENT_MAX_AGE_S: f64 = 30.0;
 /// Game.log event kinds ([`crate::gamelog::EventKind`], serde names) the user can give a sound
 /// of its own (docs/plans/specs/alert-sounds.md): what the reader detects today, minus every
 /// kind an alert rule already watches (those sound through their rule; one event never plays
-/// twice). Silent unless chosen.
-pub const EVENT_SOUND_KINDS: [&str; 10] = [
+/// twice), then the marks of the log with no kind of their own and the user's log watches
+/// ([`crate::publish::LogFired`]). Silent unless chosen.
+pub const EVENT_SOUND_KINDS: [&str; 28] = [
     "log_started",
     "session_leave",
     "session_system",
@@ -288,6 +291,24 @@ pub const EVENT_SOUND_KINDS: [&str; 10] = [
     "vehicle_destroyed",
     "spawned",
     "respawned",
+    "contract_accepted",
+    "contract_completed",
+    "contract_failed",
+    "contract_shared",
+    "blueprint_received",
+    "armistice_entered",
+    "monitored_entered",
+    "monitored_left",
+    "jurisdiction_changed",
+    "atc_called",
+    "watch1",
+    "watch2",
+    "watch3",
+    "watch4",
+    "watch5",
+    "watch6",
+    "watch7",
+    "watch8",
 ];
 
 /// The rule id of an event sound ([`Alert::sound_only`]): `event:<kind>`.
@@ -451,6 +472,27 @@ struct Derived {
     qt_margin: Option<f64>,
     /// The deepest re-arm point of a threshold on `$qt_floor_margin` (negative metres).
     qt_rearm: Option<f64>,
+    time_to_ground: Option<f64>,
+}
+
+/// A sink rate under this (m/s) is not a dive: `$time_to_ground` reads [`TTG_MAX_S`].
+pub const TTG_MIN_SINK: f64 = 20.0;
+/// The most `$time_to_ground` reads: "not heading for the ground".
+pub const TTG_MAX_S: f64 = 999.0;
+
+/// `$time_to_ground` of a frame's `vehicle.state`.
+fn time_to_ground(vs: &Value) -> Option<f64> {
+    let height = num(vs, "flight.instruments.radar_altitude")?;
+    let sink = -num(vs, "flight.instruments.vertical_speed_indicator")?;
+    let traveling = matches!(
+        get(vs, "quantum_travel.state").and_then(clean),
+        Some(Val::Str(s)) if enum_str(s, "TRAVELING")
+    );
+    Some(if traveling || sink < TTG_MIN_SINK || height <= 0.0 {
+        TTG_MAX_S
+    } else {
+        (height / sink).min(TTG_MAX_S)
+    })
 }
 
 /// `$qt_floor_margin`.
@@ -476,6 +518,7 @@ fn resolve<'a>(frame: &'a Value, d: &Derived, path: &str) -> Option<Val<'a>> {
             "shield_faces_down" => d.faces_down.map(Val::Num),
             "quantum_seen" => Some(Val::Bool(d.quantum_seen)),
             "qt_floor_margin" => d.qt_margin.map(Val::Num),
+            "time_to_ground" => d.time_to_ground.map(Val::Num),
             _ => None,
         };
     }
@@ -872,6 +915,17 @@ pub struct EventInput {
 }
 
 impl EventInput {
+    /// An event of the `game.log.*` signals: its key and its fixed words, nothing of the line.
+    pub fn from_mark(f: &crate::publish::LogFired) -> Self {
+        let mut fields = Map::new();
+        fields.insert("detail".into(), f.words.clone().into());
+        Self {
+            kind: f.event.clone(),
+            t_s: Some(f.t_ms as f64 / 1000.0),
+            fields,
+        }
+    }
+
     /// A Game.log event: its kind, its log time and every field it carries besides `seq`,
     /// `kind` and `t_ms` (a nested object of typed fields is lifted one level). A zone event
     /// also says `armistice`: `true` entering one, `false` leaving one (codex's own zone
@@ -1004,6 +1058,19 @@ impl AlertEngine {
         self.rules = rules;
     }
 
+    /// Someone starts to listen mid-stream: every rule takes the next frame as its baseline and
+    /// settles as on a first frame, and no cooldown runs. What the engine learnt of the vehicle
+    /// stays, and so does what holds now.
+    pub fn rearm(&mut self) {
+        self.last_t = None;
+        for s in &mut self.state {
+            *s = RuleState {
+                prev_out: s.prev_out.take(),
+                ..RuleState::default()
+            };
+        }
+    }
+
     /// A new stream: everything starts over, as for the very first frame.
     pub fn reset(&mut self) {
         *self = Self::new(std::mem::take(&mut self.rules));
@@ -1052,6 +1119,7 @@ impl AlertEngine {
             }
         }
         if let Some(vs) = get(frame, "vehicle.state").filter(|v| v.is_object()) {
+            d.time_to_ground = time_to_ground(vs);
             if num(vs, "flight.instruments.quantum_fuel").is_some_and(|q| q > 0.0) {
                 self.quantum_seen = true;
             }

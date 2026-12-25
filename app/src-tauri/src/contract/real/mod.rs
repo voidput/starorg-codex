@@ -15,17 +15,22 @@
 
 mod assets;
 mod caches;
+mod cockpit;
 pub(crate) mod convert;
 mod dev;
+mod devices;
 mod diag;
 pub mod dialogs;
 mod first_seen;
 pub mod jobfeed;
+mod joysticks;
 mod lan;
 mod loot;
 mod memory;
 mod overlay;
+mod packs;
 mod patch_repos;
+mod plugins;
 mod relay;
 mod starorg;
 mod storage;
@@ -297,6 +302,9 @@ struct AppFile {
     /// Where the remembered telemetry passphrases are (no value; see `telemetry_dial::remember`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     telemetry_passphrase: Option<TokenStoreKind>,
+    /// Where the remembered OBS WebSocket password is (no value; see `contract::overlay`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    obs_password: Option<TokenStoreKind>,
 }
 
 const APP_JSON: &str = "app.json";
@@ -511,6 +519,8 @@ pub struct RealBackend {
     reads: Mutex<()>,
     /// Held while an install is saved to config.toml (`register`).
     registering: Mutex<()>,
+    /// [`Self::config_lock`].
+    config_writes: Mutex<()>,
     /// Held across a blueprint log scan in this process (and `list_characters` noting the
     /// channel it scanned): a second caller waits for the running scan instead of losing the
     /// store lock and reading the store mid-scan.
@@ -539,6 +549,10 @@ pub struct RealBackend {
     /// What the screens' dataset stores say (a dataset not used and why, cache folders
     /// removed), on its way to Activity ([`Self::store_notify`]).
     store_notes: Arc<Mutex<Vec<String>>>,
+    /// The plugin host (real/plugins.rs), on the telemetry host's signal bus.
+    plugins: crate::plugins::PluginRuntime,
+    /// Device lights (real/devices.rs): the registry and the binding engine, on the same bus.
+    devices: crate::devices::DevicesRuntime,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -718,11 +732,14 @@ impl RealBackend {
                 cfg.ctx.dirs.config.join("starorg-tokens"),
             )),
         );
+        let devices = devices::runtime(&telemetry);
+        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs);
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
             registering: Mutex::new(()),
+            config_writes: Mutex::new(()),
             scans: Mutex::new(()),
             update,
             dev: dev::DevState::default(),
@@ -739,6 +756,8 @@ impl RealBackend {
             relay,
             first_seen: first_seen::FirstSeenHost::default(),
             store_notes: Arc::default(),
+            plugins,
+            devices,
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b
@@ -1063,6 +1082,13 @@ impl RealBackend {
             })
     }
 
+    /// One load, change and save of `config.toml` at a time: the switches of the Plugins list
+    /// (on the plugin host's thread) and every settings save. Not reentrant; held for the save
+    /// only.
+    pub(super) fn config_lock(&self) -> MutexGuard<'_, ()> {
+        self.config_writes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Give the install an id in config.toml (commands that write; CLI `register`).
     fn register(&self, f: &mut Found) -> CmdResult<String> {
         if let Some(id) = &f.id {
@@ -1071,6 +1097,7 @@ impl RealBackend {
         // Two wizard calls can register at once (Enhancements' read, Review): one at a time,
         // and the second finds the id the first saved.
         let _one = self.registering.lock().unwrap_or_else(|e| e.into_inner());
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let outputs = Outputs::load(self.dirs()).unwrap_or_default();
         let (id, _) =
@@ -1127,7 +1154,7 @@ impl RealBackend {
 
     /// Rewrite a schema-1 `profile.toml` once ([`state::migrate_profile_file`]), saying so
     /// in Activity when it changed a setting. Readers already see the migrated settings,
-    /// so a failure here only leaves the file as it was.
+    /// so a failure here only leaves the file as it was. The caller holds the profile lock.
     fn migrate_profile(&self, f: &Found, ch: &Channel) {
         let data = self.data_dir(f, ch);
         match state::migrate_profile_file(&data) {
@@ -1149,7 +1176,11 @@ impl RealBackend {
     }
 
     fn summary(&self, f: &Found, ch: &Channel) -> ChannelSummary {
-        self.migrate_profile(f, ch);
+        {
+            let l = self.profile_lock(f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+            self.migrate_profile(f, ch);
+        }
         let t = Target::new(&f.install, f.id.clone(), ch);
         let inputs = apply::current_inputs(self.ctx(), &t, None, None);
         let change_key = inputs.as_ref().ok().map(apply::change_key);
@@ -1440,6 +1471,14 @@ impl RealBackend {
     }
 
     fn profile_file(&self, f: &Found, ch: &Channel) -> CmdResult<state::Profile> {
+        let l = self.profile_lock(f, ch);
+        let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+        self.profile_file_held(f, ch)
+    }
+
+    /// [`Self::profile_file`] by a caller that holds the profile lock (every writer: from this
+    /// read to its save).
+    fn profile_file_held(&self, f: &Found, ch: &Channel) -> CmdResult<state::Profile> {
         self.migrate_profile(f, ch);
         state::Profile::load_file(&state::Profile::path(&self.data_dir(f, ch))).map_err(io)
     }
@@ -1765,6 +1804,22 @@ impl RealBackend {
             None,
         );
         let repaired = r.repaired.as_ref().filter(|x| x.changed());
+        // Marks follow a renamed item, from the names last read for this build. LIVE's for the
+        // store it shares with HOTFIX: two builds must not rename in turns.
+        let build = self
+            .mem()
+            .bp_catalogs
+            .get(&(id.clone(), ch.name.clone()))
+            .map(|(_, c)| c.clone())
+            .filter(|_| blueprints::store_channel(&ch.name) == ch.name);
+        let renamed = build.is_some_and(|c| {
+            let name_of = |id: &str| {
+                c.iter()
+                    .find(|i| i.id.eq_ignore_ascii_case(id))
+                    .map(|i| i.name.clone())
+            };
+            store.rename_marks(&data, &name_of).unwrap_or(0) > 0
+        });
         for w in r
             .warnings
             .iter()
@@ -1772,7 +1827,7 @@ impl RealBackend {
         {
             self.log(LogLevel::Warn, Some(JobKind::Import), Some(&ch.name), w);
         }
-        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() {
+        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() && !renamed {
             return;
         }
         if let Err(e) = store.save(&data) {
@@ -2121,7 +2176,7 @@ impl RealBackend {
                     name: c.name.clone(),
                     last_seen: c.last_seen.clone(),
                     owned: blueprints::load_set(&data, g)
-                        .map(|s| s.entries.len() as u32)
+                        .map(|s| s.count() as u32)
                         .unwrap_or(0),
                 })
                 .collect(),
@@ -2133,7 +2188,7 @@ impl RealBackend {
                 larger: pick.larger,
             },
             unattributed: blueprints::load_unattributed(&data)
-                .map(|s| s.entries.len() as u32)
+                .map(|s| s.count() as u32)
                 .unwrap_or(0),
             last_scan: std::fs::metadata(blueprints::dir(&data).join(blueprints::SCAN_JSON))
                 .and_then(|m| m.modified())
@@ -2576,6 +2631,8 @@ impl Backend for RealBackend {
                 st.setup_time = Some(now());
             }
             st.switch_language = c.switch_language;
+            let l = self.profile_lock(&f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
             // Running setup again (Settings, "Set up PTU") must not wipe a channel's
             // settings: an existing profile.toml is kept as it is.
             if state::Profile::path(&data).is_file() {
@@ -2597,6 +2654,7 @@ impl Backend for RealBackend {
             prof.save(&data).map_err(io)?;
             set_up.push(ch.name.clone());
         }
+        let writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).unwrap_or_default();
         if cfg.default_channel.is_none()
             && let Some(first) = set_up.first()
@@ -2604,6 +2662,7 @@ impl Backend for RealBackend {
             cfg.default_channel = Some(first.clone());
             cfg.save(self.dirs()).map_err(io)?;
         }
+        drop(writes);
         self.forget_installs();
         // Published game data is not built yet (plan_setup warns); nothing is stored for it.
         self.log(
@@ -3039,7 +3098,7 @@ impl Backend for RealBackend {
             }
             sources = self.log_step_sources(&f, &ch.name, "Mining data", sources);
             // The cockpit's quantum floors come from game-bodies, read just now.
-            self.telemetry_qt_floors_refresh();
+            self.telemetry_game_data_refresh();
             // NPC gear: what each NPC type can spawn wearing (game-npc-loadouts), for the Loot
             // screen's worn-gear rows. A failure is only a warning: the screen then says the
             // worn gear is not read yet.
@@ -3157,6 +3216,10 @@ impl Backend for RealBackend {
         Ok(self.mining_detail_of(req))
     }
 
+    fn mining_scan(&self, req: MiningScanRequest) -> CmdResult<MiningScan> {
+        Ok(self.mining_scan_of(req))
+    }
+
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile> {
         let f = self.resolve(&req)?;
         let ch = f.channel(&req.channel)?;
@@ -3172,7 +3235,12 @@ impl Backend for RealBackend {
         self.register(&mut f)?;
         let ch = f.channel(&req.target.channel)?;
         check_profile(&req.profile)?;
-        let mut file = self.profile_file(&f, ch)?;
+        // The binding commands change `[devices]` of the same file under this lock.
+        let lock = self.profile_lock(&f, ch);
+        let _locked = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut file = self.profile_file_held(&f, ch)?;
         convert::store_profile(&mut file, &req.profile)?;
         file.save(&self.data_dir(&f, ch)).map_err(io)?;
         self.forget_tables(&f, ch);
@@ -3669,6 +3737,7 @@ impl Backend for RealBackend {
             self.dev.stop();
             self.assets.stop();
         }
+        let writes = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if config::prebuilt_dumps(&cfg) != req.data.prebuilt_dumps {
             config::set_prebuilt_dumps(&mut cfg, req.data.prebuilt_dumps);
@@ -3676,6 +3745,8 @@ impl Backend for RealBackend {
         }
         let prefs = starorg::prefs_of(&req.starorg);
         let old_env = starorg::contract_env(cfg.sync.environment);
+        // Not while signing out: that may ask the network.
+        drop(writes);
         // Tokens are per environment: switching signs the old one out (the UI asks first),
         // before the new environment is saved, so a failure leaves the old one chosen. A token
         // the keyring keeps (a failing or locked keyring) is never used again and is logged as
@@ -3683,6 +3754,9 @@ impl Backend for RealBackend {
         if old_env != req.starorg.environment {
             let _keyring_left = self.sign_out(old_env)?;
         }
+        // To the end: `[patch_repos]` too is a load, change and save of the whole file.
+        let writes = self.config_lock();
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if cfg.default_channel != req.default_channel || cfg.sync != prefs {
             cfg.default_channel = req.default_channel.clone();
             cfg.sync = prefs;
@@ -3696,6 +3770,7 @@ impl Backend for RealBackend {
             })
             .map_err(io)?;
         }
+        drop(writes);
         Ok(self.settings())
     }
 
@@ -3757,10 +3832,10 @@ impl Backend for RealBackend {
         let set =
             blueprints::load_set(&data, &req.character).map_err(|e| err(ErrorCode::Invalid, e))?;
         let mut out: Vec<OwnedBlueprint> = set
-            .entries
-            .into_values()
+            .listed()
+            .into_iter()
             .map(|e| OwnedBlueprint {
-                acquired: e.sources.iter().filter_map(|s| s.time.clone()).min(),
+                acquired: e.received().map(str::to_string),
                 sources: e.sources.iter().map(|s| s.kind.clone()).collect(),
                 name: e.name,
                 ambiguous: e.ambiguous,
@@ -4112,6 +4187,138 @@ impl Backend for RealBackend {
         })
     }
 
+    fn set_blueprint_owned(
+        &self,
+        req: SetBlueprintOwnedRequest,
+    ) -> CmdResult<SetBlueprintOwnedResult> {
+        let f = self.resolve(&req.target)?;
+        let ch = f.channel(&req.target.channel)?;
+        let id =
+            f.id.clone()
+                .ok_or_else(|| err(ErrorCode::NotFound, "no characters for this install"))?;
+        // The build as read before; never extracts. Taking a mark back works without it.
+        let build = self.bp_catalog(&f, ch, true);
+        let item = build.as_ref().and_then(|c| {
+            c.iter().find(|i| {
+                i.id.eq_ignore_ascii_case(&req.blueprint)
+                    || i.record.eq_ignore_ascii_case(&req.blueprint)
+            })
+        });
+        if req.owned && item.is_none() {
+            return Err(match build {
+                None => err(
+                    ErrorCode::NotFound,
+                    format!("The blueprints of {} are not read yet.", ch.name),
+                ),
+                Some(_) => err(
+                    ErrorCode::NotFound,
+                    format!("This blueprint is not in {}'s build.", ch.name),
+                ),
+            });
+        }
+        let key = item.map_or(req.blueprint.as_str(), |i| i.id.as_str());
+        // The finder joins a character merged on any channel (All channels): this store may
+        // know it by its older id.
+        let merges: Vec<blueprints::Characters> = f
+            .install
+            .channels
+            .iter()
+            .filter_map(|c| blueprints::load_characters(&self.data_dir(&f, c)).ok())
+            .collect();
+        let merges = blueprints::Characters::merges(&merges);
+        // A scan of the logs in this app ends first; another process with the store is busy.
+        let _one = self.scans_lock();
+        let _l = self.blueprint_lock(&id, ch)?;
+        let data = self.data_dir(&f, ch);
+        let mut store = Store::load(&data).map_err(io)?;
+        let asked = merges.canonical(&store.characters.canonical(&req.character));
+        // Every id of that character here, the one to write to first: the kept id, else the
+        // one seen last.
+        let mut ids: Vec<(String, blueprints::Character)> = store
+            .characters
+            .characters
+            .iter()
+            .filter(|(g, _)| merges.canonical(g) == asked)
+            .map(|(g, c)| (g.clone(), c.clone()))
+            .collect();
+        ids.sort_by(|a, b| ((b.0 == asked), &b.1.last_seen).cmp(&((a.0 == asked), &a.1.last_seen)));
+        let Some((who, character_name)) = ids.first().map(|(g, c)| (g.clone(), c.name.clone()))
+        else {
+            return Err(err(ErrorCode::NotFound, "no such character"));
+        };
+        let mut sets = Vec::new();
+        for (g, _) in &ids {
+            sets.push((g, blueprints::load_set(&data, g).map_err(io)?));
+        }
+        let name = item
+            .map(|i| i.name.clone())
+            .or_else(|| {
+                sets.iter()
+                    .flat_map(|(_, s)| s.entries.values())
+                    .find(|e| e.ids.iter().any(|i| i.eq_ignore_ascii_case(key)))
+                    .map(|e| e.name.clone())
+            })
+            .unwrap_or_else(|| key.to_string());
+        let mut changed = false;
+        if req.owned {
+            if !sets.iter().any(|(_, s)| s.is_marked(key)) {
+                let (g, set) = &mut sets[0];
+                changed = set.mark(key, &name, &fsutil::rfc3339(fsutil::unix_now()));
+                *store.set_mut(&data, g).map_err(io)? = set.clone();
+            }
+        } else {
+            for (g, set) in &mut sets {
+                if set.unmark(key) {
+                    changed = true;
+                    *store.set_mut(&data, g).map_err(io)? = set.clone();
+                }
+            }
+        }
+        // As the finder tells an owner: by id, else by a name only this blueprint has.
+        let norm = blueprints::normalize(&name);
+        let alone = build.as_ref().is_none_or(|c| {
+            c.iter()
+                .filter(|i| blueprints::normalize(&i.name) == norm)
+                .count()
+                <= 1
+        });
+        let owned = sets.iter().any(|(_, set)| {
+            set.is_marked(key)
+                || set.entries.iter().any(|(k, e)| {
+                    !e.ambiguous
+                        && (e.ids.iter().any(|i| i.eq_ignore_ascii_case(key))
+                            || (alone && *k == norm))
+                })
+        });
+        if changed {
+            store.save(&data).map_err(io)?;
+            for name in blueprints::store_channels(&ch.name) {
+                if let Ok(c) = f.channel(&name) {
+                    self.forget_tables(&f, c);
+                }
+            }
+            self.mem().mission_owned = None;
+            self.log(
+                LogLevel::Info,
+                None,
+                Some(&ch.name),
+                if req.owned {
+                    "Marked a blueprint as owned by hand"
+                } else {
+                    "Removed a blueprint's mark as owned by hand"
+                },
+            );
+        }
+        Ok(SetBlueprintOwnedResult {
+            channel: ch.name.clone(),
+            character: who,
+            character_name,
+            name,
+            owned,
+            changed,
+        })
+    }
+
     fn fleet_view(&self, req: FleetViewRequest) -> CmdResult<FleetView> {
         let mut f = self.resolve(&req.target)?;
         if req.read_game_data {
@@ -4267,10 +4474,14 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         let new = super::fleet::to_core(&req.settings)?;
         let data = self.data_dir(&f, ch);
-        let mut profile = self.profile_file(&f, ch)?;
-        let before = profile.clone();
         let scope = super::fleet::core_scope(req.scope);
         {
+            // The whole load, change and save: lights are saved into the same file. Before the
+            // fleet lock, which nothing takes first and then this one.
+            let l = self.profile_lock(&f, ch);
+            let _held = l.lock().unwrap_or_else(|e| e.into_inner());
+            let mut profile = self.profile_file_held(&f, ch)?;
+            let before = profile.clone();
             let _lock = self.fleet_lock()?;
             if scope == fleet_store::Scope::Shared {
                 // An unreadable file is moved aside (`.bad-<stamp>`), never overwritten.
@@ -4422,6 +4633,12 @@ impl Backend for RealBackend {
     }
 
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
+        if link.url().is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "This link has no address in this version.",
+            ));
+        }
         open::that_detached(link.url()).map_err(|e| {
             let what = match link {
                 ExternalLink::StoreUpdates => "the Microsoft Store",
@@ -4465,7 +4682,13 @@ impl Backend for RealBackend {
             self.mcp.disable()
         };
         self.mcp_to_log();
+        // The Plugins list's row follows (a no-op on the host's own thread).
+        self.plugins.host().refresh();
         Ok(st)
+    }
+
+    fn mcp_switch(&self) -> crate::mcp::McpSwitch {
+        self.mcp.switch()
     }
 
     fn memory_status(&self) -> CmdResult<MemoryStatus> {
@@ -4506,6 +4729,7 @@ impl Backend for RealBackend {
 
     fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
         let prefs = req.prefs();
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         if config::window_prefs(&cfg) != prefs {
             config::set_window_prefs(&mut cfg, prefs);

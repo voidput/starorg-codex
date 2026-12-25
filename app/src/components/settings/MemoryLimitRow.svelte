@@ -12,8 +12,11 @@
   import { toContractError } from '@/lib/contract/client';
   import { enforcementText, fits as fitsUnder, fitsCount, gbText, limitText, machineText } from '@/lib/memory';
   import { loadMemory, memory, saveMemoryLimit } from '@/lib/stores/memory.svelte';
+  import { cn } from '@/lib/utils';
   import { toast } from '@/lib/stores/toast.svelte';
 
+  /** `bare`: in a section of its own (no line above it). */
+  let { bare = false }: { bare?: boolean } = $props();
   const uid = $props.id();
   let draft = $state<number | null>(null);
   let busy = $state(false);
@@ -38,7 +41,7 @@
   }
 </script>
 
-<div class="grid gap-1.5 border-t pt-3" data-memory-limit>
+<div class={cn('grid gap-1.5', !bare && 'border-t pt-3')} data-memory-limit>
   <div class="flex flex-wrap items-baseline gap-2">
     <label for="{uid}-slider" class="text-[13px] font-medium">Memory limit</label>
     {#if s}<span class="mono text-[13px]" aria-live="polite">{limitText(value)}</span>

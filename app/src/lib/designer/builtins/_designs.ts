@@ -1,0 +1,81 @@
+/**
+ * What a file under ./designs exports: `export default builtinDesign({ ... })`. Places are written
+ * `key: [x, y, w, h]` on the 24 by 12 page grid; the keys are the page's own names for its panels.
+ * The five shapes are all required: an arrangement is drawn for each screen, never left to the
+ * automatic reflow. A panel not placed in a shape is left out there.
+ */
+import type { FollowPage } from '../../followPage.ts';
+import type { Design, DesignPage } from '../designs.ts';
+import { FOLLOW_RULES, WAIT_MS_DEFAULT, type PageLogic, type PageRule } from '../pageLogic.ts';
+import { SHAPES, type InputKind, type Shape } from '../shapes.ts';
+
+export type Place = readonly [number, number, number, number];
+
+export interface BuiltinPageBody<K extends string = string> {
+  id: string;
+  name: string;
+  look?: string;
+  /** This page's name for a panel to the panel's id. */
+  panels: Readonly<Record<K, string>>;
+  forms: Readonly<Record<Shape, Readonly<Partial<Record<K, Place>>>>>;
+}
+
+/** A page, with the places checked against its own panel names. */
+export function page<K extends string>(p: BuiltinPageBody<K>): BuiltinPageBody {
+  return p as unknown as BuiltinPageBody;
+}
+
+export interface BuiltinDesignBody {
+  id: `builtin-design-${string}`;
+  name: string;
+  /** One line: what it is for. */
+  about: string;
+  /** Place in the list, smallest first. */
+  order: number;
+  made_for: InputKind;
+  /** The screen its preview is drawn on. */
+  shape: Shape;
+  look: string;
+  /** Draw in the look of the ship being flown, `look` without one. */
+  follow_maker?: boolean;
+  /** What the preview shows the player doing. */
+  sample: FollowPage;
+  pages: readonly BuiltinPageBody[];
+  /** Page logic: what the player does to the page that shows; the first page otherwise. */
+  follow?: Readonly<Partial<Record<FollowPage, string>>>;
+  /** Rules tried before `follow` (an alert, landing gear down...). */
+  rules?: readonly PageRule[];
+}
+
+export interface BuiltinDesign {
+  about: string;
+  order: number;
+  sample: FollowPage;
+  design: Design;
+}
+
+function logicOf(b: BuiltinDesignBody): PageLogic | undefined {
+  if (b.pages.length < 2 || (!b.follow && !b.rules)) return undefined;
+  const rules = FOLLOW_RULES.flatMap((r) => {
+    const to = b.follow?.[r.context as FollowPage];
+    return to ? [{ when: r.when, page: to }] : [];
+  });
+  return { on: true, rules: [...(b.rules ?? []), ...rules], default: b.pages[0]!.id, wait_ms: WAIT_MS_DEFAULT };
+}
+
+export function builtinDesign(b: BuiltinDesignBody): BuiltinDesign {
+  const pages: DesignPage[] = b.pages.map((p) => ({
+    id: p.id,
+    name: p.name,
+    ...(p.look ? { look: p.look } : {}),
+    panels: Object.entries(p.panels).map(([id, panel]) => ({ id, panel })),
+    forms: Object.fromEntries(SHAPES.map((s) => [s, Object.entries(p.forms[s]).map(([key, at]) => ({ p: key, x: at![0], y: at![1], w: at![2], h: at![3] }))])),
+  }));
+  const logic = logicOf(b);
+  return {
+    about: b.about,
+    order: b.order,
+    sample: b.sample,
+    design: { kind: 'design', id: b.id, name: b.name, made_for: b.made_for, hints: { shape: b.shape, look: b.look, ...(b.follow_maker ? { follow_maker: true } : {}) }, pages, ...(logic ? { logic } : {}) },
+  };
+}

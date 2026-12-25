@@ -49,6 +49,8 @@
             ? 'Nothing is shared until you turn sharing on and choose what to send.'
             : 'Nothing is shared. Turn on Live telemetry to use the relay.';
       toast('success', 'Relay address and room filled in', detail);
+      // The same setup as "Set up" in the Plugins list, at what is still missing. The page
+      // behind it is where sharing (or, with it off, Live telemetry) is switched on.
       if (teleOn) {
         relay.panelOpen = true;
         app.go('telemetry');
@@ -56,6 +58,8 @@
         app.settingsSection = 'telemetry';
         app.go('settings');
       }
+      // Not over the next link's own question.
+      if (!relay.joinWaiting) relay.openWizard('missing');
     } catch (e) {
       error = toContractError(e).message;
     } finally {
@@ -84,7 +88,7 @@
     {:else if model?.kind === 'join'}
       <Dialog.Header>
         <Dialog.Title>Use this relay?</Dialog.Title>
-        <Dialog.Description>{JOIN_ONLY_FILLS}</Dialog.Description>
+        <Dialog.Description>{model.pluginText ?? JOIN_ONLY_FILLS}</Dialog.Description>
       </Dialog.Header>
       <div class="grid gap-3 text-[12.5px]">
         <div class="grid gap-0.5 rounded-md border px-3 py-2">
@@ -101,7 +105,7 @@
         {#if model.replaceText}<p class="text-warning" role="status">{model.replaceText}</p>{/if}
         {#if model.pauseText}<p class="text-warning" role="status" data-turns-sharing-off>{model.pauseText}</p>{/if}
         <p class="text-muted-foreground">{model.sendsText}</p>
-        <p class="text-muted-foreground">Only accept links from people you trust: the relay's operator can read what you send once you share.</p>
+        <p class="text-muted-foreground">Only accept links from people you trust: the relay's operator and everyone in the room can read what you send once you share.</p>
       </div>
       {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
       <Dialog.Footer>

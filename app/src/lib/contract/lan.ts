@@ -31,6 +31,10 @@ export interface LanDevice {
   last_seen_ms: number | null;
   /** "Allow actions" for this device (stage 5): off when paired; turned on only on the PC, after a confirmation. */
   allow_actions: boolean;
+  /** "Screens on this device": it may list and show screen designs. */
+  screens: boolean;
+  /** The cockpit screen the PC set for it (`lan_device_screen`); null: the device chooses. */
+  screen: string | null;
   /** `qr` or `code`. */
   paired_by: string;
   connected: boolean;
@@ -103,12 +107,21 @@ export interface LanConfigureRequest {
 export interface LanDecideRequest {
   request: string;
   accept: boolean;
+  /** With `accept`: "Screens on this device" from the start. */
+  screens: boolean;
 }
 
 export interface LanDeviceUpdate {
   id: string;
   name: string | null;
   allow_actions: boolean | null;
+  screens: boolean | null;
+}
+
+export interface LanDeviceScreen {
+  id: string;
+  /** A ready-made screen's id or one of the user's (not a pack's); null: the device chooses. */
+  screen: string | null;
 }
 
 export interface LanDeviceRef {
@@ -124,6 +137,7 @@ export interface LanCommandMap {
   lan_pair_cancel: [Record<string, never>, LanStatus];
   lan_pair_decide: [{ req: LanDecideRequest }, LanStatus];
   lan_device_update: [{ req: LanDeviceUpdate }, LanStatus];
+  lan_device_screen: [{ req: LanDeviceScreen }, LanStatus];
   lan_device_remove: [{ req: LanDeviceRef }, LanStatus];
   lan_devices_clear: [Record<string, never>, LanStatus];
 }
@@ -138,6 +152,7 @@ export const LAN_COMMANDS = [
   'lan_pair_cancel',
   'lan_pair_decide',
   'lan_device_update',
+  'lan_device_screen',
   'lan_device_remove',
   'lan_devices_clear',
 ] as const satisfies readonly (keyof LanCommandMap)[];
@@ -151,9 +166,12 @@ export const lanApi = {
   pairRenew: () => call('lan_pair_renew', none),
   pairQr: () => call('lan_pair_qr', none),
   pairCancel: () => call('lan_pair_cancel', none),
-  decide: (request: string, accept: boolean) => call('lan_pair_decide', { req: { request, accept } }),
-  rename: (id: string, name: string) => call('lan_device_update', { req: { id, name, allow_actions: null } }),
-  allowActions: (id: string, on: boolean) => call('lan_device_update', { req: { id, name: null, allow_actions: on } }),
+  decide: (request: string, accept: boolean, screens = false) => call('lan_pair_decide', { req: { request, accept, screens } }),
+  rename: (id: string, name: string) => call('lan_device_update', { req: { id, name, allow_actions: null, screens: null } }),
+  allowActions: (id: string, on: boolean) => call('lan_device_update', { req: { id, name: null, allow_actions: on, screens: null } }),
+  screens: (id: string, on: boolean) => call('lan_device_update', { req: { id, name: null, allow_actions: null, screens: on } }),
+  /** Opens that screen on the device at once, or when it comes back; the same one again too. */
+  deviceScreen: (id: string, screen: string | null) => call('lan_device_screen', { req: { id, screen } }),
   remove: (id: string) => call('lan_device_remove', { req: { id } }),
   clear: () => call('lan_devices_clear', none),
 };

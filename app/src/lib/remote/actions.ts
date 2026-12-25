@@ -12,6 +12,7 @@
  *   the list (`pc_only` names them) and refuses them; a device's confirmation never counts.
  * - Each press shows its answer on its button for a moment (Sent, or Not sent and why).
  */
+import type { PcScreen } from './screens.ts';
 import type { TriggerableAction } from '../contract/telemetry';
 import { actionWords, pressWord, triggerText } from '../telemetry.ts';
 
@@ -23,6 +24,10 @@ export interface RemoteMe {
   /** This device's name on the PC (it may have been renamed there). */
   name: string;
   actions: ActionsReady;
+  /** Only when the PC lets this device show screen designs. */
+  screens?: true;
+  /** With `screens`: the cockpit screen set for this device on the PC. */
+  screen?: PcScreen;
 }
 
 /** `POST /api/c/telemetry_actions`: names and categories only, of the actions a device may
@@ -101,9 +106,9 @@ export function pressFeedback(action: string, r: PressResult): { word: string; o
 
 /** A demo PC for the in-browser mock (`?backend=mock&actions=...`): the given state, the given
  *  list, every press "sent". */
-export function demoActionsApi(name: string, state: ActionsReady, list: RemoteActionList): RemoteActionsApi {
+export function demoActionsApi(name: string, state: ActionsReady, list: RemoteActionList, screens = false): RemoteActionsApi {
   return {
-    me: async () => ({ name, actions: state }),
+    me: async () => ({ name, actions: state, ...(screens ? { screens: true as const } : {}) }),
     list: async () => (state === 'ready' ? list : null),
     press: async (action) => {
       // Renders count what a device sent (`window.__remoteSent`): one tap, one press.

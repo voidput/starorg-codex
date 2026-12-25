@@ -44,7 +44,7 @@ fn word(s: &str) -> Option<&str> {
 pub mod item_common {
     use super::{js_round, number, truthy, word};
     use crate::entity::{component, referenced_name};
-    use crate::localization::{Localization, is_placeholder_name, localize};
+    use crate::localization::{LocRefs, Localization, is_placeholder_name, loc_refs, localize};
     use crate::records::{GameRecord, at, num, str_};
     use serde::Serialize;
     use serde_json::{Map, Value};
@@ -62,6 +62,9 @@ pub mod item_common {
         pub name: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub is_template: Option<bool>,
+        /// `nameKey`, `descriptionKey`, `nameStatus`.
+        #[serde(flatten)]
+        pub loc: LocRefs,
         #[serde(skip_serializing_if = "Option::is_none", rename = "type")]
         pub ty: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -121,6 +124,11 @@ pub mod item_common {
                 localized.unwrap_or_default().to_string()
             },
             is_template: placeholder.then_some(true),
+            loc: loc_refs(
+                localization,
+                at(def, "Localization.Name"),
+                at(def, "Localization.Description"),
+            ),
             ty: str_(def.get("Type")).map(str::to_string),
             sub_type: sub_type_of(def),
             size: num(def.get("Size")),
