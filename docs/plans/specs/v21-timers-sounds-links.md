@@ -8,14 +8,15 @@ updated: 2026-12-25
 # 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links
 
 Owner picks, 2026-12-25. Nothing here is built. #158 (designs over MCP), #160 (overlay designer)
-and the Dumper's Repo upload are 2.1 too and keep their own plans.
+and the Dumper's Repo upload are 2.1 too and keep their own plans. The timers and their sounds
+moved to 2.2 or later (owner, 2026-12-25): 2.1 keeps the rest of its scope.
 
 ## Scope
 
 | # | Item | Release | Needs first |
 |---|---|---|---|
-| 1 | Contested-zone and executive hangar timers | 2.1 | - |
-| 2 | Timer sounds | 2.1 | 1; owner's OK on the voice credits |
+| 1 | Contested-zone and executive hangar timers | 2.2+ | - |
+| 2 | Timer sounds | 2.2+ | 1; owner's OK on the voice credits |
 | 3 | Sedona: the 34 missing lines | 2.1 | owner confirms the ElevenLabs voice |
 | 4 | Alert sounds on a paired phone or tablet (#114, remote stage) | 2.1 | - |
 | 5 | Community packs listed in the app | 2.1 | `starorg-codex-designs` public; decision P1 |
@@ -106,4 +107,5 @@ due time and READY. Send the route and JSON shape to the Edge mining tile.
 
 ## Order for 2.1
 
-6, 7, 1, 2, 4, then 5 and 3 as their blockers clear.
+6, 7, 4, then 5 and 3 as their blockers clear. The timers (1) and their sounds (2) come after,
+in 2.2 or later.

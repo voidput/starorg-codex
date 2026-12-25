@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-12-22
+updated: 2026-12-25
 ---
 
 # Now
@@ -134,7 +134,7 @@ Apply
 - [ ] Owner: publish `starorg-codex-designs`, confirm the Sedona voice
 - [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): built on `feat/open-in-lab`; owner: open a few ships and ores from the app
 - [ ] 2.1: refinery orders on the bridge
-- [ ] 2.1: hangar and contested-zone timers, then their sounds
 - [ ] 2.1: alert sounds on a paired device ([#114](https://github.com/voidput/starorg-codex/issues/114))
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] 2.2: wider Ctrl+K search, what changed this patch, StarOrg Tools panels
+- [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)
