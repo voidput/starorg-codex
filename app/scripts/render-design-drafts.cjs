@@ -150,6 +150,8 @@ const STATES = [
         await focused(p, 'Changed by your assistant');
         await p.run(`(() => { const x = ${button('Forget it')}; x.focus(); x.click(); })()`);
         await until(p, `document.activeElement?.id === 'page-title'`, 'the focus on the page heading');
+        await click(p, 'Undo');
+        await until(p, button('Bring it back'), 'the kept version after Undo');
       },
       whole: true,
     },

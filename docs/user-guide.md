@@ -1931,7 +1931,7 @@ restart of the app, and again if you change your mind. One such version is kept.
 your assistant changes the same design again and you did not edit it in between, your own version from
 before its first change stays the kept one; else the new one takes its place, and the page says so beside
 **Replace**. If you deleted the design since, **Bring it back** puts it back and keeps the panels and looks you
-have now. **Forget it** removes the kept version.
+have now. **Forget it** removes the kept version, and Undo keeps it again.
 
 The assistant can ask for a picture of a draft or a design, to check its own work. The app draws it with
 sample values, never from your screen, and only while its window is open.

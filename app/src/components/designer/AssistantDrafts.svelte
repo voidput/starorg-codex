@@ -79,9 +79,20 @@
     if (!designer.data.before) await focusAfter(null);
   }
   async function forget() {
+    const name = before?.name ?? '';
+    const kept = designer.data.before;
     busy = true;
     try {
       await designer.change((l) => ({ ...l, before: null }));
+      // It sits beside Bring it back, and it is the only copy: a slip can be taken back.
+      toast('success', `Forgot the kept version of ${name}`, undefined, {
+        label: 'Undo',
+        run: () =>
+          void designer
+            .change((l) => ({ ...l, before: kept }), (l) => !l.before)
+            .then(() => toast('success', `The version of ${name} is kept again`))
+            .catch((e) => toast('error', 'Not kept again', toContractError(e).message)),
+      });
     } catch (e) {
       toast('error', 'Not changed', toContractError(e).message);
     } finally {
