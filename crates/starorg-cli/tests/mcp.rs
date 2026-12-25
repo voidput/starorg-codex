@@ -342,3 +342,45 @@ fn setup_prompt_is_printed() {
         "--for needs --setup-prompt: {o:?}"
     );
 }
+
+/// The cockpit design tools: only while the player's switch in `config.toml` is on; a draft goes
+/// to the app's data folder and the player's designs stay as they are.
+#[test]
+fn design_tools_follow_the_players_switch() {
+    let f = Fake::new();
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let draft = |doc: &Value| call(2, "design_draft", json!({ "document": doc }));
+    let off = session(&f, &[], &[list.clone(), draft(&json!({}))]);
+    assert_eq!(off[0]["result"]["tools"].as_array().unwrap().len(), 27);
+    assert_eq!(off[1]["error"]["code"], -32602);
+
+    let dir = |k: &str| f.base.join("home").join(k).join("starorg-codex");
+    std::fs::create_dir_all(dir("config")).unwrap();
+    std::fs::write(
+        dir("config").join("config.toml"),
+        "[mcp]\ndesign_drafts = true\n",
+    )
+    .unwrap();
+    let mine = dir("config").join(starorg_mcp::designs::layouts::FILE);
+    std::fs::write(&mine, r#"{"v":1,"rev":4,"panels":{},"looks":{}}"#).unwrap();
+    let ready = starorg_mcp::designs::guide::ready_made(starorg_mcp::designs::drafts::Kind::Look);
+    let doc = &ready.values().next().unwrap()["document"];
+    let on = session(
+        &f,
+        &[],
+        &[list, draft(doc), call(3, "designs_list", json!({}))],
+    );
+    assert_eq!(on[0]["result"]["tools"].as_array().unwrap().len(), 32);
+    let id = text(&on[1])["draft"].as_str().unwrap().to_string();
+    assert!(
+        dir("data")
+            .join("design-drafts")
+            .join(format!("{id}.json"))
+            .is_file()
+    );
+    assert_eq!(text(&on[2])["rev"], 4);
+    assert_eq!(
+        std::fs::read_to_string(&mine).unwrap(),
+        r#"{"v":1,"rev":4,"panels":{},"looks":{}}"#
+    );
+}

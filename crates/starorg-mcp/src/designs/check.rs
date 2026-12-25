@@ -1,0 +1,749 @@
+//! The first look at a draft, so the assistant hears at once what will not survive: size and
+//! nesting, the envelope, then every field against the generated tables ([`super::guide`]).
+//!
+//! It reports and changes nothing. What a design may hold is decided by the TypeScript parsers,
+//! when the app reads the draft as an import; a draft without findings here can still lose parts
+//! there (places that overlap, a contrast that is too low), which `design_draft_status` tells.
+
+use super::drafts::{Kind, clean_text};
+use super::guide::{part, ready_made, table};
+use super::layouts::valid_id;
+use crate::store::{ToolError, ToolResult, tool_err};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// A document as compact JSON (the Share format's own cap).
+pub const MAX_BYTES: usize = 256 * 1024;
+/// Lists and objects inside each other. The deepest document the parsers take has 29.
+pub const MAX_NESTING: usize = 32;
+/// Findings told; the last one says that there are more.
+const MAX_FOUND: usize = 40;
+
+/// Something in a draft that will be dropped, changed or asked about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    /// Where, e.g. `panels.0.elements.3.signal`.
+    pub path: String,
+    /// What, as one word, e.g. `unknown_signal`.
+    pub what: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+}
+
+impl Finding {
+    pub fn new(path: &str, what: &str, detail: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            what: what.into(),
+            detail: detail.into(),
+        }
+    }
+}
+
+/// The document as an object within its caps. Some clients send an object as a JSON text: its
+/// size and nesting are counted before it is parsed.
+pub(super) fn document(v: &Value) -> ToolResult<Map<String, Value>> {
+    let parsed;
+    let v = match v {
+        Value::String(s) => {
+            if s.len() > MAX_BYTES {
+                return too_large();
+            }
+            if text_nesting(s) > MAX_NESTING {
+                return too_deep();
+            }
+            parsed = serde_json::from_str::<Value>(s)
+                .map_err(|_| ToolError("document is not JSON".into()))?;
+            &parsed
+        }
+        v => v,
+    };
+    let Some(o) = v.as_object() else {
+        return tool_err("document must be a Share file: an object (design_guide, topic example)");
+    };
+    if nesting(v) > MAX_NESTING {
+        return too_deep();
+    }
+    if serde_json::to_vec(v).map_or(true, |b| b.len() > MAX_BYTES) {
+        return too_large();
+    }
+    Ok(o.clone())
+}
+
+fn too_large<T>() -> ToolResult<T> {
+    tool_err(format!(
+        "the document is larger than {} KB",
+        MAX_BYTES / 1024
+    ))
+}
+
+fn too_deep<T>() -> ToolResult<T> {
+    tool_err(format!(
+        "the document has more than {MAX_NESTING} lists and objects inside each other"
+    ))
+}
+
+/// Levels of a parsed value. (The JSON reader itself stops at 128.)
+fn nesting(v: &Value) -> usize {
+    match v {
+        Value::Array(a) => 1 + a.iter().map(nesting).max().unwrap_or(0),
+        Value::Object(o) => 1 + o.values().map(nesting).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// Levels of a JSON text, brackets inside strings left out.
+fn text_nesting(s: &str) -> usize {
+    let (mut depth, mut most, mut string, mut escaped) = (0usize, 0usize, false, false);
+    for b in s.bytes() {
+        match b {
+            _ if escaped => escaped = false,
+            b'\\' if string => escaped = true,
+            b'"' => string = !string,
+            _ if string => {}
+            b'[' | b'{' => {
+                depth += 1;
+                most = most.max(depth);
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    most
+}
+
+/// What the document says it is, and its name to show.
+pub(super) fn envelope(d: &Map<String, Value>) -> ToolResult<(Kind, String)> {
+    let share = part("share");
+    if d.get("format") != Some(&share["format"]) || d.get("version") != Some(&share["version"]) {
+        return tool_err(format!(
+            "document needs \"format\": {} and \"version\": {} (design_guide, topic overview)",
+            share["format"], share["version"]
+        ));
+    }
+    let given = d.get("kind").and_then(Value::as_str).unwrap_or("");
+    let Some(kind) = Kind::ALL.into_iter().find(|k| k.share_name() == given) else {
+        return tool_err("document's kind is mfd (a design), panel or look in this version");
+    };
+    let key = match kind {
+        Kind::Design => "layouts",
+        Kind::Panel => "panels",
+        Kind::Look => "looks",
+    };
+    let items = d.get(key).and_then(Value::as_array);
+    if items.is_none_or(|a| a.len() != 1 || !a[0].is_object()) {
+        return tool_err(format!(
+            "a document of kind {given} holds exactly one item in {key}"
+        ));
+    }
+    let name = items.and_then(|a| a[0]["name"].as_str()).unwrap_or("");
+    let name = clean_text(name, 40);
+    Ok((
+        kind,
+        if name.is_empty() {
+            "Draft".into()
+        } else {
+            name
+        },
+    ))
+}
+
+/// The kind a file's own ref (`u0`, `l3`) names, when the document has that item.
+pub(super) fn own_ref(r: &str, d: &Map<String, Value>) -> Option<Kind> {
+    let (kind, key, cap) = match r.as_bytes().first()? {
+        b'u' => (Kind::Panel, "panels", "max_panels"),
+        b'l' => (Kind::Look, "looks", "max_looks"),
+        _ => return None,
+    };
+    let digits = r.get(1..)?;
+    let n: usize = digits.parse().ok()?;
+    let have = d.get(key)?.as_array()?.len();
+    let cap = part("share")[cap].as_u64()? as usize;
+    (n.to_string() == digits && n < have.min(cap)).then_some(kind)
+}
+
+/// Letters, digits and `_ . -`, at most 64: a value that may be repeated in an answer.
+pub(super) fn plain_word(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+fn shown(v: &Value) -> String {
+    match v {
+        Value::String(s) if plain_word(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::String(_) => "this text".into(),
+        Value::Null => "null".into(),
+        Value::Array(_) => "a list".into(),
+        Value::Object(_) => "an object".into(),
+    }
+}
+
+/// Everything found in a document whose envelope is fine.
+pub(super) fn check(kind: Kind, d: &Map<String, Value>) -> Vec<Finding> {
+    let mut c = Check {
+        d,
+        found: Vec::new(),
+        more: 0,
+    };
+    for k in d.keys() {
+        if !matches!(
+            k.as_str(),
+            "format" | "version" | "kind" | "name" | "app" | "panels" | "looks" | "layouts"
+        ) {
+            c.unknown("", k);
+        }
+    }
+    let topics = part("topics");
+    let share = part("share");
+    let lists = [
+        (
+            "panels",
+            Kind::Panel,
+            &topics["panels"]["panel"],
+            &share["max_panels"],
+        ),
+        (
+            "looks",
+            Kind::Look,
+            &topics["looks"]["look"],
+            &share["max_looks"],
+        ),
+        (
+            "layouts",
+            Kind::Design,
+            &topics["screens"]["design"],
+            &Value::Null,
+        ),
+    ];
+    for (key, of, fields, cap) in lists {
+        let Some(v) = d.get(key) else { continue };
+        let Some(items) = v.as_array() else {
+            c.say(key, "bad_value", "a list");
+            continue;
+        };
+        if kind != Kind::Design && kind != of {
+            if !items.is_empty() {
+                c.say(
+                    key,
+                    "not_read",
+                    "a file of this kind holds only its own item",
+                );
+            }
+            continue;
+        }
+        if cap.as_u64().is_some_and(|m| items.len() as u64 > m) {
+            c.say(key, "too_many", format!("at most {cap}"));
+        }
+        for (i, x) in items.iter().enumerate() {
+            let path = format!("{key}.{i}");
+            c.object(&path, x, table(fields));
+            if of == Kind::Panel {
+                c.count_elements(&path, x);
+            }
+        }
+    }
+    if kind == Kind::Design {
+        c.refs(d.get("layouts").map_or(&Value::Null, |l| &l[0]));
+    }
+    let Check {
+        mut found, more, ..
+    } = c;
+    if more > 0 {
+        found.push(Finding::new("", "more", format!("{more} more")));
+    }
+    found
+}
+
+struct Check<'a> {
+    d: &'a Map<String, Value>,
+    found: Vec<Finding>,
+    more: usize,
+}
+
+impl Check<'_> {
+    fn say(&mut self, path: &str, what: &str, detail: impl Into<String>) {
+        if self.found.len() < MAX_FOUND {
+            self.found.push(Finding::new(path, what, detail));
+        } else {
+            self.more += 1;
+        }
+    }
+
+    fn unknown(&mut self, path: &str, key: &str) {
+        let key = if plain_word(key) { key } else { "(a field)" };
+        self.say(&join(path, key), "unknown_field", "not read");
+    }
+
+    fn object(&mut self, path: &str, v: &Value, fields: &'static Map<String, Value>) {
+        let Some(o) = v.as_object() else {
+            return self.say(path, "bad_value", "an object");
+        };
+        for k in o.keys().filter(|k| !fields.contains_key(*k)) {
+            self.unknown(path, k);
+        }
+        self.fields(path, o, fields);
+    }
+
+    /// The fields a table names, whatever else the object has.
+    fn fields(&mut self, path: &str, o: &Map<String, Value>, fields: &'static Map<String, Value>) {
+        let mut one = 0;
+        for (k, f) in fields {
+            let v = o.get(k).filter(|v| !v.is_null());
+            one += usize::from(f["one"] == true && v.is_some());
+            match v {
+                Some(v) => self.field(&join(path, k), v, f),
+                None if f["req"] == true => self.say(&join(path, k), "missing", ""),
+                None => {}
+            }
+        }
+        if one != 1 && fields.values().any(|f| f["one"] == true) {
+            let names: Vec<&str> = fields
+                .iter()
+                .filter(|(_, f)| f["one"] == true)
+                .map(|(k, _)| k.as_str())
+                .collect();
+            self.say(
+                path,
+                "bad_value",
+                format!("exactly one of {}", names.join(", ")),
+            );
+        }
+    }
+
+    fn field(&mut self, path: &str, v: &Value, f: &'static Value) {
+        let bad = |c: &mut Self, want: String| {
+            c.say(path, "bad_value", format!("{}: {want}", shown(v)));
+        };
+        match f["t"].as_str().unwrap_or("") {
+            "text" => match (v.as_str(), f["max"].as_u64()) {
+                (None, _) => bad(self, "a text".into()),
+                (Some(s), Some(max)) if s.encode_utf16().count() as u64 > max => {
+                    self.say(path, "too_long", format!("at most {max} characters"));
+                }
+                _ => {}
+            },
+            "enum" => {
+                if let Some(of) = f["of"].as_array()
+                    && !of.contains(v)
+                {
+                    let of: Vec<String> = of.iter().map(shown).collect();
+                    bad(self, format!("one of {}", of.join(", ")));
+                }
+            }
+            t @ ("int" | "number") => {
+                let n = v.as_f64().filter(|n| t == "number" || n.fract() == 0.0);
+                let fits = n.is_some_and(|n| {
+                    f["min"].as_f64().is_none_or(|m| n >= m)
+                        && f["max"].as_f64().is_none_or(|m| n <= m)
+                });
+                if !fits {
+                    let what = if t == "int" {
+                        "a whole number"
+                    } else {
+                        "a number"
+                    };
+                    bad(
+                        self,
+                        match (f["min"].as_f64(), f["max"].as_f64()) {
+                            (Some(a), Some(b)) => format!("{what} from {a} to {b}"),
+                            _ => what.into(),
+                        },
+                    );
+                }
+            }
+            "bool" if !v.is_boolean() => bad(self, "true or false".into()),
+            "signal" => self.signal(path, v, f["use"].as_str()),
+            "action" => self.action(path, v),
+            "icon" => {
+                if !part("icons").as_array().is_some_and(|a| a.contains(v)) {
+                    bad(self, "a name from the topic icons".into());
+                }
+            }
+            "rule" => {
+                let mut leaves = 0;
+                self.rule(path, v, 1, &mut leaves);
+            }
+            "map" => match v.as_object() {
+                Some(o) if o.values().all(Value::is_string) => {
+                    if f["max"].as_u64().is_some_and(|m| o.len() as u64 > m) {
+                        self.say(path, "too_many", format!("at most {}", f["max"]));
+                    }
+                }
+                _ => bad(self, "an object of texts".into()),
+            },
+            "colour" => {
+                if !colour(v, f["about"].as_str().is_some_and(|a| a.contains("aa"))) {
+                    bad(self, f["about"].as_str().unwrap_or("#rrggbb").into());
+                }
+            }
+            "colours" => {
+                let n = |k: &str, d: u64| f[k].as_u64().unwrap_or(d) as usize;
+                let range = n("min", 0)..=n("max", usize::MAX as u64);
+                if !v
+                    .as_array()
+                    .is_some_and(|a| range.contains(&a.len()) && a.iter().all(|c| colour(c, false)))
+                {
+                    bad(
+                        self,
+                        format!("{} to {} colours as #rrggbb", range.start(), range.end()),
+                    );
+                }
+            }
+            "numbers" => {
+                if !v
+                    .as_array()
+                    .is_some_and(|a| a.len() == 2 && a.iter().all(Value::is_number))
+                {
+                    bad(self, "a list of two numbers".into());
+                }
+            }
+            "scalar" if v.is_array() || v.is_object() => {
+                bad(self, "a text, number or true/false".into())
+            }
+            "id" if !v.as_str().is_some_and(valid_id) => {
+                bad(self, "an id (letters, digits, - and _)".into());
+            }
+            "at" => {
+                let grid = 24;
+                let a: Vec<u64> = v
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Value::as_u64).collect())
+                    .unwrap_or_default();
+                let fits = matches!(a[..], [x, y, w, h] if v.as_array().map(Vec::len) == Some(4)
+                    && w >= 1 && h >= 1 && x.saturating_add(w) <= grid && y.saturating_add(h) <= grid);
+                if !fits {
+                    self.say(
+                        path,
+                        "bad_place",
+                        "[x, y, w, h] in whole cells inside the 24 by 24 grid",
+                    );
+                }
+            }
+            "object" if f["fields"].is_object() => self.object(path, v, table(&f["fields"])),
+            "list" => self.list(path, v, f),
+            "elements" => self.elements(path, v, 0),
+            _ => {}
+        }
+    }
+
+    fn list(&mut self, path: &str, v: &Value, f: &'static Value) {
+        let Some(a) = v.as_array() else {
+            return self.say(path, "bad_value", "a list");
+        };
+        let len = a.len() as u64;
+        if f["max"].as_u64().is_some_and(|m| len > m) {
+            self.say(path, "too_many", format!("at most {}", f["max"]));
+        }
+        if f["min"].as_u64().is_some_and(|m| len < m) {
+            self.say(path, "too_few", format!("at least {}", f["min"]));
+        }
+        for (i, x) in a.iter().enumerate() {
+            let path = format!("{path}.{i}");
+            if let Some(of) = f["of"].as_array() {
+                if !of.contains(x) {
+                    self.say(&path, "bad_value", format!("{}: not known", shown(x)));
+                }
+            } else {
+                self.object(&path, x, table(&f["fields"]));
+            }
+        }
+    }
+
+    fn elements(&mut self, path: &str, v: &Value, depth: u64) {
+        let Some(a) = v.as_array() else {
+            return self.say(path, "bad_value", "a list of elements");
+        };
+        let common = table(&part("topics")["panels"]["element"]);
+        for (i, x) in a.iter().enumerate() {
+            let path = format!("{path}.{i}");
+            let Some(o) = x.as_object() else {
+                self.say(&path, "bad_value", "an object");
+                continue;
+            };
+            let kind = o.get("kind").unwrap_or(&Value::Null);
+            let Some(e) = kind.as_str().and_then(|k| table(part("elements")).get(k)) else {
+                self.say(
+                    &join(&path, "kind"),
+                    "unknown_kind",
+                    format!("{} (design_guide, topic elements)", shown(kind)),
+                );
+                continue;
+            };
+            let own = table(&e["fields"]);
+            for k in o.keys() {
+                let known = k == "kind"
+                    || own.contains_key(k)
+                    || (common.contains_key(k) && (k != "size" || e["sized"] == true));
+                if !known {
+                    self.unknown(&path, k);
+                }
+            }
+            self.fields(&path, o, common);
+            if kind == "stack" {
+                self.stack(&path, o, depth + 1);
+            } else {
+                self.fields(&path, o, own);
+            }
+        }
+    }
+
+    /// A stack's cases, their elements one level further in.
+    fn stack(&mut self, path: &str, o: &Map<String, Value>, depth: u64) {
+        let max = part("topics")["overview"]["limits"]["stacks_inside_each_other"]
+            .as_u64()
+            .unwrap_or(0);
+        if depth > max {
+            return self.say(
+                path,
+                "too_deep",
+                format!("at most {max} stacks inside each other"),
+            );
+        }
+        match o.get("cases").and_then(Value::as_array) {
+            None => self.say(&join(path, "cases"), "missing", ""),
+            Some(a) => {
+                let f = &part("elements")["stack"]["fields"]["cases"]["max"];
+                if f.as_u64().is_some_and(|m| a.len() as u64 > m) {
+                    self.say(&join(path, "cases"), "too_many", format!("at most {f}"));
+                }
+                for (i, c) in a.iter().enumerate() {
+                    let path = format!("{path}.cases.{i}");
+                    let Some(c) = c.as_object() else {
+                        self.say(&path, "bad_value", "an object");
+                        continue;
+                    };
+                    for k in c.keys().filter(|k| *k != "when" && *k != "elements") {
+                        self.unknown(&path, k);
+                    }
+                    match c.get("when") {
+                        Some(w) => self.rule(&join(&path, "when"), w, 1, &mut 0),
+                        None => self.say(&join(&path, "when"), "missing", ""),
+                    }
+                    if let Some(e) = c.get("elements") {
+                        self.elements(&join(&path, "elements"), e, depth);
+                    }
+                }
+            }
+        }
+        if let Some(e) = o.get("else") {
+            self.elements(&join(path, "else"), e, depth);
+        }
+    }
+
+    /// A signal id: known, not an identity one, and of the kind its place draws.
+    fn signal(&mut self, path: &str, v: &Value, used: Option<&str>) {
+        let Some(id) = v.as_str() else {
+            return self.say(path, "bad_value", "a signal id");
+        };
+        if part("identity").as_array().is_some_and(|a| a.contains(v)) {
+            return self.say(
+                path,
+                "identity_signal",
+                format!(
+                    "{id}: names a player; not shown on a phone, an overlay or a shared screen"
+                ),
+            );
+        }
+        if !table(part("signals")).contains_key(id) {
+            return self.say(
+                path,
+                "unknown_signal",
+                format!("{} (design_guide, topic signals)", shown(v)),
+            );
+        }
+        if let Some(ids) = used.and_then(|u| part("uses")[u].as_array())
+            && !ids.contains(v)
+        {
+            self.say(path, "wrong_signal", format!("{id} cannot be drawn here"));
+        }
+    }
+
+    fn action(&mut self, path: &str, v: &Value) {
+        if part("dangerous").as_array().is_some_and(|a| a.contains(v)) {
+            return self.say(
+                path,
+                "dangerous_action",
+                format!("{}: taken out unless the player ticks to keep it", shown(v)),
+            );
+        }
+        if !v.as_str().is_some_and(plain_word) {
+            return self.say(path, "bad_value", "an action name");
+        }
+        if v.as_str()
+            .is_none_or(|a| !table(part("actions")).contains_key(a))
+        {
+            self.say(
+                path,
+                "unlisted_action",
+                format!(
+                    "{}: disabled unless the game has it (design_guide, topic actions)",
+                    shown(v)
+                ),
+            );
+        }
+    }
+
+    fn rule(&mut self, path: &str, v: &Value, depth: u64, leaves: &mut u64) {
+        const OPS: [&str; 5] = ["is", "not", "above", "below", "between"];
+        let limits = &part("topics")["rules"]["limits"];
+        let Some(o) = v.as_object() else {
+            return self.say(path, "bad_rule", "an object (design_guide, topic rules)");
+        };
+        if limits["levels"].as_u64().is_some_and(|m| depth > m) {
+            return self.say(
+                path,
+                "bad_rule",
+                format!("at most {} levels", limits["levels"]),
+            );
+        }
+        for g in ["all", "any"] {
+            let Some(x) = o.get(g) else { continue };
+            let list = x.as_array().filter(|a| !a.is_empty() && o.len() == 1);
+            let Some(a) = list else {
+                return self.say(path, "bad_rule", format!("{g} alone, with a list of rules"));
+            };
+            for (i, r) in a.iter().enumerate() {
+                self.rule(&format!("{path}.{g}.{i}"), r, depth + 1, leaves);
+            }
+            return;
+        }
+        *leaves += 1;
+        if limits["leaves"].as_u64().is_some_and(|m| *leaves == m + 1) {
+            self.say(
+                path,
+                "bad_rule",
+                format!("at most {} conditions", limits["leaves"]),
+            );
+        }
+        let number = |v: &Value| v.is_number();
+        let ops: Vec<&str> = OPS.into_iter().filter(|k| o.contains_key(*k)).collect();
+        let fine = matches!(ops[..], [op] if match op {
+            "is" | "not" => o[op].is_string() || o[op].is_boolean() || number(&o[op]),
+            "above" | "below" => number(&o[op]),
+            _ => o[op].as_array().is_some_and(|a| a.len() == 2 && a.iter().all(number) && a[0].as_f64() <= a[1].as_f64()),
+        });
+        if !fine {
+            self.say(
+                path,
+                "bad_rule",
+                "a signal and exactly one of is, not, above, below, between",
+            );
+        }
+        self.signal(
+            &join(path, "signal"),
+            o.get("signal").unwrap_or(&Value::Null),
+            None,
+        );
+    }
+
+    /// Each arrangement of a panel has its own count, stacks included.
+    fn count_elements(&mut self, path: &str, p: &Value) {
+        fn count(v: &Value) -> u64 {
+            let own = |e: &Value| {
+                let cases = e["cases"].as_array().into_iter().flatten();
+                1 + count(&e["else"]) + cases.map(|c| count(&c["elements"])).sum::<u64>()
+            };
+            v.as_array().into_iter().flatten().map(own).sum()
+        }
+        let max = part("topics")["overview"]["limits"]["elements_in_a_panel"]
+            .as_u64()
+            .unwrap_or(u64::MAX);
+        let mut all = vec![(join(path, "elements"), &p["elements"])];
+        for (s, x) in p["shapes"].as_object().into_iter().flatten() {
+            if plain_word(s) {
+                all.push((format!("{path}.shapes.{s}.elements"), &x["elements"]));
+            }
+        }
+        for (path, v) in all {
+            if count(v) > max {
+                self.say(&path, "too_many", format!("at most {max} elements"));
+            }
+        }
+    }
+
+    /// The names inside a design: its panels, looks, places and pages.
+    fn refs(&mut self, l: &Value) {
+        let look = |c: &mut Self, path: &str, v: &Value| {
+            if let Some(r) = v.as_str()
+                && !ready_made(Kind::Look).contains_key(r)
+                && own_ref(r, c.d) != Some(Kind::Look)
+            {
+                c.say(
+                    path,
+                    "unknown_look",
+                    format!("{}: the default look is used", shown(v)),
+                );
+            }
+        };
+        look(self, "layouts.0.hints.look", &l["hints"]["look"]);
+        let mut pages: Vec<&Value> = Vec::new();
+        for (i, p) in l["pages"].as_array().into_iter().flatten().enumerate() {
+            let path = format!("layouts.0.pages.{i}");
+            pages.push(&p["id"]);
+            look(self, &format!("{path}.look"), &p["look"]);
+            let panels = p["panels"].as_array().map_or(&[][..], Vec::as_slice);
+            for (k, x) in panels.iter().enumerate() {
+                let Some(r) = x["panel"].as_str() else {
+                    continue;
+                };
+                if !ready_made(Kind::Panel).contains_key(r)
+                    && own_ref(r, self.d) != Some(Kind::Panel)
+                {
+                    self.say(
+                        &format!("{path}.panels.{k}.panel"),
+                        "unknown_panel",
+                        format!(
+                            "{}: neither ready-made nor in this file",
+                            shown(&x["panel"])
+                        ),
+                    );
+                }
+            }
+            for (s, items) in p["forms"].as_object().into_iter().flatten() {
+                for (k, it) in items.as_array().into_iter().flatten().enumerate() {
+                    if plain_word(s)
+                        && it["p"].is_string()
+                        && !panels.iter().any(|x| x["id"] == it["p"])
+                    {
+                        self.say(
+                            &format!("{path}.forms.{s}.{k}.p"),
+                            "unknown_panel",
+                            format!("{}: no panel of this page has that id", shown(&it["p"])),
+                        );
+                    }
+                }
+            }
+        }
+        let logic = &l["logic"];
+        let rules = logic["rules"].as_array().into_iter().flatten().enumerate();
+        let named = rules
+            .map(|(i, r)| (format!("layouts.0.logic.rules.{i}.page"), &r["page"]))
+            .chain([("layouts.0.logic.default".to_string(), &logic["default"])]);
+        for (path, v) in named {
+            if v.is_string() && !pages.contains(&v) {
+                self.say(&path, "unknown_page", shown(v));
+            }
+        }
+    }
+}
+
+fn colour(v: &Value, see_through: bool) -> bool {
+    v.as_str()
+        .and_then(|s| s.strip_prefix('#'))
+        .is_some_and(|h| {
+            (h.len() == 6 || (see_through && h.len() == 8))
+                && h.bytes().all(|b| b.is_ascii_hexdigit())
+        })
+}
+
+fn join(path: &str, key: &str) -> String {
+    if path.is_empty() {
+        key.into()
+    } else {
+        format!("{path}.{key}")
+    }
+}

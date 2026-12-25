@@ -1,0 +1,500 @@
+//! The drafts folder: `<app data>/design-drafts/`, how an assistant's draft gets from either MCP
+//! transport to the app, and the app's answer back. The command line server runs without the app,
+//! so the two only share these files (docs/plans/specs/mcp-cockpit-designs.md, "File formats").
+//!
+//! - `<id>.json`: a [`Draft`] that waits for the player;
+//! - `<id>.result.json`: a [`DraftResult`], what the app made of it. It stays (14 days) after the
+//!   draft is saved or discarded, so the assistant can ask.
+//!
+//! For the app: [`Drafts::list`] and [`Drafts::read`], [`Drafts::write_result`] (saved and
+//! discarded also take the draft away), [`Drafts::remove`], [`Drafts::clean_up`].
+//!
+//! The folder is hostile input: any program of this user can write there. File names come only from
+//! ids of a strict grammar, links and other non-files are never read, sizes are checked before
+//! parsing, a scan stops after a fixed number of entries, and errors name no path.
+
+use super::check::{self, Finding};
+use super::layouts::valid_id;
+use crate::store::{ToolError, ToolResult, tool_err};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use starorg_core::appdirs::AppDirs;
+use starorg_core::fsutil;
+use starorg_core::lock::{self, Lock, LockError};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+pub const FOLDER: &str = "design-drafts";
+pub const DRAFT_FORMAT: &str = "starorg-codex-design-draft";
+pub const RESULT_FORMAT: &str = "starorg-codex-design-draft-result";
+pub const VERSION: u32 = 1;
+/// Drafts that may wait at once.
+pub const MAX_WAITING: usize = 16;
+/// A draft and an answer older than this are removed.
+pub const MAX_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+/// A draft file: the document's own cap and room for the rest.
+const MAX_DRAFT_BYTES: u64 = check::MAX_BYTES as u64 + 64 * 1024;
+const MAX_RESULT_BYTES: u64 = 256 * 1024;
+/// Entries of the folder looked at, whatever is in there.
+const MAX_SCAN: usize = 4096;
+/// Answers kept after their draft is gone.
+const MAX_RESULTS: usize = 64;
+/// Parts of an answer, and the length of its texts.
+const MAX_PARTS: usize = 100;
+const MAX_TEXT: usize = 200;
+
+/// What a draft is. A later kind (an overlay) joins here and in the Share format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Design,
+    Panel,
+    Look,
+}
+
+impl Kind {
+    pub const ALL: [Self; 3] = [Self::Design, Self::Panel, Self::Look];
+    pub const NAMES: [&str; 3] = ["design", "panel", "look"];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Design => "design",
+            Self::Panel => "panel",
+            Self::Look => "look",
+        }
+    }
+
+    pub(super) fn plural(self) -> &'static str {
+        match self {
+            Self::Design => "designs",
+            Self::Panel => "panels",
+            Self::Look => "looks",
+        }
+    }
+
+    /// `kind` in a Share file.
+    pub fn share_name(self) -> &'static str {
+        match self {
+            Self::Design => "mfd",
+            k => k.name(),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.name() == s)
+    }
+}
+
+/// The player's item a draft is a change of, and the file revision it was read at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Replaces {
+    pub id: String,
+    pub rev: u64,
+}
+
+/// One draft as it lies in the folder.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Draft {
+    pub format: String,
+    pub version: u32,
+    pub id: String,
+    pub kind: Kind,
+    /// From the document, cleaned; only to show.
+    pub name: String,
+    /// Unix seconds.
+    pub created: u64,
+    pub updated: u64,
+    /// 1, and one more each time the assistant hands it in again.
+    pub round: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<Replaces>,
+    /// With `replaces` of a design: which of the document's own panels and looks (`u0`, `l0`...)
+    /// are changed versions of which items of the player's. The others are new.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub own: BTreeMap<String, String>,
+    /// What the first check said (for the assistant; the app's import decides).
+    #[serde(default)]
+    pub found: Vec<Finding>,
+    /// The Share file. Untrusted: read it as an import.
+    pub document: Value,
+}
+
+/// What [`Drafts::put`] takes.
+pub struct NewDraft {
+    /// The assistant's own earlier draft that this takes the place of.
+    pub id: Option<String>,
+    pub kind: Kind,
+    pub name: String,
+    pub replaces: Option<Replaces>,
+    pub own: BTreeMap<String, String>,
+    pub found: Vec<Finding>,
+    pub document: Value,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DraftState {
+    /// On its card, waiting for the player.
+    Shown,
+    /// The import refused it (`error` says why).
+    Unreadable,
+    Saved,
+    Discarded,
+}
+
+impl DraftState {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Shown => "shown",
+            Self::Unreadable => "unreadable",
+            Self::Saved => "saved",
+            Self::Discarded => "discarded",
+        }
+    }
+
+    fn done(self) -> bool {
+        matches!(self, Self::Saved | Self::Discarded)
+    }
+}
+
+/// The app's answer to one round of a draft.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftResult {
+    pub format: String,
+    pub version: u32,
+    pub id: String,
+    /// The round this is about; the answer to an earlier one no longer counts.
+    pub round: u32,
+    pub state: DraftState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Parts the import dropped, changed or does not know, by element.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Finding>,
+    /// With `saved`: the id of the player's item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_as: Option<String>,
+}
+
+impl DraftResult {
+    pub fn new(draft: &Draft, state: DraftState) -> Self {
+        Self {
+            format: RESULT_FORMAT.into(),
+            version: VERSION,
+            id: draft.id.clone(),
+            round: draft.round,
+            state,
+            error: None,
+            parts: Vec::new(),
+            saved_as: None,
+        }
+    }
+}
+
+/// `draft-` and 16 lower-case hex digits: the only ids there are, so an id is a safe file name.
+pub fn valid_draft_id(s: &str) -> bool {
+    s.strip_prefix("draft-").is_some_and(|h| {
+        h.len() == 16
+            && h.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// The drafts folder of one app data folder.
+pub struct Drafts {
+    dir: PathBuf,
+    lock: PathBuf,
+}
+
+/// A file of ours in the folder.
+struct Entry {
+    id: String,
+    result: bool,
+    modified: SystemTime,
+}
+
+impl Drafts {
+    pub fn new(dirs: &AppDirs) -> Self {
+        Self {
+            dir: dirs.data.join(FOLDER),
+            lock: dirs.locks().join("design-drafts.lock"),
+        }
+    }
+
+    /// The folder, for a watcher.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Whether the folder is there. A link or a file in its place is refused.
+    fn there(&self) -> ToolResult<bool> {
+        match std::fs::symlink_metadata(&self.dir) {
+            Ok(m) if m.is_dir() => Ok(true),
+            Ok(_) => {
+                tool_err("the drafts folder is not a plain folder; nothing was read or written")
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => tool_err(format!("the drafts folder cannot be read ({})", e.kind())),
+        }
+    }
+
+    fn file(&self, id: &str, result: bool) -> ToolResult<PathBuf> {
+        if !valid_draft_id(id) {
+            return tool_err("that is not a draft id (design_draft gives one)");
+        }
+        let end = if result { "result.json" } else { "json" };
+        Ok(self.dir.join(format!("{id}.{end}")))
+    }
+
+    /// Held while files change, for both processes. Waits up to two seconds.
+    fn locked(&self) -> ToolResult<Lock> {
+        for _ in 0..40 {
+            match lock::try_lock(&self.lock) {
+                Ok(l) => return Ok(l),
+                Err(LockError::Held(_)) => std::thread::sleep(Duration::from_millis(50)),
+                Err(LockError::Io { source, .. }) => {
+                    return tool_err(format!("the drafts cannot be locked ({})", source.kind()));
+                }
+            }
+        }
+        tool_err("the drafts are in use; try again")
+    }
+
+    /// The files of ours, newest first, and whether the folder holds more than is looked at.
+    fn scan(&self) -> ToolResult<(Vec<Entry>, bool)> {
+        if !self.there()? {
+            return Ok((Vec::new(), false));
+        }
+        let mut dir = std::fs::read_dir(&self.dir)
+            .map_err(|e| ToolError(format!("the drafts folder cannot be read ({})", e.kind())))?;
+        let mut out: Vec<Entry> = dir
+            .by_ref()
+            .take(MAX_SCAN)
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name();
+                let name = name.to_str()?.strip_suffix(".json")?;
+                let (id, result) = match name.strip_suffix(".result") {
+                    Some(id) => (id, true),
+                    None => (name, false),
+                };
+                // `DirEntry::metadata` does not follow a link.
+                let m = e.metadata().ok().filter(|m| m.is_file())?;
+                valid_draft_id(id).then(|| Entry {
+                    id: id.into(),
+                    result,
+                    modified: m.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.id.cmp(&b.id)));
+        Ok((out, dir.next().is_some()))
+    }
+
+    /// A file's bytes when it is a plain file within its cap.
+    fn bytes(path: &Path, cap: u64) -> ToolResult<Option<Vec<u8>>> {
+        match std::fs::symlink_metadata(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Ok(m) if m.is_file() && m.len() <= cap => {}
+            _ => return tool_err("that draft cannot be read"),
+        }
+        fsutil::read_limited(path, cap).map_err(|_| ToolError("that draft cannot be read".into()))
+    }
+
+    /// The drafts that wait, newest first (at most [`MAX_WAITING`]). Damaged files are left out.
+    pub fn list(&self) -> ToolResult<Vec<Draft>> {
+        let (files, _) = self.scan()?;
+        Ok(files
+            .iter()
+            .filter(|f| !f.result && !too_old(f.modified))
+            .take(MAX_WAITING)
+            .filter_map(|f| self.read(&f.id).ok().flatten())
+            .collect())
+    }
+
+    /// One draft; `None` when it is not there (saved, discarded, too old).
+    pub fn read(&self, id: &str) -> ToolResult<Option<Draft>> {
+        let path = self.file(id, false)?;
+        if !self.there()? {
+            return Ok(None);
+        }
+        let Some(b) = Self::bytes(&path, MAX_DRAFT_BYTES)? else {
+            return Ok(None);
+        };
+        let bad = || ToolError("that draft cannot be read".into());
+        let d: Draft = serde_json::from_slice(&b).map_err(|_| bad())?;
+        let fits = d.format == DRAFT_FORMAT
+            && d.version == VERSION
+            && d.id == id
+            && d.replaces.as_ref().is_none_or(|r| valid_id(&r.id))
+            && d.own.values().all(|v| valid_id(v))
+            && check::document(&d.document).is_ok();
+        if fits { Ok(Some(d)) } else { Err(bad()) }
+    }
+
+    /// The app's answer to a draft, also after the draft is gone.
+    pub fn result(&self, id: &str) -> ToolResult<Option<DraftResult>> {
+        let path = self.file(id, true)?;
+        if !self.there()? {
+            return Ok(None);
+        }
+        let Some(b) = Self::bytes(&path, MAX_RESULT_BYTES)? else {
+            return Ok(None);
+        };
+        let r = serde_json::from_slice::<DraftResult>(&b)
+            .ok()
+            .filter(|r| r.format == RESULT_FORMAT && r.version == VERSION && r.id == id);
+        // Half an answer is none: the draft still waits.
+        Ok(r.map(tidy))
+    }
+
+    /// Writes a draft: a new one, or the next round of one that still waits.
+    pub fn put(&self, n: NewDraft) -> ToolResult<Draft> {
+        let _lock = self.locked()?;
+        if !self.there()? {
+            std::fs::create_dir_all(&self.dir).map_err(|e| {
+                ToolError(format!("the drafts folder cannot be made ({})", e.kind()))
+            })?;
+        }
+        self.sweep()?;
+        let now = fsutil::unix_now();
+        let (id, created, round) = match n.id {
+            Some(id) => {
+                let Some(b) = self.read(&id)? else {
+                    return tool_err(
+                        "that draft is not waiting any more (saved, discarded or too old): hand this in without `draft`",
+                    );
+                };
+                (id, b.created, b.round.saturating_add(1))
+            }
+            None => {
+                let (files, more) = self.scan()?;
+                if more {
+                    return tool_err("the drafts folder holds too many files");
+                }
+                if files.iter().filter(|f| !f.result).count() >= MAX_WAITING {
+                    return tool_err(format!(
+                        "{MAX_WAITING} drafts wait already: improve one of yours (`draft`), or the player saves or discards some in the app first"
+                    ));
+                }
+                (format!("draft-{}", fsutil::random_id(8)), now, 1)
+            }
+        };
+        let d = Draft {
+            format: DRAFT_FORMAT.into(),
+            version: VERSION,
+            id,
+            kind: n.kind,
+            name: n.name,
+            created,
+            updated: now,
+            round,
+            replaces: n.replaces,
+            own: n.own,
+            found: n.found,
+            document: n.document,
+        };
+        self.write(&self.file(&d.id, false)?, &d, MAX_DRAFT_BYTES)?;
+        Ok(d)
+    }
+
+    fn write<T: Serialize>(&self, path: &Path, v: &T, cap: u64) -> ToolResult<()> {
+        let b =
+            serde_json::to_vec(v).map_err(|_| ToolError("the draft cannot be written".into()))?;
+        if b.len() as u64 > cap {
+            return tool_err("the draft is too large");
+        }
+        fsutil::write_atomic(path, &b)
+            .map_err(|e| ToolError(format!("the draft cannot be written ({})", e.kind())))
+    }
+
+    /// Writes the app's answer. Saved and discarded take the draft away. `false`, and nothing
+    /// written, when the draft is gone or the assistant has handed in a newer round: read it again.
+    pub fn write_result(&self, r: DraftResult) -> ToolResult<bool> {
+        let path = self.file(&r.id, true)?;
+        let _lock = self.locked()?;
+        if self.read(&r.id)?.is_none_or(|d| d.round != r.round) {
+            return Ok(false);
+        }
+        let r = tidy(r);
+        self.write(&path, &r, MAX_RESULT_BYTES)?;
+        if r.state.done() {
+            self.delete(&self.file(&r.id, false)?)?;
+        }
+        Ok(true)
+    }
+
+    fn delete(&self, path: &Path) -> ToolResult<()> {
+        match fsutil::remove_retry(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                tool_err(format!("the draft cannot be removed ({})", e.kind()))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Removes a draft and its answer, readable or not.
+    pub fn remove(&self, id: &str) -> ToolResult<()> {
+        let (draft, result) = (self.file(id, false)?, self.file(id, true)?);
+        let _lock = self.locked()?;
+        if self.there()? {
+            self.delete(&draft)?;
+            self.delete(&result)?;
+        }
+        Ok(())
+    }
+
+    /// Removes drafts and answers older than [`MAX_AGE`] and the oldest answers over their cap.
+    /// Every new draft does this too. Files with other names are left alone.
+    pub fn clean_up(&self) -> ToolResult<()> {
+        if !self.there()? {
+            return Ok(());
+        }
+        let _lock = self.locked()?;
+        self.sweep()
+    }
+
+    fn sweep(&self) -> ToolResult<()> {
+        let (files, _) = self.scan()?;
+        let mut answers = 0;
+        for f in &files {
+            let waits = f.result && files.iter().any(|d| !d.result && d.id == f.id);
+            answers += usize::from(f.result && !waits);
+            if too_old(f.modified) || (f.result && !waits && answers > MAX_RESULTS) {
+                self.delete(&self.file(&f.id, f.result)?)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn too_old(modified: SystemTime) -> bool {
+    modified.elapsed().is_ok_and(|a| a > MAX_AGE)
+}
+
+/// An answer with its texts and counts within their caps.
+fn tidy(mut r: DraftResult) -> DraftResult {
+    r.parts.truncate(MAX_PARTS);
+    for p in &mut r.parts {
+        p.path = clean_text(&p.path, MAX_TEXT);
+        p.what = clean_text(&p.what, MAX_TEXT);
+        p.detail = clean_text(&p.detail, MAX_TEXT);
+    }
+    r.error = r.error.map(|e| clean_text(&e, MAX_TEXT));
+    r.saved_as = r.saved_as.filter(|s| valid_id(s));
+    r
+}
+
+/// One line without control and direction characters, at most `max` characters.
+pub(super) fn clean_text(s: &str, max: usize) -> String {
+    s.chars()
+        .filter(|c| {
+            !c.is_control()
+                && !matches!(*c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+        })
+        .take(max)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}

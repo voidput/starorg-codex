@@ -234,6 +234,7 @@ mod tests {
             published: None,
             uex_api: None,
             wiki_api: None,
+            designs: None,
         }
     }
 

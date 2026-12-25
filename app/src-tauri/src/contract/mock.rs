@@ -3775,6 +3775,7 @@ impl Backend for MockBackend {
                     published: None,
                     uex_api: None,
                     wiki_api: None,
+                    designs: None,
                 })
             })
         } else {

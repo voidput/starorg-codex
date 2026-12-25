@@ -67,6 +67,15 @@ impl Server {
         }
     }
 
+    /// What the client's model reads first; more while the design tools are there.
+    fn instructions(&self) -> String {
+        let mut s = self.instructions.clone();
+        if self.tools.designs().is_some() {
+            s.push_str(crate::designs::INSTRUCTIONS);
+        }
+        s
+    }
+
     /// Answer one JSON-RPC message (or batch). `None` for notifications and responses.
     pub fn handle(&self, msg: &Value, log: &mut Vec<Handled>) -> Option<Value> {
         if let Value::Array(batch) = msg {
@@ -154,7 +163,7 @@ impl Server {
                         "protocolVersion": version,
                         "capabilities": {"tools": {"listChanged": false}},
                         "serverInfo": {"name": SERVER_NAME, "title": "StarOrg Codex (experimental)", "version": env!("CARGO_PKG_VERSION")},
-                        "instructions": self.instructions,
+                        "instructions": self.instructions(),
                     }),
                 )
             }

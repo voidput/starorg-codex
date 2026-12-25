@@ -183,6 +183,9 @@ pub struct StoreConfig {
     pub uex_api: Option<Arc<dyn crate::online::uex::UexApi>>,
     /// The wikis (`mcp --online`): the wiki_* tools. `None`: those tools are not listed.
     pub wiki_api: Option<Arc<dyn crate::online::wiki::WikiApi>>,
+    /// The app folders, for the cockpit design tools ([`crate::designs`]): the player's designs,
+    /// the drafts folder and the switch, read at every list and call. `None`: no such tools.
+    pub designs: Option<starorg_core::appdirs::AppDirs>,
 }
 
 type Typed = Arc<dyn Any + Send + Sync>;
@@ -2241,6 +2244,7 @@ mod tests {
             published: None,
             uex_api: None,
             wiki_api: None,
+            designs: None,
         })
     }
 

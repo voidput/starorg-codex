@@ -946,7 +946,7 @@ impl Args<'_> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
     }
-    fn need(&self, k: &str) -> ToolResult<&str> {
+    pub(crate) fn need(&self, k: &str) -> ToolResult<&str> {
         self.str(k)
             .ok_or_else(|| ToolError(format!("missing argument {k}")))
     }
@@ -4438,7 +4438,16 @@ impl Tools {
         if self.store.cfg.wiki_api.is_some() {
             defs.extend(wiki_definitions());
         }
+        if self.designs().is_some() {
+            defs.extend(crate::designs::definitions());
+        }
         defs
+    }
+
+    /// The app folders while the player lets an assistant draft cockpit designs (read now).
+    pub fn designs(&self) -> Option<&starorg_core::appdirs::AppDirs> {
+        let dirs = self.store.cfg.designs.as_ref()?;
+        crate::designs::allowed(dirs).then_some(dirs)
     }
 
     /// The Loot screen of a channel's build ([`crate::loot::LootScreen`]), built once per
@@ -4829,6 +4838,13 @@ impl Tools {
         }
         if name.starts_with("wiki_") {
             return wiki_tool(&self.store, name, &a);
+        }
+        if crate::designs::is_tool(name) {
+            // Turned off since the list was read: as if it never was.
+            return match self.designs() {
+                Some(dirs) => crate::designs::call(dirs, name, &a),
+                None => tool_err(format!("unknown tool {name}")),
+            };
         }
         let ctx = Ctx::new(&self.store, &a)?;
         match name {

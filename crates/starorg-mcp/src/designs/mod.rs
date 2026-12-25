@@ -1,0 +1,403 @@
+//! Cockpit designs for an assistant (docs/plans/specs/mcp-cockpit-designs.md): it reads how a
+//! design is built and what the player has, and hands in **drafts**. The player saves, in the app.
+//!
+//! - [`guide`]: how a design is built, by topic, generated from the app's TypeScript;
+//! - [`layouts`]: the player's own items, read from the app's `cockpit-layouts.json` (never
+//!   written here) and given out in the Share file format;
+//! - [`check`]: the first look at a draft (the full parse is the app's, as for an import);
+//! - [`drafts`]: the drafts folder, shared with the app.
+//!
+//! The tools are there only while "Let an assistant draft cockpit designs" is on
+//! ([`starorg_core::config::mcp_design_drafts`], off by default), read again at every list and
+//! call. No answer or error holds a path, a live value or a device's name.
+
+pub mod check;
+pub mod drafts;
+pub mod guide;
+pub mod layouts;
+
+use crate::store::{ToolError, ToolResult, tool_err};
+use crate::tools::{Args, ToolDef};
+use drafts::{Drafts, Kind, NewDraft, Replaces};
+use layouts::{Layouts, State};
+use serde_json::{Map, Value, json};
+use starorg_core::appdirs::AppDirs;
+use starorg_core::config::{self, Config};
+use std::collections::BTreeMap;
+
+/// Added to the server's instructions while the tools are there.
+pub const INSTRUCTIONS: &str = " Cockpit designs (the player allowed drafts): `design_guide` says how one is built, `designs_list` and `design_read` show what is there, `design_draft` hands in a draft for the player to look at in the app, `design_draft_status` says what became of it. A draft changes nothing until the player saves it.";
+
+/// Whether the player's switch is on now. A config that cannot be read counts as off.
+pub fn allowed(dirs: &AppDirs) -> bool {
+    Config::load(dirs).is_ok_and(|c| config::mcp_design_drafts(&c))
+}
+
+/// The design tools as `tools/list` describes them.
+pub fn definitions() -> Vec<ToolDef> {
+    let kinds = json!({"type": "string", "enum": Kind::NAMES, "description": "What it is: a whole design, one panel or one look."});
+    let schema = |props: Value, required: &[&str]| json!({"type": "object", "properties": props, "required": required, "additionalProperties": false});
+    let reads = json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false});
+    let drafts = json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false});
+    let draft_id = |about: &str| json!({"type": "string", "description": about});
+    vec![
+        ToolDef {
+            name: "design_guide",
+            title: "How a cockpit design is built",
+            description: "How cockpit designs, panels and looks are built, one topic at a time. Read `overview` first. `elements` lists the element kinds, with `name` one kind in full; `signals` lists the families of live values, with `name` one family; `actions` the game actions a key may send; `example` a small whole file.",
+            input_schema: schema(
+                json!({
+                    "topic": {"type": "string", "enum": guide::TOPICS, "description": "Default: overview."},
+                    "name": {"type": "string", "description": "With `elements`: a kind (e.g. gauge). With `signals`: a family (e.g. ship)."}
+                }),
+                &[],
+            ),
+            annotations: reads.clone(),
+        },
+        ToolDef {
+            name: "designs_list",
+            title: "Cockpit designs, panels and looks",
+            description: "The player's own cockpit designs, panels and looks, and the ready-made ones: id, name and a few facts. Without `kind` the ready-made panels and looks are only counted.",
+            input_schema: schema(json!({"kind": kinds.clone()}), &[]),
+            annotations: reads.clone(),
+        },
+        ToolDef {
+            name: "design_read",
+            title: "One cockpit design in full",
+            description: "One design, panel or look in full, as a Share file (`document`). For one of the player's own also `rev`, needed to hand in a change of it, and `own`: which of the player's panels and looks the file's u0, l0... are.",
+            input_schema: schema(
+                json!({"kind": kinds, "id": {"type": "string", "description": "From designs_list."}}),
+                &["kind", "id"],
+            ),
+            annotations: reads.clone(),
+        },
+        ToolDef {
+            name: "design_draft",
+            title: "Hand in a draft of a cockpit design",
+            description: "Hands in a draft: a new design, panel or look, or a changed one (`replaces`). Nothing is saved: the player sees the draft in the app and saves or discards it. Answers with the draft's id and what a first check found (`found`: fix those). To improve your own draft hand it in again with `draft` set to its id.",
+            input_schema: schema(
+                json!({
+                    "document": {"type": "object", "description": "The whole Share file, as design_read gives it (design_guide, topic overview)."},
+                    "replaces": {"type": "object", "description": "Only for a change of one of the player's own items: its id, and the `rev` design_read gave with it.",
+                        "properties": {"id": {"type": "string"}, "rev": {"type": "integer"}}, "required": ["id", "rev"], "additionalProperties": false},
+                    "own": {"type": "object", "description": "With `replaces`: `own` from design_read, for the panels and looks of the file that are still changed versions of the player's (e.g. {\"u0\": \"panel-1\"}). Leave out the ones you added.",
+                        "additionalProperties": {"type": "string"}},
+                    "draft": draft_id("The id of your earlier draft that this one takes the place of.")
+                }),
+                &["document"],
+            ),
+            annotations: drafts,
+        },
+        ToolDef {
+            name: "design_draft_status",
+            title: "What became of a draft",
+            description: "What the app made of a draft: waiting for the app, shown to the player (with the parts it left out), unreadable, saved or discarded. Without `draft`: every draft that waits.",
+            input_schema: schema(json!({"draft": draft_id("From design_draft.")}), &[]),
+            annotations: reads,
+        },
+    ]
+}
+
+/// Whether `name` is one of these tools (on or off).
+pub fn is_tool(name: &str) -> bool {
+    definitions().iter().any(|d| d.name == name)
+}
+
+/// The answer of a design tool. The caller has checked the switch.
+pub fn call(dirs: &AppDirs, name: &str, a: &Args<'_>) -> ToolResult<Value> {
+    match name {
+        "design_guide" => guide::answer(a.str("topic").unwrap_or("overview"), a.str("name")),
+        "designs_list" => list(dirs, a),
+        "design_read" => read(dirs, a),
+        "design_draft" => draft(dirs, a),
+        "design_draft_status" => status(dirs, a),
+        _ => tool_err("unknown design tool"),
+    }
+}
+
+fn kind_of(a: &Args<'_>) -> ToolResult<Option<Kind>> {
+    match a.str("kind") {
+        None => Ok(None),
+        Some(k) => Kind::parse(k).map(Some).ok_or_else(|| {
+            ToolError(format!(
+                "kind is one of {} in this version",
+                Kind::NAMES.join(", ")
+            ))
+        }),
+    }
+}
+
+/// Why there is nothing of the player's to read, when that is not simply "no items yet".
+fn trouble(state: State) -> Option<&'static str> {
+    match state {
+        State::Newer => Some(
+            "The player's designs were saved by a newer version of the app; this version cannot read them.",
+        ),
+        State::Damaged => {
+            Some("The player's designs cannot be read (the app says so in the Designer).")
+        }
+        State::None | State::Ok => None,
+    }
+}
+
+fn list(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
+    let only = kind_of(a)?;
+    let own = Layouts::load(dirs)?;
+    let mut yours = Map::new();
+    let mut ready = Map::new();
+    for k in Kind::ALL {
+        if only.is_some_and(|o| o != k) {
+            continue;
+        }
+        yours.insert(k.plural().into(), Value::Array(own.list(k)));
+        let items = guide::ready_made(k);
+        ready.insert(
+            k.plural().into(),
+            if only.is_some() || k == Kind::Design {
+                Value::Array(items.iter().map(|(id, i)| guide::summary(id, i)).collect())
+            } else {
+                json!(format!("{} (ask with kind {})", items.len(), k.name()))
+            },
+        );
+    }
+    let mut out = json!({"rev": own.rev, "yours": yours, "ready_made": ready});
+    if let Some(t) = trouble(own.state) {
+        out["note"] = t.into();
+    }
+    Ok(out)
+}
+
+fn need_id<'a>(a: &'a Args<'_>, key: &str) -> ToolResult<&'a str> {
+    let id = a.need(key)?;
+    if layouts::valid_id(id) {
+        Ok(id)
+    } else {
+        tool_err(format!("{key} is not an id (letters, digits, - and _)"))
+    }
+}
+
+fn read(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
+    let Some(kind) = kind_of(a)? else {
+        return tool_err("kind is missing");
+    };
+    let id = need_id(a, "id")?;
+    if let Some(item) = guide::ready_made(kind).get(id) {
+        let mut document = item["document"].clone();
+        document["app"] = env!("CARGO_PKG_VERSION").into();
+        return Ok(
+            json!({"kind": kind.name(), "id": id, "ready_made": true, "document": document,
+            "note": "Ready-made items cannot be replaced: hand a change in as a new one, without `replaces`."}),
+        );
+    }
+    let own = Layouts::load(dirs)?;
+    if let Some(t) = trouble(own.state) {
+        return tool_err(t);
+    }
+    let Some(e) = own.export(kind, id) else {
+        return tool_err(format!(
+            "no {} with that id that this version can read; designs_list has them",
+            kind.name()
+        ));
+    };
+    let mut out = json!({"kind": kind.name(), "id": id, "rev": own.rev, "document": e.document});
+    if !e.own.is_empty() {
+        out["own"] = json!(e.own);
+    }
+    if !e.not_included.is_empty() {
+        out["not_included"] = json!(e.not_included);
+        out["note"] = "`not_included`: used by it, but from a content pack or no longer there. Keep those ids as they are.".into();
+    }
+    Ok(out)
+}
+
+/// `replaces` as given: an id by its grammar and a whole revision.
+fn replaces_arg(v: &Value) -> ToolResult<Replaces> {
+    let o = v
+        .as_object()
+        .ok_or_else(|| ToolError("replaces must be {\"id\", \"rev\"}".into()))?;
+    if o.keys().any(|k| k != "id" && k != "rev") {
+        return tool_err("replaces takes only id and rev");
+    }
+    let id = o
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| layouts::valid_id(s));
+    let (Some(id), Some(rev)) = (id, o.get("rev").and_then(Value::as_u64)) else {
+        return tool_err(
+            "replaces needs the item's id and the whole number `rev` from design_read",
+        );
+    };
+    Ok(Replaces { id: id.into(), rev })
+}
+
+/// `own` as given: the file's own refs (`u0`, `l0`...) to ids of the player's items that exist.
+fn own_arg(
+    v: &Value,
+    document: &Map<String, Value>,
+    have: &Layouts,
+) -> ToolResult<BTreeMap<String, String>> {
+    let o = v
+        .as_object()
+        .ok_or_else(|| ToolError("own must be an object like {\"u0\": \"panel-1\"}".into()))?;
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    for (r, id) in o {
+        let there = check::own_ref(r, document);
+        let id = id.as_str().filter(|s| layouts::valid_id(s));
+        let known = match (there, id) {
+            (Some(kind), Some(id)) => have.has(kind, id),
+            _ => false,
+        };
+        let taken = id.is_some_and(|id| {
+            out.iter()
+                .any(|(k, v)| v == id && k.as_bytes().first() == r.as_bytes().first())
+        });
+        match id {
+            Some(id) if known && !taken => {
+                out.insert(r.clone(), id.into());
+            }
+            _ => {
+                return tool_err(
+                    "own names, for a panel (u0, u1...) or look (l0...) that is in the document, the id of one of the player's items, each once; take it from design_read",
+                );
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn draft(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
+    let document = check::document(a.0.get("document").unwrap_or(&Value::Null))?;
+    let (kind, name) = check::envelope(&document)?;
+    let store = Drafts::new(dirs);
+    let before = match a.str("draft") {
+        None => None,
+        Some(id) => Some(store.read(id)?.ok_or_else(|| {
+            ToolError(
+                "that draft is not waiting any more (saved, discarded or too old): hand this in without `draft`".into(),
+            )
+        })?),
+    };
+    if before.as_ref().is_some_and(|b| b.kind != kind) {
+        return tool_err(
+            "that draft is of another kind: hand this in without `draft` as one of its own",
+        );
+    }
+    let mut found = check::check(kind, &document);
+    let own_items = Layouts::load(dirs)?;
+    let replaces = match a.0.get("replaces") {
+        None => before.as_ref().and_then(|b| b.replaces.clone()),
+        Some(v) => {
+            let r = replaces_arg(v)?;
+            if guide::ready_made(kind).contains_key(&r.id) {
+                return tool_err(
+                    "a ready-made item cannot be replaced: hand this in as a new one, without `replaces`",
+                );
+            }
+            if let Some(t) = trouble(own_items.state) {
+                return tool_err(t);
+            }
+            if !own_items.has(kind, &r.id) {
+                return tool_err(format!(
+                    "the player has no {} with that id; designs_list has them. For a new one leave `replaces` out",
+                    kind.name()
+                ));
+            }
+            Some(r)
+        }
+    };
+    if let Some(r) = &replaces
+        && r.rev != own_items.rev
+    {
+        found.insert(
+            0,
+            check::Finding::new(
+                "",
+                "changed_since",
+                format!(
+                    "read at revision {}, now {}: the player saved something since; read it again, or the app asks before replacing",
+                    r.rev, own_items.rev
+                ),
+            ),
+        );
+    }
+    let own = match a.0.get("own") {
+        None => before.as_ref().map(|b| b.own.clone()).unwrap_or_default(),
+        Some(_) if replaces.is_none() => {
+            return tool_err("own goes with replaces");
+        }
+        Some(v) => own_arg(v, &document, &own_items)?,
+    };
+    // Kept from the earlier hand-in: only for parts this document still has.
+    let own = own
+        .into_iter()
+        .filter(|(r, _)| check::own_ref(r, &document).is_some())
+        .collect();
+    let d = store.put(NewDraft {
+        id: before.map(|b| b.id),
+        kind,
+        name,
+        replaces,
+        own,
+        found,
+        document: Value::Object(document),
+    })?;
+    Ok(
+        json!({"draft": d.id, "round": d.round, "kind": d.kind.name(), "name": d.name, "found": d.found,
+        "note": "Nothing is saved yet: the player sees the draft in the app under Cockpits and saves or discards it there. design_draft_status says what became of it."}),
+    )
+}
+
+fn status(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
+    let store = Drafts::new(dirs);
+    let Some(id) = a.str("draft") else {
+        let all: Vec<Value> = store
+            .list()?
+            .iter()
+            .map(|d| {
+                Ok(
+                    json!({"draft": d.id, "round": d.round, "kind": d.kind.name(), "name": d.name,
+                    "state": state_of(Some(d.round), store.result(&d.id)?.as_ref())}),
+                )
+            })
+            .collect::<ToolResult<_>>()?;
+        return Ok(json!({ "drafts": all }));
+    };
+    let (d, r) = (store.read(id)?, store.result(id)?);
+    if d.is_none() && r.is_none() {
+        return tool_err(
+            "no draft with that id (one is kept for 14 days). Without `draft` this lists those that wait",
+        );
+    }
+    let round = d.as_ref().map(|d| d.round);
+    let mut out = json!({"draft": id, "state": state_of(round, r.as_ref())});
+    if let Some(d) = &d {
+        out["round"] = d.round.into();
+        out["kind"] = d.kind.name().into();
+        out["name"] = d.name.clone().into();
+    }
+    match r.filter(|r| round.is_none_or(|n| n == r.round)) {
+        None => {
+            out["note"] = "Waiting for the app: the player has to open StarOrg Codex.".into();
+        }
+        Some(r) => {
+            if let Some(e) = r.error {
+                out["error"] = e.into();
+            }
+            if !r.parts.is_empty() {
+                out["parts"] = json!(r.parts);
+            }
+            if let Some(id) = r.saved_as {
+                out["saved_as"] = id.into();
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The state's word: the app's answer counts only for the round it was given for.
+fn state_of(round: Option<u32>, r: Option<&drafts::DraftResult>) -> &'static str {
+    match r {
+        Some(r) if round.is_none_or(|n| n == r.round) => r.state.name(),
+        _ => "waiting",
+    }
+}
