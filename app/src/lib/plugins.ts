@@ -26,6 +26,9 @@ export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 /** Joystick slots' plugin id. */
 export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
 
+/** Navigation's plugin id. */
+export const NAV_PLUGIN = 'tools.starorg.nav';
+
 /**
  * What a page needs to know about a plugin:
  * - `loading`: not known yet; draw nothing for it (never on first and off a moment later).

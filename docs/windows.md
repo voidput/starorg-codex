@@ -201,7 +201,8 @@ the Store app, use the in-app steps above.
 - Writes to the game folder go to the real folder (it is not part of the package), so the
   launcher's "Verify files" or a game patch behave as with the direct download.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
-  with its search filled in ([user guide](user-guide.md#links-that-open-a-screen)), and the
+  with its search filled in ([user guide](user-guide.md#links-that-open-a-screen)), `starorg-codex://nav/go?...` shows a place
+  ([user guide](user-guide.md#a-place-from-a-website)), and the
   relay's join link (`starorg-codex://relay/join?...`,
   [user guide](user-guide.md#share-with-a-relay)) fills in a dialog you confirm. The package
   manifest (`app/scripts/msix.ts`) registers the link; the Store version never writes it to the
