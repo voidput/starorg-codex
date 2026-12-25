@@ -2289,6 +2289,13 @@ impl RelayHost {
         self.status_of(true)
     }
 
+    /// For tests: the status once no other step reads the keyring. [`Self::status`] may say
+    /// `checking` for a moment on a busy machine, with the sign-in and the door not known.
+    #[cfg(test)]
+    pub fn settled_status(&self) -> RelayStatus {
+        self.status_of(true)
+    }
+
     fn status_of(&self, wait: bool) -> RelayStatus {
         if !self.available() {
             return RelayStatus::unavailable();
