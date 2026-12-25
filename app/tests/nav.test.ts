@@ -4,7 +4,7 @@
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COCKPIT_SCREENS, SHARE_SCREENS, isShareScreen, findNav, fullLabel, isCockpitScreen, isScreen, isTelemetryScreen, landingOf, navGroups, navItems, parentOf, parseOpenBranches, shownItems, type CockpitParts } from '../src/lib/nav.ts';
+import { COCKPIT_SCREENS, SHARE_SCREENS, isShareScreen, findNav, fullLabel, isCockpitScreen, isScreen, isTelemetryScreen, landingOf, navGroups, navItems, sidebarGroups, parentOf, parseOpenBranches, flatItems, shownItems, type CockpitParts, type ScreenId } from '../src/lib/nav.ts';
 import { readFileSync } from 'node:fs';
 import { stepTree } from '../src/lib/navTree.ts';
 import { OPEN_SCREEN_ID } from '../src/lib/openlink.ts';
@@ -109,6 +109,23 @@ test('a way of sharing this build does not have is left out; the others stay', (
   assert.ok(ids.includes('share-overlay'));
   assert.ok(!navItems(false, true, { devices: false, without: ['share-overlay'] }).some((i) => i.id === 'share-overlay'), 'a build without the overlay has no entry for it');
   assert.ok(isShareScreen('share-overlay'), 'its page is still drawn by SharePage');
+});
+
+test('the sidebar lists nothing that is off, but for the page on show', () => {
+  const ids = (telemetry: boolean | null, off: ScreenId[], current: ScreenId | null = null, parts: CockpitParts = { devices: false, without: [] }) =>
+    flatItems(sidebarGroups(false, telemetry, parts, off, current).filter((g) => g.label === 'Cockpit')).map((i) => i.id);
+  const all: ScreenId[] = [...SHARE_SCREENS, 'share-overlay'];
+  assert.deepEqual(ids(true, all), ['telemetry', 'tele-missions', 'tele-sharing', 'tele-screens', 'tele-designer'], 'Sharing stays: it leads to what is off');
+  assert.deepEqual(ids(true, ['share-relay', 'share-overlay']), ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-lan', 'tele-screens', 'tele-designer']);
+  assert.ok(ids(true, all, 'share-overlay').includes('share-overlay'), 'turned off while its page is open: stays until you leave');
+  assert.ok(ids(true, all, 'share-lan').includes('share-lan'));
+  assert.deepEqual(ids(false, all), [], 'Live telemetry off: no Cockpit group');
+  assert.ok(!sidebarGroups(false, false).some((g) => g.label === 'Cockpit'), 'nor its heading');
+  assert.deepEqual(ids(false, all, 'tele-sharing'), ['telemetry'], 'a page of the group on show keeps the one entry');
+  assert.deepEqual(ids(false, all, null, { devices: true, joysticks: true, without: [] }), ['joysticks'], 'Joysticks does not need it');
+  assert.deepEqual(ids(null, all), [], 'not known yet');
+  assert.ok(navItems(false, false).some((i) => i.id === 'telemetry'), 'the palette still finds it');
+  assert.deepEqual(sidebarGroups(true, true).map((g) => g.label), navGroups(true, true).map((g) => g.label), 'nothing off: the same groups');
 });
 
 test('open branches: saved ones are read defensively, the keys walk what is shown', () => {
