@@ -223,6 +223,7 @@ interface Samples {
   asset_status_open: T.AssetStatus;
   mcp_status: T.McpStatus;
   set_mcp_enabled: T.McpStatus;
+  set_mcp_design_drafts: T.McpStatus;
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;

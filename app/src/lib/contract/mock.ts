@@ -127,6 +127,7 @@ const SAMPLES = samples as unknown as {
   save_ship_names: T.FleetView;
   mcp_status: T.McpStatus;
   set_mcp_enabled: T.McpStatus;
+  set_mcp_design_drafts: T.McpStatus;
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
@@ -742,6 +743,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&hooks=windows`: no launch hooks (Windows); `&hooks=nolug`: Linux without the LUG Helper.
   if (params.get('hooks') === 'windows') hooks = { supported: false, cli_on_path: false, scripts: [] };
   if (params.get('hooks') === 'nolug') hooks = { ...hooks, scripts: hooks.scripts.map((x) => ({ ...x, path: null, is_link: false, status: { state: 'missing' } })) };
+  let mcpDrafts = false;
   let mcp: T.McpStatus = clone(params.get('mcp') === 'on' ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status);
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
   // `?tray=none`: a desktop without a system tray (Settings > Look and window says so).
@@ -2167,7 +2169,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // Experimental local MCP server. The browser cannot listen on a port: "on" shows the
     // sample status of a running server (fixed URL and token). `?mcp=on` starts it on.
-    mcp_status: () => clone(mcp),
+    mcp_status: () => ({ ...clone(mcp), design_drafts: mcpDrafts }),
+    set_mcp_design_drafts: ({ req }) => {
+      mcpDrafts = req.enabled;
+      return { ...clone(mcp), design_drafts: mcpDrafts };
+    },
     set_mcp_enabled: ({ req }) => {
       if (req.enabled && !mcp.running) {
         mcp = { ...clone(SAMPLES.set_mcp_enabled), requests: [] };
@@ -2176,7 +2182,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         mcp = clone(SAMPLES.mcp_status);
         addLog('info', 'mcp', null, 'Local MCP server stopped');
       }
-      return clone(mcp);
+      return { ...clone(mcp), design_drafts: mcpDrafts };
     },
     memory_status: () => clone(memory),
     window_settings: () => clone(windowSettings),

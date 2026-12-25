@@ -4657,7 +4657,26 @@ impl Backend for RealBackend {
 
     fn mcp_status(&self) -> CmdResult<McpStatus> {
         self.mcp_to_log();
-        Ok(self.mcp.status())
+        Ok(self.with_design_drafts(self.mcp.status()))
+    }
+
+    fn set_mcp_design_drafts(&self, req: McpToggle) -> CmdResult<McpStatus> {
+        {
+            let _cfg = self.config_lock();
+            starorg_core::config::update_mcp_design_drafts(self.dirs(), req.enabled)
+                .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
+        }
+        self.log(
+            LogLevel::Info,
+            Some(JobKind::Mcp),
+            None,
+            if req.enabled {
+                "An assistant may read cockpit designs and hand in drafts"
+            } else {
+                "An assistant may no longer read cockpit designs or hand in drafts"
+            },
+        );
+        self.mcp_status()
     }
 
     /// The first install the app shows; datasets are extracted by this binary started as
@@ -4684,7 +4703,7 @@ impl Backend for RealBackend {
         self.mcp_to_log();
         // The Plugins list's row follows (a no-op on the host's own thread).
         self.plugins.host().refresh();
-        Ok(st)
+        Ok(self.with_design_drafts(st))
     }
 
     fn mcp_switch(&self) -> crate::mcp::McpSwitch {
@@ -4741,6 +4760,14 @@ impl Backend for RealBackend {
 }
 
 impl RealBackend {
+    /// `st` with the saved switch for an assistant's drafts.
+    fn with_design_drafts(&self, st: McpStatus) -> McpStatus {
+        McpStatus {
+            design_drafts: starorg_mcp::designs::allowed(self.dirs()),
+            ..st
+        }
+    }
+
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);

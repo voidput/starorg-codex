@@ -3071,6 +3071,10 @@ pub struct McpStatus {
     /// The same for the Claude chat app (Claude Desktop), which walks the person through it.
     #[serde(default)]
     pub chat_prompt: String,
+    /// "Let an assistant draft cockpit designs": saved (`config.toml` `[mcp]`), off by default,
+    /// for this server and the CLI's (docs/plans/specs/mcp-cockpit-designs.md).
+    #[serde(default)]
+    pub design_drafts: bool,
     /// Newest first, at most 100. Only requests with the right token.
     pub requests: Vec<McpRequest>,
     /// Requests refused since the start for a missing or wrong token, a foreign origin or a

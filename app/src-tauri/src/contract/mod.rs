@@ -331,6 +331,9 @@ pub trait Backend:
     fn mcp_status(&self) -> CmdResult<McpStatus>;
     /// Start (`enabled: true`) or stop the server; returns its state.
     fn set_mcp_enabled(&self, req: McpToggle) -> CmdResult<McpStatus>;
+    /// Let an assistant connected over MCP (this server or the CLI's) read the cockpit designs
+    /// and hand in drafts. Saved; the servers read it at every request.
+    fn set_mcp_design_drafts(&self, req: McpToggle) -> CmdResult<McpStatus>;
     /// The server's memory-only switch and its start attempts (the Plugins list's row).
     fn mcp_switch(&self) -> crate::mcp::McpSwitch;
 
@@ -500,6 +503,7 @@ commands! {
     open_link(link: ExternalLink) -> ();
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
+    set_mcp_design_drafts(req: McpToggle) -> McpStatus;
     memory_status() -> MemoryStatus;
     set_memory_limit(req: MemoryLimitRequest) -> MemoryStatus;
     storage_status() -> StorageStatus;
@@ -702,6 +706,7 @@ macro_rules! contract_handler {
             $crate::contract::assets::asset_cache_move,
             $crate::contract::mcp_status,
             $crate::contract::set_mcp_enabled,
+            $crate::contract::set_mcp_design_drafts,
             $crate::contract::memory_status,
             $crate::contract::set_memory_limit,
             $crate::contract::storage_status,
@@ -994,6 +999,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "asset_cache_move",
     "mcp_status",
     "set_mcp_enabled",
+    "set_mcp_design_drafts",
     "memory_status",
     "set_memory_limit",
     "storage_status",

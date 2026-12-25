@@ -146,6 +146,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   open_link: [{ link: T.ExternalLink }, null];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
+  set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
   memory_status: [Record<string, never>, T.MemoryStatus];
   set_memory_limit: [{ req: T.MemoryLimitRequest }, T.MemoryStatus];
   storage_status: [Record<string, never>, T.StorageStatus];
@@ -319,6 +320,7 @@ export const COMMANDS = [
   'asset_cache_move',
   'mcp_status',
   'set_mcp_enabled',
+  'set_mcp_design_drafts',
   'memory_status',
   'set_memory_limit',
   'storage_status',
@@ -733,6 +735,8 @@ export const api = {
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),
+  /** Let an assistant read the cockpit designs and hand in drafts (saved, off by default). */
+  setMcpDesignDrafts: (enabled: boolean) => call('set_mcp_design_drafts', { req: { enabled } }),
   /** Memory limit of the Developer mode and MCP workers (Settings > Advanced). */
   memoryStatus: () => call('memory_status', none),
   /** null resets to the default. */

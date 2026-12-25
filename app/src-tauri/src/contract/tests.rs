@@ -313,6 +313,10 @@ fn samples() -> Value {
     let (mcp_off, mcp_on) = mcp_samples();
     v["mcp_status"] = json!(mcp_off);
     v["set_mcp_enabled"] = json!(mcp_on);
+    v["set_mcp_design_drafts"] = json!(McpStatus {
+        design_drafts: true,
+        ..mcp_off
+    });
     v["obtain_status"] = json!(b.obtain_status().unwrap());
     let r = MockBackend::default();
     set_up(&r);
@@ -766,6 +770,7 @@ fn mcp_samples() -> (McpStatus, McpStatus) {
         setup_prompt: Some(starorg_mcp::setup::http_prompt(url)),
         stdio_prompt: starorg_mcp::setup::STDIO_PROMPT.into(),
         chat_prompt: starorg_mcp::setup::CHAT_PROMPT.into(),
+        design_drafts: false,
         requests: vec![McpRequest {
             time: "2026-11-14T21:31:02.114Z".into(),
             method: Some("tools/call".into()),
@@ -794,8 +799,12 @@ fn mcp_server_is_off_by_default_and_runs_on_loopback() {
             .iter()
             .any(|e| e.job == Some(JobKind::Mcp) && e.message.contains("started"))
     );
+    // An assistant's cockpit drafts: a saved switch of its own, off, kept across this one.
+    assert!(!on.design_drafts);
+    let st = b.set_mcp_design_drafts(McpToggle { enabled: true });
+    assert!(st.unwrap().design_drafts);
     let off = b.set_mcp_enabled(McpToggle { enabled: false }).unwrap();
-    assert!(!off.running);
+    assert!(!off.running && off.design_drafts);
     assert!(
         b.activity(5)
             .unwrap()
