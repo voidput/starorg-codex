@@ -103,12 +103,13 @@
     <details class="rounded-md border px-3 py-2 text-[12px]">
       <summary class="cursor-pointer font-medium">Rules ({v.rules.filter((r) => r.enabled).length} of {v.rules.length} on)</summary>
       <p class="text-muted-foreground mt-1.5">Each rule fires once when its condition starts, never on what holds when a stream starts or a ship appears, and again only after its cooldown. "Unverified" rules are reasonable guesses not yet seen in a recording.</p>
-      <ul class="mt-2 grid gap-1.5" aria-label="Alert rules">
+      <!-- Its width comes from the page, never from the longest sound name in a list. -->
+      <ul class="mt-2 grid grid-cols-1 gap-1.5 [contain:inline-size]" aria-label="Alert rules">
         {#each v.rules as r (r.id)}
           {@const th = thresholdText(r)}
           {@const snd = s ? ruleChoice(s.sounds, r.id, r.severity, r.sound !== null) : null}
           {@const dflt = r.sound !== null ? s.sounds[r.severity] : ({ kind: 'silent' } as const)}
-          <li class="grid gap-1 rounded-md border px-2 py-1.5">
+          <li class="grid grid-cols-1 gap-1 rounded-md border px-2 py-1.5">
             <div class="flex flex-wrap items-center gap-2">
               <Checkbox id={`rule-${r.id}`} checked={r.enabled} disabled={telemetryAlerts.busy} onCheckedChange={(c) => patch(r, { enabled: c === true })} aria-label={`Alert ${r.id}`} />
               <label for={`rule-${r.id}`} class="mono cursor-pointer">{r.id}</label>
@@ -129,7 +130,7 @@
               <Input id={`cd-${r.id}`} class="h-6 w-16 font-mono text-[12px]" inputmode="decimal" value={String(r.cooldown_s)} disabled={telemetryAlerts.busy} onchange={(e: Event) => setCooldown(r, (e.currentTarget as HTMLInputElement).value)} />
               <span class="text-muted-foreground">s</span>
               {#if s.notifications === 'in_app_sound' && snd}
-                <span class="ml-2 inline-flex items-center gap-2">
+                <span class="inline-flex max-w-full min-w-0 items-center gap-2">
                 <label for={`snd-${r.id}`}>Sound</label>
                 <SoundChoiceSelect
                   id={`snd-${r.id}`}
