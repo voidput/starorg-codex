@@ -76,6 +76,7 @@ updated: 2026-12-23
 - [[plans/specs/v2-plugin-repo-structure|2.x plugin repo structure: built-ins, third-party repos and the plugin index]] ([plain](plans/specs/v2-plugin-repo-structure.md))
 - [[plans/specs/v2-panel-designer|2.x panel designer: user-made panels, looks and overlays]] ([plain](plans/specs/v2-panel-designer.md))
 - [[plans/specs/v2-content-packs|2.x content packs: user-added sounds, looks, panels and layouts]] ([plain](plans/specs/v2-content-packs.md))
+- [[plans/specs/nav-game-overlay|Navigation and in-game overlays, Lab and Snares links]] ([plain](plans/specs/nav-game-overlay.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)
