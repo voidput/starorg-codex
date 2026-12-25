@@ -32,6 +32,7 @@ import { DISPLAY_SLOTS, displaySlot, isDisplayWindow, lowestSlot, readDisplayAud
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
 import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
 import { topFired, type NowFire } from '@/lib/alertFrame';
+import { offerSounds, soundModeOf, type SoundMode } from '@/lib/designer/soundMode';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
 import { sampleLine } from '@/lib/voicePacks';
 import { packsApi } from '@/lib/contract/packs';
@@ -99,6 +100,9 @@ class TelemetryAlertsState {
       return bytesOf(p ? (await packsApi.soundData(p.pack, p.sound, null)).data : (await telemetryApi.soundData(id)).data);
     });
   }
+
+  /** On, Critical only or Off, as a panel's `sounds` element shows it; null until read. */
+  soundMode = $derived<SoundMode | null>(this.view ? soundModeOf(this.view.settings) : null);
 
   /** Whether this window may play sound (the choice is "In app + sound"). */
   private wantsSound(): boolean {
@@ -270,12 +274,22 @@ class TelemetryAlertsState {
   async toggleMute(): Promise<void> {
     const s = this.view?.settings;
     if (!s) return;
+    await this.quick('Could not change Mute', () => telemetryApi.muteAlerts(!s.sounds.muted));
+  }
+
+  /** A panel's On / Critical only / Off. Off is Mute: toasts stay, and what was chosen is kept. */
+  async setSoundMode(m: SoundMode): Promise<void> {
+    if (this.busy || !this.view) return;
+    await this.quick('Could not change the alert sounds', () => (m === 'off' ? telemetryApi.muteAlerts(true) : telemetryApi.soundOn(m === 'critical')));
+  }
+
+  private async quick(failed: string, send: () => Promise<TelemetryAlerts>): Promise<void> {
     unlock();
     this.busy = true;
     try {
-      this.takeView(await telemetryApi.muteAlerts(!s.sounds.muted));
+      this.takeView(await send());
     } catch (e) {
-      toast('error', 'Could not change Mute', toContractError(e).message);
+      toast('error', failed, toContractError(e).message);
     } finally {
       this.busy = false;
       this.idleRest();
@@ -450,3 +464,17 @@ class TelemetryAlertsState {
 }
 
 export const telemetryAlerts = new TelemetryAlertsState();
+
+// A cockpit's Alert sounds element, in every window that has these settings.
+offerSounds({
+  get mode() {
+    return telemetryAlerts.soundMode;
+  },
+  get busy() {
+    return telemetryAlerts.busy;
+  },
+  set: (m) => void telemetryAlerts.setSoundMode(m),
+  load: () => {
+    if (!telemetryAlerts.view) void telemetryAlerts.load();
+  },
+});

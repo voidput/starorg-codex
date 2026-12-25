@@ -114,6 +114,12 @@ Start from a template at the top of *Controls* and change its words, action and 
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
   what you do. It sends nothing to the game, so it also works on a view-only screen.
 
+**Alert sounds** has three keys, **On**, **Critical only** and **Off**, for how this PC's alerts sound; the
+one in force is lit. On and Critical only also choose In app + sound under
+[Notifications](#notifications), so you hear what you picked; with Off the alerts still show. It
+sends nothing to the game. A paired device draws it but cannot change it, and a stream overlay leaves
+it out. There is a ready-made panel of it too, under Controls.
+
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
 

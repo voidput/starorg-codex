@@ -865,10 +865,27 @@ pub struct TelemetryLogWatchTest {
 /// The one place where matching lines are handed out: this window, on request, never kept.
 pub type TelemetryLogWatchResult = starorg_telemetry::gamelog::watch::Scan;
 
-/// `telemetry_alerts_mute`: the quick Mute's new state.
+/// `telemetry_alerts_mute`: the quick Mute's new state, or a panel's sound mode (On, Critical
+/// only, Off).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetryAlertsMute {
     pub muted: bool,
+    /// Sound on, for every alert (`false`) or the critical ones (`true`): also chooses "In app +
+    /// sound", so what the player picked is heard. Absent (Mute, Off): stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub critical_only: Option<bool>,
+}
+
+impl TelemetryAlertsMute {
+    pub fn apply(self, s: &mut TelemetryAlertSettings) {
+        s.sounds.muted = self.muted;
+        if let Some(only) = self.critical_only {
+            s.sounds.critical_only = only;
+            if !self.muted {
+                s.notifications = TelemetryNotifications::InAppSound;
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1305,11 +1322,11 @@ pub trait TelemetryBackend {
     /// that does not fit its rule refuses the whole request). Works with telemetry off too.
     fn telemetry_alerts_configure(&self, req: TelemetryAlertSettings)
     -> CmdResult<TelemetryAlerts>;
-    /// The quick Mute: only `sounds.muted` changes, read from what is saved now (a window's
+    /// The quick Mute and the sound mode: only what [`TelemetryAlertsMute`] names changes, read from what is saved now (a window's
     /// older copy of the other settings never goes back over a newer change).
     fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
         let mut s = self.telemetry_alerts()?.settings;
-        s.sounds.muted = req.muted;
+        req.apply(&mut s);
         self.telemetry_alerts_configure(s)
     }
     /// A test alert of one rule, shaped as a real one would be. Refused while notifications

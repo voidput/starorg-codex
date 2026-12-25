@@ -380,6 +380,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "spark",
         "timer", "list", "button", "stack", "frame", "levels", "dial", "steps", "progress",
         "chart", "banner", "clock", "ship", "toggle", "selector", "stepper", "page", "guns",
+        "sounds",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -500,8 +501,8 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
             }
         }
-        // Pages are the window's: an overlay shows one panel.
-        "page" => return None,
+        // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
+        "page" | "sounds" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -1426,6 +1427,7 @@ mod tests {
             ]},
             {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
+            {"kind": "sounds", "at": [12, 6, 12, 6], "label": "Alert sounds"},
             {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"}
         ])))
         .unwrap();

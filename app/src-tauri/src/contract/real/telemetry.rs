@@ -1085,16 +1085,25 @@ impl TelemetryBackend for RealBackend {
         Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
 
-    /// Only the switch, in `config.toml` as saved now (not through `alerts_normalize`: an
+    /// Only what the request names, in `config.toml` as saved now (not through `alerts_normalize`: an
     /// override that a newer rules file skips never blocks Mute).
     fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
         let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let mut a = gate::alert_settings(&cfg);
-        a.sounds.muted = req.muted;
+        let before = a.notifications;
+        req.apply(&mut a);
         gate::set_alert_settings(&mut cfg, &a);
         cfg.save(self.dirs()).map_err(io)?;
         self.telemetry.set_alerts(&a);
+        if before != a.notifications {
+            self.log(
+                LogLevel::Info,
+                None,
+                None,
+                &format!("Live telemetry notifications: {}", a.notifications.as_str()),
+            );
+        }
         Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
 
