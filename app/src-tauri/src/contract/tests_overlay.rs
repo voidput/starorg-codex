@@ -951,7 +951,7 @@ fn is_one_saved_comes_from_the_apps_record_not_the_secret_store() {
     assert!(i.password_saved);
     assert_eq!(i.password_store, Some(TokenStoreKind::Keyring));
     assert!(!b.overlay_obs_forget().unwrap().password_saved);
-    let src = include_str!("overlay.rs");
+    let src = include_str!("overlay.rs").replace("\r\n", "\n");
     let info = &src[src.find("fn overlay_obs_info").unwrap()..];
     let info = &info[..info.find("\n    }\n").unwrap()];
     assert!(!info.contains(".get("), "{info}");
