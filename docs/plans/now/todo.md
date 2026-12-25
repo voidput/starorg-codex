@@ -133,6 +133,7 @@ Apply
 
 - [ ] Owner: publish `starorg-codex-designs`, confirm the Sedona voice
 - [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): built on `feat/open-in-lab`; owner: open a few ships and ores from the app
+- [ ] 2.1: missions show their place, a click opens the Lab map: built on `feat/mission-places`; owner: Read game data once, track a few contracts and open their places — [[specs/mission-places]] ([plain](../specs/mission-places.md))
 - [ ] 2.1: refinery orders on the bridge
 - [ ] 2.1: hangar and contested-zone timers, then their sounds
 - [ ] 2.1: alert sounds on a paired device ([#114](https://github.com/voidput/starorg-codex/issues/114))

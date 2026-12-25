@@ -44,7 +44,7 @@ deleted (a toast offers **Undo**).
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 28 kinds in four groups, each with a
+  with its type and the value it reads now. *Elements*: the 30 kinds in four groups, each with a
   drawn sample: values, instruments, controls, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
@@ -119,6 +119,13 @@ one in force is lit. On and Critical only also choose In app + sound under
 [Notifications](#notifications), so you hear what you picked; with Off the alerts still show. It
 sends nothing to the game. A paired device draws it but cannot change it, and a stream overlay leaves
 it out. There is a ready-made panel of it too, under Controls.
+
+**Contract on the map** opens the place of the contract you track on StarOrg Lab's map, in this PC's
+browser: one key per place (up to three), or **Open system map** when only its system is known. Without
+one it says why: *No contract*, *Place not known* or *LIVE and PTU only*. It never shows the place's name,
+since a panel shows no names or places, and sends nothing to the game. A paired device draws it as
+*On the PC*, and a stream overlay leaves it out. The ready-made panel **Current contract**, under
+Missions, has it beside the steps done and the time left.
 
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.

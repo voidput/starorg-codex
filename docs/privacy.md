@@ -148,9 +148,10 @@ asked.
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
 link next to the UEX token (Settings > Online and privacy) works the same way.
 
-**Open in Lab** (Ships and Mining) opens a page of `lab.starorg.tools` in your browser, only when
-you click it. The address names the page, LIVE or PTU, and the ship or ore; nothing about you,
-your fleet or your game is in it.
+**Open in Lab** (Ships and Mining) and **Open on map** (an open contract, in Missions and on a cockpit)
+open a page of `lab.starorg.tools` in your browser, only when you click. The address names the page, LIVE
+or PTU, and the ship, the ore, or the star system and place; nothing about you or your fleet is in it, nor
+the contract's title or text. The place is where the contract sends you, not where you are.
 
 Apart from these addresses, a sign-in you start and pages this document names, the app opens
 nothing in your browser.
@@ -499,6 +500,10 @@ PC. Nothing leaves this PC."
   computer and the owned blueprints the app already keeps for that channel: no other program
   is run and nothing is looked up online. None of it goes into Activity, a diagnostics report,
   the relay or the telemetry bridge.
+- **A contract's place** (with Missions on) is found in its step or title with the star map of the
+  channel's game data on this computer, each time the view is asked for. It is never saved, not in the
+  mission history either, and goes to no paired device, stream overlay, relay or bridge. A cockpit's map
+  key never shows its name.
 - **Wallet changes and payouts** (with Missions on and the game's live telemetry running) are
   worked out from the wallet balance in each live frame and kept in memory only, for the
   current server connection: how much came in, how much went out, the difference over time,
