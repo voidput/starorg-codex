@@ -81,14 +81,16 @@ const until = async (p, expr, what) => {
   }
   throw new Error(`waited for: ${what ?? expr}; ${p.errors.join('; ')}`);
 };
-const button = (text, scope = 'document') => `[...${scope}.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(text)}) && b.offsetParent)`;
+/** A value as page code: JSON, with the characters that could end a string or a script escaped. */
+const lit = (v) => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const button = (text, scope = 'document') => `[...${scope}.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${lit(text)}) && b.offsetParent)`;
 const click = async (p, text, scope) => {
   await until(p, button(text, scope), `button ${text}`);
   await p.run(`${button(text, scope)}.click()`);
   await wait(400);
 };
 /** The words of what has the focus, once it has moved. */
-const focused = async (p, want) => until(p, `document.activeElement && document.activeElement !== document.body && document.activeElement.textContent.includes(${JSON.stringify(want)})`, `the focus on ${want}`);
+const focused = async (p, want) => until(p, `document.activeElement && document.activeElement !== document.body && document.activeElement.textContent.includes(${lit(want)})`, `the focus on ${want}`);
 const SECTION = `document.querySelector('[aria-labelledby="assistant-drafts"]')`;
 
 /** name, query, size, what is done before the picture. */
@@ -279,9 +281,9 @@ const pictures = [
         if (only && !only.includes(name)) continue;
         const a = await p.run(`(async () => {
           const m = globalThis.__designDrafts;
-          m.ask({ id: ${JSON.stringify(name)}, ...${JSON.stringify(ask)}, document: m.handlers.design_drafts_get().drafts[0].document });
+          m.ask({ id: ${lit(name)}, ...${lit(ask)}, document: m.handlers.design_drafts_get().drafts[0].document });
           for (let i = 0; i < 120; i++) {
-            const a = m.answers.find((x) => x.id === ${JSON.stringify(name)});
+            const a = m.answers.find((x) => x.id === ${lit(name)});
             if (a) return a;
             await new Promise((r) => setTimeout(r, 100));
           }

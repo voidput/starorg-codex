@@ -139,7 +139,7 @@ test('an own that names something else, twice, or nothing is not written over', 
     [{ u0: PANEL, u1: PANEL }, { u0: PANEL }],
     [{ l0: PANEL }, {}],
     [{ u0: 'panel-gone' }, {}],
-    [{ __proto__: PANEL, d0: 'design-x' }, {}],
+    [JSON.parse(`{"__proto__":"${PANEL}","d0":"design-x"}`), {}],
     [{ u0: 5 }, {}],
   ] as const) {
     const r = ok(readDraft(change(l, doc, own as never), l));
