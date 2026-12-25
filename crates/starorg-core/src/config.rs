@@ -71,7 +71,14 @@ impl Config {
     pub fn save(&self, dirs: &AppDirs) -> std::io::Result<()> {
         crate::source::patch_repo::with_lock(dirs, || {
             let mut out = self.clone();
-            if let Ok(disk) = Self::load(dirs) {
+            let disk = Self::load(dirs);
+            if disk.is_err()
+                && let Some(toml::Value::Table(t)) = out.extra.get_mut(MCP)
+            {
+                // Nobody can tell what the player last chose: off, never on again from an old copy.
+                t.remove("design_drafts");
+            }
+            if let Ok(disk) = disk {
                 out.patch_repos = disk.patch_repos;
                 for key in [RELAY, MCP] {
                     match disk.extra.get(key) {
@@ -1326,6 +1333,13 @@ mod tests {
         assert!(!now());
         let text = std::fs::read_to_string(dirs.config_toml()).unwrap();
         assert!(text.contains("PTU") && !text.contains("[mcp]"), "{text}");
+        // The file cannot be read when an old copy is saved over it: off, not on again.
+        update_mcp_design_drafts(&dirs, true).unwrap();
+        let stale = Config::load(&dirs).unwrap();
+        assert!(mcp_design_drafts(&stale));
+        std::fs::write(dirs.config_toml(), "[broken").unwrap();
+        stale.save(&dirs).unwrap();
+        assert!(!now());
         // Keys this version does not know stay.
         std::fs::write(dirs.config_toml(), "[mcp]\nlater = 5\n").unwrap();
         update_mcp_design_drafts(&dirs, true).unwrap();
