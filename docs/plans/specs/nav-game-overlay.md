@@ -7,10 +7,10 @@ updated: 2026-12-25
 
 # Navigation and in-game overlays, with StarOrg Lab and Snares links
 
-Owner ask (2026-12-25): overlays for travelling like
-[this VerseGuide video](https://www.youtube.com/watch?v=MkDi1UKKiK8), and other overlays, as a
-plugin, tied to the Lab's map by deep links, and for Snares too. **Built:** step 1, the
-`crates/starorg-nav` crate (maths and places). No window, page or link uses it yet.
+Owner ask (2026-12-25): overlays for travelling like an existing map tool's video, and other overlays,
+as a plugin, tied to the Lab's map by deep links, and for Snares too. **Built:** the
+`crates/starorg-nav` crate (maths, places, daylight), the plugin with its Navigation page, and the
+`nav/go` link. Not built: the widgets, `nav.*` signals, the window over the game and the Snares link.
 
 Builds on the [plugin framework](v2-plugin-framework.md), the [stream overlay](obs-overlay.md),
 the overlay designer (#160) and Open in Lab (#163). The Lab's side builds on its `live-position`
@@ -28,7 +28,7 @@ for now. It makes one check urgent: Nyx I's turn offset has never been checked i
 4. After each quantum jump, type `/showlocation` again. Repeat it near the end, as the error grows.
 5. Extras: planetary radar, range rings, sunset time, card position and size, a show/hide key.
 
-VerseGuide draws a separate click-through window (nothing injected into the game). Between fixes it
+That tool draws a separate click-through window (nothing injected into the game). Between fixes it
 estimates from the game's telemetry, which has **no position**. Its README forbids building its
 location data into other apps, and gives a noncommercial licence for its code (its web page says
 MIT). So: **use none of its code or data.** We do not need either.
@@ -233,7 +233,7 @@ through the portal is the likely answer). Until solved there: show while the gam
 **Rules of the game: unknown.** No statement from Cloud Imperium about overlays was found; its
 thread and support page could not be read. Read the
 ["External Cockpit Instrumentation" thread](https://robertsspaceindustries.com/spectrum/community/SC/forum/50259/thread/developer-clarification-please-external-cockpit-in)
-in a browser before release. VerseGuide doing it is not permission.
+in a browser before release. Another tool doing it is not permission.
 
 ## Build order
 
