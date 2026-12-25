@@ -2370,7 +2370,7 @@ game.
      scene OBS shows now, with the overlay's address and size (and **Control audio via OBS**
      ticked while the overlay plays alert sounds). Each overlay has its own source: pressed
      again for the same overlay, it updates that overlay's source (found by its address, so
-     renaming it in OBS or in the app is fine) and never changes another overlay's. It needs OBS 28 or newer with its
+     one you made by hand under another name, or renamed, is updated too) and never changes another overlay's. It needs OBS 28 or newer with its
      WebSocket server on: in OBS, **Tools** > **WebSocket Server Settings** > **Enable WebSocket
      server**. The port there (4455 unless you changed it) goes into **WebSocket port**, and the
      password (**Show Connect Info**) into **Password**; leave it empty if OBS has none. The app

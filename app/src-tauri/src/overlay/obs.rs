@@ -7,10 +7,12 @@
 //! scheme when OBS asks for a password), `GetCurrentProgramScene`, then:
 //!
 //! - **Its own source first.** Each overlay has its own Browser Source. The app looks among
-//!   OBS's browser sources whose name starts with [`SOURCE_PREFIX`] for the one showing this
-//!   overlay's address (`/o/<id>` on 127.0.0.1 or localhost, any port or options). Found, its
-//!   settings are replaced (`SetInputSettings`), whatever it is called now: renaming the
-//!   overlay in the app, or the source in OBS, never orphans or duplicates it.
+//!   OBS's browser sources for the one showing this overlay's address (`/o/<id>` on 127.0.0.1
+//!   or localhost, any port or options): first those whose name starts with [`SOURCE_PREFIX`],
+//!   then, only when none of them does, the others (one made by hand, or renamed in OBS).
+//!   Found, its settings are replaced (`SetInputSettings`), whatever it is called: it is never
+//!   orphaned or duplicated. Another source's address can be private (an alert box's link):
+//!   it is only compared here, never kept, logged, shown or put in an error.
 //! - **Else a new one**, `CreateInput` of kind `browser_source` named by [`source_name`]
 //!   ("StarOrg Codex: <overlay name>") in that scene. If that name is taken by anything else
 //!   (another overlay's source, another kind), it tries once with the overlay's id added, and
@@ -33,12 +35,12 @@ use tungstenite::{Message, WebSocket};
 /// OBS's default WebSocket port.
 pub const OBS_PORT: u16 = 4455;
 /// What every Browser Source the app makes in OBS is named with ("StarOrg Codex: <overlay>").
-/// Only sources whose name starts with it are looked at (the first build's single source,
+/// Sources whose name starts with it are looked at first (the first build's single source,
 /// "StarOrg Codex overlay", included).
 pub const SOURCE_PREFIX: &str = "StarOrg Codex";
-/// At most this many of OBS's browser sources with the prefix are read when looking for an
-/// overlay's own (one request each).
-const LOOKUP_CAP: usize = 32;
+/// At most this many of OBS's browser sources are read when looking for an overlay's own (one
+/// request each), those with the prefix first.
+const LOOKUP_CAP: usize = 128;
 /// The overlay's name in the source name: at most this many characters.
 const NAME_CHARS: usize = 64;
 /// The obs-websocket RPC version this speaks.
@@ -395,10 +397,11 @@ impl Session {
         Err(ObsError::NameTaken(spec.name.clone()))
     }
 
-    /// The name of the browser source (with [`SOURCE_PREFIX`]) that shows overlay `id`, if any.
+    /// The name of the browser source that shows overlay `id`, if any: one with
+    /// [`SOURCE_PREFIX`] before any other.
     fn own_source(&mut self, id: &str) -> Result<Option<String>, Failed> {
         let list = self.request("GetInputList", json!({"inputKind": "browser_source"}))?;
-        let names: Vec<String> = list["inputs"]
+        let mut names: Vec<String> = list["inputs"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default()
@@ -409,12 +412,18 @@ impl Session {
                     .is_none_or(|k| k == "browser_source")
             })
             .filter_map(|i| i["inputName"].as_str())
-            .filter(|n| n.starts_with(SOURCE_PREFIX))
-            .take(LOOKUP_CAP)
             .map(str::to_owned)
             .collect();
+        // Stable: OBS's own order within each group.
+        names.sort_by_key(|n| !n.starts_with(SOURCE_PREFIX));
+        names.truncate(LOOKUP_CAP);
         for name in names {
-            let have = self.request("GetInputSettings", json!({"inputName": name}))?;
+            let have = match self.request("GetInputSettings", json!({"inputName": name})) {
+                Ok(v) => v,
+                // Gone or renamed since the list was read: not the one looked for.
+                Err(Failed::Status(600, _)) => continue,
+                Err(f) => return Err(f),
+            };
             if have["inputKind"].as_str() == Some("browser_source")
                 && have["inputSettings"]["url"]
                     .as_str()
