@@ -145,7 +145,7 @@ End) and an **Auto** toggle (`role="switch"`, labelled "Auto", state as text "Au
 
 ### 2.4 How panel Auto composes with page-level Follow
 
-- **Follow** (the existing switch, one owner: the display bar and Cockpit > Display window; key
+- **Follow** (the existing switch, one owner: the display bar and Cockpits > Display settings; key
   `starorg.telemetry.display.follow`) picks the **page**. Each page of a layout lists the
   contexts it is for (`contexts: FollowPage[]`); `DISPLAY_FOLLOW` becomes "the first page of the
   layout that lists this context", and the default layouts list every context on the first page,
@@ -379,10 +379,10 @@ interface Hints { aspect?: string; size?: [number, number]; mode?: 'windowed' | 
 
 | Setting | Owner | Stored | Also shown |
 |---|---|---|---|
-| Layout of a surface, pages, panel options (tab, Auto, set) | the surface's edit mode | the document | Cockpit > Display window lists which layout each window uses (same store) |
+| Layout of a surface, pages, panel options (tab, Auto, set) | the surface's edit mode | the document | Cockpits > Display settings lists which layout each window uses (same store) |
 | Quick bars | "Edit bar" sheet | the document | |
 | Follow | unchanged | `starorg.telemetry.display.follow` | |
-| Window mode, monitor, size, fullscreen at open, keep on top | Cockpit > Display window, per window row; the window's own bar | per-slot keys + Rust | Settings > Live telemetry (mode, same component) |
+| Window mode, monitor, size, fullscreen at open, keep on top | Cockpits > Display settings, per window row; the window's own bar | per-slot keys + Rust | Settings > Live telemetry (mode, same component) |
 | Allow game actions, notifications, sounds, LAN device switches | unchanged | unchanged | never changed by a layout or an import |
 | Ship maker look | Settings > Look and window | `app.json` | a shared layout can only suggest it (section 8) |
 
@@ -430,9 +430,9 @@ a slot. For N:
   (`?window=display&slot=2`, `?window=pop&slot=1` carry the slot only).
 - **Display sets** (owner, 2026-12-24). A set is a named list of displays: for each one the cockpit
   screen it shows (own, ready-made or from a pack), the monitor it goes to, and windowed, borderless
-  or fullscreen. The **Open telemetry display** button becomes a split button: click opens the last
+  or fullscreen. The **Open cockpit** button (was **Open telemetry display**) is a split button: click opens the last
   used display or set, the arrow lists single screens and the saved sets, **Close all** closes them.
-  Cockpit > Display window edits the sets and has **Save what is open now as a set**. A set can be
+  Cockpits > Display settings edits the sets and has **Save as a set**. A set can be
   opened by "Open it by itself" too. A monitor that is not there: that display opens windowed on the
   main one and says so; a screen that is gone says "missing". Stored beside the layouts, not in the
   exported file (monitor names are this PC's).
@@ -447,7 +447,7 @@ a slot. For N:
 - **Pop-out.** Any panel's menu has **Pop out**: a small borderless or windowed window showing an
   independent copy of that panel (same options), a slim bar (drag handle, title, keep on top,
   close), minimum 240x160, zoom from `zoom_for`. Remembered per slot; never reopened at app start
-  (as the display today); Cockpit > Display window gets **Open all** for the remembered ones.
+  (as the display today); Cockpits > Display settings gets **Open all** for the remembered ones.
 - **Keep on top.** X11 and Windows: `set_always_on_top` from Rust. Wayland: a client cannot ask
   for it; the control is shown disabled with the desktop's own way named (the window menu's "Keep
   above", or a window rule). It never covers a game in exclusive fullscreen on any system.
@@ -599,7 +599,7 @@ from there; this app's tokens, maker accent and wording). Amends rule 0, 2.6 and
   press: every pointer press, an ignored one on an inert control included, owes one click until
   700 ms after its release (a long touch may get none, and a key's never comes), and only a click with no press before it and no pointer behind it (`detail` 0) is
   assistive. A key released early on a dangerous control opens the dialog (a non-timed path).
-- **One setting**, "Cockpit buttons" on Cockpit > Display window (`DISPLAY_COCKPIT_BUTTONS_KEY`,
+- **One setting**, "Cockpit buttons" on Cockpits > Display settings (`DISPLAY_COCKPIT_BUTTONS_KEY`,
   on by default), for both PC windows. A device follows its own "Allow actions": holds are taps
   there and the dangerous lamps read "On the PC only". No change to the LAN allow lists,
   `display-commands.json` or the Rust refusals.

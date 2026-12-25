@@ -160,7 +160,7 @@ export function shownScreens(p: Pick<PackView, 'docs'> | undefined, shown: { mai
     .filter((d) => d.kind === 'mfd' && d.id)
     .flatMap((d) => [
       ...(d.id === shown.main ? [`Cockpit view shows the screen "${d.name}": its place shows "missing".`] : []),
-      ...shown.displays.flatMap((s, i) => (d.id === s ? [`${i ? `Display ${i + 1}` : 'The display window'} shows the screen "${d.name}": its place shows "missing".`] : [])),
+      ...shown.displays.flatMap((s, i) => (d.id === s ? [`Display ${i + 1} shows the screen "${d.name}": its place shows "missing".`] : [])),
       ...(shown.sets ?? []).flatMap((s) => (s.entries.some((e) => e.screen === d.id) ? [`The display set "${s.name}" has the screen "${d.name}": its place shows "missing".`] : [])),
     ]);
 }

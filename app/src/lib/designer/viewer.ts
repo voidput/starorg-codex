@@ -82,6 +82,8 @@ export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : 
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 /** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */
 export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;
+/** '1' once a screen was picked for that window, Classic pages included (which stores no design). */
+export const VIEW_CHOSEN_KEY = (win: string) => `starorg.cockpit.${win}.chosen`;
 export const VIEW_INPUT_KEY = (win: string) => `starorg.cockpit.${win}.input`;
 /** The page shown, per window and per design (a design switch never lands on another design's page). */
 export const VIEW_PAGE_KEY = (win: string, design: string) => `starorg.cockpit.${win}.page.${design}`;

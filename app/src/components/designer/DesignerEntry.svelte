@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Live telemetry -> Now: "Your own screens" (docs/plans/specs/v2-panel-designer.md 5): the way
-   * into Cockpit > Designer and Cockpit > Cockpit view from the Live telemetry page, with your
+   * into Cockpits and Cockpits > Designer from the Live telemetry page, with your
    * screen designs one press away. Draws no panel and polls nothing itself.
    */
   import * as Card from '@/components/ui/card';
@@ -31,13 +31,13 @@
 
 <CollapsibleCard key="telemetry.designer" aria-labelledby="tele-designer-entry" class="min-w-0">
   <Card.Header>
-    <Card.Title id="tele-designer-entry">Your own screens</Card.Title>
+    <Card.Title id="tele-designer-entry">Your own cockpits</Card.Title>
     <Card.Description class="text-[12px]">Make panels from these live values, give them a look, and lay them out for a second monitor, a tablet, a phone or a wide touch strip.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     <div class="flex flex-wrap gap-2">
       <Button variant="outline" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button>
-      <Button variant="outline" onclick={() => app.go('tele-view')}><LayoutDashboard aria-hidden="true" /> Cockpit view</Button>
+      <Button variant="outline" onclick={() => app.go('tele-screens')}><LayoutDashboard aria-hidden="true" /> All cockpits</Button>
       <span class="text-muted-foreground self-center text-[12px]">{designer.designs.length} {designer.designs.length === 1 ? 'design' : 'designs'}, {mine} {mine === 1 ? 'panel' : 'panels'} of yours</span>
     </div>
     {#if designs.length}

@@ -4,10 +4,10 @@
  * says what is missing once it is gone.
  */
 import { builtinDesignOf } from '@/lib/designer/builtins/designs';
-import { VIEW_DESIGN_KEY, VIEW_NAME_KEY } from './viewer';
+import { VIEW_CHOSEN_KEY, VIEW_DESIGN_KEY, VIEW_NAME_KEY } from './viewer';
 import { designer } from './store.svelte';
 
-/** `id` null: the window's own pages. `name`: used when it is no pack's screen. */
+/** `id` null: the window's own pages, kept as a choice (`VIEW_CHOSEN_KEY`). `name`: used when it is no pack's screen. */
 export function writeScreen(win: string, id: string | null, name: string | null = null): void {
   const it = id ? designer.packItems.find((x) => x.ref === id && x.screen) : undefined;
   const label = it ? `${it.packName}: ${it.name}` : name;
@@ -16,6 +16,7 @@ export function writeScreen(win: string, id: string | null, name: string | null 
     else localStorage.removeItem(VIEW_NAME_KEY(win));
     if (id) localStorage.setItem(VIEW_DESIGN_KEY(win), id);
     else localStorage.removeItem(VIEW_DESIGN_KEY(win));
+    localStorage.setItem(VIEW_CHOSEN_KEY(win), '1');
   } catch {
     /* storage blocked: the first design shows */
   }

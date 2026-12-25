@@ -114,12 +114,12 @@ test('each way of sharing has the same section as Settings, on a page of its own
 });
 
 test('the display mode is one component in both places; the open state is one store', () => {
-  assert.ok(src('components/screens/DisplayWindowScreen.svelte').includes('<DisplayModeSetting label="Window mode" {slot} />'));
+  assert.ok(src('components/telemetry/displays/DisplaySettings.svelte').includes('<DisplayModeSetting label="Window mode" {slot} />'));
   assert.ok(src('components/settings/TelemetrySection.svelte').includes('<DisplayModeSetting label={'));
-  for (const f of ['components/screens/DisplayWindowScreen.svelte', 'components/screens/TelemetryScreen.svelte', 'components/telemetry/QuickSettingsPanel.svelte']) {
+  for (const f of ['components/screens/TelemetryScreen.svelte', 'components/telemetry/QuickSettingsPanel.svelte']) {
     const s = src(f);
     assert.ok(s.includes('<DisplayButton'), `${f}: the one button`);
-    assert.ok(!s.includes('Open telemetry display</'), f);
+    assert.ok(!s.includes('Open cockpit</'), f);
     assert.ok(!s.includes('telemetryApi.displayOpen'), `${f} opens through the store`);
   }
 });

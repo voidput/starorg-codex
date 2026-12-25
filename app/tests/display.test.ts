@@ -315,7 +315,7 @@ test('frame: a first-ever open stays windowed on the next open, an old display s
   assert.match(src, /frame = openFrame\(localStorage, slot\);/);
 });
 
-test('"Page it shows" on Cockpit > Display window: what the open display shows, and a pick always reaches it', () => {
+test('"Page it shows" on Cockpits > Display settings: what the open display shows, and a pick always reaches it', () => {
   // Open: what it shows now (following included); closed or not said yet: the saved page.
   assert.equal(pageShownOf(true, 'cockpit', 'missions'), 'cockpit');
   assert.equal(pageShownOf(false, 'cockpit', 'missions'), 'missions');
@@ -343,7 +343,7 @@ test('"Page it shows" on Cockpit > Display window: what the open display shows, 
   const app = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
   assert.match(app, /\$effect\(\(\) => publishShown\(page\)\);/, 'the display says what it shows');
   assert.match(app, /if \(e\.key === keys\.page\) \{\s*if \(e\.newValue\)/, 'the cleared value is skipped');
-  const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../src/components/telemetry/displays/DisplaySettings.svelte', import.meta.url), 'utf8');
   assert.match(screen, /addEventListener\('storage', onStorage\)/, 'the page follows the display');
   assert.match(screen, /displayKeys\(slot\)/, 'of the display picked there');
   assert.match(screen, /k\.shown/);
@@ -369,9 +369,9 @@ test('"Cockpit buttons": on unless turned off, one key for both PC windows, the 
   assert.equal(parseCockpitButtons('0'), false);
   assert.equal(parseCockpitButtons(null), null);
   assert.equal(parseCockpitButtons('yes'), null);
-  // The switch: on Cockpit > Display window, right after "Actions page", writes '1' or '0', reads
+  // The switch: on Cockpits > Display settings, right after "Actions page", writes '1' or '0', reads
   // a blocked storage as on, and follows the other window's change.
-  const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../src/components/telemetry/displays/DisplaySettings.svelte', import.meta.url), 'utf8');
   assert.match(screen, /localStorage\.setItem\(DISPLAY_COCKPIT_BUTTONS_KEY, on \? '1' : '0'\)/);
   assert.match(screen, /cockpitButtonsOn\(localStorage\);\n\s*\} catch \{\n\s*\/\/[^\n]*\n\s*return true;/);
   assert.match(screen, /e\.key === DISPLAY_COCKPIT_BUTTONS_KEY\) buttonsOn = parseCockpitButtons\(e\.newValue\) \?\? buttonsOn;/);

@@ -88,7 +88,7 @@
       </details>
     {/if}
     {#if p.docs.length}
-      <p class="text-muted-foreground text-[12px]">Screens, looks and panels: {p.docs.map((d) => d.name).join(', ')}. Screens are on the Screens page; looks and panels are in the Designer, under this pack's name.</p>
+      <p class="text-muted-foreground text-[12px]">Screens, looks and panels: {p.docs.map((d) => d.name).join(', ')}. Screens are on Cockpits; looks and panels are in the Designer, under this pack's name.</p>
     {/if}
     {#if p.skipped.length}
       <ul class="text-warning grid gap-0.5 text-[12px]" aria-label="Skipped in {p.info.name}">

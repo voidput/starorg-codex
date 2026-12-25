@@ -187,10 +187,10 @@ test('the Actions page: on by default for everyone, the choice kept', () => {
   openFrame(used);
   writePage({ ...used, removeItem: (k: string) => void used.m.delete(k) }, 'missions');
   assert.equal(used.m.has(DISPLAY_ACTIONS_KEY), false);
-  // The switch in Cockpit > Display window writes '1' or '0' under that key, and both windows
+  // The switch in Cockpits > Display settings writes '1' or '0' under that key, and both windows
   // read a blocked storage as the default (on).
-  assert.match(src('../src/components/screens/DisplayWindowScreen.svelte'), /localStorage\.setItem\(DISPLAY_ACTIONS_KEY, on \? '1' : '0'\)/);
-  for (const f of ['../src/components/screens/DisplayWindowScreen.svelte', '../src/DisplayApp.svelte']) {
+  assert.match(src('../src/components/telemetry/displays/DisplaySettings.svelte'), /localStorage\.setItem\(DISPLAY_ACTIONS_KEY, on \? '1' : '0'\)/);
+  for (const f of ['../src/components/telemetry/displays/DisplaySettings.svelte', '../src/DisplayApp.svelte']) {
     assert.match(src(f), /actionsPageOn\(localStorage\);\n\s*\} catch \{\n\s*\/\/[^\n]*\n\s*return true;/, f);
   }
   assert.match(src('../scripts/render-display.cjs'), /'starorg\.telemetry\.display\.actionsPage', '0'/);
@@ -211,8 +211,8 @@ test('pages: Actions last while shown; the tabs, the swipe and a saved page foll
   assert.equal(stepPage('actions', 99, pagesFor(true)), 'actions');
   assert.equal(pageAt(1707 * 3, 1707, pagesFor(true)), 'actions');
   assert.equal(pageAt(1707 * 3, 1707, pagesFor(false)), 'session');
-  // Cockpit > Display window offers it in "Page it shows" and has the switch.
-  const screen = src('../src/components/screens/DisplayWindowScreen.svelte');
+  // Cockpits > Display settings offers it in "Page it shows" and has the switch.
+  const screen = src('../src/components/telemetry/displays/DisplaySettings.svelte');
   assert.match(screen, /pagesFor\(actionsOn\)\.map/);
   assert.match(screen, /label="Actions page"/);
 });

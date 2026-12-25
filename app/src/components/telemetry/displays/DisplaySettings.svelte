@@ -1,11 +1,8 @@
 <script lang="ts">
   /**
-   * Cockpit > Display window (docs/plans/specs/cockpit-group.md,
-   * docs/plans/specs/telemetry-display-window.md): the telemetry displays, up to three windows
-   * for a touch panel or other screens.
-   * - Open / Close (DisplayButton.svelte, the Live telemetry page's button) and a short list of the
-   *   open ones with their screen, mode and monitor (`telemetry_display_windows`, read again when
-   *   one opens, closes or changes mode, and when this window gets the focus back).
+   * Cockpits > Display settings (docs/plans/specs/cockpit-group.md,
+   * docs/plans/specs/telemetry-display-window.md): how the displays open and what they show. What
+   * is open now is OpenNow.svelte.
    * - Display sets (DisplaySetsCard.svelte).
    * - The cards under them are one display's own; with "Display 1 / 2 / 3" picked above them.
    * - Monitor: where it opens next time, from `telemetry_display_monitors` (centred there at its
@@ -14,7 +11,8 @@
    *   (`can_place` false: the desktop places windows).
    * - Window mode: DisplayModeSetting, the same component as Settings > Add-ons > Live telemetry
    *   (Windowed, Borderless, Fullscreen while open).
-   * - What it shows: its screen (the classic pages, or a screen design); while it is open, the page it shows now (following included; the display
+   * - What it shows: its cockpit (a screen design, or the classic pages) and how it is used (touch,
+   *   pointer, view only: `VIEW_INPUT_KEY`); while it is open, the page it shows now (following included; the display
    *   says so under `DISPLAY_SHOWN_KEY`), else the page it opens on (Cockpit, Missions, Session,
    *   and Actions while shown; the same remembered page its own tabs set). A pick switches an
    *   open display at once, even to the saved page (`writePage`); "Actions page" (big buttons
@@ -35,19 +33,18 @@
   import Segmented from '@/components/common/Segmented.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
-  import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import DisplayButton from '@/components/telemetry/displays/DisplayButton.svelte';
   import DisplaySetsCard from '@/components/telemetry/displays/DisplaySetsCard.svelte';
   import ScreenSelect from '@/components/telemetry/displays/ScreenSelect.svelte';
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { toContractError } from '@/lib/contract/client';
-  import { telemetryApi, type DisplayMonitors, type DisplayWindow } from '@/lib/contract/telemetry';
-  import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_MODE_LABELS, DISPLAY_PAGE_LABELS, DISPLAY_SLOTS, actionsPageOn, cockpitButtonsOn, displayKeys, displayName, monitorLabel, monitorOf, pageShownOf, pagesFor, parseActionsPage, parseCockpitButtons, parsePage, type DisplayGeometry, type DisplayPage, type DisplaySlot } from '@/lib/display';
+  import { telemetryApi, type DisplayMonitors } from '@/lib/contract/telemetry';
+  import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_PAGE_LABELS, DISPLAY_SLOTS, actionsPageOn, cockpitButtonsOn, displayKeys, displayName, monitorLabel, monitorOf, pageShownOf, pagesFor, parseActionsPage, parseCockpitButtons, parsePage, type DisplayGeometry, type DisplayPage, type DisplaySlot } from '@/lib/display';
   import { chooseMonitor, readSaved, savedPage, savePage, setOpenFullscreen, shownPage } from '@/lib/displayWindow';
   import { app } from '@/lib/stores/app.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { displays } from '@/lib/stores/displays.svelte';
   import { designer } from '@/lib/designer/store.svelte';
+  import { VIEW_INPUT_KEY, parseInputChoice, viewWin } from '@/lib/designer/viewer';
   import { followSetting } from '@/lib/stores/follow.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
   import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, CHECK_EVERY_S, backgroundNote } from '@/lib/displayAutoOpen';
@@ -60,30 +57,6 @@
   $effect(() => displayWin.watch());
   designer.ensure();
 
-  // ---- The open displays ---------------------------------------------------------------------
-  let windows = $state.raw<DisplayWindow[]>([]);
-  let reads = 0;
-  async function loadWindows() {
-    const n = ++reads;
-    try {
-      const w = await telemetryApi.displayWindows();
-      if (n === reads) windows = Array.isArray(w) ? w : [];
-    } catch {
-      /* the list shows what is open without its monitor */
-    }
-  }
-  const openKey = $derived(displayWin.openSlots.map((s) => `${s}${displayWin.modeOf(s)}`).join());
-  $effect(() => {
-    void openKey;
-    void loadWindows();
-  });
-  function whereIs(s: DisplaySlot): string {
-    const m = windows.find((w) => w.slot === s)?.monitor;
-    if (!m) return '';
-    const i = list.findIndex((x) => x.name === m.name && x.x === m.x && x.y === m.y);
-    return m.name ?? (i >= 0 ? monitorLabel(list[i]!, i) : '');
-  }
-
   /** The display the cards below are about. */
   let slot = $state<DisplaySlot>(1);
   const isOpen = $derived(displayWin.isOpen(slot));
@@ -92,7 +65,27 @@
     saved = readSaved(s);
     savedP = savedPage(s);
     shown = shownPage(s);
+    input = readInput(s);
     saveError = null;
+  }
+
+  // ---- How it is used ------------------------------------------------------------------------
+  function readInput(s: DisplaySlot): string {
+    try {
+      return parseInputChoice(localStorage.getItem(VIEW_INPUT_KEY(viewWin(s)))) ?? 'auto';
+    } catch {
+      return 'auto';
+    }
+  }
+  let input = $state(readInput(1));
+  function pickInput(v: string) {
+    input = v;
+    try {
+      if (v === 'auto') localStorage.removeItem(VIEW_INPUT_KEY(viewWin(slot)));
+      else localStorage.setItem(VIEW_INPUT_KEY(viewWin(slot)), v);
+    } catch {
+      /* storage blocked: the display stays on Automatic */
+    }
   }
 
   // ---- Monitors ------------------------------------------------------------------------------
@@ -219,40 +212,7 @@
   const openSounds = () => ((app.settingsSection = 'telemetry-alerts'), app.go('settings'));
 </script>
 
-<svelte:window onfocus={() => void loadWindows()} />
-
 <div class="grid max-w-[1100px] gap-4">
-  <Card.Root aria-labelledby="{uid}-win">
-    <Card.Header>
-      <Card.Title id="{uid}-win">Telemetry displays</Card.Title>
-      <Card.Description>Up to three windows with the live data of the Live telemetry page, for a touch panel or other screens. The arrow picks a screen or a set.</Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-wrap items-center gap-3">
-      <span role="status" class="flex items-center gap-2 text-[13px]">
-        {#if displayWin.open}
-          <ToneBadge tone="success" label={displayWin.openSlots.length > 1 ? `${displayWin.openSlots.length} open` : 'Open'} />
-        {:else}
-          <ToneBadge tone="muted" label="Closed" />
-        {/if}
-      </span>
-      <DisplayButton variant={displayWin.open ? 'outline' : 'default'} />
-      {#if displayWin.open}
-        <ul class="grid basis-full gap-1.5" aria-label="Open displays">
-          {#each displayWin.openSlots as s (s)}
-            {const mode = $derived(displayWin.modeOf(s))}
-            {const on = $derived(whereIs(s))}
-            <li class="flex items-center gap-3 rounded-md border px-3 py-1.5 text-[13px]">
-              <span class="shrink-0 font-medium">{displayName(s)}</span>
-              <span class="min-w-0 flex-1 truncate">{displays.screenName(s)}</span>
-              <span class="text-muted-foreground min-w-0 truncate text-[12px]">{[mode && DISPLAY_MODE_LABELS[mode], on].filter(Boolean).join(', ')}</span>
-              <Button size="sm" variant="ghost" aria-label="Close display {s}" disabled={displayWin.busy} onclick={() => void displays.close([s])}>Close</Button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </Card.Content>
-  </Card.Root>
-
   <DisplaySetsCard {mons} />
 
   <div class="flex flex-wrap items-center gap-3">
@@ -282,7 +242,7 @@
           {#if saveError}<span class="text-destructive text-[12px]" role="alert">{saveError}</span>{/if}
         </div>
         <div class="flex items-center gap-1.5">
-          <SelectField id="{uid}-mon" ariaLabel="Monitor the display window opens on" {options} value={chosen} disabled={monitorLocked || !mons} onchange={pickMonitor} />
+          <SelectField id="{uid}-mon" ariaLabel="Monitor the display opens on" {options} value={chosen} disabled={monitorLocked || !mons} onchange={pickMonitor} />
           <Button size="icon-sm" variant="ghost" aria-label="Read the monitors again" title="Read the monitors again" disabled={loading} onclick={() => void loadMonitors()}><RotateCw aria-hidden="true" /></Button>
         </div>
       </div>
@@ -306,22 +266,29 @@
   <Card.Root aria-labelledby="{uid}-shows">
     <Card.Header>
       <Card.Title id="{uid}-shows">What it shows</Card.Title>
-      <Card.Description>Pages you swipe or tap between: Cockpit (vitals, ship, shields), Missions (open contracts and cooldowns), Session (this session, the server, events) and, while it is on, Actions (big buttons that press game actions).</Card.Description>
+      <Card.Description>A cockpit, or Classic pages: Cockpit (vitals, ship, shields), Missions (open contracts and cooldowns), Session (this session, the server, events) and, while it is on, Actions (big buttons that press game actions).</Card.Description>
     </Card.Header>
     <Card.Content class="grid gap-3">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-screen" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">
-          <span class="text-[12.5px] font-medium">Screen</span>
-          <span class="text-muted-foreground text-[12px]">The classic pages, or a cockpit screen.</span>
+          <span class="text-[12.5px] font-medium">Cockpit</span>
+          <span class="text-muted-foreground text-[12px]">What this display shows, or Classic pages.</span>
         </div>
-        <ScreenSelect ariaLabel="Screen of display {slot}" class="w-64 max-w-full" value={displays.shows[slot]} name={displays.nameOf(displays.shows[slot] ?? '') ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.setScreen(slot, id, name)} />
+        <ScreenSelect ariaLabel="Cockpit of display {slot}" class="w-64 max-w-full" value={displays.shows[slot]} name={displays.nameOf(displays.shows[slot] ?? '') ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.setScreen(slot, id, name)} />
+      </div>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-input" data-setting-row>
+        <div class="grid min-w-48 flex-1 gap-0.5">
+          <span class="text-[12.5px] font-medium">This display is</span>
+          <span class="text-muted-foreground text-[12px]">Touch makes a cockpit's buttons larger; view only shows them and presses nothing.</span>
+        </div>
+        <Segmented ariaLabel="Input of display {slot}" size="sm" value={input} onchange={pickInput} options={[{ id: 'auto', label: 'Automatic' }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-page" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">
           <span class="text-[12.5px] font-medium">Page it shows</span>
-          <span class="text-muted-foreground text-[12px]">{displays.shows[slot] ? 'Used with the classic pages.' : isOpen ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
+          <span class="text-muted-foreground text-[12px]">{displays.shows[slot] ? 'Used with Classic pages.' : isOpen ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
         </div>
-        <Segmented ariaLabel="Page the display window shows" size="sm" options={pageOptions} value={page} onchange={pickPage} />
+        <Segmented ariaLabel="Page the display shows" size="sm" options={pageOptions} value={page} onchange={pickPage} />
       </div>
       <div class="grid gap-1 rounded-md border px-3 py-2" id="display-actions" data-setting-row>
         <SwitchRow
@@ -350,7 +317,7 @@
           id="{uid}-follow"
           size="sm"
           label="Follow what I'm doing"
-          hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now. Off by default; the display's bar has the same switch."
+          hint="When what you do in game changes, a display goes back to its Cockpit page and the Live telemetry page to Now. Off by default; the display's bar has the same switch."
           checked={followSetting.on}
           onchange={pickFollow}
         >
@@ -403,7 +370,7 @@
         {#if autoError}<span class="text-destructive text-[12px]" role="alert">{autoError}</span>{/if}
       </div>
       <p class="text-muted-foreground text-[12px]">
-        Alerts show in this window; their sounds can play in the display window instead.
+        Alerts show in this window; their sounds can play in a display instead.
         <Button size="xs" variant="link" class="h-auto p-0 align-baseline text-[12px]" onclick={openSounds}>Alert sounds in Settings <ArrowRight aria-hidden="true" /></Button>
       </p>
     </Card.Content>

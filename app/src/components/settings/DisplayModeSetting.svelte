@@ -5,7 +5,7 @@
    * panel's look); while it is open also Fullscreen. A change applies to the open window at
    * once (Rust switches it, under Wayland by reopening it at its size) and is remembered for the
    * next open; the display's bar has the same choice. The same component sits in Settings and on
-   * Cockpit > Display window (docs/plans/specs/cockpit-group.md): one setting, read from the
+   * Cockpits > Display settings (docs/plans/specs/cockpit-group.md): one setting, read from the
    * display's own state, never copied. `more`: a line under the hint (Settings links the page).
    * `stack`: the choice under the text, not beside it (the Live page's narrow settings drawer).
    */
@@ -17,7 +17,7 @@
   import { savedFrame, setDisplayMode } from '@/lib/displayWindow';
   import { cn } from '@/lib/utils';
 
-  let { more, label = 'Telemetry display window', stack = false, slot = 1 }: { more?: Snippet; /** The row's name (the Cockpit page names the window in its card). */ label?: string; stack?: boolean; /** Which display (give it a `{#key}`: read once). */ slot?: DisplaySlot } = $props();
+  let { more, label = 'Cockpit display', stack = false, slot = 1 }: { more?: Snippet; /** The row's name (the Cockpit page names the window in its card). */ label?: string; stack?: boolean; /** Which display (give it a `{#key}`: read once). */ slot?: DisplaySlot } = $props();
 
   let status = $state<Pick<DisplayStatus, 'open' | 'mode'>>({ open: false, mode: null });
   let chosen = $state<DisplayMode>(untrack(() => savedFrame(slot)));
