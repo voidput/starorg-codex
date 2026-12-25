@@ -76,6 +76,7 @@ updated: 2026-12-23
 - [2.x the telemetry bridge and the MCP server as built-in plugins (P2)](plans/specs/v2-bridge-and-mcp-plugins.md)
 - [2.x devices and bindings (P3)](plans/specs/v2-devices-and-bindings.md)
 - [2.x Virpil LEDs: the first device plugin (P3)](plans/specs/v2-virpil-leds.md)
+- [2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links](plans/specs/v21-timers-sounds-links.md)
 - [2.x plugin repo structure: built-ins, third-party repos and the plugin index](plans/specs/v2-plugin-repo-structure.md)
 - [2.x panel designer: user-made panels, looks and overlays](plans/specs/v2-panel-designer.md)
 - [2.x content packs: user-added sounds, looks, panels and layouts](plans/specs/v2-content-packs.md)

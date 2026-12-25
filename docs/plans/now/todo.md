@@ -128,3 +128,13 @@ Look
 Apply
 
 - [ ] Apply when the game closes (yellow header toggle while the game runs) and Settings -> Game -> "Always apply automatically when needed": built locally on `feat/lan-actions` (uncommitted); owner queues an apply while playing and quits, then tries "Always" with a settings change and a launcher patch while the app runs, also with the window in the tray (review fixes applied: skip is not an attempt, Remove/Restore cancel the queue, Activity line when a queued apply does not run, unsaved-edits ask) — [[specs/apply-on-game-close]] ([plain](../specs/apply-on-game-close.md))
+
+2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links — [[specs/v21-timers-sounds-links]] ([plain](../specs/v21-timers-sounds-links.md))
+
+- [ ] Owner: T1 (online hangar timing source), publish `starorg-codex-designs`, confirm the Sedona voice
+- [ ] 2.1: Open in Lab links
+- [ ] 2.1: refinery orders on the bridge
+- [ ] 2.1: hangar and contested-zone timers, then their sounds
+- [ ] 2.1: alert sounds on a paired device ([#114](https://github.com/voidput/starorg-codex/issues/114))
+- [ ] 2.1: community packs in the app; Sedona's missing lines
+- [ ] 2.2: wider Ctrl+K search, what changed this patch, StarOrg Tools panels
