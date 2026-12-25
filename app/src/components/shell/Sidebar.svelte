@@ -8,7 +8,7 @@
    * moves to the parent, Home and End (lib/navTree.ts; roving focus). It is navigation, so every
    * item is a plain button in nested lists, the arrow says `aria-expanded`, not role=tree.
    * As icons only it shows the parents alone; one with pages under it opens them as a menu.
-   * A way of sharing that is off is dimmed, and says so. "Experimental" is in the tooltip and for
+   * What is off is not listed (lib/nav.ts sidebarGroups), but for the page on show. "Experimental" is in the tooltip and for
    * screen readers only: a mark would cut the name at the default width; the page itself says it.
    * In a narrow window (under 768 CSS px: a portrait half, a column) it is an icon rail; the
    * expand button opens it over the page until a screen is picked, Escape or a click outside.
@@ -48,7 +48,7 @@
   import Joystick from '@lucide/svelte/icons/joystick';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import { DropdownMenu } from 'bits-ui';
-  import { NAV_OPEN_KEY, findNav, flatItems, navGroups, parentOf, parseOpenBranches, shownItems, type CockpitParts, type NavItem, type ScreenId } from '@/lib/nav';
+  import { NAV_OPEN_KEY, findNav, flatItems, sidebarGroups, parentOf, parseOpenBranches, shownItems, type CockpitParts, type NavItem, type ScreenId } from '@/lib/nav';
   import { stepTree } from '@/lib/navTree';
   import { cn } from '@/lib/utils';
 
@@ -59,10 +59,10 @@
     telemetry = null,
     parts = undefined,
     off = [],
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (its one entry), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Ways of sharing that are off: dimmed. */ off?: readonly ScreenId[] } = $props();
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (none of it), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Ways of sharing that are off: not listed. */ off?: readonly ScreenId[] } = $props();
 
   const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'tele-screens': MonitorSmartphone, 'tele-view': MonitorSmartphone, 'tele-designer': PencilRuler, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
-  const NAV = $derived(navGroups(dev, telemetry, parts));
+  const NAV = $derived(sidebarGroups(dev, telemetry, parts, off, current));
   const NAV_ITEMS = $derived(flatItems(NAV));
 
   const stored = (() => {
@@ -199,14 +199,14 @@
     type="button"
     data-nav-item={item.id}
     tabindex={tabStop === item.id ? 0 : -1}
-    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : off.includes(item.id) ? 'text-sidebar-foreground/60' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', !rail && item.children?.length && 'gap-2 pr-1', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
+    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', !rail && item.children?.length && 'gap-2 pr-1', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
     aria-current={active ? 'page' : undefined}
     aria-label={rail ? (item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label) : undefined}
     title={rail ? (item.key ? `${item.label} (Alt+${item.key})` : item.label) : undefined}
     onclick={() => pick(item.id)}
   >
     <Icon class={cn('shrink-0', level ? 'size-3.5' : 'size-4')} aria-hidden="true" />
-    {#if !rail}<span class="min-w-0 flex-1 truncate" title={item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label}>{item.label}</span>{#if off.includes(item.id)}<span class="sr-only">(off)</span>{/if}{#if item.badge}<span class="sr-only">({item.badge.toLowerCase()})</span>{/if}{/if}
+    {#if !rail}<span class="min-w-0 flex-1 truncate" title={item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label}>{item.label}</span>{#if item.badge}<span class="sr-only">({item.badge.toLowerCase()})</span>{/if}{/if}
   </button>
 {/snippet}
 
@@ -227,12 +227,12 @@
         {#each [item, ...(item.children ?? [])] as c, i (c.id)}
           {const CIcon = $derived(icons[c.id])}
           <DropdownMenu.Item
-            class={cn('data-highlighted:bg-accent flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px] outline-none pointer-coarse:h-11', i === 0 ? 'font-medium' : 'pl-4', current === c.id && 'text-primary', off.includes(c.id) && 'opacity-60')}
+            class={cn('data-highlighted:bg-accent flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px] outline-none pointer-coarse:h-11', i === 0 ? 'font-medium' : 'pl-4', current === c.id && 'text-primary')}
             aria-current={current === c.id ? 'page' : undefined}
             onSelect={() => pick(c.id)}
           >
             <CIcon class="size-4 shrink-0" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate">{c.label}</span>{#if off.includes(c.id)}<span class="sr-only">(off)</span>{/if}
+            <span class="min-w-0 flex-1 truncate">{c.label}</span>
             {#if c.badge}<span class="sr-only">({c.badge.toLowerCase()})</span>{/if}
           </DropdownMenu.Item>
         {/each}

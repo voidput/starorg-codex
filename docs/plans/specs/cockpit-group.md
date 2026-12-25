@@ -31,12 +31,13 @@ Where a section below differs, this one is right.
   branch (`starorg:nav-open`). Going to a page opens its branch before the paint. Buttons in nested
   lists with `aria-expanded` on the arrow, not `role=tree`; one tab stop, keys from `stepTree`
   (`lib/navTree.ts`, shared with the Settings tree) over `shownItems`. Collapsed: parents only, their
-  pages in a menu on click (also with Enter or Space). Off ways of sharing are dimmed and say "(off)" to
-  screen readers. The list scrolls by itself; the version block stays.
-- **Live telemetry off**: the group is the one entry Live telemetry. Every page of the group but the
+  pages in a menu on click (also with Enter or Space). What is off is not listed (owner, 2026-12-25;
+  `sidebarGroups`), but for the page on show; the Sharing page lists every way, the overlay included. The list scrolls by itself; the version block stays.
+- **Live telemetry off**: the sidebar has no Cockpit group (Joysticks alone while it is on); the
+  palette has the one entry Live telemetry (owner, 2026-12-25). Every page of the group but the
   Designer shows `TelemetryOff.svelte` (the texts are in `lib/cockpitOff.ts`). While the status is
   not read yet nothing is drawn, so nothing goes from on to off.
-- **Sharing** (`SharingScreen.svelte`): three rows with a state and one line (`lib/share.ts`,
+- **Sharing** (`SharingScreen.svelte`): four rows, the stream overlay last, with a state and one line (`lib/share.ts`,
   `stores/shareState`). Each page is `SharePage.svelte` with the same component as in Settings. Off:
   `PluginOff` for the bridge and the relay, the switch and one line for LAN view and the overlay.
 - **Cockpits** (`CockpitsScreen.svelte`, page id `tele-screens`; owner, 2026-12-24: "make it more
