@@ -1,7 +1,7 @@
 ---
 title: "2.1 cockpit designs over MCP: let Claude draft and edit them"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-25
 ---
 
@@ -48,7 +48,7 @@ Nothing reaches a cockpit, a phone or an overlay before that click.
 | `designs_list` | The player's designs, panels and looks, and the ready-made ones: id, name, kind, shape |
 | `design_read` | One of them in full, in the Share file format |
 | `design_draft` | Hands in a new design, panel or look, or a changed one (`replaces`: the id and the revision it was read at; `own`: see below). `draft`: takes the place of an earlier draft. Answers with a draft id and what the first check found |
-| `design_picture` | A drawing of a draft or a design with sample values (PNG), so the assistant sees its own layout. Needs the app open; else it says so |
+| `design_picture` | A drawing of a draft or a design with sample values (PNG), so the assistant sees its own layout. Needs the app open; else it says so. PNG, no side over 1280 px, never larger than the design's own size |
 | `design_draft_status` | What the app made of it: dropped or unknown parts by element, or waiting, saved, discarded |
 
 Annotations: all but `design_draft` are read-only; `design_draft` is not destructive.
@@ -65,19 +65,36 @@ Annotations: all but `design_draft` are read-only; `design_draft` is not destruc
   the app".
 - **Replace** goes through `itemChange` and `base_rev`: a design changed since it was read is not
   written over without asking. The version before it can be brought back.
-- An iteration replaces its own draft (same draft id), so ten tries are one card.
+- The version before it goes into the layouts file itself, as `before`, in the same save as the Replace:
+  one atomic write, so there is no state in which one is saved and the other lost, and it survives a
+  restart. **Bring it back** puts it in and the replaced one in its place. One is kept, of the
+  last Replace. Items the Replace had added go again unless something uses them by now. An older version of
+  the app does not know `before` and drops it at its next save.
+- **Only what the player saw is saved.** The card keeps the round it was opened with; a newer one is
+  told ("A newer version of this draft arrived") and comes in on a click. Saving names the round and runs
+  in Rust with the drafts folder locked (`Drafts::finish`): check the round, save the layouts, write the
+  answer, remove the draft.
+- An iteration replaces its own draft (same draft id), so ten tries are one card. `round` (optional) is
+  refused when another round came in between.
 - A Share file names its own panels and looks `u0`, `l0`..., so it does not say which of them are
   the player's changed ones. `design_read` therefore also gives `own` (`{"u0": "panel-1"}`), and
   `design_draft` takes it back beside `replaces`. **Replace** writes those items over the player's
-  and adds the others as new. Without `own` every panel and look of the draft is new.
+  and adds the others as new. Without `own` every panel and look of the draft is new. `own` goes with every
+  hand-in and is never kept from an earlier round: the refs are places in a list, and the list is new.
+  The answer says the `replaces` and `own` in force. Its ids must be used by the replaced design.
+- A design that uses a content pack's look or panels keeps them through a Replace (and in a copy):
+  they are not in the file, so the check and the preview do not call them unknown there.
+- An item with parts of a newer app version cannot be replaced, and `design_read` names those parts;
+  it also says when a design is too large to be handed back (64 panels, 8 looks, 256 KB).
 - `replaces` with an older revision is taken and told (`changed_since`): the app asks, as for
   any edit. A ready-made item cannot be replaced.
 
 ## File formats
 
 For the app side (steps 4 and 5). The Rust API is `starorg_mcp::designs::drafts` (`Drafts::new`,
-`list`, `read`, `write_result`, `remove`, `clean_up`, `dir` for the watcher); the app does not
-open the files itself. Writes take `<data>/locks/design-drafts.lock`.
+`list`, `read`, `finish` to save, `write_result`, `remove`, `clean_up`, `stamp` and `crowded` for the
+watch, `pictures`, `answer_picture`); the app does not open the files itself. Writes take
+`<data>/locks/design-drafts.lock`.
 
 `design-drafts/<id>.json`, `<id>` = `draft-` and 16 hex digits:
 
@@ -102,13 +119,30 @@ open the files itself. Writes take `<data>/locks/design-drafts.lock`.
 | `error`, `parts` | Why it is unreadable; what the import dropped or changed, as `found` |
 | `saved_as` | With `saved`: the id of the player's item |
 
-`write_result` with `saved` or `discarded` also removes the draft; the answer stays 14 days for
+A draft whose own round is saved or discarded counts as gone even when its file could not be removed;
+the next clean-up removes it. `write_result` with `saved` or `discarded` also removes the draft; the answer stays 14 days for
 `design_draft_status`. It writes nothing and says `false` when the draft is gone or has a newer round:
 read it again. The assistant reads `error` and `parts`: no paths, device names or live values in them.
 
+`design-drafts/picture-<16 hex>.request.json`, written by `design_picture`: `format`
+(`starorg-codex-design-picture-request`), `version` 1, `id`, `shape` (or null: the design's own), `page`, `width`,
+`document`. The app's answer is `picture-<16 hex>.answer.json`: `format`
+(`starorg-codex-design-picture`), `version`, `id`, `png` (base64, 4 MiB
+at most) or `error`. Four wait at once; both files go after the answer is read or when they are old.
+
+The main window's commands are `design_drafts_get` (also starts the watch: once a second over names,
+sizes and times, every ten seconds in a crowded folder, nothing at all while the switch is off), `design_draft_answer`, `design_draft_save` and
+`design_picture_answer`, and the event `design-drafts`. A display window or a paired device cannot call them.
+
+The picture is the app's own drawing in a place off the screen, cloned with the app's CSS and fonts
+into an SVG and painted on a canvas (`lib/designer/picture.ts`): no new dependency, the CSP as it is, and
+nothing loaded. It needs the window to be laid out, so with the window in the tray the answer says so.
+
 The switch is `[mcp] design_drafts = true` in `config.toml` (absent: off), written by the command
 `set_mcp_design_drafts` and shown as `McpStatus.design_drafts`. Both transports read it at every
-list and call; a client that lists tools only once at its start needs a reconnect to see them.
+list and call; a client that lists tools only once at its start needs a reconnect to see them (the HTTP
+server has no stream of its own to tell clients on, so the switch says to reconnect). The switch is on
+the Local MCP server's page also while that server is off, as the command line server runs without it.
 
 ## Privacy
 

@@ -249,6 +249,10 @@ screen), anything that needs a newer version, and a look's contrast failures. An
 added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
 turns on Allow game actions or any other switch.
 
+A draft of an assistant is read and shown the same way
+([user guide](user-guide.md#drafts-from-your-assistant)); it can also replace the design it changes,
+which keeps the version before it.
+
 ## Limits
 
 - The designer is for the main window. The display window shows a design; it edits nothing.
