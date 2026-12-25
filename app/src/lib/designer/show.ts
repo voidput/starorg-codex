@@ -12,6 +12,6 @@ export const showInView = (id: string): void => writeScreen('main', id);
 export function viewHere(id: string, full = false, theme: string | null = null): void {
   showInView(id);
   writeTheme('main', theme);
-  app.viewNext = { id, full };
+  app.viewNext = { id, full, theme };
   app.go('tele-view');
 }

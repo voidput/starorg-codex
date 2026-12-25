@@ -33,7 +33,7 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import type { PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
-  import { GALLERY_THEME_KEY, THEME_MAKER, inTheme, sampleValues } from '@/lib/designer/viewer';
+  import { GALLERY_THEME_KEY, THEME_MAKER, inTheme, sampleValues, themeThere } from '@/lib/designer/viewer';
   import { app } from '@/lib/stores/app.svelte';
   import '@/components/designer/designer.css';
 
@@ -95,7 +95,7 @@
   }
   /** A copy of yours or a ready-made one, as your own; it opens for editing. */
   async function duplicateDesigned(d: Design) {
-    const mine = inTheme(duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name))), theme);
+    const mine = inTheme(duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name))), theme, designer.looks);
     try {
       await designer.change((l) => putDesign(l, mine));
       edit(mine.id);
@@ -120,7 +120,7 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="text-[13px] font-medium" aria-hidden="true">Theme</span>
         <ThemePicker label="Theme of the cockpits below" value={theme} onchange={setTheme} />
-        <p class="text-muted-foreground min-w-48 flex-1 text-[12.5px]">{theme === THEME_MAKER ? 'The colours of the ship you fly. The pictures show a Drake ship.' : theme ? 'Every cockpit below in one theme. What you open or duplicate takes it.' : 'Each cockpit in its own look. Pick a theme to dress them all in one.'}</p>
+        <p class="text-muted-foreground min-w-48 flex-1 text-[12.5px]">{theme === THEME_MAKER ? 'The colours of the ship you fly. The pictures show a Drake ship.' : themeThere(theme, designer.looks) ? 'Every cockpit below in one theme. What you open or duplicate takes it.' : 'Each cockpit in its own look. Pick a theme to dress them all in one.'}</p>
       </div>
       {#if designer.designs.length}
         <section class="grid gap-2" aria-labelledby="screens-yours">

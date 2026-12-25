@@ -48,6 +48,10 @@ export function makerLook(seen: MakerSeen | null): Look | null {
 /** A theme choice that is no look's id: the colours of the ship being flown. */
 export const THEME_MAKER = 'maker';
 
+/** A theme choice that can be drawn: `maker` or a look that is there; null for none and for a look that is gone. */
+export const themeThere = (theme: string | null, user: Readonly<Record<string, Look>>): string | null =>
+  theme && (theme === THEME_MAKER || Object.hasOwn(user, theme) || isBuiltinLookId(theme)) ? theme : null;
+
 /**
  * The look a page is drawn in. In this order:
  * 1. `theme`, picked by the player for the place the cockpit shows in: a look for every page, or
@@ -59,8 +63,9 @@ export const THEME_MAKER = 'maker';
  * no look) leaves it to the next.
  */
 export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null, theme: string | null = null): Look {
-  if (theme && theme !== THEME_MAKER && (Object.hasOwn(user, theme) || isBuiltinLookId(theme))) return lookFor(theme, user);
-  if (theme === THEME_MAKER) {
+  const picked = themeThere(theme, user);
+  if (picked && picked !== THEME_MAKER) return lookFor(picked, user);
+  if (picked) {
     const flown = makerLook(maker);
     if (flown) return flown;
   }
@@ -68,12 +73,12 @@ export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<str
   return own ? lookFor(own, user) : ((d.hints.follow_maker ? makerLook(maker) : null) ?? lookFor(d.hints.look, user));
 }
 
-/** A design with the theme it is shown in as its own, for a copy: no page keeps another look. */
-export function inTheme(d: Design, theme: string | null): Design {
-  if (!theme) return d;
+/** A design with the theme it is shown in as its own, for a copy: no page keeps another look. A theme that is gone shows nothing (`pageLook`), so it changes nothing. */
+export function inTheme(d: Design, theme: string | null, user: Readonly<Record<string, Look>>): Design {
+  if (!themeThere(theme, user)) return d;
   const { follow_maker: _, ...hints } = d.hints;
   const pages = d.pages.map(({ look: _own, ...p }) => p);
-  return { ...d, hints: theme === THEME_MAKER ? { ...hints, follow_maker: true } : { ...hints, look: theme }, pages };
+  return { ...d, hints: theme === THEME_MAKER ? { ...hints, follow_maker: true } : { ...hints, look: theme! }, pages };
 }
 
 /** A theme choice as it is kept: a look's id or `maker`; null for none. A look that is gone is found out where it is drawn. */

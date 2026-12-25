@@ -17,7 +17,7 @@
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
   import { themeName } from '@/lib/designer/themes';
   import { designer } from '@/lib/designer/store.svelte';
-  import { PREVIEW_T, SAMPLE_MAKER, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
+  import { PREVIEW_T, SAMPLE_MAKER, pageLook, panelFor, sampleValues, themeThere } from '@/lib/designer/viewer';
 
   let { onopen, onduplicate, actions, full = false, level = 2, theme = null }: { onopen?: (d: Design) => void; onduplicate?: (d: Design) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[Design]>; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3; /** Drawn in this theme (a look's id, or `maker`); null: each its own look. */ theme?: string | null } = $props();
 
@@ -66,7 +66,7 @@
         <div class="min-w-0">
           <svelte:element this={`h${level + 1}`} class="truncate text-[13.5px] font-semibold">{d.name}</svelte:element>
           <p class="text-[12.5px]">{b.about}</p>
-          <p class="text-muted-foreground text-[11.5px]">Made for {d.made_for ?? 'pointer'} · {theme ? themeName(theme, designer.looks) : `${BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look${d.hints.follow_maker ? ", follows the ship's maker" : ''}`} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}{d.logic?.on ? ' that follow what you do' : ''}</p>
+          <p class="text-muted-foreground text-[11.5px]">Made for {d.made_for ?? 'pointer'} · {themeThere(theme, designer.looks) ? themeName(theme, designer.looks) : `${BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look${d.hints.follow_maker ? ", follows the ship's maker" : ''}`} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}{d.logic?.on ? ' that follow what you do' : ''}</p>
         </div>
         <div class="flex flex-wrap items-center gap-1 self-end">
           {#if actions}{@render actions(d)}{:else}

@@ -84,7 +84,7 @@
   const next = app.viewNext;
   app.viewNext = null;
   let chosen = $state(next?.id ?? read(VIEW_DESIGN_KEY('main')));
-  let theme = $state(readTheme('main'));
+  let theme = $state(next ? next.theme : readTheme('main'));
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
   /** Asked for by a card's "This window": at once, as soon as there is something to show. */
   let full = $state(!!next?.full);
@@ -125,7 +125,7 @@
   }
   /** A copy of your own, kept at once and shown; the Designer edits it. */
   async function copy(d: Design) {
-    const mine = inTheme(duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name))), theme);
+    const mine = inTheme(duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name))), theme, designer.looks);
     try {
       await designer.change((l) => putDesign(l, mine));
       pick(mine.id);

@@ -4,7 +4,7 @@
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { lookThere, missingLabel } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
-  import { SAMPLE_MAKER, lookFor, pageLook, panelFor } from '@/lib/designer/viewer';
+  import { SAMPLE_MAKER, lookFor, pageLook, panelFor, themeThere } from '@/lib/designer/viewer';
   import { themeName } from '@/lib/designer/themes';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
@@ -22,5 +22,5 @@
 </div>
 <div class="min-w-0">
   <h3 class="truncate text-[13.5px] font-semibold">{d.name}</h3>
-  <p class="text-muted-foreground text-[11.5px]">{SHAPE_LABEL[d.hints.shape]} · made for {d.made_for ?? 'pointer'} · {theme ? themeName(theme, designer.looks) : lookThere(d.hints.look, designer.looks) ? lookFor(d.hints.look, designer.looks).name : missingLabel(d, d.hints.look)} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}</p>
+  <p class="text-muted-foreground text-[11.5px]">{SHAPE_LABEL[d.hints.shape]} · made for {d.made_for ?? 'pointer'} · {themeThere(theme, designer.looks) ? themeName(theme, designer.looks) : lookThere(d.hints.look, designer.looks) ? lookFor(d.hints.look, designer.looks).name : missingLabel(d, d.hints.look)} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}</p>
 </div>

@@ -78,6 +78,7 @@ const readThemes = (): Record<DisplaySlot, string | null> => ({ 1: readTheme(vie
 /** The displays a screen was picked for, or a set opened: they keep Classic pages too. */
 const readChosen = (): readonly DisplaySlot[] => DISPLAY_SLOTS.filter((s) => get(VIEW_DESIGN_KEY(viewWin(s))) !== null || get(VIEW_CHOSEN_KEY(viewWin(s))) !== null);
 const NOT_KEPT = 'This window cannot store settings, so the display would not know which cockpit to show.';
+const THEME_NOT_KEPT = 'This window cannot store settings, so the display keeps the theme it had.';
 
 class Displays {
   shows = $state.raw(readShows());
@@ -147,10 +148,18 @@ class Displays {
     return ok;
   }
 
-  /** The theme a display is drawn in from now on (an open one at once); null: the cockpit's own look. */
-  setTheme(slot: DisplaySlot, theme: string | null): void {
+  /** The theme a display is drawn in from now on (an open one at once); null: the cockpit's own look. False when it was not kept (storage blocked). */
+  setTheme(slot: DisplaySlot, theme: string | null): boolean {
     writeTheme(viewWin(slot), theme);
     this.themes = readThemes();
+    return this.themes[slot] === theme;
+  }
+
+  /** The same picked by hand: says so when it was not kept. */
+  pickTheme(slot: DisplaySlot, theme: string | null): boolean {
+    const ok = this.setTheme(slot, theme);
+    if (!ok) toast('error', `${displayName(slot)}: theme not changed`, THEME_NOT_KEPT);
+    return ok;
   }
 
   /** A display about to open that nobody picked a screen for: Full dashboard, from now on. */
@@ -211,7 +220,7 @@ class Displays {
   /** A screen on this display, in place of what it shows; it comes to the front. `theme` undefined: the display keeps its own. */
   async openOn(slot: DisplaySlot, id: string | null, name: string | null = null, theme?: string | null): Promise<void> {
     if (displayWin.busy || !this.pickScreen(slot, id, name)) return;
-    if (theme !== undefined) this.setTheme(slot, theme);
+    if (theme !== undefined) this.pickTheme(slot, theme);
     await this.openSlot(slot);
   }
 
@@ -269,7 +278,7 @@ class Displays {
           notes.push(`${displayName(slot)}: ${NOT_KEPT}`);
           continue;
         }
-        if (e.theme !== undefined) this.setTheme(slot, e.theme);
+        if (e.theme !== undefined && !this.setTheme(slot, e.theme)) notes.push(`${displayName(slot)}: ${THEME_NOT_KEPT}`);
         const missing = missingScreen(viewWin(slot), e.screen);
         if (missing) notes.push(`${displayName(slot)}: ${missing}.`);
         const p = placeEntry(e, readSaved(slot), savedFrame(slot), list);

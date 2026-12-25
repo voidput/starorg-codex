@@ -23,7 +23,7 @@ export async function addImport(p: ImportPreview, theme: string | null = null): 
     lookNames: Object.values(l.looks).map((x) => x.name),
     designNames: designs.map((d) => d.name),
   });
-  if (res.design) res.design = inTheme(res.design, theme);
+  if (res.design) res.design = inTheme(res.design, theme, l.looks);
   if (res.design && designs.length + others.length >= MAX_DESIGNS) throw new Error(`You have ${MAX_DESIGNS} designs: delete one to add another.`);
   await designer.change((cur) => {
     let next: LayoutsParts = cur;
