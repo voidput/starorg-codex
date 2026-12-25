@@ -149,7 +149,7 @@ test('caps: nested elements count toward 48; dropped elements do not', () => {
 
 test('hostile: markup, control and direction-override characters in names and text', () => {
   const name = `<img src=x onerror=alert(1)>${RLO}gnp.exe${LRI}${ZWSP}${BEL}\n\tok`;
-  const r = ok(parsePanel({ ...doc([{ kind: 'text', at: [0, 0, 4, 4], text: `a${RLO}b${BEL}c` }, { kind: 'readout', at: [4, 0, 4, 4], signal: 'ship.speed', label: `x${RLO}y`, map: { [`K${RLO}`]: 'v', __proto__: 'p', OK: `<b>${LRI}fine</b>` } }]), name, title: `${RLO}${RLO}` }));
+  const r = ok(parsePanel({ ...doc([{ kind: 'text', at: [0, 0, 4, 4], text: `a${RLO}b${BEL}c` }, { kind: 'readout', at: [4, 0, 4, 4], signal: 'ship.speed', label: `x${RLO}y`, map: { [`K${RLO}`]: 'v', ['__proto__']: 'p', OK: `<b>${LRI}fine</b>` } }]), name, title: `${RLO}${RLO}` }));
   for (const s of [r.panel.name, JSON.stringify(r.panel)]) {
     for (const ch of [RLO, LRI, ZWSP, BEL, '\n', '\t']) assert.ok(!s.includes(ch), JSON.stringify(ch));
   }

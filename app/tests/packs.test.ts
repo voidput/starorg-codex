@@ -259,9 +259,10 @@ test('people read "screen", never the word of the file', () => {
   const said = [kindHint('mfd'), packSummary(preview.pack), ...previewRows(preview.pack).map((r) => `${r.label} ${r.detail}`), exportedText({ screens: 2, sounds: 0, looks: 0, panels: 0 })];
   for (const t of said) assert.doesNotMatch(t, /mfd/i, t);
   assert.equal(said.at(-1), '2 screens');
-  // Markup: the word only ever as a kind in code, not in text between tags.
+  // Markup: the word only ever as a kind in code, not in text between tags (the script comes first in each file).
+  const markup = (s: string) => s.slice(s.lastIndexOf('</script>') + '</script>'.length);
   for (const f of ['settings/packs/PacksSection.svelte', 'settings/packs/PackExportCard.svelte', 'settings/packs/PackPreviewDialog.svelte', 'settings/packs/PackScreenPreview.svelte', 'designer/PackScreens.svelte'])
-    assert.doesNotMatch(read(f).replace(/<script[\s\S]*?<\/script>/, '').replace(/\{[^{}]*\}/g, ''), /mfd/i, f);
+    assert.doesNotMatch(markup(read(f)).replace(/\{[^{}]*\}/g, ''), /mfd/i, f);
 });
 
 test('Remove says which window shows a screen of the pack', () => {

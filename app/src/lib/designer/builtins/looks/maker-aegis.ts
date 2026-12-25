@@ -1,5 +1,4 @@
 /** Aegis: a thin box hung on one solid rail, arcs and plain figures; the navy grey of a gunship with one bright line. */
-import { mixHex } from '../../../makerTheme.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
 
