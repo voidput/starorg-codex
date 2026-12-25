@@ -82,13 +82,13 @@ export function namesTight(elements: readonly DrawElement[], w: number, wide: nu
 
 /**
  * How many columns a grid of lamps gets in `w` by `h`: `want`, or fewer where a name would have to
- * go under the smallest readable size and the rows stay high enough for name and state (34 px).
+ * go under the smallest readable size and the rows stay high enough for name over state (34 px and the gap).
  */
 export function lampColumns(i: { w: number; h: number; n: number; name: number; want: number; wide?: number }): number {
   if (!(i.w > 0 && i.h > 0)) return i.want;
   const need = textWidth(i.name, MIN_WORD_PX, true) * (i.wide ?? 1) + 18;
   for (let c = i.want; c >= 1; c--) {
-    if (c < i.want && i.h / Math.ceil(i.n / c) < 38) break;
+    if (c < i.want && i.h / Math.ceil(i.n / c) < 42) break;
     if (i.w / c - 4 >= need) return c;
   }
   return i.want;

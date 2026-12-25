@@ -189,6 +189,7 @@
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
+  line-height: 1.12;
   letter-spacing: 0.04em;
   text-transform: var(--look-caps);
   white-space: nowrap;
@@ -492,8 +493,11 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
+}
+.cp-bar-head > .cp-label {
+  letter-spacing: 0.01em;
 }
 .cp-track {
   position: relative;
@@ -778,7 +782,7 @@
 }
 .cp-lamp-word {
   /* A large lamp gets large words: they grow with the cell, as a ring's figure does. */
-  font-size: min(max(var(--look-label-size), min(21cqh, calc(var(--look-label-size) * 1.4))), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.8 * var(--cp-face, 1)))));
+  font-size: min(max(var(--look-label-size), min(21cqh, calc(var(--look-label-size) * 1.4))), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.84 * var(--cp-face, 1)))));
   font-weight: 700;
   color: var(--look-text);
   letter-spacing: 0.03em;
@@ -796,7 +800,13 @@
   color: var(--look-muted);
 }
 .cp-lamp > .cp-label {
-  font-size: min(max(var(--look-label-size), min(18cqh, calc(var(--look-label-size) * 1.2))), 30cqh, max(9.5px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  font-size: min(max(var(--look-label-size), min(18cqh, calc(var(--look-label-size) * 1.2))), 30cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+}
+/* From here a name of seven letters fits at 11 px. */
+@container (min-width: 79px) {
+  .cp-lamp[data-short] > .cp-label {
+    --least: 11px;
+  }
 }
 .cp-lamp > .cp-missing {
   font-size: min(var(--look-label-size), 34cqh, calc((100cqw - 20px * var(--cp-k, 1)) * 0.135));
@@ -853,6 +863,23 @@
   .cp[data-lamp='tile'] .cp-lamp {
     grid-template-columns: auto minmax(0, 1fr);
     padding-block: 0;
+  }
+}
+/* Just high enough for two lines, and too narrow for both on one: name over state after all. */
+@container (min-height: 31px) and (max-height: 34px) and (min-width: 96.1px) and (max-width: 124px) {
+  .cp-lamp {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+  .cp-lamp-dot {
+    grid-row: 1 / span 2;
+  }
+  .cp[data-lamp='tile'] .cp-lamp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cp-lamp > .cp-label,
+  .cp-lamp > .cp-lamp-word {
+    line-height: 1.1;
   }
 }
 @container (max-height: 34px) and (max-width: 96px) {
