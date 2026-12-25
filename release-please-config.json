@@ -33,11 +33,6 @@
         {
           "type": "toml",
           "path": "Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value==\"starorg-nav\")].version"
-        },
-        {
-          "type": "toml",
-          "path": "Cargo.lock",
           "jsonpath": "$.package[?(@.name.value==\"starorg-net\")].version"
         },
         {
