@@ -497,9 +497,14 @@ fn a_change_names_the_item_and_the_revision_it_was_read_at() {
     };
     let r = json!({"id": "design-1a2b", "rev": 12});
     let a = draft(json!({"replaces": r, "own": read["own"]})).unwrap();
-    // The one panel that is gone; nothing about the revision.
-    assert_eq!(a["found"].as_array().unwrap().len(), 1, "{a}");
-    assert_eq!(a["found"][0]["what"], "unknown_panel");
+    // Nothing about the revision, nor about the panel that is gone: the design had it before, and
+    // Replace keeps it. The same document as a new design has nothing to keep it from.
+    assert_eq!(a["found"], json!([]), "{a}");
+    assert_eq!((&a["replaces"], &a["own"]), (&r, &read["own"]));
+    let new = draft(json!({})).unwrap();
+    assert_eq!(new["found"][0]["what"], "unknown_panel", "{new}");
+    assert_eq!(new.get("replaces"), None);
+    p.drafts().remove(new["draft"].as_str().unwrap()).unwrap();
     let d = p
         .drafts()
         .read(a["draft"].as_str().unwrap())
@@ -509,8 +514,11 @@ fn a_change_names_the_item_and_the_revision_it_was_read_at() {
     assert_eq!((rep.id.as_str(), rep.rev), ("design-1a2b", 12));
     assert_eq!(d.own["u1"], "panel-7f3a");
 
-    // The player saved something since: told, and the revision is kept for the app to ask.
+    // Of the player's too, but this design does not use it.
     let mut doc = fixture()["layouts"].clone();
+    doc["panels"]["panel-spare"] = doc["panels"]["panel-b2"].clone();
+    p.save(&doc);
+    // The player saved something since: told, and the revision is kept for the app to ask.
     doc["rev"] = 13.into();
     p.save(&doc);
     let b = draft(json!({"draft": a["draft"]})).unwrap();
@@ -520,11 +528,12 @@ fn a_change_names_the_item_and_the_revision_it_was_read_at() {
         .read(a["draft"].as_str().unwrap())
         .unwrap()
         .unwrap();
-    assert_eq!(
-        (d.replaces.unwrap().rev, d.own.len()),
-        (12, 3),
-        "kept from round 1"
-    );
+    assert_eq!(d.replaces.unwrap().rev, 12, "kept from round 1");
+    // The refs are places in a list that is new with every round: u0 may be another panel now.
+    assert!(d.own.is_empty(), "never kept");
+    assert_eq!(b["own"], json!({}), "and said");
+    let c = draft(json!({"draft": a["draft"], "own": {"u0": "panel-7f3a"}})).unwrap();
+    assert_eq!(c["own"], json!({"u0": "panel-7f3a"}));
 
     for bad in [
         json!({"replaces": {"id": "nope", "rev": 12}}),
@@ -541,6 +550,9 @@ fn a_change_names_the_item_and_the_revision_it_was_read_at() {
         json!({"replaces": r, "own": {"u0": "look-9c"}}),
         json!({"replaces": r, "own": {"u00": "panel-b2"}}),
         json!({"replaces": r, "own": {"u0": "panel-b2", "u1": "panel-b2"}}),
+        json!({"replaces": r, "own": {"u0": "panel-spare"}}),
+        json!({"round": 1}),
+        json!({"draft": a["draft"], "round": 0}),
         json!({"save": true}),
     ] {
         assert!(draft(bad.clone()).is_err(), "{bad}");
@@ -1091,4 +1103,265 @@ fn links_are_never_followed() {
         "{e}"
     );
     assert_eq!(count(), had);
+}
+
+#[test]
+fn every_shared_bad_example_is_found() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let good = example(&ask);
+    let bad: Value = serde_json::from_str(include_str!("fixtures/bad-examples.json")).unwrap();
+    let mut missed = Vec::new();
+    for x in bad["examples"].as_array().unwrap() {
+        let mut d = good.clone();
+        let at = x["at"].as_array().unwrap();
+        let mut o = &mut d;
+        for k in at {
+            o = match k.as_u64() {
+                Some(i) => &mut o[i as usize],
+                None => &mut o[k.as_str().unwrap()],
+            };
+        }
+        *o = x["value"].clone();
+        let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
+        if a["found"].as_array().unwrap().is_empty() {
+            missed.push(x["what"].to_string());
+        }
+        p.drafts().remove(a["draft"].as_str().unwrap()).unwrap();
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
+    // Where `null` says something it is fine.
+    let mut d = good;
+    d["layouts"][0]["logic"] = json!({"on": true, "rules": [], "default": null});
+    let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
+    assert_eq!(a["found"], json!([]));
+}
+
+fn put_file(p: &Player, name: &str, v: &Value) {
+    std::fs::write(p.drafts().dir().join(name), v.to_string()).unwrap();
+}
+
+#[test]
+fn a_saved_draft_whose_file_stayed_is_gone_all_the_same() {
+    let p = Player::new(true);
+    let (ask, d) = (stdio(&p), p.drafts());
+    let doc = example(&ask);
+    for state in [DraftState::Saved, DraftState::Discarded] {
+        let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+        let id = a["draft"].as_str().unwrap();
+        let file = d.dir().join(format!("{id}.json"));
+        let bytes = std::fs::read(&file).unwrap();
+        let draft = d.read(id).unwrap().unwrap();
+        assert!(d.write_result(DraftResult::new(&draft, state)).unwrap());
+        // As after a crash between the two steps.
+        std::fs::write(&file, &bytes).unwrap();
+        assert_eq!(d.read(id).unwrap(), None);
+        assert!(d.list().unwrap().is_empty());
+        assert!(!d.write_result(DraftResult::new(&draft, state)).unwrap());
+        let again = call(&ask, "design_draft", json!({"document": doc, "draft": id}));
+        assert!(again.unwrap_err().contains("not waiting any more"));
+        let st = call(&ask, "design_draft_status", json!({"draft": id})).unwrap();
+        assert_eq!(st["state"], state.name());
+        d.clean_up().unwrap();
+        assert!(!file.exists(), "swept");
+        assert!(d.result(id).unwrap().is_some());
+    }
+}
+
+#[test]
+fn finish_saves_the_round_the_player_saw_or_nothing() {
+    use starorg_mcp::designs::drafts::Finished;
+    use starorg_mcp::store::ToolError;
+    let p = Player::new(true);
+    let (ask, d) = (stdio(&p), p.drafts());
+    let doc = example(&ask);
+    let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+    let id = a["draft"].as_str().unwrap();
+    let never = |_: &drafts::Draft| -> Result<((), String), ToolError> { panic!("not saved") };
+    assert_eq!(d.finish(id, 2, never), Ok(Finished::Moved));
+    // A save that fails leaves the draft waiting.
+    let e = d.finish(id, 1, |_| Err::<((), String), _>(ToolError("full".into())));
+    assert_eq!(e.unwrap_err().0, "full");
+    assert!(d.read(id).unwrap().is_some());
+    // While the save runs no round can come in.
+    let r = d.finish(id, 1, |x| {
+        assert_eq!(x.round, 1);
+        let late = call(&ask, "design_draft", json!({"document": doc, "draft": id}));
+        assert!(late.unwrap_err().contains("in use"));
+        Ok::<_, ToolError>((7, "design-new".to_string()))
+    });
+    assert_eq!(r, Ok(Finished::Saved(7)));
+    assert_eq!(d.read(id).unwrap(), None);
+    let st = call(&ask, "design_draft_status", json!({"draft": id})).unwrap();
+    assert_eq!(
+        (&st["state"], &st["saved_as"]),
+        (&"saved".into(), &"design-new".into())
+    );
+    assert_eq!(d.finish(id, 1, never), Ok(Finished::Moved));
+}
+
+#[test]
+fn two_assistants_on_one_draft_do_not_write_over_each_other() {
+    let p = Player::new(true);
+    for (what, ask) in both(&p) {
+        let doc = example(&ask);
+        let id = call(&ask, "design_draft", json!({ "document": doc })).unwrap()["draft"].clone();
+        let next = |round: u64| {
+            call(
+                &ask,
+                "design_draft",
+                json!({"document": doc, "draft": id, "round": round}),
+            )
+        };
+        assert_eq!(next(1).unwrap()["round"], 2, "{what}");
+        let e = next(1).unwrap_err();
+        assert!(e.contains("round 2 now"), "{e}");
+        assert_eq!(next(2).unwrap()["round"], 3);
+    }
+}
+
+#[test]
+fn a_draft_that_ran_out_is_expired_not_shown() {
+    let p = Player::new(true);
+    let (ask, d) = (stdio(&p), p.drafts());
+    let doc = example(&ask);
+    for state in [DraftState::Shown, DraftState::Unreadable] {
+        let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+        let id = a["draft"].as_str().unwrap();
+        let draft = d.read(id).unwrap().unwrap();
+        d.write_result(DraftResult::new(&draft, state)).unwrap();
+        std::fs::remove_file(d.dir().join(format!("{id}.json"))).unwrap();
+        let st = call(&ask, "design_draft_status", json!({"draft": id})).unwrap();
+        assert_eq!(st["state"], "expired", "{st}");
+    }
+}
+
+#[test]
+fn unreadable_files_take_no_place_from_good_drafts() {
+    let p = Player::new(true);
+    let (ask, d) = (stdio(&p), p.drafts());
+    let doc = example(&ask);
+    call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+    for i in 0..40 {
+        put_file(&p, &format!("draft-{i:016x}.json"), &json!({"broken": i}));
+    }
+    assert_eq!(d.list().unwrap().len(), 1);
+    call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+    assert_eq!(d.list().unwrap().len(), 2);
+}
+
+#[test]
+fn leftovers_of_an_interrupted_write_are_swept() {
+    let p = Player::new(true);
+    let (ask, d) = (stdio(&p), p.drafts());
+    call(&ask, "design_draft", json!({ "document": example(&ask) })).unwrap();
+    let old = SystemTime::now() - std::time::Duration::from_secs(300);
+    let write = |name: &str, aged: bool| {
+        let f = std::fs::File::create(d.dir().join(name)).unwrap();
+        if aged {
+            f.set_modified(old).unwrap();
+        }
+    };
+    let ours = [
+        ".draft-00000000000000aa.json.tmp-1f",
+        ".draft-00000000000000aa.result.json.tmp-1f",
+        ".picture-00000000000000aa.answer.json.tmp-1f",
+    ];
+    for n in ours {
+        write(n, true);
+    }
+    write(".draft-00000000000000ab.json.tmp-1f", false);
+    write(".notes.json.tmp-1f", true);
+    d.clean_up().unwrap();
+    for n in ours {
+        assert!(!d.dir().join(n).exists(), "{n}");
+    }
+    assert!(d.dir().join(".draft-00000000000000ab.json.tmp-1f").exists());
+    assert!(d.dir().join(".notes.json.tmp-1f").exists());
+}
+
+#[test]
+fn a_design_that_cannot_come_back_says_so() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let mut doc = fixture()["layouts"].clone();
+    // 72 panels of the player's own on three pages.
+    let panel = doc["panels"]["panel-b2"].clone();
+    let mut pages = Vec::new();
+    for page in 0..3 {
+        let mut panels = Vec::new();
+        for i in 0..24 {
+            let id = format!("own-{page}-{i}");
+            doc["panels"][&id] = panel.clone();
+            panels.push(json!({"id": format!("p{i}"), "panel": id}));
+        }
+        pages.push(
+            json!({"id": format!("page-{page}"), "name": "Many", "panels": panels, "forms": {}}),
+        );
+    }
+    doc["layouts"][0]["pages"] = pages.into();
+    // And a panel with an element of a later version.
+    doc["panels"]["panel-7f3a"]["elements"][0] =
+        json!({"kind": "hologram", "at": [0, 0, 4, 4, {"x": "left out"}], "depth": 3});
+    p.save(&doc);
+    let read =
+        |kind: &str, id: &str| call(&ask, "design_read", json!({"kind": kind, "id": id})).unwrap();
+    let a = read("design", "design-1a2b");
+    assert_eq!(a["too_large"], true);
+    assert!(
+        a["note"].as_str().unwrap().contains("at most 64"),
+        "{}",
+        a["note"]
+    );
+    let b = read("panel", "panel-7f3a");
+    assert_eq!(b["newer_parts"], json!(["hologram"]));
+    assert_eq!(
+        b["document"]["panels"][0]["elements"][0],
+        json!({"kind": "hologram", "at": [0, 0, 4, 4]})
+    );
+    let e = call(
+        &ask,
+        "design_draft",
+        json!({"document": b["document"], "replaces": {"id": "panel-7f3a", "rev": 12}}),
+    )
+    .unwrap_err();
+    assert!(e.contains("newer version"), "{e}");
+    let c = read("panel", "panel-b2");
+    assert_eq!((c.get("newer_parts"), c.get("too_large")), (None, None));
+    // `own` is for a design.
+    let e = call(
+        &ask,
+        "design_draft",
+        json!({"document": c["document"], "replaces": {"id": "panel-b2", "rev": 12}, "own": {"u0": "panel-b2"}}),
+    );
+    assert!(e.unwrap_err().contains("for a design"));
+}
+
+#[test]
+fn what_a_hand_edited_file_hides_in_known_fields_stays_here() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let mut doc = fixture()["layouts"].clone();
+    let secret = json!({"diary": "SECRET"});
+    let panel = &mut doc["panels"]["panel-b2"];
+    panel["title"] = secret.clone();
+    panel["size"]["default"] = json!([12, 6, secret]);
+    panel["elements"][0]["label"] = json!(["SECRET"]);
+    panel["elements"][0]["show"] =
+        json!({"all": [{"signal": "game.in_ship", "is": true, "note": "SECRET"}], "why": secret});
+    panel["elements"][0]["at"] = json!([0, 0, 14, 18, "x", [secret]]);
+    panel["elements"][3]["items"] =
+        json!([{"when": {"signal": secret, "between": [1, secret]}, "text": "Fine"}, "SECRET"]);
+    p.save(&doc);
+    let a = call(
+        &ask,
+        "design_read",
+        json!({"kind": "panel", "id": "panel-b2"}),
+    )
+    .unwrap();
+    assert!(!a.to_string().contains("SECRET"), "{a}");
+    assert_eq!(
+        a["document"]["panels"][0]["elements"][0]["show"],
+        json!({"all": [{"signal": "game.in_ship", "is": true}]})
+    );
 }

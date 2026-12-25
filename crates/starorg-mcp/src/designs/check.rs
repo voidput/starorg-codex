@@ -10,7 +10,7 @@ use super::guide::{part, ready_made, table};
 use super::layouts::valid_id;
 use crate::store::{ToolError, ToolResult, tool_err};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 /// A document as compact JSON (the Share format's own cap).
 pub const MAX_BYTES: usize = 256 * 1024;
@@ -81,6 +81,21 @@ fn too_deep<T>() -> ToolResult<T> {
     tool_err(format!(
         "the document has more than {MAX_NESTING} lists and objects inside each other"
     ))
+}
+
+/// Whether a document read from the player's designs could be handed in again.
+pub(super) fn handed_back(v: &Value) -> ToolResult<()> {
+    let share = part("share");
+    for (key, cap) in [("panels", "max_panels"), ("looks", "max_looks")] {
+        let n = v[key].as_array().map_or(0, Vec::len) as u64;
+        if share[cap].as_u64().is_some_and(|m| n > m) {
+            return tool_err(format!(
+                "it has {n} {key} of its own, at most {}",
+                share[cap]
+            ));
+        }
+    }
+    document(v).map(drop)
 }
 
 /// Levels of a parsed value. (The JSON reader itself stops at 128.)
@@ -182,10 +197,12 @@ fn shown(v: &Value) -> String {
     }
 }
 
-/// Everything found in a document whose envelope is fine.
-pub(super) fn check(kind: Kind, d: &Map<String, Value>) -> Vec<Finding> {
+/// Everything found in a document whose envelope is fine. `kept`: ids from outside the file that
+/// the design it changes has already (a content pack's), which Replace keeps.
+pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<Finding> {
     let mut c = Check {
         d,
+        kept,
         found: Vec::new(),
         more: 0,
     };
@@ -260,6 +277,7 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>) -> Vec<Finding> {
 
 struct Check<'a> {
     d: &'a Map<String, Value>,
+    kept: &'a [String],
     found: Vec<Finding>,
     more: usize,
 }
@@ -292,7 +310,8 @@ impl Check<'_> {
     fn fields(&mut self, path: &str, o: &Map<String, Value>, fields: &'static Map<String, Value>) {
         let mut one = 0;
         for (k, f) in fields {
-            let v = o.get(k).filter(|v| !v.is_null());
+            // `null` is a value the app does not take, but where it says "no page".
+            let v = o.get(k).filter(|v| !(v.is_null() && f["null"] == true));
             one += usize::from(f["one"] == true && v.is_some());
             match v {
                 Some(v) => self.field(&join(path, k), v, f),
@@ -323,6 +342,9 @@ impl Check<'_> {
                 (None, _) => bad(self, "a text".into()),
                 (Some(s), Some(max)) if s.encode_utf16().count() as u64 > max => {
                     self.say(path, "too_long", format!("at most {max} characters"));
+                }
+                (Some(s), _) if f["req"] == true && clean_text(s, usize::MAX).is_empty() => {
+                    self.say(path, "missing", "an empty text");
                 }
                 _ => {}
             },
@@ -401,31 +423,17 @@ impl Check<'_> {
                     bad(self, "a list of two numbers".into());
                 }
             }
-            "scalar" if v.is_array() || v.is_object() => {
+            "scalar" if v.is_array() || v.is_object() || v.is_null() => {
                 bad(self, "a text, number or true/false".into())
             }
             "id" if !v.as_str().is_some_and(valid_id) => {
                 bad(self, "an id (letters, digits, - and _)".into());
             }
-            "at" => {
-                let grid = 24;
-                let a: Vec<u64> = v
-                    .as_array()
-                    .map(|a| a.iter().filter_map(Value::as_u64).collect())
-                    .unwrap_or_default();
-                let fits = matches!(a[..], [x, y, w, h] if v.as_array().map(Vec::len) == Some(4)
-                    && w >= 1 && h >= 1 && x.saturating_add(w) <= grid && y.saturating_add(h) <= grid);
-                if !fits {
-                    self.say(
-                        path,
-                        "bad_place",
-                        "[x, y, w, h] in whole cells inside the 24 by 24 grid",
-                    );
-                }
-            }
+            // Said by `elements`, which knows what it has to be inside of.
+            "at" => {}
             "object" if f["fields"].is_object() => self.object(path, v, table(&f["fields"])),
             "list" => self.list(path, v, f),
-            "elements" => self.elements(path, v, 0),
+            "elements" => self.elements(path, v, 0, [0, 0, 24, 24]),
             _ => {}
         }
     }
@@ -453,11 +461,14 @@ impl Check<'_> {
         }
     }
 
-    fn elements(&mut self, path: &str, v: &Value, depth: u64) {
+    /// A list of elements, each inside `within` (the panel's grid, or the place of the stack
+    /// around them) and none over another.
+    fn elements(&mut self, path: &str, v: &Value, depth: u64, within: Rect) {
         let Some(a) = v.as_array() else {
             return self.say(path, "bad_value", "a list of elements");
         };
         let common = table(&part("topics")["panels"]["element"]);
+        let mut taken: Vec<Rect> = Vec::new();
         for (i, x) in a.iter().enumerate() {
             let path = format!("{path}.{i}");
             let Some(o) = x.as_object() else {
@@ -483,8 +494,29 @@ impl Check<'_> {
                 }
             }
             self.fields(&path, o, common);
+            let at = o.get("at").and_then(rect);
+            match at.filter(|a| inside(a, &within)) {
+                Some(a) if taken.iter().any(|t| over(t, &a)) => {
+                    self.say(&join(&path, "at"), "bad_place", "over an earlier element");
+                }
+                Some(a) => taken.push(a),
+                None if o.contains_key("at") => {
+                    let [x, y, w, h] = within;
+                    let of = if depth == 0 {
+                        "the 24 by 24 grid"
+                    } else {
+                        "its stack's own place"
+                    };
+                    self.say(
+                        &join(&path, "at"),
+                        "bad_place",
+                        format!("[x, y, w, h] in whole cells inside {of}, [{x}, {y}, {w}, {h}]"),
+                    );
+                }
+                None => {}
+            }
             if kind == "stack" {
-                self.stack(&path, o, depth + 1);
+                self.stack(&path, o, depth + 1, at.unwrap_or(within));
             } else {
                 self.fields(&path, o, own);
             }
@@ -492,7 +524,7 @@ impl Check<'_> {
     }
 
     /// A stack's cases, their elements one level further in.
-    fn stack(&mut self, path: &str, o: &Map<String, Value>, depth: u64) {
+    fn stack(&mut self, path: &str, o: &Map<String, Value>, depth: u64, within: Rect) {
         let max = part("topics")["overview"]["limits"]["stacks_inside_each_other"]
             .as_u64()
             .unwrap_or(0);
@@ -506,6 +538,9 @@ impl Check<'_> {
         match o.get("cases").and_then(Value::as_array) {
             None => self.say(&join(path, "cases"), "missing", ""),
             Some(a) => {
+                if a.is_empty() {
+                    self.say(&join(path, "cases"), "too_few", "at least 1");
+                }
                 let f = &part("elements")["stack"]["fields"]["cases"]["max"];
                 if f.as_u64().is_some_and(|m| a.len() as u64 > m) {
                     self.say(&join(path, "cases"), "too_many", format!("at most {f}"));
@@ -524,13 +559,13 @@ impl Check<'_> {
                         None => self.say(&join(&path, "when"), "missing", ""),
                     }
                     if let Some(e) = c.get("elements") {
-                        self.elements(&join(&path, "elements"), e, depth);
+                        self.elements(&join(&path, "elements"), e, depth, within);
                     }
                 }
             }
         }
         if let Some(e) = o.get("else") {
-            self.elements(&join(path, "else"), e, depth);
+            self.elements(&join(path, "else"), e, depth, within);
         }
     }
 
@@ -570,8 +605,19 @@ impl Check<'_> {
                 format!("{}: taken out unless the player ticks to keep it", shown(v)),
             );
         }
-        if !v.as_str().is_some_and(plain_word) {
-            return self.say(path, "bad_value", "an action name");
+        // The game's own spelling (`validActionName` in the app); the few with a capital are listed.
+        let spelled = v.as_str().is_some_and(|s| {
+            table(part("actions")).contains_key(s)
+                || (plain_word(s)
+                    && s.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+        });
+        if !spelled {
+            return self.say(
+                path,
+                "bad_value",
+                format!("{}: an action name (small letters, digits and _)", shown(v)),
+            );
         }
         if v.as_str()
             .is_none_or(|a| !table(part("actions")).contains_key(a))
@@ -671,6 +717,7 @@ impl Check<'_> {
             if let Some(r) = v.as_str()
                 && !ready_made(Kind::Look).contains_key(r)
                 && own_ref(r, c.d) != Some(Kind::Look)
+                && !c.kept.iter().any(|k| k == r)
             {
                 c.say(
                     path,
@@ -692,6 +739,7 @@ impl Check<'_> {
                 };
                 if !ready_made(Kind::Panel).contains_key(r)
                     && own_ref(r, self.d) != Some(Kind::Panel)
+                    && !self.kept.iter().any(|k| k == r)
                 {
                     self.say(
                         &format!("{path}.panels.{k}.panel"),
@@ -704,7 +752,24 @@ impl Check<'_> {
                 }
             }
             for (s, items) in p["forms"].as_object().into_iter().flatten() {
+                let mut taken: Vec<Rect> = Vec::new();
                 for (k, it) in items.as_array().into_iter().flatten().enumerate() {
+                    if let Some(r) = rect(&json!([it["x"], it["y"], it["w"], it["h"]]))
+                        && plain_word(s)
+                    {
+                        let why = if !inside(&r, &[0, 0, 24, 12]) {
+                            "outside the page's 24 columns and 12 rows"
+                        } else if taken.iter().any(|t| over(t, &r)) {
+                            "over an earlier panel"
+                        } else {
+                            ""
+                        };
+                        if why.is_empty() {
+                            taken.push(r);
+                        } else {
+                            self.say(&format!("{path}.forms.{s}.{k}"), "bad_place", why);
+                        }
+                    }
                     if plain_word(s)
                         && it["p"].is_string()
                         && !panels.iter().any(|x| x["id"] == it["p"])
@@ -738,6 +803,30 @@ fn colour(v: &Value, see_through: bool) -> bool {
             (h.len() == 6 || (see_through && h.len() == 8))
                 && h.bytes().all(|b| b.is_ascii_hexdigit())
         })
+}
+
+/// `[x, y, w, h]` in cells.
+type Rect = [u64; 4];
+
+fn rect(v: &Value) -> Option<Rect> {
+    let a: Vec<u64> = v.as_array()?.iter().map(cell).collect::<Option<_>>()?;
+    let r: Rect = a.try_into().ok()?;
+    (r[2] >= 1 && r[3] >= 1).then_some(r)
+}
+
+/// A whole number, also when it is written as `4.0`.
+fn cell(v: &Value) -> Option<u64> {
+    v.as_f64()
+        .filter(|n| n.fract() == 0.0 && (0.0..1000.0).contains(n))
+        .map(|n| n as u64)
+}
+
+fn inside(a: &Rect, b: &Rect) -> bool {
+    a[0] >= b[0] && a[1] >= b[1] && a[0] + a[2] <= b[0] + b[2] && a[1] + a[3] <= b[1] + b[3]
+}
+
+fn over(a: &Rect, b: &Rect) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
 fn join(path: &str, key: &str) -> String {

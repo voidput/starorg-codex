@@ -54,6 +54,8 @@ export interface Field {
   t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'at' | 'object' | 'list' | 'elements';
   req?: true;
   one?: true;
+  /** `null` says something here (elsewhere it is a value the parser refuses). */
+  null?: true;
   about?: string;
   max?: number;
   min?: number;
@@ -187,7 +189,7 @@ export const DESIGN: Fields = {
     panels: req(list(MAX_PAGE_PANELS, { id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'p1' }), panel: req({ t: 'id', about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-gear-key' }) })),
     forms: req(object(Object.fromEntries(SHAPES.map((s) => [s, place])), 'Where each panel sits, per screen shape. A shape left out is reflowed from the nearest one.')),
   }, undefined, 1)),
-  logic: object({ on: bool('Follow what the player does.'), rules: list(MAX_LOGIC_RULES, { when: req(rule()), page: req({ t: 'id', about: 'A page\'s id.', ex: 'page-1' }) }, 'The first that holds picks the page.'), default: { t: 'id', about: 'The page otherwise.', ex: 'page-1' }, wait_ms: int(0, WAIT_MS_MAX) }, 'Page logic.'),
+  logic: object({ on: bool('Follow what the player does.'), rules: list(MAX_LOGIC_RULES, { when: req(rule()), page: req({ t: 'id', about: 'A page\'s id.', ex: 'page-1' }) }, 'The first that holds picks the page.'), default: { t: 'id', null: true, about: 'The page otherwise; null: the page stays.', ex: 'page-1' }, wait_ms: int(0, WAIT_MS_MAX) }, 'Page logic.'),
   pack_items: { t: 'object', about: 'Not in a shared file.' },
 };
 
@@ -334,6 +336,19 @@ export const EXAMPLE = {
 
 const USES: readonly SignalUse[] = ['bar', 'gauge', 'level_item', 'tape', 'compass', 'lamp', 'lamp_item', 'button_state', 'ship_hull', 'dial', 'dial_peak', 'progress', 'progress_goal', 'progress_time', 'shield', 'ship', 'spark', 'chart_item', 'timer', 'list'];
 
+/** Stacks inside each other that the parser takes. */
+const MAX_STACKS = MAX_DEPTH - 1;
+
+/** Throws unless the parser takes `MAX_STACKS` stacks inside each other and refuses one more. */
+function checkStacks(): void {
+  const stacks = (n: number): Record<string, unknown> => (n ? { kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { signal: 'game.in_ship', is: true }, elements: [stacks(n - 1)] }] } : { kind: 'clock', at: [0, 0, 24, 24] });
+  const issues = (n: number) => {
+    const r = parsePanel({ format: PANEL_FORMAT, version: PANEL_VERSION, name: 'Panel', size: { default: [8, 6] }, elements: [stacks(n)] });
+    return r.ok ? r.issues.length : 1;
+  };
+  if (issues(MAX_STACKS) || !issues(MAX_STACKS + 1)) throw new Error(`the parser does not take exactly ${MAX_STACKS} stacks inside each other`);
+}
+
 /** Every action the app knows by name, as the designer's action picker lists them without the game. */
 function knownActions(): string[] {
   return [...new Set([...Object.keys(ACTION_WORDS), ...Object.values(BUILTIN_PANELS).flatMap((p) => buttonsOf(p).map((b) => b.action)), ...DANGEROUS_ACTIONS])].sort();
@@ -341,6 +356,7 @@ function knownActions(): string[] {
 
 export function guide(): Record<string, unknown> {
   checkTables();
+  checkStacks();
   const ok = buildPreview(EXAMPLE as unknown as Record<string, unknown>);
   if (!ok.ok || ok.preview.unreadable.length || ok.preview.panels.some((p) => p.issues.length || p.newer.length) || ok.preview.design?.missing.length) throw new Error(`the example does not import: ${JSON.stringify(ok)}`);
   const usable = SIGNALS.filter((s) => s.retired === null);
@@ -365,7 +381,7 @@ export function guide(): Record<string, unknown> {
           'Arrange every shape the player will use; one left out is reflowed.',
           `On a touch screen a key needs ${TOUCH_MIN_PX} px each way.`,
         ],
-        limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_DEPTH, name: MAX_NAME, label: MAX_LABEL },
+        limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_STACKS, name: MAX_NAME, label: MAX_LABEL },
       },
       screens: {
         shapes: Object.fromEntries(SHAPES.map((s) => [s, { label: SHAPE_LABEL[s], px: SHAPE_SIZE[s] }])),

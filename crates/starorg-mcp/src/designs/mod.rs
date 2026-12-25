@@ -66,7 +66,7 @@ pub fn definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "design_read",
             title: "One cockpit design in full",
-            description: "One design, panel or look in full, as a Share file (`document`). For one of the player's own also `rev`, needed to hand in a change of it, and `own`: which of the player's panels and looks the file's u0, l0... are.",
+            description: "One design, panel or look in full, as a Share file (`document`). For one of the player's own also `rev`, needed to hand in a change of it, and `own`: which of the player's panels and looks the file's u0, l0... are; hand both back with a change.",
             input_schema: schema(
                 json!({"kind": kinds, "id": {"type": "string", "description": "From designs_list."}}),
                 &["kind", "id"],
@@ -76,15 +76,16 @@ pub fn definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "design_draft",
             title: "Hand in a draft of a cockpit design",
-            description: "Hands in a draft: a new design, panel or look, or a changed one (`replaces`). Nothing is saved: the player sees the draft in the app and saves or discards it. Answers with the draft's id and what a first check found (`found`: fix those). To improve your own draft hand it in again with `draft` set to its id.",
+            description: "Hands in a draft: a new design, panel or look, or a changed one (`replaces`). Nothing is saved: the player sees the draft in the app and saves or discards it. Answers with the draft's id and what a first check found (`found`: fix those). To improve your own draft hand it in again with `draft` set to its id; `replaces` is kept then, but `own` goes with every hand-in: the file's u0, l0... may name other panels now.",
             input_schema: schema(
                 json!({
                     "document": {"type": "object", "description": "The whole Share file, as design_read gives it (design_guide, topic overview)."},
                     "replaces": {"type": "object", "description": "Only for a change of one of the player's own items: its id, and the `rev` design_read gave with it.",
                         "properties": {"id": {"type": "string"}, "rev": {"type": "integer"}}, "required": ["id", "rev"], "additionalProperties": false},
-                    "own": {"type": "object", "description": "With `replaces`: `own` from design_read, for the panels and looks of the file that are still changed versions of the player's (e.g. {\"u0\": \"panel-1\"}). Leave out the ones you added.",
+                    "own": {"type": "object", "description": "For a changed design, with every hand-in: `own` from design_read, for the panels and looks of the file as it is now that are changed versions of the player's (e.g. {\"u0\": \"panel-1\"}). Leave out the ones you added; those left out are saved as new.",
                         "additionalProperties": {"type": "string"}},
-                    "draft": draft_id("The id of your earlier draft that this one takes the place of.")
+                    "draft": draft_id("The id of your earlier draft that this one takes the place of."),
+                    "round": {"type": "integer", "minimum": 1, "description": "With `draft`: the round you improved. Refused when somebody handed in another since."}
                 }),
                 &["document"],
             ),
@@ -232,15 +233,30 @@ fn read(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
         ));
     };
     let mut out = json!({"kind": kind.name(), "id": id, "rev": own.rev, "document": e.document});
+    let mut notes = Vec::new();
     if !e.own.is_empty() {
         out["own"] = json!(e.own);
     }
     if !e.not_included.is_empty() {
         out["not_included"] = json!(e.not_included);
-        out["note"] = "`not_included`: used by it, but from a content pack or no longer there. Keep those ids as they are.".into();
+        notes.push("`not_included`: used by it, but from a content pack or no longer there. Keep those ids as they are.".to_string());
+    }
+    if !e.newer.is_empty() {
+        out["newer_parts"] = json!(e.newer);
+        notes.push(NEWER.to_string());
+    }
+    if let Err(ToolError(why)) = check::handed_back(&out["document"]) {
+        out["too_large"] = true.into();
+        notes.push(format!("Too large to hand back whole: {why}. A change of it cannot be drafted; a smaller one of your own can."));
+    }
+    if !notes.is_empty() {
+        out["note"] = notes.join(" ").into();
     }
     Ok(out)
 }
+
+/// Said about an item with parts of a newer version.
+const NEWER: &str = "`newer_parts`: kinds of element made by a newer version of the app; their fields are left out here, so a change of it cannot be drafted (the app would lose them).";
 
 /// `replaces` as given: an id by its grammar and a whole revision.
 fn replaces_arg(v: &Value) -> ToolResult<Replaces> {
@@ -262,11 +278,12 @@ fn replaces_arg(v: &Value) -> ToolResult<Replaces> {
     Ok(Replaces { id: id.into(), rev })
 }
 
-/// `own` as given: the file's own refs (`u0`, `l0`...) to ids of the player's items that exist.
+/// `own` as given: the file's own refs (`u0`, `l0`...) to ids of the player's items that the
+/// replaced design uses.
 fn own_arg(
     v: &Value,
     document: &Map<String, Value>,
-    have: &Layouts,
+    used: &BTreeMap<String, String>,
 ) -> ToolResult<BTreeMap<String, String>> {
     let o = v
         .as_object()
@@ -276,7 +293,9 @@ fn own_arg(
         let there = check::own_ref(r, document);
         let id = id.as_str().filter(|s| layouts::valid_id(s));
         let known = match (there, id) {
-            (Some(kind), Some(id)) => have.has(kind, id),
+            (Some(kind), Some(id)) => used
+                .iter()
+                .any(|(r, v)| v == id && r.starts_with(kind.letter())),
             _ => false,
         };
         let taken = id.is_some_and(|id| {
@@ -289,7 +308,7 @@ fn own_arg(
             }
             _ => {
                 return tool_err(
-                    "own names, for a panel (u0, u1...) or look (l0...) that is in the document, the id of one of the player's items, each once; take it from design_read",
+                    "own names, for a panel (u0, u1...) or look (l0...) that is in the document, the id of one of the player's items that the replaced design uses, each once; take it from design_read",
                 );
             }
         }
@@ -314,7 +333,11 @@ fn draft(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
             "that draft is of another kind: hand this in without `draft` as one of its own",
         );
     }
-    let mut found = check::check(kind, &document);
+    let round = match a.0.get("round") {
+        None => None,
+        Some(_) if before.is_none() => return tool_err("round goes with draft"),
+        Some(_) => Some(whole(a, "round", 1, u32::MAX, 1)?),
+    };
     let own_items = Layouts::load(dirs)?;
     let replaces = match a.0.get("replaces") {
         None => before.as_ref().and_then(|b| b.replaces.clone()),
@@ -337,6 +360,17 @@ fn draft(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
             Some(r)
         }
     };
+    // As the player has it now; none when it was deleted since an earlier round.
+    let replaced = replaces
+        .as_ref()
+        .and_then(|r| own_items.export(kind, &r.id));
+    if replaced.as_ref().is_some_and(|e| !e.newer.is_empty()) {
+        return tool_err(
+            "that item has parts made by a newer version of the app, which a change would lose: hand this in as a new one, without `replaces`",
+        );
+    }
+    let kept = replaced.as_ref().map_or(&[][..], |e| &e.not_included);
+    let mut found = check::check(kind, &document, kept);
     if let Some(r) = &replaces
         && r.rev != own_items.rev
     {
@@ -353,19 +387,20 @@ fn draft(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
         );
     }
     let own = match a.0.get("own") {
-        None => before.as_ref().map(|b| b.own.clone()).unwrap_or_default(),
-        Some(_) if replaces.is_none() => {
-            return tool_err("own goes with replaces");
+        // Never kept from an earlier round: the refs are places in a list, and the list is new.
+        None => BTreeMap::new(),
+        Some(_) if replaces.is_none() || kind != Kind::Design => {
+            return tool_err("own goes with replaces, for a design");
         }
-        Some(v) => own_arg(v, &document, &own_items)?,
+        Some(v) => own_arg(
+            v,
+            &document,
+            replaced.as_ref().map_or(&BTreeMap::new(), |e| &e.own),
+        )?,
     };
-    // Kept from the earlier hand-in: only for parts this document still has.
-    let own = own
-        .into_iter()
-        .filter(|(r, _)| check::own_ref(r, &document).is_some())
-        .collect();
     let d = store.put(NewDraft {
         id: before.map(|b| b.id),
+        round,
         kind,
         name,
         replaces,
@@ -373,10 +408,16 @@ fn draft(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
         found,
         document: Value::Object(document),
     })?;
-    Ok(
-        json!({"draft": d.id, "round": d.round, "kind": d.kind.name(), "name": d.name, "found": d.found,
-        "note": "Nothing is saved yet: the player sees the draft in the app under Cockpits and saves or discards it there. design_draft_status says what became of it."}),
-    )
+    let mut out = json!({"draft": d.id, "round": d.round, "kind": d.kind.name(), "name": d.name, "found": d.found,
+        "note": "Nothing is saved yet: the player sees the draft in the app under Cockpits and saves or discards it there. design_draft_status says what became of it."});
+    // What is in force, so a mix-up shows at once.
+    if let Some(r) = &d.replaces {
+        out["replaces"] = json!(r);
+        if kind == Kind::Design {
+            out["own"] = json!(d.own);
+        }
+    }
+    Ok(out)
 }
 
 fn whole(a: &Args<'_>, key: &str, lo: u32, hi: u32, default: u32) -> ToolResult<u32> {
@@ -478,6 +519,11 @@ fn status(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
             out["note"] = "Waiting for the app: the player has to open StarOrg Codex.".into();
         }
         Some(r) => {
+            if round.is_none() && !r.state.done() {
+                out["note"] =
+                    "It waited 14 days and was removed; the player neither saved nor discarded it."
+                        .into();
+            }
             if let Some(e) = r.error {
                 out["error"] = e.into();
             }
@@ -495,6 +541,7 @@ fn status(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
 /// The state's word: the app's answer counts only for the round it was given for.
 fn state_of(round: Option<u32>, r: Option<&drafts::DraftResult>) -> &'static str {
     match r {
+        Some(r) if round.is_none() && !r.state.done() => "expired",
         Some(r) if round.is_none_or(|n| n == r.round) => r.state.name(),
         _ => "waiting",
     }

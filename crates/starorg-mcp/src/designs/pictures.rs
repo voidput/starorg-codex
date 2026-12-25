@@ -90,6 +90,13 @@ pub(super) fn request_name(name: &str) -> Option<String> {
         .map(Into::into)
 }
 
+/// Whether a file name is a request's or an answer's.
+pub(super) fn file_name(name: &str) -> bool {
+    name.strip_suffix(".request.json")
+        .or_else(|| name.strip_suffix(".answer.json"))
+        .is_some_and(valid_picture_id)
+}
+
 /// Base64 of something that starts as a PNG does, within the cap.
 fn is_png(s: &str) -> bool {
     s.len() <= MAX_PNG_CHARS
@@ -224,12 +231,7 @@ impl Drafts {
 
     /// Requests and answers nobody waits for any more. The caller holds the lock.
     pub(super) fn sweep_pictures(&self) -> ToolResult<()> {
-        let (files, _) = self.files(|n| {
-            let id = n
-                .strip_suffix(".request.json")
-                .or_else(|| n.strip_suffix(".answer.json"))?;
-            valid_picture_id(id).then(|| n.to_string())
-        })?;
+        let (files, _) = self.files(|n| file_name(n).then(|| n.to_string()))?;
         for (name, m) in files {
             if modified(&m).elapsed().is_ok_and(|a| a > FRESH) {
                 self.delete(&self.dir.join(name))?;

@@ -56,6 +56,8 @@ pub struct Export {
     pub own: BTreeMap<String, String>,
     /// Ids it uses that are neither in the file nor ready-made (a content pack's, or gone).
     pub not_included: Vec<String>,
+    /// Kinds of element in it this version does not know: their fields are not given out.
+    pub newer: Vec<String>,
 }
 
 impl Layouts {
@@ -191,8 +193,13 @@ impl Layouts {
         for (k, v) in body.as_object()? {
             document[k] = v.clone();
         }
+        let mut newer = Vec::new();
+        for p in document["panels"].as_array().into_iter().flatten() {
+            unknown_kinds(p, &mut newer);
+        }
         Some(Export {
             document,
+            newer,
             own,
             not_included,
         })
@@ -340,25 +347,84 @@ fn look(v: &Value) -> Value {
     prune(v, guide::table(item_table(Kind::Look)))
 }
 
-/// `v` with only the fields its table names, at every level that has a table.
+/// `v` with only the fields its table names, at every level.
 fn prune(v: &Value, fields: &'static Map<String, Value>) -> Value {
-    let Some(o) = v.as_object() else {
-        return v.clone();
+    let kept = v.as_object().into_iter().flatten().filter_map(|(k, x)| {
+        let f = fields.get(k)?;
+        Some((k.clone(), field(f, x)?))
+    });
+    Value::Object(kept.collect())
+}
+
+/// One field as its table describes it: a hand-edited file can hold anything in its place, and what
+/// the app would not read is not given out either.
+fn field(f: &'static Value, x: &Value) -> Option<Value> {
+    let entries = |of: &dyn Fn(&Value) -> Option<Value>| {
+        x.as_array().map(|a| a.iter().filter_map(of).collect())
     };
+    match f["t"].as_str()? {
+        "elements" => entries(&element),
+        "list" => match f.get("fields") {
+            Some(t) => entries(&|e| e.is_object().then(|| prune(e, guide::table(t)))),
+            None => entries(&scalar),
+        },
+        "object" => {
+            (x.is_object() && f["fields"].is_object()).then(|| prune(x, guide::table(&f["fields"])))
+        }
+        "at" | "numbers" | "colours" => entries(&scalar),
+        "map" => {
+            let kept = x.as_object()?.iter().filter(|(_, v)| v.is_string());
+            Some(Value::Object(
+                kept.map(|(k, v)| (k.clone(), v.clone())).collect(),
+            ))
+        }
+        "rule" => rule(x),
+        _ => scalar(x),
+    }
+}
+
+fn scalar(v: &Value) -> Option<Value> {
+    (!v.is_array() && !v.is_object()).then(|| v.clone())
+}
+
+/// A rule from the keys a rule has.
+fn rule(v: &Value) -> Option<Value> {
+    let o = v.as_object()?;
     let mut out = Map::new();
     for (k, x) in o {
-        let Some(f) = fields.get(k) else { continue };
-        let kept = match (f["t"].as_str(), f.get("fields"), x) {
-            (Some("elements"), _, Value::Array(a)) => a.iter().filter_map(element).collect(),
-            (Some("list"), Some(t), Value::Array(a)) => {
-                a.iter().map(|x| prune(x, guide::table(t))).collect()
-            }
-            (Some("object"), Some(t), Value::Object(_)) => prune(x, guide::table(t)),
-            _ => x.clone(),
+        let kept = match k.as_str() {
+            "all" | "any" => x
+                .as_array()
+                .map(|a| a.iter().filter_map(rule).collect::<Value>()),
+            "between" => x
+                .as_array()
+                .map(|a| a.iter().filter_map(scalar).collect::<Value>()),
+            "signal" | "is" | "not" | "above" | "below" => scalar(x),
+            _ => None,
         };
-        out.insert(k.clone(), kept);
+        if let Some(x) = kept {
+            out.insert(k.clone(), x);
+        }
     }
-    Value::Object(out)
+    Some(Value::Object(out))
+}
+
+/// The kinds of element in a panel that this version does not know, each once.
+fn unknown_kinds(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Array(a) => a.iter().for_each(|x| unknown_kinds(x, out)),
+        Value::Object(o) => {
+            // An element is what has a kind and a place.
+            if let (Some(k), true) = (o.get("kind").and_then(Value::as_str), o.contains_key("at"))
+                && !guide::table(guide::part("elements")).contains_key(k)
+                && !out.iter().any(|x| x == k)
+            {
+                out.push(k.into());
+            }
+            o.values().for_each(|x| unknown_kinds(x, out));
+        }
+        _ => {}
+    }
 }
 
 /// An element with the fields of its kind; one of a kind this build does not know keeps only its
@@ -366,7 +432,8 @@ fn prune(v: &Value, fields: &'static Map<String, Value>) -> Value {
 fn element(v: &Value) -> Option<Value> {
     let kind = v["kind"].as_str()?;
     let Some(e) = guide::table(guide::part("elements")).get(kind) else {
-        return super::check::plain_word(kind).then(|| json!({"kind": kind, "at": v["at"]}));
+        let at: Value = v["at"].as_array()?.iter().filter_map(scalar).collect();
+        return super::check::plain_word(kind).then(|| json!({"kind": kind, "at": at}));
     };
     let common = guide::table(&guide::part("topics")["panels"]["element"]);
     let mut out = json!({ "kind": kind });

@@ -44,7 +44,9 @@ const MAX_RESULT_BYTES: u64 = 256 * 1024;
 /// Entries of the folder looked at, whatever is in there.
 pub const MAX_SCAN: usize = 4096;
 /// What is said while the folder holds more entries than that.
-pub const CROWDED: &str = "the app's drafts folder (design-drafts) holds too many other files, so drafts may be missed; the player can delete those files, and it works again at once";
+pub const CROWDED: &str = "the drafts folder holds too many other files, so drafts may be missed: the player has to clear the app's design-drafts folder, then it works again at once";
+/// No write takes this long.
+const MAX_WRITE: Duration = Duration::from_secs(60);
 /// Answers kept after their draft is gone.
 const MAX_RESULTS: usize = 64;
 /// Parts of an answer, and the length of its texts.
@@ -77,6 +79,15 @@ impl Kind {
             Self::Design => "designs",
             Self::Panel => "panels",
             Self::Look => "looks",
+        }
+    }
+
+    /// What the refs of a file's own items of this kind start with (`u0`, `l0`).
+    pub(super) fn letter(self) -> char {
+        match self {
+            Self::Design => 'd',
+            Self::Panel => 'u',
+            Self::Look => 'l',
         }
     }
 
@@ -131,6 +142,8 @@ pub struct Draft {
 pub struct NewDraft {
     /// The assistant's own earlier draft that this takes the place of.
     pub id: Option<String>,
+    /// With `id`: the round it was made from; refused when another came in between.
+    pub round: Option<u32>,
     pub kind: Kind,
     pub name: String,
     pub replaces: Option<Replaces>,
@@ -160,7 +173,7 @@ impl DraftState {
         }
     }
 
-    fn done(self) -> bool {
+    pub(super) fn done(self) -> bool {
         matches!(self, Self::Saved | Self::Discarded)
     }
 }
@@ -197,6 +210,14 @@ impl DraftResult {
             saved_as: None,
         }
     }
+}
+
+/// What became of [`Drafts::finish`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum Finished<T> {
+    Saved(T),
+    /// The draft is gone or the assistant has handed in a newer round: nothing was saved.
+    Moved,
 }
 
 /// `draft-` and 16 lower-case hex digits: the only ids there are, so an id is a safe file name.
@@ -344,18 +365,20 @@ impl Drafts {
         fsutil::read_limited(path, cap).map_err(|_| ToolError("that draft cannot be read".into()))
     }
 
-    /// The drafts that wait, newest first (at most [`MAX_WAITING`]). Damaged files are left out.
+    /// The drafts that wait, newest first (at most [`MAX_WAITING`]). Damaged files are left out and
+    /// hide no good one.
     pub fn list(&self) -> ToolResult<Vec<Draft>> {
         let (files, _) = self.scan()?;
         Ok(files
             .iter()
             .filter(|f| !f.result && !too_old(f.modified))
-            .take(MAX_WAITING)
             .filter_map(|f| self.read(&f.id).ok().flatten())
+            .take(MAX_WAITING)
             .collect())
     }
 
-    /// One draft; `None` when it is not there (saved, discarded, too old).
+    /// One draft; `None` when it is not there (saved, discarded, too old). One whose own round was
+    /// saved or discarded is gone too, even when its file could not be removed then.
     pub fn read(&self, id: &str) -> ToolResult<Option<Draft>> {
         let path = self.file(id, false)?;
         if !self.there()? {
@@ -372,7 +395,11 @@ impl Drafts {
             && d.replaces.as_ref().is_none_or(|r| valid_id(&r.id))
             && d.own.values().all(|v| valid_id(v))
             && check::document(&d.document).is_ok();
-        if fits { Ok(Some(d)) } else { Err(bad()) }
+        if !fits {
+            return Err(bad());
+        }
+        let done = matches!(self.result(id), Ok(Some(r)) if r.round == d.round && r.state.done());
+        Ok((!done).then_some(d))
     }
 
     /// The app's answer to a draft, also after the draft is gone.
@@ -408,14 +435,19 @@ impl Drafts {
                         "that draft is not waiting any more (saved, discarded or too old): hand this in without `draft`",
                     );
                 };
+                if n.round.is_some_and(|r| r != b.round) {
+                    return tool_err(format!(
+                        "that draft is at round {} now: somebody handed it in again since. Look at it (design_picture) or hand yours in without `draft`",
+                        b.round
+                    ));
+                }
                 (id, b.created, b.round.saturating_add(1))
             }
             None => {
-                let (files, more) = self.scan()?;
-                if more {
+                if self.crowded() {
                     return tool_err(CROWDED);
                 }
-                if files.iter().filter(|f| !f.result).count() >= MAX_WAITING {
+                if self.list()?.len() >= MAX_WAITING {
                     return tool_err(format!(
                         "{MAX_WAITING} drafts wait already: improve one of yours (`draft`), or the player saves or discards some in the app first"
                     ));
@@ -467,6 +499,34 @@ impl Drafts {
         Ok(true)
     }
 
+    /// The player's save of one round, as one step: with the drafts locked it checks that `round`
+    /// is still the one that waits, runs `save` (which gives the id it saved as), then writes the
+    /// answer and takes the draft away. No round can come in between, so none is saved unseen.
+    /// `save` failing leaves the draft as it was.
+    pub fn finish<T, E: From<ToolError>>(
+        &self,
+        id: &str,
+        round: u32,
+        save: impl FnOnce(&Draft) -> Result<(T, String), E>,
+    ) -> Result<Finished<T>, E> {
+        let _lock = self.locked()?;
+        let Some(d) = self.read(id)?.filter(|d| d.round == round) else {
+            return Ok(Finished::Moved);
+        };
+        let (out, saved_as) = save(&d)?;
+        // Saved: from here on nothing may say that it was not. Either of the two that works keeps
+        // the draft from coming back.
+        let answer = tidy(DraftResult {
+            saved_as: Some(saved_as),
+            ..DraftResult::new(&d, DraftState::Saved)
+        });
+        let _ = self
+            .file(id, true)
+            .and_then(|p| self.write(&p, &answer, MAX_RESULT_BYTES));
+        let _ = self.file(id, false).and_then(|p| self.delete(&p));
+        Ok(Finished::Saved(out))
+    }
+
     pub(super) fn delete(&self, path: &Path) -> ToolResult<()> {
         match fsutil::remove_retry(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -504,8 +564,26 @@ impl Drafts {
         for f in &files {
             let waits = f.result && files.iter().any(|d| !d.result && d.id == f.id);
             answers += usize::from(f.result && !waits);
-            if too_old(f.modified) || (f.result && !waits && answers > MAX_RESULTS) {
+            // Saved or discarded, and its file could not be removed then.
+            let done = !f.result && matches!(self.read(&f.id), Ok(None));
+            if done || too_old(f.modified) || (f.result && !waits && answers > MAX_RESULTS) {
                 self.delete(&self.file(&f.id, f.result)?)?;
+            }
+        }
+        self.sweep_temporary()
+    }
+
+    /// What an interrupted write of ours left (`.draft-….json.tmp-…`). The caller holds the lock,
+    /// so none of them is being written; the age is for a program that does not take it.
+    fn sweep_temporary(&self) -> ToolResult<()> {
+        let (files, _) = self.files(|n| {
+            let (of, _) = n.strip_prefix('.')?.split_once(".tmp-")?;
+            let ours = entry_name(of).is_some() || pictures::file_name(of);
+            ours.then(|| n.to_string())
+        })?;
+        for (name, m) in files {
+            if modified(&m).elapsed().is_ok_and(|a| a > MAX_WRITE) {
+                self.delete(&self.dir.join(name))?;
             }
         }
         Ok(())

@@ -6,8 +6,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { EXAMPLE, FILES, checkTables, exportFixture, guide, readyMade } from '../scripts/gen-design-guide.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
+import { parseDesign } from '../src/lib/designer/designs.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
 import { DANGEROUS_ACTIONS } from '../src/lib/designer/panel.ts';
 import { FILE_MAX_BYTES, buildPreview, exportDesign, exportLook, exportPanel, type ImportPreview } from '../src/lib/designer/share.ts';
@@ -74,6 +76,31 @@ test('the example and the shared design of a player import cleanly', () => {
   assert.ok(r.ok);
   assert.deepEqual(r.preview.design!.missing, ['panel-gone']);
   assert.deepEqual(again(r.preview), e.design!.document);
+});
+
+/** Whether the import says something about a design, or reads something else than it was given. */
+function noticed(doc: Record<string, unknown>): boolean {
+  const r = buildPreview(structuredClone(doc));
+  assert.ok(r.ok);
+  const [p] = r.preview.panels;
+  const d = r.preview.design!;
+  const { panels, layouts } = doc as { panels: unknown[]; layouts: unknown[] };
+  const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
+  return !p || p.issues.length + p.newer.length + p.identity.length + d.missing.length + parseDesign(layouts[0])!.issues.length > 0 || !isDeepStrictEqual(plain(p.panel), panels[0]) || !isDeepStrictEqual(plain(d.design), layouts[0]);
+}
+
+test('every shared bad example is noticed by the import (the first check in Rust reads the same list)', () => {
+  const file = new URL('../../crates/starorg-mcp/tests/fixtures/bad-examples.json', import.meta.url);
+  const { examples } = JSON.parse(readFileSync(file, 'utf8')) as { examples: { what: string; at: (string | number)[]; value: unknown }[] };
+  assert.ok(examples.length > 20);
+  assert.equal(noticed(EXAMPLE), false);
+  for (const x of examples) {
+    const doc = structuredClone(EXAMPLE) as unknown as Record<string, unknown>;
+    let o = doc as Record<string | number, unknown>;
+    for (const k of x.at.slice(0, -1)) o = o[k] as Record<string | number, unknown>;
+    o[x.at.at(-1)!] = x.value;
+    assert.ok(noticed(doc), x.what);
+  }
 });
 
 test('the guide offers no identity signal, and names every dangerous action', () => {
