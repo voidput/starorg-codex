@@ -11,6 +11,10 @@
  *   tone on surface below 4.5:1 (3:1 for tones when values are large, 24 px and up); tone colours
  *   closer than a set distance; a see-through surface under the 60 % floor (unless `floor: off`,
  *   the user's knowing choice).
+ * - `palette` (optional): two to five accents that panels, instruments and keys take turns in
+ *   (./palette.ts says which). A look without one draws as it always did; a build that does not know
+ *   the group leaves it out and draws the look in its one accent. Every accent is checked on every
+ *   ground it is drawn on, and kept apart from the tones.
  * - The built-in looks are one file each under ./builtins/looks; hud, dark and light carry the
  *   stream overlay's themes with its colour values, so a saved overlay looks the same.
  *
@@ -30,16 +34,22 @@ export type ColourToken = (typeof COLOUR_TOKENS)[number];
 export const SEE_THROUGH: readonly ColourToken[] = ['bg', 'surface', 'edge', 'track'];
 
 export const CORNERS = ['round', 'cut', 'square'] as const;
-export const FACES = ['inter', 'jetbrains_mono', 'orbitron'] as const;
+export const FACES = ['inter', 'jetbrains_mono', 'orbitron', 'barlow_condensed'] as const;
 export const GLOW_ON = ['all', 'edges'] as const;
 export const BACKDROPS = ['none', 'grid', 'dots'] as const;
 export const MOTIONS = ['none', 'fade', 'slide'] as const;
-export const FRAMES = ['box', 'cut', 'bracket', 'elbow', 'underline', 'none'] as const;
+export const FRAMES = ['box', 'cut', 'bracket', 'elbow', 'underline', 'none', 'tab', 'band'] as const;
 export const TITLE_AT = ['inside', 'bar'] as const;
 export const RAILS = ['off', 'left', 'right'] as const;
 export const OFF_ON = ['off', 'on'] as const;
 export const FRAME_MARKS = ['off', 'corners'] as const;
 export const MAX_RAIL_COLORS = 6;
+/** How the palette's accents spread: one to a panel, or the instruments in it take turns too. */
+export const SPREADS = ['panels', 'parts'] as const;
+/** A key's face at rest: the look's plain dark one, or a wash of its accent. */
+export const KEY_FACES = ['plain', 'tint'] as const;
+export const MIN_ACCENTS = 2;
+export const MAX_ACCENTS = 5;
 
 export const VARIANTS = {
   bar: ['solid', 'segments'],
@@ -59,7 +69,17 @@ export const RANGES = {
   gap: [0, 32],
   label_size: [9, 32],
   value_size: [10, 96],
+  rail_size: [4, 28],
 } as const;
+
+export interface LookPalette {
+  /** `#rrggbb`, two to five; the first is `colour.accent` in every built-in look. */
+  accents: string[];
+  spread: (typeof SPREADS)[number];
+  /** A block of the accent beside each readout, lamp and row. */
+  rows: (typeof OFF_ON)[number];
+  keys: (typeof KEY_FACES)[number];
+}
 
 export interface Look {
   format: typeof LOOK_FORMAT;
@@ -77,8 +97,12 @@ export interface Look {
     rail_marks: (typeof OFF_ON)[number];
     frame_marks: (typeof FRAME_MARKS)[number];
     edge_double: (typeof OFF_ON)[number];
+    /** The rail's width, CSS px; absent: 10. */
+    rail_size?: number;
   };
   variants: Variants;
+  /** Several accents over one cockpit (./palette.ts); absent: the one `accent`. */
+  palette?: LookPalette;
   /** `on`: a see-through surface keeps a 60 % floor; `off`: the user lowered it knowingly. */
   floor: (typeof OFF_ON)[number];
 }
@@ -159,12 +183,29 @@ export const MIN_LARGE_CONTRAST = 3;
 export const LARGE_PX = 24;
 /** Smallest CIE76 distance between two tone colours. */
 export const MIN_TONE_DISTANCE = 20;
+/** How much of its accent a key at rest is washed with (`palette.keys` `tint`, customPanel.css). */
+export const KEY_TINT = 0.22;
+/** `t` of `a` mixed into `b`, both opaque (as CSS `color-mix(in srgb, ...)`). */
+export function mixColours(a: string, b: string, t: number): string {
+  const x = parseColour(a) ?? [0, 0, 0, 1];
+  const y = parseColour(b) ?? [0, 0, 0, 1];
+  return `#${[0, 1, 2].map((i) => Math.round(x[i]! * t + y[i]! * (1 - t)).toString(16).padStart(2, '0')).join('')}`;
+}
+/** The ink on a filled part of `accent`: the look's own, else the better of its ground and white. */
+export function inkOn(accent: string, look: Pick<Look, 'colour'>): string {
+  const c = look.colour;
+  if (contrastRatio(c.on_accent, accent) >= MIN_TEXT_CONTRAST) return c.on_accent;
+  const best = [c.bg.slice(0, 7), c.text, '#ffffff', '#000000'].map((ink) => ({ ink, r: contrastRatio(ink, accent) }));
+  return (best.find((x) => x.r >= MIN_TEXT_CONTRAST) ?? best.sort((x, y) => y.r - x.r)[0]!).ink;
+}
 /** Least opacity of a see-through surface. */
 export const SURFACE_FLOOR = 0.6;
 
 export type LookFailure =
   | { kind: 'contrast'; fg: ColourToken; bg: ColourToken; ratio: number; need: number }
   | { kind: 'tones'; a: ColourToken; b: ColourToken; distance: number; need: number }
+  /** An accent of the palette (`n` from 1) on or beside `on`: too little contrast, or too alike. */
+  | { kind: 'palette'; n: number; on: ColourToken | 'key' | 'accent'; by: 'contrast' | 'distance'; figure: number; need: number }
   | { kind: 'floor'; token: 'surface'; alpha: number; need: number };
 
 /**
@@ -208,6 +249,20 @@ export function checkLook(look: Look, opts: { backdrop?: string } = {}): LookFai
       if (d < MIN_TONE_DISTANCE) out.push({ kind: 'tones', a: tones[i]!, b: tones[j]!, distance: Math.round(d * 10) / 10, need: MIN_TONE_DISTANCE });
     }
   }
+  const p = look.palette;
+  if (p) {
+    const round = (x: number, by: 'contrast' | 'distance') => Math.round(x * (by === 'contrast' ? 100 : 10)) / (by === 'contrast' ? 100 : 10);
+    const fail = (n: number, on: ColourToken | 'key' | 'accent', by: 'contrast' | 'distance', figure: number, need: number) => figure < need && out.push({ kind: 'palette', n, on, by, figure: round(figure, by), need });
+    const least = (fg: string, grounds: string[]) => Math.min(...grounds.map((g) => contrastRatio(fg, g)));
+    p.accents.forEach((a, i) => {
+      // Frames, rails, bars and icons: parts that are seen, not read. A title takes an accent only where it reads (palette.ts).
+      fail(i + 1, 'surface', 'contrast', least(a, bases), MIN_LARGE_CONTRAST);
+      fail(i + 1, 'on_accent', 'contrast', contrastRatio(inkOn(a, look), a), MIN_TEXT_CONTRAST);
+      if (p.keys === 'tint') fail(i + 1, 'key', 'contrast', least(c.text, bases.map((g) => mixColours(a, g, KEY_TINT))), MIN_TEXT_CONTRAST);
+      for (const t of tones) fail(i + 1, t, 'distance', colourDistance(a, c[t]), MIN_TONE_DISTANCE);
+      for (let j = 0; j < i; j++) fail(i + 1, 'accent', 'distance', colourDistance(a, p.accents[j]!), MIN_TONE_DISTANCE);
+    });
+  }
   if (bg[3] < 1 && look.floor === 'on' && surf[3] < SURFACE_FLOOR) out.push({ kind: 'floor', token: 'surface', alpha: Math.round(surf[3] * 100) / 100, need: SURFACE_FLOOR });
   return out;
 }
@@ -224,6 +279,9 @@ export const BUILTIN_LOOK_IDS: readonly string[] = LOOKS.map((l) => l.id);
 
 /** A few words about each, for the list of looks. */
 export const LOOK_NOTES: Readonly<Record<string, string>> = Object.fromEntries(LOOKS.map((l) => [l.id, l.note]));
+
+/** The looks made to dress a whole cockpit, in the order of the lists. */
+export const THEME_IDS: readonly string[] = LOOKS.filter((l) => l.theme).map((l) => l.id);
 
 export function isBuiltinLookId(v: unknown): v is string {
   return typeof v === 'string' && BUILTIN_LOOK_IDS.includes(v);
@@ -341,6 +399,8 @@ export function parseLook(v: unknown, opts: { textLength?: number } = {}): LookP
     frame_marks: take('frame', 'frame_marks', fr, inList(FRAME_MARKS), d.frame.frame_marks),
     edge_double: take('frame', 'edge_double', fr, inList(OFF_ON), d.frame.edge_double),
   };
+  const size = take<number | undefined>('frame', 'rail_size', fr, whole(...RANGES.rail_size), undefined);
+  if (size !== undefined) look.frame.rail_size = size;
   const va = group('variants');
   look.variants = {
     bar: take('variants', 'bar', va, inList(VARIANTS.bar), d.variants.bar),
@@ -350,16 +410,32 @@ export function parseLook(v: unknown, opts: { textLength?: number } = {}): LookP
     button: take('variants', 'button', va, inList(VARIANTS.button), d.variants.button),
     tape: take('variants', 'tape', va, inList(VARIANTS.tape), d.variants.tape),
   };
+  if (own(o, 'palette') !== undefined) {
+    const pa = group('palette');
+    const list = own(pa, 'accents');
+    const given = Array.isArray(list) ? list : [];
+    const accents = given.slice(0, MAX_ACCENTS).filter((x): x is string => parseColour(x)?.[3] === 1).map((x) => x.toLowerCase().slice(0, 7));
+    if (accents.length !== given.length || accents.length < MIN_ACCENTS) issues.push({ path: 'palette.accents', code: 'bad_value' });
+    // Too few to take turns: the look draws in its one accent.
+    if (accents.length >= MIN_ACCENTS)
+      look.palette = {
+        accents,
+        spread: take('palette', 'spread', pa, inList(SPREADS), 'panels'),
+        rows: take('palette', 'rows', pa, inList(OFF_ON), 'off'),
+        keys: take('palette', 'keys', pa, inList(KEY_FACES), 'plain'),
+      };
+  }
   look.floor = take('', 'floor', o, inList(OFF_ON), d.floor);
   return { ok: true, look, issues };
 }
 
 // ---- CSS ----------------------------------------------------------------------------------------
 
-const FACE_STACK: Record<Look['type']['face'], string> = {
+export const FACE_STACK: Record<Look['type']['face'], string> = {
   inter: "'Inter Variable', system-ui, sans-serif",
   jetbrains_mono: "'JetBrains Mono Variable', ui-monospace, monospace",
   orbitron: "'Orbitron Variable', system-ui, sans-serif",
+  barlow_condensed: "'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif",
 };
 
 function cssColour(hex: string): string {
@@ -406,8 +482,14 @@ export function lookToCssVars(input: Look, env: { reducedMotion?: boolean; perfo
   v['--look-rail-marks'] = look.frame.rail_marks;
   v['--look-frame-marks'] = look.frame.frame_marks;
   v['--look-edge-double'] = look.frame.edge_double;
+  if (look.frame.rail_size !== undefined) v['--look-rail-size'] = `${look.frame.rail_size}px`;
   v['--look-rail-count'] = String(look.frame.rail_colors.length);
   look.frame.rail_colors.forEach((r, i) => (v[`--look-rail-${i + 1}`] = cssColour(r)));
   for (const k of Object.keys(VARIANTS) as (keyof typeof VARIANTS)[]) v[`--look-${k}-variant`] = look.variants[k];
+  if (look.palette) {
+    v['--look-spread'] = look.palette.spread;
+    v['--look-rows'] = look.palette.rows;
+    v['--look-keys'] = look.palette.keys;
+  }
   return v;
 }

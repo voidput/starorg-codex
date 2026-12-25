@@ -12,6 +12,7 @@
   import './designer.css';
   import { signalWords } from '@/lib/designer/catalog';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
+  import { failureWords } from '@/lib/designer/lookEdit';
   import type { LookPreview, PanelPreview } from '@/lib/designer/share';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
@@ -60,7 +61,7 @@
     {#if l.failures.length}
       <ul class="text-warning text-[12.5px]">
         {#each l.failures as f, i (i)}
-          <li>{f.kind === 'contrast' ? `${f.fg} on ${f.bg}: ${f.ratio}:1, needs ${f.need}:1` : f.kind === 'tones' ? `${f.a} and ${f.b} too alike (${f.distance}, needs ${f.need})` : `surface ${Math.round(f.alpha * 100)} % opaque, needs ${Math.round(f.need * 100)} %`}</li>
+          <li>{f.kind === 'contrast' ? `${f.fg} on ${f.bg}: ${f.ratio}:1, needs ${f.need}:1` : f.kind === 'tones' ? `${f.a} and ${f.b} too alike (${f.distance}, needs ${f.need})` : f.kind === 'palette' ? failureWords(f) : `surface ${Math.round(f.alpha * 100)} % opaque, needs ${Math.round(f.need * 100)} %`}</li>
         {/each}
       </ul>
       <p class="text-muted-foreground text-[11.5px]">{lookNote}</p>

@@ -22,7 +22,7 @@
   import type { FollowPage } from '@/lib/followPage';
   import { cn } from '@/lib/utils';
 
-  let { design, win, input, context = null, bar = undefined }: { design: Design; win: string; input: InputKind; context?: FollowPage | null; bar?: Snippet } = $props();
+  let { design, win, input, theme = null, context = null, bar = undefined }: { design: Design; win: string; input: InputKind; /** The theme picked for this place (lib/designer/viewer.ts `pageLook`); null: the design's own look. */ theme?: string | null; context?: FollowPage | null; bar?: Snippet } = $props();
 
   const uid = $props.id();
   function readPage(): number {
@@ -58,7 +58,7 @@
     const latest = signals.latest;
     untrack(() => (maker = nextMaker(maker, latest)));
   });
-  const look = $derived(pageLook(design, pi, designer.looks, maker));
+  const look = $derived(pageLook(design, pi, designer.looks, maker, theme));
   const panelOf = (ref: string) => panelFor(ref, designer.panels);
   const missing = (ref: string) => missingLabel(design, ref);
   const controls = $derived(input !== 'view' && design.pages.length > 1);

@@ -260,6 +260,33 @@ A look, version 1:
   values, so nothing changes for a saved overlay.
 - **Ship maker accent** stays a switch on top of any look: it replaces `accent` and the frame
   shape while seated, as the maker theme does now.
+- **Several accents** (`palette`, optional, still version 1): `accents` (2 to 5 opaque colours),
+  `spread` (`panels`, `parts`), `rows` (off, on: a coloured block beside each readout), `keys`
+  (`plain`, `tint`). `lib/designer/palette.ts` says which accent goes where, by place and never by
+  chance: a panel's frame, title and rail by its place in the page's list; with `parts` the
+  instruments go on from there; keys by what they work on. A look without one draws exactly as
+  before (golden test). An older build leaves the group out and draws the one `accent`. Also new:
+  `frame.rail_size` (4 to 28) and the frames `tab` and `band`; an older build takes hud's frame for
+  those and says so. `checkLook`: each accent 3:1 on the surface, its ink 4.5:1, and 20 (CIE76) from
+  `ok`, `warn`, `danger` and every other accent; text 4.5:1 on a tinted key. A tint gives way to a
+  key's on, unknown, warning and danger faces.
+- **Themes**: built-in looks with `theme: true` (order 71 to 80, `THEME_IDS`), our own colours and
+  shapes. Under the three common colour-vision deficiencies the states of each stay 18 apart, and
+  every accent 12 from every state (tests).
+- **A tone is never only a colour beside other colours:** a level in caution or warning (rings, list,
+  columns), a bar whose tone word has no room and a progress carry a "!", outlined for caution,
+  filled for a warning (`elements/ToneMark.svelte`). Rings side by side are gauges and say the word.
+- An accent's track is as strong as the look's own, up to 30 %: under a solid one a nearly empty bar
+  would look full.
+- **Theme choice** (`viewer.ts` `pageLook`), first match first: the player's theme for that place
+  (a look's id for the whole cockpit, or `maker`), the page's own look, `follow_maker`, `hints.look`.
+  A theme that is gone is skipped, by a copy and by the captions too (`themeThere`). Kept beside the screen choice (`starorg.cockpit.<window>.theme`),
+  never in a design; a display set's line may carry it. A copy takes it (`inTheme`). A paired
+  device keeps its own choice: the PC's screen choice does not carry it, since that would change the
+  LAN protocol and the device file for something the device can do alone.
+- **The ready-made designs do not follow the maker** (2026-12-25): with themes that have several
+  accents, a cockpit that changes with each ship would lose its own. "Ship maker's colours" in the
+  picker does it for whoever wants it.
 - Built-in looks: the three above plus four to six of our own, named and drawn by us. Read-only;
   duplicate to edit.
 
@@ -504,7 +531,7 @@ time):
 - **`needs`** holds contexts only; a `needs` rule (3.2) is not in the format yet.
 - **Looks:** `edge` and `track` may be see-through too (the overlay's values are); a top-level
   `floor` (`on`/`off`) records a knowingly lowered surface. Faces: inter, jetbrains_mono,
-  orbitron (no condensed face is bundled). Ranges: radius 0-24, edge width 0-6, pad and gap
+  orbitron, barlow_condensed (OFL, one weight, 22 KB). Ranges: radius 0-24, edge width 0-6, pad and gap
   0-32, label 9-32, value 10-96 px. Missing or refused tokens take the hud look's values.
 - **Contrast:** heading on surface is checked as well; tones need 3:1 only when `value_size`
   is 24 px or more. Pairs are measured on the surface as drawn (opaque), or over a backdrop
@@ -865,8 +892,13 @@ Changes to the drawing that came with it (they show in every panel):
 - **A figure keeps its name.** In a small cell a readout drops its tone word first (the colour stays,
   the screen reader text too), then shrinks beside its label, then drops its unit, and last its
   label. Before, the label went first, which left numbers nobody could name.
-- Labels, lamp words, bar heads, titles and button names shrink to their cell, to 11 px, before an
-  ellipsis. Orbitron is measured as the wide face it is.
+- Lamp words, bar heads, titles and button names shrink to their cell, to 11 px, before an
+  ellipsis; a name under a figure or a timer to 9.5 px. Orbitron is measured as the wide face it is.
+- **On a display at arm's length** (a type scale over 1) titles and names are at least 14 px times the
+  scale, 16 in a narrow face, 12 in a wide one, whatever the look's own size (`labelSize`): on a
+  2560x720 strip 18.9 px.
+- A panel whose names do not fit in a wide face keeps it for its title and sets its body in the plain
+  one (`namesTight`). A grid of lamps takes fewer columns before a name goes under 11 px (`lampColumns`).
 - A gauge's figure and name grow with the ring. A bar's track grows with the screen.
 - Each lamp sizes to its own cell. A very small warning light shows its name, with "!" when it is on.
 - A button fills its cell, 8 px from the next one; with room its icon (now drawn) sits large above
@@ -919,7 +951,8 @@ Missions, Gunner, Ground vehicle, Session and server.
 - **Makers.** `type.value_face` (optional) gives figures and state words a plainer face than the names
   (Esperia, Gatac, Mirai, Anvil); the frame `underline` is Origin's. Amber glass is Drake's alone.
 - **Drawing.** An element is keyed by place, kind and signal. Distances: metres to 10 km, km to
-  10,000 km, then Mm and Gm. `render-builtins.cjs --overview` adds a sheet per screen with every design.
+  10,000 km, then Mm and Gm. `render-builtins.cjs --overview` adds a sheet per screen with every design,
+  `--sizes` writes the px of every word drawn.
 
 Known: Full dashboard is for a monitor, a touch strip or a tablet; on a phone lying on its side its
 keys fall under 44 px (Pocket is the one for a phone, either way up).

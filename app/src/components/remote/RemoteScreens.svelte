@@ -13,6 +13,8 @@
    * - The open screen: DesignViewer, touch (swipe between pages, page logic, 44 px). Its panels
    *   and looks go through the same parsers as the app's own file (`loadLayouts`), into this
    *   page's designer store: nothing here can save.
+   * - The theme is picked here and kept on this device: it has every built-in look in its own page,
+   *   so the PC is asked for nothing (the user's own looks come only with a screen that names them).
    * - Its values: only the signals the design reads (`api.want`), 5 times a second at most, none
    *   while the page is hidden and none once it is closed.
    * - Its buttons are the app's ActionButton over this page's one press path
@@ -26,11 +28,13 @@
   import { SHAPE_LABEL, parseDesign, type Design } from '@/lib/designer/designs';
   import { emptyLayouts, loadLayouts } from '@/lib/designer/layouts';
   import { signalsForDesign } from '@/lib/designer/deviceSignals';
+  import { MAKER_NAME, readTheme, themeGroups, writeTheme } from '@/lib/designer/themes';
+  import { THEME_MAKER } from '@/lib/designer/viewer';
   import { shapeOf } from '@/lib/designer/shapes';
   import { designer } from '@/lib/designer/store.svelte';
   import type { CockpitLayoutsView } from '@/lib/contract/cockpit';
   import { followPage } from '@/lib/followPage';
-  import { fitsShape, sortScreens, type RemoteScreensApi, type ScreenItem } from '@/lib/remote/screens';
+  import { REMOTE_THEME_KEY, fitsShape, sortScreens, type RemoteScreensApi, type ScreenItem } from '@/lib/remote/screens';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
 
   let { api, open, turn = 0, set = null, last = null, gone = false, lost = false, onopen, ongone }: {
@@ -54,6 +58,14 @@
   let h = $state(typeof window === 'undefined' ? 0 : window.innerHeight);
   const shape = $derived(shapeOf(w, h));
   const context = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
+
+  // ---- the theme -------------------------------------------------------------------------------
+  let theme = $state(readTheme('device', REMOTE_THEME_KEY));
+  const themes = themeGroups({});
+  function pickTheme(v: string | null) {
+    theme = v;
+    writeTheme('device', v, REMOTE_THEME_KEY);
+  }
 
   // ---- the list --------------------------------------------------------------------------------
   const ready: ScreenItem[] = BUILTIN_DESIGNS.map((b) => ({
@@ -87,7 +99,7 @@
   let error = $state<string | null>(null);
   let loads = 0;
   function show(d: Design) {
-    api.want(signalsForDesign(d, designer.panels));
+    api.want(signalsForDesign(d, designer.panels, theme));
     design = d;
   }
   async function load(id: string | null) {
@@ -142,7 +154,7 @@
       {#if lost}<p class="bg-warning/15 border-warning/40 text-foreground shrink-0 border-b px-4 py-2 text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>{/if}
       <div class="min-h-0 flex-1">
         {#key design.id}
-          <DesignViewer {design} win="device" input="touch" {context} bar={back} />
+          <DesignViewer {design} win="device" {theme} input="touch" {context} bar={back} />
         {/key}
       </div>
     </div>
@@ -157,6 +169,14 @@
   <div class="grid gap-3 p-3" data-remote-screens>
     {#if gone}<p class="text-[15px] font-medium" role="alert" data-screen-gone>That screen is not on the PC any more. Pick another one.</p>{/if}
     <p class="text-muted-foreground text-[14px]">Tap one to open it over the whole page. Best for this device as you hold it now first.</p>
+    <label class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
+      <span class="font-medium">Theme</span>
+      <select class="border-input bg-background focus-visible:ring-ring/60 h-11 min-w-0 max-w-full rounded-md border px-3 text-[15px] outline-none focus-visible:ring-2" value={theme ?? ''} onchange={(e) => pickTheme(e.currentTarget.value || null)} data-remote-theme>
+        <option value="">Each screen's own</option>
+        <option value={THEME_MAKER}>{MAKER_NAME}</option>
+        {#each themes as g (g.key)}<optgroup label={g.label}>{#each g.items as x (x.id)}<option value={x.id}>{x.name}</option>{/each}</optgroup>{/each}
+      </select>
+    </label>
     {#if listError}
       <p class="text-[14px]" role="alert">
         Your own screens could not be read: {listError}

@@ -129,7 +129,7 @@ test('Rust’s list of document fields is what the clean-up writes', () => {
   const list = (n: string) => new RegExp(`${n}: &\\[&str\\] = &\\[([^\\]]+)\\]`).exec(rs)![1]!.match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1));
   const full = cleanPanel({ ...items[0]!.panel!.panel, title: 'T', needs: { context: ['ship'], empty: 'e' }, shapes: { tall: { elements: [] } } });
   assert.deepEqual(Object.keys(full).sort(), list('PANEL_FIELDS').sort());
-  assert.deepEqual(Object.keys(JSON.parse(packDocText('look', BUILTIN_LOOKS.ops))).sort(), list('LOOK_FIELDS').sort());
+  assert.deepEqual(Object.keys(JSON.parse(packDocText('look', { ...BUILTIN_LOOKS.ops, palette: { accents: ['#5ec8f0', '#e88ad0'], spread: 'parts', rows: 'on', keys: 'plain' } }))).sort(), list('LOOK_FIELDS').sort());
 });
 
 test('sharing a design names the packs it copies from, with their licence, and can leave them out', () => {
@@ -285,10 +285,10 @@ test('the designs repository’s screens read whole', { skip: !process.env.CODEX
 test('Cockpits and the Designer list the packs’ screens with the same component', () => {
   const src = (f: string) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8');
   const page = src('screens/CockpitsScreen.svelte');
-  assert.match(page, /<PackScreens \{sample\}>\s*\{#snippet actions\(it, pack\)\}<OpenOn /);
+  assert.match(page, /<PackScreens \{sample\} \{theme\}>\s*\{#snippet actions\(it, pack\)\}<OpenOn /);
   assert.match(src('designer/ScreensTab.svelte'), /<PackScreens /);
   // Yours first, then the packs'; "none yet" belongs to yours only, so the packs show without any.
-  assert.ok(page.indexOf('<ReadyMade>') > page.indexOf('id="screens-yours"') && page.indexOf('<ReadyMade>') < page.indexOf('<PackScreens '));
+  assert.ok(page.indexOf('<ReadyMade ') > page.indexOf('id="screens-yours"') && page.indexOf('<ReadyMade ') < page.indexOf('<PackScreens '));
   assert.ok(page.indexOf('id="screens-yours"') < page.indexOf('<PackScreens '));
   // Yours shows only when there are any; Classic pages come last, then the settings, closed.
   assert.match(page, /\{#if designer\.designs\.length\}\s*<section[^>]*aria-labelledby="screens-yours"/);

@@ -33,6 +33,10 @@ export const TOKEN_WORDS: Readonly<Record<ColourToken, string>> = {
 export function failureWords(f: LookFailure): string {
   if (f.kind === 'contrast') return `${TOKEN_WORDS[f.fg]} on ${TOKEN_WORDS[f.bg].toLowerCase()}: ${f.ratio}:1, needs ${f.need}:1`;
   if (f.kind === 'tones') return `${TOKEN_WORDS[f.a]} and ${TOKEN_WORDS[f.b].toLowerCase()} look too alike (${f.distance}, needs ${f.need})`;
+  if (f.kind === 'palette') {
+    const on = f.on === 'key' ? 'a key at rest' : f.on === 'accent' ? 'another palette colour' : TOKEN_WORDS[f.on].toLowerCase();
+    return f.by === 'contrast' ? `Palette colour ${f.n}, ${on}: ${f.figure}:1, needs ${f.need}:1` : `Palette colour ${f.n} and ${on} look too alike (${f.figure}, needs ${f.need})`;
+  }
   return `See-through surface at ${Math.round(f.alpha * 100)} %, needs ${Math.round(f.need * 100)} % (or turn the floor off knowingly)`;
 }
 
@@ -50,7 +54,8 @@ export function failuresByToken(failures: readonly LookFailure[]): Partial<Recor
     } else if (f.kind === 'tones') {
       add(f.a, w);
       add(f.b, w);
-    } else add('surface', w);
+    } else if (f.kind === 'palette') add(f.on === 'key' || f.on === 'accent' ? 'accent' : f.on, w);
+    else add('surface', w);
   }
   return out;
 }

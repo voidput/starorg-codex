@@ -54,6 +54,8 @@
   const tall = $derived(shape ? h : pageHeight(w, h));
   const arrangement = $derived(shape ? shapeArrangement(page, shape, ranges) : pageArrangement(page, w || 1920, tall || 1080, ranges));
   const byId = $derived(new Map(page.panels.map((p) => [p.id, p.panel])));
+  /** Its place in the page's own list, the same in every shape: its turn in a look's palette. */
+  const turnOf = $derived(new Map(page.panels.map((p, i) => [p.id, i])));
   const refOf = (id: string) => byId.get(id) ?? '';
   /** A row that is only a message line is about half as high: calm, it takes hardly any room. Not in the editor, whose grid is even. */
   const lines = $derived(shape ? [] : (arrangement?.items ?? []).filter((it) => it.h === 1 && it.w === 24).filter((it) => {
@@ -112,7 +114,7 @@
 
 {#snippet tile(id: string)}
   {#if panelOf(refOf(id))}
-    <CustomPanel panel={panelOf(refOf(id))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, tall)} />
+    <CustomPanel panel={panelOf(refOf(id))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, tall)} turn={turnOf.get(id) ?? 0} />
   {:else}
     <div class="dz-missing"><span><strong class="font-semibold">{missing(refOf(id))}</strong><br />It was deleted, its pack was removed or switched off, or it needs a newer version.</span></div>
   {/if}

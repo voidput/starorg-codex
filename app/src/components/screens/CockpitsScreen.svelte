@@ -22,6 +22,8 @@
   import { cn } from '@/lib/utils';
   import { tick, untrack } from 'svelte';
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
+  import ThemePicker from '@/components/designer/ThemePicker.svelte';
+  import { readTheme, writeTheme } from '@/lib/designer/themes';
   import { viewHere } from '@/lib/designer/show';
   import { duplicatePackScreen } from '@/lib/designer/addImport';
   import { MAX_DESIGNS, duplicateDesign, type Design } from '@/lib/designer/designs';
@@ -31,15 +33,22 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import type { PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
-  import { sampleValues } from '@/lib/designer/viewer';
+  import { GALLERY_THEME_KEY, THEME_MAKER, inTheme, sampleValues, themeThere } from '@/lib/designer/viewer';
   import { app } from '@/lib/stores/app.svelte';
   import '@/components/designer/designer.css';
 
   designer.ensure();
   const sample = sampleValues('ship', 40);
 
+  /** Every preview is drawn in it, and what is opened or duplicated here takes it. */
+  let theme = $state(readTheme('gallery', GALLERY_THEME_KEY));
+  function setTheme(v: string | null) {
+    theme = v;
+    writeTheme('gallery', v, GALLERY_THEME_KEY);
+  }
+
   /** In this window, full: leaving it is Cockpit view, with its way back here. */
-  const here = (id: string) => viewHere(id, true);
+  const here = (id: string) => viewHere(id, true, theme);
 
   /** A display opened from a card further down adds a row at the top: the card stays under the pointer. */
   function keepPlace(node: HTMLElement) {
@@ -81,12 +90,12 @@
   /** No room for another design of your own. */
   const noRoom = $derived(all.designs.length + all.others.length >= MAX_DESIGNS || designer.data.state === 'newer');
   async function duplicate(it: PackItem) {
-    const d = await duplicatePackScreen(it);
+    const d = await duplicatePackScreen(it, theme);
     if (d) edit(d.id);
   }
   /** A copy of yours or a ready-made one, as your own; it opens for editing. */
   async function duplicateDesigned(d: Design) {
-    const mine = duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name)));
+    const mine = inTheme(duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name))), theme, designer.looks);
     try {
       await designer.change((l) => putDesign(l, mine));
       edit(mine.id);
@@ -108,26 +117,31 @@
     {#if !designer.loaded}
       <p class="text-muted-foreground text-[13px]" role="status">Reading your cockpits…</p>
     {:else}
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="text-[13px] font-medium" aria-hidden="true">Theme</span>
+        <ThemePicker label="Theme of the cockpits below" value={theme} onchange={setTheme} />
+        <p class="text-muted-foreground min-w-48 flex-1 text-[12.5px]">{theme === THEME_MAKER ? 'The colours of the ship you fly. The pictures show a Drake ship.' : themeThere(theme, designer.looks) ? 'Every cockpit below in one theme. What you open or duplicate takes it.' : 'Each cockpit in its own look. Pick a theme to dress them all in one.'}</p>
+      </div>
       {#if designer.designs.length}
         <section class="grid gap-2" aria-labelledby="screens-yours">
           <h2 id="screens-yours" class="text-[15px] font-semibold">Yours <span class="text-muted-foreground text-[12.5px] font-normal">({designer.designs.length})</span></h2>
           <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3" aria-label="Your cockpits">
             {#each designer.designs as d (d.id)}
               <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 p-2.5">
-                <DesignSummary design={d} {sample} />
+                <DesignSummary design={d} {sample} {theme} />
                 <div class="flex flex-wrap items-center gap-1 self-end">
-                  <OpenOn design={d} full={noRoom} onhere={() => here(d.id)} onedit={() => edit(d.id)} onduplicate={() => void duplicateDesigned(d)} />
+                  <OpenOn design={d} {theme} full={noRoom} onhere={() => here(d.id)} onedit={() => edit(d.id)} onduplicate={() => void duplicateDesigned(d)} />
                 </div>
               </li>
             {/each}
           </ul>
         </section>
       {/if}
-      <ReadyMade>
-        {#snippet actions(d)}<OpenOn design={d} full={noRoom} onhere={() => here(d.id)} onduplicate={() => void duplicateDesigned(d)} />{/snippet}
+      <ReadyMade {theme}>
+        {#snippet actions(d)}<OpenOn design={d} {theme} full={noRoom} onhere={() => here(d.id)} onduplicate={() => void duplicateDesigned(d)} />{/snippet}
       </ReadyMade>
-      <PackScreens {sample}>
-        {#snippet actions(it, pack)}<OpenOn design={{ id: it.ref, name: it.name }} from={pack} full={noRoom} onhere={() => here(it.ref)} onduplicate={() => void duplicate(it)} />{/snippet}
+      <PackScreens {sample} {theme}>
+        {#snippet actions(it, pack)}<OpenOn design={{ id: it.ref, name: it.name }} {theme} from={pack} full={noRoom} onhere={() => here(it.ref)} onduplicate={() => void duplicate(it)} />{/snippet}
       </PackScreens>
       <section class="dz-box flex flex-wrap items-center gap-x-3 gap-y-2 p-2.5" aria-labelledby="screens-classic">
         <div class="grid min-w-48 flex-1 gap-0.5">

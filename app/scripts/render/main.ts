@@ -3,7 +3,7 @@ import '../../src/app.css';
 import '../../src/components/designer/designer.css';
 import { mount, unmount } from 'svelte';
 import Sheet from './Sheet.svelte';
-import { inspect } from './inspect.ts';
+import { inspect, sizes } from './inspect.ts';
 import { plan, type Job } from './plan.ts';
 
 let app: ReturnType<typeof mount> | null = null;
@@ -19,7 +19,7 @@ Object.assign(window, {
     await document.fonts.ready;
     for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
     const box = target.firstElementChild!.getBoundingClientRect();
-    return { w: Math.ceil(box.width), h: Math.ceil(box.height), findings: inspect(target) };
+    return { w: Math.ceil(box.width), h: Math.ceil(box.height), findings: inspect(target), sizes: sizes(target) };
   },
   ready: true,
 });

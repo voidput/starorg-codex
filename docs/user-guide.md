@@ -1808,6 +1808,11 @@ mentions what is off ([Plugins](#plugins)).
   - **Open now**: each open [display](#cockpit-display-second-screen) with the cockpit it shows (pick another there), its mode and
     monitor, and **Close**; **Close all**; **Save as a set**; and your saved
     [sets](#several-displays-and-display-sets), one click each.
+  - **Theme**: the colours and frames of every cockpit below, with a swatch of each: **Each cockpit's
+    own**, **Ship maker's colours** (of the ship you fly), one of the built-in [themes](telemetry-designer.md#looks), or
+    a look of yours or a pack's. The pictures change at once, and what you open or duplicate takes it.
+    Nothing is written into a cockpit. An open display has its own **Theme** under **Open now**, so two
+    displays can differ; Cockpit view has one too, and a display set keeps each display's.
   - The cockpits: yours, the ready-made ones (Full dashboard first), those from packs, and
     **Classic pages** last. **Open** puts one in a window of its own. If it is open already, the
     card says on which display and the button brings it to the front. With all three displays in
@@ -2300,6 +2305,8 @@ paired before this version. While it is on, the device's page has a **Screens** 
 - It lists the ready-made screens and your own from Cockpits > Designer > Screens, the best for
   the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
   goes back. After a reload the same screen opens again.
+- **Theme** above the list draws the screens on this device in one theme. It is picked and kept on the
+  device, not set from the PC, and offers the built-in themes and the ship maker's colours.
 - Swipe between pages, or let the page follow what you do if the screen has page rules. Turning
   the device picks the arrangement for that shape.
 - Keys press only while **Allow actions** is on for that device, as on its Actions tab; else

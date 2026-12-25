@@ -22,7 +22,7 @@
   import * as Dialog from '@/components/ui/dialog';
   import LookPreview from './LookPreview.svelte';
   import ShareDialog from './ShareDialog.svelte';
-  import { BACKDROPS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, MAX_LOOK_NAME, MAX_RAIL_COLORS, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, TITLE_AT, VARIANTS, checkLook, type Look } from '@/lib/designer/look';
+  import { BACKDROPS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, KEY_FACES, FRAME_MARKS, GLOW_ON, MAX_ACCENTS, MAX_LOOK_NAME, MAX_RAIL_COLORS, MIN_ACCENTS, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, type Look, type LookPalette } from '@/lib/designer/look';
   import { TOKEN_WORDS, alphaOf, contrastFigures, failureWords, failuresByToken, setToken, withAlpha } from '@/lib/designer/lookEdit';
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
@@ -63,6 +63,14 @@
     if (readonly) return;
     hist = record(hist, { ...look, ...patch }, key);
   }
+  /** The palette on, changed, or off again (the look then draws with its one accent). */
+  function setPalette(patch: Partial<LookPalette> | null, key: string | null = null) {
+    if (patch === null) return setTop({ palette: undefined }, key);
+    const c = look.colour;
+    const base: LookPalette = look.palette ?? { accents: [c.accent.slice(0, 7), c.heading.slice(0, 7) === c.accent.slice(0, 7) ? c.muted.slice(0, 7) : c.heading.slice(0, 7)], spread: 'panels', rows: 'off', keys: 'plain' };
+    setTop({ palette: { ...base, ...patch } }, key);
+  }
+  const paletteIssues = $derived(failures.filter((f) => f.kind === 'palette').map(failureWords));
   const hexOk = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
 
   function onKey(e: KeyboardEvent) {
@@ -210,6 +218,30 @@
         </label>
       </section>
 
+      <section class="dz-box grid grid-cols-2 gap-2 p-3" aria-labelledby="{uid}-g-pal">
+        <h3 id="{uid}-g-pal" class="col-span-full text-[13px] font-semibold">Several accents</h3>
+        <label class="col-span-full flex items-start gap-2 text-[12.5px]">
+          <input type="checkbox" class="mt-0.5 size-4" disabled={readonly} checked={!!look.palette} onchange={(e) => setPalette(e.currentTarget.checked ? {} : null)} />
+          <span>Panels take turns in {MIN_ACCENTS} to {MAX_ACCENTS} accents, keys by what they do. Off: the one accent above.</span>
+        </label>
+        {#if look.palette}
+          {@const p = look.palette}
+          <div class="col-span-full flex flex-wrap items-center gap-2" role="group" aria-label="Accents">
+            {#each p.accents as c, i (i)}
+              <span class="flex items-center gap-0.5">
+                <input type="color" class="h-8 w-10 cursor-pointer rounded border bg-transparent p-0.5" aria-label="Accent {i + 1}" disabled={readonly} value={c} oninput={(e) => setPalette({ accents: p.accents.map((x, j) => (j === i ? e.currentTarget.value : x)) }, `pal-${i}`)} />
+                <Button size="icon-sm" variant="ghost" aria-label="Remove accent {i + 1}" disabled={readonly || p.accents.length <= MIN_ACCENTS} onclick={() => setPalette({ accents: p.accents.filter((_, j) => j !== i) })}><X aria-hidden="true" /></Button>
+              </span>
+            {/each}
+            <Button size="sm" variant="ghost" disabled={readonly || p.accents.length >= MAX_ACCENTS} onclick={() => setPalette({ accents: [...p.accents, look.colour.text.slice(0, 7)] })}><Plus aria-hidden="true" /> Accent</Button>
+          </div>
+          {@render choose(`${uid}-p-s`, 'Take turns by', p.spread, SPREADS, (v) => setPalette({ spread: v as LookPalette['spread'] }))}
+          {@render choose(`${uid}-p-k`, 'Keys at rest', p.keys, KEY_FACES, (v) => setPalette({ keys: v as LookPalette['keys'] }))}
+          <label class="col-span-full flex items-center gap-2 text-[12.5px]"><input type="checkbox" class="size-4" disabled={readonly} checked={p.rows === 'on'} onchange={(e) => setPalette({ rows: e.currentTarget.checked ? 'on' : 'off' })} /> A coloured block beside each figure</label>
+          {@render issueList(paletteIssues)}
+        {/if}
+      </section>
+
       <section class="dz-box grid grid-cols-2 gap-2 p-3" aria-labelledby="{uid}-g-shape">
         <h3 id="{uid}-g-shape" class="col-span-full text-[13px] font-semibold">Shape</h3>
         <div class="col-span-full">{@render choose(`${uid}-corner`, 'Corners', look.shape.corner, CORNERS, (v) => set('shape', 'corner', v))}</div>
@@ -241,6 +273,7 @@
         {@render choose(`${uid}-fr`, 'Frame', look.frame.frame, FRAMES, (v) => set('frame', 'frame', v))}
         {@render choose(`${uid}-ta`, 'Title', look.frame.title_at, TITLE_AT, (v) => set('frame', 'title_at', v))}
         {@render choose(`${uid}-rail`, 'Rail', look.frame.rail, RAILS, (v) => set('frame', 'rail', v))}
+        {#if look.frame.rail !== 'off'}{@render range(`${uid}-rs`, 'Rail width', look.frame.rail_size ?? 10, RANGES.rail_size[0], RANGES.rail_size[1], 1, (v) => set('frame', 'rail_size', v, 'rs'))}{/if}
         {@render choose(`${uid}-rm`, 'Rail marks', look.frame.rail_marks, OFF_ON, (v) => set('frame', 'rail_marks', v))}
         {@render choose(`${uid}-fm`, 'Frame marks', look.frame.frame_marks, FRAME_MARKS, (v) => set('frame', 'frame_marks', v))}
         {@render choose(`${uid}-ed`, 'Double edge', look.frame.edge_double, OFF_ON, (v) => set('frame', 'edge_double', v))}

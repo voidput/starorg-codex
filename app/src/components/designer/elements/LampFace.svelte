@@ -21,7 +21,7 @@
   const pending = $derived(!unverified && r.t === 'state' && r.pending);
 </script>
 
-<span class="cp-lamp" data-lit={lit || undefined} data-alert={r.t === 'alert' || undefined} data-tone={unverified ? undefined : (tone ?? undefined)} data-unverified={unverified || undefined} style:--n={label.length + (icon ? 2 : 0)} style:--m={wordLength}>
+<span class="cp-lamp" data-short={label.length <= 7 || undefined} data-lit={lit || undefined} data-alert={r.t === 'alert' || undefined} data-tone={unverified ? undefined : (tone ?? undefined)} data-unverified={unverified || undefined} style:--n={label.length + (icon ? 2 : 0)} style:--m={wordLength}>
   <span class="cp-lamp-dot" aria-hidden="true"></span>
   <span class="cp-label">{#if icon}<PanelIcon name={icon} class="cp-icon" />{/if}{label}</span>
   {#if wrong || isMissing(r)}

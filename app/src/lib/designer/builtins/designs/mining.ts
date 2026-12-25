@@ -12,8 +12,7 @@ export default builtinDesign({
   order: 50,
   made_for: 'touch',
   shape: 'wide',
-  look: 'ops',
-  follow_maker: true,
+  look: 'quarry',
   sample: 'mining',
   pages: [
     page({

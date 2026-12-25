@@ -29,11 +29,20 @@ the third-party software listed below, each under its own license. This file is 
 
 HEAD
   # Bundled media that is not a package: the voice packs' recorded callouts (origin only; their
-  # pack.json names each voice).
+  # pack.json names each voice) and the font file kept in the source.
   echo
   echo "## Bundled voice lines"
   echo
   node -e 'const i=require("./app/src/assets/voice/index.json");console.log("The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice lines generated with ElevenLabs voices by the StarOrg Codex owner:");for(const p of i.packs)console.log(`- ${p.name}: ElevenLabs voice "${p.voice||p.name}"`)'
+  echo
+  echo "## Bundled fonts"
+  echo
+  echo "Barlow Condensed (one weight, unmodified) in app/src/assets/fonts/, under the SIL Open Font License 1.1:"
+  echo
+  echo '```'
+  cat app/src/assets/fonts/barlow-condensed-OFL.txt
+  echo
+  echo '```'
   echo
   cat "$tmp/rust.md"
   echo

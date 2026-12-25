@@ -136,13 +136,40 @@ and Light (the stream overlay's), and Phosphor (one green hue, grid, corner mark
 glow) and Conduit (slate and teal: a narrow band that turns into a side rail of blocks, pill buttons); and
 the ship makers' (Drake so far), in the colour and line of that maker's own HUD. They are read-only; Duplicate one to make your own.
 
+**Themes** are built-in looks made to dress a whole cockpit. Most have several accents: panels take
+turns in them by their place, keys by what they do (flying, weapons, power, sensors, the body).
+
+| Theme | What it is |
+|---|---|
+| Pennant | blue, yellow, white and sea green, with a striped rail and tall narrow type |
+| Reef | teal, coral, sand and blue, round panels and pill keys |
+| Hazard Yard | yellow, white and slate, filled title bars and a striped rail |
+| Neon Dusk | cyan, magenta, lime and violet, cut corners, grid and glow |
+| Quarry | moss, terracotta and bone, titles on tabs |
+| Floe | ice blue, orange and white, wide header bands |
+| Forge | orange, steel and brass, brackets |
+| Night Watch | dim and calm, for a dark room |
+| Chart Room | the light one: navy, teal and plum on paper |
+| Beacon | the highest contrast and the largest type |
+
+A **theme picker** changes the whole cockpit without a copy: see [Cockpits](user-guide.md#the-cockpit-group-in-the-sidebar). Which look a
+page is drawn in, first match first: the theme you picked for that place, the page's own look, the
+look of the ship you fly (if the design follows it), the design's look. A picked look that is gone
+is skipped. **Duplicate** takes the picked theme into the copy.
+
+**Several accents** in the look editor gives a look of yours two to five of them: whether they
+change by panel or also by instrument, whether keys at rest are tinted, and whether each figure has
+a coloured block. The OK, caution and warning colours stay the look's own, and every accent has to
+differ from them. A level in caution or warning also carries a "!", so it never reads as one more
+accent.
+
 The look editor has every token on the left (colour, shape, type, effects, frame, variants per
 element kind) and a live sample page on the right with the contrast figures. Text on the surface,
 muted text, headings and text on the accent need 4.5:1; tones 3:1 when values are 24 px or more;
 the ok, caution and warning tones must look different from each other; a see-through surface over
 a see-through background keeps 60 % unless you turn that floor off. A failure is shown beside the
 tokens that cause it, and **Save** waits until none is left. Effects are off under the system's
-reduced motion setting.
+reduced motion setting. Each accent needs 3:1 on the surface.
 
 ## Screens
 
@@ -187,7 +214,7 @@ Best first:
 
 **Ready-made** designs are listed under yours, drawn with made-up values on the screen shape you pick
 (strip, wide, desk, tall, column). **Open** shows one in Cockpit view as it is; **Duplicate** makes
-your own copy to change. Every ready-made design is laid out by hand for all five shapes.
+your own copy to change. Each comes in a theme that suits it. Every ready-made design is laid out by hand for all five shapes.
 
 **Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
 when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while

@@ -44,7 +44,8 @@ pub struct ExportDoc {
 /// The fields a look or panel document has (`app/src/lib/designer/look.ts` and `panel.ts`):
 /// anything else at its top (an id, an author, a note) is refused, not written.
 const LOOK_FIELDS: &[&str] = &[
-    "format", "version", "name", "colour", "shape", "type", "effects", "frame", "variants", "floor",
+    "format", "version", "name", "colour", "shape", "type", "effects", "frame", "variants",
+    "palette", "floor",
 ];
 const PANEL_FIELDS: &[&str] = &[
     "format", "version", "name", "title", "size", "needs", "elements", "shapes",

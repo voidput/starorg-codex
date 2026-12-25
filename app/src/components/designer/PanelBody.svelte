@@ -14,6 +14,7 @@
    * - Look: `lookToCssVars` on the wrapper; elements are styled only through those variables
    *   (./customPanel.css). The enumerated tokens are read into data attributes (CSS cannot branch
    *   on a variable's value).
+   * - `turn`: the panel's place on its page, for a look with a palette (lib/designer/palette.ts).
    * - `input`: `view` draws every button as its state lamp; `touch` keeps 44 px targets.
    * - `context`: outside the panel's `needs`, its `empty` words show instead of the elements.
    * - Stale dims the panel and says STALE. Reduced motion: effects off and no transitions.
@@ -22,11 +23,12 @@
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
-  import { lookToCssVars, type Look } from '@/lib/designer/look';
+  import { FACE_STACK, lookToCssVars, type Look } from '@/lib/designer/look';
+  import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
   import type { ChartHistory } from '@/lib/designer/instruments';
-  import { FACE_WIDTH, SIZE_FACTOR, wordPx, textWidth } from '@/lib/designer/fit';
+  import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
   import { SILENT_SHORT, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
@@ -55,6 +57,7 @@
   import ShipElement from './elements/ShipElement.svelte';
   import './customPanel.css';
   import './instruments.css';
+  import './palette.css';
 
   let {
     panel,
@@ -68,6 +71,7 @@
     preview = false,
     performance = false,
     scale = 1,
+    turn = 0,
     button = undefined,
     spark = undefined,
     history = undefined,
@@ -87,6 +91,7 @@
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
     scale?: number;
+    turn?: number;
     button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
     spark?: Snippet<[SparkEl, boolean]>;
     /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
@@ -113,13 +118,21 @@
 
   /** The face's width: words are fitted by their length in characters. */
   const wide = $derived(FACE_WIDTH[look?.type?.face] ?? 1);
-  const base = $derived(lookToCssVars(look, { reducedMotion: reduced, performance }));
+  const base = $derived(lookToCssVars(turnLook(look, turn), { reducedMotion: reduced, performance }));
   const px = (v: string | undefined, d: number) => (parseInt(v ?? '', 10) || d) * scale;
-  const labelPx = $derived(px(base['--look-label-size'], 14));
+  const labelPx = $derived(labelSize(px(base['--look-label-size'], 14) / scale, scale, wide));
   const valuePx = $derived(px(base['--look-value-size'], 18));
-  const vars = $derived<Record<string, string>>({ ...base, '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(scale), '--cp-face': String(wide) });
+  const vars = $derived<Record<string, string>>({ ...base, ...rowVars(look, turn), '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(scale), '--cp-face': String(wide) });
   const style = $derived(Object.entries(vars).map(([k, v]) => `${k}: ${v}`).join('; '));
   const railCount = $derived(Number(base['--look-rail-count'] ?? '0') || 0);
+  /** Names too long for a wide face in this panel: its body is set in the plain one. */
+  const plain = $derived(namesTight(shown, w, wide, vars['--look-readout-variant']));
+  const cellWide = $derived(plain ? 1 : wide);
+  const bodyFace = $derived(plain ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined);
+  const title = $derived(panel.title ?? panel.name);
+  const titleW = $derived(w - (stale ? 70 * scale : 0) - (look.frame?.frame === 'tab' ? 16 : 0));
+  /** The title too, where even 11 px of the wide face would cut it. */
+  const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
 
   /** An element's own type sizes: the look's, times its `size`. */
@@ -131,7 +144,7 @@
   const place = (e: DrawElement) => {
     const t = typeOf(e);
     const own = 'size' in e && e.size && e.size !== 'm' ? `; --look-label-size: ${t.label}px; --look-value-size: ${t.value}px` : '';
-    return `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}${own}`;
+    return `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}${own}${elementVars(look, elementTurn(look, turn, e))}`;
   };
 
   type Bound = { r: Reading; def: SignalDef | undefined; wrong: boolean };
@@ -153,8 +166,8 @@
   const note = $derived.by(() => {
     // A message says it itself.
     if (!silent || shown.every((e) => e.kind === 'banner')) return null;
-    const title = textWidth((panel.title ?? panel.name).length, Math.min(labelPx, 14 * scale), true) * wide;
-    const room = w - title - 16 - (stale ? 70 * scale : 0);
+    const used = textWidth(title.length, labelPx, true) * wide;
+    const room = w - used - 16 - (stale ? 70 * scale : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. */
@@ -185,6 +198,9 @@
   data-lamp={vars['--look-lamp-variant']}
   data-button={vars['--look-button-variant']}
   data-tape={vars['--look-tape-variant']}
+  data-spread={vars['--look-spread']}
+  data-rows={vars['--look-rows']}
+  data-keys={vars['--look-keys']}
   data-input={input}
   data-stale={stale || undefined}
   data-bare={bare || undefined}
@@ -195,11 +211,11 @@
     </span>
   {/if}
   <header class={bare ? 'cp-sr' : 'cp-head'}>
-    <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx((panel.title ?? panel.name).length, (w - (stale ? 70 * scale : 0)) / wide, labelPx)}px">{panel.title ?? panel.name}</h3>
+    <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx(title.length, titleW / (titlePlain ? 1 : wide), labelPx)}px" style:font-family={titlePlain ? FACE_STACK.inter : undefined}>{title}</h3>
     {#if note !== null}<span class={note ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
-  <div class="cp-body" bind:clientWidth={w} bind:clientHeight={h}>
+  <div class="cp-body" style={bodyFace} bind:clientWidth={w} bind:clientHeight={h}>
     {#if outside}
       <p class="cp-empty">{panel.needs?.empty ?? 'Not now'}</p>
     {:else}
@@ -208,11 +224,11 @@
         {@const b = boundOf(e)}
         <div class="cp-el" data-kind={e.kind} data-size={'size' in e ? e.size : undefined} style={place(e)}>
           {#if e.kind === 'readout'}
-            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} {wide} />
+            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} rows={vars['--look-rows'] === 'on'} wide={cellWide} />
           {:else if e.kind === 'text'}
             <TextElement el={e} />
           {:else if e.kind === 'bar'}
-            <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} labelPx={typeOf(e).label} {wide} />
+            <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'gauge'}
             <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} variant={vars['--look-gauge-variant'] ?? 'arc'} />
           {:else if e.kind === 'tape'}
@@ -222,7 +238,7 @@
           {:else if e.kind === 'lamp'}
             <LampFace label={e.label ?? e.signal.split('.').at(-1) ?? ''} icon={e.icon} map={e.map} r={b.r} def={b.def} tone={toneFor(b.r, undefined, b.def)} wrong={b.wrong} />
           {:else if e.kind === 'lamps'}
-            <LampsElement el={e} {values} />
+            <LampsElement el={e} {values} wide={cellWide} />
           {:else if e.kind === 'shield'}
             <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} />
           {:else if e.kind === 'spark'}
@@ -234,25 +250,25 @@
           {:else if e.kind === 'guns'}
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
-            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
+            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page'}
-            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: e.label ?? 'Control' }} />{/if}
+            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: e.label ?? 'Control' }} />{/if}
           {:else if e.kind === 'levels'}
-            <LevelsElement el={e} {values} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} {wide} />
+            <LevelsElement el={e} {values} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'dial'}
-            <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} {wide} />
+            <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'steps'}
-            <StepsElement el={e} {values} {rule} labelPx={typeOf(e).label} {wide} />
+            <StepsElement el={e} {values} {rule} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'progress'}
-            <ProgressElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} {wide} />
+            <ProgressElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'chart'}
-            <ChartElement el={e} {values} {now} {history} labelPx={typeOf(e).label} {wide} />
+            <ChartElement el={e} {values} {now} {history} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'banner'}
-            <BannerElement el={e} {values} {rule} {wide} goal={valuePx * 2.6} caps={look.type.caps} />
+            <BannerElement el={e} {values} {rule} wide={cellWide} goal={valuePx * 2.6} caps={look.type.caps} />
           {:else if e.kind === 'clock'}
-            <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} {wide} />
+            <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'ship'}
-            <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} {wide} />
+            <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

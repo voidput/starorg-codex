@@ -61,7 +61,7 @@ class AppState {
   /** Cockpits opens its "Display settings" part on its next open (a link to the older Display window page). */
   displaySettings = $state(FIRST.settings);
   /** What Cockpit view shows on its next open, taken once by it (`viewHere`, lib/designer/show.ts): kept here too, so it needs no storage. */
-  viewNext: { id: string; full: boolean } | null = null;
+  viewNext: { id: string; full: boolean; theme: string | null } | null = null;
   /** Bumped on every navigation so the frame moves focus to <main>. */
   navSeq = $state(0);
   /** Refresh counter: screens reload their data when this or the channel changes. */

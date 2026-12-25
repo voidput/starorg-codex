@@ -51,6 +51,8 @@ export interface WindowEntry {
   monitor: MonitorRef | null;
   /** Fullscreen only with a monitor. */
   mode: DisplayMode;
+  /** The theme it is drawn in (designer/viewer.ts `pageLook`); null: the cockpit's own look; absent (a set from before themes): the display keeps the one it has. */
+  theme?: string | null;
 }
 /** A paired phone or tablet: the screen it is asked to open (`lan_device_screen`). */
 export interface DeviceEntry {
@@ -123,7 +125,7 @@ function parseEntry(v: unknown): SetEntry | null {
   const screen = typeof o.screen === 'string' && o.screen.length > 0 && o.screen.length <= MAX_REF ? o.screen : null;
   const monitor = parseMonitor(o.monitor);
   const mode = DISPLAY_MODES.find((m) => m === o.mode) ?? 'windowed';
-  return { kind: 'window', screen, screen_name: screen ? text(o.screen_name, 120) || null : null, monitor, mode: mode === 'fullscreen' && !monitor ? 'windowed' : mode };
+  return { kind: 'window', screen, screen_name: screen ? text(o.screen_name, 120) || null : null, monitor, mode: mode === 'fullscreen' && !monitor ? 'windowed' : mode, ...('theme' in o ? { theme: typeof o.theme === 'string' && o.theme.length > 0 && o.theme.length <= MAX_REF ? o.theme : null } : {}) };
 }
 
 /** Read the saved sets (never throws). */
@@ -247,14 +249,14 @@ export function staysPut(w: Pick<DisplayWindow, 'mode' | 'monitor'>, p: Placed, 
 }
 
 /** "Save what is open now as a set": the open displays in order, with what each shows. */
-export function entriesFromOpen(open: readonly DisplayWindow[], shows: (slot: DisplaySlot) => { id: string; name: string } | null): WindowEntry[] {
+export function entriesFromOpen(open: readonly DisplayWindow[], shows: (slot: DisplaySlot) => { id: string; name: string } | null, themeOf?: (slot: DisplaySlot) => string | null): WindowEntry[] {
   return [...open]
     .sort((a, b) => a.slot - b.slot)
     .slice(0, MAX_SET_WINDOWS)
     .map((w) => {
       const s = shows(w.slot);
       const monitor = w.monitor ? refOf(w.monitor) : null;
-      return { kind: 'window', screen: s?.id ?? null, screen_name: s?.name ?? null, monitor, mode: w.mode === 'fullscreen' && !monitor ? 'windowed' : w.mode };
+      return { kind: 'window', screen: s?.id ?? null, screen_name: s?.name ?? null, monitor, mode: w.mode === 'fullscreen' && !monitor ? 'windowed' : w.mode, ...(themeOf ? { theme: themeOf(w.slot) } : {}) };
     });
 }
 

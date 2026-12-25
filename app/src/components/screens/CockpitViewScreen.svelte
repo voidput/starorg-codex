@@ -28,7 +28,9 @@
   import AlertNow from '@/components/telemetry/AlertNow.svelte';
   import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
-  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor } from '@/lib/designer/viewer';
+  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor, inTheme } from '@/lib/designer/viewer';
+  import ThemePicker from '@/components/designer/ThemePicker.svelte';
+  import { readTheme, writeTheme } from '@/lib/designer/themes';
   import OpenOn from '@/components/telemetry/displays/OpenOn.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { followPage } from '@/lib/followPage';
@@ -82,6 +84,7 @@
   const next = app.viewNext;
   app.viewNext = null;
   let chosen = $state(next?.id ?? read(VIEW_DESIGN_KEY('main')));
+  let theme = $state(next ? next.theme : readTheme('main'));
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
   /** Asked for by a card's "This window": at once, as soon as there is something to show. */
   let full = $state(!!next?.full);
@@ -122,7 +125,7 @@
   }
   /** A copy of your own, kept at once and shown; the Designer edits it. */
   async function copy(d: Design) {
-    const mine = duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name)));
+    const mine = inTheme(duplicateDesign(d, freshId('design', designer.designs.map((x) => x.id)), copyName(d.name, designer.designs.map((x) => x.name))), theme, designer.looks);
     try {
       await designer.change((l) => putDesign(l, mine));
       pick(mine.id);
@@ -130,6 +133,10 @@
     } catch (e) {
       toast('error', 'Not copied', toContractError(e).message);
     }
+  }
+  function setTheme(v: string | null) {
+    theme = v;
+    writeTheme('main', v);
   }
   function setInput(v: string) {
     inputChoice = v;
@@ -161,11 +168,15 @@
         </select>
       </div>
       <div class="grid gap-1">
+        <span class="text-[12px] font-medium">Theme</span>
+        <ThemePicker label="Theme of this window" own="Its own look" value={theme} onchange={setTheme} />
+      </div>
+      <div class="grid gap-1">
         <span class="text-[12px] font-medium">This window is</span>
         <Segmented ariaLabel="Input of this window" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
       <Button variant="outline" bind:ref={fullBtn} disabled={!!gone} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
-      <OpenOn {design} size="default" disabled={!!gone} />
+      <OpenOn {design} {theme} size="default" disabled={!!gone} />
       {#if readyMade}
         <Button variant="ghost" disabled={noRoom} onclick={() => void copy(design)}><Copy aria-hidden="true" /> Duplicate to change it</Button>
       {:else}
@@ -183,7 +194,7 @@
           <p class="font-semibold">{gone}</p>
           <p class="text-muted-foreground">Its pack was removed or switched off (Settings > Add-ons > Packs). Pick another cockpit above.</p>
         </div>
-      {:else if !full}{#key design.id}<DesignViewer {design} win="main" {input} {context} />{/key}{/if}
+      {:else if !full}{#key design.id}<DesignViewer {design} {theme} win="main" {input} {context} />{/key}{/if}
     </div>
     <Dialog.Root bind:open={full}>
       <Dialog.Content
@@ -197,7 +208,7 @@
       >
         <Dialog.Title class="sr-only">{design.name}, full window</Dialog.Title>
         {#key design.id}
-          <DesignViewer {design} win="main" {input} {context}>
+          <DesignViewer {design} {theme} win="main" {input} {context}>
             {#snippet bar()}
               <Dialog.Close>
                 {#snippet child({ props })}<Button {...props} size="sm" variant="secondary" aria-keyshortcuts="Escape"><Minimize aria-hidden="true" /> Leave full window</Button>{/snippet}

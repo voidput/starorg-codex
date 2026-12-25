@@ -14,7 +14,7 @@
   import { designer } from '@/lib/designer/store.svelte';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
-  let { sample, full, onopen, onduplicate, actions }: { sample: TelemetrySignals; full?: boolean; onopen?: (it: PackItem) => void; onduplicate?: (it: PackItem) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[PackItem, string]> } = $props();
+  let { sample, theme = null, full, onopen, onduplicate, actions }: { sample: TelemetrySignals; /** Drawn in this theme; null: each its own look. */ theme?: string | null; full?: boolean; onopen?: (it: PackItem) => void; onduplicate?: (it: PackItem) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[PackItem, string]> } = $props();
   const groups = $derived(packGroups(designer.packItems, 'screen'));
 </script>
 
@@ -27,7 +27,7 @@
         <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 p-2.5">
           {#if it.screen}
             {@const notes = screenNotes(it.screen)}
-            <DesignSummary design={it.screen.design} {sample} />
+            <DesignSummary design={it.screen.design} {sample} {theme} />
             {#if notes.length}<p class="text-warning text-[11.5px]">{notes.join('; ')}</p>{/if}
             <div class="flex flex-wrap items-center gap-1">
               {#if actions}{@render actions(it, g.name)}{:else}
