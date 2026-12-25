@@ -929,10 +929,17 @@ fn samples_match_the_committed_file() {
     let committed = std::fs::read_to_string(&path)
         .unwrap_or_default()
         .replace("\r\n", "\n");
+    let differs = committed
+        .lines()
+        .zip(text.lines())
+        .enumerate()
+        .find(|(_, (a, b))| a != b)
+        .map(|(i, (a, b))| format!("line {}: file {a:?}, now {b:?}", i + 1));
     assert!(
         committed == text,
-        "{} is out of date: run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm run check",
-        path.display()
+        "{} is out of date ({}): run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm run check",
+        path.display(),
+        differs.as_deref().unwrap_or("one is longer")
     );
 }
 

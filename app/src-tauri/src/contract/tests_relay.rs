@@ -74,7 +74,13 @@ fn sharing() -> RelayStatus {
         json!({"own_ship": {"display": "RSI Perseus"}, "zone": {"text": "Area18"}, "armistice": true}),
         json!({"system": "Stanton"}),
     ));
+    // The link's own step may be reading the keyring now: "checking", the door not known yet.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let mut s = h.status();
+    while s.sign_in.checking && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        s = h.status();
+    }
     // A fixed connection for the sample (the stand-in reports it a moment later).
     s.publisher = RelayPublisher::Connected {
         room: "alpha".into(),
