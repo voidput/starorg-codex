@@ -1,7 +1,7 @@
 ---
 title: "Navigation and in-game overlays, with StarOrg Lab and Snares links"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-25
 ---
 
@@ -9,7 +9,8 @@ updated: 2026-12-25
 
 Owner ask (2026-12-25): overlays for travelling like
 [this VerseGuide video](https://www.youtube.com/watch?v=MkDi1UKKiK8), and other overlays, as a
-plugin, tied to the Lab's map by deep links, and for Snares too. Nothing here is built.
+plugin, tied to the Lab's map by deep links, and for Snares too. **Built:** step 1, the
+`crates/starorg-nav` crate (maths and places). No window, page or link uses it yet.
 
 Builds on the [plugin framework](v2-plugin-framework.md), the [stream overlay](obs-overlay.md),
 the overlay designer (#160) and Open in Lab (#163). The Lab's side builds on its `live-position`
@@ -82,6 +83,12 @@ equator. The clock's checked error of 0.01 to 0.14 degrees would be 0.2 to 2.4 k
 own offset has never been checked. The logged spots on the owner's PC hold none on Nyx I. Remedy
 beyond a check: **I am here** at a known place corrects that body, on this PC only (Lab: `turnFrom`).
 
+**The clock can be some km off even where it was checked.** The Lab's published readings of
+2026-12-23 fall behind it at Hurston, by 0.06 degrees at first and 0.34 an hour later: 6 km at Everus
+Harbor. Either the planet turns a little slower than the game files say (2.4841 against 2.48 hours),
+or the log's times are late. So the card must not promise metres before a correction, and **I am
+here** belongs on the card, not in a menu.
+
 ### Typing `/showlocation`
 
 The player types it, as in the video. The app never presses keys in the game (framework rule: no
@@ -91,6 +98,19 @@ automation).
 
 Read only while the game runs and Navigation is on. Text that is not a `/showlocation` line is
 dropped at once: not kept, logged or sent. The privacy page and the plugin's consent say so.
+
+## Places in the app
+
+The owner's collected places come from the Lab (2026-12-25): `scripts/build_nav_places.py` bakes them
+into `crates/starorg-nav/data/places.json` (208 KB): 2,880 places on 28 bodies, 24 kinds from cities
+to caves. `Atlas::find` searches by words and gives the nearest of a kind.
+
+- **No ids are kept.** Of about 1,700 site ids on Nyx I, 80 survived one game update. A saved
+  destination is body, spot and name; `Atlas::again` finds its place by name within 500 m.
+- Left out: 329 "Unoccupied territory" sites, Fuego's 16 (no turn offset) and 12 ship graveyards of
+  Nyx I outside the zone that turns with it (no known position).
+- The surface sites are from an older build (5.0.205.33738) than the star map's (5.0.205.51942).
+  Bake again when the Lab does.
 
 ## Links between the Lab, Snares and the app
 
@@ -159,7 +179,7 @@ solve one.
 | **Planet radar** | Destination, nearby places, range rings, own heading | nav, places |
 | **Trip steps** | Jump to X, leave the atmosphere, fix, fly 224 km | nav |
 | **Snare station** | The cards above | nav, Lab link |
-| Daylight | Sunset at the destination | sun direction, unverified |
+| **Daylight** | Light or dark here and at the destination, minutes left, the next hours as a bar | maths built; not timed in game |
 | Quantum | Fuel, distance left, lowest height to jump | telemetry (have it) |
 | Landing | Height, sink rate, gear, wind-down speed | telemetry (have it) |
 | Mining | Rock by scan number, refinery READY | data (have it) |
@@ -169,6 +189,22 @@ solve one.
 
 Bold: first release. "Return point" is cheap and is what the video's player lacked when they lost
 their body.
+
+### Daylight
+
+Owner ask (2026-12-25), after a picture of a daylight page. `starorg_nav::daylight` gives, for any
+spot: light or dark, local time (12 is noon), the next sunrise and sunset. Two views:
+
+- **Widget** (cockpit, phone, Edge, overlay): "Light, 36 min left" for where the last fix puts you,
+  else for the destination, else for a picked place; under it a bar of the next hours.
+- **List** on the Navigation page: a body's regions or places, in light first (most light left
+  first), then dark (first to get light first), with a kind filter and search.
+
+It needs no `/showlocation` for a picked place, so it works before everything else here. Its error is
+small: 0.34 degrees of turn is 8 seconds at Hurston. The picture's eight Nyx I regions agree with our
+maths to about half a minute if its clock was US Pacific time. That is agreement with another tool,
+**not a check in the game**: time one sunset on Nyx I (it also checks step 0b's offset). Hills, height
+and twilight are left out, so say "about". Levski and Fuego: no day and night to show.
 
 ## The window over the game
 
@@ -215,5 +251,4 @@ Steps 1 to 3 are useful even if 0a fails on some desktop.
 2. **Estimate between fixes on by default?** Recommended: yes when Live telemetry is on, always
    marked "≈".
 3. **Snare cards for everyone?** Recommended: yes, in the same plugin; the planner is public already.
-4. **Site list in the app** for search without the website? Recommended: not at first; links carry
-   what is needed.
+4. ~~Site list in the app?~~ Yes (owner, 2026-12-25): "Places in the app" above.

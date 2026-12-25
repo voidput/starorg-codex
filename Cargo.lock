@@ -4863,6 +4863,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "starorg-nav"
+version = "2.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "starorg-net"
 version = "2.0.0"
 dependencies = [
