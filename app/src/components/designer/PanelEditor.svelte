@@ -129,7 +129,7 @@
   let query = $state('');
   let frameId = $state('monitor');
   let input = $state<InputKind>('pointer');
-  let lookId = $state<string>('hud');
+  let lookId = $state<string>('clean');
   let data = $state<'sample' | 'live'>('sample');
   let context = $state<MockSignalStep>('ship');
   let everyLook = $state(false);

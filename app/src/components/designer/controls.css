@@ -8,7 +8,8 @@
 .cp-el[data-kind='toggle'],
 .cp-el[data-kind='selector'],
 .cp-el[data-kind='stepper'],
-.cp-el[data-kind='page'] {
+.cp-el[data-kind='page'],
+.cp-el[data-kind='sounds'] {
   /* 8 px between two keys with the usual gap: a finger lands on one. */
   padding: calc(var(--look-gap) / 2);
 }

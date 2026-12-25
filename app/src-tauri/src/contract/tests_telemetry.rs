@@ -487,14 +487,20 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
     let alerts_on = b.telemetry_alerts_configure(chosen).unwrap();
     // The quick Mute changes that switch only.
     let muted = b
-        .telemetry_alerts_mute(TelemetryAlertsMute { muted: true })
+        .telemetry_alerts_mute(TelemetryAlertsMute {
+            muted: true,
+            critical_only: None,
+        })
         .unwrap();
     assert!(muted.settings.sounds.muted);
     let mut back = muted.settings.clone();
     back.sounds.muted = false;
     assert_eq!(back, alerts_on.settings);
     let unmuted = b
-        .telemetry_alerts_mute(TelemetryAlertsMute { muted: false })
+        .telemetry_alerts_mute(TelemetryAlertsMute {
+            muted: false,
+            critical_only: None,
+        })
         .unwrap();
     assert_eq!(unmuted.settings, alerts_on.settings);
     let mut tested_event = b

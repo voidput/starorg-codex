@@ -66,7 +66,7 @@ test('accents go by place, the same each time; the states never change', () => {
 });
 
 test('a track stays apart from its fill in every accent, also where the look has a solid one', () => {
-  const looks = [...THEME_IDS.map((id) => [id, BUILTIN_LOOKS[id]!] as const), ...['#304050', '#304050ff', '#304050e0'].map((track) => [track, { ...many, colour: { ...many.colour, track } }] as const)];
+  const looks = [...THEME_IDS.filter((id) => BUILTIN_LOOKS[id]!.palette).map((id) => [id, BUILTIN_LOOKS[id]!] as const), ...['#304050', '#304050ff', '#304050e0'].map((track) => [track, { ...many, colour: { ...many.colour, track } }] as const)];
   for (const [id, l] of looks)
     l.palette!.accents.forEach((a, t) => {
       const c = turnLook(l, t).colour;

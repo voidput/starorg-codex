@@ -1294,6 +1294,8 @@ export interface TelemetrySoundRename {
 /** `telemetry_alerts_mute`: the quick Mute's new state (nothing else changes). */
 export interface TelemetryAlertsMute {
   muted: boolean;
+  /** With sound on: every alert (false) or critical ones only (true). Also chooses In app + sound. */
+  critical_only?: boolean;
 }
 
 export interface TelemetrySoundData {
@@ -1646,6 +1648,8 @@ export const telemetryApi = {
   configureAlerts: (req: TelemetryAlertSettings) => call('telemetry_alerts_configure', { req }),
   /** The quick Mute: only that switch, from what is saved now (never a window's older copy). */
   muteAlerts: (muted: boolean) => call('telemetry_alerts_mute', { req: { muted } }),
+  /** Sound on for every alert, or the critical ones only; also chooses "In app + sound". */
+  soundOn: (critical_only: boolean) => call('telemetry_alerts_mute', { req: { muted: false, critical_only } }),
   /** A rule id, or `event:<kind>` for a Game.log event's sound. */
   testAlert: (req: TelemetryAlertTestRequest) => call('telemetry_alert_test', { req }),
   /** The user's own alert sounds (copies in the app's data folder). */

@@ -1123,7 +1123,10 @@ fn an_imported_sound_is_copied_read_by_id_and_deleting_it_restores_the_default()
     let saved = b.telemetry_alerts_configure(a).unwrap().settings;
     // The quick Mute writes that switch only, from what is saved (not a window's copy).
     let m = b
-        .telemetry_alerts_mute(TelemetryAlertsMute { muted: true })
+        .telemetry_alerts_mute(TelemetryAlertsMute {
+            muted: true,
+            critical_only: None,
+        })
         .unwrap()
         .settings;
     assert!(m.sounds.muted);
@@ -1133,10 +1136,33 @@ fn an_imported_sound_is_copied_read_by_id_and_deleting_it_restores_the_default()
             .contains("muted")
     );
     let m = b
-        .telemetry_alerts_mute(TelemetryAlertsMute { muted: false })
+        .telemetry_alerts_mute(TelemetryAlertsMute {
+            muted: false,
+            critical_only: None,
+        })
         .unwrap()
         .settings;
     assert_eq!(m, saved);
+    // A panel's sound mode: Critical only and On also choose "In app + sound"; Off is Mute.
+    let mut quiet = saved.clone();
+    quiet.notifications = TelemetryNotifications::Off;
+    b.telemetry_alerts_configure(quiet).unwrap();
+    let mode = |muted, critical_only| {
+        b.telemetry_alerts_mute(TelemetryAlertsMute {
+            muted,
+            critical_only,
+        })
+        .unwrap()
+        .settings
+    };
+    assert_eq!(mode(true, None).notifications, TelemetryNotifications::Off);
+    let only = mode(false, Some(true));
+    assert_eq!(only.notifications, TelemetryNotifications::InAppSound);
+    assert!(only.sounds.critical_only && !only.sounds.muted);
+    let off = mode(true, None);
+    assert!(off.sounds.muted && off.sounds.critical_only);
+    assert_eq!(off.notifications, TelemetryNotifications::InAppSound);
+    assert_eq!(mode(false, Some(false)), saved);
     let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
     assert!(
         toml.contains(&format!("telemetry_sound_critical = \"file:{}\"", f.id)),

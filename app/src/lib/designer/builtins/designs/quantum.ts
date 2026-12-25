@@ -12,7 +12,7 @@ export default builtinDesign({
   order: 30,
   made_for: 'touch',
   shape: 'strip',
-  look: 'neon',
+  look: 'clean',
   sample: 'quantum',
   pages: [
     page({

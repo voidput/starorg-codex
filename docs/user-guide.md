@@ -1871,7 +1871,7 @@ playing, beside the cockpit (docked on a wide window, over the page on a narrow 
 X closes it; only one drawer shows at a time, so it closes Relay settings or Pair a device when
 it opens, and the other way round):
 
-- **Notifications**: Off, In app or In app + sound.
+- **Notifications**: Off, In app or In app + sound. Also a tab of the Designer (Cockpit > Designer > **Notifications**).
 - With sound: **Mute**, **Critical alerts only**, the **Volume**, and a link to every alert
   sound in Settings.
 - **LAN view** ([below](#lan-view-phone-or-tablet)): the **LAN view** switch, one line saying
