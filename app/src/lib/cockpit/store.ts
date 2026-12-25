@@ -42,7 +42,7 @@ export function emptyDoc(): CockpitDoc {
   return { v: 1, rev: 0, layouts: [], bars: [], assign: { main: 'main', display: { '1': 'display' }, pop: {} } };
 }
 
-const BAR_NAME: Record<BarSurface, string> = { main: 'Main window', display: 'Display window', phone: 'This device' };
+const BAR_NAME: Record<BarSurface, string> = { main: 'Main window', display: 'Cockpit display', phone: 'This device' };
 
 function cleanSet(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;

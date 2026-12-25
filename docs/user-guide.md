@@ -2302,7 +2302,7 @@ that blocks incoming connections must allow the port ([Linux](linux.md)).
 the device list has the same switch, **Screens on this device**. It is off for a device you
 paired before this version. While it is on, the device's page has a **Screens** tab:
 
-- It lists the ready-made screens and your own from COCKPIT -> Designer -> Screens, the best for
+- It lists the ready-made screens and your own from Cockpits > Designer > Screens, the best for
   the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
   goes back. After a reload the same screen opens again.
 - **Theme** above the list draws the screens on this device in one theme. It is picked and kept on the

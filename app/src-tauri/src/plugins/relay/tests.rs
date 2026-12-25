@@ -713,13 +713,13 @@ fn the_row_the_audit_and_the_diagnostics_name_nobody() {
         log += &l;
     }
     assert!(text.contains("relay.example.org"), "the address is named");
-    for secret in ["CANARY", "Test Pilot", "100000000000000001", &TOKEN[..40]] {
-        assert!(!text.contains(secret), "{secret}");
+    for word in ["CANARY", "Test Pilot", "100000000000000001", &TOKEN[..40]] {
+        assert!(!text.contains(word), "{word}");
     }
     // Activity (and so a diagnostics report): the code, never the relay's own words.
     assert!(log.contains("(code 1008)"), "{log}");
-    for secret in ["CANARY", PASSWORD, ROOM, MEMBER, "Test Pilot", &TOKEN[..40]] {
-        assert!(!log.contains(secret), "{secret}");
+    for word in ["CANARY", PASSWORD, ROOM, MEMBER, "Test Pilot", &TOKEN[..40]] {
+        assert!(!log.contains(word), "{word}");
     }
 }
 

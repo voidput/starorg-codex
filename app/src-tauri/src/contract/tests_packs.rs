@@ -531,7 +531,7 @@ fn export_of_a_state_seeded_with_secrets_finds_none_of_them() {
     }
     let hay = String::from_utf8_lossy(&all);
     let base = b.packs.base().to_string_lossy().into_owned();
-    for secret in [
+    for word in [
         "SECRET_HANDLE",
         "SECRET_ROOM",
         "SECRET_TOKEN",
@@ -540,7 +540,7 @@ fn export_of_a_state_seeded_with_secrets_finds_none_of_them() {
         base.as_str(),
         "starorg-codex-mock-packs",
     ] {
-        assert!(!hay.contains(secret), "{secret} leaked into the export");
+        assert!(!hay.contains(word), "{word} leaked into the export");
     }
     // A voice line needs a bundled pack that has that line.
     let e = b

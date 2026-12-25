@@ -28,8 +28,8 @@
   const full = $derived(displays.sets.length >= MAX_SETS);
 
   const start = (entries: SetEntry[]) => (editing = { id: freshSetId(displays.sets), name: '', entries });
-  const deviceLine = (e: DeviceEntry) => `${deviceName(e, lan.status)}: ${displays.nameOf(e.screen) ?? e.screen_name ?? 'a screen'}`;
-  const lineOf = (e: WindowEntry) => `${e.screen ? (displays.nameOf(e.screen) ?? `${designer.loaded ? 'missing: ' : ''}${e.screen_name ?? 'a screen'}`) : 'Classic pages'}, ${e.monitor ? (e.monitor.name ?? 'a monitor') : 'any monitor'}, ${DISPLAY_MODE_LABELS[e.mode].toLowerCase()}`;
+  const deviceLine = (e: DeviceEntry) => `${deviceName(e, lan.status)}: ${displays.nameOf(e.screen) ?? e.screen_name ?? 'a cockpit'}`;
+  const lineOf = (e: WindowEntry) => `${e.screen ? (displays.nameOf(e.screen) ?? `${designer.loaded ? 'missing: ' : ''}${e.screen_name ?? 'a cockpit'}`) : 'Classic pages'}, ${e.monitor ? (e.monitor.name ?? 'a monitor') : 'any monitor'}, ${DISPLAY_MODE_LABELS[e.mode].toLowerCase()}`;
 </script>
 
 <Card.Root aria-labelledby="{uid}-t">

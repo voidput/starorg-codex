@@ -1765,7 +1765,7 @@ mod tests {
                 {
                     continue;
                 }
-                let text = std::fs::read_to_string(&p).unwrap();
+                let text = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
                 // Up to the test module (a `#[cfg(test)]` helper above it is fine).
                 let code = text.split("#[cfg(test)]\nmod ").next().unwrap_or("");
                 for (i, _) in code.match_indices("WebviewWindowBuilder::new(") {

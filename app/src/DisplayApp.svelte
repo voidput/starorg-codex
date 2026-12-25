@@ -391,7 +391,7 @@
 {:else if goneScreen}
   <div class="fixed inset-0 grid place-content-center gap-3 bg-black p-6 text-center text-white" role="status" data-screen-missing>
     <p class="text-[18px] font-semibold">{goneScreen}</p>
-    <p class="text-white/75">It was deleted, or its pack was removed or switched off. Pick another design in the main window, or go back to the classic pages.</p>
+    <p class="text-white/75">It was deleted, or its pack was removed or switched off. Pick another cockpit in the main window, or go back to Classic pages.</p>
     <div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}>Classic pages</button></div>
   </div>
 {:else}

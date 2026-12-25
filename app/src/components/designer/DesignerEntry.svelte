@@ -12,21 +12,12 @@
   import Play from '@lucide/svelte/icons/play';
   import { designer } from '@/lib/designer/store.svelte';
   import { SHAPE_LABEL } from '@/lib/designer/designs';
-  import { VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
+  import { viewHere } from '@/lib/designer/show';
   import { app } from '@/lib/stores/app.svelte';
 
   designer.ensure();
   const designs = $derived(designer.designs.slice(0, 4));
   const mine = $derived(Object.keys(designer.data.panels).length);
-
-  function view(id: string) {
-    try {
-      localStorage.setItem(VIEW_DESIGN_KEY('main'), id);
-    } catch {
-      /* storage blocked: the viewer shows the first design */
-    }
-    app.go('tele-view');
-  }
 </script>
 
 <CollapsibleCard key="telemetry.designer" aria-labelledby="tele-designer-entry" class="min-w-0">
@@ -43,7 +34,7 @@
     {#if designs.length}
       <ul class="flex flex-wrap gap-2" aria-label="Your screen designs">
         {#each designs as d (d.id)}
-          <li><Button size="sm" variant="ghost" onclick={() => view(d.id)}><Play aria-hidden="true" /> {d.name} <span class="text-muted-foreground text-[11px]">{SHAPE_LABEL[d.hints.shape]}</span></Button></li>
+          <li><Button size="sm" variant="ghost" onclick={() => viewHere(d.id)}><Play aria-hidden="true" /> {d.name} <span class="text-muted-foreground text-[11px]">{SHAPE_LABEL[d.hints.shape]}</span></Button></li>
         {/each}
       </ul>
     {/if}

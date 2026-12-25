@@ -356,11 +356,12 @@ export const FIRST_SCREEN = { id: 'builtin-design-dashboard', name: 'Full dashbo
  */
 export const firstOpen = (d: { screen: string | null; chosen: boolean; used: boolean }): 'keep' | 'new' | 'upgrade' => (d.screen !== null || d.chosen ? 'keep' : d.used ? 'upgrade' : 'new');
 
-/** The display was open before: it saved its place, frame or page (1.x saved the same three, for display 1). */
-export function usedBefore(store: Pick<Storage, 'getItem'>, slot: DisplaySlot): boolean {
-  const k = displayKeys(slot);
-  return [k.window, k.frame, k.page].some((x) => store.getItem(x) !== null);
-}
+/**
+ * The display was open before: it says which page it shows as it opens, and nothing but an open
+ * display writes that (its place, frame and page are written by the settings too). Every version
+ * with the display did, from 1.12, for display 1.
+ */
+export const usedBefore = (store: Pick<Storage, 'getItem'>, slot: DisplaySlot): boolean => store.getItem(displayKeys(slot).shown) !== null;
 
 /** What a click on the button does. */
 export type ButtonDoes = { kind: 'open'; slot: DisplaySlot; label: string } | { kind: 'open-set'; set: DisplaySet; label: string } | { kind: 'close'; slots: DisplaySlot[]; label: string };

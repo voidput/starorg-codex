@@ -62,7 +62,7 @@ The panel editor has three columns:
   place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page and the
   activities it is shown in.
 
-**Where it shows** lists this window, the display window, a phone or tablet and the stream
+**Where it shows** lists this window, the cockpit display, a phone or tablet and the stream
 overlay, and why a surface leaves the panel (or part of it) out.
 
 **Arrangements.** Above the canvas: Default and one per screen shape (strip, wide, desk, tall,

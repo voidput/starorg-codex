@@ -418,7 +418,7 @@
             id="tele-follow-switch"
             size="sm"
             label="Follow what I'm doing"
-            hint="When what you do in game changes, a display goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Screens > Display window and the display's bar."
+            hint="When what you do in game changes, a display goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as in Cockpits > Display settings and the display's bar."
             checked={followSetting.on}
             onchange={pickFollow}
           />

@@ -37,7 +37,7 @@ Your settings, blueprints, ships and backups stay as they are. Nothing new is sw
 - Guns by name: the cockpit and the Combat and Gunner screens list your guns, each ready, not ready or off.
 - Helmet key: where the last reading says the air is not breathable, it warns you and asks before it presses.
 - Local MCP server: many wrong answers are fixed. You can ask for a ship by its name and where to buy one, and ask about contracts and what they need, reputation, crafted stats, plants and travel.
-- Alerts in words: the display window, a phone's cockpit screen and Cockpit view in full window name an alert when it fires, for a few seconds.
+- Alerts in words: the display, a phone's cockpit screen and Cockpit view in full window name an alert when it fires, for a few seconds.
 - Two new alerts: Pull up (sinking fast close to the ground with the gear up; not yet tried in flight) and High heart rate (off until you turn it on).
 - Hold to switch off: on cockpit screens, turning off shields, weapons or G-safe, and opening or unlocking doors, takes a 0.6 second hold.
 - Full dashboard and Pocket show peak G and the coupled, G-safe and ESP state while you fly.

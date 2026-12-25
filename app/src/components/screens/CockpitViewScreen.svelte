@@ -81,12 +81,13 @@
       /* storage blocked: for this visit only */
     }
   };
-  let chosen = $state(read(VIEW_DESIGN_KEY('main')));
+  const next = app.viewNext;
+  app.viewNext = null;
+  let chosen = $state(next?.id ?? read(VIEW_DESIGN_KEY('main')));
   let theme = $state(readTheme('main'));
   let inputChoice = $state<string>(parseInputChoice(read(VIEW_INPUT_KEY('main'))) ?? 'auto');
   /** Asked for by a card's "This window": at once, as soon as there is something to show. */
-  let full = $state(app.viewFull);
-  app.viewFull = false;
+  let full = $state(!!next?.full);
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.shown, chosen));

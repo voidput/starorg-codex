@@ -75,9 +75,14 @@ function put(key: string, v: string): boolean {
 const readShows = (): Record<DisplaySlot, string | null> => ({ 1: get(VIEW_DESIGN_KEY(viewWin(1))), 2: get(VIEW_DESIGN_KEY(viewWin(2))), 3: get(VIEW_DESIGN_KEY(viewWin(3))) });
 const readThemes = (): Record<DisplaySlot, string | null> => ({ 1: readTheme(viewWin(1)), 2: readTheme(viewWin(2)), 3: readTheme(viewWin(3)) });
 
+/** The displays a screen was picked for, or a set opened: they keep Classic pages too. */
+const readChosen = (): readonly DisplaySlot[] => DISPLAY_SLOTS.filter((s) => get(VIEW_DESIGN_KEY(viewWin(s))) !== null || get(VIEW_CHOSEN_KEY(viewWin(s))) !== null);
+const NOT_KEPT = 'This window cannot store settings, so the display would not know which cockpit to show.';
+
 class Displays {
   shows = $state.raw(readShows());
   themes = $state.raw(readThemes());
+  #chosen = $state.raw(readChosen());
   #sets = $state.raw<DisplaySets>(parseSets(get(DISPLAY_SETS_KEY)));
   last = $state.raw<LastOpened>(parseLast(get(DISPLAY_LAST_KEY)));
   sets = $derived<DisplaySet[]>(this.#sets.sets);
@@ -93,10 +98,18 @@ class Displays {
     window.addEventListener('storage', (e) => {
       if (e.key === DISPLAY_SETS_KEY) this.#sets = parseSets(e.newValue);
       else if (e.key === DISPLAY_LAST_KEY) this.last = parseLast(e.newValue);
-      else if (DISPLAY_SLOTS.some((s) => e.key === VIEW_DESIGN_KEY(viewWin(s)))) this.shows = readShows();
+      else if (DISPLAY_SLOTS.some((s) => e.key === VIEW_DESIGN_KEY(viewWin(s)) || e.key === VIEW_CHOSEN_KEY(viewWin(s)))) this.#read();
       else if (DISPLAY_SLOTS.some((s) => e.key === VIEW_THEME_KEY(viewWin(s)))) this.themes = readThemes();
     });
   }
+
+  #read(): void {
+    this.shows = readShows();
+    this.#chosen = readChosen();
+  }
+
+  /** What a display shows, or opens with while it is closed: Full dashboard where nobody picked one yet (`#firstScreen`). */
+  opensWith = (slot: DisplaySlot): string | null => this.shows[slot] ?? (displayWin.isOpen(slot) || this.#chosen.includes(slot) ? null : FIRST_SCREEN.id);
 
   /** The screen a display shows, by name: "Classic pages", "Flight", or "missing: ...". */
   screenName(slot: DisplaySlot): string {
@@ -120,10 +133,18 @@ class Displays {
     put(DISPLAY_LAST_KEY, lastValue(l));
   }
 
-  /** What a display shows from now on (an open one switches at once). `name`: for when it is gone. */
-  setScreen(slot: DisplaySlot, id: string | null, name: string | null = null): void {
+  /** What a display shows from now on (an open one switches at once). `name`: for when it is gone. False when it was not kept (storage blocked). */
+  setScreen(slot: DisplaySlot, id: string | null, name: string | null = null): boolean {
     writeScreen(viewWin(slot), id, name);
-    this.shows = readShows();
+    this.#read();
+    return this.shows[slot] === id && this.#chosen.includes(slot);
+  }
+
+  /** The same picked by hand: says so when it was not kept. */
+  pickScreen(slot: DisplaySlot, id: string | null, name: string | null = null): boolean {
+    const ok = this.setScreen(slot, id, name);
+    if (!ok) toast('error', `${displayName(slot)}: not changed`, NOT_KEPT);
+    return ok;
   }
 
   /** The theme a display is drawn in from now on (an open one at once); null: the cockpit's own look. */
@@ -137,9 +158,10 @@ class Displays {
     if (displayWin.isOpen(slot)) return;
     const what = firstOpen({ screen: get(VIEW_DESIGN_KEY(viewWin(slot))), chosen: get(VIEW_CHOSEN_KEY(viewWin(slot))) !== null, used: usedBefore({ getItem: get }, slot) });
     if (what === 'keep') return;
-    this.setScreen(slot, FIRST_SCREEN.id, FIRST_SCREEN.name);
-    // Storage blocked: it could not be kept, so the classic pages show and there is nothing to say.
-    if (what === 'upgrade' && this.shows[slot] === FIRST_SCREEN.id) toast('info', `The display opens with ${FIRST_SCREEN.name} now`, 'The pages it had are Classic pages, last in the menu beside Open cockpit.');
+    const kept = this.setScreen(slot, FIRST_SCREEN.id, FIRST_SCREEN.name);
+    if (!kept) toast('warning', 'The display opens with Classic pages', NOT_KEPT);
+    // Said once, and perhaps behind the game (the open when it starts): it stays until dismissed.
+    else if (what === 'upgrade') toast('info', `The display opens with ${FIRST_SCREEN.name} now`, 'The pages it had are Classic pages, last in the menu beside Open cockpit.', undefined, null);
   }
 
   async #run<T>(f: () => Promise<T>): Promise<T | null> {
@@ -188,9 +210,8 @@ class Displays {
 
   /** A screen on this display, in place of what it shows; it comes to the front. `theme` undefined: the display keeps its own. */
   async openOn(slot: DisplaySlot, id: string | null, name: string | null = null, theme?: string | null): Promise<void> {
-    if (displayWin.busy) return;
+    if (displayWin.busy || !this.pickScreen(slot, id, name)) return;
     if (theme !== undefined) this.setTheme(slot, theme);
-    this.setScreen(slot, id, name);
     await this.openSlot(slot);
   }
 
@@ -243,7 +264,11 @@ class Displays {
         const slot = DISPLAY_SLOTS[i];
         if (!slot) break;
         used.push(slot);
-        this.setScreen(slot, e.screen, e.screen_name);
+        if (!this.setScreen(slot, e.screen, e.screen_name)) {
+          failed++;
+          notes.push(`${displayName(slot)}: ${NOT_KEPT}`);
+          continue;
+        }
         if (e.theme !== undefined) this.setTheme(slot, e.theme);
         const missing = missingScreen(viewWin(slot), e.screen);
         if (missing) notes.push(`${displayName(slot)}: ${missing}.`);

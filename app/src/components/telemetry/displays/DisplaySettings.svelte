@@ -60,6 +60,7 @@
   /** The display the cards below are about. */
   let slot = $state<DisplaySlot>(1);
   const isOpen = $derived(displayWin.isOpen(slot));
+  const opensWith = $derived(displays.opensWith(slot));
   function pickSlot(s: DisplaySlot) {
     slot = s;
     saved = readSaved(s);
@@ -274,7 +275,7 @@
           <span class="text-[12.5px] font-medium">Cockpit</span>
           <span class="text-muted-foreground text-[12px]">What this display shows, or Classic pages.</span>
         </div>
-        <ScreenSelect ariaLabel="Cockpit of display {slot}" class="w-64 max-w-full" value={displays.shows[slot]} name={displays.nameOf(displays.shows[slot] ?? '') ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.setScreen(slot, id, name)} />
+        <ScreenSelect ariaLabel="Cockpit of display {slot}" class="w-64 max-w-full" value={opensWith} name={displays.nameOf(opensWith ?? '') ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.pickScreen(slot, id, name)} />
       </div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-input" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">
@@ -286,7 +287,7 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-page" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">
           <span class="text-[12.5px] font-medium">Page it shows</span>
-          <span class="text-muted-foreground text-[12px]">{displays.shows[slot] ? 'Used with Classic pages.' : isOpen ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
+          <span class="text-muted-foreground text-[12px]">{opensWith ? 'Used with Classic pages only: pick those as its cockpit first.' : isOpen ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
         </div>
         <Segmented ariaLabel="Page the display shows" size="sm" options={pageOptions} value={page} onchange={pickPage} />
       </div>

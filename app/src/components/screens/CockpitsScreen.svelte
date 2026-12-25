@@ -24,7 +24,7 @@
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import ThemePicker from '@/components/designer/ThemePicker.svelte';
   import { readTheme, writeTheme } from '@/lib/designer/themes';
-  import { showInView } from '@/lib/designer/show';
+  import { viewHere } from '@/lib/designer/show';
   import { duplicatePackScreen } from '@/lib/designer/addImport';
   import { MAX_DESIGNS, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { copyName, freshId } from '@/lib/designer/editor';
@@ -48,12 +48,7 @@
   }
 
   /** In this window, full: leaving it is Cockpit view, with its way back here. */
-  function here(id: string) {
-    showInView(id);
-    writeTheme('main', theme);
-    app.viewFull = true;
-    app.go('tele-view');
-  }
+  const here = (id: string) => viewHere(id, true, theme);
 
   /** A display opened from a card further down adds a row at the top: the card stays under the pointer. */
   function keepPlace(node: HTMLElement) {
@@ -70,15 +65,21 @@
   }
 
   let settings = $state(false);
-  let settingsBox = $state<HTMLElement | null>(null);
+  let settingsBtn = $state<HTMLButtonElement | null>(null);
   $effect(() => {
-    if (!app.displaySettings || !settingsBox) return;
-    const box = settingsBox;
+    // Once the gallery above it is there (`loaded` is set after a failed read too), or it would be pushed down.
+    if (!app.displaySettings || !settingsBtn || !designer.loaded) return;
+    const b = settingsBtn;
     untrack(() => {
       app.displaySettings = false;
       settings = true;
-      // After the gallery above it has its height.
-      void tick().then(() => requestAnimationFrame(() => box.scrollIntoView({ block: 'start' })));
+      // After the page took the focus for the navigation (App.svelte).
+      void tick().then(() =>
+        requestAnimationFrame(() => {
+          b.focus({ preventScroll: true });
+          b.scrollIntoView({ block: 'start' });
+        }),
+      );
     });
   });
   function edit(id: string) {
@@ -152,9 +153,9 @@
     {/if}
   </div>
 
-  <section class="grid gap-3 border-t pt-3" aria-labelledby="display-settings" bind:this={settingsBox}>
+  <section class="grid gap-3 border-t pt-3" aria-labelledby="display-settings">
     <h2 id="display-settings">
-      <button type="button" class="focus-visible:ring-ring/60 flex min-h-8 w-full items-center gap-2 rounded-md text-left text-[15px] font-semibold outline-none focus-visible:ring-2 pointer-coarse:min-h-11" aria-expanded={settings} aria-controls="display-settings-body" onclick={() => (settings = !settings)}>
+      <button bind:this={settingsBtn} type="button" class="focus-visible:ring-ring/60 flex min-h-8 w-full items-center gap-2 rounded-md text-left text-[15px] font-semibold outline-none focus-visible:ring-2 pointer-coarse:min-h-11" aria-expanded={settings} aria-controls="display-settings-body" onclick={() => (settings = !settings)}>
         <ChevronRight class={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', settings && 'rotate-90')} aria-hidden="true" />
         Display settings
         <span class="text-muted-foreground text-[12.5px] font-normal">sets, monitors, window mode, opening with the game</span>

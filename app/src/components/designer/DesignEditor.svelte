@@ -61,7 +61,8 @@
   import { PANEL_GROUPS } from '@/lib/designer/builtins/index';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
-  import { lookFor, panelFor, sampleValues, VIEW_DESIGN_KEY } from '@/lib/designer/viewer';
+  import { lookFor, panelFor, sampleValues } from '@/lib/designer/viewer';
+  import { viewHere } from '@/lib/designer/show';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -237,13 +238,7 @@
     onclose();
   }
   function viewLive() {
-    if (!savedId) return;
-    try {
-      localStorage.setItem(VIEW_DESIGN_KEY('main'), savedId);
-    } catch {
-      /* storage blocked: the viewer shows the first design */
-    }
-    app.go('tele-view');
+    if (savedId) viewHere(savedId);
   }
   function duplicateFor() {
     const all = designsOf(designer.data).designs;
