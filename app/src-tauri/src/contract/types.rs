@@ -2113,7 +2113,8 @@ pub struct BlueprintOwner {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlueprintRow {
     /// Blueprint id (lower case), or `name:<normalised name>` for an owned name that matched
-    /// no single blueprint of the read builds.
+    /// no single blueprint of the read builds. A blueprint marked by hand that no read build
+    /// has keeps its id (`record` is `None`).
     pub key: String,
     pub name: String,
     /// Record short name (`BP_CRAFT_…`); `None` for a name-only row.
@@ -2320,10 +2321,10 @@ pub struct ImportReport {
 pub struct SetBlueprintOwnedRequest {
     /// HOTFIX writes LIVE's store, as everywhere.
     pub target: ChannelRef,
-    /// geid.
+    /// geid (also one that another channel of the install merged).
     pub character: String,
-    /// Blueprint id ([`BlueprintRow::key`]) or record short name. To take a mark back also a
-    /// `name:` key: a marked blueprint this build no longer has.
+    /// Blueprint id ([`BlueprintRow::key`]) or record short name; to take a mark back also the
+    /// id of a blueprint this build no longer has.
     pub blueprint: String,
     /// `false` removes only the mark; what a log, an import or StarOrg Tools says stays.
     pub owned: bool,

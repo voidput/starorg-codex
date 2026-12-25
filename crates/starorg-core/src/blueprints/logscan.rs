@@ -410,6 +410,30 @@ impl Store {
         Ok(self.sets.get_mut(geid).expect("inserted above"))
     }
 
+    /// [`OwnedSet::rename_marks`] over every character; only sets that change are written.
+    /// A set that does not read is left alone.
+    pub fn rename_marks(
+        &mut self,
+        channel_data: &Path,
+        name_of: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<usize, String> {
+        let geids: Vec<String> = self.characters.characters.keys().cloned().collect();
+        let mut changed = 0;
+        for g in geids {
+            let set = match self.sets.get(&g) {
+                Some(s) => Ok(s.clone()),
+                None => super::load_set(channel_data, &g),
+            };
+            let Ok(mut set) = set else { continue };
+            let n = set.rename_marks(name_of);
+            if n > 0 {
+                *self.set_mut(channel_data, &g)? = set;
+                changed += n;
+            }
+        }
+        Ok(changed)
+    }
+
     /// Take a character's set out of the store; its file is removed on save.
     pub(crate) fn take_set(&mut self, channel_data: &Path, geid: &str) -> Result<OwnedSet, String> {
         let s = match self.sets.remove(geid) {

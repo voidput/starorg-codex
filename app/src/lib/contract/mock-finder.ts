@@ -171,7 +171,8 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
           if (key === null && !byHand) candidates = look(names, (n) => n > 1) ?? look(namesAll, (n) => n > 1) ?? [];
         }
         const ambiguous = key === null && (b.ambiguous || candidates.length > 0);
-        key ??= `name:${norm}`;
+        // A mark no read build has: its own row under its id, so Remove takes exactly that one.
+        key ??= byHand ? b.ids![0]!.toLowerCase() : `name:${norm}`;
         let i = byKey.get(key);
         if (i === undefined) {
           rows.push({ key, name: b.name, record: null, kind: 'other', type_label: null, class: null, manufacturer: null, manufacturer_name: null, size: null, grade: null, channels: [], candidates: [], owners: [], maybe: [], earn: [], earn_read: [], added: null });

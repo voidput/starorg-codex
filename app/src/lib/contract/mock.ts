@@ -2024,7 +2024,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       }
       return { ...clone(SAMPLES.reset_character), channel: c.summary.channel, dry_run: req.dry_run, character: req.character, name: who!.name, before: removed.length, after: 0, removed };
     },
-    set_blueprint_owned: ({ req }) => {
+    set_blueprint_owned: async ({ req }) => {
+      if (delay > 0) await sleep(Math.min(delay, 1500));
       const c = chan(req.target);
       const channel = c.summary.channel;
       const who = SAMPLES.list_characters.characters.find((x) => x.id === req.character && !c.forgotten.has(x.id)) ?? fail('not-found', 'no such character');

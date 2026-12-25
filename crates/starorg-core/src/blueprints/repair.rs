@@ -371,7 +371,8 @@ pub struct CharacterDiff {
     pub removed: Vec<String>,
 }
 
-/// Snapshot of every set: (character, normalised name -> display name).
+/// Snapshot of every set: character -> what it holds ([`OwnedSet::held`]: a blueprint that is
+/// also marked by hand is there once, and stays there when a log no longer names it).
 pub type Snapshot = BTreeMap<Option<String>, BTreeMap<String, String>>;
 
 /// Load and record every set of the store.
@@ -383,18 +384,11 @@ pub fn snapshot(channel_data: &Path, store: &mut Store) -> Result<Snapshot, Stri
             continue;
         }
         let s = store.set_mut(channel_data, &g)?;
-        out.insert(Some(g), names(s));
+        out.insert(Some(g), s.held());
     }
     let u = store.unattributed_mut(channel_data)?;
-    out.insert(None, names(u));
+    out.insert(None, u.held());
     Ok(out)
-}
-
-fn names(s: &OwnedSet) -> BTreeMap<String, String> {
-    s.entries
-        .iter()
-        .map(|(k, e)| (k.clone(), e.name.clone()))
-        .collect()
 }
 
 /// The difference between two snapshots, by character (merged-away characters count into
@@ -633,7 +627,8 @@ pub fn parse_reset_time(text: &str) -> Option<String> {
 }
 
 /// Drop source `kind` from every entry (with `all` every source but [`SOURCE_MANUAL`]: nothing
-/// that is read again could bring a mark by hand back); entries left with no source go. Returns the display names removed.
+/// that is read again could bring a mark by hand back); entries left with no source go. Returns
+/// the display names removed.
 pub fn strip(set: &mut OwnedSet, kind: &str, all: bool) -> Vec<String> {
     let mut removed = Vec::new();
     set.entries.retain(|_, e| {

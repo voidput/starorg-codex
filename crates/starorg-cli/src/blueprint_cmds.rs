@@ -658,7 +658,7 @@ fn list(g: &GlobalOpts, channel: &str, character: Option<&str>) -> ExitCode {
     let mut entries = Vec::new();
     for geid in &sel.characters {
         if let Ok(set) = blueprints::load_set(&data, geid) {
-            for e in set.entries.into_values() {
+            for e in set.listed() {
                 entries.push((geid.clone(), e));
             }
         }

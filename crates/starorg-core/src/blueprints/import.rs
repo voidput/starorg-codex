@@ -154,12 +154,12 @@ pub fn merge_with(
         };
     }
     let before: BTreeSet<String> = set.entries.keys().cloned().collect();
-    let mut stripped: Vec<(String, String)> = Vec::new();
+    let mut stripped: Vec<(String, String, Vec<String>)> = Vec::new();
     if replace && !idx.is_empty() {
         for (k, e) in set.entries.iter_mut() {
             if e.sources.iter().any(|s| s.kind == SOURCE_SMART_CITIZEN) {
                 e.sources.retain(|s| s.kind != SOURCE_SMART_CITIZEN);
-                stripped.push((k.clone(), e.name.clone()));
+                stripped.push((k.clone(), e.name.clone(), e.ids.clone()));
             }
         }
         set.entries.retain(|_, e| !e.sources.is_empty());
@@ -189,7 +189,8 @@ pub fn merge_with(
             rep.unmatched.push(e.name.clone());
             continue;
         };
-        let known = before.contains(&key);
+        // Marked by hand counts as known when it is the very blueprint.
+        let known = before.contains(&key) || (ids.len() == 1 && set.is_marked(&ids[0]));
         set.add(
             &e.name,
             Source {
@@ -219,11 +220,11 @@ pub fn merge_with(
             rep.imported.push(e.name.clone());
         }
     }
-    // What the last import had and this one does not.
+    // What the last import had and this one does not, unless it is marked by hand as well.
     rep.removed = stripped
         .into_iter()
-        .filter(|(k, _)| !set.entries.contains_key(k))
-        .map(|(_, n)| n)
+        .filter(|(k, _, ids)| !set.entries.contains_key(k) && !ids.iter().any(|i| set.is_marked(i)))
+        .map(|(_, n, _)| n)
         .collect();
     rep
 }

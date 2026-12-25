@@ -46,7 +46,7 @@ pub const SOURCE_MANUAL: &str = "manual";
 /// What the key of a blueprint marked by hand starts with; the blueprint id follows. Such an
 /// entry is about that one blueprint, whatever others share its name, so it is not filed under
 /// the name. [`normalize`] gives lower case only: no name can be this key.
-const MANUAL_KEY: &str = "ID:";
+pub const MANUAL_KEY: &str = "ID:";
 
 fn manual_key(id: &str) -> String {
     format!("{MANUAL_KEY}{}", id.to_ascii_lowercase())
@@ -310,18 +310,12 @@ impl OwnedSet {
         self.entries.values().any(|e| marks(e, id))
     }
 
-    /// Take the mark of blueprint `id` back (`name:<normalised name>`: of every marked entry of
-    /// that name, for one this build no longer has). What a log, an import or StarOrg Tools says
+    /// Take the mark of exactly blueprint `id` back. What a log, an import or StarOrg Tools says
     /// stays. Returns false when there was no mark.
     pub fn unmark(&mut self, id: &str) -> bool {
         let mut done = false;
-        let by_name = id.strip_prefix("name:");
         self.entries.retain(|_, e| {
-            let hit = match by_name {
-                Some(n) => e.manual() && normalize(&e.name) == n,
-                None => marks(e, id),
-            };
-            if hit {
+            if marks(e, id) {
                 done = true;
                 e.sources.retain(|s| s.kind != SOURCE_MANUAL);
             }
@@ -330,23 +324,78 @@ impl OwnedSet {
         done
     }
 
-    /// How many blueprints the set holds: one marked by hand that a log, an import or StarOrg
-    /// Tools also names counts once.
-    pub fn count(&self) -> usize {
-        let mut by_name: BTreeMap<String, usize> = BTreeMap::new();
-        let mut named = 0;
-        for (k, e) in &self.entries {
-            if k.starts_with(MANUAL_KEY) {
-                *by_name.entry(normalize(&e.name)).or_default() += 1;
-            } else {
-                named += 1;
+    /// Give every mark the name its blueprint has now (`name_of` an id; `None` = not in the
+    /// build, left as it is), so one the game renamed is not counted beside the log line that
+    /// has the new name. Returns how many changed.
+    pub fn rename_marks(&mut self, name_of: &dyn Fn(&str) -> Option<String>) -> usize {
+        let mut changed = 0;
+        for (_, e) in self
+            .entries
+            .iter_mut()
+            .filter(|(k, _)| k.starts_with(MANUAL_KEY))
+        {
+            let Some(n) = e.ids.first().and_then(|i| name_of(i)) else {
+                continue;
+            };
+            let n = clean_name(strip_tags(&n));
+            if !n.is_empty() && n != e.name {
+                e.name = n;
+                changed += 1;
             }
         }
-        named
-            + by_name
-                .into_iter()
-                .map(|(n, marked)| marked - usize::from(self.entries.contains_key(&n)))
-                .sum::<usize>()
+        changed
+    }
+
+    /// The blueprints the set holds, by key -> display name: one marked by hand that a log, an
+    /// import or StarOrg Tools also names is there once, under the name.
+    pub fn held(&self) -> BTreeMap<String, String> {
+        let mut out: BTreeMap<String, String> = BTreeMap::new();
+        let mut by_name: BTreeSet<String> = BTreeSet::new();
+        for (k, e) in &self.entries {
+            if !k.starts_with(MANUAL_KEY) {
+                out.insert(k.clone(), e.name.clone());
+                continue;
+            }
+            // The first mark of a name is that name; further ones are other blueprints.
+            let n = normalize(&e.name);
+            if by_name.insert(n.clone()) {
+                out.entry(n).or_insert_with(|| e.name.clone());
+            } else {
+                out.insert(k.clone(), e.name.clone());
+            }
+        }
+        out
+    }
+
+    /// How many blueprints the set holds ([`held`](Self::held)).
+    pub fn count(&self) -> usize {
+        self.held().len()
+    }
+
+    /// The entries as a list to show: a mark is told in the line of the entry of its name, so
+    /// one blueprint is not listed twice. An ambiguous entry stays apart: the mark says which
+    /// one is owned, the entry does not.
+    pub fn listed(mut self) -> Vec<OwnedEntry> {
+        let keys: Vec<String> = self
+            .entries
+            .keys()
+            .filter(|k| k.starts_with(MANUAL_KEY))
+            .cloned()
+            .collect();
+        let mut told = BTreeSet::new();
+        for k in keys {
+            let n = normalize(&self.entries[&k].name);
+            if self.entries.get(&n).is_some_and(|e| !e.ambiguous)
+                && told.insert(n.clone())
+                && let Some(m) = self.entries.remove(&k)
+            {
+                let e = self.entries.get_mut(&n).expect("just seen");
+                for s in m.sources {
+                    e.add_source(s);
+                }
+            }
+        }
+        self.entries.into_values().collect()
     }
 
     /// Union in one name; returns true when the name was new. A source from before a reset
@@ -486,6 +535,21 @@ fn is_zero_u32(n: &u32) -> bool {
 }
 
 impl Characters {
+    /// Only the merges of `all` (the channels of one install; the first says it wins), to
+    /// resolve an id with [`canonical`](Self::canonical). A geid is the same character on every
+    /// channel, so a merge seen on one joins the character up on the others too.
+    pub fn merges<'a>(all: impl IntoIterator<Item = &'a Characters>) -> Characters {
+        let mut out = Characters::default();
+        for c in all {
+            for (from, to) in &c.aliases {
+                out.aliases
+                    .entry(from.clone())
+                    .or_insert_with(|| to.clone());
+            }
+        }
+        out
+    }
+
     /// The kept id for `geid` (itself unless it was merged into another).
     pub fn canonical(&self, geid: &str) -> String {
         let mut g = geid;

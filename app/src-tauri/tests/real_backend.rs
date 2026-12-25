@@ -63,7 +63,11 @@ fn test_keyrefs() -> starorg_core::groups::KeyRefs {
 
 /// Stock text from memory and one blueprint whose product is named by `item_NameRifle`.
 /// `.0`: milliseconds each load takes (a slow first read of Data.p4k); `.1` counts loads.
-struct TestSource(u64, Arc<std::sync::atomic::AtomicUsize>);
+/// `.2`: a second blueprint of the rifle's name ([`TWIN`]).
+struct TestSource(u64, Arc<std::sync::atomic::AtomicUsize>, bool);
+
+/// Record id of the second rifle, a GUID like the game's; its record is `bp_fake_rifle_b`.
+const TWIN: &str = "0f0e0d0c-0000-4000-8000-00000000000b";
 
 impl GameSource for TestSource {
     fn load(&self, _: &Channel, _: &Budget) -> Result<Loaded, SourceError> {
@@ -72,12 +76,19 @@ impl GameSource for TestSource {
         Ok(Loaded {
             base_ini: stock_bytes(),
             game_data: GameData {
-                blueprints: vec![Blueprint {
-                    record_name: "CraftingBlueprintRecord.bp_fake_rifle".into(),
-                    id: "bp-fake-rifle".into(),
+                blueprints: [
+                    ("bp_fake_rifle", "bp-fake-rifle"),
+                    ("bp_fake_rifle_b", TWIN),
+                ]
+                .iter()
+                .take(if self.2 { 2 } else { 1 })
+                .map(|(record, id)| Blueprint {
+                    record_name: format!("CraftingBlueprintRecord.{record}"),
+                    id: (*id).into(),
                     produces_name_key: Some("item_NameRifle".into()),
                     ..Blueprint::default()
-                }],
+                })
+                .collect(),
                 ships: ["SYN_Alpha", "SYN_Alpha_PU_AI", "SYN_Bravo"]
                     .iter()
                     .map(|r| Ship {
@@ -101,17 +112,18 @@ impl GameSource for TestSource {
     }
 }
 
-/// `.2`: a first-seen index served from memory (counts its requests); `None` = none.
+/// `.3`: [`TestSource`]'s twin. `.2`: a first-seen index served from memory (counts its requests); `None` = none.
 #[derive(Clone, Default)]
 struct TestSources(
     u64,
     Arc<std::sync::atomic::AtomicUsize>,
     Option<Arc<IndexServer>>,
+    bool,
 );
 
 impl SourceFactory for TestSources {
     fn source(&self, _: &AppDirs) -> Result<Box<dyn GameSource>, String> {
-        Ok(Box::new(TestSource(self.0, self.1.clone())))
+        Ok(Box::new(TestSource(self.0, self.1.clone(), self.3)))
     }
 
     fn first_seen_transport(
@@ -1003,7 +1015,7 @@ fn concurrent_plan_setup_waits_for_the_running_read() {
     if elevated() {
         return;
     }
-    let src = TestSources(400, Arc::default(), None);
+    let src = TestSources(400, Arc::default(), None, false);
     let f = Arc::new(Fake::with("http://127.0.0.1:9", src.clone()));
     let req = {
         let id = f.install_id();
@@ -1815,6 +1827,100 @@ fn a_mark_by_hand_is_pushed_without_a_received_time() {
         .body;
     assert!(body.contains("\"blueprint_ids\":[10]"), "{body}");
     assert!(!body.contains("202"), "no date of any kind: {body}");
+}
+
+/// Two blueprints share the name: the marked one is pushed by its record, not by the name (the
+/// id is a GUID the server does not know), and never the other one when the server lacks it.
+#[test]
+fn a_mark_is_pushed_as_that_blueprint_or_not_at_all() {
+    if elevated() {
+        return;
+    }
+    let row = |id: i64, k: &str| serde_json::json!({"id": id, "k": k, "n": "Fake Rifle Kestrel"});
+    let (a, b) = (row(10, "bp_fake_rifle"), row(11, "bp_fake_rifle_b"));
+    for (lookup, want) in [(vec![a.clone(), b], Some("[11]")), (vec![a], None)] {
+        let mut st = MockState::default();
+        st.lookup = lookup;
+        let m = MockServer::with(st);
+        let sources = TestSources(0, Arc::default(), None, true);
+        let f = Fake::with_tokens(&m.base, sources, None);
+        std::fs::write(f.lib.join("LIVE/Game.log"), LOGIN).unwrap();
+        f.setup_live();
+        f.apply(false);
+        f.backend.list_characters(f.live()).unwrap();
+        set_sync(&f, true, |s| s.push_blueprints = true);
+        f.backend.starorg_login("LIVE".into()).unwrap();
+        mark(&f, f.live(), TWIN, true).unwrap();
+        assert!(rifle_owners(&f, "LIVE").is_empty(), "the other rifle");
+        let r = f.backend.starorg_push("LIVE".into()).unwrap();
+        let sent = m
+            .requests()
+            .into_iter()
+            .rev()
+            .find(|q| q.method == "POST" && q.path.ends_with("/my-blueprints"));
+        match want {
+            Some(ids) => {
+                assert!(r.unmatched.is_empty(), "{r:?}");
+                let body = sent.unwrap().body;
+                assert!(body.contains(&format!("\"blueprint_ids\":{ids}")), "{body}");
+            }
+            None => {
+                assert_eq!((r.sent, r.unmatched.len()), (0, 1), "{r:?}");
+                assert!(sent.is_none());
+            }
+        }
+    }
+}
+
+/// All channels joins a character another channel merged: its kept id is taken here too, where
+/// the store knows only the older one, and the mark comes back off either.
+#[test]
+fn a_mark_finds_a_character_merged_on_another_channel() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    add_channel(&f, "PTU");
+    let s = f.setup_live();
+    f.apply(false);
+    f.backend.list_characters(f.live()).unwrap();
+    let ptu = f.dirs.channel_dir(&s.install, "PTU").join("blueprints");
+    std::fs::create_dir_all(&ptu).unwrap();
+    std::fs::write(
+        ptu.join("characters.json"),
+        r#"{"repair": 1, "aliases": {"300003": "300009"}, "characters": {
+            "300009": {"account_id": "900", "name": "Test_Pilot", "last_seen": "2026-04-02T10:00:00.000Z"}}}"#,
+    )
+    .unwrap();
+    let by = |owned: bool, who: &str| {
+        f.backend.set_blueprint_owned(SetBlueprintOwnedRequest {
+            target: f.live(),
+            character: who.into(),
+            blueprint: "bp-fake-rifle".into(),
+            owned,
+        })
+    };
+    let all = f
+        .backend
+        .blueprint_finder(BlueprintFinderRequest {
+            install: f.install_id(),
+            channels: vec!["LIVE".into(), "PTU".into()],
+        })
+        .unwrap();
+    assert!(
+        all.characters
+            .iter()
+            .any(|c| c.id == "300009" && c.channels.contains(&"LIVE".to_string())),
+        "{:?}",
+        all.characters
+    );
+    let r = by(true, "300009").unwrap();
+    assert!(r.changed && r.owned);
+    assert_eq!(r.character, "300003");
+    assert!(!by(true, "300003").unwrap().changed);
+    assert!(by(false, "300009").unwrap().changed);
+    assert!(rifle_owners(&f, "LIVE").is_empty());
+    assert_eq!(by(true, "300008").unwrap_err().code, ErrorCode::NotFound);
 }
 
 /// A reset that also changed the account (nothing proves one character): no merge, but
@@ -2800,7 +2906,7 @@ fn first_seen_index_follows_the_prebuilt_switch() {
     let server = Arc::new(IndexServer::default());
     let f = Fake::with(
         "http://127.0.0.1:9",
-        TestSources(0, Arc::default(), Some(server.clone())),
+        TestSources(0, Arc::default(), Some(server.clone()), false),
     );
     f.setup_live();
     f.backend

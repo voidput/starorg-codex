@@ -1876,7 +1876,7 @@ export interface BlueprintOwner {
 }
 
 export interface BlueprintRow {
-  /** Blueprint id (lower case) or `name:<normalised>` for a name no single blueprint has. */
+  /** Blueprint id (lower case) or `name:<normalised>` for a name no single blueprint has. One marked by hand that no read build has keeps its id (`record` is null). */
   key: string;
   name: string;
   record: string | null;
@@ -2025,12 +2025,11 @@ export interface ImportReport {
   before_reset?: string | null;
 }
 
-/** Reset one character's owned blueprints (after a wipe). */
 /** Mark a blueprint as owned by hand, or take that mark back (`owned: false`). */
 export interface SetBlueprintOwnedRequest {
   target: ChannelRef;
   character: string;
-  /** Blueprint id (`BlueprintRow.key`) or record; to take a mark back also a `name:` key. */
+  /** Blueprint id (`BlueprintRow.key`) or record. */
   blueprint: string;
   owned: boolean;
 }
@@ -2046,6 +2045,7 @@ export interface SetBlueprintOwnedResult {
   changed: boolean;
 }
 
+/** Reset one character's owned blueprints (after a wipe). */
 export interface ResetCharacterRequest {
   target: ChannelRef;
   /** geid. */

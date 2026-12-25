@@ -175,20 +175,113 @@ fn other_sources_and_the_mark_do_not_touch_each_other() {
     assert_eq!(s.count(), 1);
 }
 
+/// A mark whose blueprint left the build has a row of its own, and taking it back never
+/// touches another mark of that name, in the build or not.
 #[test]
-fn a_marked_blueprint_that_left_the_build_can_be_taken_back_by_name() {
+fn a_marked_blueprint_that_left_the_build_is_taken_back_alone() {
     let mut s = OwnedSet::new(Some("1001"));
-    s.mark("bp-gone", "Retired Thing", NOW);
+    s.mark("BP-Old", "Test Helmet", NOW);
+    s.mark("bp-older", "Test Helmet", NOW);
+    s.mark("bp-h", "Test Helmet", NOW);
     let f = find(&s);
-    let r = row(&f, "name:retired thing");
-    assert_eq!(r.owners[0].sources, [SOURCE_MANUAL]);
-    assert!(!r.owners[0].ambiguous);
-    // The same with a name the build does have, on another blueprint: not given to that one.
-    s.mark("bp-old-helmet", "Test Helmet", NOW);
-    assert!(row(&find(&s), "bp-h").owners.is_empty());
-    assert!(s.unmark("name:retired thing"));
-    assert!(s.unmark("name:test helmet"));
-    assert!(s.entries.is_empty());
+    for key in ["bp-old", "bp-older"] {
+        let r = row(&f, key);
+        assert!(r.record.is_none() && r.candidates.is_empty());
+        assert_eq!(r.owners[0].sources, [SOURCE_MANUAL]);
+        assert!(!r.owners[0].ambiguous);
+    }
+    assert_eq!(row(&f, "bp-h").owners.len(), 1);
+    assert!(!f.rows.iter().any(|r| r.key.starts_with("name:")));
+
+    assert!(s.unmark("bp-old"));
+    let f = find(&s);
+    assert!(f.rows.iter().all(|r| r.key != "bp-old"));
+    assert_eq!(row(&f, "bp-h").owners.len(), 1);
+    assert_eq!(row(&f, "bp-older").owners.len(), 1);
+    assert!(!s.unmark("name:test helmet"), "never by a name");
+    assert!(s.unmark("bp-older"));
+    assert!(s.is_marked("bp-h"));
+}
+
+/// The item was renamed: the mark follows, so the log line with the new name is not a second one.
+#[test]
+fn a_mark_follows_a_renamed_item() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = OwnedSet::new(Some("1001"));
+    s.mark("bp-h", "Old Helmet", NOW);
+    s.mark("bp-gone", "Gone Thing", NOW);
+    s.add("Test Helmet", src(SOURCE_LOG, Some(NOW)));
+    assert_eq!(s.count(), 3);
+    store_with(d.path(), &s);
+    let now = |id: &str| (id == "bp-h").then(|| "Test Helmet".to_string());
+    let mut store = Store::load(d.path()).unwrap();
+    assert_eq!(store.rename_marks(d.path(), &now).unwrap(), 1);
+    store.save(d.path()).unwrap();
+    let s = load_set(d.path(), "1001").unwrap();
+    assert_eq!(s.count(), 2);
+    assert!(s.is_marked("bp-h") && s.is_marked("bp-gone"));
+    let mut store = Store::load(d.path()).unwrap();
+    assert_eq!(store.rename_marks(d.path(), &now).unwrap(), 0);
+    assert!(store.sets.is_empty(), "nothing to write");
+}
+
+#[test]
+fn a_logged_and_marked_blueprint_is_held_and_listed_once() {
+    let mut s = OwnedSet::new(Some("1001"));
+    s.mark("bp-h", "Test Helmet", NOW);
+    s.mark("bp-a", "Twin Rifle", NOW);
+    s.mark("bp-b", "Twin Rifle", NOW);
+    let marked = s.held();
+    assert_eq!(marked.len(), 3);
+    s.add("Test Helmet", src(SOURCE_LOG, Some(NOW)));
+    s.add("Twin Rifle", src(SOURCE_LOG, Some(NOW)));
+    assert_eq!(s.held(), marked, "a log line says nothing new");
+    let l = s.clone().listed();
+    assert_eq!(l.len(), 3);
+    let helmet = l.iter().find(|e| e.name == "Test Helmet").unwrap();
+    assert_eq!(helmet.sources.len(), 2);
+    // An ambiguous entry stays a line of its own beside the mark.
+    let mut s = OwnedSet::new(Some("1001"));
+    s.add("Twin Rifle", src(SOURCE_SMART_CITIZEN, None));
+    s.entries.get_mut("twin rifle").unwrap().ambiguous = true;
+    s.mark("bp-a", "Twin Rifle", NOW);
+    assert_eq!(s.listed().len(), 2);
+}
+
+/// What a re-scan and a re-import report: a marked blueprint is never "removed", "added" or new.
+#[test]
+fn reports_count_a_marked_blueprint_as_held() {
+    let d = tempfile::tempdir().unwrap();
+    let (game, data) = (d.path().join("LIVE"), d.path().join("data"));
+    std::fs::create_dir_all(&game).unwrap();
+    let mut s = OwnedSet::new(Some("1001"));
+    s.mark("bp-h", "Test Helmet", NOW);
+    s.add("Test Helmet", src(SOURCE_LOG, Some(NOW)));
+    store_with(&data, &s);
+    let mut store = Store::load(&data).unwrap();
+    let r = rebuild_from_logs(&game, &data, &mut store, false, None).unwrap();
+    let c = r.characters.iter().find(|c| c.id.is_some()).unwrap();
+    assert_eq!((c.before, c.after), (1, 1));
+    assert!(c.added.is_empty() && c.removed.is_empty(), "{c:?}");
+
+    let cat =
+        catalog::ListCatalog::parse("bp-a\tTwin Rifle\nbp-b\tTwin Rifle\nbp-h\tTest Helmet\n");
+    let export = |names: &str| {
+        let t = format!(r#"{{"version": 1, "blueprints": [{names}]}}"#);
+        import::parse_export(t.as_bytes()).unwrap()
+    };
+    let mut s = OwnedSet::new(Some("1001"));
+    s.mark("bp-h", "Test Helmet", NOW);
+    s.mark("bp-a", "Twin Rifle", NOW);
+    let both =
+        r#"{"name": "Test Helmet", "completed": true}, {"name": "Twin Rifle", "completed": true}"#;
+    let r = import::merge_with(&export(both), &cat, &mut s, true);
+    assert_eq!(r.known, ["Test Helmet"]);
+    assert!(r.imported.is_empty());
+    assert_eq!(r.ambiguous.len(), 1, "the export does not say which rifle");
+    let r = import::merge_with(&export(""), &cat, &mut s, true);
+    assert!(r.removed.is_empty(), "both are still marked: {r:?}");
+    assert_eq!(s.count(), 2);
 }
 
 #[test]
