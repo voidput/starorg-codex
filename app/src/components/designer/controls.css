@@ -105,7 +105,7 @@
   --key-icon: var(--look-on-accent);
 }
 .cp-key[data-look='on'] .ab-btn {
-  box-shadow: 0 0 min(14px, 9cqmin) color-mix(in srgb, var(--look-accent) 42%, transparent), inset 0 0 0 2px color-mix(in srgb, var(--look-on-accent) 22%, transparent);
+  box-shadow: 0 0 min(14px, 9cqmin) color-mix(in srgb, var(--look-accent) min(42%, calc(var(--look-glow) * 100%)), transparent), inset 0 0 0 2px color-mix(in srgb, var(--look-on-accent) 22%, transparent);
 }
 .cp[data-button='legend'] .cp-key[data-look='on'] .ab-btn::before {
   background: var(--look-on-accent);
