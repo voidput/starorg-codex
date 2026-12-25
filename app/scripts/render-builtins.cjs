@@ -5,9 +5,9 @@
  *
  *   node scripts/render-builtins.cjs --out <folder> [--panels foot,builtin-speed|all]
  *        [--designs on-foot|all] [--looks hud,maker-drake|all] [--frames strip,wide,desk,tall,column,phone,phone-up,tablet-up]
- *        [--samples auto,none,na,low,high] [--input touch|pointer|view] [--overview] [--strict]
+ *        [--samples auto,none,na,low,high] [--input touch|pointer|view] [--overview] [--sizes] [--strict]
  *
- * With neither --panels nor --designs: all of both. --overview adds a sheet per screen with every design. `auto` is the activity a panel or page is for;
+ * With neither --panels nor --designs: all of both. --overview adds a sheet per screen with every design. --sizes writes the px of every word drawn (sizes.txt). `auto` is the activity a panel or page is for;
  * the default is `auto,none,low`. Findings are printed and written to findings.txt; --strict exits
  * 1 when there is one. It serves the app's sources with the project's own Vite on a free port and
  * drives a local Chromium over its DevTools port: no new dependency. CHROME_BIN names the browser
@@ -23,7 +23,7 @@ const args = { samples: 'auto,none,low' };
 for (let i = 2; i < process.argv.length; i++) {
   const m = /^--([a-z]+)$/.exec(process.argv[i]);
   if (!m) fail(`not an option: ${process.argv[i]}`);
-  args[m[1]] = m[1] === 'strict' || m[1] === 'overview' ? true : process.argv[++i];
+  args[m[1]] = m[1] === 'strict' || m[1] === 'overview' || m[1] === 'sizes' ? true : process.argv[++i];
 }
 if (!args.out) fail('--out <folder> is needed');
 const list = (v) => (v ? String(v).split(',').map((x) => x.trim()).filter(Boolean) : []);
@@ -102,6 +102,7 @@ async function connect(browserWs, url) {
     const sheets = await page.run(`window.planSheets(${JSON.stringify(job)})`);
     if (!sheets.length) throw new Error('nothing to draw');
     const lines = [];
+    const small = [];
     for (const s of sheets) {
       await page.send('Emulation.setDeviceMetricsOverride', { width: s.width, height: 1200, deviceScaleFactor: 1, mobile: false });
       const r = await page.run(`window.drawSheet(${JSON.stringify(s)})`);
@@ -111,8 +112,10 @@ async function connect(browserWs, url) {
       const file = join(out, `${s.name}.png`);
       writeFileSync(file, Buffer.from(shot.data, 'base64'));
       console.log(`${file}  ${r.w}x${r.h}  ${r.findings.length} findings`);
+      if (args.sizes) for (const f of r.sizes) small.push(`${s.name} | ${f.tile} | ${f.panel} | ${f.cls} | ${f.text} | ${f.px} | ${f.k}`);
       for (const f of r.findings) lines.push(`${s.name} | ${f.tile} | ${f.panel} | ${f.what} | ${f.text} | ${f.detail}`);
     }
+    if (args.sizes) writeFileSync(join(out, 'sizes.txt'), small.join('\n'));
     for (const e of page.errors) lines.push(`page error | ${e}`);
     writeFileSync(join(out, 'findings.txt'), lines.join('\n') + (lines.length ? '\n' : ''));
     console.log(lines.length ? lines.join('\n') : 'No findings.');

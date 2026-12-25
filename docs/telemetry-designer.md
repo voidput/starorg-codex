@@ -160,7 +160,8 @@ is skipped. **Duplicate** takes the picked theme into the copy.
 **Several accents** in the look editor gives a look of yours two to five of them: whether they
 change by panel or also by instrument, whether keys at rest are tinted, and whether each figure has
 a coloured block. The OK, caution and warning colours stay the look's own, and every accent has to
-differ from them.
+differ from them. A level in caution or warning also carries a "!", so it never reads as one more
+accent.
 
 The look editor has every token on the left (colour, shape, type, effects, frame, variants per
 element kind) and a live sample page on the right with the contrast figures. Text on the surface,

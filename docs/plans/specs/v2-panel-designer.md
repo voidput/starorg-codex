@@ -271,10 +271,16 @@ A look, version 1:
   `ok`, `warn`, `danger` and every other accent; text 4.5:1 on a tinted key. A tint gives way to a
   key's on, unknown, warning and danger faces.
 - **Themes**: built-in looks with `theme: true` (order 71 to 80, `THEME_IDS`), our own colours and
-  shapes. The states of each stay 18 apart under the three common colour-vision deficiencies (test).
+  shapes. Under the three common colour-vision deficiencies the states of each stay 18 apart, and
+  every accent 12 from every state (tests).
+- **A tone is never only a colour beside other colours:** a level in caution or warning (rings, list,
+  columns), a bar whose tone word has no room and a progress carry a "!", outlined for caution,
+  filled for a warning (`elements/ToneMark.svelte`). Rings side by side are gauges and say the word.
+- An accent's track is as strong as the look's own, up to 30 %: under a solid one a nearly empty bar
+  would look full.
 - **Theme choice** (`viewer.ts` `pageLook`), first match first: the player's theme for that place
   (a look's id for the whole cockpit, or `maker`), the page's own look, `follow_maker`, `hints.look`.
-  A theme that is gone is skipped. Kept beside the screen choice (`starorg.cockpit.<window>.theme`),
+  A theme that is gone is skipped, by a copy and by the captions too (`themeThere`). Kept beside the screen choice (`starorg.cockpit.<window>.theme`),
   never in a design; a display set's line may carry it. A copy takes it (`inTheme`). A paired
   device keeps its own choice: the PC's screen choice does not carry it, since that would change the
   LAN protocol and the device file for something the device can do alone.
@@ -886,8 +892,13 @@ Changes to the drawing that came with it (they show in every panel):
 - **A figure keeps its name.** In a small cell a readout drops its tone word first (the colour stays,
   the screen reader text too), then shrinks beside its label, then drops its unit, and last its
   label. Before, the label went first, which left numbers nobody could name.
-- Labels, lamp words, bar heads, titles and button names shrink to their cell, to 11 px, before an
-  ellipsis. Orbitron is measured as the wide face it is.
+- Lamp words, bar heads, titles and button names shrink to their cell, to 11 px, before an
+  ellipsis; a name under a figure or a timer to 9.5 px. Orbitron is measured as the wide face it is.
+- **On a display at arm's length** (a type scale over 1) titles and names are at least 14 px times the
+  scale, 16 in a narrow face, 12 in a wide one, whatever the look's own size (`labelSize`): on a
+  2560x720 strip 18.9 px.
+- A panel whose names do not fit in a wide face keeps it for its title and sets its body in the plain
+  one (`namesTight`). A grid of lamps takes fewer columns before a name goes under 11 px (`lampColumns`).
 - A gauge's figure and name grow with the ring. A bar's track grows with the screen.
 - Each lamp sizes to its own cell. A very small warning light shows its name, with "!" when it is on.
 - A button fills its cell, 8 px from the next one; with room its icon (now drawn) sits large above
@@ -940,7 +951,8 @@ Missions, Gunner, Ground vehicle, Session and server.
 - **Makers.** `type.value_face` (optional) gives figures and state words a plainer face than the names
   (Esperia, Gatac, Mirai, Anvil); the frame `underline` is Origin's. Amber glass is Drake's alone.
 - **Drawing.** An element is keyed by place, kind and signal. Distances: metres to 10 km, km to
-  10,000 km, then Mm and Gm. `render-builtins.cjs --overview` adds a sheet per screen with every design.
+  10,000 km, then Mm and Gm. `render-builtins.cjs --overview` adds a sheet per screen with every design,
+  `--sizes` writes the px of every word drawn.
 
 Known: Full dashboard is for a monitor, a touch strip or a tablet; on a phone lying on its side its
 keys fall under 44 px (Pocket is the one for a phone, either way up).

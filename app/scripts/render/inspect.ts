@@ -12,7 +12,7 @@ export interface Finding {
 
 /** Smallest type at the screen's own size, CSS px: a hand-held one is read from closer. */
 const minPx = (tile: string) => (tile.startsWith('phone') ? 9.5 : 11);
-const WORDS = '.cp-title, .cp-label, .cp-value, .cp-lamp-word, .cp-missing, .cp-tone-word, .cp-text, .cp-tape-label, .cp-empty, .cp-kf-label, .cp-kf-word, .cp-kf-sub, .cp-banner-text, .cp-step-word, .cp-dial-number, .cp-chart-text, .cp-face-text, .ab-text > span';
+const WORDS = '.cp-title, .cp-label, .cp-value, .cp-lamp-word, .cp-missing, .cp-tone-word, .cp-mark, .cp-text, .cp-tape-label, .cp-empty, .cp-kf-label, .cp-kf-word, .cp-kf-sub, .cp-banner-text, .cp-step-word, .cp-dial-number, .cp-chart-text, .cp-face-text, .ab-text > span';
 
 function shown(e: Element): boolean {
   const s = getComputedStyle(e);
@@ -38,6 +38,17 @@ function ink(e: Element): DOMRect {
   const zoom = box.height ? e.getBoundingClientRect().width / Math.max(1, (e as HTMLElement).offsetWidth) : 1;
   const tall = Math.min(box.height, parseFloat(getComputedStyle(e).fontSize) * 0.8 * zoom);
   return new DOMRect(box.left, box.top + (box.height - tall) / 2, box.width, tall);
+}
+
+/** The type of every word drawn, in the screen's own px, with how much larger that screen draws a look's type (`k`). For --sizes. */
+export function sizes(root: Element): { tile: string; panel: string; cls: string; text: string; px: number; k: number }[] {
+  return [...root.querySelectorAll<HTMLElement>('[data-tile]')].flatMap((tile) =>
+    [...tile.querySelectorAll<HTMLElement>('.cp')].flatMap((cp) =>
+      [...cp.querySelectorAll<HTMLElement>(WORDS)]
+        .filter((e) => shown(e) && (e.textContent ?? '').trim())
+        .map((e) => ({ tile: tile.dataset.tile!, panel: cp.querySelector('.cp-title')?.textContent ?? '', cls: (e.getAttribute('class') ?? '').split(' ')[0]!, text: (e.textContent ?? '').trim().slice(0, 24), px: Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10, k: Number(getComputedStyle(cp).getPropertyValue('--cp-k')) || 1 })),
+    ),
+  );
 }
 
 export function inspect(root: Element): Finding[] {
