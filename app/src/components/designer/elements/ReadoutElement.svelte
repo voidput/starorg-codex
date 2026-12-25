@@ -10,6 +10,7 @@
   import { TONE_WORD, isMissing, readingText, unitOf, type Reading } from '@/lib/designer/values';
   import { readoutFit, toneWordPx } from '@/lib/designer/fit';
   import { FACE_STACK } from '@/lib/designer/look';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
@@ -26,11 +27,12 @@
     rows = false,
     wide = 1,
   }: { el: ReadoutEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; now: number; labelPx?: number; valuePx?: number; variant?: string; /** A block of colour beside it (a palette's `rows`). */ rows?: boolean; wide?: number } = $props();
+  const utc = inUtc();
   const missing = $derived(wrong || isMissing(r));
   // A metre signal picks its unit by size; an element that names its own unit keeps whole numbers.
   const format = $derived(el.format ?? (el.unit && def?.kind.t === 'number' && def.kind.unit === 'm' ? 'int' : undefined));
   const unit = $derived(el.unit ?? unitOf(def, format));
-  const text = $derived(wrong || isMissing(r) ? '' : readingText(r, def, { format, map: el.map, now }));
+  const text = $derived(wrong || isMissing(r) ? '' : readingText(r, def, { format, map: el.map, now, utc }));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
   /** Drawn beside the value: not "OK", which the value's own word already says ("All on"); screen readers get it. */
   const drawn = $derived(tone === 'ok' ? '' : word);

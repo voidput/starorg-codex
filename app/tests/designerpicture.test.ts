@@ -1,11 +1,13 @@
 /** What `design_picture` is a picture of (lib/designer/picturePlan.ts). The drawing itself: scripts/render-design-drafts.cjs. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import type { DesignPicture } from '../src/lib/contract/designDrafts.ts';
 import { EXAMPLE } from '../scripts/gen-design-guide.ts';
 import { PICTURE_MAX_SIDE, PictureError, cssForPicture, pictureScale, planPicture } from '../src/lib/designer/picturePlan.ts';
 import { SHAPES } from '../src/lib/designer/shapes.ts';
+import { signalDef } from '../src/lib/designer/signals.ts';
+import { clockText, formatNumber, readingText } from '../src/lib/designer/values.ts';
 
 const ask = (more: Partial<DesignPicture> = {}): DesignPicture => ({ id: 'x', shape: null, page: 1, width: 960, document: structuredClone(EXAMPLE) as never, ...more });
 
@@ -42,6 +44,42 @@ test("a clock of this PC does not give out its time zone, the player's own panel
   assert.ok(q.what === 'design');
   assert.equal((q.panelOf('panel-mine')!.elements.find((e) => e.kind === 'clock') as { zone?: string }).zone, 'utc');
   assert.equal((mine.panel.elements.find((e) => e.kind === 'clock') as { zone?: string }).zone, 'local');
+});
+
+test('a time of day is the same in every time zone when the drawing asks for UTC', () => {
+  const at = Date.UTC(2026, 11, 25, 21, 5, 9);
+  const ends = signalDef('mission.tracked.ends_at');
+  const was = process.env.TZ;
+  const seen: string[][] = [];
+  try {
+    for (const tz of ['Asia/Tokyo', 'America/New_York']) {
+      process.env.TZ = tz;
+      const r = { t: 'number', v: at } as const;
+      seen.push([readingText(r, ends, { utc: true }), readingText(r, ends, { format: 'clock', utc: true }), formatNumber(at, ends, undefined, at, true), clockText(at, 'utc', true), readingText(r, ends)]);
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+  assert.deepEqual(seen, [
+    ['21:05', '21:05', '21:05', '21:05:09', '06:05'],
+    ['21:05', '21:05', '21:05', '21:05:09', '16:05'],
+  ]);
+});
+
+test('every element that writes a number passes the zone on, and none reads the local hours itself', () => {
+  const dir = new URL('../src/components/designer/elements/', import.meta.url);
+  let calls = 0;
+  for (const f of readdirSync(dir)) {
+    const text = readFileSync(new URL(f, dir), 'utf8');
+    assert.doesNotMatch(text, /getHours|getMinutes|toLocale(Time|Date)?String\(\)|toLocaleTimeString|DateTimeFormat/, f);
+    for (const [call] of text.matchAll(/(?:readingText|formatNumber)\((?:[^()]|\([^()]*\))*\)/g)) {
+      calls++;
+      assert.ok(/\butc\b/.test(call) || call.includes("'duration'"), `${f}: ${call}`);
+    }
+  }
+  assert.ok(calls > 12, `${calls}`);
+  assert.match(readFileSync(new URL('../src/components/designer/PictureHost.svelte', import.meta.url), 'utf8'), /drawInUtc\(\)/);
 });
 
 test('the CSS inside loads nothing', () => {

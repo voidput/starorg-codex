@@ -5,10 +5,13 @@
   import LookPreview from './LookPreview.svelte';
   import './designer.css';
   import type { PicturePlan } from '@/lib/designer/picturePlan';
+  import { drawInUtc } from '@/lib/designer/zone';
   import { SAMPLE_MAKER, pageLook } from '@/lib/designer/viewer';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
   let { plan, sample }: { plan: PicturePlan; sample: TelemetrySignals } = $props();
+  // The time zone of this PC is nothing the assistant is told.
+  drawInUtc();
 </script>
 
 <div class="dz" style:width="{plan.w}px" style:height="{plan.h}px" style:background="#05070a" style:overflow="hidden">

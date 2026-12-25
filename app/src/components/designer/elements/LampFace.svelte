@@ -8,16 +8,18 @@
   import type { IconName, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import { TONE_WORD, isMissing, readingText, type Reading } from '@/lib/designer/values';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
   let { label, icon, map, r, def, tone, wrong = false }: { label: string; icon?: IconName; map?: Record<string, string>; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean } = $props();
+  const utc = inUtc();
   const unverified = $derived(!!def && def.family === 'control' && !def.verified);
   /** A warning light that is fine is not lit. */
   const fine = $derived(r.t === 'state' && (r.key === 'nominal' || r.key === 'OK' || r.key === 'NOM'));
   const lit = $derived(!unverified && !fine && ((r.t === 'state' && (r.on === true || (r.on === null && !['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED'].includes(r.key)))) || (r.t === 'bool' && r.v) || (r.t === 'alert' && r.active)));
   /** The state's length in characters: the word shrinks to fit its cell (customPanel.css). */
-  const wordLength = $derived(wrong || isMissing(r) ? 7 : unverified ? 7 : readingText(r, def, { map }).length);
+  const wordLength = $derived(wrong || isMissing(r) ? 7 : unverified ? 7 : readingText(r, def, { map, utc }).length);
   const pending = $derived(!unverified && r.t === 'state' && r.pending);
 </script>
 
@@ -29,7 +31,7 @@
   {:else if unverified}
     <span class="cp-lamp-word" title="This switch's state is not confirmed for every ship: it is not guessed">UNKNOWN</span>
   {:else}
-    <span class="cp-lamp-word">{readingText(r, def, { map })}{#if tone && tone !== 'dim' && tone !== 'ok'}<span class="cp-sr"> ({TONE_WORD[tone]})</span>{/if}{#if pending}<span class="cp-sr"> (changing)</span>{/if}</span>
+    <span class="cp-lamp-word">{readingText(r, def, { map, utc })}{#if tone && tone !== 'dim' && tone !== 'ok'}<span class="cp-sr"> ({TONE_WORD[tone]})</span>{/if}{#if pending}<span class="cp-sr"> (changing)</span>{/if}</span>
   {/if}
   {#if pending}<span class="cp-hatch" aria-hidden="true"></span>{/if}
 </span>

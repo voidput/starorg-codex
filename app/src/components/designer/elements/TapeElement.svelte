@@ -4,9 +4,11 @@
   import type { SignalDef } from '@/lib/designer/signals';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
   import { tapeGap } from '@/lib/designer/fit';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, wrong = false, variant, labelPx = 12 }: { el: TapeEl; r: Reading; def: SignalDef | undefined; wrong?: boolean; variant: string; labelPx?: number } = $props();
+  const utc = inUtc();
   const unit = $derived(def && def.kind.t === 'number' ? def.kind.unit : '');
   const span = $derived(el.span ?? (unit === 'deg' ? 90 : unit === 'm' ? 1000 : 200));
   const step = $derived(el.step ?? span / 8);
@@ -29,7 +31,7 @@
   let h = $state(0);
   /** Up and down where there is height for it; in a wide, low cell the scale runs across in every look. */
   const ladder = $derived(variant === 'ladder' && h >= w * 0.7);
-  const text = $derived(v === null ? '' : readingText(r, def));
+  const text = $derived(v === null ? '' : readingText(r, def, { utc }));
   /** The pointer value's size: the label size, within the tape's height. */
   const px = $derived(Math.max(9, Math.min(labelPx, (ladder ? h / 4 : h / 2.6) || labelPx)));
   // Labels keep clear of the value's box: across, by its width; up and down, by its height.

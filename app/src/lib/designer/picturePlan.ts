@@ -34,7 +34,7 @@ export function pictureScale(w: number, h: number, width: number): number {
   return Math.min(1, Math.max(1, width) / w, PICTURE_MAX_SIDE / w, PICTURE_MAX_SIDE / h);
 }
 
-/** A clock of this PC says its time zone: the picture's shows UTC, under the same name. */
+/** A clock of this PC says its time zone: the picture's shows UTC, under the same name (times inside other elements: zone.ts). */
 function noZone(p: Panel): Panel {
   const out = structuredClone(p) as Panel;
   for (const els of [out.elements, ...Object.values(out.shapes ?? {}).map((x) => x!.elements)])

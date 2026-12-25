@@ -5,9 +5,11 @@
   import { arcPath, polar } from '@/lib/overlay/graphic';
   import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
   import { Glide } from '@/lib/designer/glide';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, variant }: { el: GaugeEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; variant: string } = $props();
+  const utc = inUtc();
   const SEGS = 12;
   const level = $derived(wrong ? null : levelOf(r, def));
   const slides = new Glide();
@@ -45,7 +47,7 @@
     {#if wrong || isMissing(r) || level === null}
       <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || (!isMissing(r) && level === null)} compact />
     {:else}
-      <span class="cp-value">{readingText(r, def)}</span>
+      <span class="cp-value">{readingText(r, def, { utc })}</span>
       {#if tone && tone !== 'dim'}<span class="cp-tone-word">{TONE_WORD[tone]}</span>{/if}
     {/if}
     {#if el.label}<span class="cp-label">{el.label}</span>{/if}
