@@ -422,3 +422,11 @@ test('notification modes: Off, In app, In app + sound (Settings and the Live pag
   );
   for (const m of NOTIFICATION_MODES) assert.ok(m.label && m.hint, m.id);
 });
+
+test('finding an alert: by words of its id, what it says or its severity', async () => {
+  const { ruleMatches, ruleTitle } = await import('../src/lib/telemetryAlerts.ts');
+  const r = { id: 'fuel.hydrogen_low', description: 'Hydrogen fuel under the threshold', severity: 'warn' } as const;
+  for (const q of ['', '  ', 'fuel', 'hydrogen low', 'LOW hydro', 'warning', 'threshold fuel', 'fuel.hydrogen_low']) assert.ok(ruleMatches(r, q), q);
+  assert.equal(ruleTitle('shield_face_down'), 'Shield face down');
+  for (const q of ['shield', 'fuel shield']) assert.ok(!ruleMatches(r, q), q);
+});

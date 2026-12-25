@@ -108,7 +108,7 @@ export const COCKPIT_GROUP: NavGroup = {
       description: 'Yours, ready-made ones and those from packs: open one on a second screen or a phone, display sets and settings',
       key: '',
       children: [
-        { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },
+        { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs, and choose alerts and their sounds', key: '' },
       ],
     },
   ],

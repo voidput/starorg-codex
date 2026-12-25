@@ -12,7 +12,7 @@ export default builtinDesign({
   order: 50,
   made_for: 'touch',
   shape: 'wide',
-  look: 'quarry',
+  look: 'clean',
   sample: 'mining',
   pages: [
     page({

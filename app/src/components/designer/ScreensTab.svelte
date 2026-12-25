@@ -49,7 +49,7 @@
   let nName = $state('');
   let nShape = $state<Shape>('wide');
   let nInput = $state<InputKind>('touch');
-  let nLook = $state('hud');
+  let nLook = $state('clean');
   let keySeq = 0;
   const sample = sampleValues('ship', 40);
   const all = $derived(designsOf(designer.data));

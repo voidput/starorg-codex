@@ -3,6 +3,7 @@ import type { BuiltinLook } from './_looks.ts';
 import f_beacon from './looks/beacon.ts';
 import f_bulkhead from './looks/bulkhead.ts';
 import f_chart_room from './looks/chart-room.ts';
+import f_clean from './looks/clean.ts';
 import f_conduit from './looks/conduit.ts';
 import f_dark from './looks/dark.ts';
 import f_floe from './looks/floe.ts';
@@ -39,6 +40,7 @@ export const LOOK_FILES: readonly BuiltinLook[] = [
   f_beacon,
   f_bulkhead,
   f_chart_room,
+  f_clean,
   f_conduit,
   f_dark,
   f_floe,
