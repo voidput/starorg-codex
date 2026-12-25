@@ -255,8 +255,8 @@
   align-items: center;
   gap: 4px;
   color: var(--look-muted);
-  /* `--n`: its length in characters. It shrinks to fit its cell, to 11 px; then an ellipsis. */
-  font-size: min(var(--look-label-size), 30cqh, max(11px, calc((100cqw - var(--cp-inset, 0px)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  /* `--n`: its length in characters. It shrinks to fit its cell, to 9.5 px; then an ellipsis. */
+  font-size: min(var(--look-label-size), 30cqh, max(9.5px, calc((100cqw - var(--cp-inset, 0px)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
   line-height: 1.15;
   text-transform: var(--look-caps);
   letter-spacing: 0.03em;
@@ -303,12 +303,31 @@
   font-weight: 500;
 }
 .cp-tone-word {
-  font-size: min(calc(11px * var(--cp-k, 1)), 22cqh);
+  font-size: max(11px, min(calc(11px * var(--cp-k, 1)), 22cqh));
   font-weight: 700;
   letter-spacing: 0.06em;
 }
 .cp-value-sm > .cp-tone-word {
   margin-left: 0.4em;
+}
+/* The mark of a tone whose word has no room (elements/ToneMark.svelte). */
+.cp-mark {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 1.05em;
+  margin-inline: 0.1em;
+  border: 1.5px solid var(--look-warn);
+  border-radius: 2px;
+  color: var(--look-warn);
+  font-size: max(11px, 0.8em);
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
+}
+.cp-mark[data-mark='danger'] {
+  border-color: var(--look-danger);
+  background: var(--look-danger);
+  color: var(--look-surface);
 }
 [data-tone='ok'] .cp-tone-word,
 [data-tone='ok'] > .cp-value,
@@ -516,15 +535,13 @@
 .cp-bar[data-tone='danger'] .cp-track {
   background: color-mix(in srgb, var(--look-danger) 34%, var(--look-surface));
 }
-@container (min-width: 150px) and (min-height: 52px) {
-  .cp-bar[data-tone='danger'] .cp-bar-head {
-    align-items: center;
-  }
-  .cp-bar[data-tone='danger'] .cp-value-sm {
-    font-size: calc(var(--look-label-size) * 1.6);
-    font-weight: 800;
-    line-height: 1;
-  }
+.cp-bar[data-big] .cp-bar-head {
+  align-items: center;
+}
+.cp-bar[data-big] .cp-value-sm {
+  font-size: calc(var(--look-label-size) * 1.6);
+  font-weight: 800;
+  line-height: 1;
 }
 .cp-bar[data-tone='danger'] .cp-fill {
   background: var(--look-danger);
@@ -792,6 +809,18 @@
 }
 .cp[data-lamp='tile'] .cp-lamp-dot {
   display: none;
+}
+/* A lamp hardly wider than its name: the name gets the room. */
+@container (max-width: 76px) {
+  .cp-lamp {
+    column-gap: 3px;
+  }
+  .cp-lamp > .cp-label {
+    letter-spacing: 0;
+  }
+  .cp[data-lamp='tile'] .cp-lamp {
+    padding-inline: 2px;
+  }
 }
 /* Fine: a dark tile with a quiet outline. Only caution and fault light it. */
 .cp[data-lamp='tile'] .cp-lamp:not([data-tone='warn'], [data-tone='danger']) {

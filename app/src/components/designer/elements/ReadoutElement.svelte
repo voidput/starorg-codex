@@ -9,6 +9,7 @@
   import type { SignalDef } from '@/lib/designer/signals';
   import { TONE_WORD, isMissing, readingText, unitOf, type Reading } from '@/lib/designer/values';
   import { readoutFit, toneWordPx } from '@/lib/designer/fit';
+  import { FACE_STACK } from '@/lib/designer/look';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
@@ -37,9 +38,12 @@
   let h = $state(0);
   // The variant's own frame takes room: boxed a border and padding, row its left bar.
   const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' || rows ? 10 : 0);
-  const fit = $derived(
-    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : text, unit: missing ? '' : unit, toneWord: drawn, labelPx, valuePx, row: variant === 'row', wide }),
-  );
+  const at = (width: number) =>
+    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : text, unit: missing ? '' : unit, toneWord: drawn, labelPx, valuePx, row: variant === 'row', wide: width });
+  const own = $derived(at(wide));
+  /** A long word in a small cell: a wide face would take it under 11 px, so it is set in the plain one. */
+  const plain = $derived(wide > 1 && own.valuePx < 11);
+  const fit = $derived(plain ? at(1) : own);
 </script>
 
 <div class="cp-readout" data-align={el.align ?? 'start'} data-tone={tone ?? undefined} bind:clientWidth={w} bind:clientHeight={h}>
@@ -50,7 +54,7 @@
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} {wrong} />
   {:else}
     <span class="cp-readout-line" aria-hidden="true">
-      <span class="cp-value" style:font-size="{fit.valuePx}px">{text}{#if unit && fit.unit}<span class="cp-unit">{unit}</span>{/if}</span>
+      <span class="cp-value" style:font-size="{fit.valuePx}px" style:font-family={plain ? FACE_STACK.inter : undefined}>{text}{#if unit && fit.unit}<span class="cp-unit">{unit}</span>{/if}</span>
       {#if drawn && fit.tone}<span class="cp-tone-word" style:font-size="{toneWordPx(fit.labelPx)}px">{drawn}</span>{/if}
     </span>
     <span class="cp-sr">{el.label ? `${el.label}: ` : ''}{text}{unit ? ` ${unit}` : ''}{word ? `, ${word}` : ''}</span>

@@ -6,7 +6,7 @@
  * figure, bold caps with their letter spacing near 0.78 em; 8 % is kept spare), so the choice is a pure function of the cell's size. Node tests
  * (tests/designerfit.test.ts).
  */
-import type { TextSize } from './panel.ts';
+import type { DrawElement, TextSize } from './panel.ts';
 
 /** Width of `chars` characters at `px` (a figure of the bundled faces is about 0.6 em; caps a little wider). */
 export function textWidth(chars: number, px: number, caps = false): number {
@@ -51,6 +51,48 @@ export function surfaceScale(w: number, h: number): number {
 
 /** How much wider a look's face runs than the others (Orbitron is a wide one, Barlow Condensed a narrow one). */
 export const FACE_WIDTH: Readonly<Record<string, number>> = { inter: 1, jetbrains_mono: 1, orbitron: 1.22, barlow_condensed: 0.74 };
+
+/**
+ * A look's label size (titles, names) as drawn at `scale`, CSS px. On a display read at arm's length
+ * (a scale over 1) at least 14 px times it: a narrow face needs 16 to read as well, a wide one 12.
+ * On a tablet or a phone, and in a panel on its own, the look's own size.
+ */
+export function labelSize(size: number, scale: number, wide = 1): number {
+  const least = scale > 1 ? (wide < 1 ? 16 : wide > 1 ? 12 : 14) : 0;
+  return Math.max(size, least) * scale;
+}
+
+const KEYS: ReadonlySet<string> = new Set(['button', 'toggle', 'selector', 'stepper']);
+
+/**
+ * Whether the names in a panel's body, `w` wide, need more room than a wide face leaves them at the
+ * smallest readable size: then the body is set in the plain face and only the title keeps the wide
+ * one (PanelBody). By names and cells alone, so the values never turn it.
+ */
+export function namesTight(elements: readonly DrawElement[], w: number, wide: number, readout = 'plain'): boolean {
+  if (!(w > 0) || wide <= 1) return false;
+  return elements.some((e) => {
+    const cell = (w * e.at[2]) / 24 - 8;
+    const [names, room] = e.kind === 'lamps' ? [e.items.map((x) => x.label ?? x.signal.split('.').at(-1) ?? ''), cell / (e.columns ?? Math.min(4, e.items.length)) - 20] : ['label' in e && typeof e.label === 'string' ? [e.label] : [], KEYS.has(e.kind) ? cell - 16 : e.kind !== 'readout' ? cell : readout === 'row' ? cell / 2 : readout === 'boxed' ? cell - 16 : cell];
+    // A bar's name shares its line with the figure and a mark, a timer's with its icon.
+    const beside = e.kind === 'bar' && e.dir !== 'up' ? 6 : e.kind === 'timer' ? 2 : 'icon' in e && e.icon ? 2 : 0;
+    return names.some((n) => textWidth(n.length + beside, MIN_WORD_PX, true) * wide > room);
+  });
+}
+
+/**
+ * How many columns a grid of lamps gets in `w` by `h`: `want`, or fewer where a name would have to
+ * go under the smallest readable size and the rows stay high enough for name and state (34 px).
+ */
+export function lampColumns(i: { w: number; h: number; n: number; name: number; want: number; wide?: number }): number {
+  if (!(i.w > 0 && i.h > 0)) return i.want;
+  const need = textWidth(i.name, MIN_WORD_PX, true) * (i.wide ?? 1) + 18;
+  for (let c = i.want; c >= 1; c--) {
+    if (c < i.want && i.h / Math.ceil(i.n / c) < 38) break;
+    if (i.w / c - 4 >= need) return c;
+  }
+  return i.want;
+}
 
 export interface ReadoutFitIn {
   /** The cell's inner size, CSS px. */
@@ -135,12 +177,13 @@ export function wordPx(chars: number, w: number, px: number): number {
   return Math.round(Math.max(Math.min(px, MIN_WORD_PX), Math.min(px, w / textWidth(chars, 1, true))) * 10) / 10;
 }
 
-/** A bar's words: its label at one end, its value and tone word at the other. The tone word goes first, then the type shrinks. */
-export function barFit(i: { w: number; h: number; label: string; value: string; toneWord: string; labelPx: number; stacked: boolean; wide?: number }): { px: number; tone: boolean } {
+/** A bar's words: its label at one end, its value and tone word at the other. The tone word goes first (`mark`: a "!" stands for it), then the type shrinks. */
+export function barFit(i: { w: number; h: number; label: string; value: string; toneWord: string; mark?: boolean; /** The value is drawn this much larger (a danger). */ big?: number; labelPx: number; stacked: boolean; wide?: number }): { px: number; tone: boolean } {
   const w = i.w / (i.wide ?? 1);
   if (!(w > 0)) return { px: i.labelPx, tone: !!i.toneWord };
   const px = Math.min(i.labelPx, Math.max(MIN_WORD_PX, i.h * 0.4));
-  const chars = (tone: boolean) => (i.stacked ? Math.max(i.label.length, i.value.length, tone ? i.toneWord.length : 0) : i.label.length + i.value.length + 1 + (tone ? i.toneWord.length + 1 : 0));
+  const value = i.value.length * (i.big ?? 1);
+  const chars = (tone: boolean) => (i.stacked ? Math.max(i.label.length, value, tone ? i.toneWord.length : 0) : i.label.length + value + 1 + (tone ? i.toneWord.length + 1 : i.mark ? 2 : 0));
   // The tone word is drawn at 22 % of the cell's height at most: under 11 px it says nothing.
   const tone = !!i.toneWord && i.h * 0.22 >= MIN_WORD_PX && textWidth(chars(true), px, true) <= w;
   return { px: wordPx(chars(tone), w, px), tone };

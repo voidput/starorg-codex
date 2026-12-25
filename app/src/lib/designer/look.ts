@@ -431,7 +431,7 @@ export function parseLook(v: unknown, opts: { textLength?: number } = {}): LookP
 
 // ---- CSS ----------------------------------------------------------------------------------------
 
-const FACE_STACK: Record<Look['type']['face'], string> = {
+export const FACE_STACK: Record<Look['type']['face'], string> = {
   inter: "'Inter Variable', system-ui, sans-serif",
   jetbrains_mono: "'JetBrains Mono Variable', ui-monospace, monospace",
   orbitron: "'Orbitron Variable', system-ui, sans-serif",

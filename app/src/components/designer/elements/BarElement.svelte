@@ -3,8 +3,9 @@
   import type { BarEl, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
   import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
-  import { barFit } from '@/lib/designer/fit';
+  import { MIN_WORD_PX, barFit } from '@/lib/designer/fit';
   import { Glide } from '@/lib/designer/glide';
+  import ToneMark from './ToneMark.svelte';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, labelPx = 14, wide = 1 }: { el: BarEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; labelPx?: number; wide?: number } = $props();
@@ -17,16 +18,19 @@
   let w = $state(0);
   let h = $state(0);
   // Upright, the words sit beside the track, one under the other.
-  const fit = $derived(barFit({ w: el.dir === 'up' ? w - 28 : w, h, label: el.label ?? '', value: missing ? 'NO DATA' : text, toneWord: word, labelPx, stacked: el.dir === 'up', wide }));
+  const at = (big: number) => barFit({ w: el.dir === 'up' ? w - 28 : w, h, label: el.label ?? '', value: missing ? 'NO DATA' : text, toneWord: word, mark: tone === 'warn' || tone === 'danger', big, labelPx, stacked: el.dir === 'up', wide });
+  /** Too low: the value large beside its name, where the name need not go to the smallest size for it. */
+  const big = $derived(tone === 'danger' && w >= 142 && h >= 44 && at(1.6).px > MIN_WORD_PX);
+  const fit = $derived(at(big ? 1.6 : 1));
 </script>
 
-<div class="cp-bar" data-dir={el.dir ?? 'right'} data-tone={tone ?? undefined} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="cp-bar" data-dir={el.dir ?? 'right'} data-tone={tone ?? undefined} data-big={big || undefined} bind:clientWidth={w} bind:clientHeight={h}>
   <span class="cp-bar-head" style:--look-label-size="{fit.px}px">
     {#if el.label}<span class="cp-label">{el.label}</span>{/if}
     {#if wrong || isMissing(r) || level === null}
       <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || (!isMissing(r) && level === null)} compact />
     {:else}
-      <span class="cp-value cp-value-sm">{text}{#if word && fit.tone} <span class="cp-tone-word">{word}</span>{:else if word}<span class="cp-sr"> {word}</span>{/if}</span>
+      <span class="cp-value cp-value-sm">{text}{#if word && fit.tone} <span class="cp-tone-word">{word}</span>{:else if word}<ToneMark {tone} /><span class="cp-sr"> {word}</span>{/if}</span>
     {/if}
   </span>
   <span class="cp-track" role="meter" aria-label={el.label ?? def?.id ?? 'Level'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={level === null ? undefined : Math.round(level * 100)} aria-valuetext={text}>

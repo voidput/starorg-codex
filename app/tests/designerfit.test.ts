@@ -2,7 +2,7 @@
 // beside its label, then drops its unit and last its label; the value is never cut.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_WORD_PX, SIZE_FACTOR, barFit, readoutFit, surfaceScale, tapeGap, textWidth, warningHeight, wordPx } from '../src/lib/designer/fit.ts';
+import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, barFit, readoutFit, labelSize, lampColumns, namesTight, surfaceScale, tapeGap, textWidth, warningHeight, wordPx } from '../src/lib/designer/fit.ts';
 
 const base = { label: 'Speed', value: '263', unit: 'm/s', toneWord: 'CAUTION', labelPx: 12, valuePx: 22, row: false };
 
@@ -81,4 +81,29 @@ test('a message line that warns covers the titles below it whole or not at all, 
   assert.equal(warningHeight(60, 90, 36), 90, 'no title is cut in half');
   assert.equal(warningHeight(100, 200, 36), 100, 'high enough as it is');
   assert.equal(warningHeight(35, 0, 36), 35, 'nothing below it to grow over');
+});
+
+test('titles and names on a display at arm\'s length: at least 14 px times its scale, the look\'s own size elsewhere', () => {
+  const strip = surfaceScale(2560, 720);
+  assert.equal(labelSize(12, strip), 14 * strip);
+  assert.equal(labelSize(12, strip, FACE_WIDTH.barlow_condensed), 16 * strip);
+  assert.equal(labelSize(11, strip, FACE_WIDTH.orbitron), 12 * strip);
+  assert.equal(labelSize(17, strip), 17 * strip, 'a larger one keeps its size');
+  assert.equal(labelSize(12, 1), 12);
+});
+
+test('a wide face: the body goes plain where its names would not fit, by names and cells alone', () => {
+  const lamps = { kind: 'lamps', at: [0, 0, 24, 24], items: [{ signal: 'a.weapons', label: 'Weapons' }, { signal: 'a.quantum', label: 'Quantum' }, { signal: 'a.hull', label: 'Hull' }, { signal: 'a.fuel', label: 'Fuel' }] } as never;
+  assert.equal(namesTight([lamps], 240, FACE_WIDTH.orbitron!), true);
+  assert.equal(namesTight([lamps], 600, FACE_WIDTH.orbitron!), false);
+  assert.equal(namesTight([lamps], 240, 1), false, 'a plain face has nothing to change to');
+  assert.equal(namesTight([lamps], 0, FACE_WIDTH.orbitron!), false, 'not measured yet');
+});
+
+test('lamps: fewer columns before a name is too small, never rows too low for name and state', () => {
+  const l = { n: 7, name: 7, want: 4 };
+  assert.equal(lampColumns({ ...l, w: 600, h: 200 }), 4);
+  assert.equal(lampColumns({ ...l, w: 240, h: 200 }), 2);
+  assert.equal(lampColumns({ ...l, w: 240, h: 60 }), 4);
+  assert.equal(lampColumns({ ...l, w: 0, h: 0 }), 4);
 });
