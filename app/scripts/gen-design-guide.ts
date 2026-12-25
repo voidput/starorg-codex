@@ -146,7 +146,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
 export const COMMON: Fields = {
   at: { t: 'at', req: true, about: `[x, y, w, h] in whole cells of the panel's own ${PANEL_GRID} by ${PANEL_GRID} grid. Elements of one list may not overlap.` },
   show: rule('Drawn only while it holds; its place stays empty.'),
-  size: oneOf(SIZES, `Text size; only for kinds that draw words or figures. Figures are the look's value size times ${SIZES.map((z) => `${SIZE_FACTOR[z].value} (${z})`).join(', ')}; words shrink to ${MIN_WORD_PX} px in a tight place.`),
+  size: oneOf(SIZES, `Text size; only for kinds that draw words or figures. Figures are the look's value size times ${SIZES.map((z) => `${SIZE_FACTOR[z].value} (${z})`).join(', ')}; ${SIZES.at(-1)} is the largest, and words shrink to ${MIN_WORD_PX} px in a tight place. Larger still: a look with a larger value_size.`),
 };
 
 const cells: Field = { t: 'numbers', about: `[columns, rows] on a page, at most [${PAGE_COLS}, ${PAGE_MAX_ROWS}]; a page is ${PAGE_ROWS} rows high.` };

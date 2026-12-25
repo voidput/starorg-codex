@@ -82,7 +82,7 @@ pub fn definitions() -> Vec<ToolDef> {
                     "document": {"type": "object", "description": "The whole Share file, as design_read gives it (design_guide, topic overview)."},
                     "replaces": {"type": "object", "description": "Only for a change of one of the player's own items: its id, and the `rev` design_read gave with it.",
                         "properties": {"id": {"type": "string"}, "rev": {"type": "integer"}}, "required": ["id", "rev"], "additionalProperties": false},
-                    "own": {"type": "object", "description": "For a changed design, with every hand-in: `own` from design_read, for the panels and looks of the file as it is now that are changed versions of the player's (e.g. {\"u0\": \"panel-1\"}). Leave out the ones you added; those left out are saved as new.",
+                    "own": {"type": "object", "description": "For a changed design, with every hand-in: `own` from design_read, for the panels and looks of the file as it is now that are changed versions of the player's (e.g. {\"u0\": \"panel-1\"}). Keep the entry of every panel and look that is still in the file, also those you did not change, and leave out the ones you added: what is left out is saved as a new one. A changed panel changes in every design of the player's that uses it.",
                         "additionalProperties": {"type": "string"}},
                     "draft": draft_id("The id of your earlier draft that this one takes the place of."),
                     "round": {"type": "integer", "minimum": 1, "description": "With `draft`: the round you improved. Refused when somebody handed in another since."}
