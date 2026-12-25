@@ -670,7 +670,9 @@ off until you turn it on; the switch, the port and each overlay's settings are s
 - **Add to OBS** connects, only when you press it, to OBS's own WebSocket server on
   `127.0.0.1` (port 4455 unless you change it; any other address is refused before a
   connection), and asks OBS to create or update one Browser Source with the overlay's address
-  and size. The OBS password you type is used for that one connection, never written to a
+  and size. To find a source you already made for this overlay, it asks OBS for the address of
+  its Browser Sources, the app's own first and the others only when none of those matches; the
+  addresses are compared on this PC and never kept, logged or shown. The OBS password you type is used for that one connection, never written to a
   log, an error, Activity or `config.toml`. With **Remember the password on this PC** on, it
   is kept in the OS keyring (Windows Credential Manager, or the Secret Service on Linux; an
   owner-only file `starorg-tokens/obs-websocket.token` in the app's config folder where there is
