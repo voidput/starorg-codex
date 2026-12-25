@@ -55,7 +55,9 @@ Where a section below differs, this one is right.
 - **What a display opens with** (`firstOpen` in `lib/displaySets.ts`, asked by the button, the menu
   and the open with the game): a stored screen, or `starorg.cockpit.<window>.chosen` = `1` (written
   with every choice, also Classic pages and a set's line), stays. Neither: Full dashboard, stored
-  like a pick; when the display saved a place, frame or page before (1.x), a toast says so, once. A
+  like a pick; when the display was open before (it wrote `starorg.telemetry.display.shown`, which only an open
+  display does, from 1.12), a toast says so, once, and stays until dismissed. Display settings shows
+  what a display opens with (`opensWith`), so Classic pages is a pick there. A
   stored nothing still means the classic pages for a chosen display, a set and a device.
 - Every older id, `?screen=` value and open link still names its page (`tests/nav.test.ts`). The
   palette names the parent ("Sharing: Team relay", `fullLabel`).

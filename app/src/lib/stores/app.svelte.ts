@@ -60,8 +60,8 @@ class AppState {
   screen = $state<ScreenId>(FIRST.screen);
   /** Cockpits opens its "Display settings" part on its next open (a link to the older Display window page). */
   displaySettings = $state(FIRST.settings);
-  /** Cockpit view opens in full window on its next open ("This window" on a cockpit's card). */
-  viewFull = $state(false);
+  /** What Cockpit view shows on its next open, taken once by it (`viewHere`, lib/designer/show.ts): kept here too, so it needs no storage. */
+  viewNext: { id: string; full: boolean } | null = null;
   /** Bumped on every navigation so the frame moves focus to <main>. */
   navSeq = $state(0);
   /** Refresh counter: screens reload their data when this or the channel changes. */

@@ -2,7 +2,7 @@
  * Toasts (spec 9.6): info/success in one polite live region; errors are role=alert.
  * Errors and warnings stay until dismissed (a warning from an apply is something to read);
  * info and success leave after 5 s, paused while the pointer or focus is on the stack.
- * At most 5 non-error toasts are kept; errors are never evicted.
+ * At most 5 non-error toasts are kept; errors, and those told to stay, are never evicted.
  */
 export type ToastTone = 'info' | 'success' | 'warning' | 'error';
 
@@ -12,6 +12,8 @@ export interface Toast {
   title: string;
   detail?: string | null;
   action?: { label: string; run: () => void };
+  /** Stays until dismissed, whatever comes after it. */
+  stay?: boolean;
 }
 
 const AUTO_MS = 5000;
@@ -49,15 +51,15 @@ export function pauseToasts(paused: boolean): void {
 
 /**
  * `autoMs`: leave after this long whatever the tone (a live alert is stale once read; an
- * error never takes it).
+ * error never takes it); null: until it is dismissed.
  */
-export function toast(tone: ToastTone, title: string, detail?: string | null, action?: Toast['action'], autoMs?: number): number {
+export function toast(tone: ToastTone, title: string, detail?: string | null, action?: Toast['action'], autoMs?: number | null): number {
   const id = next++;
-  const others = toasts.list.filter((t) => t.tone !== 'error');
+  const others = toasts.list.filter((t) => t.tone !== 'error' && !t.stay);
   const drop = new Set(others.slice(0, Math.max(0, others.length - (KEEP - 1))).map((t) => t.id));
   for (const d of drop) dismiss(d);
-  toasts.list = [...toasts.list, { id, tone, title, detail, action }];
-  const auto = tone === 'error' ? undefined : (autoMs ?? (tone === 'info' || tone === 'success' ? AUTO_MS : undefined));
+  toasts.list = [...toasts.list, { id, tone, title, detail, action, stay: autoMs === null }];
+  const auto = tone === 'error' || autoMs === null ? undefined : (autoMs ?? (tone === 'info' || tone === 'success' ? AUTO_MS : undefined));
   if (auto !== undefined) {
     timers.set(id, { left: auto, started: Date.now(), handle: null });
     arm(id);

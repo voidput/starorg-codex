@@ -268,10 +268,12 @@ test('a display nobody picked a screen for opens with Full dashboard once; every
   // What the store asks (displays.svelte.ts `#firstScreen`), over what is stored.
   const at = (o: Record<string, string>, slot: 1 | 2 = 1) => firstOpen({ screen: o[VIEW_DESIGN_KEY(viewWin(slot))] ?? null, chosen: VIEW_CHOSEN_KEY(viewWin(slot)) in o, used: usedBefore(store(o), slot) });
   assert.equal(at({}), 'new', 'never opened, never chose');
-  // 1.x: one display, which saved its place, frame and page and showed the classic pages.
-  for (const k of ['window', 'frame', 'page']) assert.equal(at({ [`starorg.telemetry.display.${k}`]: 'x' }), 'upgrade', k);
-  assert.equal(at({ 'starorg.telemetry.display.window': 'x' }, 2), 'new', 'display 2 is its own');
-  const used = { 'starorg.telemetry.display.window': 'x' };
+  // The settings save these without an open: no reason to speak of the pages it had.
+  assert.equal(at({ 'starorg.telemetry.display.window': 'x', 'starorg.telemetry.display.frame': 'borderless', 'starorg.telemetry.display.page': 'missions' }), 'new');
+  // 1.12 and 1.13 (the only 1.x with the display) said the shown page as it opened, under this key.
+  assert.equal(at({ 'starorg.telemetry.display.shown': 'cockpit' }), 'upgrade');
+  assert.equal(at({ 'starorg.telemetry.display.shown': 'cockpit' }, 2), 'new', 'display 2 is its own');
+  const used = { 'starorg.telemetry.display.shown': 'cockpit' };
   assert.equal(at({ ...used, [VIEW_CHOSEN_KEY('display')]: '1' }), 'keep', 'chose Classic pages');
   assert.equal(at({ ...used, [VIEW_DESIGN_KEY('display')]: 'mine' }), 'keep', 'has a screen, picked before the marker was there');
   // The marker is written with every choice, the display's own Classic pages button and a set's line included.
@@ -279,7 +281,12 @@ test('a display nobody picked a screen for opens with Full dashboard once; every
   assert.match(read('lib/designer/screenChoice.ts'), /localStorage\.setItem\(VIEW_CHOSEN_KEY\(win\), '1'\);/);
   assert.match(read('DisplayApp.svelte'), /function classicPages\(\) \{\s*designId = null;\s*writeScreen\(win, null\);/);
   const s = read('lib/stores/displays.svelte.ts');
-  assert.match(s, /this\.setScreen\(slot, e\.screen, e\.screen_name\);/);
+  assert.match(s, /this\.setScreen\(slot, e\.screen, e\.screen_name\)/);
+  // Only an open display writes the shown page.
+  assert.match(read('DisplayApp.svelte'), /\$effect\(\(\) => publishShown\(page\)\);/);
+  assert.doesNotMatch(read('components/telemetry/displays/DisplaySettings.svelte'), /publishShown/);
+  // Display settings shows what a display opens with, so Classic pages is a pick that is kept.
+  assert.match(read('components/telemetry/displays/DisplaySettings.svelte'), /<ScreenSelect [^\n]*value=\{opensWith\}[^\n]*pickScreen\(slot, id, name\)/);
   // The button, a menu pick and the open when the game starts all ask first.
   assert.match(s, /this\.#firstScreen\(slot\);\s*await displayWin\.openSlot\(slot\);/);
   assert.match(s, /this\.#firstScreen\(b\.slot\);\s*await displayWin\.openSlot\(b\.slot, false\);/);

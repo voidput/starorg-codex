@@ -644,7 +644,7 @@ const shots = [
     await d.getByRole('button', { name: 'Add a display' }).click();
     await d.getByRole('button', { name: 'Add a display' }).click();
     if (await d.getByRole('button', { name: 'Add a display' }).count()) throw new Error('a fourth display is offered');
-    await d.getByLabel('Screen of display 1').selectOption({ label: 'Flight' });
+    await d.getByLabel('Cockpit of display 1').selectOption({ label: 'Flight' });
     if (!(await d.getByLabel('Window of display 1').locator('option', { hasText: 'Fullscreen' }).isDisabled())) throw new Error('fullscreen without a monitor');
     await d.getByLabel('Monitor of display 1').selectOption({ index: 2 });
     await d.getByLabel('Window of display 1').selectOption('fullscreen');
@@ -675,7 +675,7 @@ const shots = [
     await p.getByRole('button', { name: 'Save as a set' }).click();
     const d = p.getByRole('dialog', { name: 'New display set' });
     if ((await d.getByLabel('Monitor of display 1').inputValue()) !== '1') throw new Error('the monitor of display 1 is not kept');
-    if (!/missing: Old desk/.test(await d.getByLabel('Screen of display 3').innerText())) throw new Error('the missing screen is not kept');
+    if (!/missing: Old desk/.test(await d.getByLabel('Cockpit of display 3').innerText())) throw new Error('the missing screen is not kept');
     await d.getByLabel('Name').fill('Saved from open');
     await d.getByRole('button', { name: 'Save' }).click();
     await d.waitFor({ state: 'detached' });
@@ -756,14 +756,17 @@ const shots = [
       return { screen: await p.evaluate(() => localStorage.getItem('starorg.cockpit.display.design')), said };
     };
     const place = JSON.stringify({ width: 1200, height: 600, x: null, y: null, fullscreen: false, monitor: null });
+    const SHOWN = 'starorg.telemetry.display.shown';
     const full = 'builtin-design-dashboard';
     const fresh = await go({});
     if (fresh.screen !== full || fresh.said[0]) throw new Error(`never opened: ${JSON.stringify(fresh)}`);
-    const old = await go({ 'starorg.telemetry.display.window': place, 'starorg.telemetry.display.page': 'missions' });
+    const set = await go({ 'starorg.telemetry.display.window': place, 'starorg.telemetry.display.frame': 'borderless', 'starorg.telemetry.display.page': 'missions' });
+    if (set.screen !== full || set.said[0]) throw new Error(`only set up, never opened: ${JSON.stringify(set)}`);
+    const old = await go({ 'starorg.telemetry.display.window': place, [SHOWN]: 'missions' });
     if (old.screen !== full || old.said[0] !== 1) throw new Error(`a 1.x display: ${JSON.stringify(old)}`);
-    const classic = await go({ 'starorg.telemetry.display.window': place, 'starorg.cockpit.display.chosen': '1' });
+    const classic = await go({ [SHOWN]: 'cockpit', 'starorg.cockpit.display.chosen': '1' });
     if (classic.screen !== null || classic.said.some(Boolean)) throw new Error(`Classic pages picked: ${JSON.stringify(classic)}`);
-    const mine = await go({ 'starorg.telemetry.display.window': place, 'starorg.cockpit.display.design': 'builtin-design-combat' });
+    const mine = await go({ [SHOWN]: 'cockpit', 'starorg.cockpit.display.design': 'builtin-design-combat' });
     if (mine.screen !== 'builtin-design-combat' || mine.said.some(Boolean)) throw new Error(`a screen picked: ${JSON.stringify(mine)}`);
     await closeDisplays(p);
   }, '&telemetry=on'],
@@ -774,7 +777,7 @@ const shots = [
     await d.getByLabel('Name').fill('Whole desk');
     const add = d.getByRole('button', { name: 'Add a phone or tablet' });
     await add.click();
-    const screens = d.getByLabel('Screen of phone or tablet 1');
+    const screens = d.getByLabel('Cockpit of phone or tablet 1');
     if (await screens.locator('option', { hasText: 'Classic pages' }).count()) throw new Error('a device is offered the classic pages');
     await screens.selectOption({ label: 'Combat' });
     await add.click();
@@ -819,7 +822,7 @@ const shots = [
     await p.getByRole('button', { name: 'Save as a set' }).click();
     const d = p.getByRole('dialog', { name: 'New display set' });
     if ((await d.getByLabel('Device of phone or tablet 1').inputValue()) !== '0011223344556677') throw new Error('the tablet is not taken');
-    if (await d.getByLabel('Screen of display 1').count()) throw new Error('a display that is not open');
+    if (await d.getByLabel('Cockpit of display 1').count()) throw new Error('a display that is not open');
   }, '&telemetry=on&lan=on'],
   ['cockpit-devices-no-lan', 'tele-display', async (p) => {
     await withSet(p, DEVICE_SET);
