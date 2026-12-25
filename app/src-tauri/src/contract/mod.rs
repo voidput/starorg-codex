@@ -12,9 +12,12 @@
 //! is a straight `invoke(name, { req })`.
 
 pub mod assets;
+pub mod cockpit;
 pub mod dev;
+pub mod devices;
 pub mod finder;
 pub mod fleet;
+pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock;
@@ -25,7 +28,11 @@ pub mod mock_commodities;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_dev;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_devices;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_finder;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -33,17 +40,25 @@ pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_overlay;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_packs;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_patch_repos;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_plugins;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_relay;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+pub mod open;
 pub mod overlay;
+pub mod packs;
+pub mod plugins;
 pub mod real;
 pub mod relay;
 pub mod schema;
+pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
 pub mod types;
@@ -68,7 +83,10 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half.
+/// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; content packs the
+/// [`packs::PacksBackend`] half;
+/// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -76,6 +94,11 @@ pub trait Backend:
     + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
+    + plugins::PluginBackend
+    + devices::DeviceBackend
+    + joysticks::JoystickBackend
+    + packs::PacksBackend
+    + cockpit::CockpitBackend
     + Send
     + Sync
     + 'static
@@ -160,6 +183,9 @@ pub trait Backend:
     /// One mineral in full: places with their quality, rock profile, difficulty and the
     /// laser estimate.
     fn mining_detail(&self, req: MiningDetailRequest) -> CmdResult<MiningInfo>;
+    /// What a scanned RS signature can be: the rocks and how many of them, with the ores they
+    /// can hold; the closest when nothing adds up. The MCP tool `scan_signature` answers the same.
+    fn mining_scan(&self, req: MiningScanRequest) -> CmdResult<MiningScan>;
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile>;
     fn preset_profile(&self, preset: Preset) -> CmdResult<Profile>;
     fn save_profile(&self, req: SaveProfileRequest) -> CmdResult<Profile>;
@@ -300,6 +326,8 @@ pub trait Backend:
     fn mcp_status(&self) -> CmdResult<McpStatus>;
     /// Start (`enabled: true`) or stop the server; returns its state.
     fn set_mcp_enabled(&self, req: McpToggle) -> CmdResult<McpStatus>;
+    /// The server's memory-only switch and its start attempts (the Plugins list's row).
+    fn mcp_switch(&self) -> crate::mcp::McpSwitch;
 
     // Memory limit of the Developer mode and MCP workers (addendum 7.18).
     fn memory_status(&self) -> CmdResult<MemoryStatus>;
@@ -398,6 +426,7 @@ commands! {
     commodity_detail(req: CommodityDetailRequest) -> CommodityInfo;
     mining_list(req: MiningListRequest) -> MiningDirectory;
     mining_detail(req: MiningDetailRequest) -> MiningInfo;
+    mining_scan(req: MiningScanRequest) -> MiningScan;
     get_profile(req: ChannelRef) -> Profile;
     preset_profile(preset: Preset) -> Profile;
     save_profile(req: SaveProfileRequest) -> Profile;
@@ -545,6 +574,7 @@ macro_rules! contract_handler {
             $crate::contract::commodity_detail,
             $crate::contract::mining_list,
             $crate::contract::mining_detail,
+            $crate::contract::mining_scan,
             $crate::contract::get_profile,
             $crate::contract::preset_profile,
             $crate::contract::save_profile,
@@ -699,6 +729,10 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_sound_rename,
             $crate::contract::telemetry::telemetry_sound_delete,
             $crate::contract::telemetry::telemetry_sound_data,
+            $crate::contract::telemetry::telemetry_log_watches,
+            $crate::contract::telemetry::telemetry_log_watch_save,
+            $crate::contract::telemetry::telemetry_log_watch_remove,
+            $crate::contract::telemetry::telemetry_log_watch_test,
             $crate::contract::telemetry::telemetry_gamelog,
             $crate::contract::telemetry::telemetry_people_clear,
             $crate::contract::telemetry::telemetry_sessions,
@@ -709,6 +743,7 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_mission_history_clear,
             $crate::contract::telemetry::telemetry_mission_cooldowns,
             $crate::contract::telemetry::telemetry_control_states,
+            $crate::contract::telemetry::telemetry_signals,
             $crate::contract::telemetry::telemetry_bridge_status,
             $crate::contract::telemetry::telemetry_bridge_configure,
             $crate::contract::telemetry::telemetry_bridge_triggers,
@@ -716,6 +751,7 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_display_open,
             $crate::contract::telemetry::telemetry_display_close,
             $crate::contract::telemetry::telemetry_display_status,
+            $crate::contract::telemetry::telemetry_display_windows,
             $crate::contract::telemetry::telemetry_display_mode,
             $crate::contract::telemetry::telemetry_display_monitors,
             $crate::contract::relay::relay_status,
@@ -729,6 +765,7 @@ macro_rules! contract_handler {
             $crate::contract::relay::relay_accept_join,
             $crate::contract::relay::relay_pending_link,
             $crate::contract::relay::relay_dismiss_link,
+            $crate::contract::open::open_pending_link,
             $crate::contract::lan::lan_status,
             $crate::contract::lan::lan_configure,
             $crate::contract::lan::lan_pair_begin,
@@ -737,6 +774,7 @@ macro_rules! contract_handler {
             $crate::contract::lan::lan_pair_cancel,
             $crate::contract::lan::lan_pair_decide,
             $crate::contract::lan::lan_device_update,
+            $crate::contract::lan::lan_device_screen,
             $crate::contract::lan::lan_device_remove,
             $crate::contract::lan::lan_devices_clear,
             $crate::contract::overlay::overlay_status,
@@ -748,6 +786,44 @@ macro_rules! contract_handler {
             $crate::contract::overlay::overlay_url,
             $crate::contract::overlay::overlay_sample,
             $crate::contract::overlay::overlay_test_alert,
+            $crate::contract::plugins::plugins_list,
+            $crate::contract::plugins::plugin_set_enabled,
+            $crate::contract::plugins::plugin_retry,
+            $crate::contract::plugins::plugins_audit,
+            $crate::contract::devices::devices_list,
+            $crate::contract::devices::device_outputs,
+            $crate::contract::devices::device_bindings,
+            $crate::contract::devices::device_binding_save,
+            $crate::contract::devices::device_binding_delete,
+            $crate::contract::devices::device_options_save,
+            $crate::contract::devices::device_forget,
+            $crate::contract::devices::device_test_output,
+            $crate::contract::devices::device_retry,
+            $crate::contract::devices::device_try,
+            $crate::contract::devices::device_layout_export,
+            $crate::contract::devices::device_layout_import,
+            $crate::contract::devices::device_bindings_copy,
+            $crate::contract::devices::signals_catalogue,
+            $crate::contract::joysticks::joystick_slots,
+            $crate::contract::joysticks::joystick_slots_save,
+            $crate::contract::overlay::overlay_obs_info,
+            $crate::contract::overlay::overlay_obs_add,
+            $crate::contract::overlay::overlay_obs_forget,
+            $crate::contract::packs::packs_list,
+            $crate::contract::packs::packs_preview_file,
+            $crate::contract::packs::packs_preview_folder,
+            $crate::contract::packs::packs_cancel_preview,
+            $crate::contract::packs::packs_install,
+            $crate::contract::packs::packs_remove_plan,
+            $crate::contract::packs::packs_remove,
+            $crate::contract::packs::packs_set_kind,
+            $crate::contract::packs::packs_start_clean,
+            $crate::contract::packs::packs_sound_data,
+            $crate::contract::packs::packs_documents,
+            $crate::contract::packs::packs_export_options,
+            $crate::contract::packs::packs_export,
+            $crate::contract::cockpit::cockpit_layouts_get,
+            $crate::contract::cockpit::cockpit_layouts_save,
         ]
     };
 }
@@ -789,6 +865,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "commodity_detail",
     "mining_list",
     "mining_detail",
+    "mining_scan",
     "get_profile",
     "preset_profile",
     "save_profile",
@@ -943,6 +1020,10 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_sound_rename",
     "telemetry_sound_delete",
     "telemetry_sound_data",
+    "telemetry_log_watches",
+    "telemetry_log_watch_save",
+    "telemetry_log_watch_remove",
+    "telemetry_log_watch_test",
     "telemetry_gamelog",
     "telemetry_people_clear",
     "telemetry_sessions",
@@ -953,6 +1034,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_mission_history_clear",
     "telemetry_mission_cooldowns",
     "telemetry_control_states",
+    "telemetry_signals",
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",
@@ -960,6 +1042,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_display_open",
     "telemetry_display_close",
     "telemetry_display_status",
+    "telemetry_display_windows",
     "telemetry_display_mode",
     "telemetry_display_monitors",
     "relay_status",
@@ -973,6 +1056,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "relay_accept_join",
     "relay_pending_link",
     "relay_dismiss_link",
+    "open_pending_link",
     "lan_status",
     "lan_configure",
     "lan_pair_begin",
@@ -981,6 +1065,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",
+    "lan_device_screen",
     "lan_device_remove",
     "lan_devices_clear",
     "overlay_status",
@@ -992,6 +1077,44 @@ pub const COMMAND_NAMES: &[&str] = &[
     "overlay_url",
     "overlay_sample",
     "overlay_test_alert",
+    "plugins_list",
+    "plugin_set_enabled",
+    "plugin_retry",
+    "plugins_audit",
+    "devices_list",
+    "device_outputs",
+    "device_bindings",
+    "device_binding_save",
+    "device_binding_delete",
+    "device_options_save",
+    "device_forget",
+    "device_test_output",
+    "device_retry",
+    "device_try",
+    "device_layout_export",
+    "device_layout_import",
+    "device_bindings_copy",
+    "signals_catalogue",
+    "joystick_slots",
+    "joystick_slots_save",
+    "overlay_obs_info",
+    "overlay_obs_add",
+    "overlay_obs_forget",
+    "packs_list",
+    "packs_preview_file",
+    "packs_preview_folder",
+    "packs_cancel_preview",
+    "packs_install",
+    "packs_remove_plan",
+    "packs_remove",
+    "packs_set_kind",
+    "packs_start_clean",
+    "packs_sound_data",
+    "packs_documents",
+    "packs_export_options",
+    "packs_export",
+    "cockpit_layouts_get",
+    "cockpit_layouts_save",
 ];
 
 #[cfg(test)]
@@ -1001,11 +1124,19 @@ mod tests_assets;
 #[cfg(test)]
 mod tests_dev;
 #[cfg(test)]
+mod tests_devices;
+#[cfg(test)]
+mod tests_joysticks;
+#[cfg(test)]
 mod tests_lan;
 #[cfg(test)]
 mod tests_loot;
 #[cfg(test)]
 mod tests_overlay;
+#[cfg(test)]
+mod tests_packs;
+#[cfg(test)]
+mod tests_plugins;
 #[cfg(test)]
 mod tests_relay;
 #[cfg(test)]

@@ -1,0 +1,8 @@
+# expect: plugin.description Description
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "one\ntwo"
+version = "1.0.0"
+api = "1"
+kind = ["sink"]

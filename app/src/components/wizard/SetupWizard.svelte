@@ -22,7 +22,7 @@
   import StepPrefs from './StepPrefs.svelte';
   import StepReview from './StepReview.svelte';
   import StepApply from './StepApply.svelte';
-  import { STEPS, blocker, reviewBlock, clearDraft, defaultPrefs, emptyDraft, ensureChoices, loadDraft, prefsFrom, request, saveDraft, withPrefs, type Draft, type StepId } from './draft.svelte';
+  import { STEPS, ackBlock, blocker, reviewBlock, clearDraft, defaultPrefs, emptyDraft, ensureChoices, foreignPicked, loadDraft, prefsFrom, request, saveDraft, withPrefs, type Draft, type StepId } from './draft.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { ApplyReport, InstallSummary, JobProgress, SetupPlan, Settings } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
@@ -149,6 +149,14 @@
     void focusStep();
   }
 
+  /** Review waits for "Back up and replace" (the tick in its warning panel). */
+  const ackMissing = $derived(cur.id === 'review' && !!install && !!reviewPlan && block === ackBlock(draft, foreignPicked(draft, install, reviewPlan)));
+  function showAck() {
+    const tick = document.getElementById('replace-ack');
+    tick?.closest('section')?.scrollIntoView({ block: 'center' });
+    tick?.focus({ preventScroll: true });
+  }
+
   function next() {
     if (block) {
       showBlock = true;
@@ -222,6 +230,8 @@
   }
 
   onMount(() => {
+    // The keyboard starts in the wizard, not in the page behind it.
+    void focusStep();
     void (async () => {
       await scan();
       if (jump) {
@@ -277,7 +287,7 @@
           {@const isNow = i === step}
           {@const isDone = i < step || phase === 'done'}
           {@const can = reachable(i) && !isNow}
-          <li class="flex min-w-0 flex-1 items-center gap-1 last:flex-none">
+          <li class="flex min-w-0 flex-auto items-center gap-1 last:flex-none">
             <button
               type="button"
               class={cn(
@@ -331,6 +341,8 @@
     <footer class="flex flex-wrap items-center gap-3 border-t px-6 py-3">
       {#if (showBlock || cur.id === 'review') && footerBlock}
         <p id="wizard-block" class="text-warning flex items-center gap-1.5" role="alert"><TriangleAlert class="size-4" aria-hidden="true" /> {block}</p>
+        <!-- The tick it asks for can be below the edge of a small window. -->
+        {#if ackMissing}<Button variant="link" size="sm" class="px-0" onclick={showAck}>Show it</Button>{/if}
       {/if}
       {#if phase === 'running'}
         <p class="text-muted-foreground" role="status">Applying to {applyChannels.join(' and ')}. Keep this window open; it takes a minute or two.</p>

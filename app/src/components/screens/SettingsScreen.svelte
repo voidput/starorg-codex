@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
-   * Settings (spec 9.4; docs/plans/specs/settings-tree.md), in six categories picked from a
+   * Settings (spec 9.4; docs/plans/specs/settings-tree.md), in categories picked from a
    * sticky tree on the left (SettingsTree.svelte), each with a live summary line and its
    * sections as children: Game (install, launch hooks, game data), Live telemetry
    * (experimental: connection, data and recording, relay, alerts and sounds, bridge), Look and
-   * window, Online and privacy (every download, StarOrg Tools), Storage and help (storage,
+   * window, Online and privacy (every download, StarOrg Tools), Add-ons (packs), Storage and help (storage,
    * diagnostics), Advanced (Developer mode, local MCP server, command line). "Find a setting"
    * (or "/") searches every setting and action (lib/settings.ts). Developer-only settings show
    * only with Developer mode on; each category says how many it hides. Other screens open a
@@ -21,6 +21,8 @@
   import StorageCard from '@/components/settings/StorageCard.svelte';
   import DoctorCard from '@/components/settings/DoctorCard.svelte';
   import AdvancedCategory from '@/components/settings/AdvancedCategory.svelte';
+  import AddonsCategory from '@/components/settings/AddonsCategory.svelte';
+  import { packs } from '@/lib/stores/packs.svelte';
   import TelemetryCategory from '@/components/settings/TelemetryCategory.svelte';
   import SettingsTree from '@/components/settings/SettingsTree.svelte';
   import HiddenDevNote from '@/components/settings/HiddenDevNote.svelte';
@@ -30,6 +32,7 @@
   import type { StorageStatus } from '@/lib/contract/types';
   import {
     SETTINGS_CATEGORIES,
+    addonsSummary,
     advancedSummary,
     categoryOfSection,
     downloadRows,
@@ -38,12 +41,13 @@
     isFindKey,
     lookSummary,
     storageSummary,
-    telemetrySummary,
+    lanSummary,
     visibleChildren,
     type SettingsCat,
   } from '@/lib/settings';
   import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
-  import { relaySendsTo } from '@/lib/relay';
+  import { pluginsSummary } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -54,10 +58,13 @@
   import { normalizeUiScale } from '@/lib/uiscale';
 
   let storage = $state<StorageStatus | null>(null);
+  let pageEl = $state<HTMLElement | null>(null);
   let findEl = $state<HTMLInputElement | null>(null);
 
   // The Live telemetry summary says so while LAN view listens.
   onMount(() => lan.watch());
+  // The Add-ons line in the rail (packs installed); the Packs section keeps it fresh while open.
+  onMount(() => void packs.load());
   onMount(() => {
     // The Live telemetry summary line (the page loads the rest itself).
     if (!telemetry.status) void telemetry.load();
@@ -82,6 +89,8 @@
   const searching = $derived(settingsNav.query.trim() !== '');
   const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
 
+  const pluginName = $derived(settingsNav.plugin && settingsNav.cat === 'addons' ? (plugins.rows.find((p) => p.id === settingsNav.plugin)?.name ?? 'Plugin') : null);
+
   const summaries = $derived.by((): Record<SettingsCat, string> => {
     const s = app.settings;
     return {
@@ -89,8 +98,9 @@
       look: s ? lookSummary(s.appearance.theme, s.appearance.palette, normalizeUiScale(s.appearance.ui_scale)) : '',
       online: s ? downloadsSummary(downloadRows(s, { storeManaged: storeManaged(updates.status) })) : '',
       storage: storageSummary(storage?.total_bytes, sizeText),
+      addons: addonsSummary(packs.status?.packs.length ?? 0, packs.status?.dev.length ?? 0, plugins.rows.length ? pluginsSummary(plugins.rows) : ''),
       advanced: advancedSummary(s?.advanced.developer_mode ?? false),
-      telemetry: telemetrySummary(telemetry.enabled, !!telemetry.status?.settings.triggers, relaySendsTo(relay.status), lan.sharing),
+      telemetry: lanSummary(lan.status?.available ? lan.status.settings.enabled : null),
     };
   });
 
@@ -101,21 +111,27 @@
 
   /** A section in the rail: its page, then the section scrolled to and flashed. */
   function pickSection(c: SettingsCat, child: string) {
-    const ch = visibleChildren(c, true, true).find((x) => x.id === child);
+    const ch = visibleChildren(c, true).find((x) => x.id === child);
     if (!ch) return;
     settingsNav.open(c);
     settingsNav.section = child;
     void revealSetting(c, ch.anchor);
   }
 
+  /** A plugin in the rail: its own page. The focus stays in the rail. */
+  function pickPlugin(id: string) {
+    settingsNav.openPlugin(id);
+    document.getElementById('main')?.scrollTo({ top: 0 });
+  }
+
   // Scroll-spy: the section of the open page nearest the top of the view is the one marked in
   // the rail (the last one once the page is scrolled to its end).
   $effect(() => {
     const cat = settingsNav.cat;
-    if (searching) return;
+    if (searching || settingsNav.plugin) return;
     const main = document.getElementById('main');
     if (!main) return;
-    const kids = visibleChildren(cat, true, true);
+    const kids = visibleChildren(cat, true);
     let raf = 0;
     const spy = () => {
       raf = 0;
@@ -134,8 +150,13 @@
       if (!raf) raf = requestAnimationFrame(spy);
     };
     main.addEventListener('scroll', onScroll, { passive: true });
+    // Measured again whenever the page grows or shrinks: a section that arrives after its data
+    // is read (Add-ons > Plugins) moves the others without a scroll.
+    const grown = pageEl && typeof ResizeObserver === 'function' ? new ResizeObserver(onScroll) : null;
+    if (pageEl) grown?.observe(pageEl);
     onScroll();
     return () => {
+      grown?.disconnect();
       main.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
@@ -189,19 +210,24 @@
           {/if}
         </label>
 
-        <SettingsTree {summaries} {searching} onpick={pick} onsection={pickSection} />
+        <SettingsTree {summaries} {searching} onpick={pick} onsection={pickSection} onplugin={pickPlugin} />
         <p class="text-muted-foreground hidden px-1 text-[11.5px] @min-[640px]/settings:block">Changes save as you make them.</p>
       </div>
 
       <div class="@container/content min-w-0">
         <div class="grid items-start gap-6 @min-[1060px]/content:grid-cols-[minmax(0,48rem)_17rem]">
-          <div class="grid min-w-0 gap-4">
+          <div class="grid min-w-0 gap-4" bind:this={pageEl}>
             {#if searching}
               <SettingsSearchResults query={settingsNav.query} onclear={() => clearFind()} />
             {:else}
               <div class="grid gap-0.5">
+                {#if pluginName}
+                  <nav aria-label="Where this is"><button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm text-[12px] outline-none hover:underline focus-visible:ring-2 pointer-coarse:min-h-11" onclick={() => pickSection('addons', 'plugins')}>Add-ons > Plugins</button></nav>
+                  <h2 class="text-lg font-bold">{pluginName}</h2>
+                {:else}
                 <h2 class="flex flex-wrap items-center gap-2 text-lg font-bold">{current.name}{#if current.badge}<ToneBadge tone="warning" label={current.badge} />{/if}</h2>
                 <p class="text-muted-foreground">{current.desc}</p>
+                {/if}
               </div>
               {#if current.id === 'game'}
                 <GameCategory />
@@ -211,6 +237,8 @@
                 <LookCategory />
               {:else if current.id === 'online'}
                 <OnlineCategory />
+              {:else if current.id === 'addons'}
+                <AddonsCategory />
               {:else if current.id === 'storage'}
                 <StorageCard bind:s={storage} />
                 <DoctorCard />
@@ -220,7 +248,7 @@
               {/if}
             {/if}
           </div>
-          {#if !searching && current.id !== 'online' && current.id !== 'telemetry'}
+          {#if !searching && current.id !== 'online' && current.id !== 'telemetry' && !pluginName}
             <div class="sticky top-0 hidden @min-[1060px]/content:block">
               <SettingsRail />
             </div>

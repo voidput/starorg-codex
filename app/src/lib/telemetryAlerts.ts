@@ -11,12 +11,15 @@ import { hasSound } from './soundPlan.ts';
 
 export { TONES, tonePattern, type TonePattern } from './alertTones.ts';
 
-/** The notifications choice (Settings -> Live telemetry -> Alerts and sounds, and the Live page's quick settings). */
+/** The notifications choice (Settings -> Add-ons -> Live telemetry -> Alerts and sounds, and the Live page's quick settings). */
 export const NOTIFICATION_MODES: { id: TelemetryNotifications; label: string; hint: string }[] = [
   { id: 'off', label: 'Off', hint: 'No alerts are checked.' },
-  { id: 'in_app', label: 'In app', hint: 'A toast and the Alerts panel on the Live telemetry screen. Silent.' },
+  { id: 'in_app', label: 'In app', hint: 'A toast and the Alerts panel on the Live telemetry page. Silent.' },
   { id: 'in_app_sound', label: 'In app + sound', hint: 'Also a sound: a tone made by the app, a spoken callout or your own file, chosen under Sounds.' },
 ];
+
+/** The closed Alerts and sounds section in one line. */
+export const alertsSummary = (m: TelemetryNotifications): string => NOTIFICATION_MODES.find((x) => x.id === m)?.label ?? '';
 
 const RANK: Record<AlertSeverity, number> = { info: 0, warn: 1, critical: 2 };
 
@@ -58,10 +61,25 @@ export function escalates(a: string, b: string): boolean {
   return false;
 }
 
+/**
+ * However late the pump ran, a waiting alert older than `ttlMs` plus this is dropped (a phone
+ * locked or a PC asleep for minutes must not play old alerts on return), ms.
+ */
+export const STALE_CAP_MS = 20_000;
+/** The same for the missile stages (`ESCALATIONS`, `CUTS_IN`): a stale missile callout is worse than none, ms. */
+export const MISSILE_STALE_CAP_MS = 5_000;
+
+/** Whether rule `rule` is one of the missile stages (an escalation ladder or a cut-in). */
+function isMissile(rule: string): boolean {
+  return CUTS_IN.has(rule) || ESCALATIONS.some((l) => l.includes(rule));
+}
+
 export interface Queued {
   alert: TelemetryAlert;
   /** When it was queued (ms, the queue's clock). */
   t: number;
+  /** Time it waited only because the pump ran late (a hidden window's throttled timer), ms: not counted toward `ttlMs`. */
+  late?: number;
 }
 
 /**
@@ -71,12 +89,20 @@ export interface Queued {
  * critical alert cuts off a lower one that is still playing and skips the gap unless the last
  * one was critical too; a higher stage cuts off and skips the gap for its lower stage too. A
  * `CUTS_IN` rule goes first and cuts off anything, with no gap. At most `max` wait; anything
- * older than `ttlMs` is dropped, and a newer alert of the same rule replaces a waiting one.
+ * that waited longer than `ttlMs` is dropped, and a newer alert of the same rule replaces a
+ * waiting one. Waiting counts only while the pump could run: `wakeAt` remembers when it asked to
+ * be called, and a call that comes later (a hidden or minimised window throttles timers to 1 s,
+ * later to about a minute) does not count that delay, so an alert is not lost to a late timer.
+ * That credit is capped: an alert older than `ttlMs` + `STALE_CAP_MS` (`MISSILE_STALE_CAP_MS`
+ * for the missile stages) is dropped whatever the credit, so nothing plays minutes late after
+ * a sleep or a locked phone.
  */
 export class AlertAudioQueue {
   private queue: Queued[] = [];
   private lastStart = -Infinity;
   private playing: { alert: TelemetryAlert; severity: AlertSeverity; until: number } | null = null;
+  /** When the pump asked to run next (`wakeAt`), or null. */
+  private due: number | null = null;
 
   readonly gapMs: number;
   readonly max: number;
@@ -115,7 +141,18 @@ export class AlertAudioQueue {
 
   /** The alert to start now and whether it cuts off the one playing, or null. */
   next(now: number): { alert: TelemetryAlert; preempt: boolean } | null {
-    this.queue = this.queue.filter((q) => now - q.t <= this.ttlMs || q.alert.test);
+    // Called later than asked: that delay was the timer's, not the alerts'.
+    if (this.due !== null && now > this.due) {
+      const due = this.due;
+      for (const q of this.queue) q.late = (q.late ?? 0) + (now - Math.max(due, q.t));
+    }
+    this.due = null;
+    this.queue = this.queue.filter((q) => {
+      if (q.alert.test) return true;
+      const age = now - q.t;
+      const cap = isMissile(q.alert.rule) ? MISSILE_STALE_CAP_MS : STALE_CAP_MS;
+      return age - (q.late ?? 0) <= this.ttlMs && age <= this.ttlMs + cap;
+    });
     if (this.queue.length === 0) return null;
     let top = this.queue[0]!;
     for (const q of this.queue) {
@@ -148,18 +185,27 @@ export class AlertAudioQueue {
   /**
    * How long `alert`, started at `startedAt`, really plays (`ms` of tone or file; its callout is
    * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. A voice
-   * pack line's real end (`voiceEndMs`, from the start) replaces the callout's guess. Ignored
-   * when another alert has started since.
+   * pack line's real end (`voiceEndMs`, from the start) replaces the callout's guess, and a tone
+   * that stood in for words nothing could speak (`toneInstead`) leaves no callout to wait for.
+   * `waitMs`: how much later than planned it sounded (a resume, a voice line waited for in vain),
+   * so the next alert's tone never lands on the words. Ignored when another alert has started since.
    */
-  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null): void {
+  played(alert: TelemetryAlert, startedAt: number, ms: number, voiceEndMs: number | null = null, toneInstead = false, waitMs = 0): void {
     if (this.playing?.alert !== alert) return;
-    this.playing.until = startedAt + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : ms + speechMs(alert));
+    this.playing.until = startedAt + waitMs + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : toneInstead ? ms : ms + speechMs(alert));
   }
 
-  /** When `next` may have something again (ms), or null when nothing waits. */
+  /**
+   * When `next` may have something again (ms), or null when nothing waits. Remembered as the
+   * time the pump is due: a later `next` does not count the difference toward `ttlMs`.
+   */
   wakeAt(now: number): number | null {
-    if (this.queue.length === 0) return null;
-    return Math.max(now + 50, this.lastStart + this.gapMs, this.playing?.until ?? 0);
+    if (this.queue.length === 0) {
+      this.due = null;
+      return null;
+    }
+    this.due = Math.max(now + 50, this.lastStart + this.gapMs, this.playing?.until ?? 0);
+    return this.due;
   }
 }
 
@@ -252,7 +298,7 @@ export function heldRules(view: { rules: readonly TelemetryAlertRule[]; active: 
 export interface PlayerHost {
   /** The steps this device plays for an alert (soundPlan.ts `playbackSteps`); empty: nothing. */
   steps(alert: TelemetryAlert): import('./soundPlan.ts').SoundStep[];
-  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null }>;
+  play(steps: import('./soundPlan.ts').SoundStep[], severity: AlertSeverity): Promise<{ ms: number; voiceEndMs: number | null; toneInstead?: boolean; waitMs?: number }>;
   stopAll(): void;
   now?: () => number;
 }
@@ -280,6 +326,11 @@ export class AlertPlayer {
     this.pump();
   }
 
+  /** The page became visible or got focus: run what a throttled timer held back. */
+  wake(): void {
+    this.pump();
+  }
+
   /** Stop everything and forget what waits (sound turned off). */
   stop(): void {
     this.queue.clear();
@@ -296,7 +347,7 @@ export class AlertPlayer {
       if (steps.length) {
         if (n.preempt) this.host.stopAll();
         void this.host.play(steps, n.alert.severity).then((p) => {
-          this.queue.played(n.alert, now, p.ms, p.voiceEndMs);
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs, p.toneInstead ?? false, p.waitMs ?? 0);
           this.schedule();
         });
       }

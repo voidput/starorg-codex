@@ -351,13 +351,13 @@ pub fn duration_ms(f: SoundFormat, b: &[u8]) -> Option<u64> {
     }
 }
 
-fn le16(b: &[u8], at: usize) -> Option<u32> {
+pub(super) fn le16(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from(u16::from_le_bytes(
         b.get(at..at + 2)?.try_into().ok()?,
     )))
 }
 
-fn le32(b: &[u8], at: usize) -> Option<u32> {
+pub(super) fn le32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
@@ -441,7 +441,7 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// An MPEG audio layer III frame header at `b[0..4]`: (length in bytes, samples, rate).
-fn mp3_frame(b: &[u8]) -> Option<(usize, u64, u64)> {
+pub(super) fn mp3_frame(b: &[u8]) -> Option<(usize, u64, u64)> {
     let h = b.get(0..4)?;
     if h[0] != 0xFF || h[1] & 0xE0 != 0xE0 {
         return None;
@@ -471,7 +471,7 @@ fn mp3_frame(b: &[u8]) -> Option<(usize, u64, u64)> {
 }
 
 /// Where the first of two back-to-back frames starts (after an ID3v2 tag, if any).
-fn mp3_start(b: &[u8]) -> Option<usize> {
+pub(super) fn mp3_start(b: &[u8]) -> Option<usize> {
     let mut at = 0;
     if b.starts_with(b"ID3") && b.len() >= 10 {
         let size = b[6..10]

@@ -45,6 +45,7 @@ impl RealBackend {
     }
 
     pub(super) fn save_memory_limit(&self, req: MemoryLimitRequest) -> CmdResult<MemoryStatus> {
+        let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let b = memlimit::bounds(memlimit::meminfo().total);
         let gb = req.gb.map(|g| b.clamp(g));

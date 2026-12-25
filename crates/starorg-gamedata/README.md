@@ -37,10 +37,21 @@ Beyond the port, one domain of this repository's own: `game-npc-loadouts`
 (`domains/npc_loadouts.rs`), what each NPC type can spawn wearing and wielding, from the actor
 loadout records and the loose loadout files (`Data/Scripts/Loadouts/**`). sc-gamedata ports
 it (`feat/rust-npc-loadouts` f58f7a2ae, with its `_assumptions` note and its fix that an item
-one option holds twice counts once); on LIVE 4.10.201.48085 the two outputs differ only in 60
-item names that sc-gamedata's string table resolves through keys with the `,P` suffix and
-this crate's does not. Its extra record filters are `pipeline::NATIVE_EXTRACTION_FILTERS`, which no ported
+one option holds twice counts once). On LIVE 4.10.201.48085 the two outputs differed only in 60
+item names behind `,P` keys, which this crate's `localize` now resolves too. Its extra record filters are `pipeline::NATIVE_EXTRACTION_FILTERS`, which no ported
 domain's filters reach, so the ported datasets stay as they were.
+
+`game-contracts` (`domains/contracts.rs`) is sc-gamedata's Rust-only domain (e0184ba52),
+ported with private copies of the helpers it takes from sc-gamedata's `missions.rs`
+(`faction_of`, `scope_of`, `rep_amount`) until this crate's missions catch up. On LIVE
+5.0.205.51942 its output equals the published dump (r2) apart from the header lines.
+
+Ported from sc-gamedata's `dump-enhancements` spec: items 1 (`nameKey`, `descriptionKey`,
+`nameStatus`, absent when real; `localize` tries a `,P` key), 2 (`gamedata-port extract
+--redact-prose` only, datasets here keep their prose), 6 and 7 (commodity quality steps,
+labels, flags, cargo and raw links) and 10 (Wikelo rewards). Fields sc-gamedata added after
+them (`minedAs`, area places, mission joins, refining's keys, ...) are not here yet, so a
+published build still shows them as differences against a local one.
 
 Not ported:
 

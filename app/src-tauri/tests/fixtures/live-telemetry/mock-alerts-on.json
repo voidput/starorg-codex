@@ -1,0 +1,93 @@
+{
+  "delivered": [
+    {
+      "event": 220,
+      "alert": {
+        "rule": "shields_low",
+        "severity": "warn",
+        "text": "Shields 21%",
+        "speech": null,
+        "sound": null,
+        "value": 0.207,
+        "at_ms": 1767225622607,
+        "test": false,
+        "plan": null,
+        "sound_only": false
+      }
+    },
+    {
+      "event": 285,
+      "alert": {
+        "rule": "boost_low",
+        "severity": "warn",
+        "text": "Boost 25%",
+        "speech": null,
+        "sound": null,
+        "value": 0.2486,
+        "at_ms": 1767225629347,
+        "test": false,
+        "plan": null,
+        "sound_only": false
+      }
+    },
+    {
+      "event": 351,
+      "alert": {
+        "rule": "boost_empty",
+        "severity": "warn",
+        "text": "Boost depleted",
+        "speech": null,
+        "sound": null,
+        "value": 0.0089,
+        "at_ms": 1767225636191,
+        "test": false,
+        "plan": null,
+        "sound_only": false
+      }
+    }
+  ],
+  "hub": [
+    {
+      "id": 3,
+      "rule": "boost_empty",
+      "severity": "warn",
+      "text": "Boost depleted",
+      "speech": null,
+      "sound": null,
+      "t": 1767225636.191,
+      "value": 0.0089,
+      "test": false,
+      "boot": "<volatile>",
+      "supersedes": [
+        "boost_low"
+      ]
+    },
+    {
+      "id": 2,
+      "rule": "boost_low",
+      "severity": "warn",
+      "text": "Boost 25%",
+      "speech": null,
+      "sound": null,
+      "t": 1767225629.347,
+      "value": 0.2486,
+      "test": false,
+      "boot": "<volatile>",
+      "supersedes": []
+    },
+    {
+      "id": 1,
+      "rule": "shields_low",
+      "severity": "warn",
+      "text": "Shields 21%",
+      "speech": null,
+      "sound": null,
+      "t": 1767225622.607,
+      "value": 0.207,
+      "test": false,
+      "boot": "<volatile>",
+      "supersedes": []
+    }
+  ],
+  "hub_alert_last_id": 3
+}

@@ -15,6 +15,17 @@ const toNetwork = () => {
   m.scrollTop += document.getElementById('network').getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
 };
 
+/** A plugin's own page (Settings > Add-ons > Plugins > it), with these of its closed sections opened. */
+const openPlugin = async (p, id, ...sections) => {
+  await p.evaluate(() => localStorage.setItem('starorg:settings-tree', JSON.stringify(['addons', 'addons/plugins', 'addons/plugins/tools.starorg.telemetry'])));
+  await p.reload();
+  await p.locator('[data-cat="addons"]').click();
+  await p.locator(`[data-tree-node="addons/plugins/${id}"]:visible`).first().click();
+  await p.locator(`#main [data-plugin="${id}"]`).waitFor();
+  for (const name of sections) await p.locator('[data-plugin-section] > h3 > button', { hasText: name }).first().click();
+};
+const TELEMETRY = 'tools.starorg.telemetry';
+
 /** Scroll <main> so `el` is at the top. */
 const scrollTo = (el) =>
   el.evaluate((e) => {
@@ -60,6 +71,46 @@ const codeExpires = async (scope) => {
   if (!/^Code expired\./.test((await block.getByRole('status').textContent()) ?? '')) throw new Error('no "Code expired" status');
   if (await scope.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).count()) throw new Error('a dead QR under Code expired');
   await block.locator('[data-new-code]').waitFor();
+};
+
+/** A display set in the storage: display 1 with Flight fullscreen on the touch panel, 2 with the
+ *  classic pages, 3 with a screen that is gone on a monitor that is not there. */
+const DESK_SET = {
+  v: 1,
+  sets: [{ id: 'set-1', name: 'Flight desk', entries: [
+    { kind: 'window', screen: 'builtin-design-flight', screen_name: 'Flight', monitor: { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720 }, mode: 'fullscreen' },
+    { kind: 'window', screen: null, screen_name: null, monitor: { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440 }, mode: 'borderless' },
+    { kind: 'window', screen: 'gone', screen_name: 'Old desk', monitor: { name: 'MOCK-OTHER', x: 9000, y: 0, width: 1920, height: 1080 }, mode: 'fullscreen' },
+  ] }],
+};
+/** The page again with the set saved. */
+const withSet = async (p, sets = DESK_SET) => {
+  await p.evaluate((v) => localStorage.setItem('starorg.telemetry.displaySets', v), JSON.stringify(sets));
+  await p.reload();
+  await p.waitForSelector('#page-title');
+};
+/** The mock's paired devices (`&lan=on`: a tablet that is online, a phone with its screens off) and one that is gone. */
+const DEVICE_SET = {
+  v: 1,
+  sets: [{ id: 'set-1', name: 'Whole desk', entries: [
+    { kind: 'window', screen: 'builtin-design-flight', screen_name: 'Flight', monitor: null, mode: 'windowed' },
+    { kind: 'device', device: '0011223344556677', device_name: 'Test tablet', screen: 'builtin-design-combat', screen_name: 'Combat' },
+    { kind: 'device', device: '8899aabbccddeeff', device_name: 'Test phone', screen: 'builtin-design-flight', screen_name: 'Flight' },
+  ] }, { id: 'set-2', name: 'Tablets', entries: [
+    { kind: 'device', device: '0011223344556677', device_name: 'Test tablet', screen: 'builtin-design-flight', screen_name: 'Flight' },
+  ] }],
+};
+/** The next shot starts with no display open, no set and the displays' first state. */
+const forgetDisplays = (p) => p.evaluate(() => {
+  for (const k of Object.keys(localStorage)) if (/^starorg\.telemetry\.display(Sets|\.|$)|^starorg\.cockpit\.display/.test(k)) localStorage.removeItem(k);
+});
+const openSet = async (p) => {
+  await p.getByRole('button', { name: 'Open Flight desk', exact: true }).click();
+  await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').nth(2).waitFor();
+};
+const closeDisplays = async (p) => {
+  for (const x of p.context().pages()) if (x !== p) await x.close();
+  await forgetDisplays(p);
 };
 
 const shots = [
@@ -279,7 +330,7 @@ const shots = [
   }],
   // Alert sounds (docs/plans/specs/alert-sounds.md): the Sounds part, its lists open.
   ['settings-telemetry-sounds', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Alerts and sounds');
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.locator('[data-event-sounds] summary').click();
     await p.locator('[data-sound-library] summary').click();
@@ -290,7 +341,7 @@ const shots = [
     });
   }, '&telemetry=gamelog&alerts=sound'],
   ['settings-telemetry-sounds-rules', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Alerts and sounds');
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.getByText(/^Rules \(/).click();
     await p.locator('#snd-g_load').waitFor();
@@ -305,7 +356,7 @@ const shots = [
     await p.locator('[data-port-notice]').waitFor();
   }, '&telemetry=on&port=notice'],
   ['settings-telemetry-remember', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Connection');
     await p.locator('#tele-remember').waitFor();
     await p.evaluate(() => {
       const m = document.getElementById('main');
@@ -323,25 +374,23 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&lan=pairing'],
-  // Settings tree (docs/plans/specs/settings-tree.md): the rail, the Live telemetry branch off
+  // Settings tree (docs/plans/specs/settings-tree.md): the rail, Live telemetry's own page off
   // and on, search into the branch. Narrow chips come from the 1000x700 size.
   ['settings-tree', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
   }],
   ['settings-tree-telemetry-off', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
-    await p.locator('#telemetry-on').waitFor();
+    await openPlugin(p, TELEMETRY);
+    await p.locator(`[id="plugin-${TELEMETRY}"]`).waitFor();
   }],
   ['settings-tree-telemetry', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Alerts and sounds');
     await p.locator('[data-telemetry-sounds]').waitFor();
-    const child = p.locator('[data-node="telemetry/alerts"]:visible').first();
-    await child.click();
     await p.waitForTimeout(400);
   }, '&telemetry=gamelog&alerts=sound'],
   ['settings-tree-search', 'settings', async (p) => {
     await p.getByRole('searchbox', { name: 'Find a setting' }).fill('volume');
-    await p.getByText(/Live telemetry › Alerts and sounds/).first().waitFor();
+    await p.getByText(/Add-ons > Live telemetry/).first().waitFor();
   }, '&telemetry=on&alerts=sound'],
   // LAN view listening (`&lan=on`): its rail child and its card at the end of the branch.
   ['settings-tree-lan', 'settings', async (p) => {
@@ -361,7 +410,7 @@ const shots = [
     // Over the page (narrow) the quick drawer is modal: the relay button is reached by a click event.
     await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
     await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
-  }, '&telemetry=on&alerts=sound'],
+  }, '&telemetry=on&alerts=sound&relay=ready'],
   // The Cockpit group (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
   // each page. Run with SIZES=1280x800,1000x700 for the two sizes the spec asks for.
   ['cockpit-live', 'telemetry', async (p) => {
@@ -370,7 +419,8 @@ const shots = [
   }, '&telemetry=missions'],
   ['cockpit-live-collapsed', 'telemetry', async (p) => {
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
-    await p.getByRole('button', { name: 'Missions & stats' }).waitFor();
+    await p.getByRole('button', { name: /^Live telemetry, and the pages/ }).click();
+    await p.getByRole('menuitem', { name: 'Missions & stats' }).waitFor();
   }, '&telemetry=missions', true],
   // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the Live
   // page: ready, a hold in progress, armed, disabled with the reason said once (game actions
@@ -426,13 +476,22 @@ const shots = [
     await p.getByRole('tab', { name: /^Stats/ }).click();
     await p.waitForTimeout(400);
   }, '&telemetry=missions'],
+  // Sharing: the four rows; then each way of sharing on its own page.
   ['cockpit-sharing', 'tele-sharing', async (p) => {
-    await p.locator('#overlay-on').waitFor();
-    await p.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
-  }, '&telemetry=on&lan=pairing'],
-  // The Stream overlay (OBS) card in a build with it (`&overlay=on`): the switch, the overlays
-  // and the selected one's rows, scrolled so its Look row (style, frame colours) is in view.
-  ['cockpit-sharing-overlay', 'tele-sharing', async (p) => {
+    const rows = p.getByRole('list', { name: 'Ways of sharing' }).getByRole('listitem');
+    await rows.first().waitFor();
+    if ((await rows.count()) !== 4) throw new Error(`${await rows.count()} ways of sharing`);
+  }, '&telemetry=on&plugins=on&lan=on&overlay=on&relay=sharing'],
+  ['cockpit-share-bridge', 'share-bridge', async (p) => p.getByRole('button', { name: /^Key presses/ }).waitFor(), '&plugins=on'],
+  ['cockpit-share-bridge-off', 'share-bridge', async (p) => p.getByText('Telemetry bridge is off.').waitFor(), '&plugins=mix'],
+  ['cockpit-share-relay', 'share-relay', async (p) => p.getByRole('button', { name: 'Stop sharing' }).waitFor(), '&plugins=on&relay=sharing'],
+  ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
+  ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
+  ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],
+  ['cockpit-screens', 'tele-screens', async (p) => p.getByRole('button', { name: /^Edit / }).first().waitFor(), '&plugins=on&designer=demo'],
+  ['cockpit-telemetry-off', 'telemetry', async (p) => p.getByText('Live telemetry is off.').waitFor(), '&plugins=off'],
+  ['whats-new', 'home', async (p) => p.getByRole('heading', { name: 'What is new in 2.0' }).waitFor(), '&whatsnew=1'],
+  ['cockpit-sharing-overlay', 'share-overlay', async (p) => {
     const card = p.locator('#stream-overlay');
     const look = card.getByRole('group', { name: 'Style' });
     await look.waitFor();
@@ -441,10 +500,24 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&telemetry=on&overlay=on'],
-  ['cockpit-sharing-lan', 'tele-sharing', async (p) => {
-    const card = p.getByRole('region', { name: 'LAN view', exact: true });
+  // The overlay's alert sound switch with its notes, and Add to OBS with the by-hand steps open.
+  ['cockpit-sharing-overlay-obs', 'share-overlay', async (p) => {
+    const card = p.locator('#stream-overlay');
+    await card.getByRole('button', { name: /Alert pop-ups/ }).first().click();
+    const sound = card.getByRole('switch', { name: 'Play alert sounds in the overlay' });
+    await sound.waitFor();
+    await sound.click();
+    await card.locator('[data-overlay-sound-notes]').waitFor();
+    await card.getByText('Or add it by hand').click();
+    const obs = card.getByRole('region', { name: /to OBS$/ });
+    await obs.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&overlay=on'],
+  ['cockpit-sharing-lan', 'share-lan', async (p) => {
+    const card = p.getByRole('region', { name: 'Phone or tablet', exact: true });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
-    await p.locator('#overlay-on').scrollIntoViewIfNeeded();
     await card.evaluate((el) => {
       const m = document.getElementById('main');
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
@@ -452,7 +525,7 @@ const shots = [
   }, '&telemetry=on&lan=pairing'],
   // The paired devices on Sharing (stage 5): name, online or last seen, Rename, Remove, the
   // "Allow actions" switch (one device allowed in the demo), and the question before turning it on.
-  ['cockpit-sharing-devices', 'tele-sharing', async (p) => {
+  ['cockpit-sharing-devices', 'share-lan', async (p) => {
     const list = p.locator('[data-lan-devices]');
     await list.getByRole('switch').first().waitFor();
     await list.evaluate((el) => {
@@ -460,7 +533,7 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&telemetry=on&lan=pairing'],
-  ['cockpit-sharing-allow-actions', 'tele-sharing', async (p) => {
+  ['cockpit-sharing-allow-actions', 'share-lan', async (p) => {
     const list = p.locator('[data-lan-devices]');
     await list.getByRole('switch', { checked: false }).first().click();
     await p.getByRole('dialog').getByText(/^Allow actions from/).waitFor();
@@ -482,7 +555,7 @@ const shots = [
     await p.locator('[data-pair-drawer]').getByRole('button', { name: 'Turn on LAN view' }).click();
     await p.locator('[data-pair-drawer]').getByText(/Closes in/).waitFor();
   }, '&telemetry=on&lan=disabled'],
-  ['cockpit-sharing-pair', 'tele-sharing', async (p) => {
+  ['cockpit-sharing-pair', 'share-lan', async (p) => {
     await p.getByRole('button', { name: 'Pair a device' }).first().click();
     await p.locator('[data-pair-drawer]').getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
   }, '&telemetry=on&lan=pairing'],
@@ -544,11 +617,165 @@ const shots = [
     await scrollTo(card);
   }, '&lan=expired'],
   ['settings-rail-lan', 'settings', async (p) => {
-    await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor();
+    await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor({ state: 'attached' });
   }, '&telemetry=on&lan=on'],
   ['cockpit-display', 'tele-display', async (p) => {
     await p.getByRole('combobox', { name: 'Monitor the display window opens on' }).waitFor();
   }, '&telemetry=on'],
+  // Display sets and several displays (lib/displaySets.ts): the button's menu, the editor made by
+  // hand and saved, a set opened (three popups, each its own screen, the monitor that is not there
+  // said), saved again from what is open, and closed all at once by the menu.
+  ['cockpit-displays-menu', 'tele-display', async (p) => {
+    await withSet(p);
+    await p.getByRole('button', { name: 'Pick a screen or a display set' }).focus();
+    await p.keyboard.press('Enter');
+    await p.getByRole('menuitem', { name: /^Flight desk/ }).waitFor();
+    await p.getByRole('menuitem', { name: 'Full dashboard' }).waitFor();
+    await forgetDisplays(p);
+  }, '&telemetry=on&designer=demo'],
+  ['cockpit-displays-editor', 'tele-display', async (p) => {
+    await p.getByRole('button', { name: 'New set' }).click();
+    const d = p.getByRole('dialog', { name: 'New display set' });
+    await d.getByRole('button', { name: 'Save' }).click();
+    await d.getByRole('alert').getByText('Give it a name.').waitFor();
+    await d.getByLabel('Name').fill('Flight desk');
+    await d.getByRole('button', { name: 'Add a display' }).click();
+    await d.getByRole('button', { name: 'Add a display' }).click();
+    if (await d.getByRole('button', { name: 'Add a display' }).count()) throw new Error('a fourth display is offered');
+    await d.getByLabel('Screen of display 1').selectOption({ label: 'Flight' });
+    if (!(await d.getByLabel('Window of display 1').locator('option', { hasText: 'Fullscreen' }).isDisabled())) throw new Error('fullscreen without a monitor');
+    await d.getByLabel('Monitor of display 1').selectOption({ index: 2 });
+    await d.getByLabel('Window of display 1').selectOption('fullscreen');
+    await d.getByLabel('Window of display 2').selectOption('borderless');
+    const box = await d.boundingBox();
+    if (box.y < 0 || box.y + box.height > p.viewportSize().height) throw new Error(`the editor leaves the window: ${JSON.stringify(box)}`);
+  }, '&telemetry=on&session=wayland'],
+  ['cockpit-displays-open', 'tele-display', async (p) => {
+    await withSet(p);
+    await openSet(p);
+    const rows = await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').allInnerTexts();
+    const want = [/Display 1[\s\S]*Flight[\s\S]*Fullscreen, MOCK-EDGE/, /Display 2[\s\S]*Classic pages[\s\S]*Borderless, MOCK-MAIN/, /Display 3[\s\S]*missing: Old desk[\s\S]*Windowed/];
+    want.forEach((w, i) => { if (!w.test(rows[i] ?? '')) throw new Error(`display ${i + 1} reads ${JSON.stringify(rows[i])}`); });
+    await p.getByText(/Display 3: MOCK-OTHER is not connected, so it opened windowed\./).waitFor();
+    const wins = p.context().pages().filter((x) => x !== p);
+    if (wins.length !== 3) throw new Error(`${wins.length} display windows`);
+    const at = (n) => wins.find((x) => (new URL(x.url()).searchParams.get('slot') ?? '1') === n);
+    await at('3').getByText('missing: Old desk').waitFor();
+    await at('2').getByRole('tab', { name: 'Cockpit' }).waitFor();
+    // Only the first shows a design; a screen given to one leaves the others.
+    await at('1').getByRole('button', { name: 'Classic pages' }).waitFor();
+    if (await at('2').getByRole('button', { name: 'Classic pages' }).count()) throw new Error('display 2 shows a design');
+    await closeDisplays(p);
+  }, '&telemetry=on'],
+  ['cockpit-displays-save', 'tele-display', async (p) => {
+    await withSet(p);
+    await openSet(p);
+    await p.getByRole('button', { name: 'Save what is open now as a set' }).click();
+    const d = p.getByRole('dialog', { name: 'New display set' });
+    if ((await d.getByLabel('Monitor of display 1').inputValue()) !== '1') throw new Error('the monitor of display 1 is not kept');
+    if (!/missing: Old desk/.test(await d.getByLabel('Screen of display 3').innerText())) throw new Error('the missing screen is not kept');
+    await d.getByLabel('Name').fill('Saved from open');
+    await d.getByRole('button', { name: 'Save' }).click();
+    await d.waitFor({ state: 'detached' });
+    await p.getByRole('button', { name: 'Open Saved from open' }).waitFor();
+    await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
+    await p.getByRole('menuitem', { name: 'Close all' }).click();
+    await p.getByRole('button', { name: 'Open displays: Flight desk' }).waitFor();
+    if (p.context().pages().filter((x) => x.url().includes('window=display') && !x.isClosed()).length) throw new Error('Close all left a display open');
+    await closeDisplays(p);
+  }, '&telemetry=on'],
+  ['cockpit-displays-pick', 'tele-display', async (p) => {
+    // Two single screens from the menu, each in a display of its own; then "Show on display" asks which.
+    for (const name of ['Flight', 'Combat']) {
+      await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
+      await p.getByRole('menuitem', { name, exact: true }).click();
+      await p.getByRole('list', { name: 'Open displays' }).getByText(name, { exact: true }).waitFor();
+    }
+    await p.getByRole('navigation').getByRole('button', { name: 'Screens', exact: true }).first().click();
+    await p.getByRole('button', { name: 'Show Landing on a display' }).click();
+    await p.getByRole('menuitem', { name: /^Display 2\s*shows Combat/ }).click();
+    await p.getByText('Landing on display 2').waitFor();
+    await p.getByRole('button', { name: 'Show Mining controls on a display' }).click();
+    await p.getByRole('menuitem', { name: /^Display 2\s*shows Landing/ }).waitFor();
+    await p.getByRole('menuitem', { name: 'A new display' }).waitFor();
+    await closeDisplays(p);
+  }, '&telemetry=on&designer=demo'],
+  ['cockpit-displays-view', 'tele-display', async (p) => {
+    for (const name of ['Flight', 'Combat']) {
+      await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
+      await p.getByRole('menuitem', { name, exact: true }).click();
+      await p.getByRole('list', { name: 'Open displays' }).getByText(name, { exact: true }).waitFor();
+    }
+    await p.getByRole('navigation').getByRole('button', { name: 'Cockpit view', exact: true }).first().click();
+    await p.getByText(/Display 1 shows Flight\. Display 2 shows Combat\./).waitFor();
+    await p.getByRole('button', { name: 'Classic pages on display 2' }).waitFor();
+    await closeDisplays(p);
+  }, '&telemetry=on&designer=demo'],
+  // A set with paired phones and tablets: the editor, a result with a line that stopped, a build without LAN view.
+  ['cockpit-devices-editor', 'tele-display', async (p) => {
+    await p.getByRole('button', { name: 'New set' }).click();
+    const d = p.getByRole('dialog', { name: 'New display set' });
+    await d.getByLabel('Name').fill('Whole desk');
+    const add = d.getByRole('button', { name: 'Add a phone or tablet' });
+    await add.click();
+    const screens = d.getByLabel('Screen of phone or tablet 1');
+    if (await screens.locator('option', { hasText: 'Classic pages' }).count()) throw new Error('a device is offered the classic pages');
+    await screens.selectOption({ label: 'Combat' });
+    await add.click();
+    if (await add.count()) throw new Error('a device is offered twice');
+    await d.getByText('"Screens on this device" is off.').waitFor();
+    await d.getByRole('button', { name: 'Turn on screens on Test phone' }).waitFor();
+    const box = await d.boundingBox();
+    if (box.y < 0 || box.y + box.height > p.viewportSize().height) throw new Error(`the editor leaves the window: ${JSON.stringify(box)}`);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-turn-on', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByRole('button', { name: 'Edit Whole desk' }).click();
+    const d = p.getByRole('dialog', { name: 'Edit Whole desk' });
+    await d.getByRole('button', { name: 'Turn on screens on Test phone' }).click();
+    await d.getByText('"Screens on this device" is off.').waitFor({ state: 'detached' });
+    await d.getByRole('button', { name: 'Remove display 1' }).click();
+    await d.getByRole('button', { name: 'Save' }).click();
+    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).click();
+    await p.getByText(/Test tablet: Combat opens now\.\s*Test phone: Flight opens when it comes back\./).waitFor();
+    // Devices only: nothing to close, the button sends again.
+    await p.getByRole('button', { name: 'Open displays: Whole desk' }).waitFor();
+    await forgetDisplays(p);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-result', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByRole('button', { name: 'Open Whole desk', exact: true }).click();
+    const t = p.getByRole('alert').filter({ hasText: 'Whole desk: not every display opened' });
+    await t.getByText(/Test tablet: Combat opens now\.\s*Test phone: "Screens on this device" is off\./).waitFor();
+    await t.getByRole('button', { name: 'LAN view settings' }).waitFor();
+    await p.getByRole('list', { name: 'Open displays' }).getByText('Flight', { exact: true }).waitFor();
+    await closeDisplays(p);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-menu', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByRole('button', { name: 'Pick a screen or a display set' }).click();
+    await p.getByRole('menuitem', { name: /^Whole desk\s*1 display, 2 devices$/ }).waitFor();
+    await p.getByRole('menuitem', { name: /^Tablets\s*1 device$/ }).waitFor();
+    await forgetDisplays(p);
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-save', 'tele-display', async (p) => {
+    // No display is open; the tablet has a screen set from the PC.
+    await p.getByRole('button', { name: 'Save what is open now as a set' }).click();
+    const d = p.getByRole('dialog', { name: 'New display set' });
+    if ((await d.getByLabel('Device of phone or tablet 1').inputValue()) !== '0011223344556677') throw new Error('the tablet is not taken');
+    if (await d.getByLabel('Screen of display 1').count()) throw new Error('a display that is not open');
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-devices-no-lan', 'tele-display', async (p) => {
+    await withSet(p, DEVICE_SET);
+    await p.getByText(/Test tablet: Combat\. Not available: this build has no LAN view\./).waitFor();
+    await p.getByRole('button', { name: 'Edit Whole desk' }).click();
+    const d = p.getByRole('dialog', { name: 'Edit Whole desk' });
+    if (await d.getByRole('button', { name: 'Add a phone or tablet' }).count()) throw new Error('devices are offered without LAN view');
+    await d.getByRole('button', { name: 'Save' }).click();
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('starorg.telemetry.displaySets')).sets[0].entries.length);
+    if (kept !== 3) throw new Error(`${kept} lines kept`);
+    await forgetDisplays(p);
+  }, '&telemetry=on&lan=unavailable'],
   // "Follow what I'm doing" (src/lib/follow.ts): the switch on Cockpit > Display window, turned on
   // with its details open; then the Live telemetry page following the mock's context walk
   // (`&context=walk`: on foot, then a ship at 15 s) from Actions back to Now. The switch and the
@@ -594,9 +821,9 @@ const shots = [
   ['cockpit-missions-other-page', 'tele-missions', async (p) => {
     await p.locator('[data-other-page="live"]').waitFor({ timeout: 25000 });
   }, '&telemetry=missions'],
-  // "Follow what I'm doing" in Settings > Live telemetry (search finds it).
+  // "Follow what I'm doing" in Settings > Add-ons > Live telemetry (search finds it).
   ['settings-telemetry-follow', 'settings', async (p) => {
-    await p.locator('[data-cat="telemetry"]').click();
+    await openPlugin(p, TELEMETRY, 'Display window');
     const row = p.locator('#tele-follow');
     await row.waitFor();
     await row.evaluate((el) => {
@@ -648,7 +875,7 @@ const shots = [
 ];
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const errors = [];
   const overflow = [];
   const prepFailed = [];
@@ -663,6 +890,8 @@ const shots = [
         const page = await ctx.newPage();
         page.setDefaultTimeout(8000);
         await page.addInitScript((c) => {
+          if (sessionStorage.getItem('shot')) return; // A reload in a prep step keeps what it set.
+          sessionStorage.setItem('shot', '1');
           localStorage.setItem('starorg:sidebar', JSON.stringify({ w: 208, collapsed: c }));
           // Each shot starts from the default Settings tree (Game expanded).
           localStorage.removeItem('starorg:settings-tree');

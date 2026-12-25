@@ -1110,6 +1110,67 @@
       "sound": "info",
       "verified": false,
       "unit": "value"
+    },
+    {
+      "id": "pull_up",
+      "description": "Flying a spaceship with the landing gear up, the ground is 4 seconds away or less at the present sink rate (height over the ground / sink rate). Only while sinking at 20 m/s or more, so a slow approach stays silent; not while landed, with the gear out or moving, or in quantum travel. Re-arms once it is 8 seconds away or the ship no longer sinks that fast",
+      "kind": "threshold",
+      "path": "$time_to_ground",
+      "op": "<=",
+      "value": 4,
+      "rearm": 8,
+      "when": {
+        "all": [
+          {
+            "path": "vehicle.state.type",
+            "op": "==",
+            "value": "SPACESHIP"
+          },
+          {
+            "path": "vehicle.state.flight.state.gear",
+            "op": "==",
+            "value": "RETRACTED"
+          },
+          {
+            "path": "vehicle.state.flight.state.is_landed",
+            "op": "==",
+            "value": false
+          }
+        ]
+      },
+      "severity": "critical",
+      "scope": "pilot",
+      "cooldown_s": 10,
+      "debounce_s": 0.3,
+      "message": "Pull up",
+      "speech": "Pull up",
+      "sound": "critical",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "heart_rate_high",
+      "description": "Heart rate at or above 160 beats a minute for 3 s while alive, on foot or in a seat (re-arms below 130). Off by default: how high a sprint alone takes it is not known",
+      "kind": "threshold",
+      "path": "actor.vitals.heart_rate",
+      "op": ">=",
+      "value": 160,
+      "rearm": 130,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "message": "Heart rate {value:.0f}",
+      "speech": "Heart rate high",
+      "sound": "warn",
+      "verified": false,
+      "unit": "value",
+      "enabled": false
     }
   ]
 }

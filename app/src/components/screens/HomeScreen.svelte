@@ -10,6 +10,7 @@
   import ErrorState from '@/components/common/ErrorState.svelte';
   import { Skeleton } from '@/components/ui/skeleton';
   import ActionBox from '@/components/home/ActionBox.svelte';
+  import WhatsNewCard from '@/components/home/WhatsNewCard.svelte';
   import StatusCard from '@/components/home/StatusCard.svelte';
   import OtherChannels from '@/components/home/OtherChannels.svelte';
   import RecentActivity from '@/components/home/RecentActivity.svelte';
@@ -45,6 +46,7 @@
 </script>
 
 <div class="@container">
+  <WhatsNewCard />
   {#if app.loading && !app.overview}
     <div class="mx-auto grid max-w-[1240px] items-start gap-4 @min-[1060px]:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)] @min-[1060px]:gap-5">
       <article class="bg-card chamfer-md chamfer-edge relative border p-5" aria-labelledby="home-loading" aria-busy="true">

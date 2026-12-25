@@ -1,0 +1,230 @@
+---
+title: "Designer: your own panels, looks and screens for Live telemetry"
+tags: [docs]
+updated: 2026-12-24
+---
+
+# Designer: your own panels, looks and screens for Live telemetry
+
+The Designer makes the displays you put on a second screen: **panels** (elements bound to live
+values), **looks** (how they are drawn) and **screen designs** (pages of panels for one screen:
+a second monitor either way up, a wide touch strip, a tablet, a phone). **Cockpit view** shows a
+design live, in the main window, full window, or on the telemetry display window.
+
+Written from the code: `app/src/components/screens/DesignerScreen.svelte`,
+`CockpitViewScreen.svelte`, `app/src/components/designer/` and the pure modules in
+`app/src/lib/designer/` (`editor.ts`, `ruleEdit.ts`, `history.ts`, `designs.ts`, `share.ts`,
+`lookEdit.ts`, `catalog.ts`, `viewer.ts`). The design is in
+[the panel designer spec](plans/specs/v2-panel-designer.md).
+
+## Where it is
+
+Sidebar, COCKPIT group (shown while Live telemetry is on): **Designer** and **Cockpit view**. The
+Live telemetry page's Now tab has a **Your own screens** card with both, and your designs one
+press away.
+
+Values and words are drawn larger on a larger screen, so a page reads from where you sit: as the
+look says up to a tablet, about one and a half times that on a second monitor or a wide strip. In a
+small place words shrink to 11 px before they are cut, and a number keeps its name as long as it can.
+
+Everything you make is saved in `cockpit-layouts.json` beside the app's settings (`app.json`),
+read and written by the app only. Panels hold signal names and action names, nothing about you.
+Items made by a newer version are kept in the file untouched (the Designer says how many). A
+file that cannot be read is named in the Designer; the first save keeps it beside `app.json` as
+`cockpit-layouts.damaged-<time>.json` and starts a new one, keeping earlier copies.
+
+## Panels
+
+The Panels tab lists your panels and the built-in ones, by what they are for (on foot, flight, ship
+systems, combat, quantum, missions, controls, status). Built-in panels are read-only: open one to
+look at it, or **Duplicate** it and change the copy. Yours can be edited, duplicated, shared and
+deleted (a toast offers **Undo**).
+
+The panel editor has three columns:
+
+- **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
+  with its type and the value it reads now. *Elements*: the 28 kinds in four groups, each with a
+  drawn sample: values, instruments, controls, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
+  element is added without a signal and asks for one.
+- **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
+  its 24 by 24 grid. Drag an element to move it, drag its corner to resize; a drop onto another
+  element snaps back. With the keyboard: Tab to an element, arrows move it one cell, Shift and
+  arrows resize, Delete removes it, Escape lets go. Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) undo and
+  redo, 50 steps. Under the canvas: what drives the drawing (sample data for a chosen activity,
+  or live data; the look; the screen; touch, pointer or view only), the element list (select and
+  reorder without dragging), the issues, and a preview in the chosen look or in every look.
+- **Inspector** (right): for the selected element its signal (picked from a searchable list of
+  the signals it can draw), "Draw as", label, unit, format, tones, its own fields, **Text size** (the
+  look's, large or very large: for the value a panel is about), **Show when**
+  (conditions on signals, "all of" or "any of", 4 levels and 16 conditions at most) and its
+  place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page and the
+  activities it is shown in.
+
+**Where it shows** lists this window, the display window, a phone or tablet and the stream
+overlay, and why a surface leaves the panel (or part of it) out.
+
+**Arrangements.** Above the canvas: Default and one per screen shape (strip, wide, desk, tall,
+column). A shape is *automatic* (it draws the default arrangement) until you **Customise** it;
+**Reset to automatic** removes its own.
+
+**Buttons** press nothing while you design. A button's action is picked from the game's own list
+(or the actions the app knows while the game is not answering); dangerous actions are marked and
+take a second click to choose, and they always ask before they press, naming the real action.
+A label that says something other than the action is shown with both.
+
+**Save** waits while an issue would drop an element (an element with no signal, a button with no
+action, an empty lamp row). If another window saved the same panel since you opened it, you are
+asked whether to write yours over it or keep theirs.
+
+### Instruments
+
+- **Rings and bars**: two to six levels in one element, as rings inside each other, rings side by
+  side or upright bars. Where the cell is too small it lists name, value and a small bar instead.
+- **Dial**: a round scale with a needle, limits, coloured parts (from the tones) and an optional
+  second mark for a peak.
+- **Steps**: up to eight phases, the one you are in lit; "fill the ones before it" for phases that
+  follow each other.
+- **Progress**: how much of a goal is done, as a ring or a thick bar, with the time left. The goal is
+  the signal's own range, a number, or another signal (3 of 4 objectives).
+- **Chart**: one to three signals of one unit over the last 30 seconds to an hour, with limits.
+- **Banner**: one large message, the first of up to six whose rule holds, and quiet words when none does.
+- **Clock**: this PC's time, UTC, or how long the session has run.
+- **Ship diagram**: the ship seen from above with its shield faces, its hull as the fill and up to six
+  warnings.
+
+Distances show metres below 10 km, then km, Mm and Gm with three figures. An empty gauge keeps its
+start mark and its scale marks, so 0 % does not look like nothing.
+
+### Controls
+
+**One press sends one action.** There are no sequences, macros, timers or repeats, and nothing presses
+by itself: a rule only changes what a control shows and which single action a press would send. Every
+press goes through **Allow game actions**, the wait between presses and, for a dangerous action, the
+question.
+
+Start from a template at the top of *Controls* and change its words, action and rules:
+
+- **On / off switch**: one action turns it on, one off; its rule says when it is on.
+- **Button with states**: up to eight states, each with a rule, a word, an icon, a tone, how it looks
+  (lit, quiet, on its way) and, if you like, its own action. The first state whose rule holds is
+  shown. With none, the button shows its label and sends its own action.
+- **Mode switch**: two to eight choices, the one in force lit.
+- **Page button**: goes to the next, the previous or a named page of the design, or back to following
+  what you do. It sends nothing to the game, so it also works on a view-only screen.
+
+**Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
+rule and a short reason ("Only in a ship") that a dimmed key shows.
+
+A control shows what the game reports, never a guess: after a press it says it was sent, then the
+state changes when the game says so, or the key says "No change". The action is fixed when your finger
+goes down. If it changed in the 0.3 seconds before that, nothing is sent and the key says "It
+changed: press again".
+
+A lit key is filled with the look's accent; a quiet one is dark; one on its way has a striped edge;
+one that cannot know what it would press without data is
+hatched and says so. A key that does one thing whatever the state is stays a normal key with a small
+"State unknown". The word on it always says the state too. A key whose label
+is not what it presses says the real action under it.
+
+## Looks
+
+A look styles your screen designs only, never the app's own screens. Built-in looks: HUD, Dark
+and Light (the stream overlay's), and Phosphor (one green hue, grid, corner marks), Operations
+(near-black blue, cyan, orange for what matters), Bulkhead (cut corners, a double orange edge with
+glow) and Conduit (slate and teal: a narrow band that turns into a side rail of blocks, pill buttons); and
+the ship makers' (Drake so far), in the colour and line of that maker's own HUD. They are read-only; Duplicate one to make your own.
+
+The look editor has every token on the left (colour, shape, type, effects, frame, variants per
+element kind) and a live sample page on the right with the contrast figures. Text on the surface,
+muted text, headings and text on the accent need 4.5:1; tones 3:1 when values are 24 px or more;
+the ok, caution and warning tones must look different from each other; a see-through surface over
+a see-through background keeps 60 % unless you turn that floor off. A failure is shown beside the
+tokens that cause it, and **Save** waits until none is left. Effects are off under the system's
+reduced motion setting.
+
+## Screens
+
+A screen design is a named set of pages (8 at most, 24 panels a page) for one screen. Each has the
+shape it is made for, a look (and a look per page if you like) and a "made for" note (touch,
+pointer or view only) that only tells someone importing it what you had in mind: every screen
+keeps its own input kind.
+
+The design editor puts panels (built-in and yours) on a page of 24 columns and 12 rows. Like
+panels, each screen shape has its own arrangement, automatic (reflowed from the nearest one)
+until you customise it; a panel may be left out of a shape and put back. **On each screen**
+previews the page on a second monitor both ways up, a wide strip both ways, a tablet and a phone.
+**Copy for another screen** makes a variant for a screen of another shape. You can keep 16 designs.
+
+**Page logic** picks the page from what you do: rows of "When ... show ..." (the first that holds
+wins), a page for otherwise, and a wait before switching so the page does not flicker. A new
+design starts with the same contexts as Follow (quantum travel, mining, salvage, ground vehicle,
+ship, on foot), all showing the first page: point a row at another page to use it. On a screen,
+picking a page yourself pauses following until what you do changes; **Follow again** goes back
+to it after the usual wait.
+
+### Ready-made screens
+
+Best first:
+
+- **Full dashboard**: everything on one screen, for a second monitor or a touch strip. Its page follows you:
+  ship, combat, gunner, quantum, mining, salvage, ground vehicle, on foot. A thin line on top names the worst
+  warning.
+- **Flight**: speed, heading, height, G and boost large, with gear, fuel, hull and assists beside them.
+- **Combat**: threats, shields and hull, guns, decoys and the keys of a fight.
+- **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
+- **Pocket**: the dashboard for a phone, with page keys under your thumb.
+- **Quantum travel**: the phases, the arrival and the checks before a jump.
+- **Landing**: height over the ground, vertical speed, gear and speed.
+- **Ship systems**: what is left, the warning lights, every power switch, the last ten minutes.
+- **On foot**: your body, the air, the law and the everyday keys.
+- **Mining controls**: height, speed and the mining keys. The game sends no laser or rock data, so none is shown.
+- **Missions**: steps and time left, cooldowns, the session in counts. Contract names stay out of panels.
+- **Gunner**: threats, guns, defence and a gunner's keys.
+- **Ground vehicle**: speed, hull, fuel, the air and the warnings.
+- **Session and server**: connection, frame rate, alerts, clocks and the law.
+
+**Ready-made** designs are listed under yours, drawn with made-up values on the screen shape you pick
+(strip, wide, desk, tall, column). **Open** shows one in Cockpit view as it is; **Duplicate** makes
+your own copy to change. Every ready-made design is laid out by hand for all five shapes.
+
+**Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
+when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while
+you are on foot. A page with a look of its own keeps it.
+
+## Cockpit view
+
+With no design of your own it starts with the ready-made ones; **All ready-made** brings the list back
+later, and **Duplicate to change it** copies the one shown. Pick a design; it shows live (the stream starts while the page is open, as on Live telemetry).
+The shape of the area picks the arrangement; turning a device or resizing changes it at once and
+saves nothing. **This screen is**: Automatic (a coarse pointer is touch), Touch (44 px targets,
+swipe between pages), Pointer (page tabs, Left / Right / Home / End, Page Up / Page Down) or View
+only (buttons show their state and press nothing; no page tabs, though a design's own page buttons work). **Full window** covers the
+app window; Escape leaves it.
+
+**Show on the display window** opens the telemetry display window with the design in place of its
+classic pages (and sets the display's own input kind); **Classic pages** on either window goes
+back. The choice is kept on this PC only.
+
+## Sharing
+
+**Share** on a panel, look or design gives a file (`<name>.codexlayout.json`) or a code for chat
+(`SCL1.`, compressed, with a checksum). It holds the item only: no name of yours, no date, nothing
+about your screens; a design carries the panels and the look of yours it uses.
+
+**Import** reads a file (256 KB at most, checked before it is read) or a pasted code or text, and
+shows what it holds before anything is saved: every button, and every state and choice of one, as what
+it shows beside the action it really presses (relabelled ones marked), dangerous actions removed unless you tick to keep them
+(they still ask every time), signals about who you are (shown as "Not shown here" on every
+screen), anything that needs a newer version, and a look's contrast failures. An import is always
+added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
+turns on Allow game actions or any other switch.
+
+## Limits
+
+- The designer is for the main window. The display window shows a design; it edits nothing.
+  A paired phone or tablet (LAN view) shows the ready-made screens and yours while "Screens on
+  this device" is on for it, but none from a pack. Pop-outs show no designs; the stream overlay shows single
+  panels (**Use as overlay**, see the stream overlay guide), not whole designs.
+- "Save as file" hands the file to the window's download; there is no native save dialog yet.
+- Panels draw only the signals the game sends: no radar, no contacts, no targets.

@@ -1,0 +1,113 @@
+/**
+ * What the designer's previews and the Cockpit viewer draw (docs/plans/specs/v2-panel-designer.md
+ * 5.1 sample data, 5.4 screens): panel and look references resolved, the sample values, the
+ * design a window shows and the input kind of its screen. Pure; node tests
+ * (tests/designerviewer.test.ts).
+ *
+ * - A panel ref is a built-in id (`builtin-...`), a user panel id or a content pack item's id (the
+ *   caller passes the user's with the packs', packItems.ts); a look ref a user look id or
+ *   a built-in look id (a user id is never a built-in's: ids are made with a prefix).
+ * - Sample data is the browser mock's synthetic values (lib/contract/mock-signals.ts): no game
+ *   data and no player data, identity signals never in it. A context picks what the player does.
+ * - The design a window shows and its input kind are kept per window in localStorage, never in a
+ *   design (a shared design carries no assumption about the other person's screen).
+ */
+import type { TelemetrySignals } from '../contract/telemetry.ts';
+import { mockSignals, type MockSignalStep } from '../contract/mock-signals.ts';
+import { builtinDesignOf } from './builtins/designs.ts';
+import { BUILTIN_PANELS } from './builtins/index.ts';
+import type { Design } from './designs.ts';
+import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
+import type { Panel } from './panel.ts';
+import { readSignal } from './values.ts';
+import { lookMakerOf, type LookMakerId } from './makers.ts';
+import type { DisplaySlot } from '../display.ts';
+import { INPUT_KINDS, inputKindOf, type InputKind } from './shapes.ts';
+
+export function panelFor(ref: string, user: Readonly<Record<string, { panel: Panel }>>): Panel | null {
+  if (Object.hasOwn(user, ref)) return user[ref]!.panel;
+  if (Object.hasOwn(BUILTIN_PANELS, ref)) return BUILTIN_PANELS[ref]!;
+  return null;
+}
+
+export function lookFor(ref: string | undefined, user: Readonly<Record<string, Look>>): Look {
+  if (ref && Object.hasOwn(user, ref)) return user[ref]!;
+  if (ref && isBuiltinLookId(ref)) return BUILTIN_LOOKS[ref];
+  return BUILTIN_LOOKS.hud;
+}
+
+/** The maker of the ship seen; `other`: a ship whose maker has no style. */
+export type MakerSeen = LookMakerId | 'other';
+
+/** The built-in look of a ship maker, when there is one (`maker-<id>`, ./makers.ts). */
+export function makerLook(seen: MakerSeen | null): Look | null {
+  const id = `maker-${seen}`;
+  return seen && isBuiltinLookId(id) ? BUILTIN_LOOKS[id]! : null;
+}
+
+/**
+ * The look a page is drawn in: its own; else, on a design that follows the ship's maker, the look
+ * of the ship being flown (`maker`); else its design's.
+ */
+export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null): Look {
+  const own = d.pages[pageIndex]?.look;
+  return own ? lookFor(own, user) : ((d.hints.follow_maker ? makerLook(maker) : null) ?? lookFor(d.hints.look, user));
+}
+
+/**
+ * The maker a screen follows after one more reading: the ship's while in one; on foot or between
+ * seats the last one stays, so the colours do not flash; with the stream gone it is forgotten.
+ */
+export function nextMaker(kept: MakerSeen | null, sig: TelemetrySignals | null): MakerSeen | null {
+  const link = readSignal(sig, 'game.link');
+  if (link.t !== 'state' || link.key === 'off' || link.key === 'ended') return null;
+  const cls = readSignal(sig, 'ship.class');
+  return (cls.t === 'text' ? lookMakerOf(cls.v) : null) ?? kept;
+}
+
+export const SAMPLE_CONTEXTS: readonly MockSignalStep[] = ['ship', 'foot', 'ground', 'quantum', 'mining', 'salvage'];
+export const CONTEXT_LABEL: Readonly<Record<MockSignalStep, string>> = { ship: 'In a ship', foot: 'On foot', ground: 'Ground vehicle', quantum: 'Quantum travel', mining: 'Mining', salvage: 'Salvage' };
+
+/** Sample values at `t` seconds for a context (synthetic, moving on slow waves). */
+export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_000_000): TelemetrySignals {
+  return mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5) });
+}
+
+/** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */
+export const PREVIEW_T = 19;
+
+/** A display's name in the keys below: the first keeps `display`, from when there was one. */
+export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : `display-${slot}`);
+/** localStorage keys, per window (`main`, `display`, `display-2`, `display-3`: `viewWin`). */
+export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
+/** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */
+export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;
+export const VIEW_INPUT_KEY = (win: string) => `starorg.cockpit.${win}.input`;
+/** The page shown, per window and per design (a design switch never lands on another design's page). */
+export const VIEW_PAGE_KEY = (win: string, design: string) => `starorg.cockpit.${win}.page.${design}`;
+
+/** The design to show: the saved one if it still exists (yours, or a ready-made one), else your first; null with none. */
+export function pickDesign(designs: readonly Design[], saved: string | null): Design | null {
+  return designs.find((d) => d.id === saved) ?? builtinDesignOf(saved) ?? designs[0] ?? null;
+}
+
+/** A screen's input kind: set by hand for this window (`saved`), else found by itself. */
+export function screenInput(saved: string | null, coarsePointer: boolean): InputKind {
+  return inputKindOf({ coarsePointer, overlay: false, chosen: saved });
+}
+
+export const parseInputChoice = (v: string | null): InputKind | null => ((INPUT_KINDS as readonly (string | null)[]).includes(v) ? (v as InputKind) : null);
+
+/** The page `step` away, clamped to the ends. */
+export function stepPage(i: number, step: number, n: number): number {
+  if (n <= 0) return 0;
+  return Math.max(0, Math.min(n - 1, i + Math.trunc(step)));
+}
+
+/** A swipe (pointer moved `dx` px across `width` in `ms`): a page step, or 0. */
+export function swipeStep(dx: number, dy: number, width: number, ms: number): number {
+  if (!(width > 0) || Math.abs(dx) < Math.abs(dy) * 1.5) return 0;
+  const far = Math.abs(dx) > Math.max(48, width * 0.2);
+  const quick = Math.abs(dx) > 32 && ms < 300;
+  return far || quick ? (dx < 0 ? 1 : -1) : 0;
+}

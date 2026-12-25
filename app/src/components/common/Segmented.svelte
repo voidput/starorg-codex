@@ -5,6 +5,7 @@
    * arrow keys; clicking the active option keeps it (no empty state). `hint` is a Tooltip (mounted on first hover). Ids may be numbers — the
    * ToggleGroup works on their string form.
    */
+  import { tick } from 'svelte';
   import * as ToggleGroup from '@/components/ui/toggle-group';
   import LazyTip from './LazyTip.svelte';
   import { cn } from '@/lib/utils';
@@ -45,6 +46,17 @@
     const ro = new ResizeObserver(() => measure());
     ro.observe(root);
     return () => ro.disconnect();
+  });
+  /** Off while a choice is saved, which drops the keyboard's place: it comes back to the choice. */
+  let held = false;
+  $effect.pre(() => {
+    if (disabled) held ||= !!root?.contains(document.activeElement);
+    else if (held) {
+      held = false;
+      void tick().then(() => {
+        if (document.activeElement === document.body) root?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+      });
+    }
   });
   /** ToggleGroup speaks strings; map back to the option id (and ignore the "deselect" that clicking the active one sends). */
   function fromString(s: string) {

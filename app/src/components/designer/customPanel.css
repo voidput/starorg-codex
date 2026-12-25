@@ -1,0 +1,1029 @@
+/*
+ * Custom panels (CustomPanel.svelte): every colour, size, face and shape comes from the look's
+ * variables (`--look-*`, lib/designer/look.ts lookToCssVars) set on `.cp`; enumerated tokens
+ * arrive as data attributes on `.cp` read from the same variables. Nothing here uses the app's
+ * own theme, so a look never restyles the window around it. Everything is scoped under `.cp`.
+ */
+
+.cp {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--look-text);
+  background: var(--look-surface);
+  border: var(--look-edge-width) solid var(--look-edge);
+  border-radius: var(--look-radius);
+  font-family: var(--look-face);
+  padding: var(--look-pad);
+  gap: calc(var(--look-gap) / 2);
+  isolation: isolate;
+}
+.cp[data-corner='square'] {
+  border-radius: 0;
+}
+.cp[data-corner='cut'],
+.cp[data-frame='cut'] {
+  border-radius: 0;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+.cp[data-frame='none'] {
+  border-color: transparent;
+}
+/* Bracket: the edge drawn only at the four corners. */
+.cp[data-frame='bracket'] {
+  border-color: transparent;
+}
+.cp[data-frame='bracket']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  --b: var(--look-edge-width);
+  --l: 14px;
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) top left / var(--l) var(--b) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) top left / var(--b) var(--l) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) top right / var(--l) var(--b) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) top right / var(--b) var(--l) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) bottom left / var(--l) var(--b) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) bottom left / var(--b) var(--l) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) bottom right / var(--l) var(--b) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) bottom right / var(--b) var(--l) no-repeat;
+}
+/* Elbow: a thick band along the top that turns into the rail's side. */
+/*
+ * Elbow: a thick band along the top that turns, round its outer corner and with a fillet inside,
+ * into a strip down the rail's side (left unless the rail is on the right); the rail's colour
+ * blocks continue the strip below the turn. Drawn by ::before under the title and the body.
+ */
+.cp[data-frame='elbow'] {
+  --eh: max(calc(var(--look-edge-width) * 3 + 8px), calc(var(--look-label-size) * 1.25 + 4px));
+  --ew: 10px;
+  --er: calc(var(--look-radius) * 0.6 + 4px);
+  border-color: transparent;
+  border-radius: calc(var(--look-radius) * 1.5) 0 0 0;
+}
+.cp[data-frame='elbow']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) 0 0 / 100% var(--eh) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) 0 0 / var(--ew) calc(var(--eh) + var(--er) + 6px) no-repeat,
+    radial-gradient(circle at 100% 100%, transparent calc(var(--er) - 0.5px), var(--look-accent) var(--er)) var(--ew) var(--eh) / var(--er) var(--er) no-repeat;
+}
+.cp[data-frame='elbow'][data-rail='right'] {
+  border-radius: 0 calc(var(--look-radius) * 1.5) 0 0;
+}
+.cp[data-frame='elbow'][data-rail='right']::before {
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) 0 0 / 100% var(--eh) no-repeat,
+    linear-gradient(var(--look-accent), var(--look-accent)) 100% 0 / var(--ew) calc(var(--eh) + var(--er) + 6px) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--er) - 0.5px), var(--look-accent) var(--er)) calc(100% - var(--ew)) var(--eh) / var(--er) var(--er) no-repeat;
+}
+.cp[data-frame='elbow'] .cp-head {
+  position: relative;
+  min-height: var(--eh);
+  margin-top: calc(var(--look-pad) * -1);
+}
+.cp[data-frame='elbow'][data-title-at='bar'] .cp-head {
+  background: transparent;
+  min-height: var(--eh);
+}
+.cp[data-frame='elbow'] .cp-rail {
+  top: calc(var(--eh) + var(--er) + 9px);
+}
+.cp[data-edge-double='on'] {
+  outline: var(--look-edge-width) solid var(--look-edge);
+  outline-offset: 3px;
+}
+.cp[data-frame-marks='corners']::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+  --m: 6px;
+  background:
+    linear-gradient(var(--look-muted), var(--look-muted)) top left / var(--m) 1px no-repeat,
+    linear-gradient(var(--look-muted), var(--look-muted)) top left / 1px var(--m) no-repeat,
+    linear-gradient(var(--look-muted), var(--look-muted)) bottom right / var(--m) 1px no-repeat,
+    linear-gradient(var(--look-muted), var(--look-muted)) bottom right / 1px var(--m) no-repeat;
+}
+/* Glow on the edges only, or on the values too; 0 under reduced motion and performance mode. */
+.cp {
+  box-shadow: 0 0 calc(var(--look-glow) * 14px) calc(var(--look-glow) * 2px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 60%), transparent);
+}
+.cp[data-glow-on='all'] .cp-value {
+  text-shadow: 0 0 calc(var(--look-glow) * 8px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 80%), transparent);
+}
+/* Backdrop: decoration behind the elements only. */
+.cp[data-backdrop='grid'] .cp-body {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--look-muted) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--look-muted) 12%, transparent) 1px, transparent 1px);
+  background-size: calc(100% / 12) calc(100% / 12);
+}
+.cp[data-backdrop='dots'] .cp-body {
+  background-image: radial-gradient(color-mix(in srgb, var(--look-muted) 22%, transparent) 1px, transparent 1.5px);
+  background-size: 12px 12px;
+}
+/* Scan lines: a still pattern whose strength is the token (0 turns it off). */
+.cp-body {
+  position: relative;
+}
+.cp-body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--look-scan);
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--look-bg) 70%, transparent) 0 1px, transparent 1px 3px);
+}
+
+/* Rail: blocks of the look's rail colours down one side; decoration only. */
+.cp[data-rail='left'] {
+  padding-left: calc(var(--look-pad) + 14px);
+}
+.cp[data-rail='right'] {
+  padding-right: calc(var(--look-pad) + 14px);
+}
+.cp-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 3px;
+}
+.cp[data-rail='left'] .cp-rail {
+  left: 0;
+}
+.cp[data-rail='right'] .cp-rail {
+  right: 0;
+}
+/* The rail's rhythm: long and short blocks in turn. */
+.cp-rail-block:nth-child(odd) {
+  grid-row: span 2;
+}
+.cp[data-rail-marks='on'] .cp-rail-block {
+  background-image: linear-gradient(transparent 45%, color-mix(in srgb, var(--look-bg) 60%, transparent) 45% 55%, transparent 55%) !important;
+  background-blend-mode: multiply;
+}
+
+.cp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cp-title {
+  margin: 0;
+  color: var(--look-heading);
+  font-size: var(--look-label-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: var(--look-caps);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Title in the frame's bar: set on the band, right-aligned, in the on-accent ink. */
+.cp[data-title-at='bar'] .cp-head {
+  justify-content: flex-end;
+  margin: calc(var(--look-pad) * -1) calc(var(--look-pad) * -1) 0;
+  padding: 2px var(--look-pad);
+  background: var(--look-accent);
+}
+.cp[data-title-at='bar'] .cp-title {
+  color: var(--look-on-accent);
+}
+.cp-stale {
+  font-size: calc(11px * var(--cp-k, 1));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--look-warn);
+  border: 1px solid var(--look-warn);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+.cp[data-stale] .cp-body {
+  opacity: 0.55;
+}
+
+.cp-body {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  grid-template-rows: repeat(24, minmax(0, 1fr));
+  min-height: 0;
+  min-width: 0;
+}
+.cp-empty {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  place-self: center;
+  margin: 0;
+  color: var(--look-muted);
+  font-size: var(--look-label-size);
+}
+.cp-el {
+  container-type: size;
+  min-width: 0;
+  min-height: 0;
+  padding: calc(var(--look-gap) / 4);
+  display: grid;
+  overflow: hidden;
+}
+.cp-el[data-kind='list'] {
+  container-type: normal;
+}
+
+/* ---- shared parts ---- */
+.cp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--look-muted);
+  /* `--n`: its length in characters. It shrinks to fit its cell, to 11 px; then an ellipsis. */
+  font-size: min(var(--look-label-size), 30cqh, max(11px, calc((100cqw - var(--cp-inset, 0px)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  line-height: 1.15;
+  text-transform: var(--look-caps);
+  letter-spacing: 0.03em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  color: var(--look-accent);
+}
+.cp-value,
+.cp-lamp-word,
+.cp-kf-word,
+.cp-dial-number,
+.cp-chart-text,
+.cp-face-text {
+  /* Figures and state words may have a plainer face than the names. */
+  font-family: var(--look-value-face, var(--look-face));
+}
+.cp-value {
+  color: var(--look-text);
+  font-size: min(var(--look-value-size), 55cqh, 22cqw);
+  font-weight: 600;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  /* The tails of g, p and y: inside the box, which cuts what it does not hold (fit.ts counts 1.15). */
+  padding-bottom: 0.1em;
+  /* A value is never cut with an ellipsis: elements size it to fit (lib/designer/fit.ts). */
+  overflow: hidden;
+  text-overflow: clip;
+}
+.cp-value-sm {
+  font-size: min(var(--look-label-size), 40cqh);
+}
+.cp-unit {
+  margin-left: 0.25em;
+  font-size: max(0.55em, 11px);
+  color: var(--look-muted);
+  font-weight: 500;
+}
+.cp-tone-word {
+  font-size: min(calc(11px * var(--cp-k, 1)), 22cqh);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.cp-value-sm > .cp-tone-word {
+  margin-left: 0.4em;
+}
+[data-tone='ok'] .cp-tone-word,
+[data-tone='ok'] > .cp-value,
+[data-tone='ok'] > .cp-readout-line > .cp-value {
+  color: var(--look-ok);
+}
+[data-tone='warn'] .cp-tone-word,
+[data-tone='warn'] > .cp-value,
+[data-tone='warn'] .cp-value {
+  color: var(--look-warn);
+}
+[data-tone='danger'] .cp-tone-word,
+[data-tone='danger'] .cp-value {
+  color: var(--look-danger);
+}
+[data-tone='dim'] .cp-value {
+  color: var(--look-muted);
+}
+.cp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.cp-missing {
+  align-self: center;
+  justify-self: start;
+  color: var(--look-muted);
+  border: 1px dashed var(--look-edge);
+  border-radius: calc(var(--look-radius) / 2);
+  padding: 0 0.4em;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  /* "NO DATA" is about 6 em wide: it fits the narrowest cell whole. */
+  font-size: min(var(--look-label-size), 40cqh, calc((100cqw - var(--cp-inset, 0px)) * 0.135));
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+/* A cell too narrow for the words: a dash; the words stay for screen readers and in its title. */
+@container (max-width: 88px) {
+  .cp .cp-missing,
+  .cp .cp-lamp > .cp-missing {
+    font-size: 0;
+    border-color: transparent;
+    padding: 0;
+  }
+  .cp .cp-missing::before {
+    content: '\2013';
+    font-size: min(var(--look-label-size), 40cqh);
+  }
+}
+/* Beside a bar's name the words need more room than alone. */
+@container (max-width: 140px) {
+  .cp .cp-bar .cp-missing {
+    font-size: 0;
+    border-color: transparent;
+    padding: 0;
+  }
+  .cp .cp-bar .cp-missing::before {
+    content: '\2013';
+    font-size: min(var(--look-label-size), 40cqh);
+  }
+}
+.cp-missing[data-missing='no_ship'] {
+  border-style: dotted;
+}
+.cp-missing[data-missing='unknown_signal'],
+.cp-missing[data-missing='no_watch'],
+.cp-missing[data-missing='unknown_kind'],
+.cp-missing[data-missing='identity'] {
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: normal;
+}
+
+/* ---- readout: plain, boxed, row ---- */
+.cp-readout {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+.cp-readout-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.cp-readout[data-align='center'] .cp-readout-line {
+  justify-content: center;
+}
+.cp-readout[data-align='end'] .cp-readout-line {
+  justify-content: flex-end;
+}
+.cp-readout[data-align='center'] {
+  justify-items: center;
+  text-align: center;
+}
+.cp-readout[data-align='center'] .cp-missing,
+.cp-shield > .cp-missing {
+  justify-self: center;
+}
+.cp-readout[data-align='end'] {
+  justify-items: end;
+  text-align: end;
+}
+/* What the variant's own frame takes from the cell's width. */
+.cp[data-readout='boxed'] .cp-readout {
+  /* A quiet plate: the figure is what is seen, not a frame round every one. */
+  --cp-inset: 16px;
+  border: var(--look-edge-width) solid color-mix(in srgb, var(--look-edge) 35%, transparent);
+  background: color-mix(in srgb, var(--look-text) 4%, var(--look-surface));
+  border-radius: var(--look-radius);
+  padding: 2px 6px;
+}
+.cp[data-readout='row'] .cp-readout {
+  grid-auto-flow: column;
+  justify-content: space-between;
+  align-items: center;
+  border-left: 3px solid var(--look-accent);
+  padding-left: 6px;
+}
+.cp[data-readout='row'] .cp-readout .cp-label {
+  color: var(--look-accent);
+}
+
+.cp-text {
+  margin: 0;
+  align-self: center;
+  color: var(--look-muted);
+  font-size: min(var(--look-label-size), 60cqh);
+  overflow-wrap: anywhere;
+}
+.cp-text[data-role='title'] {
+  color: var(--look-heading);
+  font-weight: 600;
+  text-transform: var(--look-caps);
+}
+.cp-text[data-role='note'] {
+  font-size: min(calc(var(--look-label-size) * 0.85), 60cqh);
+}
+.cp-text[data-align='center'] {
+  text-align: center;
+}
+.cp-text[data-align='end'] {
+  text-align: end;
+}
+
+/* ---- bar: solid or segments, right or up ---- */
+.cp-bar {
+  display: grid;
+  grid-template-rows: auto minmax(6px, calc(26px * var(--cp-k, 1)));
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+.cp-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.cp-track {
+  position: relative;
+  display: block;
+  min-height: 6px;
+  background: var(--look-track);
+  border-radius: calc(var(--look-radius) / 2);
+  overflow: hidden;
+}
+.cp-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--cp-level) * 100%);
+  background: var(--look-accent);
+}
+/* Only a change that is seen slides (lib/designer/glide.ts), in even steps: every frame of a slide
+ * paints the instrument again. The needle turns as a layer of its own, on every frame (instruments.css). */
+.cp[data-motion='fade'] .cp-fill[data-glide],
+.cp[data-motion='slide'] .cp-fill[data-glide] {
+  transition: width 160ms steps(3, end), height 160ms steps(3, end);
+}
+.cp-bar[data-dir='up'] {
+  grid-template-columns: minmax(6px, calc(22px * var(--cp-k, 1))) minmax(0, 1fr);
+  grid-template-rows: none;
+}
+.cp-bar[data-dir='up'] .cp-track {
+  max-height: none;
+  order: -1;
+}
+.cp-bar[data-dir='up'] .cp-fill {
+  inset: auto 0 0 0;
+  width: auto;
+  height: calc(var(--cp-level) * 100%);
+}
+.cp-bar[data-tone='warn'] .cp-fill {
+  background: var(--look-warn);
+}
+/* Too low: the whole track says so, not only the sliver that is left; the value large beside its name. */
+.cp-bar[data-tone='danger'] .cp-track {
+  background: color-mix(in srgb, var(--look-danger) 34%, var(--look-surface));
+}
+@container (min-width: 150px) and (min-height: 52px) {
+  .cp-bar[data-tone='danger'] .cp-bar-head {
+    align-items: center;
+  }
+  .cp-bar[data-tone='danger'] .cp-value-sm {
+    font-size: calc(var(--look-label-size) * 1.6);
+    font-weight: 800;
+    line-height: 1;
+  }
+}
+.cp-bar[data-tone='danger'] .cp-fill {
+  background: var(--look-danger);
+}
+.cp[data-bar='segments'] .cp-fill {
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
+  mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
+}
+.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-fill {
+  -webkit-mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
+  mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
+}
+
+/* ---- gauge, compass, shield: SVG in the look's colours ---- */
+.cp-gauge,
+.cp-compass,
+.cp-shield {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.cp-gauge svg,
+.cp-compass svg,
+.cp-shield svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100cqh;
+  grid-area: 1 / 1;
+}
+.cp-gauge-track {
+  fill: none;
+  stroke: var(--look-track);
+  stroke-width: 8;
+}
+.cp-gauge-fill {
+  fill: none;
+  stroke: var(--look-accent);
+  stroke-width: 8;
+}
+.cp[data-motion='fade'] .cp-gauge-fill[data-glide],
+.cp[data-motion='slide'] .cp-gauge-fill[data-glide] {
+  transition: stroke-dasharray 160ms steps(3, end);
+}
+.cp-gauge[data-tone='warn'] .cp-gauge-fill,
+.cp-gauge-fill[data-tone='warn'] {
+  stroke: var(--look-warn);
+}
+.cp-gauge[data-tone='danger'] .cp-gauge-fill,
+.cp-gauge-fill[data-tone='danger'] {
+  stroke: var(--look-danger);
+}
+.cp-gauge-fill[data-tone='ok'] {
+  stroke: var(--look-ok);
+}
+.cp-gauge-start {
+  stroke: var(--look-accent);
+  stroke-width: 2.5;
+}
+.cp-gauge-notch {
+  stroke: var(--look-muted);
+  stroke-width: 0.9;
+  opacity: 0.75;
+}
+.cp-gauge[data-tone='warn'] .cp-gauge-start {
+  stroke: var(--look-warn);
+}
+.cp-gauge[data-tone='danger'] .cp-gauge-start {
+  stroke: var(--look-danger);
+}
+.cp-gauge-mid,
+.cp-compass-value,
+.cp-shield-total {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  text-align: center;
+}
+/* The figure fills the ring: a large ring gets a large one whatever the look's value size. */
+.cp-gauge-mid .cp-value {
+  font-size: min(max(var(--look-value-size), 15cqmin), 22cqh, 18cqw);
+}
+.cp-gauge-mid .cp-label {
+  font-size: min(max(var(--look-label-size), 7cqmin), 12cqmin, max(11px, calc(58cqmin / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+}
+.cp-gauge-mid .cp-missing,
+.cp-gauge > .cp-missing {
+  justify-self: center;
+}
+.cp-shield:has(.cp-shield-total) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+/* The total sits under the ring, never on its stroke or on the ship. */
+.cp-shield-total {
+  grid-area: 2 / 1;
+  place-self: center;
+  line-height: 1.1;
+}
+.cp-compass-value,
+.cp-shield-total {
+  font-size: min(var(--look-value-size), 16cqh, 14cqw);
+}
+.cp-tick {
+  stroke: var(--look-muted);
+  stroke-width: 1;
+}
+.cp-mark {
+  stroke: var(--look-accent);
+  stroke-width: 2;
+}
+.cp-mark-fill {
+  fill: var(--look-accent);
+}
+.cp-compass-card {
+  fill: var(--look-heading);
+  font-size: 9px;
+  font-family: var(--look-face);
+  font-weight: 700;
+}
+.cp-ship-shape {
+  fill: color-mix(in srgb, var(--look-muted) 30%, transparent);
+  stroke: var(--look-muted);
+  stroke-width: 0.6;
+}
+
+/* ---- tape: ticks across, or a ladder up and down ---- */
+.cp-tape {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  border-top: 1px solid var(--look-edge);
+}
+.cp-tape svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+.cp-tape-labels {
+  grid-area: 1 / 1;
+  position: relative;
+}
+/* Across: the pointer value in a box on the top row, the scale labels on the row under it. */
+.cp-tape-label {
+  position: absolute;
+  top: calc(var(--tape-px) * 1.45 + 4px);
+  transform: translateX(-50%);
+  font-size: min(calc(11px * var(--cp-k, 1)), var(--tape-px));
+  line-height: 1;
+  color: var(--look-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-tape[data-ladder] {
+  border-top: 0;
+  border-right: 1px solid var(--look-edge);
+}
+/* Up and down: the value in a box on the mark at the left, the labels at the right of the ladder. */
+.cp-tape[data-ladder] .cp-tape-label {
+  top: auto;
+  left: auto;
+  right: 32%;
+  transform: translateY(-50%);
+  padding-right: 4px;
+}
+.cp-tape-value {
+  grid-area: 1 / 1;
+  place-self: start center;
+  font-size: var(--tape-px);
+  line-height: 1.2;
+  background: var(--look-surface);
+  border: 1px solid var(--look-accent);
+  border-radius: calc(var(--look-radius) / 2);
+  padding: 0 5px;
+  position: relative;
+  z-index: 1;
+}
+.cp-tape[data-ladder] .cp-tape-value {
+  place-self: center start;
+}
+
+/* ---- lamps: dot or tile ---- */
+.cp-lamps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cp-columns, 4), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: calc(var(--look-gap) / 2);
+  min-height: 0;
+}
+/* Each lamp sizes to its own cell, not to the whole grid of them. */
+.cp-lamps > li {
+  container-type: size;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-lamp {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.cp-lamp-dot {
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: calc(10px * var(--cp-k, 1));
+  height: calc(10px * var(--cp-k, 1));
+  border-radius: 999px;
+  border: 1px solid var(--look-edge);
+  background: transparent;
+}
+/* On is a plain filled dot: the accent is for keys that are on, a colour for what is wrong. */
+.cp-lamp[data-lit] .cp-lamp-dot {
+  background: var(--look-text);
+  border-color: var(--look-text);
+}
+.cp-lamp[data-tone='warn'] .cp-lamp-dot {
+  background: var(--look-warn);
+  border-color: var(--look-warn);
+}
+.cp-lamp[data-tone='danger'] .cp-lamp-dot {
+  background: var(--look-danger);
+  border-color: var(--look-danger);
+}
+.cp-lamp[data-unverified] .cp-lamp-dot {
+  border-style: dashed;
+}
+.cp-lamp-word {
+  /* A large lamp gets large words: they grow with the cell, as a ring's figure does. */
+  font-size: min(max(var(--look-label-size), min(21cqh, calc(var(--look-label-size) * 1.4))), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.8 * var(--cp-face, 1)))));
+  font-weight: 700;
+  color: var(--look-text);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-lamp[data-tone='warn'] .cp-lamp-word {
+  color: var(--look-warn);
+}
+.cp-lamp[data-tone='danger'] .cp-lamp-word {
+  color: var(--look-danger);
+}
+.cp-lamp[data-unverified] .cp-lamp-word {
+  color: var(--look-muted);
+}
+.cp-lamp > .cp-label {
+  font-size: min(max(var(--look-label-size), min(18cqh, calc(var(--look-label-size) * 1.2))), 30cqh, max(9.5px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+}
+.cp-lamp > .cp-missing {
+  font-size: min(var(--look-label-size), 34cqh, calc((100cqw - 20px * var(--cp-k, 1)) * 0.135));
+}
+.cp[data-lamp='tile'] .cp-lamp {
+  grid-template-columns: minmax(0, 1fr);
+  border: var(--look-edge-width) solid var(--look-edge);
+  border-radius: var(--look-radius);
+  padding: 2px 6px;
+}
+.cp[data-lamp='tile'] .cp-lamp-dot {
+  display: none;
+}
+/* Fine: a dark tile with a quiet outline. Only caution and fault light it. */
+.cp[data-lamp='tile'] .cp-lamp:not([data-tone='warn'], [data-tone='danger']) {
+  border-color: color-mix(in srgb, var(--look-edge) 45%, transparent);
+}
+.cp[data-lamp='tile'] .cp-lamp:not([data-lit], [data-tone='warn'], [data-tone='danger']) .cp-lamp-word {
+  color: var(--look-muted);
+}
+.cp[data-lamp='tile'] .cp-lamp[data-tone='warn'] {
+  border-color: var(--look-warn);
+  background: color-mix(in srgb, var(--look-warn) 26%, transparent);
+}
+.cp[data-lamp='tile'] .cp-lamp[data-tone='danger'] {
+  border-color: var(--look-danger);
+  background: color-mix(in srgb, var(--look-danger) 34%, transparent);
+}
+.cp[data-lamp='tile'] .cp-lamp[data-unverified] {
+  border-style: dashed;
+}
+/* A low cell: label and state on one line; very small, the state alone (the label stays for screen readers in the word's title). */
+@container (max-height: 34px) {
+  .cp-lamp {
+    grid-template-rows: auto;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .cp-lamp-dot {
+    grid-row: auto;
+  }
+  .cp[data-lamp='tile'] .cp-lamp {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-block: 0;
+  }
+}
+@container (max-height: 34px) and (max-width: 96px) {
+  .cp-lamp:not([data-alert]) > .cp-label {
+    display: none;
+  }
+  /* A warning light is its name: which one is on matters, and "!" says that it is, not colour alone. */
+  .cp-lamp[data-alert] > .cp-lamp-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .cp-lamp[data-alert][data-lit] > .cp-label {
+    font-weight: 700;
+    color: var(--look-text);
+  }
+  .cp-lamp[data-alert][data-lit] > .cp-label::after {
+    content: '!';
+  }
+}
+/* Settling: a still hatch band, never a blink. */
+.cp-hatch {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: repeating-linear-gradient(135deg, var(--look-warn) 0 4px, transparent 4px 8px);
+}
+
+/* ---- spark, timer, list, frame, placeholder ---- */
+.cp-spark svg {
+  width: 100%;
+  height: 100%;
+}
+.cp-spark-line {
+  fill: none;
+  stroke: var(--look-accent);
+  stroke-width: 1.5;
+}
+.cp-timer {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+}
+.cp-timer[data-done] .cp-value {
+  color: var(--look-ok);
+}
+.cp-list {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--look-label-size);
+}
+.cp-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.cp-list li {
+  border-left: 2px solid var(--look-accent);
+  padding-left: 6px;
+  color: var(--look-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-list-empty {
+  color: var(--look-muted);
+}
+.cp-guns {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--look-label-size);
+}
+.cp-guns ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  column-gap: 1.4em;
+}
+.cp-guns ul[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cp-guns li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6em;
+  min-width: 0;
+  height: 1.55em;
+  line-height: 1.55em;
+  white-space: nowrap;
+  color: var(--look-text);
+}
+.cp-guns li.cp-list-empty {
+  color: var(--look-muted);
+}
+.cp-gun-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-guns b {
+  flex: none;
+  font-weight: 600;
+}
+.cp-guns li[data-tone='warn'] b {
+  color: var(--look-warn);
+}
+.cp-guns li[data-tone='dim'] b {
+  color: var(--look-muted);
+}
+.cp-frame-el[data-edge='box'] {
+  border: var(--look-edge-width) solid var(--look-edge);
+  border-radius: var(--look-radius);
+}
+.cp-frame-el[data-edge='top'] {
+  border-top: var(--look-edge-width) solid var(--look-edge);
+}
+.cp-frame-el[data-edge='bottom'] {
+  border-bottom: var(--look-edge-width) solid var(--look-edge);
+}
+.cp-frame-el[data-edge='left'] {
+  border-left: var(--look-edge-width) solid var(--look-edge);
+}
+.cp-frame-el[data-edge='right'] {
+  border-right: var(--look-edge-width) solid var(--look-edge);
+}
+.cp-placeholder {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--look-edge);
+  border-radius: var(--look-radius);
+}
+
+.cp.cp[data-bare] {
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+.cp[data-bare]::before,
+.cp[data-bare]::after,
+.cp[data-bare] > .cp-rail {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp *,
+  .cp {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Nothing read: a dash in every tile, the scales dimmed, and one line for the panel beside its title. */
+.cp-lamp > .cp-missing[data-dash] {
+  font-size: max(11px, calc(var(--look-label-size) * 0.9));
+}
+.cp-missing[data-dash] {
+  border-color: transparent;
+  padding: 0;
+  color: var(--look-muted);
+}
+.cp-nodata {
+  margin-left: auto;
+  color: var(--look-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-outline {
+  position: relative;
+}
+.cp-outline > svg {
+  opacity: 0.5;
+}
+.cp-outline > .cp-missing {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: max-content;
+  height: max-content;
+  background: var(--look-surface);
+  padding: 0 0.4em;
+}
+
+/* Underline: no box, a hairline under the title. */
+.cp[data-frame='underline'] {
+  border-color: transparent;
+}
+.cp[data-frame='underline'] .cp-head:not(.cp-sr) {
+  border-bottom: 1px solid var(--look-edge);
+  padding-bottom: 3px;
+}

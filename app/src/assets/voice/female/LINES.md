@@ -36,6 +36,7 @@ fallback in docs/plans/specs/alert-sounds.md (this computer's voice).
 | `ping_high` | "High ping detected." |
 | `proximity_warning` | "Proximity warning." |
 | `qt_arrived` | "Quantum travel complete." |
+| `qt_available` | "Quantum travel available." |
 | `quantum_low` | "Quantum fuel low." |
 | `radiation` | "Radiation detected." |
 | `radiation_critical` | "Radiation critical." |

@@ -20,7 +20,8 @@
         "minWidth": 520,
         "minHeight": 480,
         "decorations": true,
-        "center": true
+        "center": true,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
       }
     ],
     "security": {

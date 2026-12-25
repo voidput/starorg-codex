@@ -5,6 +5,7 @@
   import { relaySendsTo } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
+  import { TELEMETRY_PLUGIN, pluginAnchor } from '@/lib/plugins';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -41,6 +42,6 @@
   <section class="bg-card grid gap-1.5 rounded-xl border px-4 py-3.5">
     <h2 class="eyebrow text-muted-foreground">Live telemetry</h2>
     <p class="text-muted-foreground text-xs">{tele}</p>
-    <button type="button" class="text-primary focus-visible:ring-ring/60 w-fit rounded-sm text-left text-xs outline-none hover:underline focus-visible:ring-2" onclick={() => void revealSetting('telemetry')}>Change in Live telemetry</button>
+    <button type="button" class="text-primary focus-visible:ring-ring/60 w-fit rounded-sm text-left text-xs outline-none hover:underline focus-visible:ring-2" onclick={() => void revealSetting('addons', pluginAnchor(TELEMETRY_PLUGIN))}>Change in Live telemetry</button>
   </section>
 </aside>

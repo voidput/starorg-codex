@@ -215,6 +215,8 @@ export interface ButtonInput {
   dangerous: boolean;
   /** A device: the PC presses it only (dangerous). */
   pcOnly?: boolean;
+  /** What the press asks about first, here and now ("No air here", helmetAir.ts). */
+  warns?: string | null;
 }
 
 export interface ButtonView {
@@ -239,6 +241,8 @@ export interface ButtonView {
   predicted: boolean;
   word: { text: string; ok: boolean } | null;
   dangerous: boolean;
+  /** A short warning on the key; the press asks first (never on an inert one). */
+  warns: string | null;
   /** Why it is inert, as text; null when it can be pressed. */
   disabled: string | null;
   /** What makes it inert: the window's readiness (the same for every button), the PC only (a
@@ -287,6 +291,7 @@ export function buttonView(i: ButtonInput): ButtonView {
     predicted,
     word: i.word ? { text: i.word.text, ok: i.word.ok } : null,
     dangerous: i.dangerous,
+    warns: disabled ? null : (i.warns ?? null),
     disabled,
     inert,
     note: [chip?.unverified && i.control?.available ? UNREPORTED : null, chip?.note ?? null].filter(Boolean).join(' ') || null,

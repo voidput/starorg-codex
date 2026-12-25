@@ -1,0 +1,31 @@
+[package]
+name = "starorg-plugin-host"
+description = "Plugin host for the desktop app's 2.x plugin framework: registry and dependency graph, one reconciler thread for plugin states, holds, the capability broker, the audit list, the action service, plugin storage and the binding engine. No Tauri, no async runtime and no game knowledge (only the app may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri may depend on this crate: the CLI and the MCP server never carry the app's
+# plugin code (crates/starorg-cli/tests/no_http.rs and ci.yml's cli-deps job).
+
+[dependencies]
+starorg-plugin-api.workspace = true
+starorg-signals.workspace = true
+# The binding engine drives the device registry (P3, docs/plans/specs/v2-devices-and-bindings.md).
+starorg-devices.workspace = true
+# The `[devices]` table of profile.toml (profile schema 4) is parsed here, never in starorg-core.
+toml.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# Frame bodies in the frame-tap tests.
+serde_json.workspace = true
+# Plugin storage tests.
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,8 @@
+HTTP/1.1 200 OK
+Content-Length: <len>
+Connection: close
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+Content-Type: application/json
+
+{"mode":"pilot","vehicle_type":"ship","ship":"MOCK_Gladius","master":"nav","since":"<wall>"}

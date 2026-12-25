@@ -537,8 +537,10 @@
       // Storage off: the width resets next start.
     }
   }
-  const clampFinder = (w: number) => Math.min(Math.max(480, winW - 380), Math.max(480, w));
   let rootEl = $state<HTMLElement | null>(null);
+  /** The page's own width (the sidebar is not in it); the record pane keeps its 300 px. */
+  let rootW = $state(0);
+  const clampFinder = (w: number) => Math.min(Math.max(480, (rootW || winW - 256) - 316), Math.max(480, w));
   function resize(which: 'tree' | 'list' | 'finder', e: KeyboardEvent) {
     const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
     if (!d) return;
@@ -695,7 +697,7 @@
   <FullEmpty icon={Binary} title="No channel">Pick a game channel to explore its data.</FullEmpty>
 {:else}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div bind:this={rootEl} class="flex h-full min-h-[420px] flex-col gap-3" onkeydown={onKey} onmouseup={onMouse}>
+  <div bind:this={rootEl} bind:clientWidth={rootW} class="flex h-full min-h-[420px] flex-col gap-3" onkeydown={onKey} onmouseup={onMouse}>
     <div class="flex flex-wrap items-center gap-2">
       {#if narrow && !finding}
         <Button variant="outline" size="sm" aria-expanded={drawer} aria-controls="dev-drawer" onclick={() => (drawer = !drawer)}><ListTree aria-hidden="true" /> Tree</Button>

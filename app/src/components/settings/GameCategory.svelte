@@ -22,13 +22,13 @@
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
   const dev = $derived(app.settings?.advanced.developer_mode ?? false);
-  /** Channels older than LIVE, hidden or not (the note under "Show older channels"). */
+  /** Channels older than LIVE (or a HOTFIX that is the same as LIVE), hidden or not (the note under "Show older channels"). */
   const older = $derived(hiddenOlder(app.allChannels));
   /** Set-up channels for "Default channel"; a saved default that is hidden as older stays listed, marked. */
   const defaultOptions = $derived.by(() => {
     const opts = app.channels.filter((c) => c.set_up).map((c) => ({ id: c.channel, label: c.channel }));
     const d = app.settings?.default_channel;
-    if (d && !opts.some((o) => o.id === d) && app.allChannels.some((c) => c.channel === d && c.set_up)) opts.push({ id: d, label: `${d} (hidden: older than LIVE)` });
+    if (d && !opts.some((o) => o.id === d) && app.allChannels.some((c) => c.channel === d && c.set_up)) opts.push({ id: d, label: `${d} (hidden)` });
     return opts;
   });
 
@@ -99,15 +99,15 @@
       <SwitchRow
         id="set-older-channels"
         label="Show older channels"
-        hint="Also lists channels whose build is older than LIVE: in the channel switcher, on Home, in the channel lists and in Diff."
+        hint="Also lists channels older than LIVE, and a HOTFIX that is the same version as LIVE: in the channel switcher, on Home, in the channel lists and in Diff."
         checked={s.show_older_channels ?? false}
         onchange={(v) => patchSettings((x) => (x.show_older_channels = v))}
       />
       <div id="set-older-channels-note" class="text-muted-foreground -mt-2.5 pl-[42px] text-xs">
         {#if !older.length}
-          No channel is older than LIVE right now.
+          No channel is hidden right now.
         {:else if s.show_older_channels}
-          Shown although older than LIVE: {older.map((h) => `${h.channel} (${h.version})`).join(', ')}.
+          Shown although older than LIVE or the same: {older.map((h) => `${h.channel} (${h.version})`).join(', ')}.
         {:else}
           <ul class="m-0 grid list-none gap-0.5 p-0" aria-label="Hidden channels">
             {#each older as h (h.channel)}<li>{hiddenReason(h)}</li>{/each}

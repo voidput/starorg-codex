@@ -1,0 +1,332 @@
+{
+  "about": "Defaults table, priority, a map with pass, numeric rules, blink edges on the shared clock, an unknown signal and a disabled binding. Panel only.",
+  "out": [
+    {
+      "hold": true,
+      "step": 0
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00",
+        "led.1": "#00ff00",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "#55aa00"
+      },
+      "step": 0,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00",
+        "led.1": "#ff0000",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "#55aa00"
+      },
+      "step": 1,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00",
+        "led.1": "off",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "#55aa00"
+      },
+      "step": 2,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00",
+        "led.1": "#ff0000",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "#55aa00"
+      },
+      "step": 3,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "#00ff00",
+        "led.1": "#00ff00",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "#ff0000"
+      },
+      "step": 4,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "off",
+        "led.1": "#00ff00",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "off"
+      },
+      "step": 5,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "#ffaa00",
+        "led.1": "#00ff00",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "#ff0000"
+      },
+      "step": 6,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.1": "#00ff00",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "#00ff00",
+        "led.6": "off"
+      },
+      "step": 7,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.1": "off",
+        "led.2": "#ffaa00",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "off",
+        "led.6": "off",
+        "led.9": "#ffffff"
+      },
+      "step": 8,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.1": "off",
+        "led.2": "off",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "off",
+        "led.6": "off",
+        "led.9": "#ffffff"
+      },
+      "step": 9,
+      "unit": "panel"
+    },
+    {
+      "frame": {
+        "led.0": "off",
+        "led.1": "off",
+        "led.2": "off",
+        "led.3": "#00ff00",
+        "led.4": "off",
+        "led.5": "off",
+        "led.6": "off",
+        "led.9": "#ffffff"
+      },
+      "step": 10,
+      "unit": "panel"
+    }
+  ],
+  "steps": [
+    {
+      "at": 0,
+      "provider": "running",
+      "set": [
+        [
+          "game.link",
+          {
+            "state": "streaming"
+          },
+          "game"
+        ],
+        [
+          "control.gear",
+          {
+            "on": true,
+            "state": "DOWN"
+          },
+          "game"
+        ],
+        [
+          "control.lights",
+          {
+            "on": true,
+            "state": "ON"
+          },
+          "game"
+        ],
+        [
+          "alert.missile_incoming",
+          {
+            "alert": false
+          },
+          "game"
+        ],
+        [
+          "alert.hull_half",
+          {
+            "alert": false
+          },
+          "game"
+        ],
+        [
+          "alert.qt_available",
+          {
+            "alert": false
+          },
+          "game"
+        ],
+        [
+          "game.armistice",
+          {
+            "bool": true
+          },
+          "game"
+        ],
+        [
+          "control.master_mode",
+          {
+            "state": "NAV"
+          },
+          "game"
+        ],
+        [
+          "ship.hull",
+          {
+            "number": 0.8
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 100,
+      "set": [
+        [
+          "alert.missile_incoming",
+          {
+            "alert": true
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 250
+    },
+    {
+      "at": 500
+    },
+    {
+      "at": 600,
+      "set": [
+        [
+          "alert.missile_incoming",
+          {
+            "alert": false
+          },
+          "game"
+        ],
+        [
+          "ship.hull",
+          {
+            "number": 0.2
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 750,
+      "set": [
+        [
+          "control.gear",
+          {
+            "caution": true,
+            "state": "DEPLOYING"
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 1000
+    },
+    {
+      "at": 1100,
+      "set": [
+        [
+          "control.gear",
+          "no_ship",
+          "game"
+        ],
+        [
+          "ship.hull",
+          "no_ship",
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 1200,
+      "set": [
+        [
+          "alert.hull_half",
+          {
+            "alert": true
+          },
+          "game"
+        ],
+        [
+          "alert.qt_available",
+          {
+            "alert": true
+          },
+          "game"
+        ],
+        [
+          "control.lights",
+          {
+            "on": false,
+            "state": "OFF"
+          },
+          "game"
+        ]
+      ]
+    },
+    {
+      "at": 1600
+    },
+    {
+      "at": 1700,
+      "set": [
+        [
+          "control.gear",
+          {
+            "on": false,
+            "state": "UP"
+          },
+          "game"
+        ]
+      ]
+    }
+  ],
+  "table": "[devices]\nformat = 1\n\n[[devices.device]]\nid = \"ffff:0001:ff00/SN-0001\"\n\n[[devices.device.binding]]\noutput = \"led.0\"\nsignal = \"control.gear\"\n\n[[devices.device.binding]]\noutput = \"led.1\"\nsignal = \"control.lights\"\n\n[[devices.device.binding]]\noutput = \"led.1\"\nsignal = \"alert.missile_incoming\"\n\n[[devices.device.binding]]\noutput = \"led.2\"\nsignal = \"alert.hull_half\"\n\n[[devices.device.binding]]\noutput = \"led.3\"\nsignal = \"game.armistice\"\n\n[[devices.device.binding]]\noutput = \"led.4\"\nsignal = \"control.master_mode\"\n\n[[devices.device.binding]]\noutput = \"led.5\"\nsignal = \"control.gear\"\npriority = 10\nmap = [\n  { when = { state = \"DOWN\" }, show = \"#00ff00\" },\n  { when = { state = \"UP\" }, show = \"off\" },\n  { when = \"any\", show = \"pass\" },\n]\n\n[[devices.device.binding]]\noutput = \"led.5\"\nsignal = \"control.lights\"\n\n[[devices.device.binding]]\noutput = \"led.6\"\nsignal = \"ship.hull\"\nmap = [\n  { when = { below = 0.25 }, show = \"#ff0000\", blink = \"fast\" },\n  { when = { at_least = 0.25 }, show = \"#40c000\" },\n  { when = \"no_value\", show = \"off\" },\n]\n\n[[devices.device.binding]]\noutput = \"led.7\"\nsignal = \"control.from_a_newer_build\"\n\n[[devices.device.binding]]\noutput = \"led.8\"\nsignal = \"control.lights\"\nenabled = false\n\n[[devices.device.binding]]\noutput = \"led.9\"\nsignal = \"alert.qt_available\"\n",
+  "units": [
+    "panel"
+  ]
+}

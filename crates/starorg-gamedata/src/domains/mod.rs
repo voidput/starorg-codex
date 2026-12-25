@@ -50,6 +50,8 @@ registry! {
 
     containers, // containers.ts
 
+    contracts, // Rust only in sc-gamedata (domains/contracts.rs) -> game-contracts
+
     fps_weapons, // fps-weapons.ts
 
     item_sources, // item-sources.ts

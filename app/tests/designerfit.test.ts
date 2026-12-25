@@ -1,0 +1,84 @@
+// What a small element shows (lib/designer/fit.ts): a readout drops its tone word, then shrinks
+// beside its label, then drops its unit and last its label; the value is never cut.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MIN_WORD_PX, SIZE_FACTOR, barFit, readoutFit, surfaceScale, tapeGap, textWidth, warningHeight, wordPx } from '../src/lib/designer/fit.ts';
+
+const base = { label: 'Speed', value: '263', unit: 'm/s', toneWord: 'CAUTION', labelPx: 12, valuePx: 22, row: false };
+
+test('a roomy cell shows everything at the look size', () => {
+  assert.deepEqual(readoutFit({ ...base, w: 300, h: 80 }), { label: true, tone: true, unit: true, valuePx: 22, labelPx: 12 });
+});
+
+test('narrower: the tone word goes first, and the figure keeps its name', () => {
+  const row = readoutFit({ ...base, row: true, w: 150, h: 40 });
+  assert.deepEqual([row.label, row.tone], [true, false]);
+  const small = readoutFit({ ...base, w: 75, h: 44 });
+  assert.deepEqual([small.label, small.tone, small.unit], [true, false, true]);
+  // A long name shrinks to 11 px before it goes.
+  const long = readoutFit({ ...base, label: 'Radiation', labelPx: 20, valuePx: 27, unit: '', value: '0.0', w: 90, h: 100 });
+  assert.equal(long.label, true);
+  assert.ok(long.labelPx >= 11 && long.labelPx < 20);
+});
+
+test('wide letters count for more: "90%" and "SCM" are not cut where "900" just fits', () => {
+  const px = (value: string) => readoutFit({ ...base, unit: '', toneWord: '', value, valuePx: 40, w: 60, h: 60 }).valuePx;
+  assert.ok(px('90%') < px('900'));
+  assert.ok(px('SCM') < px('900'));
+});
+
+test('then the type shrinks, never under the label size, and the value stays whole', () => {
+  const f = readoutFit({ ...base, w: 60, h: 40 });
+  assert.equal(f.unit, true);
+  assert.ok(f.valuePx < 22 && f.valuePx >= 12);
+  assert.ok(textWidth(3, f.valuePx) + textWidth(3, f.valuePx * 0.6) + 3 <= 60);
+});
+
+test('last the value alone, sized to the width', () => {
+  const f = readoutFit({ ...base, value: '1,870', w: 30, h: 30 });
+  assert.deepEqual([f.label, f.tone, f.unit], [false, false, false]);
+  assert.ok(textWidth(5, f.valuePx) <= 30 || f.valuePx === 8);
+});
+
+test('a cell too low for two lines drops the stacked label and keeps the tone word', () => {
+  const f = readoutFit({ ...base, w: 400, h: 24 });
+  assert.equal(f.label, false);
+  assert.equal(f.tone, true);
+});
+
+test('the tape keeps its labels clear of the value box', () => {
+  assert.ok(tapeGap(100, 4, 12) > tapeGap(400, 4, 12));
+  assert.equal(tapeGap(0, 4, 12), 50);
+  assert.ok(tapeGap(40, 6, 14) <= 50);
+});
+
+test('type grows with the screen, not with the panel, and turning a screen changes nothing', () => {
+  assert.equal(surfaceScale(390, 844), 1);
+  assert.equal(surfaceScale(1024, 768), 1);
+  assert.equal(surfaceScale(2560, 720), surfaceScale(720, 2560));
+  assert.ok(surfaceScale(2560, 720) > 1.3 && surfaceScale(1920, 1080) > 1.4);
+  assert.equal(surfaceScale(7680, 4320), 2.2);
+  assert.equal(surfaceScale(0, 0), 1);
+  assert.ok(SIZE_FACTOR.m.value === 1 && SIZE_FACTOR.l.value < SIZE_FACTOR.xl.value);
+});
+
+test('words shrink to their cell, to 11 px and no further', () => {
+  assert.equal(wordPx(6, 400, 20), 20);
+  assert.ok(textWidth(6, wordPx(6, 70, 20), true) <= 70.5);
+  assert.equal(wordPx(30, 40, 20), MIN_WORD_PX);
+});
+
+test('a bar drops its tone word before its words shrink', () => {
+  const b = { h: 60, label: 'Food', value: '4%', toneWord: 'WARNING', labelPx: 14, stacked: false };
+  assert.deepEqual(barFit({ ...b, w: 400 }), { px: 14, tone: true });
+  assert.equal(barFit({ ...b, w: 110 }).tone, false);
+  assert.ok(barFit({ ...b, w: 60 }).px < 14);
+  assert.equal(barFit({ ...b, w: 400, h: 37 }).tone, false, 'it would be under 11 px');
+});
+
+test('a message line that warns covers the titles below it whole or not at all, never their content', () => {
+  assert.equal(warningHeight(35, 72.6, 36), 72, 'down to where the content below begins');
+  assert.equal(warningHeight(60, 90, 36), 90, 'no title is cut in half');
+  assert.equal(warningHeight(100, 200, 36), 100, 'high enough as it is');
+  assert.equal(warningHeight(35, 0, 36), 35, 'nothing below it to grow over');
+});

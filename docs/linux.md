@@ -33,7 +33,7 @@ x86_64 only. The summary for all platforms is in the
 | .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good` and `libayatana-appindicator-gtk3` (Fedora) or `gstreamer-plugins-good` and `libayatana-appindicator3-1` (openSUSE) |
 | CLI tarball | Nothing: a static binary |
 
-For Settings -> Look and window (close or minimize to tray, start minimized) only: the tray icon needs
+For Settings > Look and window (close or minimize to tray, start minimized) only: the tray icon needs
 `libayatana-appindicator3` (or the older `libappindicator3`): Arch/CachyOS
 `libayatana-appindicator`, Debian/Ubuntu `libayatana-appindicator3-1`, Fedora
 `libayatana-appindicator-gtk3`, openSUSE `libayatana-appindicator3-1`. The panel must show tray
@@ -64,7 +64,7 @@ All files are on the [release page](https://github.com/voidput/starorg-codex/rel
 | For | Arch, CachyOS, Steam Deck, atomic distros, anything else | Debian, Ubuntu, Mint, Pop!_OS | Fedora, openSUSE, Nobara | Scripts, launch hooks, servers; every flavour's command line | Other CPUs, development |
 | Contains | The app (`starorg-codex-app`) with WebKitGTK bundled | `/usr/bin/starorg-codex-app`, menu entry, icons; uses the system `libwebkit2gtk-4.1-0` | Same as the .deb | `starorg-codex` (static) and `LICENSE` | What you build |
 | CLI included | No: add the CLI tarball | No: add the CLI tarball | No: add the CLI tarball | Yes | `cargo build -p starorg-cli` |
-| Updates | In the app (Settings -> Online and privacy -> Check for updates, off by default): download, signature check, replace, restart ([updates](updates.md)) | The app tells you; install the new .deb with apt | The app tells you; install the new .rpm with dnf/zypper | Download the new tarball (or rerun the installer script) | `git pull` and rebuild |
+| Updates | In the app (Settings > Online and privacy > Check for updates, off by default): download, signature check, replace, restart ([updates](updates.md)) | The app tells you; install the new .deb with apt | The app tells you; install the new .rpm with dnf/zypper | Download the new tarball (or rerun the installer script) | `git pull` and rebuild |
 | Uninstall | Delete the file (and the menu entry, if you made one) | `sudo apt remove star-org-codex` | `sudo dnf remove star-org-codex` | Delete `~/.local/bin/starorg-codex` and the `starorg-strings` link | Delete the build |
 
 **Run Remove first.** Uninstalling any flavour leaves the game as it is. To put the game back
@@ -78,7 +78,7 @@ All steps, hooks and data folders: [uninstall](uninstall.md).
 | Config (profiles, settings) | `${XDG_CONFIG_HOME:-~/.config}/starorg-codex/` |
 | Data (backups of game files, blueprints, update state `app-update.json`) | `${XDG_DATA_HOME:-~/.local/share}/starorg-codex/` |
 | Cache (extracted game text, GameData, compressed; can be deleted, it is rebuilt; 1 GB cap in all, [storage](user-guide.md#storage)) | `${XDG_CACHE_HOME:-~/.cache}/starorg-codex/` |
-| Asset cache (Developer mode: decoded sounds, exported models, texture previews; 1 GB by default, Settings -> Advanced) | `<cache>/assets/`, or a `StarOrg Codex asset cache` subfolder of a folder you choose |
+| Asset cache (Developer mode: decoded sounds, exported models, texture previews; 1 GB by default, Settings > Advanced) | `<cache>/assets/`, or a `StarOrg Codex asset cache` subfolder of a folder you choose |
 | MCP datasets (local MCP server, experimental) | `<cache>/mcp/` |
 | Webview storage (WebKitGTK, made by Tauri) | `~/.local/share/tools.starorg.codex/`, `~/.cache/tools.starorg.codex/` |
 
@@ -104,7 +104,7 @@ Until 0.3.0 everything was called `starorg-strings`: the CLI, the app binary
   `starorg-strings` link to `starorg-codex`; called by that name it works the same and prints
   one deprecation line. The link goes away in the release after 0.3.
 - **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) show as
-  *Outdated* in Settings -> Game -> Launch hooks and in `starorg-codex hook status`. Install them again
+  *Outdated* in Settings > Game > Launch hooks and in `starorg-codex hook status`. Install them again
   (the button, or `starorg-codex hook install --bin ~/.local/bin/starorg-codex`): the old block
   is replaced in place, with a backup, and calls `starorg-codex`.
 - **Packages:** the .deb/.rpm replace `/usr/bin/starorg-strings-app` with
@@ -245,7 +245,7 @@ If your prefix is somewhere else, point it at the game:
 - **App:** in the setup wizard choose **Browse...** and pick the folder that contains `LIVE`
   (or `PTU`, `HOTFIX`, ...), normally
   `<prefix>/drive_c/Program Files/Roberts Space Industries/StarCitizen`. A Lutris prefix is
-  shown in Lutris under the game's Configure -> Game options -> Wine prefix. Hidden folders:
+  shown in Lutris under the game's Configure -> Game options > Wine prefix. Hidden folders:
   press Ctrl+H in the file picker.
 - **App, alternative:** start it with the prefix set, e.g.
   `WINEPREFIX=/path/to/prefix starorg-codex-app` (or the AppImage path).
@@ -279,7 +279,7 @@ starorg-codex hook install --bin ~/.local/bin/starorg-codex
 starorg-codex hook status
 ```
 
-Without `--bin`, `hook install` and the app's **Install** button (Settings -> Game -> Launch hooks)
+Without `--bin`, `hook install` and the app's **Install** button (Settings > Game > Launch hooks)
 both write the absolute path of the `starorg-codex` found on `PATH` (absolute `PATH` folders
 only, executable files only), so the app and `hook status` agree; they fall back to a `PATH`
 lookup at launch only when none is found. A block written by an older version (a `PATH`
@@ -310,15 +310,15 @@ it starts. It extracts what is missing, applies, and logs to
 `~/.cache/starorg-codex/hook-background.log`; the next hook then finds everything up to date.
 `--json` says `"background_job": true` when one was started.
 
-## The join link (starorg-codex)
+## The app link (starorg-codex)
 
-The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
-only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+Two kinds of `starorg-codex://` link open the app:
 
-**Not in this version:** release builds of this version leave sharing with a relay out. An
-AppImage or a build you run unpacked does not register the link when it starts, and the app
-ignores every such link (Activity says so); deb and rpm still register it with their menu entry,
-and the link is ignored there too. The rest of this section is for when it returns.
+- `starorg-codex://open/<screen>?q=<search>` opens a screen with its search filled in, for
+  example from an answer of the local MCP server ([user guide](user-guide.md#links-that-open-a-screen)).
+  It only navigates.
+- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
+  only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
 
 - **deb and rpm** register the link with their menu entry.
 - **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
@@ -344,10 +344,43 @@ xdg-mime default starorg-codex-app-handler.desktop x-scheme-handler/starorg-code
 xdg-mime query default x-scheme-handler/starorg-codex  # prints the file name above
 ```
 
-To test it, run `xdg-open 'starorg-codex://relay/join?v=1'`. The app starts if it is not
-running, and Activity says the link was ignored (this test link has no relay address). A valid
-link from the relay's page brings the window to the front with the dialog. To undo it, delete the
-file, then remove the `x-scheme-handler/starorg-codex` line from `~/.config/mimeapps.list`.
+To test it, run `xdg-open 'starorg-codex://open/loot?q=Compboard'`. The app starts if it is not
+running (or comes to the front) on Loot with "Compboard" in the search, and Activity says a
+link opened Loot. A valid link from the relay's page brings the window to the front with the
+join dialog. To undo it, delete the file, then remove the `x-scheme-handler/starorg-codex` line
+from `~/.config/mimeapps.list`.
+
+## Virpil LEDs (device access)
+
+Device lights ([user guide](user-guide.md#devices-experimental)) open a Virpil device's
+`hidraw` node, which Linux lets only root open until you add a rule. **The app never installs a
+rule and never runs a command for you.** When it cannot open a device, the Devices screen shows
+"Linux does not let this app open the device yet" with this rule and Copy buttons. Save it as
+root under this name:
+
+```text
+# /etc/udev/rules.d/70-starorg-codex-virpil.rules
+KERNEL=="hidraw*", ATTRS{idVendor}=="3344", TAG+="uaccess"
+```
+
+Then run:
+
+```sh
+sudo udevadm control --reload
+sudo udevadm trigger
+```
+
+and unplug the device and plug it in again.
+
+- The file name must sort before `73-seat-late.rules`, or `uaccess` does nothing; `70-` does.
+- The rule lets the logged-in user open every `hidraw` node of Virpil devices, for every program
+  that user runs, not only this app. A rule for the LED interface only is not tested yet.
+- Check: `ls -l /dev/hidraw*` shows a `+` after the permissions of the Virpil nodes (an ACL).
+- No other system package is needed: the app reads `hidraw` through sysfs, with no libusb and no
+  libudev.
+- Virpil lights do nothing yet: until device support is measured in, the app lists the device
+  and sends nothing to it, rule or not.
+- Running the game under Wine or Proton with the device in use is not checked yet.
 
 ## Build from source
 
@@ -391,7 +424,7 @@ Tick each box; when something differs, note what you saw.
 
 ### LAN view
 
-- [ ] Turn on Live telemetry. On Settings -> Live telemetry -> **LAN view**, press **Turn on**.
+- [ ] Turn on Live telemetry. On Settings > **LAN view**, press **Turn on**.
       The card shows "Address in use: 192.168.x.x (private address), automatic" and the port
       (8766). Activity says `LAN view: listening (port 8766)`.
 - [ ] Firewall: with ufw or firewalld blocking incoming connections, the phone cannot load the
@@ -424,7 +457,7 @@ Tick each box; when something differs, note what you saw.
 
 ### Stream overlay (OBS)
 
-- [ ] Turn on Live telemetry. On COCKPIT -> Sharing -> **Stream overlay (OBS)** turn the switch
+- [ ] Turn on Live telemetry. On Cockpit > **Stream overlay** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page".
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
       **Copy OBS URL** on Ship status bar and paste it into **URL** (Local file unticked), enter
@@ -465,16 +498,17 @@ Tick each box; when something differs, note what you saw.
 | "refusing to run as root or elevated", or the app says it does not run as root | Run it as your normal user, without sudo |
 | "the game is running for LIVE" | Quit the game fully (also check for a leftover `StarCitizen.exe` with `pgrep -af StarCitizen`), then apply again |
 | A duplicate-case error (`data` and `Data`) | Two folders differ only in case inside the game folder; Wine may use either. Merge them by hand, then apply again. `starorg-codex doctor` reports casing problems |
-| Telemetry display opens on the wrong screen, or not where you left it (Wayland) | Wayland does not let an app place its own windows, so it opens windowed at the saved size where the compositor puts it, and never fullscreen by itself (the compositor would pick the screen, maybe the game's). Move it to the touch panel: KDE Plasma Meta+Shift+Left/Right, or Alt+F3 -> Move to Screen; then tap Fullscreen. To have it land there every time, add a KWin window rule (System Settings -> Window Management -> Window Rules) matching the title `StarOrg Codex telemetry display` with Screen set to the panel (and, if you like, Fullscreen). GNOME: Super+Shift+Left/Right. On X11 the saved place is used |
+| Telemetry display opens on the wrong screen, or not where you left it (Wayland) | Wayland does not let an app place its own windows, so a windowed or borderless display opens at the saved size where the compositor puts it. A fullscreen one can go to its screen: put it in a display set (Cockpit > Display window) with that monitor and Fullscreen. Else move it to the touch panel: KDE Plasma Meta+Shift+Left/Right, or Alt+F3 -> Move to Screen; then tap Fullscreen. To have it land there every time, add a KWin window rule (System Settings > Window Management > Window Rules) matching the title `StarOrg Codex telemetry display` (the second and third end in ` 2` and ` 3`) with Screen set to the panel (and, if you like, Fullscreen). GNOME: Super+Shift+Left/Right. On X11 the saved place is used |
 | Telemetry display blinks when you switch Windowed and Borderless (Wayland) | Expected: under Wayland the app cannot add or remove a window's title bar while it is open (GTK keeps the borderless window's empty title bar), so it closes the window and opens it again at its size, in the new mode. On X11 the switch is in place. A borderless window resizes from its outer edges with the mouse; Windowed has the desktop's own edges |
 | Telemetry display: dragging by touch does nothing (Wayland) | Some compositors start a window move only from a mouse button. Drag the handle with the mouse once, or use the keyboard shortcuts above; Fullscreen and Close work by touch |
-| Touches on the Xeneon Edge land on the main monitor | Map the touch panel to its output: KDE Plasma System Settings -> Touchscreen -> pick the device -> Target display; GNOME and X11 map it with `xinput map-to-output <device> <output>` (X11) or the panel's display settings. This is a desktop setting, not the app's |
+| Touches on the Xeneon Edge land on the main monitor | Map the touch panel to its output: KDE Plasma System Settings > Touchscreen -> pick the device > Target display; GNOME and X11 map it with `xinput map-to-output <device> <output>` (X11) or the panel's display settings. This is a desktop setting, not the app's |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. On some older WebKitGTK builds, `--safe-gpu` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn it off: try the app without them (and unset the variable). Otherwise check that the GPU driver is installed and working. "Export .glb" works either way; open the file in Blender |
 | Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage cannot play sounds on most distros (it bundles GStreamer 1.20 without plugins and cannot use the system's): use the .deb, .rpm or a source build. Exporting the sound works everywhere |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |
+| Devices shows "No permission" ("Linux does not let this app open the device yet") for a Virpil device | Save the udev rule the screen shows ([Virpil LEDs](#virpil-leds-device-access)), run the two commands, then unplug the device and plug it in again. The app never installs the rule |
 | LAN view: a phone or tablet cannot open the page (it waits, then times out) | LAN view must be on with Live telemetry on (the card shows the address in use), and the device on the same network. A firewall that blocks incoming connections must let the port through on your home network only: `sudo ufw allow from 192.168.0.0/16 to any port 8766 proto tcp` (ufw; use your network's range), or `sudo firewall-cmd --zone=home --add-port=8766/tcp` with your connection in the `home` zone (firewalld; add `--permanent` to keep it). Use the port shown on the card if you changed it. The stream overlay (127.0.0.1 only) needs no firewall rule |
-| Blueprints shows your character twice, or missions mark nothing `[Owned]` | A character reset gives a new id. Same account and name are merged on their own (the store is backed up first under the channel's `blueprints/backups/`). Otherwise: Blueprints -> Fix owned blueprints -> Re-scan game logs or Re-import from Smart Citizen into your current character, or choose "Any of my characters"; then re-apply. Command line: `starorg-codex blueprints rescan --dry-run`, `blueprints reimport --character <name> --dry-run` |
-| The game wiped your blueprints but the app still marks them `[Owned]` | Blueprints -> Fix owned blueprints -> Reset blueprints, pick the character (and the day of the wipe if you have played since); then re-apply. Old logs do not bring them back. Command line: `starorg-codex blueprints reset --character <name> --dry-run` |
+| Blueprints shows your character twice, or missions mark nothing `[Owned]` | A character reset gives a new id. Same account and name are merged on their own (the store is backed up first under the channel's `blueprints/backups/`). Otherwise: Blueprints > Fix owned blueprints > Re-scan game logs or Re-import from Smart Citizen into your current character, or choose "Any of my characters"; then re-apply. Command line: `starorg-codex blueprints rescan --dry-run`, `blueprints reimport --character <name> --dry-run` |
+| The game wiped your blueprints but the app still marks them `[Owned]` | Blueprints > Fix owned blueprints > Reset blueprints, pick the character (and the day of the wipe if you have played since); then re-apply. Old logs do not bring them back. Command line: `starorg-codex blueprints reset --character <name> --dry-run` |
 
-Diagnostics (Activity -> Diagnostics) exports a report with user names and home paths replaced.
+Diagnostics (Activity > Diagnostics) exports a report with user names and home paths replaced.
 Attach it to a bug report, together with the output of `starorg-codex doctor`.

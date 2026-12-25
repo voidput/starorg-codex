@@ -29,6 +29,8 @@ fn listening() -> LanStatus {
             added_ms: 1_700_000_000_000,
             last_seen_ms: Some(1_700_000_060_000),
             allow_actions: false,
+            screens: true,
+            screen: Some("builtin-design-dashboard-phone".into()),
             paired_by: "qr".into(),
             connected: true,
         }],
@@ -193,6 +195,12 @@ fn not_available_on_the_mock() {
     assert!(b.lan_pair_begin().is_err());
     assert_eq!(b.lan_pair_qr().unwrap(), None, "no window, no code");
     assert!(b.lan_devices_clear().is_err());
+    let screen = LanDeviceScreen {
+        id: "0011223344556677".into(),
+        screen: None,
+    };
+    let e = b.lan_device_screen(screen).unwrap_err();
+    assert_eq!(e.code, super::types::ErrorCode::NotImplemented);
     assert!(
         b.lan_device_remove(LanDeviceRef {
             id: "0011223344556677".into()
@@ -497,6 +505,16 @@ fn ts_mirror_lists_every_variant_and_command() {
     }
 }
 
+/// Only the PC's own windows manage devices: the telemetry display may call none of these.
+#[test]
+fn the_display_window_may_call_no_lan_command() {
+    use crate::display::{DISPLAY_LABEL, display_may_call};
+    for n in LAN_COMMAND_NAMES {
+        assert!(!display_may_call(DISPLAY_LABEL, n), "{n}");
+        assert!(display_may_call("main", n), "{n}");
+    }
+}
+
 #[test]
 fn nothing_lan_related_in_the_cli_or_mcp_server() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -505,12 +523,11 @@ fn nothing_lan_related_in_the_cli_or_mcp_server() {
         assert!(!toml.contains("starorg-lan"), "{krate} depends on it");
     }
     // The app's own feature is in `default`: every shipped build has LAN view (off until the
-    // user turns it on). The relay stays out of it.
+    // user turns it on).
     let app = std::fs::read_to_string(root.join("app/src-tauri/Cargo.toml")).unwrap();
     let default = app
         .lines()
         .find(|l| l.trim_start().starts_with("default ="))
         .expect("a default feature list");
     assert!(default.contains("\"lan\""), "{default}");
-    assert!(!default.contains("relay"), "{default}");
 }

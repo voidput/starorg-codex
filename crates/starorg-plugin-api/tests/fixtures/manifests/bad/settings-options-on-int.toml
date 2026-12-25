@@ -1,0 +1,14 @@
+# expect: settings.level.options Settings
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[settings.level]
+type = "int"
+label = "Level"
+default = 1
+options = ["a"]

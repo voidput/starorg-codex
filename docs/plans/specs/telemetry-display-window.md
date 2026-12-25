@@ -2,7 +2,7 @@
 title: "Telemetry display: a second window for the Corsair Xeneon Edge"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-21
+updated: 2026-12-24
 ---
 
 # Telemetry display: a second window for the Corsair Xeneon Edge
@@ -22,10 +22,55 @@ in a wide, short layout and is driven by touch. The main window stays as it is.
   panels show today. No new money field.
 - No real player data or game data in the repo; mocks stay synthetic.
 
+## Several displays and display sets (2.0)
+
+Up to three display windows ("slots"); everything below holds for each of them.
+
+- **Labels.** `telemetry-display` (slot 1), `telemetry-display-2`, `telemetry-display-3`.
+  `display::slot_of(label)` and its TS twin `slotOf` read them strictly; `Slot` is 1 to 3 on the
+  wire too. The page of slot 2 is `index.html?window=display&slot=2`; slot 1 has no `slot`.
+- **Commands.** `telemetry_display_open { req, focus, slot, place }`, `_close`, `_status` and
+  `_mode` take `slot` (left out: 1, or in `_mode` the display that asks). `place` puts a display
+  that is open where `req` says, by the reopen that Wayland frame changes use (its hold on the
+  stream stays). `DisplayOpenRequest.on` names a monitor by name and place, so two of one model
+  differ. `DisplayStatus` and the `telemetry-display` event carry `slot`.
+  `telemetry_display_windows` (main window only) lists the open ones with mode and monitor.
+- **Permissions.** The capability lists the three labels, no glob. `display_may_call` holds the
+  one command list to every label that starts like a display's, so one that is nearly right gets
+  no more. A display changes only its own mode.
+- **Own state.** `display.ts displayKeys(slot)`: slot 1 keeps the names from when there was one
+  display, the others are `starorg.telemetry.display.<slot>.window|frame|page|shown|audio`. The
+  screen design is `starorg.cockpit.display|display-2|display-3.design` (`viewWin`). "Actions
+  page", "Cockpit buttons" and Follow are one switch for all.
+- **Sounds.** With "Play sounds in the display window" on, only the lowest open slot plays
+  (`playsHere`); another display asks which lower ones are open and stays silent until it knows.
+- **Display sets.** `lib/displaySets.ts` (rules, read as untrusted), `stores/displays.svelte.ts`
+  (carries them out). Kept in `starorg.telemetry.displaySets` (localStorage), not in the layouts
+  file: `{ v: 1, sets: [{ id, name, entries }] }`, a line being `{ kind: 'window', screen, screen_name, monitor, mode }`
+  or `{ kind: 'device', device, device_name, screen, screen_name }`,
+  at most 12 sets, 3 windows and 8 devices each, names of 40 characters. A line of a `kind` this version does not
+  know is left out; a newer `v` is shown as such and never written over. Windows come first:
+  window line n is display n.
+- **Phones and tablets in a set** ([LAN view](telemetry-lan-view.md#screens-on-devices)). One line per device, by its id; the names are
+  only for what is said once it or the screen is gone. A device paired again has a new id, so its line reads
+  "no longer paired". Opening calls `lan_device_screen` per line, after the windows and one after the other
+  (`sendDevices`); a line that stops (`deviceStop`: no LAN view in the build, not paired, LAN view off or not able to
+  listen, screens off, a pack's screen, a missing one) never stops another, and the result has one
+  line per device. Nothing is turned on by opening a set. "Opens now" follows from the device being
+  connected when it was sent; the device does not report what it shows.
+- **A set of devices only** leaves open displays as they are, and the button sends it again instead of closing
+  (there is nothing of it to close). Opened at game start it opens no display, so the background
+  hold on the stream is let go at once. Close all is about windows only.
+- **The button** (`DisplayButton.svelte`) is one component everywhere. What was opened last is
+  `starorg.telemetry.display.last` (`slot:n` or `set:<id>`); "Open the display when the game
+  starts" opens that.
+- **Wayland.** See [Position, size and fullscreen](#position-size-and-fullscreen).
+
 ## What the window is
 
-- Opened and closed only from the Live telemetry page of the main window: a labelled button
-  "Open telemetry display" / "Close telemetry display" next to Start/Stop. Never reopened at
+- Opened and closed from the main window: a labelled button "Open telemetry display" / "Close
+  telemetry display" (Live telemetry next to Start/Stop, its quick settings, Cockpit > Display
+  window) with a menu of screens and sets. Never reopened at
   app start, no tray entry, no shortcut.
 - Label `telemetry-display`, URL `index.html?window=display`, title "StarOrg Codex telemetry
   display", windowed or borderless (see [Window modes](#window-modes)), resizable, default 1920x540 (three quarters of
@@ -232,7 +277,7 @@ the stream running.
 
 ## Window lifetime
 
-- Main window closed for real (not hidden to the tray): the display closes too, so the app
+- Main window closed for real (not hidden to the tray): every display closes too, so the app
   exits as before. Hidden to the tray: the display stays, its hold keeps the stream, tray Quit
   ends both.
 - Single instance and deep links still only show the main window.
@@ -249,19 +294,21 @@ centred), so this stays simple:
   [Window modes](#window-modes)).
 - The main window passes it to `telemetry_display_open`. Rust clamps the size and uses the
   position only when it lies on a current monitor; otherwise the window is centred.
-- Fullscreen is restored only when the window can be put on the monitor it was on: exactly one
-  current monitor has the saved name (on Linux Tauri's name is the monitor's model, so two alike
-  cannot be told apart), and the session is not Wayland. It then moves to that monitor first.
+- Fullscreen is restored only on the monitor it was on: exactly one current monitor has the
+  saved name (on Linux Tauri's name is the monitor's model, so two alike cannot be told apart),
+  or, from a display set, the one at the saved place. Off Wayland it moves to that monitor first.
   Never fullscreen on an unidentified monitor: it could cover the game.
 - Wayland (KWin and others; `gpu::session_now`, as GTK picks its backend): a client cannot set
-  its position, and a fullscreen request lets the compositor pick the output (likely the active
-  one, the game's), so the display always opens windowed at the saved size there; the user moves
-  it to the Edge (Meta+Shift+Arrow, Alt+F3 > Move to Screen, or a KWin window rule on the title)
-  and taps Fullscreen. See [linux](../../linux.md).
+  its position, so a windowed or borderless display opens where the desktop puts it; the user
+  moves it (Meta+Shift+Arrow, Alt+F3 > Move to Screen, or a KWin window rule on the title).
+  Fullscreen can name its output: `set_fullscreen_on_monitor` with a point that lies on that
+  monitor alone (`own_point`: with mixed scales the monitors' rectangles in Tauri's px can
+  overlap; none, no fullscreen). The protocol makes the output a wish, so `check_landed` watches
+  for 3 s and leaves fullscreen if the window is on another monitor. See [linux](../../linux.md).
 
 ## Security
 
-- New capability `telemetry-display.json` for that label only: `core:default` plus
+- New capability `telemetry-display.json` for the displays' labels only: `core:default` plus
   `core:window:allow-start-dragging`, `core:window:allow-start-resize-dragging` (the borderless
   edges), `core:window:allow-set-fullscreen`, `core:window:allow-close`. The frame is changed
   from Rust (`telemetry_display_mode`), never by a webview permission. `default.json` is unchanged (main keeps `core:default` only). A
@@ -302,6 +349,18 @@ centred), so this stays simple:
   through `followPage`). `scripts/render-screens.cjs` `cockpit-display-follow` (the switch on
   Cockpit > Display window) and `cockpit-live-follow` (the Live page from Actions back to Now
   as the walk takes a seat).
+
+- Several displays: `display.rs` (`slots_are_one_to_three…`, `a_monitors_own_point…`, `sanitize`
+  with `on`), three-window holds, one display's command naming another, the reopen of one leaving
+  the others alone and the main window's close ending all over IPC (`tests_telemetry.rs`), the
+  guard for each label (`commands.rs`); `tests/displaysets.test.ts` (hostile input, limits, a
+  monitor that is gone, the button), `tests/display.test.ts` (labels, keys), `tests/soundplan.test.ts`
+  (exactly one window plays, every mix of open displays).
+- Wayland fullscreen, checked 2026-12-24 with the real `display::open` / `place` in a nested, isolated
+  KWin 6.8.4 with two virtual outputs (not a test in the repo): each output, windowed and borderless
+  frame, focused and not, three displays at once and two swapping places; both outputs at 100 %, one
+  at 150 % and one at 200 %. Each time KWin's own window list had the display fullscreen on the output
+  asked for. Not checked: real monitors, GNOME and other desktops (there `check_landed` is the guard).
 
 ## Not verified here
 
@@ -389,11 +448,6 @@ Owner ask 2026-12-21: "telemetry display also needs buttons for actions and such
   checks, the bar's Stop, and the dialog on a tap of a red action at 2560x720.
 - **Not verified here:** presses against the real game from the display window, the dialog by
   touch on the real panel.
-
-## Follow-ups (not in this change)
-
-- Wayland: `gtk_window().fullscreen_on_monitor` by the remembered monitor name (needs a direct
-  `gtk` dependency), or a "Next screen" button.
 
 ## Since: the Cockpit group
 

@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
-   * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), the same component on COCKPIT >
-   * Sharing and Settings > Live telemetry (rail child `overlay`, anchor `stream-overlay`). Every shipped
+   * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), on its own page,
+   * Cockpit > Stream overlay (anchor `stream-overlay`). Every shipped
    * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
    * and port, the overlays (presets and custom copies) with what each shows, its privacy
-   * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert, the
-   * OBS steps and the privacy notes. In a build without the feature (`--no-default-features`)
+   * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert,
+   * "Play alert sounds in the overlay" (overlays with alerts), Add to OBS with the by-hand steps
+   * (OverlayObsSetup) and the privacy notes. In a build without the feature (`--no-default-features`)
    * it is one line saying so; nothing is read or listening.
    *
    * Look also edits the overlay's cosmetics (size, corner, theme, plate opacity, scale, when data
@@ -23,10 +24,14 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import OverlayObsSetup from '@/components/settings/OverlayObsSetup.svelte';
   import type { Accent, Corner, Cosmetics, OverlayAlertFilter, OverlayMinSeverity, OverlayStatus, OverlayWidgets, Style } from '@/lib/contract/overlay';
   import { CORNER_OPTIONS, cosmeticNumber, PendingNumbers, emptyApplies, footApplies, HIDE_SHOW_OPTIONS, NUMBER_FIELDS, overlayBadge, PRIVACY_SWITCHES, STALE_OPTIONS, THEME_OPTIONS } from '@/lib/overlayCard';
   import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
   import { overlay } from '@/lib/stores/overlay.svelte';
+
+  /** `page`: alone on its own page (Cockpit > Stream overlay), which has the title. */
+  let { page = false }: { page?: boolean } = $props();
 
   onMount(() => overlay.watch());
 
@@ -132,18 +137,22 @@
   </div>
 {/snippet}
 
-<Card.Root id="stream-overlay" aria-labelledby="stream-overlay-title">
-  <Card.Header>
+<Card.Root id="stream-overlay" aria-labelledby={page ? 'page-title' : 'stream-overlay-title'}>
+  {#if !page}<Card.Header>
     <Card.Title id="stream-overlay-title" tabindex={-1} class={titleCls}>Stream overlay (OBS)</Card.Title>
-    <Card.Description>Ship status, alerts, the tracked contract and session stats as a transparent OBS Browser Source, served only on this PC.</Card.Description>
-  </Card.Header>
+    {#if overlay.status?.enabled}<Card.Description>Ship status, alerts, the tracked contract and session stats as a transparent OBS Browser Source, served only on this PC.</Card.Description>{/if}
+  </Card.Header>{/if}
   <Card.Content class="grid gap-3 text-[12.5px]">
     {#if overlay.status && !overlay.status.available}
       <p class="text-muted-foreground">Not part of this build.</p>
     {:else if overlay.status}
       {@const s = overlay.status}
       {@const badge = overlayBadge(s)}
-      <SwitchRow id="overlay-on" label="Stream overlay" hint="Off by default. Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open." checked={s.enabled} onchange={(v) => void save(v)} />
+      <SwitchRow id="overlay-on" label="Stream overlay" hint={s.enabled ? 'Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open.' : 'Your ship, alerts and contract as an OBS Browser Source, served only on this PC.'} checked={s.enabled} onchange={(v) => void save(v)} />
+      <!-- Off: the switch and its line, and an error if it refused. -->
+      {#if !s.enabled}
+        {#if overlay.error}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
+      {:else}
       <div class="flex flex-wrap items-end gap-2">
         <ToneBadge tone={badge.tone} label={badge.label} />
         <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
@@ -152,7 +161,7 @@
       </div>
       {#if port.trim() !== '' && Number(port) !== s.port}<p class="text-warning">Changing the port changes every OBS URL: paste the new URL into each Browser Source after saving.</p>{/if}
       {#if s.error}<p class="text-warning">{s.error}</p>{/if}
-      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
+      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings > Add-ons > Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
       {:else if s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground" role="status">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
       {#if overlay.error && overlay.error !== lookError?.text}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {#if s.sample}<p class="bg-warning/10 text-warning rounded-md px-3 py-2" role="status">Overlays are showing sample data. It turns itself off after 5 minutes.</p>{/if}
@@ -201,7 +210,7 @@
                   <Button size="sm" variant={view.cosmetics.accent === ac ? 'secondary' : 'ghost'} aria-pressed={view.cosmetics.accent === ac} onclick={() => void lookUpdate(view.id, { accent: ac })}>{text}</Button>
                 {/each}
               </div>
-              {#if view.cosmetics.style === 'graphic' && (view.widgets.bar || view.widgets.shields)}<p class="text-muted-foreground">Shield faces read F1, F2, ... clockwise from the top. Which side of your ship each one covers is not confirmed for every ship, so F1 is not always the front.</p>{/if}
+              {#if view.cosmetics.style === 'graphic' && (view.widgets.bar || view.widgets.shields)}<p class="text-muted-foreground">Four shield faces read Front, Back, Left and Right, each on its side of your ship. A ship with another number of faces reads F1, F2, ... clockwise from the top, because the game's order for those is not known.</p>{/if}
               {#if view.cosmetics.accent === 'maker'}<p class="text-warning">Ship maker: the frames take the colour and shape of your ship's maker (the gauges keep their own colours), so viewers can tell who built your ship. Maker colours pulled from the game by AdobeWan AVS.</p>{/if}
             {/if}
             <SwitchRow id="overlay-{view.id}-anim" size="sm" label="Motion" hint="A few LOW pulses, a flash when a shield face is hit, alerts sliding in. Also off when the system asks for less motion." checked={view.cosmetics.anim === 'on'} onchange={(on) => void lookUpdate(view.id, { anim: on ? 'on' : 'off' })} />
@@ -256,32 +265,38 @@
               {#each CATEGORIES as c (c.key)}
                 <SwitchRow id="overlay-{view.id}-alerts-{c.key}" size="sm" label={c.label} hint={c.hint} checked={view.alerts[c.key]} onchange={(on) => void alertsUpdate(view.id, { [c.key]: on })} />
               {/each}
+              <SwitchRow
+                id="overlay-{view.id}-sound"
+                size="sm"
+                label="Play alert sounds in the overlay"
+                hint="Off by default. Viewers hear the tones and recorded voice lines these alerts play, as picked under Alerts and sounds. Only an alert this overlay shows makes a sound."
+                checked={view.sound.play}
+                onchange={(on) => void overlay.update({ id: view.id, widgets: null, cosmetics: null, privacy: null, alerts: null, sound: { play: on } })}
+              />
+              {#if view.sound.play}
+                <ul class="text-muted-foreground grid list-disc gap-1 pl-5" data-overlay-sound-notes>
+                  <li>In OBS, tick <b>Control audio via OBS</b> on this Browser Source, so OBS mixes the sounds into your stream (Add to OBS below ticks it for you). Set the level in OBS's Audio Mixer.</li>
+                  <li class="text-warning">The app window on this PC plays the same sounds. If OBS also captures your desktop audio, viewers hear every alert twice. Mute one of them: <b>Mute sounds</b> on the Live telemetry page silences the app and the overlay keeps playing, or turn this switch off.</li>
+                  <li>Two overlays with sounds on, both in your scene, both play every alert: turn this on for one of them only.</li>
+                  <li>A spoken alert plays its recorded voice line. Without one, the overlay plays a tone instead: it never uses the computer's own voice. Your own sound files stay on this PC, so the overlay plays the alert's tone for them.</li>
+                  <li>Sounds need Notifications set to In app + sound (Settings > Add-ons > Live telemetry > Alerts and sounds). Test alert plays the Hull critical sound.</li>
+                </ul>
+              {/if}
             </fieldset>
           {/if}
         </section>
         {/key}
+        <OverlayObsSetup {view} overlayOn={s.enabled} />
       {/if}
 
       <div class="flex flex-wrap gap-2">
         <SwitchRow id="overlay-sample" size="sm" label="Sample data" hint="Every overlay shows made-up values instead of the game's." checked={s.sample} onchange={(v) => void overlay.sample(v)} />
       </div>
 
-      <details class="grid gap-1">
-        <summary class="cursor-pointer font-medium">Add it in OBS</summary>
-        <ol class="list-decimal grid gap-1 pl-5">
-          <li>In OBS: <b>+</b> then <b>Browser</b>. Name it, for example "Codex ship bar".</li>
-          <li>Leave <b>Local file</b> unticked and paste the URL into <b>URL</b>.</li>
-          <li>Enter the <b>Width</b> and <b>Height</b> shown above.</li>
-          <li>Leave <b>Custom CSS</b> as OBS sets it. Add nothing.</li>
-          <li>Recommended: tick <b>Shutdown source when not visible</b> and <b>Refresh browser when scene becomes active</b>. With <b>Use custom frame rate</b>, set 30.</li>
-          <li>Set <b>Page permissions</b> to <b>No access to OBS Studio</b>.</li>
-          <li>Leave <b>Control audio via OBS</b> off.</li>
-        </ol>
-      </details>
-
       <p class="text-muted-foreground">The overlay runs only on this PC (127.0.0.1): programs on this PC, such as OBS, can read what it serves; other computers cannot reach it. OBS draws it into your stream, so anything you switch on here is visible to everyone watching. The URL holds no password and no private settings, so showing it on stream is safe. Your balance is never shown.</p>
       <p class="text-muted-foreground">Alerts follow your Notifications setting: with Notifications Off, only Test alert shows.</p>
       <p class="text-muted-foreground">StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies.</p>
+      {/if}
     {/if}
   </Card.Content>
 </Card.Root>

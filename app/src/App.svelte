@@ -33,10 +33,11 @@
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
   import RelayJoinDialog from '@/components/settings/RelayJoinDialog.svelte';
   import RelayWizard from '@/components/settings/RelayWizard.svelte';
+  import RelayStartDialog from '@/components/settings/RelayStartDialog.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { findNav, isCockpitScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type ScreenId } from '@/lib/nav';
+  import { findNav, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type ScreenId } from '@/lib/nav';
   import ExplorerScreen from '@/components/screens/ExplorerScreen.svelte';
   import DatasetsScreen from '@/components/screens/DatasetsScreen.svelte';
   import DiffScreen from '@/components/screens/DiffScreen.svelte';
@@ -44,16 +45,33 @@
   import TelemetryScreen from '@/components/screens/TelemetryScreen.svelte';
   import SharingScreen from '@/components/screens/SharingScreen.svelte';
   import DisplayWindowScreen from '@/components/screens/DisplayWindowScreen.svelte';
+  import DevicesScreen from '@/components/screens/DevicesScreen.svelte';
+  import JoysticksScreen from '@/components/screens/JoysticksScreen.svelte';
+  import DesignerScreen from '@/components/screens/DesignerScreen.svelte';
+  import CockpitViewScreen from '@/components/screens/CockpitViewScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import { keepFocus } from '@/lib/focusKeeper';
+  import { whatsNew } from '@/lib/stores/whatsNew.svelte';
   import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { share } from '@/lib/stores/shareState.svelte';
+  import SharePage from '@/components/screens/SharePage.svelte';
+  import ScreensOverviewScreen from '@/components/screens/ScreensOverviewScreen.svelte';
+  import { plugins } from '@/lib/stores/plugins.svelte';
+  import { JOYSTICKS_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
+  import PluginOff from '@/components/common/PluginOff.svelte';
+  import TelemetryOff from '@/components/telemetry/TelemetryOff.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
   import { zoomKey, zoomTarget } from '@/lib/uiscale';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
   import { useDisplayAutoOpen } from '@/lib/stores/displayAutoOpen.svelte';
+  import { api } from '@/lib/contract/client';
+  import { openApi } from '@/lib/contract/open';
+  import { watchOpenLinks } from '@/lib/openlink';
 
   // Appearance > Ship maker on Auto: the accent and cockpit frames follow the ship's maker.
   useMakerTheme();
@@ -62,13 +80,17 @@
   let palette = $state(false);
   let main = $state<HTMLElement | null>(null);
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
-  const telemetryOn = $derived(telemetry.enabled);
+  /** Null until Live telemetry's state is read: nothing of it is drawn before. */
+  const telemetryOn = $derived(telemetry.status ? telemetry.enabled : null);
+  const devicesPhase = $derived(plugins.phase(VIRPIL_PLUGIN));
+  const joysticksPhase = $derived(plugins.phase(JOYSTICKS_PLUGIN));
+  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', without: share.without });
   /**
-   * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. The
-   * same for the Cockpit pages while Live telemetry is off (they wait for its state before
-   * falling back).
+   * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. A
+   * Cockpit page while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
+   * works without it.
    */
-  const screen = $derived<ScreenId>((isDevScreen(app.screen) && !devOn) || (isCockpitScreen(app.screen) && telemetry.status && !telemetryOn) ? 'home' : app.screen);
+  const screen = $derived<ScreenId>(isDevScreen(app.screen) && !devOn ? 'home' : app.screen);
   const page = $derived(findNav(screen));
   /** Screens that work on one channel's files show "Set up <channel>" instead of an error. */
   const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships', 'backups'].includes(app.screen));
@@ -122,7 +144,7 @@
       return;
     }
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^[0-9]$/.test(e.key) && !shortcutsOff(e)) {
-      const n = navItems(devOn, telemetryOn).find((i) => i.key === e.key);
+      const n = navItems(devOn, telemetryOn, parts).find((i) => i.key === e.key);
       if (n) {
         e.preventDefault();
         go(n.id);
@@ -130,22 +152,36 @@
     }
   }
 
+  // The keyboard's place, after a button that takes itself away.
+  onMount(() => keepFocus(() => main));
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
+  // A starorg-codex://open/<screen>?q= link (at start or later): that screen with its search
+  // filled in. Only navigates; nothing is applied or saved.
+  onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));
   onMount(() => app.watchStatus());
   // Cockpit > Display window "Open the display when the game starts": on each status read above.
   useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
   onMount(() => refinery.watch());
+  // Alert sounds: speech voices warmed, and the audio kept running while a stream runs with
+  // sound chosen (a tap or key, focus, visibility, a device change), as the display window does.
+  onMount(() => telemetryAlerts.followInMain());
+  // The audio runs while a stream (or replay) does, and rests otherwise (idle in the tray).
+  $effect(() => telemetryAlerts.setStreamActive(!!(telemetry.status?.streaming || telemetry.status?.replay)));
 
   onMount(() => {
     void app.init().then(() => {
+      whatsNew.start(app.overview?.first_run ?? null);
       if (params.has('wizard')) app.wizard = true;
       // The start-up update check: Rust asks only with the switch on, at most once per 24 h.
       void updates.init();
       // Whether Live telemetry is on (the sidebar shows its screen): config.toml and USER.cfg reads.
       void telemetry.load();
+      // Which plugins are on: pages and the sidebar ask it.
+      void plugins.ensure();
+      share.ensure();
       // Patch repos: the one-time notice, then a background check of the repos that are due.
       patchReposAtStart();
     });
@@ -158,7 +194,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => screen, (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} />
+      <Sidebar bind:current={() => screen, (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.off} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
@@ -188,13 +224,35 @@
             <LootScreen />
           {:else if screen === 'wikelo'}
             <WikeloScreen />
+          {:else if isCockpitScreen(screen) && telemetryOn === false && screen !== 'tele-designer'}
+            <TelemetryOff {screen} />
           {:else if isTelemetryScreen(screen)}
             <!-- Live telemetry and Missions & stats: one block, so switching between them keeps the screen (and its stream) mounted. -->
             {#if telemetry.status}<TelemetryScreen page={screen === 'telemetry' ? 'live' : 'missions'} />{/if}
           {:else if screen === 'tele-sharing'}
             {#if telemetry.status}<SharingScreen />{/if}
+          {:else if isShareScreen(screen)}
+            {#if telemetry.status}{#key screen}<SharePage {screen} />{/key}{/if}
+          {:else if screen === 'tele-screens'}
+            {#if telemetry.status}<ScreensOverviewScreen />{/if}
           {:else if screen === 'tele-display'}
             {#if telemetry.status}<DisplayWindowScreen />{/if}
+          {:else if screen === 'devices'}
+            {#if devicesPhase === 'off' || devicesPhase === 'unavailable'}
+              <PluginOff plugin={VIRPIL_PLUGIN} name="Virpil LEDs" text="Your devices and their lights show here while it is on." />
+            {:else if devicesPhase !== 'loading'}
+              <DevicesScreen />
+            {/if}
+          {:else if screen === 'joysticks'}
+            {#if joysticksPhase === 'off' || joysticksPhase === 'unavailable'}
+              <PluginOff plugin={JOYSTICKS_PLUGIN} name="Joystick slots" text="Which stick is in which slot shows here while it is on." />
+            {:else if joysticksPhase !== 'loading'}
+              <JoysticksScreen />
+            {/if}
+          {:else if screen === 'tele-designer'}
+            {#if telemetry.status}<DesignerScreen />{/if}
+          {:else if screen === 'tele-view'}
+            {#if telemetry.status}<CockpitViewScreen />{/if}
           {:else if screen === 'backups'}
             <BackupsScreen />
           {:else if screen === 'activity'}
@@ -216,15 +274,16 @@
     <FooterBar />
   </div>
   {#if app.wizard}
-    <SetupWizard onclose={() => { app.wizard = false; void app.refresh(); }} />
+    <SetupWizard onclose={() => { app.wizard = false; void app.refresh(); void tick().then(() => main?.focus()); }} />
   {/if}
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />
   <ReplaceDialog />
-  <!-- Only in a build with the relay (relay.available; off in release builds for now). -->
+  <!-- Only in a build with the relay (relay.available). -->
   {#if relay.available}
     <RelayJoinDialog />
     <RelayWizard />
+    <RelayStartDialog />
   {/if}
   <Toaster />
   <span class="sr-only" aria-live="polite">{app.scaleNote}</span>

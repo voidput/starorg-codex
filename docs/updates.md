@@ -11,7 +11,7 @@ and 12 (release, updater); this note is the as-built reference and the owner's c
 
 ## What the user sees
 
-- **Settings -> Online and privacy -> Check for updates**, off by default. The setup wizard's
+- **Settings > Online and privacy > Check for updates**, off by default. The setup wizard's
   **Preferences** step asks the same question (off unless switched on, with the same "what is
   sent" text); Apply saves it before setup runs and, if it was turned on, runs the first check.
   With it off the app requests nothing and keeps whatever it last knew.
@@ -85,7 +85,7 @@ The Store build (Cargo feature `store`) never asks GitHub and never installs any
 Store downloads and installs its updates. Why not GitHub: a GitHub release is usually out
 before Store certification ends, so it would announce an update the Store cannot deliver yet.
 
-- **Same switch and cadence** as the direct download: Settings -> Online and privacy -> Check
+- **Same switch and cadence** as the direct download: Settings > Online and privacy > Check
   for updates (off by default, also asked in the setup wizard), at most once per 24 h at start,
   plus **Check now**, plus once right after the app version changed (an old "waiting" is not
   carried over an update). No pre-releases, repository or skip.
@@ -124,7 +124,7 @@ Never commit the private key. Nothing in this repo generates one.
    It prints the public key and writes `~/.tauri/starorg-codex.key` (private) and `.key.pub`.
 2. Store the private key file content and the password in 1Password (losing them ends updates
    for every existing install).
-3. GitHub repo -> Settings -> Environments -> `release` -> Environment secrets: add
+3. GitHub repo -> Settings > Environments -> `release` -> Environment secrets: add
    `TAURI_SIGNING_PRIVATE_KEY` (the private key file's content) and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 4. Replace the single line in `app/src-tauri/updater-public-key.txt` with the public key (the

@@ -45,7 +45,7 @@
 <CollapsibleCard key="blueprints.markers" id="bp-markers" class="min-w-0">
   <Card.Header>
     <Card.Title>Markers in game</Card.Title>
-    <Card.Description>How contracts mark blueprints on {target.channel}: on the blueprint lines of a contract and after its title. Saved settings; Apply writes them into the game.</Card.Description>
+    <Card.Description>How contracts mark blueprints on {target.channel}: on the blueprint lines of a contract and after its title. Saved settings; Apply writes them into the game. A blueprint you own can lack [Owned] when the log it was received in is gone.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     {#if failed}

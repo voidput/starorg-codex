@@ -7,7 +7,7 @@
    * (`returnTo`).
    */
   import Radio from '@lucide/svelte/icons/radio';
-  import RelaySection from '@/components/settings/RelaySection.svelte';
+  import RelayPanel from '@/components/telemetry/RelayPanel.svelte';
   import SideDrawer from '@/components/telemetry/SideDrawer.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
 
@@ -15,5 +15,5 @@
 </script>
 
 <SideDrawer {id} title="Relay settings" icon={Radio} open={relay.panelOpen} onclose={() => (relay.panelOpen = false)} {returnTo} bind:reserve>
-  <RelaySection />
+  <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4"><RelayPanel /></div>
 </SideDrawer>

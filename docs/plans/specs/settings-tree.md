@@ -2,7 +2,7 @@
 title: Settings tree, Live telemetry quick settings and the bridge's root page
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Settings tree, Live telemetry quick settings and the bridge's root page
@@ -18,6 +18,27 @@ Three parts, shipped together on `feat/settings-tree`:
 - **B.** The Live telemetry page gets a **Telemetry settings** drawer with the settings people
   change while playing.
 - **C.** The telemetry bridge answers `GET /` with a short static page.
+
+## Built so far
+
+2.0 (2026-12-24) moved every plugin's settings to a page of its own. Where a section below differs,
+this one is right.
+
+- **Three levels**: Add-ons › Plugins › one child per plugin, under the first plugin it needs
+  (`pluginTree` in `lib/plugins.ts`, from the host's `requires`; the UI knows no parent). Packs and
+  Export a pack sit beside Plugins. `visibleNodes` and `stepTree` (`lib/navTree.ts`) walk all levels;
+  `starorg:settings-tree` also keeps the plugin branches.
+- **Plugins** is the short nested list (`PluginsSection.svelte`). A plugin's page is
+  `plugins/PluginPage.svelte`: its switch and one line while off; while on, its state and its own
+  settings as closed `PluginSection`s, open only where something is needed.
+- The category `telemetry` keeps LAN view, which is not a plugin, and is named **LAN view**. It has one
+  section, so it is no branch in the rail (`railChildren`). The stream overlay left Settings (owner,
+  2026-12-24): it is a page of its own in the sidebar, and its search entries open that (`page`). It and Advanced have one line that points to the plugin.
+- **Anchors**: `plugin-<id>` is a plugin's switch. `pluginOfSection` maps every older anchor
+  (`telemetry`, `tele-more`, `telemetry-alerts`, `telemetry-bridge`, `tele-relay`, `experimental`,
+  `mcp-server`, ...) to the plugin's page; while the plugin is off it lands on the switch.
+- Switches and their questions are one store (`stores/pluginSwitch`), the plugin list another
+  (`stores/plugins`, with `loading` so nothing goes from on to off).
 
 ## A. The tree
 
@@ -47,8 +68,10 @@ overlay (OBS)** card (`OverlaySection`, card `#stream-overlay`). LAN view and th
 titled cards (title focusable for jumps, description) and the same components as on Cockpit >
 Sharing: one card each, no copies. The overlay card shows in every build: without the
 `overlay` feature it says "Not part of this build", as on Sharing, so its rail child and index
-entries carry no build flag. The sections moved without changing inside: McpCard keeps only the MCP
-server (id `experimental`, title "Experimental").
+entries carry no build flag. The sections moved without changing inside: McpCard kept only the MCP
+server (id `experimental`, title "Experimental"). In 2.0 that card went: the MCP server is its
+row in Add-ons > Plugins (anchor `mcp-server`, rail child "Local MCP server"); the old id
+`experimental` still lands there (`categoryOfSection`, `revealChain`).
 
 Rules:
 

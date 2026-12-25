@@ -25,10 +25,13 @@
    * its overlays and privacy switches stay on their cards too.
    */
   import { untrack } from 'svelte';
-  import { effectiveVoice, SYSTEM_VOICE, voiceGroups } from '@/lib/voicePacks';
+  import { SYSTEM_VOICE, voiceGroups } from '@/lib/voicePacks';
+  import PackVoiceOptions from '@/components/settings/sounds/PackVoiceOptions.svelte';
+  import { effectiveVoiceIn } from '@/lib/soundPlan';
+  import { soundIndex, voiceSelectValue } from '@/lib/packSounds';
+  import { packs } from '@/lib/stores/packs.svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
@@ -45,8 +48,13 @@
   import { overlayStatusLine } from '@/lib/overlayCard';
   import { app } from '@/lib/stores/app.svelte';
   import { bridge } from '@/lib/stores/bridge.svelte';
+  import PluginOff from '@/components/common/PluginOff.svelte';
+  import { BRIDGE_PLUGIN } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
   import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
+  import { displayName } from '@/lib/display';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import DisplayButton from '@/components/telemetry/displays/DisplayButton.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { overlay } from '@/lib/stores/overlay.svelte';
   import { telePanels } from '@/lib/stores/telePanels.svelte';
@@ -62,6 +70,8 @@
   $effect(() => untrack(() => lan.watch()));
   $effect(() => untrack(() => overlay.watch()));
   $effect(() => untrack(() => displayWin.watch()));
+  /** The display whose window mode is shown: the lowest open one, else the first. */
+  const modeSlot = $derived(displayWin.openSlots[0] ?? 1);
 
   const s = $derived(telemetryAlerts.settings);
   const sounds = $derived(s?.sounds ?? null);
@@ -186,7 +196,7 @@
           <select
             id="{uid}-voice"
             class="border-input bg-background text-foreground focus-visible:ring-ring h-8 max-w-full min-w-0 rounded-md border px-2 text-[12px] focus-visible:ring-2 focus-visible:outline-none pointer-coarse:h-11"
-            value={effectiveVoice(sounds.voice)}
+            value={voiceSelectValue(sounds.voice, soundIndex(packs.status), effectiveVoiceIn(sounds.voice, soundIndex(packs.status)))}
             disabled={busy}
             onchange={(e) => {
               const v = e.currentTarget.value;
@@ -199,6 +209,7 @@
                 {#each g.packs as p (p.id)}<option value={p.id}>{p.name}{p.explicit ? ' (explicit language)' : ''}</option>{/each}
               </optgroup>
             {/each}
+            <PackVoiceOptions shown={voiceSelectValue(sounds.voice, soundIndex(packs.status), effectiveVoiceIn(sounds.voice, soundIndex(packs.status)))} effective={effectiveVoiceIn(sounds.voice, soundIndex(packs.status))} />
           </select>
         </div>
         <button type="button" class={LINK} onclick={() => openSettings('tele-sounds-h')}>Alert sounds, per alert and per event <ArrowRight class="size-3" aria-hidden="true" /></button>
@@ -271,21 +282,18 @@
         <span class="sr-only" role="status">{copied ? `${view.name} link copied` : ''}</span>
       {/if}
       {#if overlay.error}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{overlay.error}</p>{/if}
-      <button type="button" class={LINK} onclick={() => openSettings('stream-overlay')}>Stream overlay settings: overlays, privacy and port <ArrowRight class="size-3" aria-hidden="true" /></button>
+      <button type="button" class={LINK} onclick={() => ((telePanels.quickOpen = false), app.go('share-overlay'))}>Stream overlay: overlays, privacy and port <ArrowRight class="size-3" aria-hidden="true" /></button>
     </section>
   {/if}
 
   <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-display">
     <div class="grid gap-0.5">
       <h3 id="{uid}-display" class="text-[13px] font-semibold">Telemetry display</h3>
-      <p class="text-muted-foreground">The second window for a touch panel or another screen.</p>
+      <p class="text-muted-foreground">Windows for a touch panel or other screens.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" class={BTN} disabled={displayWin.busy} onclick={() => void displayWin.toggle()}>
-        <MonitorUp aria-hidden="true" />
-        {displayWin.open ? 'Close telemetry display' : 'Open telemetry display'}
-      </Button>
-      <span class="text-muted-foreground" role="status">{displayWin.open ? 'Open' : 'Closed'}</span>
+      <DisplayButton class="pointer-coarse:min-h-11" />
+      <span class="text-muted-foreground" role="status">{displayWin.openSlots.length > 1 ? `${displayWin.openSlots.length} open` : displayWin.open ? 'Open' : 'Closed'}</span>
     </div>
     <SwitchRow
       id="{uid}-display-auto"
@@ -297,10 +305,13 @@
       onchange={setAutoOpen}
     />
     {#if autoError}<p class="text-destructive" role="alert">{autoError}</p>{/if}
-    <DisplayModeSetting label="Window mode" stack />
-    <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: monitor, first page and more <ArrowRight class="size-3" aria-hidden="true" /></button>
+    {#key modeSlot}<DisplayModeSetting label={modeSlot === 1 ? 'Window mode' : `Window mode, ${displayName(modeSlot)}`} stack slot={modeSlot} />{/key}
+    <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: sets, monitors and more <ArrowRight class="size-3" aria-hidden="true" /></button>
   </section>
 
+  {#if plugins.phase(BRIDGE_PLUGIN) === 'off'}
+  <div class="border-b py-3.5"><PluginOff plugin={BRIDGE_PLUGIN} name="Telemetry bridge" text="For Stream Deck keys and dashboards on this PC." /></div>
+  {:else if plugins.phase(BRIDGE_PLUGIN) !== 'loading'}
   <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-bridge">
     <div class="grid gap-0.5">
       <h3 id="{uid}-bridge" class="text-[13px] font-semibold">Telemetry bridge</h3>
@@ -344,6 +355,7 @@
       {#if bridge.error}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{bridge.error}</p>{/if}
     {/if}
   </section>
+  {/if}
 
   <div class="py-3.5">
     <button type="button" class={LINK} onclick={() => openSettings('telemetry')}>All telemetry settings <ArrowRight class="size-3" aria-hidden="true" /></button>

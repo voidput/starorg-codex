@@ -1,0 +1,1892 @@
+[
+  {
+    "i": 0,
+    "event": {
+      "session": 1,
+      "status": {
+        "state": "connecting"
+      },
+      "frame": null,
+      "replay": null,
+      "alerts": [],
+      "gamelog": null,
+      "context": {
+        "mode": "offline",
+        "vehicle_type": null,
+        "ship": null,
+        "master": null,
+        "since": "<wall>"
+      },
+      "maker": null
+    }
+  },
+  {
+    "i": 1,
+    "event": {
+      "session": 1,
+      "status": {
+        "state": "connected"
+      },
+      "frame": null,
+      "replay": null,
+      "alerts": [],
+      "gamelog": null,
+      "context": {
+        "mode": "loading",
+        "vehicle_type": null,
+        "ship": null,
+        "master": null,
+        "since": "<wall>"
+      },
+      "maker": null
+    }
+  },
+  {
+    "i": 2,
+    "event": {
+      "session": 1,
+      "status": null,
+      "frame": null,
+      "replay": null,
+      "alerts": [],
+      "gamelog": {
+        "source": "mock",
+        "found": true,
+        "rotations": 0,
+        "last_line_ms": 1767225570000,
+        "log_written_ms": null,
+        "session": {
+          "channel": "PTU",
+          "build": "0.0.0.0",
+          "shard": "mock_use1b_0_001",
+          "region_code": "use1b",
+          "region_name": "US East",
+          "shard_short": "USE1B · 001",
+          "system": "Stanton",
+          "joined_ms": 1767223140000,
+          "log_started": "Mon Nov 23 10:00:00 2026",
+          "queue_name": null,
+          "queue_position": null,
+          "queue_eta_s": null,
+          "queue_at_ms": null,
+          "hub": "up",
+          "hub_status": 0,
+          "hub_at_ms": 1767223110000,
+          "disconnects": 0,
+          "last_disconnect_reason": null,
+          "last_disconnect_cause": null,
+          "last_disconnect_at_ms": null,
+          "last_disconnect_uptime_s": null,
+          "last_disconnect_expected": null,
+          "last_load_s": 12.0,
+          "login_s": 3.25
+        },
+        "signals": {
+          "zone": {
+            "kind": "other",
+            "text": "Leaving Armistice Zone - Caution Advised",
+            "since_ms": 1767225000000
+          },
+          "armistice": false,
+          "jurisdiction": null,
+          "location": "Mock Planet One",
+          "qt": {
+            "state": "idle",
+            "destination": null,
+            "fuel_estimate": null,
+            "since_ms": null,
+            "last_arrival": "Mock_Station_Alpha"
+          },
+          "own_ship": {
+            "class": "AEGS_Gladius",
+            "display": "AEGS Gladius",
+            "source": "game_log"
+          },
+          "nearby": [
+            {
+              "class": "RSI_Constellation_Andromeda",
+              "display": "RSI Constellation Andromeda",
+              "count": 1,
+              "first_ms": 1767225570000,
+              "last_ms": 1767225570000
+            },
+            {
+              "class": "MISC_Freelancer",
+              "display": "MISC Freelancer",
+              "count": 1,
+              "first_ms": 1767225300000,
+              "last_ms": 1767225300000
+            },
+            {
+              "class": "DRAK_Cutlass_Black",
+              "display": "DRAK Cutlass Black",
+              "count": 2,
+              "first_ms": 1767224900000,
+              "last_ms": 1767224920000
+            },
+            {
+              "class": "AEGS_Avenger_Titan",
+              "display": "AEGS Avenger Titan",
+              "count": 1,
+              "first_ms": 1767224910000,
+              "last_ms": 1767224910000
+            }
+          ],
+          "nearby_count": 5,
+          "nearby_classes": 4,
+          "deaths": 1,
+          "respawns": 1,
+          "vehicles_destroyed": 1,
+          "atc": {
+            "name": "Mock Port",
+            "since_ms": 1767225540000
+          }
+        },
+        "events": [
+          {
+            "seq": 1,
+            "kind": "log_started",
+            "t_ms": null,
+            "detail": "Game started",
+            "data": null
+          },
+          {
+            "seq": 2,
+            "kind": "session_join",
+            "t_ms": 1767223140000,
+            "detail": "mock_use1b_0_001 (US East)",
+            "data": null
+          },
+          {
+            "seq": 3,
+            "kind": "session_system",
+            "t_ms": 1767223160000,
+            "detail": "Stanton",
+            "data": null
+          },
+          {
+            "seq": 4,
+            "kind": "spawned",
+            "t_ms": 1767223170000,
+            "detail": "Spawned",
+            "data": null
+          },
+          {
+            "seq": 5,
+            "kind": "vehicle_released",
+            "t_ms": 1767224780000,
+            "detail": "Left the pilot seat of AEGS Gladius",
+            "data": null
+          },
+          {
+            "seq": 6,
+            "kind": "zone",
+            "t_ms": 1767224800000,
+            "detail": "Entered Monitored Space",
+            "data": {
+              "type": "zone",
+              "kind": "monitored"
+            }
+          },
+          {
+            "seq": 7,
+            "kind": "zone",
+            "t_ms": 1767224810000,
+            "detail": "Entering Armistice Zone - Combat Prohibited",
+            "data": {
+              "type": "zone",
+              "kind": "armistice"
+            }
+          },
+          {
+            "seq": 8,
+            "kind": "zone",
+            "t_ms": 1767225000000,
+            "detail": "Leaving Armistice Zone - Caution Advised",
+            "data": {
+              "type": "zone",
+              "kind": "other"
+            }
+          },
+          {
+            "seq": 9,
+            "kind": "qt_route",
+            "t_ms": 1767225180000,
+            "detail": "Quantum route to Mock_Station_Alpha (AEGS Gladius)",
+            "data": null
+          },
+          {
+            "seq": 10,
+            "kind": "qt_arrived",
+            "t_ms": 1767225240000,
+            "detail": "You (AEGS Gladius) arrived at Mock_Station_Alpha",
+            "data": {
+              "type": "qt_arrived",
+              "class": "AEGS_Gladius",
+              "own": true
+            }
+          },
+          {
+            "seq": 11,
+            "kind": "qt_arrived",
+            "t_ms": 1767225300000,
+            "detail": "MISC Freelancer arrived from quantum",
+            "data": {
+              "type": "qt_arrived",
+              "class": "MISC_Freelancer",
+              "own": false
+            }
+          },
+          {
+            "seq": 12,
+            "kind": "vehicle_destroyed",
+            "t_ms": 1767225360000,
+            "detail": "AEGS Gladius nearby was destroyed (Combat)",
+            "data": {
+              "type": "vehicle_destroyed",
+              "class": "AEGS_Gladius",
+              "own": false,
+              "soft": false
+            }
+          },
+          {
+            "seq": 13,
+            "kind": "vehicle_released",
+            "t_ms": 1767225400000,
+            "detail": "Left the pilot seat of AEGS Gladius",
+            "data": null
+          },
+          {
+            "seq": 14,
+            "kind": "corpse_items",
+            "t_ms": 1767225450000,
+            "detail": "Corpse nearby: 3 items (owner unknown)",
+            "data": {
+              "type": "corpse_items",
+              "count": 3
+            }
+          },
+          {
+            "seq": 15,
+            "kind": "respawned",
+            "t_ms": 1767225490000,
+            "detail": "Respawned after a death (3 items left on the body)",
+            "data": {
+              "type": "respawned",
+              "died": true
+            }
+          },
+          {
+            "seq": 16,
+            "kind": "refinery_done",
+            "t_ms": 1767225510000,
+            "detail": "Refinery work order ready at Mock Refinery Station",
+            "data": {
+              "type": "refinery_done",
+              "count": 1,
+              "station": "Mock Refinery Station"
+            }
+          },
+          {
+            "seq": 17,
+            "kind": "nearby_ship",
+            "t_ms": 1767225570000,
+            "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
+            "data": {
+              "type": "nearby_ship",
+              "count": 5,
+              "class": null,
+              "classes": [
+                "DRAK_Cutlass_Black",
+                "AEGS_Avenger_Titan",
+                "MISC_Freelancer",
+                "RSI_Constellation_Andromeda"
+              ]
+            }
+          }
+        ],
+        "stint": {
+          "channel": "PTU",
+          "build": "0.0.0.0",
+          "shard": "mock_use1b_0_001",
+          "shard_short": "USE1B · 001",
+          "region_code": "use1b",
+          "region": "US East",
+          "log_started": "Mon Nov 23 10:00:00 2026",
+          "joined_ms": 1767223140000,
+          "left_ms": null,
+          "left_reason": null,
+          "uptime_s": null,
+          "systems": [
+            "Stanton"
+          ],
+          "disconnects": 0,
+          "dropped": false,
+          "instance": "b5219ddfff77"
+        },
+        "sessions_rev": 1,
+        "usage_rev": 1,
+        "people": null
+      },
+      "context": null,
+      "maker": null
+    }
+  },
+  {
+    "i": 3,
+    "event": {
+      "session": 1,
+      "status": null,
+      "frame": {
+        "seq": 2,
+        "received_ms": 1767225600104,
+        "snapshot": {
+          "vitals": {
+            "health": 80.2304,
+            "oxygen": 0.7024,
+            "heart_rate": 90.7592,
+            "body_temperature": 37.0089,
+            "gravity": 1.0907,
+            "hunger": 0.82,
+            "thirst": 0.64
+          },
+          "ship": {
+            "name": "Mock Gladius",
+            "class_name": "MOCK_Gladius",
+            "speed": 183.1107,
+            "hydrogen_fuel": 0.9997,
+            "quantum_fuel": 0.82,
+            "hull": 0.7515,
+            "shield": 0.5086,
+            "shield_faces": [
+              0.6138,
+              0.9439,
+              0.9577,
+              0.6427
+            ],
+            "g": 1.0907,
+            "boost": 0.5065,
+            "vsi": 0.8641,
+            "master_mode": "NAVIGATION",
+            "gear": "RETRACTED",
+            "lights": true,
+            "heading": 1,
+            "altitude": 850.0,
+            "g_peak": 1.1,
+            "g_safe": true,
+            "vehicle_type": "ship",
+            "lamps": [
+              {
+                "key": "pwr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "wpn",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "thr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "shld",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "cool",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "qdrv",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "radr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "prox",
+                "level": "minor",
+                "flashing": true
+              },
+              {
+                "key": "hit",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "misl",
+                "level": "nominal",
+                "flashing": false
+              }
+            ],
+            "power_off": [
+              "gravity_generators"
+            ],
+            "power_known": true,
+            "countermeasures": {
+              "decoy": 24,
+              "noise": 12
+            },
+            "quantum": {
+              "state": "idle",
+              "spool": 0.0,
+              "calibration": 0.0,
+              "destination": null,
+              "eta_s": null,
+              "distance_m": null
+            }
+          },
+          "actor": {
+            "seat": "Pilot",
+            "operator_mode": "flight",
+            "locomotion": "seated",
+            "crime_stat": 1
+          },
+          "place": {
+            "path": [
+              "Mock System",
+              "Mock Star",
+              "Mock Planet",
+              "Mock Station"
+            ],
+            "name": "Mock Station",
+            "jurisdiction": "Mock Authority",
+            "armistice": false
+          },
+          "perf": {
+            "fps": 60.0,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.3,
+            "shard_id": "mock_use1b_0_001",
+            "shard_short": "USE1B · 001"
+          }
+        },
+        "raw": {
+          "actor": {
+            "vitals": {
+              "health": {
+                "current": 80.23044,
+                "max": 100.0
+              },
+              "oxygen": {
+                "current": 0.70239305,
+                "max": 1.0
+              },
+              "body_temperature": {
+                "current": 37.00889,
+                "max": 100.0
+              },
+              "heart_rate": 90.75923,
+              "gravity": 1.0907273,
+              "hunger": {
+                "current": 81.99971,
+                "max": 100.0
+              },
+              "thirst": {
+                "current": 63.99957,
+                "max": 100.0
+              }
+            },
+            "state": {
+              "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+              "seat_name": "MOCK_Gladius_Seat_Pilot_100000000001",
+              "location": {
+                "hierarchy": [
+                  {
+                    "id": "MockSystem",
+                    "display_name": "Mock System"
+                  },
+                  {
+                    "id": "MockStar",
+                    "display_name": "Mock Star"
+                  },
+                  {
+                    "id": "MockPlanet",
+                    "display_name": "Mock Planet"
+                  },
+                  {
+                    "id": "MockStation",
+                    "display_name": "Mock Station"
+                  }
+                ],
+                "jurisdiction": {
+                  "id": "MockAuthority",
+                  "display_name": "Mock Authority"
+                },
+                "armistice_zone": false
+              },
+              "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
+              "crew_role": "ACTOR_CREW_ROLE_PILOT",
+              "crime_stat": 1
+            }
+          },
+          "vehicle": {
+            "state": {
+              "name": "Mock Gladius",
+              "class_name": "MOCK_Gladius",
+              "health": 0.751525,
+              "lights_enabled": true,
+              "shields": {
+                "level": 0.50864124,
+                "faces": [
+                  0.6138239,
+                  0.9438564,
+                  0.9577489,
+                  0.6427287
+                ]
+              },
+              "master_mode": {
+                "mode": "VEHICLE_MASTER_MODE_NAVIGATION",
+                "spooled": false
+              },
+              "power": {
+                "engines": true,
+                "shield_generators": true,
+                "powerplants": true,
+                "weapons": true,
+                "coolers": true,
+                "life_support": true,
+                "sensors": true,
+                "shield_emitters": true,
+                "gravity_generators": false
+              },
+              "flight": {
+                "state": {
+                  "is_landed": false,
+                  "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "transformation": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED"
+                },
+                "instruments": {
+                  "speed": 183.11066,
+                  "hydrogen_fuel": 0.99965435,
+                  "quantum_fuel": 0.82,
+                  "g_meter": {
+                    "current": 1.0907273,
+                    "max": 1.0907273
+                  },
+                  "boost": {
+                    "engaged": false,
+                    "output": 0.025922095,
+                    "reserves": 0.50648105
+                  },
+                  "vertical_speed_indicator": 0.86412364,
+                  "heading": 1.2444,
+                  "radar_altitude": 850.34564
+                },
+                "settings": {
+                  "ifcs_g_safe": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_esp": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_coupled": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_proximity_assist": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "ifcs_speed_limiter": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_gravity_compensation": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_stability": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_core": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_wind_compensation": {
+                    "enabled": false,
+                    "active": false
+                  },
+                  "ifcs_command_behaviour": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "flight_light_amplification": false,
+                  "advanced_hud_enabled_nav": true,
+                  "advanced_hud_enabled_scm": false
+                }
+              },
+              "annunciators": {
+                "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
+                "radr": "ANNUNCIATOR_STATE_NOMINAL",
+                "pwr": "ANNUNCIATOR_STATE_NOMINAL",
+                "wpn": "ANNUNCIATOR_STATE_NOMINAL",
+                "thr": "ANNUNCIATOR_STATE_NOMINAL",
+                "shld": "ANNUNCIATOR_STATE_NOMINAL",
+                "cool": "ANNUNCIATOR_STATE_NOMINAL",
+                "prox": "ANNUNCIATOR_STATE_MINOR_FLASHING",
+                "hit": "ANNUNCIATOR_STATE_NOMINAL",
+                "misl": "ANNUNCIATOR_STATE_NOMINAL"
+              },
+              "doors": {
+                "open_state": "DOOR_OPEN_STATE_CLOSED",
+                "lock_state": "DOOR_LOCK_STATE_LOCKED"
+              },
+              "type": "VEHICLE_TYPE_SPACESHIP",
+              "quantum_travel": {
+                "state": "QUANTUM_TRAVEL_STATE_IDLE",
+                "spool_ratio": 0.0,
+                "calibration_ratio": 0.0
+              }
+            }
+          },
+          "weapons": {
+            "settings": {
+              "gimbals_locked": false,
+              "magnified_ui": false,
+              "staggered_fire": true,
+              "use_fading_pips": true,
+              "precision_lines": false,
+              "use_lag_pips": false,
+              "use_single_pips": false
+            },
+            "weapons": [
+              {
+                "name": "MOCK_LaserRepeater_S2",
+                "is_powered": true,
+                "ready_to_fire": false
+              },
+              {
+                "name": "MOCK_BallisticGatling_S3",
+                "is_powered": true,
+                "ready_to_fire": false
+              }
+            ],
+            "countermeasures": [
+              {
+                "type": "COUNTERMEASURE_TYPE_DECOY",
+                "amount": 24
+              },
+              {
+                "type": "COUNTERMEASURE_TYPE_NOISE",
+                "amount": 12
+              }
+            ]
+          },
+          "game": {
+            "debug": {
+              "fps": 60.041477,
+              "frame_time_ms": 16.5,
+              "gpu_ms": 11.25,
+              "network": {
+                "ping_ms": 48.0,
+                "packet_loss_percent": 0.2
+              },
+              "server": {
+                "fps": 28.5
+              },
+              "shard_id": "mock_use1b_0_001"
+            }
+          }
+        },
+        "qt_floor": null,
+        "qt_no_data": true,
+        "guns": []
+      },
+      "replay": null,
+      "alerts": [],
+      "gamelog": null,
+      "context": {
+        "mode": "pilot",
+        "vehicle_type": "ship",
+        "ship": "MOCK_Gladius",
+        "master": "nav",
+        "since": 1767225600.104
+      },
+      "maker": null
+    }
+  },
+  {
+    "i": 4,
+    "event": {
+      "session": 1,
+      "status": null,
+      "frame": {
+        "seq": 4,
+        "received_ms": 1767225600207,
+        "snapshot": {
+          "vitals": {
+            "health": 80.4608,
+            "oxygen": 0.7048,
+            "heart_rate": 91.0184,
+            "body_temperature": 37.0178,
+            "gravity": 1.1814,
+            "hunger": 0.82,
+            "thirst": 0.64
+          },
+          "ship": {
+            "name": "Mock Gladius",
+            "class_name": "MOCK_Gladius",
+            "speed": 186.2192,
+            "hydrogen_fuel": 0.9993,
+            "quantum_fuel": 0.82,
+            "hull": 0.753,
+            "shield": 0.5173,
+            "shield_faces": [
+              0.6276,
+              0.9507,
+              0.9514,
+              0.629
+            ],
+            "g": 1.1814,
+            "boost": 0.513,
+            "vsi": 1.728,
+            "master_mode": "NAVIGATION",
+            "gear": "RETRACTED",
+            "lights": true,
+            "heading": 2,
+            "altitude": 851.0,
+            "g_peak": 1.2,
+            "g_safe": true,
+            "vehicle_type": "ship",
+            "lamps": [
+              {
+                "key": "pwr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "wpn",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "thr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "shld",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "cool",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "qdrv",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "radr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "prox",
+                "level": "minor",
+                "flashing": true
+              },
+              {
+                "key": "hit",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "misl",
+                "level": "nominal",
+                "flashing": false
+              }
+            ],
+            "power_off": [
+              "gravity_generators"
+            ],
+            "power_known": true,
+            "countermeasures": {
+              "decoy": 24,
+              "noise": 12
+            },
+            "quantum": {
+              "state": "idle",
+              "spool": 0.0,
+              "calibration": 0.0,
+              "destination": null,
+              "eta_s": null,
+              "distance_m": null
+            }
+          },
+          "actor": {
+            "seat": "Pilot",
+            "operator_mode": "flight",
+            "locomotion": "seated",
+            "crime_stat": 1
+          },
+          "place": {
+            "path": [
+              "Mock System",
+              "Mock Star",
+              "Mock Planet",
+              "Mock Station"
+            ],
+            "name": "Mock Station",
+            "jurisdiction": "Mock Authority",
+            "armistice": false
+          },
+          "perf": {
+            "fps": 60.1,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.3,
+            "shard_id": "mock_use1b_0_001",
+            "shard_short": "USE1B · 001"
+          }
+        },
+        "raw": {
+          "actor": {
+            "vitals": {
+              "health": {
+                "current": 80.460846,
+                "max": 100.0
+              },
+              "oxygen": {
+                "current": 0.70478594,
+                "max": 1.0
+              },
+              "body_temperature": {
+                "current": 37.017773,
+                "max": 100.0
+              },
+              "heart_rate": 91.01835,
+              "gravity": 1.1813937,
+              "hunger": {
+                "current": 81.99942,
+                "max": 100.0
+              },
+              "thirst": {
+                "current": 63.999134,
+                "max": 100.0
+              }
+            },
+            "state": {
+              "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+              "seat_name": "MOCK_Gladius_Seat_Pilot_100000000001",
+              "location": {
+                "hierarchy": [
+                  {
+                    "id": "MockSystem",
+                    "display_name": "Mock System"
+                  },
+                  {
+                    "id": "MockStar",
+                    "display_name": "Mock Star"
+                  },
+                  {
+                    "id": "MockPlanet",
+                    "display_name": "Mock Planet"
+                  },
+                  {
+                    "id": "MockStation",
+                    "display_name": "Mock Station"
+                  }
+                ],
+                "jurisdiction": {
+                  "id": "MockAuthority",
+                  "display_name": "Mock Authority"
+                },
+                "armistice_zone": false
+              },
+              "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
+              "crew_role": "ACTOR_CREW_ROLE_PILOT",
+              "crime_stat": 1
+            }
+          },
+          "vehicle": {
+            "state": {
+              "name": "Mock Gladius",
+              "class_name": "MOCK_Gladius",
+              "health": 0.7530499,
+              "lights_enabled": true,
+              "shields": {
+                "level": 0.51727986,
+                "faces": [
+                  0.6276313,
+                  0.95071363,
+                  0.95135146,
+                  0.62895834
+                ]
+              },
+              "master_mode": {
+                "mode": "VEHICLE_MASTER_MODE_NAVIGATION",
+                "spooled": false
+              },
+              "power": {
+                "engines": true,
+                "shield_generators": true,
+                "powerplants": true,
+                "weapons": true,
+                "coolers": true,
+                "life_support": true,
+                "sensors": true,
+                "shield_emitters": true,
+                "gravity_generators": false
+              },
+              "flight": {
+                "state": {
+                  "is_landed": false,
+                  "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "transformation": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED"
+                },
+                "instruments": {
+                  "speed": 186.21921,
+                  "hydrogen_fuel": 0.99930865,
+                  "quantum_fuel": 0.82,
+                  "g_meter": {
+                    "current": 1.1813937,
+                    "max": 1.1813937
+                  },
+                  "boost": {
+                    "engaged": false,
+                    "output": 0.05182677,
+                    "reserves": 0.51296103
+                  },
+                  "vertical_speed_indicator": 1.7279892,
+                  "heading": 2.4888,
+                  "radar_altitude": 850.69135
+                },
+                "settings": {
+                  "ifcs_g_safe": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_esp": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_coupled": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_proximity_assist": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "ifcs_speed_limiter": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_gravity_compensation": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_stability": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_core": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_wind_compensation": {
+                    "enabled": false,
+                    "active": false
+                  },
+                  "ifcs_command_behaviour": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "flight_light_amplification": false,
+                  "advanced_hud_enabled_nav": true,
+                  "advanced_hud_enabled_scm": false
+                }
+              },
+              "annunciators": {
+                "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
+                "radr": "ANNUNCIATOR_STATE_NOMINAL",
+                "pwr": "ANNUNCIATOR_STATE_NOMINAL",
+                "wpn": "ANNUNCIATOR_STATE_NOMINAL",
+                "thr": "ANNUNCIATOR_STATE_NOMINAL",
+                "shld": "ANNUNCIATOR_STATE_NOMINAL",
+                "cool": "ANNUNCIATOR_STATE_NOMINAL",
+                "prox": "ANNUNCIATOR_STATE_MINOR_FLASHING",
+                "hit": "ANNUNCIATOR_STATE_NOMINAL",
+                "misl": "ANNUNCIATOR_STATE_NOMINAL"
+              },
+              "doors": {
+                "open_state": "DOOR_OPEN_STATE_CLOSED",
+                "lock_state": "DOOR_LOCK_STATE_LOCKED"
+              },
+              "type": "VEHICLE_TYPE_SPACESHIP",
+              "quantum_travel": {
+                "state": "QUANTUM_TRAVEL_STATE_IDLE",
+                "spool_ratio": 0.0,
+                "calibration_ratio": 0.0
+              }
+            }
+          },
+          "weapons": {
+            "settings": {
+              "gimbals_locked": false,
+              "magnified_ui": false,
+              "staggered_fire": true,
+              "use_fading_pips": true,
+              "precision_lines": false,
+              "use_lag_pips": false,
+              "use_single_pips": false
+            },
+            "weapons": [
+              {
+                "name": "MOCK_LaserRepeater_S2",
+                "is_powered": true,
+                "ready_to_fire": false
+              },
+              {
+                "name": "MOCK_BallisticGatling_S3",
+                "is_powered": true,
+                "ready_to_fire": false
+              }
+            ],
+            "countermeasures": [
+              {
+                "type": "COUNTERMEASURE_TYPE_DECOY",
+                "amount": 24
+              },
+              {
+                "type": "COUNTERMEASURE_TYPE_NOISE",
+                "amount": 12
+              }
+            ]
+          },
+          "game": {
+            "debug": {
+              "fps": 60.082935,
+              "frame_time_ms": 16.5,
+              "gpu_ms": 11.25,
+              "network": {
+                "ping_ms": 48.0,
+                "packet_loss_percent": 0.2
+              },
+              "server": {
+                "fps": 28.5
+              },
+              "shard_id": "mock_use1b_0_001"
+            }
+          }
+        },
+        "qt_floor": null,
+        "qt_no_data": true,
+        "guns": []
+      },
+      "replay": null,
+      "alerts": [],
+      "gamelog": null,
+      "context": {
+        "mode": "pilot",
+        "vehicle_type": "ship",
+        "ship": "MOCK_Gladius",
+        "master": "nav",
+        "since": 1767225600.104
+      },
+      "maker": null
+    }
+  },
+  {
+    "i": 5,
+    "event": {
+      "session": 1,
+      "status": null,
+      "frame": {
+        "seq": 6,
+        "received_ms": 1767225600311,
+        "snapshot": {
+          "vitals": {
+            "health": 80.6912,
+            "oxygen": 0.7072,
+            "heart_rate": 91.2772,
+            "body_temperature": 37.0267,
+            "gravity": 1.2719,
+            "hunger": 0.82,
+            "thirst": 0.64
+          },
+          "ship": {
+            "name": "Mock Gladius",
+            "class_name": "MOCK_Gladius",
+            "speed": 189.3236,
+            "hydrogen_fuel": 0.999,
+            "quantum_fuel": 0.82,
+            "hull": 0.7546,
+            "shield": 0.5259,
+            "shield_faces": [
+              0.6414,
+              0.9572,
+              0.9445,
+              0.6152
+            ],
+            "g": 1.2719,
+            "boost": 0.5194,
+            "vsi": 2.5913,
+            "master_mode": "NAVIGATION",
+            "gear": "RETRACTED",
+            "lights": true,
+            "heading": 4,
+            "altitude": 851.0,
+            "g_peak": 1.3,
+            "g_safe": true,
+            "vehicle_type": "ship",
+            "lamps": [
+              {
+                "key": "pwr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "wpn",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "thr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "shld",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "cool",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "qdrv",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "radr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "prox",
+                "level": "minor",
+                "flashing": true
+              },
+              {
+                "key": "hit",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "misl",
+                "level": "nominal",
+                "flashing": false
+              }
+            ],
+            "power_off": [
+              "gravity_generators"
+            ],
+            "power_known": true,
+            "countermeasures": {
+              "decoy": 24,
+              "noise": 12
+            },
+            "quantum": {
+              "state": "idle",
+              "spool": 0.0,
+              "calibration": 0.0,
+              "destination": null,
+              "eta_s": null,
+              "distance_m": null
+            }
+          },
+          "actor": {
+            "seat": "Pilot",
+            "operator_mode": "flight",
+            "locomotion": "seated",
+            "crime_stat": 1
+          },
+          "place": {
+            "path": [
+              "Mock System",
+              "Mock Star",
+              "Mock Planet",
+              "Mock Station"
+            ],
+            "name": "Mock Station",
+            "jurisdiction": "Mock Authority",
+            "armistice": false
+          },
+          "perf": {
+            "fps": 60.1,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.3,
+            "shard_id": "mock_use1b_0_001",
+            "shard_short": "USE1B · 001"
+          }
+        },
+        "raw": {
+          "actor": {
+            "vitals": {
+              "health": {
+                "current": 80.69119,
+                "max": 100.0
+              },
+              "oxygen": {
+                "current": 0.70717853,
+                "max": 1.0
+              },
+              "body_temperature": {
+                "current": 37.026657,
+                "max": 100.0
+              },
+              "heart_rate": 91.277245,
+              "gravity": 1.2719382,
+              "hunger": {
+                "current": 81.99914,
+                "max": 100.0
+              },
+              "thirst": {
+                "current": 63.998703,
+                "max": 100.0
+              }
+            },
+            "state": {
+              "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+              "seat_name": "MOCK_Gladius_Seat_Pilot_100000000001",
+              "location": {
+                "hierarchy": [
+                  {
+                    "id": "MockSystem",
+                    "display_name": "Mock System"
+                  },
+                  {
+                    "id": "MockStar",
+                    "display_name": "Mock Star"
+                  },
+                  {
+                    "id": "MockPlanet",
+                    "display_name": "Mock Planet"
+                  },
+                  {
+                    "id": "MockStation",
+                    "display_name": "Mock Station"
+                  }
+                ],
+                "jurisdiction": {
+                  "id": "MockAuthority",
+                  "display_name": "Mock Authority"
+                },
+                "armistice_zone": false
+              },
+              "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
+              "crew_role": "ACTOR_CREW_ROLE_PILOT",
+              "crime_stat": 1
+            }
+          },
+          "vehicle": {
+            "state": {
+              "name": "Mock Gladius",
+              "class_name": "MOCK_Gladius",
+              "health": 0.7545747,
+              "lights_enabled": true,
+              "shields": {
+                "level": 0.52591336,
+                "faces": [
+                  0.6414057,
+                  0.95715183,
+                  0.94453424,
+                  0.61515343
+                ]
+              },
+              "master_mode": {
+                "mode": "VEHICLE_MASTER_MODE_NAVIGATION",
+                "spooled": false
+              },
+              "power": {
+                "engines": true,
+                "shield_generators": true,
+                "powerplants": true,
+                "weapons": true,
+                "coolers": true,
+                "life_support": true,
+                "sensors": true,
+                "shield_emitters": true,
+                "gravity_generators": false
+              },
+              "flight": {
+                "state": {
+                  "is_landed": false,
+                  "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "transformation": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED"
+                },
+                "instruments": {
+                  "speed": 189.3236,
+                  "hydrogen_fuel": 0.998963,
+                  "quantum_fuel": 0.82,
+                  "g_meter": {
+                    "current": 1.2719382,
+                    "max": 1.2719382
+                  },
+                  "boost": {
+                    "engaged": false,
+                    "output": 0.077696614,
+                    "reserves": 0.51943886
+                  },
+                  "vertical_speed_indicator": 2.5913386,
+                  "heading": 3.7332,
+                  "radar_altitude": 851.037
+                },
+                "settings": {
+                  "ifcs_g_safe": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_esp": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_coupled": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_proximity_assist": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "ifcs_speed_limiter": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_gravity_compensation": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_stability": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_core": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_wind_compensation": {
+                    "enabled": false,
+                    "active": false
+                  },
+                  "ifcs_command_behaviour": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "flight_light_amplification": false,
+                  "advanced_hud_enabled_nav": true,
+                  "advanced_hud_enabled_scm": false
+                }
+              },
+              "annunciators": {
+                "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
+                "radr": "ANNUNCIATOR_STATE_NOMINAL",
+                "pwr": "ANNUNCIATOR_STATE_NOMINAL",
+                "wpn": "ANNUNCIATOR_STATE_NOMINAL",
+                "thr": "ANNUNCIATOR_STATE_NOMINAL",
+                "shld": "ANNUNCIATOR_STATE_NOMINAL",
+                "cool": "ANNUNCIATOR_STATE_NOMINAL",
+                "prox": "ANNUNCIATOR_STATE_MINOR_FLASHING",
+                "hit": "ANNUNCIATOR_STATE_NOMINAL",
+                "misl": "ANNUNCIATOR_STATE_NOMINAL"
+              },
+              "doors": {
+                "open_state": "DOOR_OPEN_STATE_CLOSED",
+                "lock_state": "DOOR_LOCK_STATE_LOCKED"
+              },
+              "type": "VEHICLE_TYPE_SPACESHIP",
+              "quantum_travel": {
+                "state": "QUANTUM_TRAVEL_STATE_IDLE",
+                "spool_ratio": 0.0,
+                "calibration_ratio": 0.0
+              }
+            }
+          },
+          "weapons": {
+            "settings": {
+              "gimbals_locked": false,
+              "magnified_ui": false,
+              "staggered_fire": true,
+              "use_fading_pips": true,
+              "precision_lines": false,
+              "use_lag_pips": false,
+              "use_single_pips": false
+            },
+            "weapons": [
+              {
+                "name": "MOCK_LaserRepeater_S2",
+                "is_powered": true,
+                "ready_to_fire": false
+              },
+              {
+                "name": "MOCK_BallisticGatling_S3",
+                "is_powered": true,
+                "ready_to_fire": false
+              }
+            ],
+            "countermeasures": [
+              {
+                "type": "COUNTERMEASURE_TYPE_DECOY",
+                "amount": 24
+              },
+              {
+                "type": "COUNTERMEASURE_TYPE_NOISE",
+                "amount": 12
+              }
+            ]
+          },
+          "game": {
+            "debug": {
+              "fps": 60.12436,
+              "frame_time_ms": 16.5,
+              "gpu_ms": 11.25,
+              "network": {
+                "ping_ms": 48.0,
+                "packet_loss_percent": 0.2
+              },
+              "server": {
+                "fps": 28.5
+              },
+              "shard_id": "mock_use1b_0_001"
+            }
+          }
+        },
+        "qt_floor": null,
+        "qt_no_data": true,
+        "guns": []
+      },
+      "replay": null,
+      "alerts": [],
+      "gamelog": null,
+      "context": {
+        "mode": "pilot",
+        "vehicle_type": "ship",
+        "ship": "MOCK_Gladius",
+        "master": "nav",
+        "since": 1767225600.104
+      },
+      "maker": null
+    }
+  },
+  {
+    "i": 220,
+    "event": {
+      "session": 1,
+      "status": null,
+      "frame": {
+        "seq": 436,
+        "received_ms": 1767225622607,
+        "snapshot": {
+          "vitals": {
+            "health": 91.7788,
+            "oxygen": 0.9958,
+            "heart_rate": 78.2275,
+            "body_temperature": 36.9473,
+            "gravity": 1.0,
+            "hunger": 0.819,
+            "thirst": 0.639
+          },
+          "ship": {
+            "name": "Mock Gladius",
+            "class_name": "MOCK_Gladius",
+            "speed": 109.1539,
+            "hydrogen_fuel": 0.9246,
+            "quantum_fuel": 0.82,
+            "hull": 0.9928,
+            "shield": 0.207,
+            "shield_faces": [
+              0.9799,
+              0.9106,
+              0.5558,
+              0.2416
+            ],
+            "g": 1.0,
+            "boost": 0.6553,
+            "vsi": -29.3024,
+            "master_mode": "SCM",
+            "gear": "RETRACTED",
+            "lights": true,
+            "heading": 271,
+            "altitude": 918.0,
+            "g_peak": 4.5,
+            "g_safe": true,
+            "vehicle_type": "ship",
+            "lamps": [
+              {
+                "key": "pwr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "wpn",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "thr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "shld",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "cool",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "qdrv",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "radr",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "prox",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "hit",
+                "level": "nominal",
+                "flashing": false
+              },
+              {
+                "key": "misl",
+                "level": "nominal",
+                "flashing": false
+              }
+            ],
+            "power_off": [
+              "gravity_generators"
+            ],
+            "power_known": true,
+            "countermeasures": {
+              "decoy": 24,
+              "noise": 12
+            },
+            "quantum": {
+              "state": "idle",
+              "spool": 0.0,
+              "calibration": 0.0,
+              "destination": null,
+              "eta_s": null,
+              "distance_m": null
+            }
+          },
+          "actor": {
+            "seat": "Pilot",
+            "operator_mode": "flight",
+            "locomotion": "seated",
+            "crime_stat": 1
+          },
+          "place": {
+            "path": [
+              "Mock System",
+              "Mock Star",
+              "Mock Planet",
+              "Mock Station"
+            ],
+            "name": "Mock Station",
+            "jurisdiction": "Mock Authority",
+            "armistice": false
+          },
+          "perf": {
+            "fps": 58.0,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.3,
+            "shard_id": "mock_use1b_0_001",
+            "shard_short": "USE1B · 001"
+          }
+        },
+        "raw": {
+          "actor": {
+            "vitals": {
+              "health": {
+                "current": 91.778824,
+                "max": 100.0
+              },
+              "oxygen": {
+                "current": 0.99576765,
+                "max": 1.0
+              },
+              "body_temperature": {
+                "current": 36.947315,
+                "max": 100.0
+              },
+              "heart_rate": 78.22748,
+              "gravity": 1.0,
+              "hunger": {
+                "current": 81.9372,
+                "max": 100.0
+              },
+              "thirst": {
+                "current": 63.905807,
+                "max": 100.0
+              }
+            },
+            "state": {
+              "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+              "seat_name": "MOCK_Gladius_Seat_Pilot_100000000001",
+              "location": {
+                "hierarchy": [
+                  {
+                    "id": "MockSystem",
+                    "display_name": "Mock System"
+                  },
+                  {
+                    "id": "MockStar",
+                    "display_name": "Mock Star"
+                  },
+                  {
+                    "id": "MockPlanet",
+                    "display_name": "Mock Planet"
+                  },
+                  {
+                    "id": "MockStation",
+                    "display_name": "Mock Station"
+                  }
+                ],
+                "jurisdiction": {
+                  "id": "MockAuthority",
+                  "display_name": "Mock Authority"
+                },
+                "armistice_zone": false
+              },
+              "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
+              "crew_role": "ACTOR_CREW_ROLE_PILOT",
+              "crime_stat": 1
+            }
+          },
+          "vehicle": {
+            "state": {
+              "name": "Mock Gladius",
+              "class_name": "MOCK_Gladius",
+              "health": 0.99277514,
+              "lights_enabled": true,
+              "shields": {
+                "level": 0.20697552,
+                "faces": [
+                  0.979889,
+                  0.91063845,
+                  0.5557884,
+                  0.24158627
+                ]
+              },
+              "master_mode": {
+                "mode": "VEHICLE_MASTER_MODE_SCM",
+                "spooled": true
+              },
+              "power": {
+                "engines": true,
+                "shield_generators": true,
+                "powerplants": true,
+                "weapons": true,
+                "coolers": true,
+                "life_support": true,
+                "sensors": true,
+                "shield_emitters": true,
+                "gravity_generators": false
+              },
+              "flight": {
+                "state": {
+                  "is_landed": false,
+                  "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+                  "transformation": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED"
+                },
+                "instruments": {
+                  "speed": 109.15385,
+                  "hydrogen_fuel": 0.92464465,
+                  "quantum_fuel": 0.82,
+                  "g_meter": {
+                    "current": 1.0,
+                    "max": 4.5
+                  },
+                  "boost": {
+                    "engaged": false,
+                    "output": 0.0,
+                    "reserves": 0.65527314
+                  },
+                  "vertical_speed_indicator": -29.302448,
+                  "heading": 271.2792,
+                  "radar_altitude": 918.42346
+                },
+                "settings": {
+                  "ifcs_g_safe": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_esp": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_coupled": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_proximity_assist": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "ifcs_speed_limiter": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_gravity_compensation": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_stability": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_core": {
+                    "enabled": true,
+                    "active": true
+                  },
+                  "ifcs_wind_compensation": {
+                    "enabled": false,
+                    "active": false
+                  },
+                  "ifcs_command_behaviour": {
+                    "enabled": true,
+                    "active": false
+                  },
+                  "flight_light_amplification": false,
+                  "advanced_hud_enabled_nav": true,
+                  "advanced_hud_enabled_scm": false
+                }
+              },
+              "annunciators": {
+                "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
+                "radr": "ANNUNCIATOR_STATE_NOMINAL",
+                "pwr": "ANNUNCIATOR_STATE_NOMINAL",
+                "wpn": "ANNUNCIATOR_STATE_NOMINAL",
+                "thr": "ANNUNCIATOR_STATE_NOMINAL",
+                "shld": "ANNUNCIATOR_STATE_NOMINAL",
+                "cool": "ANNUNCIATOR_STATE_NOMINAL",
+                "prox": "ANNUNCIATOR_STATE_NOMINAL",
+                "hit": "ANNUNCIATOR_STATE_NOMINAL",
+                "misl": "ANNUNCIATOR_STATE_NOMINAL"
+              },
+              "doors": {
+                "open_state": "DOOR_OPEN_STATE_CLOSED",
+                "lock_state": "DOOR_LOCK_STATE_LOCKED"
+              },
+              "type": "VEHICLE_TYPE_SPACESHIP",
+              "quantum_travel": {
+                "state": "QUANTUM_TRAVEL_STATE_IDLE",
+                "spool_ratio": 0.0,
+                "calibration_ratio": 0.0
+              }
+            }
+          },
+          "weapons": {
+            "settings": {
+              "gimbals_locked": false,
+              "magnified_ui": false,
+              "staggered_fire": true,
+              "use_fading_pips": true,
+              "precision_lines": false,
+              "use_lag_pips": false,
+              "use_single_pips": false
+            },
+            "weapons": [
+              {
+                "name": "MOCK_LaserRepeater_S2",
+                "is_powered": true,
+                "ready_to_fire": false
+              },
+              {
+                "name": "MOCK_BallisticGatling_S3",
+                "is_powered": true,
+                "ready_to_fire": false
+              }
+            ],
+            "countermeasures": [
+              {
+                "type": "COUNTERMEASURE_TYPE_DECOY",
+                "amount": 24
+              },
+              {
+                "type": "COUNTERMEASURE_TYPE_NOISE",
+                "amount": 12
+              }
+            ]
+          },
+          "game": {
+            "debug": {
+              "fps": 58.036396,
+              "frame_time_ms": 16.5,
+              "gpu_ms": 11.25,
+              "network": {
+                "ping_ms": 48.0,
+                "packet_loss_percent": 0.2
+              },
+              "server": {
+                "fps": 28.5
+              },
+              "shard_id": "mock_use1b_0_001"
+            }
+          }
+        },
+        "qt_floor": null,
+        "qt_no_data": true,
+        "guns": []
+      },
+      "replay": null,
+      "alerts": [
+        {
+          "rule": "shields_low",
+          "severity": "warn",
+          "text": "Shields 21%",
+          "speech": null,
+          "sound": null,
+          "value": 0.207,
+          "at_ms": 1767225622607,
+          "test": false,
+          "plan": null,
+          "sound_only": false
+        }
+      ],
+      "gamelog": null,
+      "context": {
+        "mode": "pilot",
+        "vehicle_type": "ship",
+        "ship": "MOCK_Gladius",
+        "master": "scm",
+        "since": 1767225616.592
+      },
+      "maker": null
+    }
+  }
+]

@@ -71,6 +71,7 @@ pub const REMOTE_NEVER: &[&str] = &[
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",
+    "lan_device_screen",
     "lan_device_remove",
     "lan_devices_clear",
 ];
@@ -115,14 +116,23 @@ pub fn remote_link(l: &LinkStatus) -> Value {
 /// tracked contract from `telemetry_missions`, without the giver).
 pub const REMOTE_ACTOR_MASKED: [&str; 1] = ["tracked_contract"];
 
-/// `actor.state` without [`crate::bridge::MASKED`] and [`REMOTE_ACTOR_MASKED`], the rest of the
-/// frame as the game sends it (the bridge's decision 5).
+/// `actor.state` without [`crate::bridge::MASKED`] and [`REMOTE_ACTOR_MASKED`], the guns' entity
+/// names without the number of the one item (no page reads it; the bridge keeps the game's own
+/// names for its programs), the rest of the frame as the game sends it (the bridge's decision 5).
 fn remote_raw(raw: &Value) -> Value {
     let mut v = raw.clone();
     crate::bridge::mask_frame(&mut v);
     if let Some(st) = v.pointer_mut("/actor/state").and_then(Value::as_object_mut) {
         for k in REMOTE_ACTOR_MASKED {
             st.remove(k);
+        }
+    }
+    let guns = v
+        .pointer_mut("/weapons/weapons")
+        .and_then(Value::as_array_mut);
+    for name in guns.into_iter().flatten().filter_map(|g| g.get_mut("name")) {
+        if let Some(s) = name.as_str() {
+            *name = Value::from(starorg_telemetry::guns::without_item_number(s));
         }
     }
     v
@@ -243,6 +253,8 @@ pub fn remote_event(e: &TelemetryEvent, maker_auto: bool) -> Value {
             "raw": remote_raw(f.get("raw").unwrap_or(&Value::Null)),
             "qt_floor": f.get("qt_floor").cloned().unwrap_or(Value::Null),
             "qt_no_data": f.get("qt_no_data").cloned().unwrap_or(Value::Bool(false)),
+            // Model names and states, never the number of the item itself (guns.rs), as in `raw`.
+            "guns": f.get("guns").cloned().unwrap_or_else(|| json!([])),
         })
     });
     json!({

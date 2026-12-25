@@ -4,6 +4,7 @@
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   AUTO_OPEN_START,
   CHECK_EVERY_DEFAULT,
@@ -101,6 +102,16 @@ test('ours closed by hand and reopened by hand is no longer ours; a failed open 
 const srv: Partial<AutoOpenReading> = { trigger: 'server' };
 /** Waiting on a server with the hold taken (game started at 1 s). */
 const waiting = () => run([{ ...srv, now: 0 }, { ...srv, running: true, now: 1000 }]).state;
+
+test('a set of phones and tablets only: no display comes, so the background hold is let go and nothing opens twice', () => {
+  const world = { ...srv, running: true, inWorld: true };
+  const o = run([{ ...world, now: 2000 }, { ...world, now: 2000 + SERVER_SETTLE_MS }], waiting());
+  assert.deepEqual(flat(o.actions), ['-', 'open']);
+  const after = run([{ ...world, now: 9000 }, { ...world, now: 60_000 }], autoOpenFailed(o.state));
+  assert.deepEqual(flat(after.actions), ['release', '-']);
+  assert.equal(after.state.openedByUs, false);
+  assert.match(readFileSync(new URL('../src/lib/stores/displayAutoOpen.svelte.ts', import.meta.url), 'utf8'), /if \(!opened\.length\) \{\s*st = autoOpenFailed\(st\);/);
+});
 
 test('server: the game starts: the main window holds the stream in the background, no open yet', () => {
   const r = run([{ ...srv }, { ...srv, running: true }, { ...srv, running: true }]);

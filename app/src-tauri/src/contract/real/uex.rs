@@ -56,7 +56,7 @@ impl starorg_mcp::worker::Extractor for NoExtract {
 fn uex_off() -> AppError {
     err(
         ErrorCode::NetworkOff,
-        "Turn on \"Download UEX market prices\" under Settings -> Online and privacy first.",
+        "Turn on \"Download UEX market prices\" under Settings > Online and privacy first.",
     )
 }
 
@@ -264,6 +264,11 @@ impl RealBackend {
     pub(super) fn mining_detail_of(&self, req: MiningDetailRequest) -> MiningInfo {
         let (tools, ch) = self.shop_tools(req.target.as_ref());
         tools.mining_detail(ch.as_deref(), &req.id)
+    }
+
+    pub(super) fn mining_scan_of(&self, req: MiningScanRequest) -> MiningScan {
+        let (tools, ch) = self.shop_tools(req.target.as_ref());
+        tools.mining_scan(ch.as_deref(), req.signature)
     }
 
     /// "Read game data": the Mining tab's rock physics and laser datasets, under the same

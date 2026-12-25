@@ -74,7 +74,11 @@ pub const PRESETS: &[&str] = &["recommended", "minimal", "everything"];
 /// - 3: `[enhance]` holds only the settings that differ from the preset, so new defaults
 ///   reach everyone who did not change that setting. Older files are read (and, by the
 ///   app, rewritten once) as [`Profile::migrate`] says.
-pub const PROFILE_SCHEMA: i64 = 3;
+/// - 4: 2.x device lights. The file may hold a `[devices]` table with its own `format`
+///   (parsed by the app's plugin host, not here). The step from 3 changes no setting and
+///   leaves `[devices]` as it is: a 1.x build saves a schema-4 file back as 3 and keeps the
+///   table, so a schema-3 file can already hold bindings.
+pub const PROFILE_SCHEMA: i64 = 4;
 
 /// The backup [`migrate_profile_file`] keeps of a schema-1 file it changes.
 pub const PROFILE_SCHEMA1_BAK: &str = "profile.toml.bak-schema1";
@@ -208,8 +212,11 @@ impl Profile {
     ///    dropped too ([`crate::enhance::profile::drop_defaults`]): no effective change now,
     ///    but a later default change reaches it.
     ///
-    /// Tables that empties go, `schema` is set, everything else stays as saved. `None` when
-    /// already current (nothing changed). Idempotent: a migrated table is current, so a
+    /// Both steps run for files before schema 3 only. A schema-3 file only gets `schema = 4`
+    /// (an empty [`Migration`], so no backup): its `[enhance]` is already sparse, and a value
+    /// in it equal to a default is a choice that stays pinned. Tables that empties go,
+    /// `schema` is set, everything else (`[devices]` included) stays as saved. `None` when
+    /// already current, or newer than this build (nothing changed). Idempotent: a migrated table is current, so a
     /// later deliberate `owned_em = 0` is never dropped (nor is a schema-2 one: step 1 is
     /// for schema 1 only). The cost: a schema-1 value the user did pick but that equals a
     /// default is dropped with the rest (the app keeps a backup).
@@ -230,7 +237,9 @@ impl Profile {
         )
         .ok();
         let def = base.as_ref().and_then(|b| toml::Value::try_from(b).ok());
-        if let Some(toml::Value::Table(enh)) = self.table.get_mut("enhance") {
+        if from < 3
+            && let Some(toml::Value::Table(enh)) = self.table.get_mut("enhance")
+        {
             for (path, was) in SCHEMA1_DEFAULTS.iter().filter(|_| from < 2) {
                 let (key, parents) = path.split_last().expect("non-empty path");
                 if let Some(t) = table_at(enh, parents)
@@ -628,10 +637,14 @@ mod tests {
         assert!(on.enhance().unwrap().mission.title_owned);
         assert_eq!(on.hash(), parse("schema = 3\n").hash());
         // Switched off after 1.13 (sparse files hold only choices): stays off.
-        let mut off = parse("schema = 3\n[enhance.mission]\ntitle_owned = false\n");
+        let mut off = parse("schema = 4\n[enhance.mission]\ntitle_owned = false\n");
         assert!(off.migrate().is_none());
         assert!(!off.enhance().unwrap().mission.title_owned);
-        assert_ne!(off.hash(), parse("schema = 3\n").hash());
+        assert_ne!(off.hash(), parse("schema = 4\n").hash());
+        // Saved by a schema-3 build: the step to 4 keeps the choice.
+        let mut off3 = parse("schema = 3\n[enhance.mission]\ntitle_owned = false\n");
+        assert!(off3.migrate().unwrap().is_empty());
+        assert!(!off3.enhance().unwrap().mission.title_owned);
         // A schema-2 `false` was a choice too (that build already wrote only differences).
         assert!(!owned(
             "schema = 2\n[enhance.mission]\ntitle_owned = false\n"
@@ -648,10 +661,19 @@ mod tests {
     #[test]
     fn later_schemas_keep_a_deliberate_old_default() {
         // Saved by this build: owned_em = 0 is a choice (sparse files only hold choices).
-        let mut p = parse("schema = 3\n[enhance.mission]\nowned_em = 0\nmax_list = 25\n");
+        let mut p = parse("schema = 4\n[enhance.mission]\nowned_em = 0\nmax_list = 25\n");
         assert!(p.migrate().is_none());
         assert_eq!(p.enhance().unwrap().mission.owned_em, 0);
         assert!(p.table["enhance"]["mission"].get("max_list").is_some());
+        // Saved by a schema-3 build (already sparse): the step to 4 drops nothing, not even
+        // a value equal to the current default.
+        let mut p3 = parse("schema = 3\n[enhance.mission]\nowned_em = 0\nmax_list = 25\n");
+        let m3 = p3.migrate().unwrap();
+        assert_eq!(m3.from, 3);
+        assert!(m3.is_empty());
+        assert_eq!(p3.schema(), PROFILE_SCHEMA);
+        assert_eq!(p3.enhance().unwrap().mission.owned_em, 0);
+        assert!(p3.table["enhance"]["mission"].get("max_list").is_some());
         // Schema 2 (the first sparse build, whose migration left other defaults pinned):
         // only keys at the current default go; owned_em = 0 there is a choice too.
         let mut s2 = parse("schema = 2\n[enhance.mission]\nowned_em = 0\nmax_list = 25\n");
@@ -705,7 +727,7 @@ mod tests {
         assert!(m.unpinned.contains(&"enhance.mission.max_list".to_string()));
         assert_eq!(std::fs::read_to_string(&bak).unwrap(), SCHEMA1);
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("schema = 3") && !text.contains("owned_em"));
+        assert!(text.contains("schema = 4") && !text.contains("owned_em"));
         assert!(!text.contains("max_list") && !text.contains("ships"));
         let now = Profile::load_file(&path).unwrap();
         assert_eq!(now.hash(), hash);
@@ -764,5 +786,95 @@ mod tests {
             std::fs::read_to_string(t.path().join("overrides.ini.bak")).unwrap(),
             "a=1\n"
         );
+    }
+
+    /// A schema-3 file as a 1.x build saves it after a 2.x build wrote bindings: schema back
+    /// at 3, the unknown `[devices]` table kept. Synthetic ids only.
+    const SCHEMA3_WITH_DEVICES: &str = "schema = 3\npreset = \"minimal\"\nfuture = \"kept\"\n\n[enhance.mission]\nowned_em = 0\n\n[patches]\ndisabled = [\"p1\"]\n\n[devices]\nformat = 1\n\n[[devices.device]]\nid = \"ffff:0001:ff00/SN-0001\"\nidle = \"off\"\n\n[[devices.device.binding]]\noutput = \"led.4\"\nsignal = \"control.gear\"\n\n[[devices.device.binding]]\noutput = \"led.4\"\nsignal = \"alert.example\"\npriority = 150\nmap = [{ when = \"active\", show = \"#ff0000\", blink = \"fast\" }, { when = \"any\", show = \"pass\" }]\n";
+
+    #[test]
+    fn schema3_file_becomes_4_with_nothing_dropped_and_no_backup() {
+        let t = tempfile::tempdir().unwrap();
+        let path = Profile::path(t.path());
+        let plain = "schema = 3\npreset = \"everything\"\nfuture = 3\n[enhance]\nbranding = true\n[enhance.mission]\ntitle_owned = false\n[patches]\ndisabled = [\"x\"]\nenabled = [\"y\"]\n[ship_names]\nuse = \"off\"\n";
+        std::fs::write(&path, plain).unwrap();
+        let before = Profile::load_file(&path).unwrap();
+        let m = migrate_profile_file(t.path()).unwrap().unwrap();
+        assert_eq!(
+            m,
+            Migration {
+                from: 3,
+                ..Migration::default()
+            }
+        );
+        let after = Profile::load_file(&path).unwrap();
+        let mut expect = before.table.clone();
+        expect.insert("schema".into(), toml::Value::Integer(4));
+        assert_eq!(after.table, expect);
+        assert_eq!(after.hash(), before.hash());
+        assert_eq!(after.enhance().unwrap(), before.enhance().unwrap());
+        // No backup of any schema.
+        let names: Vec<String> = std::fs::read_dir(t.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, [PROFILE_TOML]);
+        // Second run: nothing.
+        assert!(migrate_profile_file(t.path()).unwrap().is_none());
+    }
+
+    #[test]
+    fn schema3_file_with_devices_keeps_the_table_unchanged() {
+        let t = tempfile::tempdir().unwrap();
+        let path = Profile::path(t.path());
+        std::fs::write(&path, SCHEMA3_WITH_DEVICES).unwrap();
+        let before = Profile::load_file(&path).unwrap();
+        let m = migrate_profile_file(t.path()).unwrap().unwrap();
+        assert!(m.is_empty());
+        let after = Profile::load_file(&path).unwrap();
+        assert_eq!(after.schema(), 4);
+        // The table is the same value, and its text is the same text.
+        assert_eq!(after.table["devices"], before.table["devices"]);
+        let text = |p: &Profile| {
+            let mut t = toml::Table::new();
+            t.insert("devices".into(), p.table["devices"].clone());
+            toml::to_string_pretty(&t).unwrap()
+        };
+        assert_eq!(text(&after), text(&before));
+        // Everything else is kept too: only `schema` differs.
+        let mut expect = before.table.clone();
+        expect.insert("schema".into(), toml::Value::Integer(4));
+        assert_eq!(after.table, expect);
+        assert_eq!(after.enhance().unwrap().mission.owned_em, 0);
+        assert!(!t.path().join(profile_backup_name(3)).exists());
+    }
+
+    #[test]
+    fn schema4_and_newer_files_are_left_alone() {
+        let t = tempfile::tempdir().unwrap();
+        let path = Profile::path(t.path());
+        let four = SCHEMA3_WITH_DEVICES.replacen("schema = 3", "schema = 4", 1);
+        std::fs::write(&path, &four).unwrap();
+        assert!(migrate_profile_file(t.path()).unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), four);
+        // A newer build's file: this build does not lower its schema or touch it.
+        let five = SCHEMA3_WITH_DEVICES.replacen("schema = 3", "schema = 5", 1);
+        std::fs::write(&path, &five).unwrap();
+        assert!(migrate_profile_file(t.path()).unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), five);
+        let mut p = Profile::load_file(&path).unwrap();
+        assert!(p.migrate().is_none());
+        assert_eq!(p.schema(), 5);
+    }
+
+    #[test]
+    fn hash_is_the_same_with_and_without_devices() {
+        let with = parse(SCHEMA3_WITH_DEVICES);
+        let mut without = with.clone();
+        without.table.remove("devices");
+        assert_eq!(with.hash(), without.hash());
+        let mut changed = with.clone();
+        changed.table["devices"]["format"] = toml::Value::Integer(9);
+        assert_eq!(with.hash(), changed.hash());
     }
 }

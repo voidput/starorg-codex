@@ -1,0 +1,35 @@
+<script lang="ts">
+  /** `bar`: a level filling right or up; variants solid and segments (the look). The value is also words. */
+  import type { BarEl, Tone } from '@/lib/designer/panel';
+  import type { SignalDef } from '@/lib/designer/signals';
+  import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
+  import { barFit } from '@/lib/designer/fit';
+  import { Glide } from '@/lib/designer/glide';
+  import MissingFace from './MissingFace.svelte';
+
+  let { el, r, def, tone, wrong = false, labelPx = 14, wide = 1 }: { el: BarEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; labelPx?: number; wide?: number } = $props();
+  const missing = $derived(wrong || isMissing(r));
+  const level = $derived(wrong ? null : levelOf(r, def));
+  const slides = new Glide();
+  const glide = $derived(slides.of(0, level));
+  const text = $derived(readingText(r, def));
+  const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
+  let w = $state(0);
+  let h = $state(0);
+  // Upright, the words sit beside the track, one under the other.
+  const fit = $derived(barFit({ w: el.dir === 'up' ? w - 28 : w, h, label: el.label ?? '', value: missing ? 'NO DATA' : text, toneWord: word, labelPx, stacked: el.dir === 'up', wide }));
+</script>
+
+<div class="cp-bar" data-dir={el.dir ?? 'right'} data-tone={tone ?? undefined} bind:clientWidth={w} bind:clientHeight={h}>
+  <span class="cp-bar-head" style:--look-label-size="{fit.px}px">
+    {#if el.label}<span class="cp-label">{el.label}</span>{/if}
+    {#if wrong || isMissing(r) || level === null}
+      <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || (!isMissing(r) && level === null)} compact />
+    {:else}
+      <span class="cp-value cp-value-sm">{text}{#if word && fit.tone} <span class="cp-tone-word">{word}</span>{:else if word}<span class="cp-sr"> {word}</span>{/if}</span>
+    {/if}
+  </span>
+  <span class="cp-track" role="meter" aria-label={el.label ?? def?.id ?? 'Level'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={level === null ? undefined : Math.round(level * 100)} aria-valuetext={text}>
+    {#if level !== null}<span class="cp-fill" data-glide={glide} style:--cp-level={level.toFixed(3)}></span>{/if}
+  </span>
+</div>

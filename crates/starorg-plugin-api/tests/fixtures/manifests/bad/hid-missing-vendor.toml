@@ -1,0 +1,11 @@
+# expect: capabilities.hid[0].vendor Missing
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[capabilities]
+hid = [{ usage_page = 2, feature_reports = [1] }]

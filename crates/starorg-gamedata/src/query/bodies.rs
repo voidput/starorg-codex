@@ -15,12 +15,31 @@ pub struct GameBodies {
     /// Metres above the surface a ship must be before quantum travel, on every body.
     pub quantum_minimum_altitude: Option<f64>,
     pub bodies: Vec<BodyIn>,
+    /// The planet resource library with the bodies whose planet file places each resource.
+    pub planet_resources: Vec<PlanetResourceIn>,
+}
+
+/// One `planetResources[]` row.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlanetResourceIn {
+    /// The library's name (`gold`, or a plant's).
+    pub name: Option<String>,
+    /// False for the harvestable plants.
+    pub minable: Option<bool>,
+    /// `bodies[].key` of the bodies that place it.
+    pub bodies: Vec<String>,
 }
 
 /// One `bodies[]` row.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BodyIn {
+    /// The planet container's file name (`stanton1`).
+    pub key: String,
+    /// Display name.
+    pub name: Option<String>,
+    pub system: Option<String>,
     pub starmap_record: Option<String>,
     pub gas_giant: bool,
     /// Metres.

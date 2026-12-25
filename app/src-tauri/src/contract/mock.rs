@@ -166,6 +166,18 @@ pub struct MockBackend {
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
     /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
     pub(crate) relay: crate::relay::RelayHost,
+    /// The Plugins list: the real host over scripted plugins (mock_plugins.rs).
+    pub(crate) plugins: crate::plugins::PluginRuntime,
+    /// Device lights over the mock device (mock_devices.rs), made on first use.
+    pub(crate) devices: super::mock_devices::MockDevices,
+    /// Joystick slots over made-up files (mock_joysticks.rs).
+    pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
+    /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
+    pub(crate) packs: super::mock_packs::PacksMock,
+    /// The cockpit layouts document, in memory (contract/cockpit.rs).
+    cockpit: Mutex<Option<Vec<u8>>>,
+    /// How often the stream overlay's panel sources read that document (a test counts it).
+    pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -173,7 +185,7 @@ pub const REPO_PATCH_REFUSED: &str =
     "Patches from a repository are switched off or copied, not deleted.";
 
 /// `preview_patch_repo` while "Download text fixes from patch repositories" is off.
-pub const PATCH_REPOS_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings -> Online and privacy first.";
+pub const PATCH_REPOS_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings > Online and privacy first.";
 
 /// A channel's Patches list: its built-in and own patches (the official copy of
 /// [`repos::REPLACED`] in its built-in's row while the official repo is on), then the pinned
@@ -202,7 +214,7 @@ pub const MOCK_UEX_FETCHED: &str = "2026-11-21T09:00:00Z";
 
 /// `fetch_uex` while "Download UEX market prices" is off.
 pub const UEX_OFF: &str =
-    "Turn on \"Download UEX market prices\" under Settings -> Online and privacy first.";
+    "Turn on \"Download UEX market prices\" under Settings > Online and privacy first.";
 
 fn mock_uex_fetched(t: &str) -> ObtainStatus {
     ObtainStatus {
@@ -533,6 +545,12 @@ impl MockBackend {
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
             relay,
+            plugins: super::mock_plugins::scripted_runtime(),
+            devices: Default::default(),
+            joysticks: Default::default(),
+            packs: super::mock_packs::PacksMock::new(),
+            cockpit: Mutex::new(None),
+            cockpit_doc_reads: Default::default(),
         };
         me.log(
             LogLevel::Info,
@@ -554,6 +572,13 @@ impl MockBackend {
             available,
         );
         self.telemetry.set_relay_tap(self.relay.tap());
+        self
+    }
+
+    /// This relay host in place of the mock's (tests: their own stand-ins).
+    #[cfg(test)]
+    pub(crate) fn with_relay_host(mut self, host: crate::relay::RelayHost) -> Self {
+        self.relay = host;
         self
     }
 
@@ -581,6 +606,15 @@ impl MockBackend {
     pub fn set_game_running(&self, r: &ChannelRef, running: bool) {
         let _ = self.with_channel(r, |c, _| {
             c.summary.game_running = running;
+            Ok(())
+        });
+    }
+
+    /// Tests: the build of a channel is this game version.
+    #[cfg(test)]
+    pub(crate) fn set_game_version(&self, r: &ChannelRef, version: &str) {
+        let _ = self.with_channel(r, |c, _| {
+            c.summary.build.game_version = Some(version.into());
             Ok(())
         });
     }
@@ -1273,7 +1307,7 @@ fn sync_off(what: &str) -> AppError {
     AppError::new(
         ErrorCode::Invalid,
         format!(
-            "{what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync."
+            "{what} is off under Settings > Online and privacy > StarOrg Tools > What to sync."
         ),
     )
 }
@@ -2305,6 +2339,15 @@ impl Backend for MockBackend {
         Ok(super::mock_commodities::mock_mining_detail(read, &req.id))
     }
 
+    fn mining_scan(&self, req: MiningScanRequest) -> CmdResult<MiningScan> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        let read = req.target.as_ref().map(|_| read);
+        Ok(super::mock_commodities::mock_mining_scan(
+            read,
+            req.signature,
+        ))
+    }
+
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile> {
         self.with_channel(&req, |c, _| Ok(c.profile.clone()))
     }
@@ -3208,7 +3251,7 @@ impl Backend for MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ));
         }
         s.starorg.connected = true;
@@ -3366,7 +3409,7 @@ impl Backend for MockBackend {
         if !(p.push_blueprints || p.pull_blueprints || p.pull_fleet) {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.",
+                "Nothing to sync: turn on a StarOrg switch under Settings > Online and privacy > StarOrg Tools > What to sync.",
             ));
         }
         let mut reports = Vec::new();
@@ -3551,6 +3594,8 @@ impl Backend for MockBackend {
             }
             text.push('\n');
         }
+        text.push_str(&crate::plugins::diagnostics_section(self.plugins.host()));
+        text.push_str(&crate::devices::diagnostics_section(self));
         text.push_str("## Recent log\n");
         let s = self.lock();
         for e in s.log.iter().rev().take(50) {
@@ -3604,6 +3649,12 @@ impl Backend for MockBackend {
 
     // No browser here: the activity log records the click instead.
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
+        if link.url().is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "This link has no address in this version.",
+            ));
+        }
         self.log(
             LogLevel::Info,
             None,
@@ -3645,7 +3696,13 @@ impl Backend for MockBackend {
             self.mcp.disable()
         };
         self.mcp_to_log();
+        // The Plugins list's row follows (a no-op on the host's own thread).
+        self.plugins.host().refresh();
         Ok(st)
+    }
+
+    fn mcp_switch(&self) -> crate::mcp::McpSwitch {
+        self.mcp.switch()
     }
 
     fn memory_status(&self) -> CmdResult<MemoryStatus> {
@@ -3934,14 +3991,14 @@ impl MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ));
         }
         match (&s.starorg.connected, &s.starorg.guild) {
             (true, Some(g)) => Ok(g.clone()),
             _ => Err(AppError::new(
                 ErrorCode::NeedsDecision,
-                "Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).",
+                "Sign in to StarOrg Tools first (Settings > Online and privacy > StarOrg Tools).",
             )),
         }
     }
@@ -4529,4 +4586,10 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
         });
     }
     out
+}
+
+impl super::cockpit::CockpitBackend for MockBackend {
+    fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
+        super::cockpit::CockpitStore::Memory(&self.cockpit)
+    }
 }

@@ -1,0 +1,12 @@
+# expect: depends.optional Depends
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[depends]
+requires = ["com.example.feed"]
+optional = ["com.example.feed"]

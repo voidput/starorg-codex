@@ -8,8 +8,8 @@
 //!   and never stored on the PC (a MAC key must be recomputable, so hashing at rest does not
 //!   apply).
 //! - The device list is `lan-devices.json` in the app's config folder, written owner-only:
-//!   id, name, when added, when last seen (to the minute), the actions switch and how it was
-//!   paired. No key and no address.
+//!   id, name, when added, when last seen (to the minute), the actions and screens switches, the
+//!   cockpit screen the PC set for it and how it was paired. No key and no address.
 
 use crate::tokens::{Slot, TokenStore};
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,32 @@ pub struct Device {
     pub added_ms: u64,
     pub last_seen_ms: Option<u64>,
     pub allow_actions: bool,
+    /// "Screens on this device" (`super::screens`); off for a device paired before there was one.
+    #[serde(default)]
+    pub screens: bool,
+    /// The cockpit screen the PC set for it; `None`: the device chooses. A value that is no
+    /// screen's id reads as `None`.
+    #[serde(default, deserialize_with = "screen_or_none")]
+    pub screen: Option<String>,
+    /// Goes up each time the PC sets [`Self::screen`], the same one again included: the device
+    /// opens a choice once per number (0: never set).
+    #[serde(default, deserialize_with = "rev_or_zero")]
+    pub screen_rev: u32,
     pub paired_by: String,
+}
+
+fn screen_or_none<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?
+        .as_str()
+        .filter(|s| super::screens::valid_ref(s))
+        .map(str::to_owned))
+}
+
+fn rev_or_zero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -86,8 +111,9 @@ pub struct Devices {
     list: Vec<Device>,
     loaded: bool,
     master: Option<[u8; 32]>,
-    /// A removal is in memory but not in the file (its save failed): the next write of the list
-    /// tries again, and the device comes back after a restart until one succeeds.
+    /// A removal or a switch turned off is in memory but not in the file (its save failed): the
+    /// next request of any device or write of the list tries again; until one succeeds, a restart
+    /// brings back what the file says.
     unsaved: bool,
 }
 
@@ -136,7 +162,7 @@ impl Devices {
         }
     }
 
-    /// Write the whole list (a removal whose save failed goes in with it).
+    /// Write the whole list (a removal or a switch-off whose save failed goes in with it).
     fn save(&mut self) -> Result<(), String> {
         let r = self.write();
         if r.is_ok() {
@@ -189,6 +215,9 @@ impl Devices {
             added_ms: now_ms,
             last_seen_ms: None,
             allow_actions: false,
+            screens: false,
+            screen: None,
+            screen_rev: 0,
             paired_by: paired_by.to_owned(),
         };
         self.list.push(d.clone());
@@ -202,7 +231,8 @@ impl Devices {
     /// Change a device's name or switch; `Ok(false)` when there is no such device. A failed
     /// save puts the device back as it was (a rename or turning actions on that the PC shows
     /// as failed is not in effect), except a revoke: turning "Allow actions" off stays off in
-    /// memory even when the file cannot be written, so a revoke fails closed like `remove`
+    /// memory even when the file cannot be written, and is tried again ([`Self::unsaved`]), so
+    /// a revoke fails closed like `remove`
     /// (the caller still ends the device's sessions and reports the error).
     pub fn update(
         &mut self,
@@ -227,10 +257,54 @@ impl Devices {
             self.list[i] = before;
             if revoke {
                 self.list[i].allow_actions = false;
+                self.unsaved = true;
             }
             return Err(e);
         }
         Ok(true)
+    }
+
+    /// Flip a device's screens switch; `Ok(false)` when there is no such device. A failed save
+    /// leaves it off: turning it on is not in effect, turning it off is, and is tried again
+    /// ([`Self::unsaved`]).
+    pub fn set_screens(&mut self, id: &str, on: bool) -> Result<bool, String> {
+        self.load();
+        let Some(i) = self.list.iter().position(|d| d.id == id) else {
+            return Ok(false);
+        };
+        if self.list[i].screens == on && !self.unsaved {
+            return Ok(true);
+        }
+        self.list[i].screens = on;
+        if let Err(e) = self.save() {
+            self.list[i].screens = false;
+            self.unsaved |= !on;
+            return Err(e);
+        }
+        Ok(true)
+    }
+
+    /// Set the cockpit screen of a device (`None`: the device chooses) under a new number;
+    /// `Ok(None)` when there is no such device, else the device as it is now. A failed save
+    /// leaves the choice and its number as they were.
+    pub fn set_screen(
+        &mut self,
+        id: &str,
+        screen: Option<String>,
+    ) -> Result<Option<Device>, String> {
+        self.load();
+        let Some(i) = self.list.iter().position(|d| d.id == id) else {
+            return Ok(None);
+        };
+        let before = self.list[i].clone();
+        let d = &mut self.list[i];
+        d.screen = screen;
+        d.screen_rev = d.screen_rev.checked_add(1).unwrap_or(1);
+        if let Err(e) = self.save() {
+            self.list[i] = before;
+            return Err(e);
+        }
+        Ok(Some(self.list[i].clone()))
     }
 
     /// Remove a device; its name when it was there. A failed save keeps it removed in memory
@@ -251,7 +325,7 @@ impl Devices {
         Ok(Some(d.name))
     }
 
-    /// A removal is not in the file yet.
+    /// A removal or a switch turned off is not in the file yet.
     pub fn unsaved(&self) -> bool {
         self.unsaved
     }
@@ -265,7 +339,7 @@ impl Devices {
         if d.last_seen_ms
             .is_some_and(|t| now_ms.saturating_sub(t) < SEEN_EVERY_MS)
         {
-            // Not due, unless a removal still waits to be written.
+            // Not due, unless a removal or a switch-off still waits to be written.
             if self.unsaved {
                 let _ = self.save();
             }
@@ -310,11 +384,13 @@ impl Devices {
         Ok(Some(m))
     }
 
-    /// `K_d` of a listed device (`None` for an unknown device or no secret yet).
-    pub fn key_of(&mut self, id: &str) -> Option<[u8; 32]> {
-        self.get(id)?;
-        let m = self.master(false).ok()??;
-        Some(device_key(&m, id))
+    /// `K_d` of a listed device (`None` for an unknown device or no secret yet; an error when the
+    /// secret's store could not be read, which says nothing about the device).
+    pub fn key_of(&mut self, id: &str) -> Result<Option<[u8; 32]>, String> {
+        if self.get(id).is_none() {
+            return Ok(None);
+        }
+        Ok(self.master(false)?.map(|m| device_key(&m, id)))
     }
 
     /// `K_d` for a device being added now (makes the master secret if needed).
@@ -390,9 +466,47 @@ mod tests {
         assert_eq!(back.name, "Tablet");
         assert!(back.allow_actions);
         assert_eq!(back.last_seen_ms, Some(120_000));
-        assert_eq!(again.key_of(&a.id), Some(key), "derived again from M");
+        assert_eq!(
+            again.key_of(&a.id).unwrap(),
+            Some(key),
+            "derived again from M"
+        );
         assert_eq!(again.remove(&a.id).unwrap().as_deref(), Some("Tablet"));
-        assert!(again.key_of(&a.id).is_none());
+        assert!(again.key_of(&a.id).unwrap().is_none());
+    }
+
+    /// A keyring that cannot be read (locked) is an error, never "not paired": the page would
+    /// forget its key.
+    #[test]
+    fn an_unreadable_secret_is_not_an_unknown_device() {
+        struct Locked;
+        impl TokenStore for Locked {
+            fn get(
+                &self,
+                _: Slot,
+            ) -> Result<Option<(String, crate::contract::types::TokenStoreKind)>, String>
+            {
+                Err("locked".into())
+            }
+            fn set(
+                &self,
+                _: Slot,
+                _: &str,
+            ) -> Result<crate::contract::types::TokenStoreKind, String> {
+                Err("locked".into())
+            }
+            fn delete(&self, _: Slot) -> Result<(), crate::tokens::DeleteError> {
+                Ok(())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lan-devices.json");
+        let mut d = Devices::new(Some(path.clone()), Arc::new(MemoryStore::default()));
+        let a = d.add("Tablet", "qr", 60_000).unwrap();
+        let mut locked = Devices::new(Some(path), Arc::new(Locked));
+        assert!(locked.get(&a.id).is_some());
+        assert!(locked.key_of(&a.id).is_err());
+        assert_eq!(locked.key_of("0011223344556677"), Ok(None));
     }
 
     #[test]

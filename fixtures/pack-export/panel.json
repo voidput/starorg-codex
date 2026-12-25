@@ -1,0 +1,120 @@
+{
+  "format": "starorg-codex-panel",
+  "version": 1,
+  "name": "Landing",
+  "title": "Landing",
+  "size": {
+    "default": [
+      6,
+      6
+    ],
+    "min": [
+      4,
+      4
+    ],
+    "max": [
+      12,
+      12
+    ]
+  },
+  "elements": [
+    {
+      "kind": "readout",
+      "at": [
+        0,
+        0,
+        12,
+        9
+      ],
+      "signal": "ship.speed",
+      "format": "int",
+      "unit": "m/s",
+      "label": "Speed",
+      "tones": [
+        {
+          "tone": "warn",
+          "above": 200
+        }
+      ]
+    },
+    {
+      "kind": "readout",
+      "at": [
+        12,
+        0,
+        12,
+        9
+      ],
+      "signal": "ship.altitude",
+      "format": "distance",
+      "label": "Altitude"
+    },
+    {
+      "kind": "lamp",
+      "at": [
+        0,
+        9,
+        12,
+        8
+      ],
+      "signal": "control.gear",
+      "label": "Gear"
+    },
+    {
+      "kind": "button",
+      "at": [
+        12,
+        9,
+        12,
+        8
+      ],
+      "action": "v_lights",
+      "label": "Lights",
+      "state": "control.lights"
+    },
+    {
+      "kind": "stack",
+      "at": [
+        0,
+        17,
+        24,
+        7
+      ],
+      "cases": [
+        {
+          "when": {
+            "signal": "control.gear",
+            "is": "DOWN"
+          },
+          "elements": [
+            {
+              "kind": "text",
+              "at": [
+                0,
+                17,
+                24,
+                7
+              ],
+              "text": "Gear down: clear to land",
+              "role": "label",
+              "align": "center"
+            }
+          ]
+        }
+      ],
+      "else": [
+        {
+          "kind": "bar",
+          "at": [
+            0,
+            17,
+            24,
+            7
+          ],
+          "signal": "ship.fuel.hydrogen",
+          "label": "Fuel"
+        }
+      ]
+    }
+  ]
+}

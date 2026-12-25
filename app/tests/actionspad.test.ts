@@ -108,8 +108,8 @@ test('the gate: "Allow game actions", then a stream connected to the game', () =
   assert.match(padReadyText('not_running', 'local') ?? '', /not running/);
   // One wording for the page and every bar: it names the real choice ("Metrics + actions"); the
   // main window's own bar does not send the player to "the main window".
-  assert.match(padReadyText('game_actions_off', 'local') ?? '', /"Metrics \+ actions" under Settings > Live telemetry/);
-  assert.match(padReadyText('game_actions_off', 'local', 'main') ?? '', /^Game actions are off .*"Metrics \+ actions" under Settings > Live telemetry\.$/);
+  assert.match(padReadyText('game_actions_off', 'local') ?? '', /"Metrics \+ actions" under Settings > Add-ons > Live telemetry/);
+  assert.match(padReadyText('game_actions_off', 'local', 'main') ?? '', /^Game actions are off .*"Metrics \+ actions" under Settings > Add-ons > Live telemetry\.$/);
   assert.doesNotMatch(padReadyText('game_actions_off', 'local', 'main') ?? '', /main window/);
   assert.match(padReadyText('game_actions_off', 'remote') ?? '', /on the PC/);
   // The main window (its Actions tab and quick bar): "Allow game actions", and no replay; it does
@@ -145,10 +145,12 @@ test('dangerous actions: on the PC the Actions tab\'s dialog, every time', () =>
   assert.equal(padFeedback('v_lights', ok, 'local').text, 'Lights: sent.');
   // One dialog per window on the PC (the display window and the main window), none on a device.
   const confirm = src('../src/components/telemetry/controls/PressConfirm.svelte');
-  assert.match(confirm, /destructive=\{!!p\?\.dangerous\}/);
+  assert.match(confirm, /destructive=\{!!p\?\.dangerous \|\| !!p\?\.air\}/);
   assert.match(src('../src/DisplayApp.svelte'), /<PressConfirm \/>/);
   assert.match(src('../src/components/screens/TelemetryScreen.svelte'), /<PressConfirm \/>/);
-  assert.doesNotMatch(src('../src/RemoteApp.svelte'), /PressConfirm/);
+  // A device mounts it for the helmet's air question only: a dangerous action never gets as far as a
+  // dialog there (`tapDecision` ignores it), and no confirmation is ever sent (`sendArgs`).
+  assert.match(src('../src/RemoteApp.svelte'), /<PressConfirm \/>/);
 });
 
 test('the paired page never reaches the app\'s own commands', () => {
@@ -343,11 +345,11 @@ test('capabilities: the display window may call only the commands it needs', () 
   // The window permissions stay the window basics; the app's commands are refused by Rust for
   // the display's label unless listed (display.rs `display_may_call`, display-commands.json).
   const cap = JSON.parse(src('../src-tauri/capabilities/telemetry-display.json')) as { windows: string[]; permissions: string[] };
-  assert.deepEqual(cap.windows, ['telemetry-display']);
+  assert.deepEqual(cap.windows, ['telemetry-display', 'telemetry-display-2', 'telemetry-display-3']);
   assert.deepEqual(cap.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
   const allowed = JSON.parse(src('../src-tauri/display-commands.json')) as { commands: string[] };
   for (const c of ['telemetry_actions', 'telemetry_trigger', 'telemetry_control_states', 'telemetry_start', 'telemetry_stop', 'telemetry_alerts_mute']) assert.ok(allowed.commands.includes(c), c);
-  for (const c of ['lan_device_update', 'lan_pair_decide', 'telemetry_configure', 'set_uex_token', 'apply', 'save_settings']) assert.ok(!allowed.commands.includes(c), c);
+  for (const c of ['lan_device_update', 'lan_device_screen', 'lan_pair_decide', 'telemetry_configure', 'set_uex_token', 'apply', 'save_settings']) assert.ok(!allowed.commands.includes(c), c);
 });
 
 test('padGroups: on foot the on-foot block leads, emotes fold, groups that cannot work now go last', async () => {

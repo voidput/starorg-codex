@@ -42,7 +42,7 @@ use crate::helpers_ships::weapons::{
     total_damage,
 };
 use crate::helpers_ships::{at_map, number, round_to};
-use crate::localization::{Localization, is_placeholder_name, localize};
+use crate::localization::{LocRefs, Localization, is_placeholder_name, loc_refs, localize};
 use crate::output::js_key_order;
 use crate::records::{GameRecord, RecordSet, array, at, num, str_};
 use serde::Serialize;
@@ -63,6 +63,9 @@ pub struct Vehicle {
     pub display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manufacturer: Option<String>,
     /// `Spaceship`, `Gravlev`, `Ground` and similar.
@@ -228,6 +231,43 @@ pub fn loadout_entries(record: &GameRecord) -> Vec<Entry> {
         None,
         &mut out,
     );
+    out
+}
+
+/// [`loadout_entries`], plus the ordnance a rack brings itself. A missile or bomb rack
+/// mounted with no nested loadout is filled from its own ports' `defaultItem`
+/// (`SItemPortDefaultItemDef.entityClass`), as the game spawns it. The Eclipse is one: it
+/// mounts `MRCK_S09_AEGS_Eclipse` with `loadout: null`, and the rack's three ports default
+/// to the Argos IX. `items`: lower-case short name -> ship item record.
+pub fn stock_loadout_entries(record: &GameRecord, items: &HashMap<String, &GameRecord>) -> Vec<Entry> {
+    let mut out = loadout_entries(record);
+    for i in 0..out.len() {
+        if out.iter().any(|c| c.parent == Some(i)) {
+            continue;
+        }
+        let Some(rack) = items.get(&out[i].item.to_lowercase()) else {
+            continue;
+        };
+        if !matches!(str_(attach_def(rack).get("Type")), Some("MissileLauncher" | "BombLauncher")) {
+            continue;
+        }
+        let Some(ports) = component(rack, "SItemPortContainerComponentParams")
+            .and_then(|c| c.get("Ports"))
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        for p in ports {
+            let item = referenced_name(p.get("defaultItem").and_then(|d| d.get("entityClass")));
+            if let (Some(item), Some(port)) = (item.filter(|s| !s.is_empty()), str_(p.get("Name"))) {
+                out.push(Entry {
+                    port: port.to_string(),
+                    item: item.to_string(),
+                    parent: Some(i),
+                });
+            }
+        }
+    }
     out
 }
 
@@ -400,7 +440,7 @@ pub fn parse_loadout(record: &GameRecord, ctx: &VehicleContext<'_>) -> Resolved 
     let mut turrets = 0u32;
     let mut racks = 0u32;
 
-    let entries = loadout_entries(record);
+    let entries = stock_loadout_entries(record, &ctx.items);
     for entry in &entries {
         let Some(item_record) = ctx.items.get(&entry.item.to_lowercase()).copied() else {
             continue;
@@ -710,6 +750,11 @@ pub fn parse_vehicle(
         display_name: (!placeholder).then(|| display_name.unwrap_or_default().to_string()),
         description: (!is_placeholder_name(description))
             .then(|| description.unwrap_or_default().to_string()),
+        loc: loc_refs(
+            localization,
+            params.get("vehicleName"),
+            params.get("vehicleDescription"),
+        ),
         manufacturer: referenced_name(params.get("manufacturer")).map(str::to_string),
         movement_class: str_(params.get("movementClass")).map(str::to_string),
         career: classify(career, "vehicleCareer"),
@@ -1015,6 +1060,42 @@ mod tests {
         assert_eq!(panther.len(), 3);
         assert_eq!(entries[panther[0].parent.unwrap()].item, "mount_gimbal_s3");
         assert!(!entries.iter().any(|e| e.port == "hardpoint_paint"));
+    }
+
+    #[test]
+    fn an_empty_rack_is_filled_from_its_ports_default_items() {
+        let port = |name: &str, default: &str| json!({"_Type_": "SItemPortDef", "Name": name,
+            "defaultItem": {"_Type_": "SItemPortDefaultItemDef", "entityClass": format!("file://./x/{default}.json")}});
+        let rack = ship_item("MRCK_S09_Test", "missile_racks", "MissileLauncher", "@x", vec![
+            json!({"_Type_": "SItemPortContainerComponentParams", "Ports": [
+                port("missile_01_attach", "misl_s09_test"), port("missile_02_attach", "misl_s09_test")]}),
+        ]);
+        let gun = ship_item("Gun_Test", "weapons", "WeaponGun", "@x", vec![
+            json!({"_Type_": "SItemPortContainerComponentParams", "Ports": [port("magazine", "mag_test")]}),
+        ]);
+        let ship = record("Test_Ship", "libs/foundry/records/entities/spaceships/test_ship", json!([
+            {"_Type_": "SEntityComponentDefaultLoadoutParams", "loadout": {"entries": [
+                entry("hardpoint_torpedorack", "mrck_s09_test.json", None),
+                entry("hardpoint_gun", "Gun_Test", None),
+                entry("hardpoint_rack_loaded", "MRCK_S09_Test", Some(vec![entry("missile_01_attach", "Other_Missile", None)])),
+            ]}}
+        ]));
+        let items: HashMap<String, &GameRecord> =
+            [("mrck_s09_test".to_string(), &rack), ("gun_test".to_string(), &gun)].into_iter().collect();
+        let got: Vec<(String, String, Option<usize>)> = stock_loadout_entries(&ship, &items)
+            .into_iter()
+            .map(|e| (e.port, e.item, e.parent))
+            .collect();
+        let own = |p: &str, i: &str, parent: Option<usize>| (p.to_string(), i.to_string(), parent);
+        // Only the empty rack is filled: not a gun's ports, not a rack the vehicle already loads.
+        assert_eq!(got, vec![
+            own("hardpoint_torpedorack", "mrck_s09_test", None),
+            own("hardpoint_gun", "Gun_Test", None),
+            own("hardpoint_rack_loaded", "MRCK_S09_Test", None),
+            own("missile_01_attach", "Other_Missile", Some(2)),
+            own("missile_01_attach", "misl_s09_test", Some(0)),
+            own("missile_02_attach", "misl_s09_test", Some(0)),
+        ]);
     }
 
     #[test]

@@ -6,7 +6,7 @@
  */
 import { call } from './client';
 import type { ChannelRef, TokenStoreKind } from './types';
-import type { DisplayFrame, DisplayMode } from '../display';
+import type { DisplayFrame, DisplayMode, DisplaySlot } from '../display';
 export type { DisplayFrame, DisplayMode };
 
 /** Event name of `TelemetryEvent`. */
@@ -44,6 +44,8 @@ export interface DisplayOpenRequest {
   monitor: string | null;
   /** Its frame (display.rs `frame_for` decides when null: saved size borderless, nothing windowed). */
   frame?: DisplayFrame | null;
+  /** The monitor chosen by name and place (display.rs `MonitorAt`); it wins over `monitor`. */
+  on?: { name: string | null; x: number; y: number } | null;
 }
 
 /** `telemetry_display_mode`: the mode wanted, and the display's saved state (a reopen while fullscreen opens at that size). */
@@ -70,8 +72,17 @@ export interface DisplayMonitors {
   can_place: boolean;
 }
 
-/** Whether the telemetry display window is open (also the `telemetry-display` event's payload), and its mode while open. */
+/** One open display (`telemetry_display_windows`; display.rs `DisplayWindow`): its mode and the monitor it is on. */
+export interface DisplayWindow {
+  slot: DisplaySlot;
+  mode: DisplayMode;
+  /** Null when the system does not say. */
+  monitor: DisplayMonitor | null;
+}
+
+/** Whether one display is open (also the `telemetry-display` event's payload), and its mode while open. */
 export interface DisplayStatus {
+  slot: DisplaySlot;
   open: boolean;
   /** Null while closed. */
   mode: DisplayMode | null;
@@ -510,6 +521,15 @@ export interface TelemetryFrame {
   qt_floor?: TelemetryQtFloor | null;
   /** The streamed build's planet and moon data (`game-bodies`) is not read yet: no floor can be known ("Read game data"). */
   qt_no_data?: boolean;
+  /** The seat's guns by name with their state; empty or absent: the seat reports none. */
+  guns?: TelemetryGun[];
+}
+
+/** Mirrors `starorg_telemetry::guns::Gun`. No heat, no ammunition: the game sends neither. */
+export interface TelemetryGun {
+  /** The model's name from the build's game data, else its class tidied; empty when the game sent none. */
+  name: string;
+  state: 'ready' | 'not_ready' | 'off' | 'unknown';
 }
 
 /** Mirrors `starorg_telemetry::qtfloor::QtFloor`: the lowest altitude a quantum drive may engage at on one planet or moon (an estimate from game data, never checked in flight). */
@@ -1172,8 +1192,20 @@ export interface TelemetryVoiceLine {
   rule: string;
 }
 
-/** What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>). */
-export type TelemetrySoundChoice = { kind: 'silent' } | { kind: 'speech' } | { kind: 'tone'; tone: string } | { kind: 'tone_speech'; tone: string } | { kind: 'file'; file: string };
+/**
+ * What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>;
+ * a rule's own choice also voice:<pack>, tone_voice:<tone>:<pack>: a bundled voice pack's line, alone or after a tone).
+ */
+export type TelemetrySoundChoice =
+  | { kind: 'silent' }
+  | { kind: 'speech' }
+  | { kind: 'tone'; tone: string }
+  | { kind: 'tone_speech'; tone: string }
+  | { kind: 'file'; file: string }
+  | { kind: 'voice'; pack: string }
+  | { kind: 'tone_voice'; tone: string; pack: string }
+  /** One sound of an installed content pack (Settings -> Add-ons): `sound` is its alert id there. */
+  | { kind: 'pack_sound'; pack: string; sound: string };
 
 /** Sound choices and this PC's playback preferences (docs/plans/specs/alert-sounds.md). */
 export interface TelemetrySoundSettings {
@@ -1223,6 +1255,35 @@ export interface TelemetrySoundLibrary {
 
 export interface TelemetrySoundRef {
   id: string;
+}
+
+/** One of the user's Game.log watches (Rust `starorg_core::telemetry::watches`): the signals `game.log.watch<slot>`. */
+export interface TelemetryLogWatch {
+  /** 1 to 8. */
+  slot: number;
+  name: string;
+  /** Plain text; `*` is anything within the line. Upper and lower case differ. */
+  pattern: string;
+  active_s: number;
+}
+
+export interface TelemetryLogWatches {
+  /** By slot. */
+  watches: TelemetryLogWatch[];
+  max: number;
+  pattern_min: number;
+  pattern_max: number;
+  active_max_s: number;
+}
+
+/** A pattern against the Game.log there is now: for the Settings page only, never kept. */
+export interface TelemetryLogWatchResult {
+  found: boolean;
+  matched: number;
+  first_ms: number | null;
+  last_ms: number | null;
+  /** The newest five, newest first. */
+  lines: { t_ms: number | null; text: string }[];
 }
 
 export interface TelemetrySoundRename {
@@ -1275,6 +1336,8 @@ export interface TelemetryAlertRule {
   /** fraction (0-1, shown as %) | count | value */
   unit: string | null;
   message: string;
+  /** Its spoken callout, or null. */
+  speech: string | null;
   sound: string | null;
   verified: boolean;
   debounce_s: number;
@@ -1357,6 +1420,33 @@ export interface TelemetryControlStates {
   caps_known: boolean;
 }
 
+/**
+ * One signal's value in `telemetry_signals` (app/src-tauri/src/contract/signals.rs): `null` is
+ * NO DATA; `{ special: 'na' }` N/A and `{ special: 'no_ship' }` NO SHIP; a state is its key with
+ * its flags; a ratio list an array (0..1); an alert level `{ active, value }`; a pulse its count.
+ */
+export type SignalWire =
+  | null
+  | boolean
+  | number
+  | string
+  | number[]
+  | { special: 'na' | 'no_ship' }
+  | { key: string; on: boolean | null; pending: boolean; caution: boolean }
+  | { active: boolean; value: number | null }
+  | { count: number };
+
+/** `telemetry_signals`: every plain signal's latest value on the bus; identity-class signals are never in it. */
+export interface TelemetrySignals {
+  /** The catalogue version of the build that answered. */
+  version: number;
+  /** The bus's sequence number: unchanged means nothing changed. */
+  seq: number;
+  /** When the answer was made (Unix ms). */
+  at_ms: number;
+  values: Record<string, SignalWire>;
+}
+
 /** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */
 export interface TelemetryBridgeSettings {
   /** Serve the telemetry to programs on this PC (off by default). */
@@ -1425,6 +1515,10 @@ export interface TelemetryCommandMap {
   telemetry_sound_rename: [{ req: TelemetrySoundRename }, TelemetrySoundLibrary];
   telemetry_sound_delete: [{ req: TelemetrySoundRef }, TelemetrySoundLibrary];
   telemetry_sound_data: [{ req: TelemetrySoundRef }, TelemetrySoundData];
+  telemetry_log_watches: [Record<string, never>, TelemetryLogWatches];
+  telemetry_log_watch_save: [{ req: TelemetryLogWatch }, TelemetryLogWatches];
+  telemetry_log_watch_remove: [{ req: { slot: number } }, TelemetryLogWatches];
+  telemetry_log_watch_test: [{ req: { pattern: string } }, TelemetryLogWatchResult];
   telemetry_gamelog: [Record<string, never>, GameLogView | null];
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
@@ -1435,14 +1529,16 @@ export interface TelemetryCommandMap {
   telemetry_mission_history_clear: [Record<string, never>, TelemetryMissionHistory];
   telemetry_mission_cooldowns: [Record<string, never>, MissionCooldowns | null];
   telemetry_control_states: [Record<string, never>, TelemetryControlStates];
+  telemetry_signals: [Record<string, never>, TelemetrySignals];
   telemetry_bridge_status: [Record<string, never>, TelemetryBridgeStatus];
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
   telemetry_release: [Record<string, never>, TelemetryStatus];
-  telemetry_display_open: [{ req: DisplayOpenRequest; focus?: boolean }, DisplayStatus];
-  telemetry_display_close: [Record<string, never>, DisplayStatus];
-  telemetry_display_status: [Record<string, never>, DisplayStatus];
-  telemetry_display_mode: [{ req: DisplayModeRequest }, DisplayStatus];
+  telemetry_display_open: [{ req: DisplayOpenRequest; focus?: boolean; slot?: DisplaySlot; place?: boolean }, DisplayStatus];
+  telemetry_display_close: [{ slot?: DisplaySlot }, DisplayStatus];
+  telemetry_display_status: [{ slot?: DisplaySlot }, DisplayStatus];
+  telemetry_display_windows: [Record<string, never>, DisplayWindow[]];
+  telemetry_display_mode: [{ req: DisplayModeRequest; slot?: DisplaySlot }, DisplayStatus];
   telemetry_display_monitors: [Record<string, never>, DisplayMonitors];
 }
 
@@ -1473,6 +1569,10 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_sound_rename',
   'telemetry_sound_delete',
   'telemetry_sound_data',
+  'telemetry_log_watches',
+  'telemetry_log_watch_save',
+  'telemetry_log_watch_remove',
+  'telemetry_log_watch_test',
   'telemetry_gamelog',
   'telemetry_people_clear',
   'telemetry_sessions',
@@ -1483,6 +1583,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_mission_history_clear',
   'telemetry_mission_cooldowns',
   'telemetry_control_states',
+  'telemetry_signals',
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
@@ -1490,6 +1591,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_display_open',
   'telemetry_display_close',
   'telemetry_display_status',
+  'telemetry_display_windows',
   'telemetry_display_mode',
   'telemetry_display_monitors',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
@@ -1507,14 +1609,17 @@ export const telemetryApi = {
   /** This window's view closed: the stream stops only if no other window (the telemetry display) still holds it. */
   release: () => call('telemetry_release', none),
   /**
-   * Open the telemetry display window (or bring it to the front) at its last size and place.
+   * Open a display (`slot`) at its last size and place, or bring it to the front.
    * `focus` false: opened without taking the focus (the open when the game starts; an open one is left as it is).
+   * `place`: an open one goes where `req` says, by opening again there (a display set).
    */
-  displayOpen: (req: DisplayOpenRequest, focus?: boolean) => call('telemetry_display_open', focus === undefined ? { req } : { req, focus }),
-  displayClose: () => call('telemetry_display_close', none),
-  displayStatus: () => call('telemetry_display_status', none),
+  displayOpen: (req: DisplayOpenRequest, o: { slot: DisplaySlot; focus?: boolean; place?: boolean }) => call('telemetry_display_open', { req, ...o }),
+  displayClose: (slot: DisplaySlot) => call('telemetry_display_close', { slot }),
+  displayStatus: (slot: DisplaySlot) => call('telemetry_display_status', { slot }),
+  /** The open displays with their monitors (the main window only). */
+  displayWindows: () => call('telemetry_display_windows', none),
   /** Windowed, borderless or fullscreen for the open display (closed: nothing; display.rs `set_mode`). */
-  displayMode: (req: DisplayModeRequest) => call('telemetry_display_mode', { req }),
+  displayMode: (req: DisplayModeRequest, slot: DisplaySlot) => call('telemetry_display_mode', { req, slot }),
   /** The monitors there are now, and whether the app may place the window (not under Wayland). */
   displayMonitors: () => call('telemetry_display_monitors', none),
   actions: () => call('telemetry_actions', none),
@@ -1551,6 +1656,12 @@ export const telemetryApi = {
   deleteSound: (id: string) => call('telemetry_sound_delete', { req: { id } }),
   /** A library sound's bytes by id (base64). */
   soundData: (id: string) => call('telemetry_sound_data', { req: { id } }),
+  /** The user's Game.log watches (config.toml on this PC only). */
+  logWatches: () => call('telemetry_log_watches', none),
+  saveLogWatch: (req: TelemetryLogWatch) => call('telemetry_log_watch_save', { req }),
+  removeLogWatch: (slot: number) => call('telemetry_log_watch_remove', { req: { slot } }),
+  /** Reads the current Game.log once; the only answer with lines of it. Nothing of it is kept. */
+  testLogWatch: (pattern: string) => call('telemetry_log_watch_test', { req: { pattern } }),
   /** The Game.log view now (null while the reader does not run). */
   gamelog: () => call('telemetry_gamelog', none),
   /** Forget every person the People panel lists. */
@@ -1570,6 +1681,8 @@ export const telemetryApi = {
   missionCooldowns: () => call('telemetry_mission_cooldowns', none),
   /** Every mapped action's state on the latest frame (poll while the Actions panel shows). */
   controlStates: () => call('telemetry_control_states', none),
+  /** Every plain signal's latest value (poll while a custom panel shows; lib/stores/signals.svelte.ts). */
+  signals: () => call('telemetry_signals', none),
   /** The telemetry bridge's switch, port and state (poll while its card shows). */
   bridgeStatus: () => call('telemetry_bridge_status', none),
   /** Save the bridge's switch and port; the server starts, moves or stops to match. */

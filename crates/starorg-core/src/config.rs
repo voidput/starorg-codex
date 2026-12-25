@@ -462,8 +462,18 @@ impl RelayGroupPrefs {
 /// the room password or invite live in the OS keyring (the app's `tokens.rs`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RelayPrefs {
+    /// `plugin`: the Telemetry relay is part of the user's app (its switch in the Plugins list).
+    /// Off, also for every 1.x file: nothing of the relay runs, asks the keyring or shows.
+    pub plugin: bool,
     /// `enabled`: the user's own switch for sharing (off unless set to true).
     pub enabled: bool,
+    /// `consent`: the version of the question the user answered with Start sharing
+    /// ([`RELAY_CONSENT`]); 0: none. Written only with `enabled`, gone when it is off. 1.x never
+    /// wrote it, so a switch left on there does not count here ([`RelayPrefs::sharing`]).
+    pub consent: u32,
+    /// `was_on`: sharing was on before an update and was switched off for it; the app asks once
+    /// whether to start it again.
+    pub was_on: bool,
     /// `address`: the relay origin the user typed (validated by the app); empty: none.
     pub address: String,
     /// `room`: the room name; empty: none.
@@ -472,6 +482,26 @@ pub struct RelayPrefs {
     pub member_name: Option<String>,
     /// `[relay.groups]`.
     pub groups: RelayGroupPrefs,
+}
+
+/// What [`RelayPrefs::consent`] must be for sharing to run: 2, the 2.x Start sharing.
+pub const RELAY_CONSENT: u32 = 2;
+
+impl RelayPrefs {
+    /// Sharing is on by the user's own Start sharing in this major version.
+    pub fn sharing(&self) -> bool {
+        self.enabled && self.consent >= RELAY_CONSENT
+    }
+
+    /// Switched on or off by the user: on carries the consent, off ends it.
+    pub fn switched(self, on: bool) -> Self {
+        Self {
+            enabled: on,
+            consent: if on { RELAY_CONSENT } else { 0 },
+            was_on: false,
+            ..self
+        }
+    }
 }
 
 /// The `[relay]` settings (a missing or mistyped key is off or empty).
@@ -493,6 +523,16 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
     let member = text("member_name");
     RelayPrefs {
         enabled: get("enabled")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        consent: get("consent")
+            .and_then(toml::Value::as_integer)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0),
+        plugin: get("plugin")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        was_on: get("was_on")
             .and_then(toml::Value::as_bool)
             .unwrap_or(false),
         address: text("address"),
@@ -560,6 +600,21 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
     } else {
         t.remove("enabled");
     }
+    if p.enabled && p.consent > 0 {
+        t.insert("consent".into(), toml::Value::Integer(i64::from(p.consent)));
+    } else {
+        t.remove("consent");
+    }
+    if p.plugin {
+        t.insert("plugin".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("plugin");
+    }
+    if p.was_on {
+        t.insert("was_on".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("was_on");
+    }
     let g = t
         .entry("groups")
         .or_insert_with(|| toml::Value::Table(toml::Table::new()));
@@ -617,11 +672,13 @@ impl Default for BridgePrefs {
     }
 }
 
-/// A game action name as the game spells them (`^[a-z0-9_]{1,64}$`).
+/// A game action name as the game spells them (`^[a-z0-9_]{1,64}$`, or its one name with
+/// capitals): the rule of `starorg_telemetry::trigger::valid_action_name`.
 fn action_name_ok(n: &str) -> bool {
-    (1..=64).contains(&n.len())
-        && n.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    n == "toggleEquipHelmet"
+        || ((1..=64).contains(&n.len())
+            && n.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
 }
 
 /// Sorted, without repeats or names that are not action names.
@@ -783,10 +840,13 @@ pub fn set_lan_prefs(cfg: &mut Config, p: &LanPrefs) {
 
 /// The stream overlay's default port (`[overlay] port`); never moves on its own.
 pub const OVERLAY_PORT: u16 = 8768;
+/// OBS's own WebSocket server's default port (`[overlay] obs_port`, "Add to OBS").
+pub const OBS_WEBSOCKET_PORT: u16 = 4455;
 
 /// `config.toml` `[overlay]`: the stream overlay for OBS (docs/plans/specs/obs-overlay.md).
 /// Read by the desktop app only. An absent section is the overlay off on [`OVERLAY_PORT`]
-/// with every overlay at its preset. No secret is ever in this section (the overlay has none).
+/// with every overlay at its preset. No secret is ever in this section (the overlay has none;
+/// OBS's WebSocket password is never written here).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverlayPrefs {
     /// `enabled`: the user's own switch (off unless set to true).
@@ -796,6 +856,9 @@ pub struct OverlayPrefs {
     /// `[overlay.views.<id>]`: per overlay, only the keys that differ from its preset. The
     /// app reads and checks them (`crate::overlay` in the app); kept here as written.
     pub views: toml::Table,
+    /// `obs_port`: OBS's WebSocket server on 127.0.0.1 for "Add to OBS" (a missing, zero or
+    /// mistyped value is [`OBS_WEBSOCKET_PORT`]).
+    pub obs_port: u16,
 }
 
 impl Default for OverlayPrefs {
@@ -804,6 +867,7 @@ impl Default for OverlayPrefs {
             enabled: false,
             port: OVERLAY_PORT,
             views: toml::Table::new(),
+            obs_port: OBS_WEBSOCKET_PORT,
         }
     }
 }
@@ -825,6 +889,11 @@ pub fn overlay_prefs(cfg: &Config) -> OverlayPrefs {
             .and_then(toml::Value::as_table)
             .cloned()
             .unwrap_or_default(),
+        obs_port: get("obs_port")
+            .and_then(toml::Value::as_integer)
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|p| *p != 0)
+            .unwrap_or(OBS_WEBSOCKET_PORT),
     }
 }
 
@@ -848,6 +917,14 @@ pub fn set_overlay_prefs(cfg: &mut Config, p: &OverlayPrefs) {
         t.remove("port");
     } else {
         t.insert("port".into(), toml::Value::Integer(i64::from(p.port)));
+    }
+    if p.obs_port == OBS_WEBSOCKET_PORT || p.obs_port == 0 {
+        t.remove("obs_port");
+    } else {
+        t.insert(
+            "obs_port".into(),
+            toml::Value::Integer(i64::from(p.obs_port)),
+        );
     }
     let views: toml::Table = p
         .views
@@ -873,7 +950,7 @@ mod tests {
     fn overlay_prefs_are_off_on_8768_unless_set() {
         let mut c = Config::default();
         let d = overlay_prefs(&c);
-        assert!(!d.enabled && d.port == 8768 && d.views.is_empty());
+        assert!(!d.enabled && d.port == 8768 && d.views.is_empty() && d.obs_port == 4455);
         let mut views = toml::Table::new();
         let mut ship = toml::Table::new();
         ship.insert("bg".into(), toml::Value::Integer(40));
@@ -883,10 +960,11 @@ mod tests {
             enabled: true,
             port: 8800,
             views,
+            obs_port: 4466,
         };
         set_overlay_prefs(&mut c, &p);
         let back = overlay_prefs(&c);
-        assert!(back.enabled && back.port == 8800);
+        assert!(back.enabled && back.port == 8800 && back.obs_port == 4466);
         assert!(back.views.contains_key("ship-bar") && !back.views.contains_key("alerts"));
         let text = toml::to_string(&c).unwrap();
         assert!(text.contains("[overlay.views.ship-bar]"), "{text}");
@@ -895,9 +973,11 @@ mod tests {
             !c.extra.contains_key("overlay"),
             "defaults leave no section"
         );
-        let odd: Config = toml::from_str("[overlay]\nenabled = 1\nport = 0\nviews = 3\n").unwrap();
+        let odd: Config =
+            toml::from_str("[overlay]\nenabled = 1\nport = 0\nviews = 3\nobs_port = \"x\"\n")
+                .unwrap();
         let o = overlay_prefs(&odd);
-        assert!(!o.enabled && o.port == 8768 && o.views.is_empty());
+        assert!(!o.enabled && o.port == 8768 && o.views.is_empty() && o.obs_port == 4455);
     }
 
     #[test]
@@ -994,12 +1074,38 @@ mod tests {
         assert_eq!(t.keys().collect::<Vec<_>>(), ["future"], "{t:?}");
     }
 
+    /// 1.x wrote `enabled` and no consent, and kept keys it did not know.
+    #[test]
+    fn only_a_consent_of_this_version_makes_the_relay_switch_count() {
+        let of = |t: &str| relay_prefs(&toml::from_str::<Config>(t).unwrap());
+        for (text, sharing) in [
+            ("[relay]\nenabled = true\n", false),
+            ("[relay]\nenabled = true\nconsent = 1\n", false),
+            ("[relay]\nenabled = true\nconsent = \"2\"\n", false),
+            ("[relay]\nenabled = true\nconsent = -2\n", false),
+            ("[relay]\nconsent = 2\n", false),
+            ("[relay]\nenabled = true\nconsent = 2\n", true),
+        ] {
+            assert_eq!(of(text).sharing(), sharing, "{text}");
+        }
+        // Off ends the consent in the file too: a 1.x build that switches it on again later
+        // leaves none behind.
+        let mut c = toml::from_str("[relay]\nenabled = true\nconsent = 2\n").unwrap();
+        let off = relay_prefs(&c).switched(false);
+        set_relay_prefs(&mut c, &off);
+        assert!(!toml::to_string(&c).unwrap().contains("consent"));
+        assert!(off.switched(true).sharing());
+    }
+
     #[test]
     fn relay_prefs_are_off_and_empty_unless_set() {
         let mut c = Config::default();
         assert_eq!(relay_prefs(&c), RelayPrefs::default());
         let p = RelayPrefs {
             enabled: true,
+            consent: RELAY_CONSENT,
+            plugin: true,
+            was_on: false,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
             member_name: Some("Test Pilot".into()),
@@ -1099,6 +1205,9 @@ mod tests {
         let dirs = AppDirs::under(t.path());
         let on = RelayPrefs {
             enabled: true,
+            consent: RELAY_CONSENT,
+            plugin: true,
+            was_on: false,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
             member_name: None,
@@ -1121,6 +1230,7 @@ mod tests {
             relay_prefs(&now),
             RelayPrefs {
                 enabled: false,
+                consent: 0,
                 ..on.clone()
             }
         );

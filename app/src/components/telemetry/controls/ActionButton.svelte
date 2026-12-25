@@ -24,13 +24,21 @@
    * - A held key's repeats are dropped (`isKeyRepeat`): one tap is one press. Holding (a hold's
    *   length, arming a dangerous action) is the cockpit's own buttons' (CockpitButton.svelte,
    *   stage 1.5) and the Actions tab's Hold button; here a dangerous action always asks first.
+   * - On a panel (`guard`) the risky half of a switch (shields, weapons or G-safe off, doors open or
+   *   unlocked: lib/cockpit/offHold.ts) is held 0.6 s, as Shields and G-safe on the Cockpit page and
+   *   with the same code (holdPress.svelte.ts): a tap sends nothing and says "Hold to switch off".
+   *   What is sent is still one plain press, on the PC and on a device.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import type { Component } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import type { TelemetryControlTone } from '@/lib/contract/telemetry';
   import { CONTROL_GROUP_LABEL, humanName } from '@/lib/telemetry';
   import { SET_WORD_OF, setGroupOf, type ButtonCell } from '@/lib/cockpit/controlSets';
   import { isKeyRepeat, type ButtonView } from '@/lib/cockpit/press';
+  import { HINT_MS } from '@/lib/cockpit/cockpitPress.svelte';
+  import { HoldPress } from '@/lib/cockpit/holdPress.svelte';
+  import { offHold } from '@/lib/cockpit/offHold';
+  import HoldRing from './HoldRing.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import { cn } from '@/lib/utils';
 
@@ -41,6 +49,10 @@
     hold = null,
     text: own = null,
     icon = null,
+    face: ownFace = undefined,
+    blocked = null,
+    guard = null,
+    name = null,
     class: klass = '',
   }: {
     cell: ButtonCell;
@@ -57,6 +69,16 @@
     text?: string | null;
     /** An icon before the name (the on-foot block). */
     icon?: Component<{ class?: string; 'aria-hidden'?: 'true' | boolean }> | null;
+    /** The caller's own drawing in place of the text (a designer panel's key); it gets the button's
+     *  view and shows the answer, the reason and "Asks first" itself. One action only. */
+    face?: Snippet<[ButtonView]>;
+    /** Why it must not be pressed now (a panel's own rule); null: only the gate decides. */
+    blocked?: string | null;
+    /** A panel's key: a risky action is held, not tapped. Asked just before a held press is sent;
+     *  false: nothing is sent (the caller says why). Null: every press is a tap. */
+    guard?: (() => boolean) | null;
+    /** The spoken name when the drawing has none of its own. */
+    name?: string | null;
     class?: string;
   } = $props();
 
@@ -81,13 +103,15 @@
   /** A held Enter repeats clicks on a focused button: one tap is one press, the repeats go. */
   function noRepeat(e: KeyboardEvent) {
     if (isKeyRepeat(e)) e.preventDefault();
+    else hp.free();
   }
 
   /** A long touch opens no menu (and selects nothing) on a button. */
   const noMenu = (e: Event) => e.preventDefault();
 
-  function press(action: string, e: MouseEvent, holdMs: number | null = null) {
-    if (e.currentTarget instanceof HTMLElement) controls.opener = e.currentTarget;
+  function press(action: string, el: EventTarget | null, holdMs: number | null = null) {
+    if (blocked !== null) return;
+    if (el instanceof HTMLElement) controls.opener = el;
     const v = controls.view(action);
     if (v.disabled || v.pending) return;
     controls.tap(action, holdMs);
@@ -102,6 +126,36 @@
     return n && n !== v.name ? n : null;
   }
 
+  // ---- held to switch off (panels) --------------------------------------------------------------
+  const one = $derived(cell.kind === 'one' ? cell.action : null);
+  const does = $derived(guard && one !== null ? offHold(one, controls.index.byAction.get(one)) : null);
+  /** Dangerous here: it asks first (or never presses from a device), no second guard on top. */
+  const held = $derived(does !== null && !controls.dangerous.includes(one!));
+  const inert = $derived.by(() => {
+    if (!held) return true;
+    const v = controls.view(one!);
+    return blocked !== null || !!v.disabled || v.pending;
+  });
+  let tapped = $state(false);
+  let tappedTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => () => {
+    if (tappedTimer) clearTimeout(tappedTimer);
+  });
+  const hp = new HoldPress(() => ({ mode: 'tap_on_hold_off', off: !held, inert, target: `${one}|${does}|${controls.shipClass}` }), {
+    result: ({ send }) => {
+      if (!send || !held || inert) return;
+      if (send.kind === 'tap') {
+        tapped = true;
+        if (tappedTimer) clearTimeout(tappedTimer);
+        tappedTimer = setTimeout(() => (tapped = false), HINT_MS);
+      } else if (guard!()) press(one!, hp.el);
+    },
+  });
+  /** The hold machine has this button: it is held, or the click of its last hold is still due. */
+  const ours = $derived(held || hp.hs.owed);
+  /** The words of a hold, over the key's face (a small key has no line to spare). */
+  const plate = $derived(!held || inert ? null : hp.armed ? `Release to ${does}` : hp.hs.ring || tapped ? `Hold to ${does}` : null);
+
   const warnTone = (t: TelemetryControlTone) => t === 'caution' || t === 'warn' || t === 'crit';
   /** The second line: the answer's word, else why it is inert, else "Asks first", else while
    *  pending "Sending…" (before the answer) or "Waiting…" (after the OK, for the state to move).
@@ -113,6 +167,7 @@
     if (v.dangerous && controls.kind === 'local' && size !== 'pad') return { text: 'Asks first', cls: 'text-destructive' };
     if (v.phase === 'sending') return { text: 'Sending…', cls: 'text-foreground/85' };
     if (v.phase === 'waiting') return { text: 'Waiting…', cls: 'text-foreground/85' };
+    if (v.warns) return { text: v.warns, cls: 'text-warning' };
     return null;
   }
   /** The second line's size: never under 12 px (13 px on the big pad buttons). */
@@ -143,26 +198,39 @@
   {@const n = nameLine(cell.action, v)}
   <span class={cn('relative inline-flex min-w-0 items-stretch gap-1', size === 'bar' && 'shrink-0', klass)}>
     <button
+      bind:this={hp.el}
       type="button"
       data-action-btn
+      data-hold={held || undefined}
       class={cn(
         'ab-btn bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
         sizeClass[size],
         toneClass[v.tone],
         v.dangerous && 'border-destructive/70 text-destructive border-2',
+        v.warns && 'border-warning border-2',
         v.pending && 'border-primary ring-primary/50 border-2 ring-2 ring-inset',
         v.disabled && 'border-dashed',
       )}
       title={v.note ? `${v.note} (${cell.action})` : cell.action}
-      aria-disabled={v.disabled || v.pending ? 'true' : undefined}
+      aria-label={name ?? undefined}
+      aria-disabled={v.disabled || v.pending || blocked !== null ? 'true' : undefined}
       aria-busy={v.pending || undefined}
-      aria-describedby={v.note ? `${uid}-note` : undefined}
+      aria-describedby={[v.note ? `${uid}-note` : null, held ? `${uid}-hold` : null].filter(Boolean).join(' ') || undefined}
       data-action={cell.action}
-      onkeydown={noRepeat}
+      onpointerdown={ours ? hp.down : undefined}
+      onpointermove={ours ? hp.move : undefined}
+      onpointerup={ours ? hp.up : undefined}
+      onpointercancel={ours ? hp.pcancel : undefined}
+      onlostpointercapture={ours ? hp.lost : undefined}
+      onblur={hp.blur}
+      onkeydown={held ? hp.key : noRepeat}
+      onkeyup={hp.key}
       oncontextmenu={noMenu}
-      onclick={(e) => press(cell.action, e)}
+      onclick={(e) => (ours ? hp.click(e) : press(cell.action, e.currentTarget))}
     >
-      {@render face(v, n ?? (own && !v.state ? own : v.label), n ? v.state : null, icon)}
+      {#if ownFace}{@render ownFace(v)}{:else}{@render face(v, n ?? (own && !v.state ? own : v.label), n ? v.state : null, icon)}{/if}
+      {#if plate}<span class={cn('ab-plate', hp.armed && 'ab-plate-armed')} aria-hidden="true" data-hold-plate>{plate}</span>{/if}
+      {#if held && hp.pressing && hp.hs.ring}<HoldRing progress={hp.progress} danger={hp.armed} />{/if}
     </button>
     {#if holdable}
       <button
@@ -171,9 +239,10 @@
         aria-disabled={v.disabled || v.pending ? 'true' : undefined}
         aria-label={`Hold ${humanName(cell.action)} for ${hold} ms`}
         onkeydown={noRepeat}
-        onclick={(e) => press(cell.action, e, hold)}>Hold</button
+        onclick={(e) => press(cell.action, e.currentTarget, hold)}>Hold</button
       >
     {/if}
+    {#if held}<span id="{uid}-hold" class="sr-only">Hold 0.6 seconds to {does}.</span>{/if}
     {#if v.note}<span id="{uid}-note" class="sr-only">{v.note}</span>{/if}
   </span>
 {:else}
@@ -204,7 +273,7 @@
           data-action={a}
           onkeydown={noRepeat}
           oncontextmenu={noMenu}
-          onclick={(e) => press(a, e)}
+          onclick={(e) => press(a, e.currentTarget)}
         >
           <!-- aria-pressed says "on" here: no "(on now)" as well. -->
           {@render face({ ...v, unverified: false, lit: false }, SET_WORD_OF[a] ?? humanName(a), null)}
@@ -222,6 +291,28 @@
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+  }
+  /* Held: a drifting finger never becomes a scroll or a page swipe. */
+  :global(.ab-btn[data-hold]) {
+    touch-action: none;
+  }
+  .ab-plate {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    padding: 0 6px;
+    text-align: center;
+    white-space: normal;
+    font-size: 12px;
+    line-height: 1.15;
+    font-weight: 700;
+    color: var(--look-text, var(--color-foreground));
+    background: var(--look-surface, var(--color-card));
+  }
+  .ab-plate-armed {
+    color: var(--color-background);
+    background: var(--color-destructive);
   }
   @media (prefers-reduced-motion: reduce) {
     .ab-btn {

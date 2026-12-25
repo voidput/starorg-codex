@@ -15,21 +15,24 @@
    * (network, or something this browser lacks): never the code.
    * - A new QR link opened in this tab while it is still open (`secret` changes without a
    *   reload): the old error goes and the new code is used.
+   * - Refreshed while it waits: the started pairing is kept for this tab (`tab`, sessionStorage)
+   *   and the page goes on waiting; it is dropped once the PC answered.
    */
   import Link from '@lucide/svelte/icons/link';
   import { onDestroy, untrack } from 'svelte';
-  import { checkNumber, newNonce, pairKey, proof, unwrapKey, waitProof, type Paired, type Via } from '@/lib/remote/protocol';
+  import { PENDING_MS, checkNumber, forgetPending, loadPending, newNonce, pairKey, proof, savePending, unwrapKey, waitProof, type Paired, type PendingPair, type Via } from '@/lib/remote/protocol';
   import { PairFailure, cleanDeviceName, pairFailText, pairFailureOf, pairRefusal, type PairReason } from '@/lib/remote/view';
 
   /** `demo`, `demoReason`, `demoVia`: the browser mock's demo states (renders only). */
   let {
     base,
     secret,
+    tab = null,
     onpaired,
     demo = null,
     demoReason = null,
     demoVia = null,
-  }: { base: string; secret: string | null; onpaired: (p: Paired) => void; demo?: 'waiting' | 'refused' | null; demoReason?: PairReason | null; demoVia?: Via | null } = $props();
+  }: { base: string; secret: string | null; /** This tab's own storage. */ tab?: Storage | null; onpaired: (p: Paired) => void; demo?: 'waiting' | 'refused' | null; demoReason?: PairReason | null; demoVia?: Via | null } = $props();
 
   // A plain default name: the player can change it, and the PC shows it.
   let name = $state(/iPad|Tablet/i.test(globalThis.navigator?.userAgent ?? '') ? 'Tablet' : 'Phone');
@@ -68,7 +71,8 @@
   async function pair(e: SubmitEvent) {
     e.preventDefault();
     error = null;
-    const p = pairKey(via, via === 'qr' ? (secret ?? '') : code);
+    const typed = via === 'qr' ? (secret ?? '') : code;
+    const p = pairKey(via, typed);
     if (!p) {
       error = 'That is not a pairing code: 8 letters and digits, as the PC shows them.';
       return;
@@ -83,38 +87,64 @@
       const r = await post('/api/pair', { nonce, name: cleanName, via, proof: proof(p, nonce, cleanName) });
       if (!r.ok) throw await pairRefusal(r);
       const v = (await r.json()) as { request: string; server_nonce: string };
-      check = checkNumber(p, nonce, v.server_nonce);
-      step = 'waiting';
-      const poll = async () => {
-        if (stopped) return;
-        try {
-          const w = await post('/api/pair/wait', { request: v.request, proof: waitProof(p, v.request) });
-          if (!w.ok) throw await pairRefusal(w);
-          const s = (await w.json()) as { state: string; device?: string; wrap?: string; tag?: string };
-          if (s.state === 'waiting') {
-            timer = setTimeout(() => void poll(), 1000);
-            return;
-          }
-          const kd = s.state === 'accepted' && s.device && s.wrap && s.tag ? unwrapKey(p, nonce, v.server_nonce, s.device, s.wrap, s.tag) : null;
-          if (s.state === 'declined') throw new PairFailure('declined');
-          // An answer whose key does not check out: not from the PC this code came from.
-          if (!kd || !s.device) throw new PairFailure('bad_code');
-          step = 'done';
-          onpaired({ device: s.device, key: Array.from(kd, (b) => b.toString(16).padStart(2, '0')).join('') });
-        } catch (err) {
-          fail(err);
-        }
-      };
-      timer = setTimeout(() => void poll(), 1000);
+      const pending: PendingPair = { via, code: typed, nonce, name: cleanName, request: v.request, server_nonce: v.server_nonce, at: Date.now() };
+      savePending(tab, pending);
+      wait(p, pending, 1000);
     } catch (err) {
-      fail(err);
+      fail(err, via);
     }
   }
 
-  function fail(err: unknown) {
-    step = 'start';
-    error = pairFailText(pairFailureOf(err), via);
+  /** Shows the check number and asks the PC every second until it answered. */
+  function wait(p: Uint8Array, v: PendingPair, first: number) {
+    check = checkNumber(p, v.nonce, v.server_nonce);
+    step = 'waiting';
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const w = await post('/api/pair/wait', { request: v.request, proof: waitProof(p, v.request) });
+        if (!w.ok) throw await pairRefusal(w);
+        const s = (await w.json()) as { state: string; device?: string; wrap?: string; tag?: string };
+        if (stopped) return;
+        if (s.state === 'waiting') {
+          timer = setTimeout(() => void poll(), 1000);
+          return;
+        }
+        const kd = s.state === 'accepted' && s.device && s.wrap && s.tag ? unwrapKey(p, v.nonce, v.server_nonce, s.device, s.wrap, s.tag) : null;
+        if (s.state === 'declined') throw new PairFailure('declined');
+        // An answer whose key does not check out: not from the PC this code came from.
+        if (!kd || !s.device) throw new PairFailure('bad_code');
+        step = 'done';
+        onpaired({ device: s.device, key: Array.from(kd, (b) => b.toString(16).padStart(2, '0')).join('') });
+      } catch (err) {
+        if (stopped) return;
+        // The network blinked (the phone slept, the page is being left): the PC still asks.
+        if (pairFailureOf(err).reason === 'network' && Date.now() - v.at < PENDING_MS) {
+          timer = setTimeout(() => void poll(), 2000);
+          return;
+        }
+        fail(err, v.via);
+      }
+    };
+    timer = setTimeout(() => void poll(), first);
   }
+
+  function fail(err: unknown, how: Via) {
+    const f = pairFailureOf(err);
+    // The PC said no: the kept code is not offered again after a refresh.
+    if (f.reason !== 'network') forgetPending(tab);
+    step = 'start';
+    error = pairFailText(f, how);
+  }
+
+  // The page was refreshed while the PC asked: go on waiting for its answer. A new link wins.
+  untrack(() => {
+    const v = shown ? null : loadPending(tab, Date.now());
+    const p = v && (!secret || v.code === secret) ? pairKey(v.via, v.code) : null;
+    if (!v || !p) return;
+    name = v.name;
+    wait(p, v, 0);
+  });
 </script>
 
 <main class="grid min-h-full place-items-center p-4">

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { agoText, deviceLine, deviceState, lanSharing, lanStateText, newCodeBlocked, pairEndedShown, pairEndedText, pairedText, pairTimeLeft } from '../src/lib/lanView.ts';
 import { GAMELOG_LAN, GAMELOG_LOCAL, TELEMETRY_LAN, TELEMETRY_LOCAL, gamelogNote, liveNote } from '../src/lib/telemetry.ts';
+import { PENDING_MS, forgetPending, loadPending, loadSecret, savePending, saveSecret, type PendingPair } from '../src/lib/remote/protocol.ts';
 import { createLanMock, lanMockFor } from '../src/lib/contract/mock-lan.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -94,11 +95,11 @@ test('one pairing panel and one LAN state behind the card and the drawer', () =>
   assert.match(drawer, /Turn on LAN view/);
   assert.match(drawer, /settingsSection = 'lan-view'/);
   const live = src('components/screens/TelemetryScreen.svelte');
-  const sharing = src('components/screens/SharingScreen.svelte');
-  for (const [name, s] of [['TelemetryScreen', live], ['SharingScreen', sharing]] as const) {
-    assert.match(s, /\{#if lan\.available\}<PairButton|\{#if lan\.available\}\s*<div[^]*?<PairButton/, `${name}: the button only with LAN view`);
-    assert.match(s, /\{#if lan\.available\}\s*<PairDrawer/, `${name}: the drawer only with LAN view`);
-  }
+  const sharing = src('components/screens/SharePage.svelte');
+  assert.match(live, /\{#if lan\.available\}<PairButton/, 'Live: the button only with LAN view');
+  assert.match(live, /\{#if lan\.available\}\s*<PairDrawer/, 'Live: the drawer only with LAN view');
+  assert.match(sharing, /\{#if lan\.available\}\s*\{#if lan\.status\?\.settings\.enabled\}<div><PairButton/, 'Phone or tablet: the button while LAN view is on');
+  assert.match(sharing, /\{#if lan\.available && screen === 'share-lan'\}\s*<PairDrawer/);
   assert.ok(!live.includes('{TELEMETRY_LOCAL}'), 'the Live note goes through liveNote');
   assert.match(live, /liveNote\(sharingNote\(relay\.status\), relay\.status\?\.host \?\? null, lan\.sharing\)/);
   // One drawer at a time on the Live page: each one's opening closes the other two.
@@ -220,12 +221,15 @@ test('a paired device line: online or last seen, and when and how it paired', ()
 
 test('the mock demo changes its device list as the PC would', () => {
   const { sample, demo } = lanMockFor('pairing', samples);
-  const h = createLanMock(sample, fail, demo).handlers as unknown as Record<string, (a?: unknown) => { devices: { id: string; name: string; allow_actions: boolean }[] }>;
+  const h = createLanMock(sample, fail, demo).handlers as unknown as Record<string, (a?: unknown) => { devices: { id: string; name: string; allow_actions: boolean; screen: string | null }[] }>;
   const first = h.lan_status().devices;
   assert.equal(first.length, 2);
   const id = first[0].id;
   assert.equal(h.lan_device_update({ req: { id, name: 'Kitchen tablet', allow_actions: null } }).devices[0].name, 'Kitchen tablet');
   assert.equal(h.lan_device_update({ req: { id, name: null, allow_actions: true } }).devices[0].allow_actions, true);
+  assert.equal(h.lan_device_screen({ req: { id, screen: 'mine' } }).devices[0].screen, 'mine');
+  assert.equal(h.lan_device_screen({ req: { id, screen: null } }).devices[0].screen, null);
+  assert.throws(() => h.lan_device_screen({ req: { id: first[1].id, screen: 'mine' } }), /Turn on Screens/, 'its screens are off');
   assert.equal(h.lan_device_remove({ req: { id } }).devices.length, 1);
   assert.equal(h.lan_devices_clear().devices.length, 0);
 });
@@ -239,4 +243,25 @@ test('a Remove that could not be saved shows beside the device list in every lay
   assert.match(store, /this\.removeError = this\.error;\s*this\.error = null;\s*void this\.read\(\);/, 'one alert, and the list read again');
   const rs = readFileSync(new URL('../src-tauri/src/lan.rs', import.meta.url), 'utf8');
   assert.match(rs, /"Removed for now; the list could not be saved, so it returns after a restart\."/);
+});
+
+test('a started pairing and the scanned code outlive a refresh, for five minutes, in this tab only', () => {
+  const m = new Map<string, string>();
+  const tab = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  const secret = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const p: PendingPair = { via: 'qr', code: secret, nonce: 'n', name: 'Phone', request: 'r', server_nonce: 's', at: 1000 };
+  saveSecret(tab, secret, 1000);
+  savePending(tab, p);
+  assert.deepEqual(loadPending(tab, 2000), p);
+  assert.equal(loadSecret(tab, 2000), secret);
+  assert.equal(loadPending(tab, 1000 + PENDING_MS), null, 'too old');
+  assert.equal(loadSecret(tab, 1000 + PENDING_MS), null);
+  assert.equal(m.size, 0, 'and taken out');
+  savePending(tab, p);
+  saveSecret(tab, secret, 1000);
+  forgetPending(tab);
+  assert.equal(m.size, 0);
+  tab.setItem('codex-lan-pairing', '{"at":1000,"via":"qr"}');
+  assert.equal(loadPending(tab, 2000), null, 'junk');
+  assert.equal(loadPending(null, 0), null);
 });

@@ -1,0 +1,373 @@
+{
+  "format": "starorg-codex-layout",
+  "version": 1,
+  "kind": "mfd",
+  "name": "Flight deck",
+  "app": "2.0.0",
+  "panels": [
+    {
+      "format": "starorg-codex-panel",
+      "version": 1,
+      "name": "Landing",
+      "title": "Landing",
+      "size": {
+        "default": [
+          6,
+          6
+        ],
+        "min": [
+          4,
+          4
+        ],
+        "max": [
+          12,
+          12
+        ]
+      },
+      "elements": [
+        {
+          "kind": "readout",
+          "at": [
+            0,
+            0,
+            12,
+            9
+          ],
+          "signal": "ship.speed",
+          "format": "int",
+          "unit": "m/s",
+          "label": "Speed",
+          "tones": [
+            {
+              "tone": "warn",
+              "above": 200
+            }
+          ]
+        },
+        {
+          "kind": "readout",
+          "at": [
+            12,
+            0,
+            12,
+            9
+          ],
+          "signal": "ship.altitude",
+          "format": "distance",
+          "label": "Altitude"
+        },
+        {
+          "kind": "lamp",
+          "at": [
+            0,
+            9,
+            12,
+            8
+          ],
+          "signal": "control.gear",
+          "label": "Gear"
+        },
+        {
+          "kind": "button",
+          "at": [
+            12,
+            9,
+            12,
+            8
+          ],
+          "action": "v_lights",
+          "label": "Lights",
+          "state": "control.lights"
+        },
+        {
+          "kind": "stack",
+          "at": [
+            0,
+            17,
+            24,
+            7
+          ],
+          "cases": [
+            {
+              "when": {
+                "signal": "control.gear",
+                "is": "DOWN"
+              },
+              "elements": [
+                {
+                  "kind": "text",
+                  "at": [
+                    0,
+                    17,
+                    24,
+                    7
+                  ],
+                  "text": "Gear down: clear to land",
+                  "role": "label",
+                  "align": "center"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "kind": "bar",
+              "at": [
+                0,
+                17,
+                24,
+                7
+              ],
+              "signal": "ship.fuel.hydrogen",
+              "label": "Fuel"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "looks": [],
+  "layouts": [
+    {
+      "kind": "design",
+      "id": "d0",
+      "name": "Flight deck",
+      "made_for": "touch",
+      "hints": {
+        "shape": "wide",
+        "look": "conduit"
+      },
+      "pages": [
+        {
+          "id": "page-1",
+          "name": "Flight",
+          "panels": [
+            {
+              "id": "p1",
+              "panel": "builtin-speed"
+            },
+            {
+              "id": "p2",
+              "panel": "builtin-heading"
+            },
+            {
+              "id": "p3",
+              "panel": "builtin-altitude"
+            },
+            {
+              "id": "p4",
+              "panel": "u0"
+            },
+            {
+              "id": "p5",
+              "panel": "builtin-fuel"
+            },
+            {
+              "id": "p6",
+              "panel": "builtin-shields"
+            },
+            {
+              "id": "p7",
+              "panel": "builtin-g"
+            }
+          ],
+          "forms": {
+            "wide": [
+              {
+                "p": "p1",
+                "x": 0,
+                "y": 0,
+                "w": 6,
+                "h": 6
+              },
+              {
+                "p": "p2",
+                "x": 6,
+                "y": 0,
+                "w": 6,
+                "h": 6
+              },
+              {
+                "p": "p3",
+                "x": 12,
+                "y": 0,
+                "w": 6,
+                "h": 6
+              },
+              {
+                "p": "p4",
+                "x": 18,
+                "y": 0,
+                "w": 6,
+                "h": 6
+              },
+              {
+                "p": "p5",
+                "x": 0,
+                "y": 6,
+                "w": 8,
+                "h": 6
+              },
+              {
+                "p": "p6",
+                "x": 8,
+                "y": 6,
+                "w": 8,
+                "h": 6
+              },
+              {
+                "p": "p7",
+                "x": 16,
+                "y": 6,
+                "w": 8,
+                "h": 6
+              }
+            ]
+          }
+        },
+        {
+          "id": "page-2",
+          "name": "Systems",
+          "panels": [
+            {
+              "id": "p1",
+              "panel": "builtin-power"
+            },
+            {
+              "id": "p2",
+              "panel": "builtin-lamps"
+            },
+            {
+              "id": "p3",
+              "panel": "builtin-gear-lights"
+            },
+            {
+              "id": "p4",
+              "panel": "builtin-assists"
+            },
+            {
+              "id": "p5",
+              "panel": "builtin-vitals"
+            }
+          ],
+          "forms": {
+            "wide": [
+              {
+                "p": "p1",
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 6
+              },
+              {
+                "p": "p2",
+                "x": 8,
+                "y": 0,
+                "w": 8,
+                "h": 6
+              },
+              {
+                "p": "p3",
+                "x": 16,
+                "y": 0,
+                "w": 8,
+                "h": 6
+              },
+              {
+                "p": "p4",
+                "x": 0,
+                "y": 6,
+                "w": 12,
+                "h": 6
+              },
+              {
+                "p": "p5",
+                "x": 12,
+                "y": 6,
+                "w": 12,
+                "h": 6
+              }
+            ]
+          }
+        }
+      ],
+      "logic": {
+        "on": true,
+        "rules": [
+          {
+            "when": {
+              "any": [
+                {
+                  "signal": "ship.quantum.state",
+                  "is": "aligning"
+                },
+                {
+                  "signal": "ship.quantum.state",
+                  "is": "traveling"
+                }
+              ]
+            },
+            "page": "page-1"
+          },
+          {
+            "when": {
+              "signal": "control.operator_mode",
+              "is": "MINING"
+            },
+            "page": "page-1"
+          },
+          {
+            "when": {
+              "signal": "control.operator_mode",
+              "is": "SALVAGE"
+            },
+            "page": "page-1"
+          },
+          {
+            "when": {
+              "all": [
+                {
+                  "signal": "game.in_ship",
+                  "is": true
+                },
+                {
+                  "any": [
+                    {
+                      "signal": "ship.vehicle_type",
+                      "is": "ground"
+                    },
+                    {
+                      "signal": "ship.vehicle_type",
+                      "is": "gravlev"
+                    },
+                    {
+                      "signal": "ship.vehicle_type",
+                      "is": "boat"
+                    }
+                  ]
+                }
+              ]
+            },
+            "page": "page-1"
+          },
+          {
+            "when": {
+              "signal": "game.in_ship",
+              "is": true
+            },
+            "page": "page-1"
+          },
+          {
+            "when": {
+              "signal": "game.on_foot",
+              "is": true
+            },
+            "page": "page-2"
+          }
+        ],
+        "default": "page-1",
+        "wait_ms": 1000
+      }
+    }
+  ]
+}

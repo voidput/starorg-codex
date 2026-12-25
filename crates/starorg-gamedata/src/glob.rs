@@ -134,6 +134,56 @@ impl Glob {
     }
 }
 
+/// Case-insensitive globs tested together against many paths (every entry name of an
+/// archive): a path is matched in full only when it holds a glob's literal parts in order
+/// (as ASCII, which every archive name is).
+#[derive(Debug, Clone)]
+pub struct GlobSet(Vec<(Vec<String>, Glob)>);
+
+impl GlobSet {
+    pub fn new(globs: &[&str]) -> Self {
+        Self(
+            globs
+                .iter()
+                .map(|g| {
+                    let glob = Glob::new(g);
+                    let mut parts = vec![String::new()];
+                    for t in &glob.toks {
+                        match t {
+                            Tok::Lit(c) if c.is_ascii() => {
+                                if let Some(p) = parts.last_mut() {
+                                    p.push(*c);
+                                }
+                            }
+                            _ => parts.push(String::new()),
+                        }
+                    }
+                    parts.retain(|p| !p.is_empty());
+                    (parts, glob)
+                })
+                .collect(),
+        )
+    }
+
+    /// Whether any glob matches `path` (`/` separated); no glob matches nothing.
+    pub fn is_match(&self, path: &str) -> bool {
+        if self.0.is_empty() {
+            return false;
+        }
+        let lower = path.to_ascii_lowercase();
+        self.0.iter().any(|(parts, glob)| {
+            let mut rest = lower.as_str();
+            parts.iter().all(|p| match rest.find(p.as_str()) {
+                Some(at) => {
+                    rest = &rest[at + p.len()..];
+                    true
+                }
+                None => false,
+            }) && glob.is_match(path)
+        })
+    }
+}
+
 /// Simple case fold, as the JavaScript `i` flag does for the paths seen here.
 fn fold(c: char) -> char {
     let mut l = c.to_lowercase();
@@ -158,6 +208,31 @@ mod tests {
 
     fn m(glob: &str, path: &str) -> bool {
         Glob::new(glob).is_match(path)
+    }
+
+    #[test]
+    fn a_set_matches_what_its_globs_match() {
+        let globs = [
+            "Data/ObjectContainers/**/*.socpak",
+            "**/Libs/Planets/*.resource",
+            "Data/Game?.dcb",
+        ];
+        let set = GlobSet::new(&globs);
+        for p in [
+            "Data/ObjectContainers/a.socpak",
+            "data/objectcontainers/PU/x/a.SOCPAK",
+            "Data/ObjectContainers/a.socpak.bak",
+            "x/Data/ObjectContainers/a.socpak",
+            "Libs/Planets/a.resource",
+            "Data/Libs/Planets/a/b.resource",
+            "Data/Game2.dcb",
+            "Data/Game.dcb",
+            "",
+        ] {
+            let each = globs.iter().any(|g| Glob::new(g).is_match(p));
+            assert_eq!(set.is_match(p), each, "{p}");
+        }
+        assert!(!GlobSet::new(&[]).is_match("a"));
     }
 
     // Cases from sc-gamedata src/glob.test.ts.

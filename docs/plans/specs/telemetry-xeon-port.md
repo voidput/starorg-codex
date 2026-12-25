@@ -285,7 +285,7 @@ engine reports what holds now as `active`, so "Holding now" shows in the browser
 | Shield face names (front, back, ...) | the frame does not label faces; order is unverified |
 | Quantum destination, ETA and distance as anything but "shown when present" | never seen in a real frame (`api-reference.md`: "not seen") |
 | Jurisdiction from the frame as the source of truth | not seen in a real frame; the Game.log zone notice stays the fallback |
-| `atmospheric_density`, `boost.output`, weapon list, turret block | not asked for; no reference UI for them |
+| `atmospheric_density`, `boost.output`, turret block | not asked for; no reference UI for them (the weapon list came with 2.0: guns by name with their state; the frame has no heat and no ammunition) |
 | Altitude in deep space | the game sends a sentinel; shown as "No ground below" |
 
 ## Package B: farm and cooldown stages (Missions tab)

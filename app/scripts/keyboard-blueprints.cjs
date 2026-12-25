@@ -160,7 +160,7 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
   await page.keyboard.press('Enter');
   const tab = page.getByRole('tab', { name: /^Blueprints/ });
   await tab.waitFor();
-  check('Edit blueprint markers opens Enhancements → Blueprints', (await tab.getAttribute('aria-selected')) === 'true' && (await page.getByRole('switch', { name: /^Mark blueprints you own/ }).count()) === 1);
+  check('Edit blueprint markers opens Enhancements > Blueprints', (await tab.getAttribute('aria-selected')) === 'true' && (await page.getByRole('switch', { name: /^Mark blueprints you own/ }).count()) === 1);
   check('no [Owned] switch left under Missions', await (async () => {
     await page.getByRole('tab', { name: /^Missions/ }).click();
     return (await page.getByRole('switch', { name: /\[Owned\]|\[Missing\]|\[BP/ }).count()) === 0 && (await page.getByText('Open blueprint markers').isVisible());

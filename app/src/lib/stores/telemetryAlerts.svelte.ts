@@ -11,21 +11,32 @@
  * (telemetryAlerts.ts), so two never talk at once. A Game.log event's sound (`sound_only`) is
  * a sound only: no toast, no Alerts panel entry.
  *
- * Who plays (soundPlan.ts `playsHere`): the display window while it is open and "Play sounds in
- * the display window" is on, else the main window; never both. Both windows read the settings
+ * Who plays (soundPlan.ts `playsHere`): the display window while it is open, "Play sounds in
+ * the display window" is on and its audio runs, else the main window; never both. The display
+ * writes whether its audio runs (display.ts `DISPLAY_AUDIO_KEY`) and the main window reads it
+ * when an alert comes, so a display that waits for a tap (opened with the game, never focused)
+ * hands its sounds to the main window instead of dropping them. With several displays open the
+ * lowest one is the display that plays; the others follow which lower ones are open and stay
+ * silent, also until they know.
+ *
+ * Both windows keep their audio running (alertSound.ts `keepAudioAlive`: a tap or key, focus,
+ * visibility and device changes) and pump the queue again on focus and visibility, since a
+ * hidden or minimised window's timers run late. Both windows read the settings
  * again the moment either changes them (`telemetry-alerts` event from configure, mute and a
  * deleted sound), so the owner and Mute agree across windows at once: no polling. The quick Mute
  * sends the switch alone (`muteAlerts`), so it never writes a window's older copy of the rest.
  * Mute, "critical only" and the volumes act on the sound only: toasts and the panel stay.
  */
 import { api, toContractError } from '@/lib/contract/client';
-import { windowLabel } from '@/lib/display';
+import { DISPLAY_SLOTS, displaySlot, isDisplayWindow, lowestSlot, readDisplayAudio, windowLabel, writeDisplayAudio, type DisplaySlot } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
 import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
-import { topFired, type FrameFire } from '@/lib/alertFrame';
+import { topFired, type NowFire } from '@/lib/alertFrame';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
 import { sampleLine } from '@/lib/voicePacks';
-import { canPlay, forgetFile, onAudioState, playSteps, prepare, setFileLoader, stopAll, unlock } from '@/lib/alertSound';
+import { packsApi } from '@/lib/contract/packs';
+import { parsePackFileId } from '@/lib/packSounds';
+import { canPlay, ensureRunning, forgetFile, keepAudioAlive, onAudioState, playSteps, prepare, rest, setFileLoader, stopAll, unlock, warmVoices } from '@/lib/alertSound';
 import { dismiss, toast } from './toast.svelte';
 
 const TOAST_MS = { info: 5000, warn: 8000, critical: 12_000 } as const;
@@ -49,22 +60,30 @@ class TelemetryAlertsState {
   fileProblem = $state<string | null>(null);
   /** Why the last Test played nothing, for a note next to it. */
   testSilence = $state<{ rule: string; why: Silence } | null>(null);
-  /** The display window is open (the main window's view of it). */
-  displayOpen = $state(false);
+  /** The displays that are open: all of them in the main window, the lower ones in a display. */
+  openDisplays = $state.raw<readonly DisplaySlot[]>([]);
+  /** A display is open (the main window's view of it). */
+  displayOpen = $derived(this.openDisplays.length > 0);
+  /** Which display this is (1 in the main window). */
+  private slot: DisplaySlot = typeof window === 'undefined' ? 1 : displaySlot(window.location.search);
+  /** In a display: whether the lower ones have been asked yet. */
+  private lowerKnown = $state(false);
+  /** This display is the lowest open one, the one that plays. */
+  private lowest = $derived(this.slot === 1 || (this.lowerKnown && this.openDisplays.length === 0));
   /** This is the display window. */
   inDisplay = $state(false);
   /** This window's audio runs (browsers start it only after a tap). */
   audioRunning = $state(false);
   /** The most severe alert of the last event that fired one, numbered (the display window's
-   *  edge frame, AlertFrame.svelte); sound-only ones and alerts with notifications off are not. */
-  fire = $state.raw<FrameFire | null>(null);
+   *  edge frame and its words, AlertFrame.svelte and AlertNow.svelte); sound-only ones and alerts with notifications off are not. */
+  fire = $state.raw<NowFire | null>(null);
 
   settings = $derived(this.view?.settings ?? null);
   sounds = $derived(this.view?.settings.sounds ?? null);
   /** The quick Mute button's state: sound is on and muted. */
   muted = $derived(!!this.view && this.view.settings.notifications === 'in_app_sound' && this.view.settings.sounds.muted);
   /** The display window plays the sounds but its audio waits for a tap (the bar says so). */
-  needsTap = $derived(this.inDisplay && !this.audioRunning && !!this.view && this.view.settings.notifications === 'in_app_sound' && !this.view.settings.sounds.muted && this.view.settings.sounds.display);
+  needsTap = $derived(this.inDisplay && this.lowest && !this.audioRunning && !!this.view && this.view.settings.notifications === 'in_app_sound' && !this.view.settings.sounds.muted && this.view.settings.sounds.display);
 
   private queue = new AlertAudioQueue();
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -73,12 +92,44 @@ class TelemetryAlertsState {
   private followingAlerts = false;
 
   constructor() {
-    setFileLoader(async (id) => bytesOf((await telemetryApi.soundData(id)).data));
+    // Own library files by id; a content pack's sound (`pack:<pack>:<sound>`, Settings ->
+    // Add-ons) by its pack and sound ids, through the same decode, cap and fallback.
+    setFileLoader(async (id) => {
+      const p = parsePackFileId(id);
+      return bytesOf(p ? (await packsApi.soundData(p.pack, p.sound, null)).data : (await telemetryApi.soundData(id)).data);
+    });
+  }
+
+  /** Whether this window may play sound (the choice is "In app + sound"). */
+  private wantsSound(): boolean {
+    return this.view?.settings.notifications === 'in_app_sound';
+  }
+
+  /** A stream (or replay) runs: the main window keeps its audio ready only then. */
+  private streamActive = false;
+
+  /**
+   * The main window: a stream started or stopped. With sound chosen, the audio is made and
+   * resumed when it starts (the first alert still awaits it itself); with no stream it rests
+   * (suspended once nothing sounds), so the app idle in the tray keeps no audio output open.
+   */
+  setStreamActive(active: boolean): void {
+    if (this.inDisplay || active === this.streamActive) return;
+    this.streamActive = active;
+    if (active && this.wantsSound()) void ensureRunning();
+    else if (!active) rest();
+  }
+
+  /** The main window with no stream: back to rest after a Test, a preview or a setting. */
+  private idleRest(): void {
+    if (!this.inDisplay && !this.streamActive) rest();
   }
 
   private takeView(v: TelemetryAlerts): TelemetryAlerts {
     this.view = v;
     this.recent = v.recent;
+    // Sound is chosen while a stream runs: start the audio now, not when the first alert comes.
+    if (v.settings.notifications === 'in_app_sound' && this.streamActive && !this.inDisplay) void ensureRunning();
     if (v.settings.notifications !== 'in_app_sound' || v.settings.sounds.muted) {
       this.queue.clear();
       stopAll();
@@ -98,34 +149,75 @@ class TelemetryAlertsState {
       .catch(() => {});
   }
 
-  /** The main window follows whether the display window is open (who plays) and the settings. Once. */
+  /** Follow which displays are open (who plays; a display needs only the lower ones) and the settings. Once. */
   watch(): void {
     if (this.watching || typeof window === 'undefined') return;
     this.watching = true;
     this.followAlerts();
-    if (this.inDisplay) return;
-    telemetryApi
-      .displayStatus()
-      .then((d) => (this.displayOpen = d.open))
+    // From the address, not `inDisplay`: the bar's mute button asks before DisplayApp has set it.
+    const mine = isDisplayWindow(window.location.search) ? DISPLAY_SLOTS.filter((s) => s < this.slot) : DISPLAY_SLOTS;
+    if (!mine.length) return;
+    // An event is newer than the answer to the first question: it wins.
+    const heard = new Set<DisplaySlot>();
+    const set = (slot: DisplaySlot, open: boolean) => {
+      if (mine.includes(slot)) this.openDisplays = [...this.openDisplays.filter((s) => s !== slot), ...(open ? [slot] : [])];
+    };
+    void api
+      .onTelemetryDisplay((d) => {
+        heard.add(d.slot);
+        set(d.slot, d.open);
+      })
       .catch(() => {});
-    void api.onTelemetryDisplay((d) => (this.displayOpen = d.open)).catch(() => {});
+    void Promise.allSettled(mine.map((s) => telemetryApi.displayStatus(s).then((d) => !heard.has(s) && set(s, d.open)))).then(() => (this.lowerKnown = true));
+  }
+
+  /**
+   * The main window, at start: warm the speech voices, read the settings, follow the display
+   * and keep the audio running while a stream runs with sound chosen (a tap or key, focus,
+   * visibility, a device change). No audio context at launch: `setStreamActive` and the first
+   * alert make it. Returns the stop.
+   */
+  followInMain(): () => void {
+    this.watch();
+    warmVoices();
+    void this.refresh();
+    this.audioRunning = canPlay();
+    const offAudio = onAudioState((r) => (this.audioRunning = r));
+    const offAlive = keepAudioAlive({ wants: () => this.wantsSound() && this.streamActive, onWake: () => this.pump() });
+    return () => {
+      offAudio();
+      offAlive();
+    };
   }
 
   /**
    * The display window: read the settings now and on every change, follow whether its audio
-   * runs, and let a tap anywhere start it (browsers need a gesture). Returns the stop.
+   * runs and tell the main window (`DISPLAY_AUDIO_KEY`), and let a tap anywhere start it
+   * (browsers need a gesture). Returns the stop.
    */
   followInDisplay(): () => void {
     this.inDisplay = true;
     void this.load();
     prepare();
-    this.audioRunning = canPlay();
-    const offAudio = onAudioState((r) => (this.audioRunning = r));
-    const tap = () => unlock();
-    window.addEventListener('pointerdown', tap, { capture: true });
+    const store = typeof localStorage === 'undefined' ? null : localStorage;
+    let told: boolean | null = null;
+    const tell = (r: boolean) => {
+      this.audioRunning = r;
+      if (r === told) return;
+      told = r;
+      writeDisplayAudio(store, r, this.slot);
+    };
+    tell(canPlay());
+    const offAudio = onAudioState(tell);
+    const offAlive = keepAudioAlive({ onWake: () => this.pump() });
+    // Closing: the main window plays until a display says otherwise.
+    const closing = () => writeDisplayAudio(store, false, this.slot);
+    window.addEventListener('pagehide', closing);
     return () => {
       offAudio();
-      window.removeEventListener('pointerdown', tap, { capture: true });
+      offAlive();
+      window.removeEventListener('pagehide', closing);
+      closing();
     };
   }
 
@@ -160,6 +252,7 @@ class TelemetryAlertsState {
       throw e;
     } finally {
       this.busy = false;
+      this.idleRest();
     }
   }
 
@@ -185,6 +278,7 @@ class TelemetryAlertsState {
       toast('error', 'Could not change Mute', toContractError(e).message);
     } finally {
       this.busy = false;
+      this.idleRest();
     }
   }
 
@@ -212,7 +306,7 @@ class TelemetryAlertsState {
   take(fired: readonly TelemetryAlert[], quiet = false): void {
     if (fired.length === 0) return;
     const top = this.view?.settings.notifications === 'off' ? null : topFired(fired);
-    if (top) this.fire = { ...top, seq: (this.fire?.seq ?? 0) + 1 };
+    if (top) this.fire = { ...top, seq: (this.fire?.seq ?? 0) + 1, at: Date.now() };
     if (!quiet) {
       const listed = fired.filter((a) => !a.sound_only);
       if (listed.length) this.recent = mergeRecent(this.recent, listed, this.view?.recent_max ?? 50);
@@ -222,13 +316,17 @@ class TelemetryAlertsState {
 
   /** Whether this window plays (one owner; see the file doc). `quiet`: the display window. */
   private plays(quiet: boolean): boolean {
-    return playsHere(this.view?.settings.sounds.display ?? null, quiet, this.displayOpen);
+    const displayAudio = quiet ? this.audioRunning : readDisplayAudio(typeof localStorage === 'undefined' ? null : localStorage, lowestSlot(this.openDisplays) ?? 1);
+    return playsHere(this.view?.settings.sounds.display ?? null, quiet, this.displayOpen, displayAudio, this.lowest);
   }
 
   private deliver(list: readonly TelemetryAlert[], quiet: boolean, test: boolean): void {
     // The backend sends alerts only while notifications are on; a choice just switched off wins.
     if (this.view && this.view.settings.notifications === 'off') return;
     const play = test ? !quiet : this.plays(quiet);
+    // The display owns the sound but its audio does not run (the main window plays this one):
+    // try to start it, so the next alert is its own again.
+    if (quiet && !play && !test && this.lowest && this.view?.settings.sounds.display && !this.audioRunning) void ensureRunning();
     for (const a of list) {
       if (!quiet && !a.sound_only) {
         const old = this.toastOf.get(a.rule);
@@ -252,15 +350,16 @@ class TelemetryAlertsState {
         void playSteps(steps, n.alert.severity).then((p) => {
           if (p.fileFailed) this.fileProblem = `An own sound could not play (${p.fileFailed}); its tone played instead.`;
           // The real length (an own file's) holds the next alert back, not the guess.
-          this.queue.played(n.alert, now, p.ms, p.voiceEndMs);
+          this.queue.played(n.alert, now, p.ms, p.voiceEndMs, p.toneInstead, p.waitMs);
           this.schedule();
+          this.idleRest();
         });
       }
     }
     this.schedule();
   }
 
-  /** Wake `pump` when the queue may start something. */
+  /** Wake `pump` when the queue may start something (focus and visibility wake it too: timers run late in a hidden window). */
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -313,12 +412,14 @@ class TelemetryAlertsState {
   /** Play one library sound now (the library's play button), at this window's tone volume. */
   async preview(id: string): Promise<void> {
     unlock();
+    await ensureRunning();
     const s = this.view?.settings.sounds;
     const base = s ? prefsOf(s) : DEFAULT_PREFS;
     const { steps } = playbackSteps({ tone: null, speech: null, file: id, fallback_tone: 'info', voice: null }, 'critical', { ...base, muted: false, critical_only: false });
     stopAll();
     const p = await playSteps(steps);
     this.fileProblem = p.fileFailed ? `This sound could not play here (${p.fileFailed}).` : null;
+    this.idleRest();
   }
 
   /**
@@ -326,18 +427,24 @@ class TelemetryAlertsState {
    * one), or a sample sentence in this computer's voice, at this window's spoken-callout volume.
    * Returns why nothing played, or null.
    */
-  async previewVoice(voice: string): Promise<string | null> {
+  /** `rule`: a line of a voice pack added in Settings -> Add-ons (bundled packs pick their own sample). */
+  async previewVoice(voice: string, rule?: string | null): Promise<string | null> {
     unlock();
+    // The click's resume finishes before the line plays (the first click after launch used to miss it).
+    await ensureRunning();
     const s = this.view?.settings.sounds;
     const base = s ? prefsOf(s) : DEFAULT_PREFS;
-    const line = sampleLine(voice);
+    const line = rule ? { rule, text: 'Voice test' } : sampleLine(voice);
     const plan = { tone: null, speech: line?.text ?? 'Missile inbound', file: null, fallback_tone: 'critical', voice: line ? { pack: voice, rule: line.rule } : null };
     const { steps, silence } = playbackSteps(plan, 'critical', { ...base, muted: false, critical_only: false });
     if (silence === 'volume') return 'The volume is at 0.';
     stopAll();
     const p = await playSteps(steps);
-    if (line && p.voiceEndMs === null && canPlay()) return 'The recorded line could not play here; this computer\'s voice spoke it.';
-    if (!canPlay()) return 'Sound has not started in this window yet: try again.';
+    const running = canPlay();
+    this.idleRest();
+    if (p.toneInstead) return line ? 'The recorded line could not play here and this computer has no speech voice, so a tone played.' : 'This computer has no speech voice, so a tone played instead.';
+    if (line && p.voiceEndMs === null && running) return 'The recorded line could not play here; this computer\'s voice spoke it.';
+    if (!running) return 'Sound has not started in this window yet: try again.';
     return null;
   }
 }

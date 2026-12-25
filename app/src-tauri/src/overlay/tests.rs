@@ -142,6 +142,7 @@ fn hub_alert(rule: &str, sev: Severity, value: Option<f64>) -> HubAlert {
         test: false,
         boot: "b".into(),
         supersedes: vec![],
+        plan: None,
     }
 }
 
@@ -620,6 +621,84 @@ fn alert_words_come_from_the_table_and_filters_apply() {
 // Views and URLs
 // ---------------------------------------------------------------------------------------
 
+fn plan(
+    tone: Option<&str>,
+    speech: Option<&str>,
+    file: Option<&str>,
+    voice: Option<(&str, &str)>,
+) -> starorg_telemetry::alerts::SoundPlan {
+    starorg_telemetry::alerts::SoundPlan {
+        tone: tone.map(Into::into),
+        speech: speech.map(Into::into),
+        file: file.map(Into::into),
+        fallback_tone: "critical".into(),
+        voice: voice.map(|(pack, rule)| starorg_core::telemetry::sounds::VoiceLine {
+            pack: pack.into(),
+            rule: rule.into(),
+        }),
+    }
+}
+
+#[test]
+fn overlay_sound_never_carries_words_and_keeps_only_the_apps_own_ids() {
+    let words = format!("{ALERT_TEXT} {PLACE} {HANDLE} {SHARD}");
+    // Tone and spoken words: the tone, `spoken`, never the words.
+    let s = overlay_sound(&plan(Some("siren"), Some(&words), None, None)).unwrap();
+    assert_eq!(
+        s,
+        json!({"tone": "siren", "voice": null, "fallback_tone": "critical", "spoken": true})
+    );
+    // A bundled pack's line: its ids only.
+    let s = overlay_sound(&plan(
+        None,
+        Some(&words),
+        None,
+        Some(("butler", "hull_critical")),
+    ))
+    .unwrap();
+    assert_eq!(
+        s["voice"],
+        json!({"pack": "butler", "rule": "hull_critical"})
+    );
+    assert_eq!(s["tone"], Value::Null);
+    // Spoken alone with no line: nothing but the stand-in's tone id goes (the page plays it).
+    let s = overlay_sound(&plan(None, Some(&words), None, None)).unwrap();
+    assert_eq!(s["spoken"], true);
+    assert_eq!(s["tone"], Value::Null);
+    // An own file stays on the PC: its severity's tone instead.
+    let s = overlay_sound(&plan(None, None, Some("0123456789abcdef"), None)).unwrap();
+    assert_eq!(s["tone"], "critical");
+    assert!(!s.to_string().contains("0123456789abcdef"));
+    // Ids that are not the app's own are left out.
+    assert!(overlay_sound(&plan(Some("<script>"), None, None, None)).is_none());
+    let s = overlay_sound(&plan(
+        Some("warn"),
+        Some(&words),
+        None,
+        Some(("nope", "hull_critical")),
+    ))
+    .unwrap();
+    assert_eq!(s["voice"], Value::Null);
+    let mut bad = plan(Some("warn"), None, None, None);
+    bad.fallback_tone = "../x".into();
+    assert!(overlay_sound(&bad).is_none());
+    // Words never reach the JSON in any of these.
+    for p in [
+        plan(
+            Some("siren"),
+            Some(&words),
+            None,
+            Some(("butler", "hull_critical")),
+        ),
+        plan(None, Some(&words), None, None),
+    ] {
+        let t = overlay_sound(&p).unwrap().to_string();
+        for canary in [ALERT_TEXT, PLACE, HANDLE, SHARD] {
+            assert!(!t.contains(canary), "{t}");
+        }
+    }
+}
+
 #[test]
 fn presets_are_safe_and_sized_as_the_spec_says() {
     let sizes = [
@@ -821,7 +900,7 @@ fn no_action_in_the_overlay_sources() {
 
 const MANIFEST_JSON: &str = r#"{
  "overlay.html": {"file": "assets/overlay-a1.js", "css": ["assets/overlay-b2.css"], "imports": ["_shared-c3.js"]},
- "_shared-c3.js": {"file": "assets/shared-c3.js"},
+ "_shared-c3.js": {"file": "assets/shared-c3.js", "assets": ["assets/v-1.ogg"]},
  "remote.html": {"file": "assets/remote-d4.js", "imports": ["_shared-c3.js"]},
  "index.html": {"file": "assets/index-e5.js"}
 }"#;
@@ -834,6 +913,7 @@ fn assets() -> Arc<MemoryAssets> {
         f("assets/overlay-a1.js", "js"),
         f("assets/overlay-b2.css", "css"),
         f("assets/shared-c3.js", "shared"),
+        f("assets/v-1.ogg", "voice"),
         f("assets/remote-d4.js", "remote"),
         f("assets/index-e5.js", "main"),
         f("index.html", "<html>main</html>"),
@@ -1009,6 +1089,13 @@ fn serves_the_page_and_its_closure_only_with_its_headers() {
         200,
         "shared chunks belong to both"
     );
+    // A voice line: read on its first request, then the same bytes.
+    for _ in 0..2 {
+        let v = get(port, "/assets/v-1.ogg");
+        assert_eq!(v.status, 200);
+        assert_eq!(v.header("content-type").as_deref(), Some("audio/ogg"));
+        assert_eq!(v.body, b"voice");
+    }
     for p in [
         "/assets/index-e5.js",
         "/assets/remote-d4.js",
@@ -1354,6 +1441,80 @@ fn notifications_gate_lets_only_test_alerts_through_without_a_backend() {
     got.push_str(&drain(&mut c, 400));
     assert_eq!(got.matches("event: alert\n").count(), 1, "{got}");
     assert!(!got.contains(ALERT_TEXT));
+}
+
+#[test]
+fn alert_sounds_reach_only_an_overlay_that_plays_them_and_shows_the_alert() {
+    let (h, hub, port) = host();
+    let b = Arc::new(crate::contract::mock::MockBackend::default());
+    b.tele().alerts.notifications = starorg_telemetry::alerts::Notifications::InAppSound;
+    h.attach_backend(Arc::downgrade(&b) as BackendRef);
+    let mut saved = toml::Table::new();
+    let on: toml::Table = toml::from_str("[sound]\nplay = true").unwrap();
+    saved.insert("alerts".into(), toml::Value::Table(on.clone()));
+    // The full overlay plays too, but its filter leaves warnings out.
+    let mut full = on;
+    full.insert(
+        "alerts".into(),
+        toml::Value::Table(toml::from_str("min_severity = \"critical\"").unwrap()),
+    );
+    saved.insert("full".into(), toml::Value::Table(full));
+    h.set_views(saved);
+    let (mut c, mut got) = stream(port, "alerts");
+    read_until(&mut c, &mut got, "\"sound\":true");
+    let (mut q, mut quiet) = stream(port, "mission");
+    read_until(&mut q, &mut quiet, "event: hello\n");
+    let (mut f, mut fgot) = stream(port, "full");
+    read_until(&mut f, &mut fgot, "event: hello\n");
+    wait("connected", || h.open_streams() == 3);
+    std::thread::sleep(Duration::from_millis(400));
+    let mut a = real_alert("shields_low", Severity::Warn, 0.2);
+    a.plan = Some(plan(Some("siren"), Some(ALERT_TEXT), None, None));
+    hub.push_alerts(&[a]);
+    read_until(&mut c, &mut got, "event: alert\n");
+    read_until(&mut c, &mut got, "\"spoken\":true");
+    assert!(got.contains("\"tone\":\"siren\""), "{got}");
+    assert!(!got.contains(ALERT_TEXT), "words served: {got}");
+    fgot.push_str(&drain(&mut f, 600));
+    assert!(!fgot.contains("event: alert\n"), "filtered out: {fgot}");
+    assert!(
+        !fgot.contains("siren"),
+        "a filtered alert is not heard: {fgot}"
+    );
+    quiet.push_str(&drain(&mut q, 200));
+    assert!(!quiet.contains("siren") && !quiet.contains("\"sound\":true"));
+    // Turned off: the next alert comes without a sound.
+    h.set_views(toml::Table::new());
+    read_until(&mut c, &mut got, "\"sound\":false");
+    let mut a = real_alert("hull_critical", Severity::Critical, 0.2);
+    a.plan = Some(plan(Some("pulse"), None, None, None));
+    hub.push_alerts(&[a]);
+    read_until(&mut c, &mut got, "\"Hull critical\"");
+    got.push_str(&drain(&mut c, 300));
+    assert!(!got.contains("pulse"), "{got}");
+}
+
+#[test]
+fn a_test_card_plays_a_tone_only_where_sounds_are_on() {
+    let (h, _hub, port) = host();
+    let mut saved = toml::Table::new();
+    saved.insert(
+        "alerts".into(),
+        toml::Value::Table(toml::from_str("[sound]\nplay = true").unwrap()),
+    );
+    h.set_views(saved);
+    let (mut c, mut got) = stream(port, "alerts");
+    read_until(&mut c, &mut got, "event: hello\n");
+    let (mut f, mut fgot) = stream(port, "full");
+    read_until(&mut f, &mut fgot, "event: hello\n");
+    wait("connected", || h.open_streams() == 2);
+    std::thread::sleep(Duration::from_millis(300));
+    h.test_alert(None);
+    read_until(&mut c, &mut got, "event: alert\n");
+    read_until(&mut c, &mut got, "\"fallback_tone\":\"critical\"");
+    read_until(&mut f, &mut fgot, "event: alert\n");
+    fgot.push_str(&drain(&mut f, 300));
+    assert!(!fgot.contains("fallback_tone"), "{fgot}");
 }
 
 #[test]

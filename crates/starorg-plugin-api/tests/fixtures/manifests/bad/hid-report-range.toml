@@ -1,0 +1,11 @@
+# expect: capabilities.hid[0].feature_reports Hid
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[capabilities]
+hid = [{ vendor = 1, usage_page = 2, feature_reports = [256] }]

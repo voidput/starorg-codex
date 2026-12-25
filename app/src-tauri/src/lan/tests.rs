@@ -67,6 +67,7 @@ fn secret_events() -> (Vec<TelemetryEvent>, Vec<String>) {
         raw: secret_frame(),
         qt_floor: None,
         qt_no_data: false,
+        guns: Vec::new(),
     };
     let ev = TelemetryEvent::of(
         3,
@@ -852,6 +853,7 @@ fn the_quantum_floor_reaches_the_lan_device_as_the_app_has_it() {
         raw: json!({}),
         qt_floor: Some(floor),
         qt_no_data: false,
+        guns: Vec::new(),
     };
     let e = TelemetryEvent::of(
         3,
@@ -865,6 +867,27 @@ fn the_quantum_floor_reaches_the_lan_device_as_the_app_has_it() {
     );
     assert_eq!(p["frame"]["qt_floor"], full["frame"]["qt_floor"]);
     assert_eq!(p["frame"]["qt_no_data"], json!(false));
+}
+
+#[test]
+fn a_device_gets_the_guns_without_the_number_of_the_item() {
+    let (mut evs, _) = secret_events();
+    let f = evs[0].frame.as_mut().expect("a frame");
+    f.raw["weapons"] = json!({"weapons": [
+        {"name": "KLWE_LaserRepeater_S2_902136318936", "is_powered": true, "ready_to_fire": false},
+        {"name": "KLWE_LaserRepeater_S2"},
+        {"name": null},
+        {"name": "_12"},
+    ]});
+    let v = project::remote_event(&evs[0], false);
+    assert!(!v.to_string().contains("902136318936"), "{v}");
+    let guns = &v["frame"]["raw"]["weapons"]["weapons"];
+    assert_eq!(
+        guns[0],
+        json!({"name": "KLWE_LaserRepeater_S2", "is_powered": true, "ready_to_fire": false})
+    );
+    assert_eq!(guns[1]["name"], "KLWE_LaserRepeater_S2");
+    assert_eq!(guns[2]["name"], Value::Null);
 }
 
 #[test]
@@ -1071,6 +1094,7 @@ fn plain_frame(seq: u64) -> TelemetryEvent {
             raw,
             qt_floor: None,
             qt_no_data: false,
+            guns: Vec::new(),
         })),
     )
 }
@@ -1502,6 +1526,40 @@ fn a_device_s_stream_starts_and_holds_the_live_stream_until_the_last_one_leaves(
         host.target().is_none()
     });
     assert!(host.background().is_none());
+}
+
+/// Two channels carry the telemetry line and the game runs on the one that is not first: a
+/// device alone (no Live page open) gets the running game's channel.
+#[test]
+fn a_device_alone_gets_the_channel_whose_game_runs() {
+    use crate::contract::telemetry::TelemetryBackend;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let ptu_lines = lan.b.tele().lines.values().next().copied().unwrap();
+    let other = crate::contract::types::ChannelRef {
+        channel: "LIVE".into(),
+        ..ptu()
+    };
+    lan.b.set_game_version(&other, "5.0.0");
+    lan.b
+        .tele()
+        .lines
+        .insert(format!("{}/{}", other.install, other.channel), ptu_lines);
+    for game in [ptu(), other.clone()] {
+        let idle = if game == other { ptu() } else { other.clone() };
+        lan.b.set_game_running(&idle, false);
+        lan.b.set_game_running(&game, true);
+        let st = lan.b.telemetry_status().unwrap();
+        assert_eq!(crate::telemetry::set_up_channels(&st.channels).len(), 2);
+        assert_eq!(lan.b.telemetry_background_pick(&st), Some(game.clone()));
+        let mut d = lan.pair("Phone");
+        let (c, _) = d.events();
+        until("the running game's channel streams", || {
+            host.runs_detached(&game)
+        });
+        drop(c);
+        until("stopped after the device left", || host.target().is_none());
+    }
 }
 
 /// A device back within the grace keeps the stream: no stop and start.
@@ -2649,6 +2707,7 @@ impl Lan {
                 id: d.id.clone(),
                 name: None,
                 allow_actions: Some(on),
+                screens: None,
             })
             .unwrap();
     }
@@ -2897,6 +2956,7 @@ fn turning_actions_off_fails_closed_when_the_device_list_cannot_be_saved() {
             id: d.id.clone(),
             name: None,
             allow_actions: Some(false),
+            screens: None,
         });
     assert!(off.is_err(), "the failed save is reported");
     assert_eq!(
@@ -3069,6 +3129,10 @@ fn a_device_never_reaches_the_pc_s_lan_commands() {
     assert_eq!(a.status, 404, "{}", a.body);
     for (name, body) in [
         ("lan_device_remove", json!({"req": {"id": d.id}})),
+        (
+            "lan_device_screen",
+            json!({"req": {"id": d.id, "screen": PHONE_SCREEN}}),
+        ),
         ("lan_devices_clear", json!({})),
         ("lan_pair_begin", json!({})),
         ("lan_configure", json!({})),
@@ -3138,4 +3202,901 @@ fn the_backend_tells_lan_view_when_the_ship_maker_setting_changes() {
     s.appearance.maker_accent = MakerAccent::Default;
     b.save_settings(s).unwrap();
     assert!(!b.telemetry_host().lan().maker_auto());
+}
+
+// ---- Screens on a device (lan/screens.rs) --------------------------------------------------
+
+/// A made-up path in a field no design has.
+const FAKE_PATH: &str = "C:/Users/Fake_Pilot_Zq9/secret";
+/// A made-up log watch name.
+const FAKE_WATCH: &str = "Watch for Qx7";
+
+impl Lan {
+    fn screens(&self, d: &Dev, on: bool) {
+        self.b
+            .lan_device_update(crate::contract::lan::LanDeviceUpdate {
+                id: d.id.clone(),
+                name: None,
+                allow_actions: None,
+                screens: Some(on),
+            })
+            .unwrap();
+    }
+
+    /// A device that asks to pair; its request, not answered yet.
+    fn ask_to_pair(&self, name: &str) -> String {
+        self.host().pair_begin().unwrap();
+        let p = self.status().pairing.expect("window open");
+        let secret = p.url.split("#q=").nth(1).unwrap().to_owned();
+        let key = device::key(Via::Qr, &secret);
+        let proof = hex(&pairing::proof(&key, nonce(), name));
+        let a = post(
+            self.port,
+            "/api/pair",
+            &json!({"nonce": nonce(), "name": name, "via": "qr", "proof": proof}),
+        );
+        a.json()["request"].as_str().unwrap().to_owned()
+    }
+
+    /// The layouts file with one design, one panel and one look it uses, and one of each it
+    /// does not.
+    fn save_layouts(&self) {
+        use crate::contract::cockpit::{CockpitBackend as _, CockpitDoc, CockpitLayoutsSave};
+        let panel = |label: &str| {
+            json!({
+                "format": "starorg-codex-panel", "version": 1, "name": label, "file": FAKE_PATH,
+                "size": {"default": [8, 6], "min": [4, 3], "max": [24, 12]},
+                "elements": [
+                    {"kind": "readout", "at": [0, 0, 12, 6], "signal": "ship.speed", "label": "Speed", "raw": {"path": FAKE_PATH}},
+                    {"kind": "readout", "at": [0, 6, 12, 6], "signal": "game.log.watch1.count", "label": FAKE_WATCH},
+                    {"kind": "button", "at": [12, 0, 12, 6], "action": "v_lights", "label": "Lights"},
+                    {"kind": "lamp", "at": [12, 6, 12, 6], "signal": "control.gear", "map": {"DOWN": "Down"}},
+                    {"kind": "later", "at": [0, 12, 12, 6], "source": FAKE_PATH}
+                ]
+            })
+        };
+        let look = json!({"format": "starorg-codex-look", "version": 1, "name": "L", "colour": {"bg": "#000000", "x": FAKE_PATH}, "from": FAKE_PATH});
+        let doc: CockpitDoc = serde_json::from_value(json!({
+            "v": 1, "rev": 0,
+            "panels": {"panel-a": panel("Used"), "panel-b": panel("Not used")},
+            "looks": {"look-a": look, "look-b": look},
+            "layouts": [
+                {"kind": "design", "id": "mine", "name": "My\u{202e} screen", "made_for": "touch", "origin": FAKE_PATH,
+                 "hints": {"shape": "tall", "look": "look-a"},
+                 "pack_items": {"x": {"pack": "Some pack", "name": FAKE_PATH}},
+                 "pages": [{"id": "p1", "name": "Main",
+                            "panels": [{"id": "a", "panel": "panel-a"}, {"id": "b", "panel": "builtin-speed"}, {"id": "c", "panel": "../x"}],
+                            "forms": {"tall": [{"p": "a", "x": 0, "y": 0, "w": 24, "h": 6}]}}]},
+                {"kind": "later", "id": "other", "path": FAKE_PATH}
+            ],
+            "overlays": {"panel-1": {"name": "Stream", "panel": "panel-b", "look": "hud", "w": 400, "h": 300}}
+        }))
+        .unwrap();
+        self.b
+            .cockpit_layouts_save(CockpitLayoutsSave { doc, base_rev: 0 })
+            .unwrap();
+    }
+}
+
+#[test]
+fn screens_answer_only_a_paired_device_whose_switch_is_on() {
+    let lan = Lan::new();
+    lan.save_layouts();
+    // No signature: nothing, whatever the switch.
+    for p in ["cockpit_signals", "cockpit_screens"] {
+        assert_eq!(
+            post(lan.port, &format!("/api/c/{p}"), &json!({})).status,
+            401
+        );
+    }
+    let mut d = lan.pair("Test phone");
+    let mut other = lan.pair("Test tablet");
+    // Off as paired: refused, and the page is not told of a tab.
+    let views = |d: &mut Dev| {
+        lock(&lan.host().core.reads).clear();
+        [
+            d.call("cockpit_signals", &json!({"ids": ["ship.speed"]})),
+            d.call("cockpit_screens", &json!({})),
+            d.call("cockpit_screens", &json!({"id": "mine"})),
+        ]
+    };
+    for a in views(&mut d) {
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (403, "{\"error\":\"screens_off\"}")
+        );
+    }
+    assert!(d.signed("/api/me", &json!({})).json()["screens"].is_null());
+    // On for this device only.
+    lan.screens(&d, true);
+    for a in views(&mut d) {
+        assert_eq!(a.status, 200, "{}", a.body);
+    }
+    assert_eq!(
+        d.signed("/api/me", &json!({})).json()["screens"],
+        json!(true)
+    );
+    for a in views(&mut other) {
+        assert_eq!(a.status, 403);
+    }
+    // Off again: the next request is refused, in the same session.
+    lan.screens(&d, false);
+    for a in views(&mut d) {
+        assert_eq!(a.status, 403);
+    }
+    // Nothing a device sends reaches the switch or the file.
+    for n in [
+        "telemetry_signals",
+        "lan_device_update",
+        "lan_device_screen",
+        "cockpit_layouts_get",
+        "cockpit_layouts_save",
+        "packs_documents",
+    ] {
+        assert_eq!(
+            d.call(n, &json!({"req": {"id": d.id, "screens": true}}))
+                .status,
+            404,
+            "{n}"
+        );
+    }
+}
+
+#[test]
+fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_watch() {
+    let b = crate::contract::signals::tests::seeded_bus();
+    let all = crate::contract::signals::view(&b, None, 5);
+    let every: Vec<&str> = starorg_signals::SignalId::all()
+        .map(|i| i.as_str())
+        .collect();
+    let v = screens::signals(&all, &json!({"ids": every})).unwrap();
+    let got: Vec<&String> = v["values"].as_object().unwrap().keys().collect();
+    let held: Vec<&str> = every
+        .iter()
+        .copied()
+        .filter(|id| !got.iter().any(|g| g == id))
+        .collect();
+    for id in &held {
+        assert!(
+            starorg_signals::SignalId::of(id).unwrap().def().class
+                == starorg_signals::Class::Identity
+                || id.starts_with("game.log.watch")
+                || id.contains("crime")
+                // Counts every alert that fires, a CrimeStat one too.
+                || *id == "alert.fired"
+                || id.starts_with("game.log.jurisdiction_changed")
+                // Its text names a jurisdiction change.
+                || *id == "game.log.last_event"
+                || *id == "game.log.place",
+            "{id} is held back: is that meant?"
+        );
+    }
+    for id in [
+        "identity.balance",
+        "identity.handle",
+        "identity.location",
+        "identity.shard",
+        "identity.ship_name",
+        "game.crime_stat",
+        "alert.crimestat_raised",
+        "alert.crimestat_high",
+        "game.log.place",
+        "game.log.jurisdiction_changed.since",
+        "game.log.last_event",
+        "game.log.watch1",
+        "game.log.watch8.active",
+    ] {
+        assert!(held.contains(&id), "{id}");
+    }
+    // A signal added to the catalogue: decide in lan/screens.rs whether a device may have it,
+    // then count it here.
+    assert_eq!((every.len(), held.len()), (SIGNALS_ALL, SIGNALS_HELD));
+
+    // Only what was asked for, and the link; hostile and unknown ids are left out.
+    let v = screens::signals(
+        &all,
+        &json!({"ids": ["ship.speed", "identity.balance", "../../x", "", "game.*", "SHIP.SPEED"]}),
+    )
+    .unwrap();
+    assert_eq!(
+        v["values"].as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["game.link", "ship.speed"]
+    );
+    // The bus's number moves with the values that are held back.
+    assert!(v.get("seq").is_none());
+    // Every signal there is can be asked for, and a full list fits the route's body.
+    assert!(every.len() <= screens::MAX_IDS);
+    let longest = every.iter().max_by_key(|id| id.len()).unwrap();
+    let full = json!({"ids": vec![longest; screens::MAX_IDS]}).to_string();
+    assert!(full.len() <= BODY_MAX, "{}", full.len());
+    let many: Vec<&str> = vec!["ship.speed"; screens::MAX_IDS + 1];
+    for bad in [
+        json!({"ids": "ship.speed"}),
+        json!({"ids": [1]}),
+        json!({"ids": {"a": 1}}),
+        json!({"ids": many}),
+    ] {
+        assert_eq!(screens::signals(&all, &bad), Err("bad_body"), "{bad}");
+    }
+}
+
+/// The catalogue's signals, and those a device never gets.
+const SIGNALS_ALL: usize = 286;
+const SIGNALS_HELD: usize = 49;
+
+/// What a device gets of one made-up game; `hidden`: the same game with things in it that a device
+/// may not learn of (a CrimeStat and its alerts, a jurisdiction change, log watches that matched,
+/// another place, handle and balance).
+fn served_of(hidden: bool) -> Value {
+    use starorg_signals::{Bus, Family, SignalId, Source};
+    use starorg_telemetry::alerts::{self, Alert, Rule};
+    use starorg_telemetry::gamelog::marks::{LogNow, LogPlace, Mark, Marks};
+    use starorg_telemetry::gamelog::watch::WatchNow;
+    use starorg_telemetry::publish::{AlertInput, FrameInput, LogSignals, frame_batch};
+    let now: i64 = 1_795_000_000_000;
+    let bus = Bus::new();
+    let p = bus.publisher("test", &Family::ALL).unwrap();
+    let e = p.begin(Source::Mock, now as u64);
+
+    let schema = starorg_telemetry::mock::schema();
+    let msg = starorg_telemetry::mock::frame(&schema, 3.0, &Default::default());
+    let mut raw = starorg_telemetry::json::to_json(&msg);
+    raw["actor"]["state"]["crime_stat"] = json!(if hidden { 4 } else { 0 });
+    if hidden {
+        raw["actor"]["state"]["handle"] = json!("Other_Synthetic");
+        raw["actor"]["state"]["balance"] = json!(5);
+    }
+    let snapshot = starorg_telemetry::frames::Snapshot::from_json(&raw);
+    let frame = starorg_telemetry::frames::Frame {
+        seq: 1,
+        received_ms: now as u64,
+        snapshot,
+        raw,
+        qt_floor: None,
+        qt_no_data: false,
+        guns: Vec::new(),
+    };
+    let ctx =
+        starorg_telemetry::context::context_of(Some(&frame.raw), true, &Default::default()).ctx;
+    let context = crate::contract::telemetry::TelemetryContext {
+        mode: ctx.mode,
+        vehicle_type: ctx.vehicle_type,
+        ship: ctx.ship,
+        master: ctx.master,
+        since: None,
+    };
+    // Every rule that reads the CrimeStat, found by what it reads: a new one is here by itself.
+    let rules = alerts::defaults();
+    let reads_crime = |r: &&Rule| format!("{:?}", r.trigger).contains("crime_stat");
+    assert!(rules.iter().filter(reads_crime).count() >= 2);
+    let shown = rules
+        .iter()
+        .filter(|r| r.id == "boost_low" || (hidden && reads_crime(r)));
+    let holding: Vec<String> = shown.clone().map(|r| r.id.clone()).collect();
+    let fired: Vec<Alert> = shown
+        .map(|r| Alert {
+            rule: r.id.clone(),
+            severity: r.severity,
+            text: String::new(),
+            speech: None,
+            sound: None,
+            value: None,
+            at_ms: now as u64,
+            test: false,
+            plan: None,
+            sound_only: false,
+        })
+        .collect();
+    let batch = frame_batch(
+        starorg_telemetry::controls::embedded(),
+        FrameInput {
+            frame: &frame,
+            context: &context,
+            alerts: Some(AlertInput {
+                rules: &rules,
+                holding: &holding,
+                fired: &fired,
+            }),
+            log_armistice: None,
+            jump: None,
+        },
+    );
+    p.publish(e, Source::Mock, now as u64, batch);
+
+    let mut marks = Marks::default();
+    marks.hit(Mark::Spawned, Some(now - 9_000));
+    let mut log = LogNow {
+        place: Some(if hidden {
+            LogPlace::Arena
+        } else {
+            LogPlace::Game
+        }),
+        joined_ms: Some(now - 60_000),
+        ships_nearby: 2,
+        ..LogNow::default()
+    };
+    if hidden {
+        marks.hit(Mark::JurisdictionChanged, Some(now - 1_000));
+        let mut own = Marks::default();
+        own.hit(Mark::Spawned, Some(now - 500));
+        log.watches = [Some(WatchNow {
+            hits: own.get(Mark::Spawned),
+            active_s: 30,
+        }); 8];
+    }
+    log.marks = marks;
+    let (batch, _) = LogSignals::default().step(&log, Some(&Marks::default()), false, now);
+    p.publish(e, Source::Mock, now as u64, batch.unwrap());
+
+    let all = crate::contract::signals::view(&bus, None, 5);
+    let told = |id: &str| all.values[id].clone();
+    // The hidden things did reach the bus: the equality below says something.
+    assert_eq!(told("game.crime_stat"), json!(if hidden { 4 } else { 0 }));
+    assert_eq!(
+        told("game.log.last_event"),
+        json!(if hidden {
+            "Jurisdiction changed (1)"
+        } else {
+            "Spawned (1)"
+        })
+    );
+    assert_eq!(told("alert.fired")["count"] != json!(1), hidden);
+    assert_eq!(told("alert.active.count") != json!(1), hidden);
+    assert_eq!(told("game.log.watch1.count") == json!(1), hidden);
+    let every: Vec<&str> = SignalId::all().map(|i| i.as_str()).collect();
+    screens::signals(&all, &json!({ "ids": every })).unwrap()
+}
+
+/// A signal worked out from held-back ones (a summary, a count, a "since", a text) differs between
+/// the two games, and fails here if a device may have it.
+#[test]
+fn nothing_a_device_gets_is_worked_out_from_what_is_held_back() {
+    let (a, b) = (served_of(false), served_of(true));
+    let (x, y) = (
+        a["values"].as_object().unwrap(),
+        b["values"].as_object().unwrap(),
+    );
+    assert!(x.len() > 200);
+    for (id, v) in x {
+        assert_eq!(v, &y[id], "{id} tells of something held back");
+    }
+    assert_eq!(a, b);
+}
+
+#[test]
+fn the_alert_summaries_do_not_tell_of_a_crimestat_alert() {
+    let on = json!({"active": true, "value": null});
+    let mut values = std::collections::BTreeMap::new();
+    values.insert("alert.crimestat_high".to_owned(), on.clone());
+    values.insert("alert.boost_low".to_owned(), on);
+    values.insert("alert.active.count".to_owned(), json!(2));
+    values.insert(
+        "alert.active.severity".to_owned(),
+        json!({"key": "critical", "on": null, "pending": false, "caution": false}),
+    );
+    let all = crate::contract::signals::TelemetrySignals {
+        version: 1,
+        seq: 1,
+        at_ms: 1,
+        values,
+    };
+    let v = screens::signals(
+        &all,
+        &json!({"ids": ["alert.active.count", "alert.active.severity", "alert.crimestat_high"]}),
+    )
+    .unwrap();
+    assert_eq!(v["values"]["alert.active.count"], json!(1));
+    assert_eq!(v["values"]["alert.active.severity"]["key"], json!("warn"));
+    assert!(v["values"]["alert.crimestat_high"].is_null());
+}
+
+#[test]
+fn a_screen_travels_with_what_it_uses_and_nothing_else_of_the_file() {
+    let lan = Lan::new();
+    lan.save_layouts();
+    let mut d = lan.pair("Test phone");
+    lan.screens(&d, true);
+    let fresh = || lock(&lan.host().core.reads).clear();
+    let l = d.call("cockpit_screens", &json!({}));
+    assert_eq!(
+        l.json(),
+        json!({"screens": [{"id": "mine", "name": "My screen", "shape": "tall", "made_for": "touch", "shapes": ["tall"], "pages": 1}]})
+    );
+    let a = d.call("cockpit_screens", &json!({"id": "mine"}));
+    let v = a.json();
+    assert_eq!(
+        v["panels"].as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["panel-a"]
+    );
+    assert_eq!(
+        v["looks"].as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["look-a"]
+    );
+    assert_eq!(
+        v["panels"]["panel-a"]["elements"][2]["action"],
+        json!("v_lights")
+    );
+    assert_eq!(
+        v["panels"]["panel-a"]["elements"][3]["map"],
+        json!({"DOWN": "Down"})
+    );
+    assert_eq!(v["design"]["pages"][0]["forms"]["tall"][0]["w"], json!(24));
+    for body in [&l.body, &a.body] {
+        for bad in [
+            "Fake_Pilot",
+            "secret",
+            FAKE_WATCH,
+            "Not used",
+            "Some pack",
+            "Stream",
+            "overlays",
+            "pack_items",
+        ] {
+            assert!(!body.contains(bad), "{bad} in {body}");
+        }
+    }
+    // Ids: exact ones of the list only.
+    for (id, status) in [
+        (json!("other"), 404),
+        (json!("panel-a"), 404),
+        (json!("Mine"), 404),
+        (json!("../mine"), 400),
+        (json!("mine\u{0}"), 400),
+        (json!(""), 400),
+        (json!("m".repeat(65)), 400),
+        (json!(1), 400),
+        (json!({"id": "mine"}), 400),
+        (json!(["mine"]), 400),
+    ] {
+        fresh();
+        assert_eq!(
+            d.call("cockpit_screens", &json!({"id": id})).status,
+            status,
+            "{id}"
+        );
+    }
+    fresh();
+    assert_eq!(d.call("cockpit_screens", &json!([])).status, 400);
+}
+
+#[test]
+fn a_design_built_to_be_deep_or_long_ends_and_a_missing_file_is_an_empty_list() {
+    use crate::contract::cockpit::CockpitDoc;
+    let mut deep = json!({"kind": "text", "text": "x"});
+    for _ in 0..200 {
+        deep = json!({"elements": [deep]});
+    }
+    let mut doc = CockpitDoc::empty();
+    assert_eq!(screens::list(&doc), json!({"screens": []}));
+    let wide: Vec<Value> = (0..200_000).map(|i| json!(i)).collect();
+    doc.panels.insert("deep".into(), deep);
+    doc.panels.insert("wide".into(), json!({"elements": wide}));
+    doc.layouts.push(json!({"kind": "design", "id": "d", "pages": [{"panels": [{"id": "1", "panel": "deep"}, {"id": "2", "panel": "wide"}]}]}));
+    let v = screens::one(&doc, "d").unwrap().to_string();
+    assert!(v.len() < 1_000_000, "{}", v.len());
+}
+
+#[test]
+fn a_press_from_a_screen_passes_the_same_gate() {
+    let lan = Lan::new();
+    lan.save_layouts();
+    let mut d = lan.pair("Test phone");
+    lan.screens(&d, true);
+    lan.game_actions(true);
+    lan.run_game();
+    // Screens on, actions off: the design names v_lights and it is refused all the same.
+    assert_eq!(
+        reason(&d.call("telemetry_trigger", &json!({"action": "v_lights"}))),
+        (403, json!("device_off"))
+    );
+    // A press names an action and nothing else: no design, page or element is taken.
+    lan.allow(&d, true);
+    std::thread::sleep(actions::RATE_WINDOW);
+    for bad in [
+        json!({"screen": "mine", "element": 2}),
+        json!({"action": "v_lights", "screen": "mine"}),
+    ] {
+        assert_eq!(d.call("telemetry_trigger", &bad).status, 400, "{bad}");
+    }
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        200
+    );
+}
+
+#[test]
+fn a_device_file_from_before_screens_reads_as_off_and_the_pairing_question_can_turn_it_on() {
+    let old = r#"{"id":"0011223344556677","name":"Old","added_ms":1,"last_seen_ms":null,"allow_actions":true,"paired_by":"qr"}"#;
+    assert!(
+        !serde_json::from_str::<devices::Device>(old)
+            .unwrap()
+            .screens
+    );
+    let mut v = devices::Devices::new(None, Arc::new(crate::tokens::MemoryStore::default()));
+    let d = v.add("New", "qr", 1).unwrap();
+    assert!(!d.screens);
+    assert_eq!(v.set_screens(&d.id, true), Ok(true));
+    assert!(v.get(&d.id).unwrap().screens);
+    assert_eq!(v.set_screens("ffffffffffffffff", true), Ok(false));
+    // The question's answer travels with Accept; a window that does not send it means off.
+    let r: crate::contract::lan::LanDecideRequest =
+        serde_json::from_value(json!({"request": "x", "accept": true})).unwrap();
+    assert!(!r.screens);
+}
+
+/// panel.ts's element fields are all in the rebuild's list: a field added there and not here would
+/// silently be missing on a device.
+#[test]
+fn every_panel_field_is_known_to_the_rebuild() {
+    let ts = include_str!("../../../src/lib/designer/panel.ts").replace("\r\n", "\n");
+    let mut n = 0;
+    for block in ts.split("\nexport interface ").skip(1) {
+        let name = block.split([' ', '<']).next().unwrap();
+        if [
+            "PanelIssue",
+            "NewerItem",
+            "ButtonEntry",
+            "ParseOpts",
+            "PlaceholderEl",
+        ]
+        .contains(&name)
+        {
+            continue;
+        }
+        let body = &block[..block.find("\n}").unwrap_or(0)];
+        for l in body.lines().skip(1) {
+            let l = l.trim();
+            let Some((k, _)) = l.split_once(':') else {
+                continue;
+            };
+            let k = k.trim_end_matches('?');
+            if k.is_empty() || !k.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+                continue;
+            }
+            n += 1;
+            assert!(
+                screens::known_field(k),
+                "{name}.{k} is not in lan/screens.rs FIELDS"
+            );
+        }
+    }
+    assert!(n > 100, "{n} fields read");
+}
+
+/// L1 of the review: a watch's words stay on the PC however its signal is written, and wherever
+/// the watch is read: the element, an item, a rule, the case of a stack around it.
+#[test]
+fn the_words_around_a_log_watch_stay_on_the_pc() {
+    use crate::contract::cockpit::CockpitDoc;
+    let w = FAKE_WATCH;
+    let mut elements = vec![];
+    for id in [
+        "game.log.watch1.count",
+        " game.log.watch1.count",
+        "game.log.watch1.count\u{200b}",
+        "game.\u{200b}log.watch1.count",
+        "\u{feff}game.log.watch8",
+    ] {
+        elements.push(
+            json!({"kind": "timer", "signal": id, "label": w, "done_text": w, "map": {"true": w}}),
+        );
+        elements.push(json!({"kind": "lamps", "items": [{"signal": id, "label": w}]}));
+        elements.push(
+            json!({"kind": "progress", "signal": "ship.speed", "goal_signal": id, "label": w}),
+        );
+        elements.push(
+            json!({"kind": "text", "text": w, "show": {"all": [{"signal": id, "above": 0}]}}),
+        );
+        elements.push(json!({"kind": "banner", "items": [{"when": {"any": [{"signal": id, "is": true}]}, "text": w, "note": w}]}));
+        elements.push(json!({"kind": "button", "action": "v_lights", "label": w, "states": [{"when": {"signal": id, "is": true}, "label": w}]}));
+        elements.push(json!({"kind": "button", "action": "v_lights", "label": w, "enabled": {"when": {"signal": id, "is": true}, "reason": w}}));
+        elements.push(json!({"kind": "stack", "label": w, "text": w,
+            "cases": [{"when": {"signal": id, "is": true}, "elements": [{"kind": "text", "text": w}]}],
+            "else": [{"kind": "readout", "signal": "ship.speed", "label": w}]}));
+    }
+    elements.push(json!({"kind": "readout", "signal": "ship.speed", "label": "Speed", "icon": "gauge", "style": "row"}));
+    elements.push(json!({"kind": "readout", "signal": "ship.hull", "label": "Hull", "icon": "../x", "style": "a b", "tone": "url(x)"}));
+    let n = elements.len();
+    let mut doc = CockpitDoc::empty();
+    doc.panels.insert("p".into(), json!({"elements": elements}));
+    doc.layouts.push(json!({"kind": "design", "id": "d", "made_for": "<b>", "pages": [{"panels": [{"id": "1", "panel": "p"}]}]}));
+    let v = screens::one(&doc, "d").unwrap();
+    assert!(!v.to_string().contains("Qx7"), "{v}");
+    let e = &v["panels"]["p"]["elements"];
+    assert_eq!(e.as_array().unwrap().len(), n);
+    assert_eq!(
+        e[n - 2],
+        json!({"kind": "readout", "signal": "ship.speed", "label": "Speed", "icon": "gauge", "style": "row"})
+    );
+    // Words that are none of the page's are left out.
+    assert_eq!(
+        e[n - 1],
+        json!({"kind": "readout", "signal": "ship.hull", "label": "Hull"})
+    );
+    assert!(v["design"]["made_for"].is_null());
+    assert!(screens::list(&doc)["screens"][0]["made_for"].is_null());
+    // No more than a file may hold, even of a document that was never checked.
+    doc.layouts = (0..100)
+        .map(|i| json!({"kind": "design", "id": format!("d{i}"), "pages": []}))
+        .collect();
+    assert_eq!(
+        screens::list(&doc)["screens"].as_array().unwrap().len(),
+        crate::contract::cockpit::MAX_LAYOUTS
+    );
+}
+
+#[test]
+fn the_screens_routes_have_a_rate_per_device() {
+    let t = std::time::Instant::now();
+    let mut r = screens::Rate::default();
+    for _ in 0..10 {
+        assert!(r.admit("a", "s", 10, t));
+    }
+    assert!(!r.admit("a", "s", 10, t));
+    assert!(r.admit("b", "s", 10, t) && r.admit("a", "other", 2, t));
+    assert!(r.admit("a", "s", 10, t + screens::RATE_WINDOW));
+
+    let lan = Lan::new();
+    lan.save_layouts();
+    let mut d = lan.pair("Test phone");
+    lan.screens(&d, true);
+    let codes: Vec<u16> = (0..12)
+        .map(|_| d.call("cockpit_screens", &json!({})).status)
+        .collect();
+    assert_eq!(codes[..2], [200, 200]);
+    assert!(codes.contains(&429), "{codes:?}");
+    // The other route has its own count, and a slower device goes on.
+    assert_eq!(d.call("cockpit_signals", &json!({})).status, 200);
+    std::thread::sleep(screens::RATE_WINDOW);
+    assert_eq!(d.call("cockpit_screens", &json!({})).status, 200);
+}
+
+/// L4 of the review: a switch turned off whose save failed is off at once and written later.
+#[test]
+fn a_switch_off_that_was_not_saved_is_tried_again() {
+    for actions in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lan-devices.json");
+        let mut v = devices::Devices::new(
+            Some(path.clone()),
+            Arc::new(crate::tokens::MemoryStore::default()),
+        );
+        let id = v.add("Phone", "qr", 1).unwrap().id;
+        v.update(&id, None, Some(true)).unwrap();
+        v.set_screens(&id, true).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let off = if actions {
+            v.update(&id, None, Some(false))
+        } else {
+            v.set_screens(&id, false)
+        };
+        assert!(off.is_err());
+        let on = |d: &devices::Device| if actions { d.allow_actions } else { d.screens };
+        assert!(!on(&v.get(&id).unwrap()), "off in memory");
+        assert!(v.unsaved());
+        std::fs::remove_dir(&path).unwrap();
+        // Any next request writes it.
+        v.seen(&id, 1);
+        assert!(!v.unsaved());
+        let mut again =
+            devices::Devices::new(Some(path), Arc::new(crate::tokens::MemoryStore::default()));
+        assert!(!on(&again.get(&id).unwrap()), "and after a restart");
+    }
+}
+
+#[test]
+fn activity_says_that_a_device_was_paired_with_screens() {
+    let lan = Lan::new();
+    for (screens, line) in [
+        (true, "LAN view: paired Phone (screens on)"),
+        (false, "LAN view: paired Phone"),
+    ] {
+        let request = lan.ask_to_pair("Phone");
+        lan.b
+            .lan_pair_decide(crate::contract::lan::LanDecideRequest {
+                request,
+                accept: true,
+                screens,
+            })
+            .unwrap();
+        let a = lan.b.activity(1_000).unwrap();
+        assert!(a.iter().any(|e| e.message == line), "{line}");
+    }
+}
+
+// ---- the cockpit screen the PC sets for a device --------------------------------------------
+
+const PHONE_SCREEN: &str = "builtin-design-dashboard-phone";
+
+impl Lan {
+    fn set_screen(&self, d: &Dev, screen: Option<&str>) -> Result<LanStatus, AppError> {
+        self.b
+            .lan_device_screen(crate::contract::lan::LanDeviceScreen {
+                id: d.id.clone(),
+                screen: screen.map(str::to_owned),
+            })
+    }
+}
+
+fn my_screen(d: &mut Dev) -> Value {
+    d.signed("/api/me", &json!({})).json()["screen"].clone()
+}
+
+#[test]
+fn a_device_hears_the_screen_the_pc_set_for_it_and_no_other_device_does() {
+    let lan = Lan::new();
+    lan.save_layouts();
+    let (mut d, mut other) = (lan.pair("Test phone"), lan.pair("Test tablet"));
+    lan.screens(&d, true);
+    lan.screens(&other, true);
+    let nudged = |s: &str| s.contains("event: me\ndata: {}\n\n");
+    let (mut stream, _) = d.events();
+    let (mut other_stream, _) = other.events();
+    assert!(my_screen(&mut d).is_null(), "the device chooses");
+
+    // Connected: its stream says at once that something changed, and `/api/me` what.
+    let s = lan.set_screen(&d, Some(PHONE_SCREEN)).unwrap();
+    let of = |s: &LanStatus, d: &Dev| {
+        let x = s.devices.iter().find(|x| x.id == d.id).unwrap();
+        x.screen.clone()
+    };
+    assert_eq!(of(&s, &d).as_deref(), Some(PHONE_SCREEN));
+    assert_eq!(of(&s, &other), None);
+    let (got, _) = read_until(&mut stream, nudged);
+    assert!(nudged(&got), "{got}");
+    assert!(!got.contains(PHONE_SCREEN), "the stream says nothing of it");
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 1}));
+
+    // The same one again is a new one to open; so is one of the user's own.
+    lan.set_screen(&d, Some(PHONE_SCREEN)).unwrap();
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 2}));
+    lan.set_screen(&d, Some("mine")).unwrap();
+    assert_eq!(my_screen(&mut d), json!({"id": "mine", "rev": 3}));
+
+    // The other device heard nothing, on its stream or when it asks.
+    let quiet = read_for(&mut other_stream, Duration::from_millis(1500));
+    assert!(!nudged(&quiet), "{quiet}");
+    let a = other.signed("/api/me", &json!({}));
+    assert!(
+        !a.body.contains("mine") && !a.body.contains("\"screen\""),
+        "{}",
+        a.body
+    );
+
+    // Away while the PC sets one: it is there in a new session.
+    drop(stream);
+    lan.set_screen(&d, Some(PHONE_SCREEN)).unwrap();
+    d.open();
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 4}));
+
+    // Screens off: not told, and none can be set; on again: the same setting, nothing new.
+    lan.screens(&d, false);
+    assert!(my_screen(&mut d).is_null());
+    let e = lan.set_screen(&d, Some("mine")).unwrap_err();
+    assert_eq!(e.message, SCREENS_ARE_OFF);
+    lan.screens(&d, true);
+    assert_eq!(my_screen(&mut d), json!({"id": PHONE_SCREEN, "rev": 4}));
+
+    // The device chooses again.
+    lan.set_screen(&d, None).unwrap();
+    assert!(my_screen(&mut d).is_null());
+    let lines: Vec<String> = lan
+        .b
+        .activity(1_000)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    for l in [
+        "LAN view: cockpit screen set for Test phone",
+        "LAN view: Test phone chooses its cockpit screen",
+    ] {
+        assert!(lines.iter().any(|x| x == l), "{l}: {lines:?}");
+    }
+}
+
+#[test]
+fn only_a_screen_a_device_can_open_is_set() {
+    let lan = Lan::new();
+    lan.save_layouts();
+    let d = lan.pair("Test phone");
+    lan.screens(&d, true);
+    // Not there, a layout that is no design, a pack's screen, no id at all.
+    for id in ["gone", "other", "pack-sample-mfd-night-desk", "../x", ""] {
+        let e = lan.set_screen(&d, Some(id)).unwrap_err();
+        assert_eq!(e.message, SCREEN_NOT_OFFERED, "{id}");
+    }
+    assert_eq!(lan.status().devices[0].screen, None);
+    let nobody = crate::contract::lan::LanDeviceScreen {
+        id: "ffffffffffffffff".into(),
+        screen: Some(PHONE_SCREEN.into()),
+    };
+    assert_eq!(
+        lan.b.lan_device_screen(nobody).unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    // Every ready-made screen's id has the prefix the PC knows them by.
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/lib/designer/builtins/designs"
+    );
+    let mut n = 0;
+    for f in std::fs::read_dir(dir).unwrap() {
+        let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+        for l in text.lines().filter_map(|l| l.strip_prefix("  id: '")) {
+            assert!(l.starts_with(screens::READY_MADE), "{l}");
+            n += 1;
+        }
+    }
+    assert!(n >= 10, "{n} ready-made screens found");
+}
+
+#[test]
+fn a_set_screen_is_kept_old_files_read_fine_and_junk_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lan-devices.json");
+    let store = || Arc::new(crate::tokens::MemoryStore::default());
+    let open = || devices::Devices::new(Some(path.clone()), store());
+    let dev = |id: &str, rest: &str| {
+        format!(
+            r#"{{"id":"{id}","name":"D","added_ms":1,"last_seen_ms":null,"allow_actions":false,"paired_by":"qr"{rest}}}"#
+        )
+    };
+    let ids: Vec<String> = (0..7).map(|i| format!("{i:016x}")).collect();
+    let list = [
+        dev(&ids[0], ""),
+        dev(&ids[1], r#","screens":true,"screen":"mine","screen_rev":7"#),
+        dev(&ids[2], r#","screen":"../x","screen_rev":-1"#),
+        dev(&ids[3], r#","screen":5,"screen_rev":"x""#),
+        dev(&ids[4], r#","screen":{"a":[1]},"screen_rev":null"#),
+        dev(&ids[5], r#","screen":null,"screen_rev":99999999999"#),
+        dev(&ids[6], r#","screen":"mine","screen_rev":4294967295"#),
+    ];
+    std::fs::write(
+        &path,
+        format!(r#"{{"version":1,"devices":[{}]}}"#, list.join(",")),
+    )
+    .unwrap();
+    let mut v = open();
+    let got: Vec<(Option<String>, u32)> = v
+        .list()
+        .into_iter()
+        .map(|d| (d.screen, d.screen_rev))
+        .collect();
+    let mine = || Some("mine".to_owned());
+    assert_eq!(
+        got,
+        [
+            (None, 0),
+            (mine(), 7),
+            (None, 0),
+            (None, 0),
+            (None, 0),
+            (None, 0),
+            (mine(), u32::MAX)
+        ],
+        "no device is lost over a bad value"
+    );
+    // Each setting has a new number, the same screen and "the device chooses" too.
+    let mut rev = |id: &str, s: Option<String>| v.set_screen(id, s).unwrap().unwrap().screen_rev;
+    assert_eq!(rev(&ids[1], mine()), 8);
+    assert_eq!(rev(&ids[1], None), 9);
+    assert_eq!(rev(&ids[1], mine()), 10);
+    assert_eq!(
+        rev(&ids[6], mine()),
+        1,
+        "a new number past the last one too"
+    );
+    assert_eq!(v.set_screen("ffffffffffffffff", None), Ok(None));
+    // After a restart it is all there.
+    let d = open().get(&ids[1]).unwrap();
+    assert_eq!((d.screen, d.screen_rev), (mine(), 10));
+    // Not saved: as it was.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(v.set_screen(&ids[1], None).is_err());
+    let d = v.get(&ids[1]).unwrap();
+    assert_eq!((d.screen, d.screen_rev), (mine(), 10));
 }

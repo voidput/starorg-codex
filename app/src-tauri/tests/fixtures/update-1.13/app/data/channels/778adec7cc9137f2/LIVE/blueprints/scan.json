@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "rule": 1,
+  "parser": 1,
+  "files": {
+    "Game.log": {
+      "size": 451,
+      "mtime_ns": 1798100103150921058,
+      "offset": 451,
+      "head_len": 451,
+      "head_sha256": "cfdcaea90f30225dcbfd7ba4656d68060c7b72ede2cd2bdea17c148d2798b004",
+      "geid": "300003"
+    }
+  }
+}

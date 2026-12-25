@@ -327,6 +327,17 @@
     dropFilter = '';
     sentFilter = '';
   }
+  // An open link's search (starorg-codex://open/loot?q=): names an item, so the Items view
+  // (where each item drops) with the search filled in and no group hiding it.
+  $effect(() => {
+    const q = app.takeOpenSearch('loot');
+    if (!q) return;
+    untrack(() => {
+      if (view !== 'items') setView('items');
+      query = q;
+      group = '';
+    });
+  });
   function pick(id: string) {
     if (picked[view] !== id) resetDropFilter();
     picked = { ...picked, [view]: id };

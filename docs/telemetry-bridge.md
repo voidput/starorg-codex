@@ -1,7 +1,7 @@
 ---
 title: "Telemetry bridge: the local HTTP routes the app serves"
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 # Telemetry bridge: the local HTTP routes the app serves
@@ -21,13 +21,19 @@ D1 to D8.
 
 ## When it listens
 
-- **Off by default.** Settings -> Live telemetry -> **Bridge** turns it on (the same switch is in
-  **Telemetry settings** on the Live telemetry page). The switch
+The bridge is the built-in plugin `tools.starorg.bridge` ([user guide](user-guide.md#plugins)): its
+switch and settings are under Settings > Add-ons > Plugins > **Telemetry bridge**. The switch is
+`[bridge] enabled`, as before; nothing else changed: same routes, same port, same rules below. With Live
+telemetry off the row reads "Waiting", and a port that cannot be used is its own waiting
+reason.
+
+- **Off by default.** Settings > Add-ons > **Telemetry bridge** turns it on; its settings are
+  there, on Cockpit > Sharing > Programs on this PC and, while it is on, under **Telemetry
+  settings** on the Live telemetry page. The switch
   and the port are saved in `config.toml` (`[bridge] enabled`, `[bridge] port`).
 - It listens only while three things are true: the bridge switch is on, **Live telemetry** is
   on, and a game channel is set up for Live telemetry (the offered channel with the telemetry
-  line in its `USER.cfg`). The stream for that channel then runs even with the Live telemetry
-  screen closed.
+  line in its `USER.cfg`). The stream for that channel then runs even with the Live telemetry page closed.
 - It stops when either switch goes off and when the app quits.
 - Address: `127.0.0.1` only, never `0.0.0.0` or a network address. Other computers cannot reach
   it.
@@ -37,7 +43,7 @@ D1 to D8.
   own settings). A port outside that range or equal to Live telemetry's, typed into
   `config.toml` by hand, is checked again whenever the bridge would start: the bridge stays
   off, no stream runs for it, and Settings shows it as failed with the reason.
-- While it listens, the stream it needs keeps running with the Live telemetry screen closed,
+- While it listens, the stream it needs keeps running with the Live telemetry page closed,
   so relay sharing, same-PC alerts and shard history (each only if its own switch is on) keep
   running with the screen closed too.
 - The command-line tool and the MCP server never start it and do not link its code.
@@ -81,7 +87,7 @@ D1 to D8.
 
 ### Key presses: `POST /api/trigger`
 
-Refused unless **Allow key presses from the bridge** is on (Settings -> Live telemetry ->
+Refused unless **Allow key presses from the bridge** is on (Settings > Add-ons > Live telemetry >
 Bridge, off by default, `[bridge] allow_triggers`) on top of **Allow game actions**
 in Live telemetry. The body is `{"action_name", "hold_ms"?, "confirm"?}` as JSON, at most
 1024 bytes. Every answer is `{"status", "message"}`. Checked in this order:
@@ -97,14 +103,14 @@ in Live telemetry. The body is `{"action_name", "hold_ms"?, "confirm"?}` as JSON
 | "Allow game actions" off | `403` | `FORBIDDEN` |
 | The game does not list the action | `200` | `TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION` |
 | A hold on an action that cannot be held | `200` | `TRIGGER_GAME_ACTION_STATUS_HOLD_NOT_ALLOWED` |
-| The last press of this action still waits for the game (from any client, the Live telemetry screen included) | `429` | `RATE_LIMITED` |
+| The last press of this action still waits for the game (from any client, the Live telemetry page included) | `429` | `RATE_LIMITED` |
 | The last press of this action was answered under 1 s ago | `429` | `RATE_LIMITED` |
 | The call failed (no stream, a replay, the game gone, a timeout) | `502` | `BRIDGE_ERROR` |
 | Otherwise, the game's answer | `200` | `TRIGGER_GAME_ACTION_STATUS_<NAME>` |
 
 - The dangerous actions are the 9 in `/api/actions` `dangerous`. A client's `"confirm": true`
   alone never counts: the user must have ticked that exact action under **Dangerous actions
-  programs may press** (`[bridge] approved`, none by default). The Live telemetry screen keeps
+  programs may press** (`[bridge] approved`, none by default). The Live telemetry page keeps
   asking the user before these, whatever is ticked.
 - Presses go through the same gate as the screen's buttons: one in flight per action across
   all clients, and the 1 s wait counts from the game's answer, not from the press.
@@ -141,7 +147,7 @@ These sc-telemetry routes answer `404` (a `POST` or `PUT` to them may answer `40
 
 | Route | Why not |
 |---|---|
-| `/missions`, `/stats`, `/favicon.ico` | There are no web dashboard pages; the Live telemetry screen is the dashboard. |
+| `/missions`, `/stats`, `/favicon.ico` | There are no web dashboard pages; the Live telemetry page is the dashboard. |
 | `/api/session/private` | The server address, port and session ids are never read into the app. |
 | `/api/people`, `/api/people/settings`, `/api/people/cache` | Handles stay in the app's memory; there is no online org lookup. |
 | `/api/missions/ship`, `/api/stats` | Mission details and stats stay in the app; only the server health of `/api/missions` is served. |

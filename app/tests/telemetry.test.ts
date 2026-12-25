@@ -125,7 +125,8 @@ test('readouts: percent, fixed, bars and face labels', () => {
   assert.equal(barWidth(1.7), '100.0%');
   assert.equal(barWidth(-1), '0.0%');
   assert.deepEqual(faceLabels(1), ['ALL']);
-  assert.deepEqual(faceLabels(4), ['F1', 'F2', 'F3', 'F4']);
+  assert.deepEqual(faceLabels(4), ['Front', 'Back', 'Left', 'Right']);
+  assert.deepEqual(faceLabels(3), ['F1', 'F2', 'F3']);
   assert.equal(humanName('v_power_toggle_shields'), 'Shields');
   assert.equal(humanName('spaceship_power'), 'Power');
   assert.equal(humanName('spaceship_unknown_thing'), 'Spaceship unknown thing');

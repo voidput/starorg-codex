@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * LAN view's paired devices (docs/plans/specs/telemetry-lan-view.md, stages 4 and 5), on the
-   * LAN view card (LanSection: Cockpit > Sharing and Settings > Live telemetry): each device's
+   * LAN view card (LanSection: Cockpit > Sharing and Settings > LAN view): each device's
    * name, online now, never connected (paired on the PC but no signed request from its page yet:
  * remove it and pair again) or when last seen, when and how it was paired, and Rename, Remove and its
    * "Allow actions" switch; "Remove all" under the list.
@@ -10,6 +10,11 @@
    *   press game actions while "Allow game actions" is on and the game runs); turning it off acts
    *   at once and ends the device's open sessions, so its next press is refused. Only this PC
    *   can change it: no device can.
+   * - "Screens on this device": it may show screen designs (lan/screens.rs); off for a device
+   *   paired before there was one, and as answered in the pairing question.
+   * - "Cockpit screen", while "Screens on this device" is on: the device chooses, or a screen it
+   *   opens at once (or when it comes back), once; Back there stands until it is set here again.
+   *   "Open it now" sets the same one again. A pack's screen is not offered (duplicate it first).
    * - "Remove all" asks first: every device must pair again, and the secret their keys come from
    *   is replaced.
    * Every change goes through the shared LAN state (`lan`), whose answer is the new status.
@@ -19,9 +24,12 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import type { LanDevice } from '@/lib/contract/lan';
+  import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
+  import { designer } from '@/lib/designer/store.svelte';
   import { deviceLine, deviceState } from '@/lib/lanView';
   import { lan } from '@/lib/stores/lan.svelte';
   import { cn } from '@/lib/utils';
+  import { untrack } from 'svelte';
 
   let { devices }: { devices: LanDevice[] } = $props();
 
@@ -55,8 +63,43 @@
     allowOpen = true;
   }
 
+  // Your own screens' names, once a device may show them.
+  const anyScreens = $derived(Array.isArray(devices) && devices.some((d) => d.screens));
+  $effect(() => {
+    if (anyScreens) untrack(() => designer.ensure());
+  });
+  const known = (id: string) => designer.designs.some((x) => x.id === id) || BUILTIN_DESIGNS.some((b) => b.design.id === id);
+  async function setScreen(d: LanDevice, el: HTMLSelectElement) {
+    // Refused: the list shows what is set, not what was picked.
+    if (!(await lan.deviceScreen(d.id, el.value || null))) el.value = d.screen ?? '';
+  }
+
   let clearOpen = $state(false);
 </script>
+
+{#snippet flip(id: string, on: boolean, label: string, aria: string, hint: string, onflip: () => void)}
+  <div class="flex items-start gap-2.5">
+    <button
+      type="button"
+      role="switch"
+      {id}
+      aria-checked={on}
+      aria-label={aria}
+      aria-describedby="{id}-hint"
+      class={cn(
+        'focus-visible:ring-ring/60 relative mt-px inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent outline-none transition-colors focus-visible:ring-2',
+        on ? 'bg-primary' : 'bg-input',
+      )}
+      onclick={onflip}
+    >
+      <span class={cn('bg-background block size-4 rounded-full shadow transition-transform', on ? 'translate-x-[14px]' : 'translate-x-0')}></span>
+    </button>
+    <label for={id} class="grid cursor-pointer gap-0.5 leading-snug">
+      <span>{label}</span>
+      <span id="{id}-hint" class="text-muted-foreground text-[12px]">{hint}</span>
+    </label>
+  </div>
+{/snippet}
 
 <div class="grid gap-2" data-lan-devices>
   <h4 class="text-[13px] font-semibold" id="{uid}-title">Paired devices</h4>
@@ -87,29 +130,23 @@
           {/if}
         </div>
         <p class="text-muted-foreground text-[12px]">{deviceLine(d, now)}</p>
-        <div class="flex items-start gap-2.5">
-          <button
-            type="button"
-            role="switch"
-            id="{uid}-allow-{d.id}"
-            aria-checked={d.allow_actions}
-            aria-label="Allow actions from {d.name}"
-            aria-describedby="{uid}-allow-{d.id}-hint"
-            class={cn(
-              'focus-visible:ring-ring/60 relative mt-px inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent outline-none transition-colors focus-visible:ring-2',
-              d.allow_actions ? 'bg-primary' : 'bg-input',
-            )}
-            onclick={() => toggle(d)}
-          >
-            <span class={cn('bg-background block size-4 rounded-full shadow transition-transform', d.allow_actions ? 'translate-x-[14px]' : 'translate-x-0')}></span>
-          </button>
-          <label for="{uid}-allow-{d.id}" class="grid cursor-pointer gap-0.5 leading-snug">
-            <span>Allow actions</span>
-            <span id="{uid}-allow-{d.id}-hint" class="text-muted-foreground text-[12px]">
-              {d.allow_actions ? 'This device can press game actions while "Allow game actions" is on and the game runs. Each press is in Activity.' : 'View only. Only this PC can turn it on.'}
-            </span>
-          </label>
-        </div>
+        {@render flip(`${uid}-allow-${d.id}`, d.allow_actions, 'Allow actions', `Allow actions from ${d.name}`, d.allow_actions ? 'This device can press game actions while "Allow game actions" is on and the game runs. Each press is in Activity.' : 'View only. Only this PC can turn it on.', () => toggle(d))}
+        {@render flip(`${uid}-screens-${d.id}`, d.screens, 'Screens on this device', `Screens on ${d.name}`, d.screens ? 'It has a Screens tab with the ready-made screens and yours. A screen from a pack: duplicate it in the Designer first. Your balance, CrimeStat and log watches read as no data there.' : 'It shows the telemetry pages only.', () => void lan.screens(d.id, !d.screens))}
+        {#if d.screens}
+          <div class="ml-[42px] grid gap-1" data-device-screen>
+            <label for="{uid}-screen-{d.id}">Cockpit screen</label>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="{uid}-screen-{d.id}" class="border-input bg-background focus-visible:ring-ring/60 h-8 max-w-full min-w-0 rounded-md border px-2 text-[13px] outline-none focus-visible:ring-2" aria-describedby="{uid}-screen-{d.id}-hint" value={d.screen ?? ''} onchange={(e) => void setScreen(d, e.currentTarget)}>
+                <option value="">The device chooses</option>
+                {#if d.screen && !known(d.screen)}<option value={d.screen}>{designer.loaded ? 'A screen that is not there any more' : 'Reading your screens…'}</option>{/if}
+                {#if designer.designs.length}<optgroup label="Yours">{#each designer.designs as x (x.id)}<option value={x.id}>{x.name}</option>{/each}</optgroup>{/if}
+                <optgroup label="Ready-made">{#each BUILTIN_DESIGNS as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
+              </select>
+              {#if d.screen}<Button size="sm" variant="outline" onclick={() => void lan.deviceScreen(d.id, d.screen)} aria-label="Open the cockpit screen on {d.name} now">Open it now</Button>{/if}
+            </div>
+            <span id="{uid}-screen-{d.id}-hint" class="text-muted-foreground text-[12px]">{d.screen ? (d.connected ? 'It opens there at once. The device can still go back or pick another one.' : 'It opens when the device comes back. The device can still go back or pick another one.') : 'Its own, not the one this PC shows: picked on its Screens tab.'}</span>
+          </div>
+        {/if}
       </li>
     {/each}
   </ul>

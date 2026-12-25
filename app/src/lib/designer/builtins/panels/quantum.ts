@@ -1,0 +1,253 @@
+/**
+ * Built-in panels: quantum (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). A jump has
+ * two halves and the panels follow it: before it the drive's phase, spool and calibration; in it
+ * the arrival, the distance left and how much is done, at the same places. Arrival, distance and
+ * progress are not sent by every build: a jump without any of them shows what is known instead of
+ * a row of N/A. Read-only data; one author at a time owns this file.
+ */
+import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
+import type { Rule } from '../../rules.ts';
+import { JUMP_STEPS, panels } from '../_panels.ts';
+
+/** Quantum drives are in ships: hidden on foot and in a ground vehicle. */
+const flying = { context: ['ship', 'quantum', 'mining', 'salvage'], empty: 'No ship' } satisfies { context: ('ship' | 'quantum' | 'mining' | 'salvage')[]; empty: string };
+
+const STATE = 'ship.quantum.state';
+const travelling: Rule = { signal: STATE, is: 'traveling' };
+/** The game sends at least one of the jump's own figures. */
+const measured: Rule = {
+  all: [travelling, { any: [{ signal: 'ship.quantum.eta', above: -1 }, { signal: 'ship.quantum.distance', above: -1 }, { signal: 'ship.quantum.progress', above: -1 }] }],
+};
+const spooled: Rule = { signal: 'ship.quantum.spool', above: 0.985 };
+const calibrated: Rule = { signal: 'ship.quantum.calibration', above: 0.985 };
+const idle: Rule = { signal: STATE, is: 'idle' };
+
+const WORDS = { off: 'Off', idle: 'Idle', aligning: 'Aligning', traveling: 'In travel', cooldown: 'Cooling down' };
+/** The drive's phase in words; an idle drive says how far along it is. */
+function phase(at: Rect, size: TextSize): StackEl {
+  const say = (word: string, tones?: ReadoutEl['tones']): ReadoutEl => ({ kind: 'readout', at, size, signal: STATE, label: 'Drive', map: { ...WORDS, idle: word }, tones: tones ?? [{ is: 'off', tone: 'dim' }] });
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { all: [idle, spooled, calibrated] }, elements: [say('Ready', [{ is: 'idle', tone: 'ok' }])] },
+      { when: { all: [idle, spooled] }, elements: [say('Spooled')] },
+      { when: { all: [idle, { signal: 'ship.quantum.spool', above: 0 }] }, elements: [say('Spooling')] },
+    ],
+    else: [say('Idle')],
+  };
+}
+
+const eta = { kind: 'timer', signal: 'ship.quantum.eta', label: 'Arrival in', done_text: 'Arriving' } satisfies Omit<TimerEl, 'at'>;
+const distance = { kind: 'readout', signal: 'ship.quantum.distance', label: 'Distance left', format: 'distance' } satisfies Omit<ReadoutEl, 'at'>;
+const done = { signal: 'ship.quantum.progress', label: 'of the jump' };
+/** The same as a ring, for the panel a jump is about. */
+const ringDone = { kind: 'progress', ...done, done_text: 'Arrived', style: 'ring' } satisfies Omit<ProgressEl, 'at'>;
+const phases = { kind: 'steps', steps: JUMP_STEPS, trail: true } satisfies Omit<StepsEl, 'at'>;
+const spool = { signal: 'ship.quantum.spool', label: 'Spool' };
+const calibration = { signal: 'ship.quantum.calibration', label: 'Calibration' };
+/** The limit of the alert rule `quantum_low`. */
+const LOW_FUEL: ReadoutEl['tones'] = [{ below: 0.2, tone: 'warn' }];
+const fuel = { signal: 'ship.fuel.quantum', label: 'Quantum fuel', tones: LOW_FUEL };
+
+const bar = (s: Omit<BarEl, 'kind' | 'at'>, at: Rect, size: TextSize = 'm'): BarEl => ({ kind: 'bar', ...s, size, at });
+const dial = (s: Omit<GaugeEl, 'kind' | 'at'>, at: Rect): GaugeEl => ({ kind: 'gauge', ...s, sweep: 270, size: 'l', at });
+
+/** A route is plotted and the drive can go; and, for half a minute after it, that you are there. */
+const READY: Rule = { signal: 'alert.qt_available', is: true };
+const news = (at: Rect): BannerEl => ({
+  kind: 'banner',
+  at,
+  items: [
+    { when: { all: [{ signal: 'game.log.quantum_arrived.since', below: 30 }, { signal: STATE, not: 'traveling' }] }, text: 'Arrived', tone: 'ok' },
+    { when: READY, text: 'Jump ready', tone: 'ok' },
+  ],
+  calm: 'Not ready to jump',
+});
+
+/** What shows before the jump, in it, and in a jump the game sends no figures of; one place on the panel. */
+function halves(at: Rect, before: Element[], during: Element[], blind: Element[]): StackEl {
+  return { kind: 'stack', at, cases: [{ when: measured, elements: during }, { when: travelling, elements: blind }], else: before };
+}
+const noFigures = (at: Rect): Element => ({ kind: 'text', at, size: 'l', role: 'note', text: 'No arrival time from the game' });
+
+const floor = { kind: 'readout', signal: 'ship.quantum.floor', label: 'Path', map: { clear: 'Clear path', low: 'Too low' }, tones: [{ is: 'low', tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+const mode = { kind: 'readout', signal: 'control.master_mode', label: 'Mode', map: { NAV: 'NAV', SCM: 'SCM', STEALTH: 'Stealth' } } satisfies Omit<ReadoutEl, 'at'>;
+const drive = { kind: 'readout', signal: 'ship.lamp.qdrv', label: 'Drive', map: { off: 'Off', nominal: 'OK', minor: 'Minor fault', major: 'Major fault', unknown: 'Unknown' } } satisfies Omit<ReadoutEl, 'at'>;
+const tank = { kind: 'readout', ...fuel, label: 'Fuel', format: 'percent' } satisfies Omit<ReadoutEl, 'at'>;
+const nav = { kind: 'button', action: 'v_master_mode_set_nav' } satisfies Omit<ButtonEl, 'at'>;
+const quantumMode = { kind: 'button', action: 'v_set_quantum_mode' } satisfies Omit<ButtonEl, 'at'>;
+const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: 'map' } satisfies Omit<ButtonEl, 'at'>;
+
+const FAULT: Rule = { any: [{ signal: 'ship.lamp.qdrv', is: 'minor' }, { signal: 'ship.lamp.qdrv', is: 'major' }] };
+const SHORT: Rule = { signal: 'ship.fuel.quantum', below: 0.2 };
+const FLOOR: Rule = { any: [{ signal: 'ship.quantum.floor', is: 'clear' }, { signal: 'ship.quantum.floor', is: 'low' }] };
+
+/**
+ * Four checks at the four places `[a, b, c, d]`, the first two larger. All well: the path and the
+ * mode lead. A drive fault or little fuel takes the large places. The floor is known only near a planet or
+ * moon, and not in a jump: without it the mode has both places.
+ */
+function check(at: Rect, [a, b, c, d]: readonly [Rect, Rect, Rect, Rect]): StackEl {
+  const wide: Rect = a[1] === b[1] ? [a[0], a[1], a[2] + b[2], a[3]] : [a[0], a[1], a[2], a[3] + b[3]];
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { any: [FAULT, SHORT] }, elements: [{ ...drive, size: 'xl', at: a }, { ...tank, size: 'xl', at: b }, { ...floor, at: c }, { ...mode, at: d }] },
+      { when: FLOOR, elements: [{ ...floor, size: 'l', at: a }, { ...mode, size: 'l', at: b }, { ...drive, at: c }, { ...tank, at: d }] },
+    ],
+    else: [{ ...mode, size: 'l', at: wide }, { ...drive, at: c }, { ...tank, at: d }],
+  };
+}
+
+export default panels({
+  id: 'quantum',
+  label: 'Quantum',
+  order: 50,
+  panels: {
+    'builtin-quantum': {
+      name: 'Quantum',
+      title: 'Quantum',
+      size: { default: [7, 5], min: [6, 4], max: [12, 8] },
+      needs: flying,
+      elements: [
+        phase([0, 0, 14, 8], 'l'),
+        { ...tank, label: 'Fuel', at: [15, 0, 9, 8] },
+        halves(
+          [0, 8, 24, 16],
+          [bar(spool, [0, 8, 24, 8]), bar(calibration, [0, 16, 24, 8])],
+          [{ ...eta, size: 'l', at: [0, 8, 9, 9] }, { ...distance, at: [9, 8, 15, 9] }, bar(done, [0, 17, 24, 7])],
+          [noFigures([0, 10, 24, 6])],
+        ),
+      ],
+      shapes: {
+        strip: {
+          elements: [
+            phase([0, 0, 8, 14], 'l'),
+            { ...tank, label: 'Fuel', at: [0, 14, 8, 10] },
+            halves(
+              [9, 0, 15, 24],
+              [bar(spool, [9, 0, 15, 12]), bar(calibration, [9, 12, 15, 12])],
+              [{ ...eta, size: 'l', at: [9, 0, 6, 14] }, { ...distance, at: [15, 0, 9, 14] }, bar(done, [9, 14, 15, 10])],
+              [noFigures([9, 8, 15, 8])],
+            ),
+          ],
+        },
+        tall: {
+          elements: [
+            phase([0, 0, 24, 6], 'l'),
+            halves(
+              [0, 6, 24, 13],
+              [bar(spool, [0, 6, 24, 6]), bar(calibration, [0, 12, 24, 6])],
+              [{ ...eta, size: 'l', at: [0, 6, 24, 5] }, { ...distance, at: [0, 11, 24, 4] }, bar(done, [0, 15, 24, 4])],
+              [noFigures([0, 9, 24, 4])],
+            ),
+            { ...tank, label: 'Fuel', at: [0, 19, 24, 5] },
+          ],
+        },
+        column: {
+          elements: [
+            phase([0, 0, 24, 6], 'l'),
+            halves(
+              [0, 6, 24, 13],
+              [bar(spool, [0, 6, 24, 6]), bar(calibration, [0, 12, 24, 6])],
+              [{ ...eta, size: 'l', at: [0, 6, 24, 5] }, { ...distance, at: [0, 11, 24, 4] }, bar(done, [0, 15, 24, 4])],
+              [noFigures([0, 9, 24, 4])],
+            ),
+            { ...tank, label: 'Fuel', at: [0, 19, 24, 5] },
+          ],
+        },
+      },
+    },
+    'builtin-jump-large': {
+      name: 'Jump, large',
+      title: 'Jump',
+      size: { default: [14, 8], min: [10, 6], max: [24, 12] },
+      needs: flying,
+      // The phases on top in every shape; under them what the phase is about.
+      elements: [
+        { ...phases, at: [0, 0, 24, 5] },
+        halves(
+          [0, 6, 24, 18],
+          [news([0, 6, 24, 5]), dial(spool, [0, 11, 12, 13]), dial(calibration, [12, 11, 12, 13])],
+          [{ ...eta, size: 'xl', at: [0, 6, 14, 10] }, { ...distance, size: 'xl', at: [0, 16, 14, 8] }, { ...ringDone, at: [15, 6, 9, 18] }],
+          [noFigures([0, 11, 12, 8]), dial(fuel, [12, 6, 12, 18])],
+        ),
+      ],
+      shapes: {
+        strip: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 6] },
+            halves(
+              [0, 7, 24, 17],
+              [news([0, 7, 8, 17]), dial(spool, [8, 7, 8, 17]), dial(calibration, [16, 7, 8, 17])],
+              [{ ...eta, size: 'xl', at: [0, 7, 8, 17] }, { ...distance, size: 'xl', at: [8, 7, 9, 17] }, { ...ringDone, at: [17, 7, 7, 17] }],
+              [noFigures([0, 11, 12, 8]), dial(fuel, [12, 7, 12, 17])],
+            ),
+          ],
+        },
+        tall: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 3] },
+            halves(
+              [0, 4, 24, 20],
+              [news([0, 4, 24, 4]), dial(spool, [0, 8, 24, 8]), dial(calibration, [0, 16, 24, 8])],
+              [{ ...eta, size: 'xl', at: [0, 4, 13, 6] }, { ...distance, size: 'l', at: [13, 4, 11, 6] }, { ...ringDone, at: [0, 10, 24, 14] }],
+              [noFigures([0, 5, 24, 3]), dial(fuel, [0, 9, 24, 14])],
+            ),
+          ],
+        },
+        column: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 8] },
+            halves(
+              [0, 9, 24, 15],
+              [news([0, 9, 24, 3]), dial(spool, [0, 12, 24, 6]), dial(calibration, [0, 18, 24, 6])],
+              [{ ...eta, size: 'xl', at: [0, 9, 24, 4] }, { ...distance, size: 'l', at: [0, 13, 24, 3] }, { ...ringDone, at: [0, 16, 24, 8] }],
+              [noFigures([0, 9, 24, 3]), dial(fuel, [0, 13, 24, 11])],
+            ),
+          ],
+        },
+      },
+    },
+    'builtin-jump-check': {
+      name: 'Jump check',
+      title: 'Jump checks',
+      size: { default: [10, 5], min: [9, 4], max: [16, 12] },
+      needs: flying,
+      elements: [
+        check([0, 0, 24, 14], [[0, 0, 14, 7], [14, 0, 10, 7], [0, 7, 14, 7], [14, 7, 10, 7]]),
+        { ...nav, at: [0, 14, 8, 10] },
+        { ...quantumMode, at: [8, 14, 8, 10] },
+        { ...starmap, at: [16, 14, 8, 10] },
+      ],
+      shapes: {
+        strip: {
+          elements: [
+            check([0, 0, 15, 24], [[0, 0, 8, 13], [8, 0, 7, 13], [0, 13, 8, 11], [8, 13, 7, 11]]),
+            { ...nav, at: [16, 0, 8, 8] },
+            { ...quantumMode, at: [16, 8, 8, 8] },
+            { ...starmap, at: [16, 16, 8, 8] },
+          ],
+        },
+        tall: {
+          elements: [
+            check([0, 0, 24, 15], [[0, 0, 24, 4], [0, 4, 24, 4], [0, 8, 24, 4], [0, 12, 24, 3]]),
+            { ...nav, at: [0, 15, 24, 3] },
+            { ...quantumMode, at: [0, 18, 24, 3] },
+            { ...starmap, at: [0, 21, 24, 3] },
+          ],
+        },
+        column: {
+          elements: [
+            check([0, 0, 24, 15], [[0, 0, 24, 4], [0, 4, 24, 4], [0, 8, 24, 4], [0, 12, 24, 3]]),
+            { ...nav, at: [0, 15, 24, 3] },
+            { ...quantumMode, at: [0, 18, 24, 3] },
+            { ...starmap, at: [0, 21, 24, 3] },
+          ],
+        },
+      },
+    },
+  },
+});

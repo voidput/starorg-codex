@@ -2,8 +2,8 @@
   /**
    * Shields seen from above (graphic look): a small ship in the middle and one arc per shield
    * face around it, each filled to its level and coloured by state, with the total in the
-   * middle. Faces are labelled F1..Fn clockwise from the top: the game's face order is not
-   * confirmed for every ship. Each face fills from its middle outwards, and a face under its low
+   * middle. Four faces sit on their own side of the ship; of other counts the order is
+   * not known, so they read F1..Fn clockwise from the top. Each face fills from its middle outwards, and a face under its low
    * mark tints its whole track, so a dropped face shows on its side of the ship. A face that
    * drops flashes once (opacity only, off with anim=off and reduced motion). One ring for a
    * bubble shield or when no face is sent (filled clockwise from the top).
@@ -43,7 +43,7 @@
   {#if labels}
     {#each arcs as a (a.label)}
       {@const [x, y] = polar(50, 50, 44, a.mid)}
-      <span class="ovg-face" style:left="{x}%" style:top="{y}%">{a.label}</span>
+      <span class="ovg-face" data-side={a.label === 'Left' || a.label === 'Right' ? a.label : undefined} style:left="{x}%" style:top="{y}%">{a.label}</span>
     {/each}
   {/if}
 </div>

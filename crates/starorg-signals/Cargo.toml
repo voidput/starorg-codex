@@ -1,0 +1,22 @@
+[package]
+name = "starorg-signals"
+description = "Signal catalogue and in-process bus for the desktop app: a fixed list of named values (controls, ship, alerts, missions, game state) with a latest value each, change streams and rate caps. No I/O, no async runtime, no game access, and no type that can cause a game action (only the app and starorg-telemetry may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri and starorg-telemetry may depend on this crate: the CLI and the MCP server
+# never carry the app's live signal code (crates/starorg-cli/tests/no_http.rs and ci.yml's
+# cli-deps job).
+
+[dependencies]
+# The two frame classes carry the frame as JSON (built-in code only, see src/frames.rs).
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

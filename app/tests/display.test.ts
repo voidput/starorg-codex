@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_AUDIO_KEY, DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_SLOTS, displayKeys, displaySlot, labelOf, lowestSlot, slotOf, type DisplaySlot, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -14,6 +14,33 @@ test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?screen=telemetry'), false);
   assert.equal(windowLabel('?window=display'), DISPLAY_LABEL);
   assert.equal(windowLabel('?screen=telemetry'), 'main');
+  assert.equal(windowLabel('?window=display&slot=3'), 'telemetry-display-3');
+  assert.equal(windowLabel('?slot=2'), 'main');
+});
+
+test('three displays: strict labels, the slot from the URL, their own keys, the first with the old names', () => {
+  assert.deepEqual(DISPLAY_SLOTS.map(labelOf), ['telemetry-display', 'telemetry-display-2', 'telemetry-display-3']);
+  for (const s of DISPLAY_SLOTS) assert.equal(slotOf(labelOf(s)), s);
+  // The same list as display.rs `slots_are_one_to_three_and_labels_are_read_strictly`.
+  for (const bad of ['', 'main', 'telemetry-display-', 'telemetry-display-0', 'telemetry-display-1', 'telemetry-display-4', 'telemetry-display-02', 'telemetry-display-2 ', ' telemetry-display', 'telemetry-display-22', 'Telemetry-display-2', 'telemetry-pop-1']) assert.equal(slotOf(bad), null, bad);
+  assert.equal(displaySlot('?window=display'), 1);
+  assert.equal(displaySlot('?window=display&slot=2'), 2);
+  for (const bad of ['0', '1x', '4', '02', '', '-1', '2.0']) assert.equal(displaySlot(`?slot=${bad}`), 1, bad);
+  assert.deepEqual(displayKeys(1), { window: DISPLAY_GEOMETRY_KEY, frame: DISPLAY_FRAME_KEY, page: DISPLAY_PAGE_KEY, shown: DISPLAY_SHOWN_KEY, audio: DISPLAY_AUDIO_KEY });
+  assert.equal(displayKeys(1).window, 'starorg.telemetry.display.window', 'the name from when there was one display');
+  const all = DISPLAY_SLOTS.flatMap((s) => Object.values(displayKeys(s)));
+  assert.equal(new Set(all).size, 15, 'no key is shared');
+  for (const shared of [DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY]) assert.ok(!all.includes(shared));
+  assert.equal(lowestSlot([3, 2]), 2);
+  assert.equal(lowestSlot([]), null);
+  // The frame and page of one never touch another's.
+  const m = new Map<string, string>([[DISPLAY_GEOMETRY_KEY, '{"width":2560,"height":720,"x":0,"y":1440,"fullscreen":false,"monitor":null}']]);
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  assert.equal(openFrame(store, 2), 'windowed', 'the second one was never opened');
+  assert.equal(openFrame(store), 'borderless', 'the first one was used before modes existed');
+  writePage(store, 'session', 3 satisfies DisplaySlot);
+  assert.equal(m.get('starorg.telemetry.display.3.page'), 'session');
+  assert.equal(m.has(DISPLAY_PAGE_KEY), false);
 });
 
 test('pages: a remembered one, else the cockpit; steps stop at the ends', () => {
@@ -176,7 +203,7 @@ test('only the display capability can drag, go fullscreen and close; the main wi
   assert.deepEqual(main.windows, ['main']);
   assert.deepEqual(main.permissions, ['core:default']);
   const d = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/telemetry-display.json', import.meta.url), 'utf8'));
-  assert.deepEqual(d.windows, [DISPLAY_LABEL]);
+  assert.deepEqual(d.windows, DISPLAY_SLOTS.map(labelOf), 'each display by name, no glob');
   assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
   // The frame is changed from Rust (telemetry_display_mode), never by the webview.
   assert.ok(!d.permissions.some((p: string) => /decorations/.test(p)));
@@ -285,7 +312,7 @@ test('frame: a first-ever open stays windowed on the next open, an old display s
   picked.setItem('starorg.telemetry.display.frame', 'borderless');
   assert.equal(openFrame(picked), 'borderless');
   const src = readFileSync(new URL('../src/lib/displayWindow.ts', import.meta.url), 'utf8');
-  assert.match(src, /frame = openFrame\(localStorage\);/);
+  assert.match(src, /frame = openFrame\(localStorage, slot\);/);
 });
 
 test('"Page it shows" on Cockpit > Display window: what the open display shows, and a pick always reaches it', () => {
@@ -315,11 +342,12 @@ test('"Page it shows" on Cockpit > Display window: what the open display shows, 
   assert.equal(data.get(DISPLAY_PAGE_KEY), 'session');
   const app = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
   assert.match(app, /\$effect\(\(\) => publishShown\(page\)\);/, 'the display says what it shows');
-  assert.match(app, /if \(e\.key === DISPLAY_PAGE_KEY\) \{\s*if \(e\.newValue\)/, 'the cleared value is skipped');
+  assert.match(app, /if \(e\.key === keys\.page\) \{\s*if \(e\.newValue\)/, 'the cleared value is skipped');
   const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
   assert.match(screen, /addEventListener\('storage', onStorage\)/, 'the page follows the display');
-  assert.match(screen, /DISPLAY_SHOWN_KEY/);
-  assert.match(screen, /const page = \$derived\(parsePage\(pageShownOf\(displayWin\.open, shown, savedP\), pagesFor\(actionsOn\)\)\);/);
+  assert.match(screen, /displayKeys\(slot\)/, 'of the display picked there');
+  assert.match(screen, /k\.shown/);
+  assert.match(screen, /const page = \$derived\(parsePage\(pageShownOf\(isOpen, shown, savedP\), pagesFor\(actionsOn\)\)\);/);
   assert.ok(DISPLAY_SHOWN_KEY !== DISPLAY_PAGE_KEY);
 });
 

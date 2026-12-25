@@ -1,0 +1,22 @@
+# A sink with a required provider that it holds, every capability key a sink may use.
+[plugin]
+id = "com.example.lights"
+name = "Example lights"
+description = "Shows game state on an example panel."
+version = "0.1.0"
+api = "1"
+kind = ["sink"]
+experimental = true
+min_app = "2.0.0"
+
+[depends]
+requires = ["com.example.feed"]
+optional = ["com.example.other"]
+holds = true
+
+[capabilities]
+signals = ["control.*", "alert.*", "game.*", "identity.shard"]
+signal_sources = ["game", "replay"]
+net = ["api.example.com"]
+storage = "64KiB"
+actions = false

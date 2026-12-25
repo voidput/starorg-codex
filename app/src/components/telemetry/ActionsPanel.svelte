@@ -2,7 +2,7 @@
   /**
    * Live telemetry -> Actions: the inputs the game lists as triggerable, by category, each a
    * stateful button (ActionButton.svelte) and, for holdable ones, a Hold button. Pressing needs
-   * "Allow game actions" (Settings > Live telemetry, "Metrics + actions"); the list shows either
+   * "Allow game actions" (Settings > Add-ons > Live telemetry, "Metrics + actions"); the list shows either
    * way. The dangerous actions (self destruct, eject, power off...) ask every time.
    *
    * The list, the states and the presses are the main window's controls store
@@ -81,7 +81,7 @@
       {#if triggersOn}
         A press acts in your game at once. Dangerous ones ask first, every time.
       {:else}
-        Pressing is off ("Allow game actions"). Choose "Metrics + actions" under <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'telemetry'), app.go('settings'))}>Settings > Live telemetry</button> to use these buttons.
+        Pressing is off ("Allow game actions"). Choose "Metrics + actions" under <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'telemetry'), app.go('settings'))}>Settings > Add-ons > Live telemetry</button> to use these buttons.
       {/if}
     </Card.Description>
   </Card.Header>

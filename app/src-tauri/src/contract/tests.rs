@@ -287,6 +287,13 @@ fn samples() -> Value {
         v[k] = x;
     }
     v["open_link"] = json!(b.open_link(ExternalLink::Support).unwrap());
+    // Open links (contract/open.rs): the event's payload is the link `open_pending_link` returns.
+    v["open_link_event"] = json!(super::open::OPEN_LINK_EVENT);
+    v["open_pending_link"] = json!(Some(super::open::OpenLink {
+        screen: super::open::OpenScreen::Blueprints,
+        q: "P8-AR Rifle".into(),
+    }));
+    v["open_pending_link_none"] = json!(None::<super::open::OpenLink>);
     for (k, x) in super::tests_telemetry::telemetry_samples() {
         v[k] = x;
     }
@@ -318,6 +325,11 @@ fn samples() -> Value {
         .chain(super::tests_relay::relay_samples())
         .chain(super::tests_lan::lan_samples())
         .chain(super::tests_overlay::overlay_samples())
+        .chain(super::tests_plugins::plugin_samples())
+        .chain(super::tests_devices::device_samples())
+        .chain(super::tests_joysticks::joystick_samples())
+        .chain(super::tests_packs::packs_samples())
+        .chain(super::cockpit::tests::cockpit_samples())
     {
         v[k] = x;
     }
@@ -1771,6 +1783,11 @@ fn fleet_import_prune_drops_ships_the_new_fleet_lacks() {
 }
 
 #[test]
+fn open_pending_link_over_ipc_is_null_until_a_link_arrives() {
+    assert_eq!(ipc("open_pending_link", json!({})), Ok(Value::Null));
+}
+
+#[test]
 fn ts_client_lists_every_command() {
     let ts = std::fs::read_to_string(app_src().join("client.ts")).unwrap();
     let start = ts
@@ -1795,8 +1812,14 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::assets::{name},"))
                 || src.contains(&format!("$crate::contract::telemetry::{name},"))
                 || src.contains(&format!("$crate::contract::relay::{name},"))
+                || src.contains(&format!("$crate::contract::open::{name},"))
                 || src.contains(&format!("$crate::contract::lan::{name},"))
-                || src.contains(&format!("$crate::contract::overlay::{name},")),
+                || src.contains(&format!("$crate::contract::overlay::{name},"))
+                || src.contains(&format!("$crate::contract::plugins::{name},"))
+                || src.contains(&format!("$crate::contract::devices::{name},"))
+                || src.contains(&format!("$crate::contract::joysticks::{name},"))
+                || src.contains(&format!("$crate::contract::packs::{name},"))
+                || src.contains(&format!("$crate::contract::cockpit::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -2467,12 +2490,23 @@ fn commodity_samples() -> Vec<(&'static str, Value)> {
             id: "ResourceType.Raw_Fixtanium".into(),
         })
         .unwrap();
-    use super::mock_commodities::{mock_all_details, mock_all_minerals};
+    use super::mock_commodities::{MOCK_SCANS, mock_all_details, mock_all_minerals};
+    let scans: Vec<MiningScan> = MOCK_SCANS
+        .iter()
+        .map(|n| {
+            b.mining_scan(MiningScanRequest {
+                target: Some(live()),
+                signature: *n,
+            })
+            .unwrap()
+        })
+        .collect();
     vec![
         ("mining_list_not_read", json!(mining_not_read)),
         ("mining_list", json!(mining)),
         ("mining_detail", json!(mineral)),
         ("mining_details_all", json!(mock_all_minerals())),
+        ("mining_scans", json!(scans)),
         ("commodity_list_not_read", json!(not_read)),
         ("commodity_list", json!(ready)),
         ("commodity_list_priced", json!(priced)),
@@ -3700,6 +3734,15 @@ fn open_link_takes_only_allowlisted_links() {
     assert_eq!(
         ipc("open_link", json!({ "link": "store-updates" })).unwrap(),
         Value::Null
+    );
+    // The designs repository: nothing opens while its address is empty, and the window has the
+    // same (empty) address, so it offers no link.
+    assert_eq!(ExternalLink::Designs.url(), DESIGNS_REPO_URL);
+    assert!(DESIGNS_REPO_URL.is_empty() || DESIGNS_REPO_URL.starts_with("https://github.com/"));
+    assert!(ts.contains(&format!("DESIGNS_REPO_URL: string = '{DESIGNS_REPO_URL}'")));
+    assert_eq!(
+        ipc("open_link", json!({ "link": "designs" })).is_ok(),
+        !DESIGNS_REPO_URL.is_empty()
     );
     // Never a URL, never an unknown name.
     for bad in [
