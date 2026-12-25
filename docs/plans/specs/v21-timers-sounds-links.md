@@ -14,7 +14,7 @@ and the Dumper's Repo upload are 2.1 too and keep their own plans.
 
 | # | Item | Release | Needs first |
 |---|---|---|---|
-| 1 | Contested-zone and executive hangar timers | 2.1 | decision T1 |
+| 1 | Contested-zone and executive hangar timers | 2.1 | - |
 | 2 | Timer sounds | 2.1 | 1; owner's OK on the voice credits |
 | 3 | Sedona: the 34 missing lines | 2.1 | owner confirms the ElevenLabs voice |
 | 4 | Alert sounds on a paired phone or tablet (#114, remote stage) | 2.1 | - |
@@ -29,8 +29,8 @@ Not picked: `/v2` bridge API, Discord presence, WebAssembly plugins.
 
 ## 1. Timers
 
-Port of `cztimer-opendeck` (`plugin.js`; MIT, same owner) to Rust. Pure functions of a clock value,
-tested against the plugin's own output over two full cycles.
+Port of the owner's own Stream Deck timer plugin to Rust. Pure functions of a clock value, tested
+against that plugin's output over two full cycles.
 
 - **Executive hangars:** about 65 min open, 120 min closed, on one fixed cycle. Five lights: open,
   one goes dark every 12 min; closed, one turns green every 24 min. Time to the next change.
@@ -42,10 +42,10 @@ tested against the plugin's own output over two full cycles.
 - Shown on a Timers page, as a Designer element, and on the local bridge.
 - Works with Live telemetry off.
 
-**T1 (open): where the cycle comes from.** The plugin asks cztimer.com, then exec.xyxyll.com, every
-15 min. An app with many users should not do that to someone else's site unasked. Proposal: ship
-built-in values plus manual sync; add the online source as a switch, off by default, after its
-owner agrees. Credit both sites either way.
+**Timing (T1):** built into the app, corrected by hand with Just opened / Just closed. No online
+source, so the timers make no network request. A new game patch may need new built-in values.
+Code or data taken from someone else's work keeps the notice its licence asks for
+(`THIRD_PARTY_NOTICES.md`).
 
 ## 2. Timer sounds
 
