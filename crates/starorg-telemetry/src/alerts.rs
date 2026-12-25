@@ -260,6 +260,9 @@ pub struct Alert {
     /// sound is off). The engine leaves it empty.
     #[serde(default)]
     pub plan: Option<SoundPlan>,
+    /// What the stream overlay plays ([`SoundSettings::for_stream`]). Never sent to a window.
+    #[serde(skip)]
+    pub stream_plan: Option<SoundPlan>,
     /// A Game.log event's sound, not an alert: no toast, no Alerts panel entry, never served
     /// as an alert by the bridge. The engine never sets it.
     #[serde(default)]
@@ -330,6 +333,7 @@ pub fn event_sound(kind: &str, text: &str, at_ms: u64, test: bool) -> Alert {
         at_ms,
         test,
         plan: None,
+        stream_plan: None,
         sound_only: true,
     }
 }
@@ -735,6 +739,7 @@ fn alert(
         at_ms,
         test,
         plan: None,
+        stream_plan: None,
         sound_only: false,
     }
 }

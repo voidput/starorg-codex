@@ -6,7 +6,8 @@
    * which window plays, the callout voice (this computer's or a bundled voice pack, grouped by
    * category; an explicit pack is marked), the user's own sound files and the Game.log events'
    * sounds (silent unless picked). Every control is a native input: keyboard and screen readers work, and they are 44 px
-   * tall on a touch screen.
+   * tall on a touch screen. `scope` says whose sounds an edit changes (lib/streamSounds.ts); under
+   * Stream only what the stream can have of its own is listed: severities and the callout voice.
    */
   import Play from '@lucide/svelte/icons/play';
   import Plus from '@lucide/svelte/icons/plus';
@@ -17,6 +18,8 @@
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import SoundChoiceSelect from './SoundChoiceSelect.svelte';
+  import StreamLink from './StreamLink.svelte';
+  import { applyScope, forStream, isApart, linked, type SoundScope } from '@/lib/streamSounds';
   import type { AlertSeverity, TelemetryAlerts, TelemetrySoundChoice, TelemetrySoundSettings } from '@/lib/contract/telemetry';
   import { canSpeak } from '@/lib/alertSound';
   import { durationText, SEVERITIES, toneInstead, toneInsteadText, withEventChoice } from '@/lib/soundPlan';
@@ -28,9 +31,26 @@
   import { soundIndex, voiceSelectValue } from '@/lib/packSounds';
   import { packs } from '@/lib/stores/packs.svelte';
 
-  let { view, onerror }: { view: TelemetryAlerts; onerror: (m: string | null) => void } = $props();
+  let {
+    view,
+    onerror,
+    scope = 'both',
+    onstreamtest,
+    streamTestOff = null,
+  }: {
+    view: TelemetryAlerts;
+    onerror: (m: string | null) => void;
+    scope?: SoundScope;
+    /** Plays an alert in the open stream overlays. */
+    onstreamtest?: (rule: string) => void;
+    /** Why it cannot now. */
+    streamTestOff?: string | null;
+  } = $props();
 
-  const s = $derived(view.settings.sounds);
+  const saved = $derived(view.settings.sounds);
+  const onStream = $derived(scope === 'stream');
+  /** What the rows show: under Stream, what the stream plays. */
+  const s = $derived(onStream ? forStream(saved) : saved);
   const busy = $derived(telemetryAlerts.busy);
   const lib = $derived(telemetryAlerts.library);
   const files = $derived(lib?.files ?? []);
@@ -40,7 +60,9 @@
     if (!telemetryAlerts.library) void telemetryAlerts.loadLibrary();
   });
 
-  async function save(next: TelemetrySoundSettings) {
+  const save = (next: TelemetrySoundSettings) => put(applyScope(saved, next, scope));
+  const link = (what: string) => void put(linked(saved, what));
+  async function put(next: TelemetrySoundSettings) {
     onerror(null);
     try {
       await telemetryAlerts.saveSounds(next);
@@ -110,6 +132,9 @@
     voiceNote = await telemetryAlerts.previewVoice(voice, added ? Object.keys(added.sounds)[0] ?? null : undefined);
   }
 
+  /** Own files never reach the stream: only one already chosen is listed. */
+  const usedFile = (c: TelemetrySoundChoice) => files.filter((f) => c.kind === 'file' && c.file === f.id);
+
   const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const silenceText = { muted: 'Sounds are muted, so the test was silent (the toast still showed).', 'critical-only': 'Only critical alerts play sound, so the test was silent.', volume: 'The volume is 0, so the test was silent.', 'no-plan': '' } as const;
   const BTN = 'pointer-coarse:h-11 pointer-coarse:min-w-11';
@@ -121,8 +146,9 @@
 </script>
 
 <section class="grid gap-3 rounded-md border px-3 py-2.5 text-[12px]" aria-labelledby="tele-sounds-h" data-telemetry-sounds>
-  <h4 id="tele-sounds-h" class="text-[13px] font-medium">Sounds</h4>
+  <h4 id="tele-sounds-h" class="text-[13px] font-medium">{onStream ? 'Stream sounds' : 'Sounds'}</h4>
 
+  {#if !onStream}
   <div class="grid gap-1.5">
     <SwitchRow id="tele-sound-mute" size="sm" class={ROW} label="Mute" hint="No sound at all. Toasts and the Alerts panel still show." checked={s.muted} disabled={busy} onchange={(on) => void save({ ...s, muted: on })} />
     <SwitchRow id="tele-sound-critical" size="sm" class={ROW} label="Critical alerts only" hint="Info and warning alerts, and Game.log events, stay silent." checked={s.critical_only} disabled={busy} onchange={(on) => void save({ ...s, critical_only: on })} />
@@ -163,6 +189,7 @@
       </div>
     {/each}
   </fieldset>
+  {/if}
 
   <div class="grid gap-1.5" data-callout-voice>
     <div class="flex flex-wrap items-center gap-2">
@@ -186,16 +213,21 @@
             {/each}
           </optgroup>
         {/each}
-        <PackVoiceOptions shown={shownVoice} effective={voice} />
+        {#if !onStream || (shownVoice !== SYSTEM_VOICE && !voicePack(shownVoice))}<PackVoiceOptions shown={shownVoice} effective={voice} />{/if}
       </select>
-      <Button variant="ghost" size="xs" class={BTN} title="Play a line in {voiceLabel(voice)}" onclick={() => void testVoice()}><Play aria-hidden="true" /> Test</Button>
+      {#if isApart(saved, 'voice')}<StreamLink name="the callout voice" stream={onStream} disabled={busy} onlink={() => link('voice')} />{/if}
+      <Button variant="ghost" size="xs" class={BTN} title="Play a line in {voiceLabel(voice)}{onStream ? ' on this PC' : ''}" onclick={() => void testVoice()}><Play aria-hidden="true" /> Test</Button>
       {#if chosen?.explicit}<span class="text-warning" data-explicit-note>Explicit language</span>{/if}
       {#if voiceNote}<span class="text-warning" role="status">{voiceNote}</span>{/if}
     </div>
     <p id="tele-voice-hint" class="text-muted-foreground">
+      {#if onStream}
+        Your stream plays recorded voices only. {#if chosen}{chosen.name} has lines for {Object.keys(chosen.lines).length} alerts; the others play a tone.{:else}This voice stays on this PC, so spoken alerts play a tone on stream. Pick a recorded voice to hear words there.{/if}
+      {:else}
       Speaks the alerts set to Spoken or tone + spoken, at the Spoken callouts volume.
       {#if chosen}{chosen.name} has recorded lines for {Object.keys(chosen.lines).length} alerts, bundled with the app; the others are spoken by this computer's voice.{:else if added}{added.name} (added in Add-ons) has recorded lines for {Object.keys(added.sounds).length} alerts; the others are spoken by this computer's voice. Its lines play on this computer only (LAN view and the stream overlay use this computer's stand-ins).{:else}Your system's own speech voices; nothing is sent anywhere.{/if}
       A rule can have a recorded voice of its own: pick it in that rule's Sound under Rules.
+      {/if}
     </p>
   </div>
 
@@ -206,13 +238,15 @@
       {@const ex = sample(sev)}
       <div class="flex flex-wrap items-center gap-2">
         <span class="w-20"><ToneBadge tone={severityTone(sev)} label={severityLabel(sev)} /></span>
-        <SoundChoiceSelect id="tele-sound-{sev}" label="{severityLabel(sev)} alerts play" value={s[sev]} tones={view.tones} {files} disabled={busy} onchange={(c) => setSeverity(sev, c)} />
-        <Button variant="ghost" size="xs" class={BTN} disabled={!ex} title={ex ? `Play a test alert (${ex})` : 'No rule of this severity uses it'} onclick={() => ex && void telemetryAlerts.test(ex)}><Play aria-hidden="true" /> Test</Button>
-        {#if telemetryAlerts.testSilence && telemetryAlerts.testSilence.rule === ex}<span class="text-warning" role="status">{silenceText[telemetryAlerts.testSilence.why]}</span>{/if}
+        <SoundChoiceSelect stream={onStream} id="tele-severity-{sev}" label="{severityLabel(sev)} alerts play" value={s[sev]} tones={view.tones} files={onStream ? usedFile(s[sev]) : files} disabled={busy} onchange={(c) => setSeverity(sev, c)} />
+        {#if isApart(saved, sev)}<StreamLink name="{severityLabel(sev)} alerts" stream={onStream} disabled={busy} onlink={() => link(sev)} />{/if}
+        <Button variant="ghost" size="xs" class={BTN} disabled={!ex || (onStream && !!streamTestOff)} title={onStream && streamTestOff ? streamTestOff : ex ? `Play a test alert (${ex})${onStream ? ' in your stream overlays' : ''}` : 'No rule of this severity uses it'} onclick={() => ex && (onStream ? onstreamtest?.(ex) : void telemetryAlerts.test(ex))}><Play aria-hidden="true" /> Test</Button>
+        {#if telemetryAlerts.testSilence && telemetryAlerts.testSilence.rule === ex && !onStream}<span class="text-warning" role="status">{silenceText[telemetryAlerts.testSilence.why]}</span>{/if}
       </div>
     {/each}
   </div>
 
+  {#if !onStream}
   <details class="rounded-md border px-2 py-1.5" data-event-sounds>
     <summary class="cursor-pointer font-medium pointer-coarse:py-3">Game.log events ({Object.keys(s.events).length} of {view.event_sounds.length} with a sound)</summary>
     <p class="text-muted-foreground mt-1">Silent unless you pick a sound. Needs "Read Game.log events". Events a rule already watches (refinery work ready, arrivals, joins, deaths...) sound through that rule only. Nothing plays for lines from before the stream started or a log read from its start.</p>
@@ -253,7 +287,8 @@
     </div>
     {#if libError}<p class="text-destructive mt-1" role="alert">{libError}</p>{/if}
   </details>
+  {/if}
 
-  {#if insteadText}<p class="text-warning" role="status" data-tone-instead>{insteadText} Pick a voice with recorded lines (Callout voice, or a rule's own Sound) to hear words.</p>{/if}
+  {#if insteadText && !onStream}<p class="text-warning" role="status" data-tone-instead>{insteadText} Pick a voice with recorded lines (Callout voice, or a rule's own Sound) to hear words.</p>{/if}
   {#if telemetryAlerts.fileProblem}<p class="text-warning" role="status">{telemetryAlerts.fileProblem}</p>{/if}
 </section>

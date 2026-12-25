@@ -142,8 +142,11 @@ fn not_available_on_the_mock() {
     assert_eq!(e.message, crate::overlay::NOT_AVAILABLE);
     assert!(b.overlay_sample(OverlaySampleRequest { on: true }).is_err());
     assert!(
-        b.overlay_test_alert(OverlayTestAlertRequest { id: None })
-            .is_err()
+        b.overlay_test_alert(OverlayTestAlertRequest {
+            id: None,
+            rule: None
+        })
+        .is_err()
     );
     assert!(
         b.overlay_url(OverlayUrlRequest {
