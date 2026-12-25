@@ -4300,6 +4300,19 @@ impl Tools {
         self.cached_ctx(Some(channel))?.json("game-weapons").ok()
     }
 
+    /// `game-starmap` of the channel's current build, cached data only (never an extraction;
+    /// `None` while it is not read): the places an open contract's words name.
+    pub fn cached_starmap(&self, channel: &str) -> Option<Arc<Value>> {
+        self.cached_ctx(Some(channel))?.json("game-starmap").ok()
+    }
+
+    /// Extract `game-starmap` for the channel's current build, as [`Self::warm_mining`] does its
+    /// datasets. The app's "Read game data" calls this.
+    pub fn warm_starmap(&self, channel: &str) -> ToolResult<()> {
+        Ctx::for_channel(&self.store, Some(channel))?.json("game-starmap")?;
+        Ok(())
+    }
+
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
     /// `game-mining` (rock physics), `game-weapons` (mining laser power) and `game-bodies`
     /// (each place's radius, gravity and air). Each runs in the extraction worker under the

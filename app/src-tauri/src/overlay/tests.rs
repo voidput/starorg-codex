@@ -476,6 +476,7 @@ fn mission_in_reads_the_tracked_row_and_never_the_giver() {
         tracked: Some(true),
         details: None,
         rewards: None,
+        map: None,
     });
     let m = mission_in(&view, &|c| c == "CanaryContract").unwrap();
     assert!(m.known && m.done == Some(1) && m.total == Some(3));
