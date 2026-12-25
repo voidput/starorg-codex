@@ -8,7 +8,8 @@
  *   (Replace), which keeps their ids.
  * - `replaceEdit` / `bringBack`: the edit of the layouts document. A Replace puts what it writes
  *   over into the document's `before`, in the same save, so it can be brought back after a restart
- *   too. Bringing it back puts the replaced one there: going back and forth loses nothing.
+ *   too; another Replace of what the assistant wrote keeps the player's own version there. Bringing
+ *   it back puts the replaced one there: going back and forth loses nothing.
  * - `draftChanges`: a change in short plain lines.
  *
  * Pure; node tests (tests/designerdrafts.test.ts).
@@ -17,11 +18,12 @@ import type { CockpitObject } from '../contract/cockpit';
 import type { DesignDraft, DesignDraftKind, DesignDraftPart } from '../contract/designDrafts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import { MAX_DESIGNS, SHAPE_LABEL, designLookRefs, designPanelRefs, parseDesign, type Design } from './designs.ts';
-import { elementName } from './editor.ts';
-import { designsOf, dropLook, dropPanel, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts, type LoadedLayouts } from './layouts.ts';
+import { elementName, freshId } from './editor.ts';
+import { designsOf, dropDesign, dropLook, dropPanel, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts, type LoadedLayouts } from './layouts.ts';
 import { BUILTIN_LOOKS, parseLook, type Look } from './look.ts';
 import { buttonsOf, parsePanel, toStored, type Element, type Panel } from './panel.ts';
-import { applyImport, buildPreview, type ImportKeep, type ImportPreview, type ImportResult } from './share.ts';
+import { applyImport, buildPreview, type ImportKeep, type ImportPreview, type ImportResult, crc32 } from './share.ts';
+import { cleanText } from './text.ts';
 
 /** The player's item a draft is a change of, with its own panels and looks the draft changes. */
 export interface DraftOver {
@@ -149,6 +151,19 @@ export function applyDraft(r: Extract<DraftReading, { ok: true }>, l: LoadedLayo
     rand,
     r.keep && (replace ? r.keep : { ...r.keep, ids: {} }),
   );
+  // A panel the draft names but neither carries nor may keep is "not there" on the card, so it must
+  // not become one of the player's or of a pack by its id: that one's buttons were never shown.
+  if (res.design) {
+    const mine = new Set(res.panels.map((x) => x.id));
+    const taken = [...panelIdsInUse(l), ...mine, ...(r.keep?.refs ?? [])];
+    const none = new Map<string, string>();
+    for (const pg of res.design.pages)
+      for (const x of pg.panels) {
+        if (mine.has(x.panel) || Object.hasOwn(BUILTIN_PANELS, x.panel) || r.keep?.refs.has(x.panel)) continue;
+        if (!none.has(x.panel)) none.set(x.panel, freshId('gone', [...taken, ...none.values()], rand));
+        x.panel = none.get(x.panel)!;
+      }
+  }
   return res;
 }
 
@@ -184,21 +199,72 @@ export interface Before {
   name: string;
   panels: Record<string, Panel | null>;
   looks: Record<string, Look | null>;
+  /** With `kind` design, null: it was deleted when this was kept. */
   design: Design | null;
+  /** The kept version is the player's own: the mark (`markOf`) of what the assistant's Replace left in its place. */
+  wrote: string | null;
+  /** The kept version is what an assistant wrote, with no edit of the player's in it. */
+  theirs: boolean;
+}
+
+type Items = Pick<Before, 'kind' | 'id' | 'name'> & { panels: string[]; looks: string[] };
+const itemsOf = (b: Before): Items => ({ kind: b.kind, id: b.id, name: b.name, panels: Object.keys(b.panels), looks: Object.keys(b.looks) });
+const itemsWritten = (res: ImportResult, over: DraftOver, kind: DesignDraftKind): Items => ({ kind, id: over.id, name: over.name, panels: res.panels.map((x) => x.id), looks: res.looks.map((x) => x.id) });
+
+/** The items as they are now, as the file has them. */
+function stateOf(l: LayoutsParts, what: Items) {
+  const design = what.kind === 'design' ? (designsOf(l).designs.find((d) => d.id === what.id) ?? null) : null;
+  const panels = Object.fromEntries(what.panels.map((id) => [id, Object.hasOwn(l.panels, id) ? toStored(l.panels[id]!.panel) : null]));
+  const looks = Object.fromEntries(what.looks.map((id) => [id, Object.hasOwn(l.looks, id) ? l.looks[id]! : null]));
+  return plain({ panels, looks, design });
+}
+
+/** A short mark of the items' state, to see later whether they were edited. */
+function markOf(l: LayoutsParts, what: Items): string {
+  const text = JSON.stringify(sorted(stateOf(l, what)));
+  return `${text.length.toString(16)}-${crc32(new TextEncoder().encode(text)).toString(16)}`;
 }
 
 /** The items a save would change, as they are now. */
-function snapshot(l: LayoutsParts, what: Pick<Before, 'kind' | 'id'> & { panels: string[]; looks: string[]; design: boolean }, at: number): CockpitObject {
-  const design = what.design ? (designsOf(l).designs.find((d) => d.id === what.id) ?? null) : null;
-  const panels = Object.fromEntries(what.panels.map((id) => [id, Object.hasOwn(l.panels, id) ? toStored(l.panels[id]!.panel) : null]));
-  const looks = Object.fromEntries(what.looks.map((id) => [id, Object.hasOwn(l.looks, id) ? l.looks[id]! : null]));
-  const name = design?.name ?? panels[what.id]?.name ?? looks[what.id]?.name ?? '';
-  return plain({ at, kind: what.kind, id: what.id, name, panels, looks, design }) as unknown as CockpitObject;
+function snapshot(l: LayoutsParts, what: Items, at: number, more: { wrote?: string; theirs?: true }): CockpitObject {
+  const s = stateOf(l, what);
+  const name = s.design?.name ?? (what.kind === 'design' ? null : (s.panels[what.id]?.name ?? s.looks[what.id]?.name)) ?? what.name;
+  return { at, kind: what.kind, id: what.id, name, ...s, ...more } as unknown as CockpitObject;
 }
 
-/** Writes a draft over the player's items; what was there goes to `before` in the same document. */
+/** The kept version when a Replace of `id` keeps it: the player's own of the same item, with nothing edited since the last Replace. */
+function sameBefore(l: LayoutsParts, id: string, kind: DesignDraftKind): Before | null {
+  const b = parseBefore(l.before ?? null);
+  return b && b.kind === kind && b.id === id && b.wrote !== null && b.wrote === markOf(l, itemsOf(b)) ? b : null;
+}
+
+/** Whether a Replace leaves the kept version as it is: Bring it back still goes to the player's own. */
+export const keepsBefore = (l: LayoutsParts, over: DraftOver, kind: DesignDraftKind): boolean => !!sameBefore(l, over.id, kind);
+
+/** The kept version a Replace would drop (one is kept); null: none, or it stays. */
+export function droppedBefore(l: LayoutsParts, over: DraftOver, kind: DesignDraftKind): { name: string; at: number } | null {
+  const b = keepsBefore(l, over, kind) ? null : parseBefore(l.before ?? null);
+  return b && { name: b.name, at: b.at };
+}
+
+/**
+ * Writes a draft over the player's items; what was there goes to `before` in the same document.
+ * Over what the last Replace wrote, and nobody edited since, the older `before` stays: it is the
+ * player's own version. Items only this Replace touches join it as they are now.
+ */
 export function replaceEdit(res: ImportResult, over: DraftOver, kind: DesignDraftKind, now = Date.now()): (l: LayoutsParts) => LayoutsParts {
-  return (l) => ({ ...putAll(l, res), before: snapshot(l, { kind, id: over.id, panels: res.panels.map((x) => x.id), looks: res.looks.map((x) => x.id), design: !!res.design }, now) });
+  return (l) => {
+    const what = itemsWritten(res, over, kind);
+    const next = putAll(l, res);
+    const kept = sameBefore(l, over.id, kind);
+    if (!kept) return { ...next, before: snapshot(l, what, now, { wrote: markOf(next, what) }) };
+    const old = obj(l.before)!;
+    const add = stateOf(l, what);
+    const panels = { ...add.panels, ...obj(old.panels) };
+    const looks = { ...add.looks, ...obj(old.looks) };
+    const wrote = markOf(next, { ...what, panels: Object.keys(panels), looks: Object.keys(looks) });
+    return { ...next, before: { ...old, panels, looks, wrote } as unknown as CockpitObject };
+  };
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -209,7 +275,8 @@ export function parseBefore(raw: CockpitObject | null): Before | null {
   const o = obj(raw);
   if (!o || typeof o.id !== 'string' || !ID.test(o.id) || typeof o.at !== 'number' || !(o.at >= 0 && o.at < 8.64e15)) return null;
   if (o.kind !== 'design' && o.kind !== 'panel' && o.kind !== 'look') return null;
-  const out: Before = { at: o.at, kind: o.kind, id: o.id, name: '', panels: Object.create(null), looks: Object.create(null), design: null };
+  const wrote = typeof o.wrote === 'string' && /^[0-9a-f]{1,8}-[0-9a-f]{1,8}$/.test(o.wrote) ? o.wrote : null;
+  const out: Before = { at: o.at, kind: o.kind, id: o.id, name: '', panels: Object.create(null), looks: Object.create(null), design: null, wrote, theirs: wrote === null && o.theirs === true };
   for (const [id, v] of Object.entries(obj(o.panels) ?? {})) {
     if (!ID.test(id)) return null;
     const r = v === null ? null : parsePanel(v, { source: 'stored' });
@@ -222,31 +289,70 @@ export function parseBefore(raw: CockpitObject | null): Before | null {
     if (r && !r.ok) return null;
     out.looks[id] = r ? r.look : null;
   }
-  if (o.kind === 'design') {
+  if (o.kind === 'design' && o.design !== null) {
     const r = parseDesign(o.design);
     if (!r || r.design.id !== o.id) return null;
     out.design = r.design;
   }
-  const name = out.design?.name ?? out.panels[o.id]?.name ?? out.looks[o.id]?.name;
+  if (!out.design && ![...Object.values(out.panels), ...Object.values(out.looks)].some(Boolean)) return null;
+  // Without its design: the name it had, kept beside it.
+  const name = o.kind === 'design' ? (out.design?.name ?? cleanText(o.name, 40)?.text) : (out.panels[o.id]?.name ?? out.looks[o.id]?.name);
   if (!name) return null;
   return { ...out, name };
 }
 
-/** Puts the version before the last Replace back; the one it replaces becomes `before`. Items the Replace added go, unless something uses them. */
+/**
+ * Puts the kept version back; the one it takes the place of is kept instead, unless there is
+ * nothing at all of it any more. Items the Replace added go, unless something uses them. A kept
+ * version without its design (it was deleted then) takes the design out again.
+ */
 export function bringBack(b: Before, now = Date.now()): (l: LayoutsParts) => LayoutsParts {
   return (l) => {
-    const was = snapshot(l, { kind: b.kind, id: b.id, panels: Object.keys(b.panels), looks: Object.keys(b.looks), design: !!b.design }, now);
+    const what = itemsOf(b);
     let next: LayoutsParts = l;
     for (const [id, p] of Object.entries(b.panels)) if (p) next = putPanel(next, id, p);
     for (const [id, k] of Object.entries(b.looks)) if (k) next = putLook(next, id, k);
     if (b.design) next = putDesign(next, b.design);
+    else if (b.kind === 'design') next = dropDesign(next, b.id);
     const used = (kind: 'panel' | 'look', id: string) => usersOf(next as LoadedLayouts, kind, id, null).length > 0;
     for (const [id, p] of Object.entries(b.panels)) if (!p && !used('panel', id)) next = dropPanel(next, id);
     for (const [id, k] of Object.entries(b.looks)) if (!k && !used('look', id)) next = dropLook(next, id);
-    // Deleted since: there is no other version to go back to.
-    const gone = (was.design ?? null) === null && !obj(was.panels)?.[b.id] && !obj(was.looks)?.[b.id];
-    return { ...next, before: gone ? null : was };
+    if (!somethingLeft(l, what)) return { ...next, before: null };
+    // Whose is whose stays known: an assistant's version nobody edited may be written over again.
+    const more = b.wrote !== null ? (b.wrote === markOf(l, what) ? { theirs: true as const } : {}) : b.theirs ? { wrote: markOf(next, what) } : {};
+    return { ...next, before: snapshot(l, what, now, more) };
   };
+}
+
+function somethingLeft(l: LayoutsParts, what: Items): boolean {
+  const s = stateOf(l, what);
+  return !!s.design || [...Object.values(s.panels), ...Object.values(s.looks)].some(Boolean);
+}
+
+/** What bringing `b` back over `l` does, in words: beside the button, and when it is done. */
+export function bringBackWords(b: Before, l: LayoutsParts): { line: string; title: string; done: string } {
+  const left = somethingLeft(l, itemsOf(b));
+  if (b.kind === 'design' && !b.design)
+    return { line: `The panels and looks that were there before ${b.name} was brought back are kept. Bringing them back takes ${b.name} out again.`, title: `Took out ${b.name} again`, done: left ? 'Its panels and looks are as they were before. What was there is kept: bring it back the same way.' : 'Its panels and looks are as they were before.' };
+  const line = b.wrote !== null ? `Your version of ${b.name} from before your assistant changed it is kept.` : `The version of ${b.name} that was there before the last change is kept.`;
+  const title = `Brought back ${b.name}`;
+  const gone = b.kind === 'design' ? !designsOf(l).designs.some((d) => d.id === b.id) : !left;
+  if (!left) return { line, title, done: 'It was deleted, so there was nothing else to keep.' };
+  return { line, title, done: gone ? 'It was deleted. The panels and looks that were there are kept: bring them back the same way.' : 'The version it takes the place of is kept: bring it back the same way.' };
+}
+
+/** Panels and looks bringing `b` back changes that other designs or panel overlays use too, and which. */
+export function bringBackShared(b: Before, l: LoadedLayouts): DraftOver['shared'] {
+  const now = stateOf(l, itemsOf(b));
+  const except = b.kind === 'design' ? b.id : null;
+  const out: DraftOver['shared'] = [];
+  const add = (kind: 'panel' | 'look', id: string, name: string, changes: boolean) => {
+    const by = changes ? usersOf(l, kind, id, except) : [];
+    if (by.length) out.push({ name, by });
+  };
+  for (const [id, p] of Object.entries(b.panels)) if (p) add('panel', id, p.name, !same(plain(toStored(p)), now.panels[id]));
+  for (const [id, k] of Object.entries(b.looks)) if (k) add('look', id, k.name, !same(plain(k), now.looks[id]));
+  return out;
 }
 
 /** The items as text, to see whether they are still what was shown. */

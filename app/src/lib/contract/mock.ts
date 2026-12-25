@@ -1253,7 +1253,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
 
-  // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|many|crowded`.
+  // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|twice|many|crowded`.
   const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
   // For the picture check (scripts/check-design-picture.cjs).
   if (params.has('drafts')) Object.assign(globalThis, { __designDrafts: designDrafts });

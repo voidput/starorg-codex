@@ -87,6 +87,8 @@ const click = async (p, text, scope) => {
   await p.run(`${button(text, scope)}.click()`);
   await wait(400);
 };
+/** The words of what has the focus, once it has moved. */
+const focused = async (p, want) => until(p, `document.activeElement && document.activeElement !== document.body && document.activeElement.textContent.includes(${JSON.stringify(want)})`, `the focus on ${want}`);
 const SECTION = `document.querySelector('[aria-labelledby="assistant-drafts"]')`;
 
 /** name, query, size, what is done before the picture. */
@@ -97,11 +99,82 @@ const STATES = [
   ['change-light', 'drafts=change&designer=demo', { light: true }],
   ['change-narrow', 'drafts=change&designer=demo', { w: 420 }],
   ['danger-dark', 'drafts=danger'],
-  ['danger-kept', 'drafts=danger', { act: async (p) => p.run(`${SECTION}.querySelector('input[type=checkbox]').click()`) }],
+  [
+    'danger-kept',
+    'drafts=danger',
+    {
+      act: async (p) => {
+        await until(p, `${SECTION}.textContent.includes('1 dangerous button in this draft: left out')`);
+        await p.run(`${SECTION}.querySelector('input[type=checkbox]').click()`);
+        await until(p, `${SECTION}.textContent.includes('1 dangerous button in this draft: kept')`);
+        if (!(await p.run(`(() => { const b = ${SECTION}.querySelector('[aria-label="What it holds"]'); b.focus(); return document.activeElement === b; })()`))) throw new Error('what it holds cannot be scrolled with the keys');
+      },
+    },
+  ],
   ['danger-narrow', 'drafts=danger', { w: 420, light: true }],
   ['panel', 'drafts=panel'],
   ['unreadable', 'drafts=unreadable'],
   ['crowded', 'drafts=crowded'],
+  [
+    'newer-file',
+    'drafts=change&designer=newer',
+    {
+      act: async (p) => {
+        const text = await p.run(`${SECTION}.textContent`);
+        if (!text.includes('made by a newer version of the app') || /no longer there|No room/.test(text)) throw new Error('says the wrong thing about a newer file');
+        if (!(await p.run(`${button('Save as new', SECTION)}.disabled`))) throw new Error('can be saved over a newer file');
+      },
+    },
+  ],
+  [
+    'focus',
+    'drafts=many&designer=demo',
+    {
+      act: async (p) => {
+        const press = async (text, i) => {
+          const b = `${SECTION}.querySelectorAll('li.dz-box')[${i}]`;
+          if (!(await p.run(`${b}.querySelector('[data-draft-head]').getAttribute('aria-expanded') === 'true'`))) await p.run(`${b}.querySelector('[data-draft-head]').click()`);
+          await until(p, button(text, b), text);
+          await p.run(`(() => { const x = ${button(text, b)}; x.focus(); x.click(); })()`);
+        };
+        await press('Save as new', 0);
+        await focused(p, 'Change of Flight deck');
+        await press('Replace', 0);
+        // Saved since the assistant read it: asked first, in a dialog that holds the focus.
+        await click(p, 'Replace it');
+        await focused(p, 'New panel');
+        await press('Discard', 0);
+        await click(p, 'Discard it?', SECTION);
+        await focused(p, 'Changed by your assistant');
+        await p.run(`(() => { const x = ${button('Forget it')}; x.focus(); x.click(); })()`);
+        await until(p, `document.activeElement?.id === 'page-title'`, 'the focus on the page heading');
+      },
+      whole: true,
+    },
+  ],
+  [
+    'twice',
+    'drafts=twice&designer=demo',
+    {
+      act: async (p) => {
+        await click(p, 'Replace Flight deck');
+        await until(p, `${SECTION}.textContent.includes('Speed again')`);
+        await until(p, `${SECTION}.textContent.includes("Your own version from before your assistant's first change stays kept")`);
+      },
+    },
+  ],
+  [
+    'twice-back',
+    'drafts=twice&designer=demo',
+    {
+      act: async (p) => {
+        await click(p, 'Replace Flight deck');
+        await until(p, `${SECTION}.textContent.includes('Speed again')`);
+        await click(p, 'Bring it back');
+        await until(p, `${SECTION}.textContent.includes('Replace drops the one of Flight deck')`);
+      },
+    },
+  ],
   ['many', 'drafts=many&designer=demo', { w: 1000 }],
   [
     'newer-round',
@@ -131,7 +204,7 @@ const STATES = [
     {
       act: async (p) => {
         await click(p, 'Replace Flight deck');
-        await until(p, `${SECTION}?.textContent.includes('before the last change is kept')`);
+        await until(p, `${SECTION}?.textContent.includes('from before your assistant changed it is kept')`);
       },
       whole: true,
     },
@@ -221,6 +294,36 @@ const pictures = [
           console.error(`${name}: ${a.error}`);
           code = 1;
         }
+      }
+      if (!only) {
+        // Times in a picture do not say where the player lives.
+        const seen = [];
+        for (const timezoneId of ['Asia/Tokyo', 'America/New_York']) {
+          await p.send('Emulation.setTimezoneOverride', { timezoneId });
+          seen.push(
+            await p.run(`(async () => {
+              const m = globalThis.__designDrafts;
+              Date.now = () => 1798218000000;
+              const id = 'zone-${timezoneId}';
+              const signals = ['mission.tracked.ends_at', 'mission.cooldown.next_ready_at'];
+              const elements = signals.map((signal, i) => ({ kind: 'readout', at: [0, i * 6, 12, 6], signal, format: 'clock' }));
+              elements.push({ kind: 'clock', at: [0, 12, 12, 6] });
+              m.ask({ id, shape: null, page: 1, width: 480, document: { format: 'starorg-codex-panel', version: 1, name: 'Times', size: { default: [6, 6], min: [4, 4], max: [12, 12] }, elements } });
+              for (let i = 0; i < 120; i++) {
+                const a = m.answers.find((x) => x.id === id);
+                if (a) return { png: a.png, error: a.error, hour: new Date(0).getHours() };
+                await new Promise((r) => setTimeout(r, 100));
+              }
+              return { error: 'no answer in 12 s' };
+            })()`),
+          );
+        }
+        const [a, b] = seen;
+        if (a.png) writeFileSync(join(out, 'picture-times.png'), Buffer.from(a.png, 'base64'));
+        if (!a.png || a.hour === b.hour || a.png !== b.png) {
+          console.error(`picture-times: ${a.error ?? b.error ?? 'another picture in another time zone'}`);
+          code = 1;
+        } else console.log(join(out, 'picture-times.png'));
       }
       for (const e of p.errors) {
         console.error(`pictures: ${e}`);

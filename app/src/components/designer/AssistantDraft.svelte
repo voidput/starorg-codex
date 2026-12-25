@@ -19,13 +19,14 @@
   import { designDraftsApi, type DesignDraft } from '@/lib/contract/designDrafts';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { SHAPE_LABEL } from '@/lib/designer/designs';
-  import { addEdit, applyDraft, draftChanges, fingerprint, readDraft, replaceEdit, savedId } from '@/lib/designer/drafts';
+  import { addEdit, applyDraft, draftChanges, droppedBefore, fingerprint, keepsBefore, readDraft, replaceEdit, savedId } from '@/lib/designer/drafts';
+  import { fmtDateTime } from '@/lib/format';
   import { DesignerConflict, designer } from '@/lib/designer/store.svelte';
   import { cn } from '@/lib/utils';
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
-  let { draft, sample, game, full, startOpen, onedit }: { draft: DesignDraft; sample: TelemetrySignals; /** Actions the game lists now; null: not known. */ game: ReadonlySet<string> | null; /** No room for another design. */ full: boolean; startOpen: boolean; onedit: (id: string) => void } = $props();
+  let { draft, sample, game, full, startOpen, onedit, ondone }: { draft: DesignDraft; sample: TelemetrySignals; /** Actions the game lists now; null: not known. */ game: ReadonlySet<string> | null; /** No room for another design. */ full: boolean; startOpen: boolean; onedit: (id: string) => void; /** The draft is saved, replaced or discarded: its card goes. */ ondone: () => void } = $props();
 
   const uid = $props.id();
   let open = $state(untrack(() => startOpen));
@@ -55,7 +56,13 @@
   const nextPanels = $derived({ ...designer.panels, ...Object.fromEntries((next?.panels ?? []).map((x) => [x.id, { panel: x.panel }])) });
   const nextLooks = $derived({ ...designer.looks, ...Object.fromEntries((next?.looks ?? []).map((x) => [x.id, x.look])) });
   const name = $derived(preview?.name ?? shown.name);
-  const cannotAdd = $derived(shown.kind === 'design' && full);
+  /** Nothing of the file is known, so nothing can be said about what it holds, and it is never written over. */
+  const fileNewer = $derived(designer.data.state === 'newer');
+  const cannotAdd = $derived(shown.kind === 'design' && full && !fileNewer);
+  const dangerous = $derived(preview ? removed + preview.panels.reduce((n, p) => n + p.buttons.filter((b) => b.dangerous).length, 0) : 0);
+  /** The kept version: a Replace of what the assistant wrote leaves it, any other takes its place. */
+  const stays = $derived(!!over && keepsBefore(designer.data, over, shown.kind));
+  const drops = $derived(over && !over.newer ? droppedBefore(designer.data, over, shown.kind) : null);
 
   function showNewer() {
     shown = draft;
@@ -70,6 +77,7 @@
     if (!r.ok || (replace && !r.over)) return;
     const { id, round, kind } = shown;
     const res = applyDraft(r, designer.data, replace);
+    const staysKept = stays;
     const print = replace ? fingerprint(designer.data, r.over!) : '';
     let moved = false;
     try {
@@ -90,8 +98,9 @@
       await drafts.load();
       return;
     }
-    toast('success', replace ? `Replaced ${r.over!.name}` : `Saved ${r.preview.name}`, replace ? 'You can bring back the version before on this page.' : 'Added as new: nothing was written over.');
+    toast('success', replace ? `Replaced ${r.over!.name}` : `Saved ${r.preview.name}`, replace ? (staysKept ? 'Your own version from before is still kept: you can bring it back on this page.' : 'You can bring back the version before on this page.') : 'Added as new: nothing was written over.');
     await drafts.load();
+    ondone();
   }
 
   async function run(replace: boolean) {
@@ -112,6 +121,7 @@
       const ok = await designDraftsApi.answer({ id: shown.id, round: shown.round, state: 'discarded' });
       if (!ok) toast('info', 'Not discarded', 'A newer version of this draft arrived.');
       await drafts.load();
+      if (ok) ondone();
     } catch (e) {
       toast('error', 'Not discarded', toContractError(e).message);
     } finally {
@@ -122,9 +132,9 @@
 
 <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-3">
   <h3>
-    <button type="button" class="focus-visible:ring-ring/60 flex w-full min-w-0 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 pointer-coarse:min-h-11" aria-expanded={open} aria-controls="{uid}-body" onclick={() => (open = !open)}>
+    <button type="button" class="focus-visible:ring-ring/60 flex w-full min-w-0 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 pointer-coarse:min-h-11" data-draft-head aria-expanded={open} aria-controls="{uid}-body" onclick={() => (open = !open)}>
       <ChevronRight class={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
-      <span class="min-w-0 text-[14px] font-semibold [overflow-wrap:anywhere]">{over ? `Change of ${over.name}` : `New ${KIND[shown.kind]}: ${name}`}</span>
+      <span class="min-w-0 text-[14px] font-semibold [overflow-wrap:anywhere]">{over ? `Change of ${over.name}` : shown.replaces && fileNewer ? `Change of ${name}` : `New ${KIND[shown.kind]}: ${name}`}</span>
       {#if shown.round > 1}<span class="text-muted-foreground shrink-0 text-[12px]">version {shown.round}</span>{/if}
     </button>
   </h3>
@@ -141,7 +151,8 @@
       {#if !reading.ok}
         <p class="text-destructive flex items-start gap-1.5 text-[13px]"><CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" /> This draft cannot be read: {reading.error} Your assistant is told, and can hand it in again.</p>
       {:else if preview && next}
-        {#if shown.replaces && !over}<p class="text-muted-foreground text-[12.5px]">It was a change of one of yours that is no longer there: it can be saved as new.</p>{/if}
+        {#if fileNewer}<p class="text-warning flex items-start gap-1.5 text-[12.5px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> Your designs file was made by a newer version of the app: this draft can be saved once the app is updated.</p>
+        {:else if shown.replaces && !over}<p class="text-muted-foreground text-[12.5px]">It was a change of one of yours that is no longer there: it can be saved as new.</p>{/if}
         {#if pages.length > 1}
           <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Page shown">
             {#each pages as p, i (p.id)}<Button size="xs" variant={i === page ? 'secondary' : 'ghost'} class="pointer-coarse:min-h-11" aria-pressed={i === page} onclick={() => (page = i)}>{p.name}</Button>{/each}
@@ -170,11 +181,16 @@
           </div>
         {/if}
         {#if preview.panels.length || preview.looks.length || preview.design?.missing.length || preview.unreadable.length}
-          <section class="grid max-h-[45dvh] min-w-0 gap-3 overflow-y-auto rounded-md border p-3" aria-label="What it holds">
+          <!-- It scrolls: the arrow keys need it in the tab order. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <section class="focus-visible:ring-ring/60 grid max-h-[45dvh] min-w-0 gap-3 overflow-y-auto rounded-md border p-3 outline-none focus-visible:ring-2" tabindex="0" aria-label="What it holds">
             {#if preview.design?.missing.length}<p class="text-warning text-[12.5px]">Panels that are not there: {preview.design.missing.join(', ')} (drawn as "missing" until then).</p>{/if}
             {#each preview.unreadable as u, i (i)}<p class="text-warning text-[12.5px]">{u}</p>{/each}
             <ImportItems panels={preview.panels} looks={preview.looks} lookNote="It is saved as it is; it cannot be saved from the look editor until these are fixed." />
           </section>
+        {/if}
+        {#if dangerous}
+          <p class="text-destructive flex items-start gap-1.5 text-[12.5px]" role="status"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {dangerous === 1 ? '1 dangerous button' : `${dangerous} dangerous buttons`} in this draft: {removed ? `left out unless you tick to keep ${dangerous === 1 ? 'it' : 'them'}` : 'kept, and saved with it'}.</p>
         {/if}
         {#if removed || keep}
           <label class="flex min-h-8 cursor-pointer items-start gap-2 text-[13px]">
@@ -186,11 +202,13 @@
         {#each over?.shared ?? [] as s (s.name + s.by.join())}
           <p class="text-warning flex items-start gap-1.5 text-[12.5px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {s.name} is used by {s.by.join(', ')} too: Replace changes it there as well.</p>
         {/each}
+        {#if drops}<p class="text-warning flex items-start gap-1.5 text-[12.5px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> One earlier version is kept: Replace drops the one of {drops.name} from {fmtDateTime(new Date(drops.at).toISOString())}.</p>
+        {:else if stays}<p class="text-muted-foreground text-[12.5px]">Your own version from before your assistant's first change stays kept.</p>{/if}
       {/if}
       <div class="flex flex-wrap items-center gap-2">
         {#if reading.ok}
           {#if over && !over.newer}<Button size="sm" class="pointer-coarse:min-h-11" disabled={busy || newer || !changes.length} onclick={() => (over!.stale ? (asking = true) : void run(true))}>Replace {over.name}</Button>{/if}
-          <Button size="sm" class="pointer-coarse:min-h-11" variant={over && !over.newer ? 'outline' : 'default'} disabled={busy || newer || cannotAdd} onclick={() => void run(false)}>Save as new</Button>
+          <Button size="sm" class="pointer-coarse:min-h-11" variant={over && !over.newer ? 'outline' : 'default'} disabled={busy || newer || cannotAdd || fileNewer} onclick={() => void run(false)}>Save as new</Button>
         {/if}
         <ConfirmButton size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy || newer} confirmLabel="Discard it?" onconfirm={() => void discard()}>Discard</ConfirmButton>
         {#if over && shown.kind === 'design'}<Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" onclick={() => onedit(over!.id)}>Open yours in the Designer</Button>{/if}
@@ -204,7 +222,7 @@
   <ActionDialog
     bind:open={asking}
     title="Replace {over.name}?"
-    description="Your designs were saved after your assistant read this one, so the draft may not have your latest changes. The version you have now can be brought back."
+    description="Your designs were saved after your assistant read this one, so the draft may not have your latest changes. {stays ? 'Your own version from before your assistant changed it stays kept.' : 'The version you have now can be brought back.'}"
     confirmLabel="Replace it"
     busyLabel="Replacing…"
     onconfirm={() => save(true)}

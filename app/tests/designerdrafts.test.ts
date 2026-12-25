@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDraft } from '../src/lib/contract/designDrafts.ts';
 import { createCockpitMock, demoCockpitDoc } from '../src/lib/contract/mock-cockpit.ts';
-import { addEdit, applyDraft, bringBack, draftChanges, fingerprint, parseBefore, readDraft, replaceEdit, savedId, type DraftReading } from '../src/lib/designer/drafts.ts';
+import { addEdit, applyDraft, bringBack, bringBackShared, bringBackWords, draftChanges, droppedBefore, fingerprint, keepsBefore, parseBefore, readDraft, replaceEdit, savedId, type DraftReading } from '../src/lib/designer/drafts.ts';
 import { designPanelRefs, parseDesign, type Design } from '../src/lib/designer/designs.ts';
-import { designsOf, docForSave, loadLayouts, type LayoutsParts, type LoadedLayouts } from '../src/lib/designer/layouts.ts';
+import { designsOf, docForSave, dropDesign, dropPanel, loadLayouts, putDesign, putPanel, type LayoutsParts, type LoadedLayouts } from '../src/lib/designer/layouts.ts';
+import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { exportDesign, exportLook, exportPanel } from '../src/lib/designer/share.ts';
 
 type Ok = Extract<DraftReading, { ok: true }>;
@@ -223,7 +224,7 @@ test('a damaged version before is not offered', () => {
   const r = ok(readDraft(change(l, shared(l)), l));
   const n = after(l, replaceEdit(applyDraft(r, l, true), r.over!, 'design'));
   assert.ok(parseBefore(n.before));
-  for (const bad of [null, {}, { ...n.before, id: '../x' }, { ...n.before, design: null }, { ...n.before, panels: { [PANEL]: { format: 'x' } } }, { ...n.before, at: 'x' }, { ...n.before, at: 1e99 }]) assert.equal(parseBefore(bad as never), null);
+  for (const bad of [null, {}, { ...n.before, id: '../x' }, { ...n.before, design: undefined }, { ...n.before, design: null, panels: { [PANEL]: null } }, { ...n.before, design: null, name: '' }, { ...n.before, panels: { [PANEL]: { format: 'x' } } }, { ...n.before, at: 'x' }, { ...n.before, at: 1e99 }]) assert.equal(parseBefore(bad as never), null);
 });
 
 test('designPanelRefs of the saved design point only at saved, built-in or pack items', () => {
@@ -231,4 +232,186 @@ test('designPanelRefs of the saved design point only at saved, built-in or pack 
   const r = ok(readDraft(change(l, shared(l)), l));
   const res = applyDraft(r, l, false);
   for (const ref of designPanelRefs(res.design!)) assert.ok(ref.startsWith('builtin-') || ref === 'panel-pack0001' || res.panels.some((p) => p.id === ref), ref);
+});
+
+// ---- The kept version -------------------------------------------------------------------------------
+
+type Edit = (doc: Doc) => void;
+/** The ref a shared copy of the demo design has for a panel of the player's. */
+const refOf = (l: LoadedLayouts, name: string) => `u${shared(l).panels.findIndex((p) => p.name === name)}`;
+/** A draft of a change of the demo design, replaced as the card does it. */
+function replaced(l: LoadedLayouts, edit: Edit, own: Record<string, string> = { u0: PANEL }, at = 1000): LoadedLayouts {
+  const doc = shared(l);
+  edit(doc);
+  const r = ok(readDraft(change(l, doc, own), l));
+  return after(l, replaceEdit(applyDraft(r, l, true), r.over!, 'design', at));
+}
+const speedLabel = (l: LoadedLayouts) => (l.panels[PANEL]!.panel.elements[0] as { label?: string }).label;
+/** The player edits their panel in the Designer. */
+const relabel = (l: LoadedLayouts, label: string) =>
+  after(l, (p) => {
+    const x = structuredClone(l.panels[PANEL]!.panel);
+    (x.elements[0] as { label?: string }).label = label;
+    return putPanel(p, PANEL, x);
+  });
+/** As Rust keeps it: the same rules in the mock. */
+const through = (from: LoadedLayouts, to: LoadedLayouts): LoadedLayouts => {
+  const cockpit = createCockpitMock((c, m) => assert.fail(`${c}: ${m}`), docForSave(from));
+  return loadLayouts(JSON.parse(JSON.stringify(cockpit.handlers.cockpit_layouts_save({ req: { doc: docForSave(to), base_rev: from.rev } }))));
+};
+
+test('bringing back a deleted design keeps the panel edited since, and that can be brought back too', () => {
+  const l = mine();
+  const n = replaced(l, (d) => (d.panels[0]!.elements[0]!.label = 'Fast'));
+  const edited = relabel(after(n, (p) => dropDesign(p, DESIGN)), 'Mine since');
+  const b = parseBefore(edited.before)!;
+  assert.match(bringBackWords(b, edited).done, /deleted/);
+  const back = through(edited, after(edited, bringBack(b, 2000)));
+  assert.deepEqual([design(back).name, speedLabel(back)], ['Flight deck', 'Speed']);
+  const b2 = parseBefore(back.before);
+  assert.ok(b2, 'the panel edited since is kept');
+  assert.deepEqual([b2.kind, b2.design, b2.name], ['design', null, 'Flight deck']);
+  const again = after(back, bringBack(b2, 3000));
+  assert.equal(designsOf(again).designs.length, 0, 'the design goes again');
+  assert.equal(speedLabel(again), 'Mine since');
+  const b3 = parseBefore(again.before)!;
+  assert.deepEqual(design(after(again, bringBack(b3))), design(l), 'and forth');
+});
+
+test('nothing is kept only when there was nothing', () => {
+  const l = mine();
+  const n = replaced(l, (d) => (d.panels[0]!.elements[0]!.label = 'Fast'));
+  const none = after(n, (p) => dropPanel(dropDesign(p, DESIGN), PANEL));
+  const b = parseBefore(none.before)!;
+  assert.match(bringBackWords(b, none).done, /nothing else to keep/);
+  const back = after(none, bringBack(b));
+  assert.deepEqual([design(back), back.panels, back.before], [design(l), l.panels, null]);
+  // Only its panel deleted: the design as it is now is kept.
+  const half = after(n, (p) => dropPanel(p, PANEL));
+  assert.ok(parseBefore(after(half, bringBack(parseBefore(half.before)!)).before));
+});
+
+test('a draft cannot name a panel of the player\'s or of a pack that it does not carry', () => {
+  const l = mine();
+  l.panels['panel-other'] = { ...l.panels[PANEL]!, panel: { ...l.panels[PANEL]!.panel, name: 'Eject' } };
+  const packs = { 'panel-pack0002': { panel: l.panels[PANEL]!.panel } };
+  for (const ref of ['panel-other', 'panel-pack0002', 'u7']) {
+    const doc = shared(l);
+    doc.layouts[0]!.pages[0].panels[0].panel = ref;
+    doc.layouts[0]!.pages[1].panels[1].panel = ref;
+    for (const [d, replace] of [[draft(doc), false], [change(l, doc), false], [change(l, doc), true]] as const) {
+      const r = ok(readDraft(d, l, { panels: packs }));
+      assert.ok(r.preview.design!.missing.includes(ref), 'the card says it is not there');
+      const res = applyDraft(r, l, replace);
+      const refs = designPanelRefs(res.design!);
+      assert.ok(!refs.includes(ref), `${ref} is used after saving`);
+      const there = { ...packs, ...l.panels };
+      for (const x of refs) assert.ok(x.startsWith('builtin-') || res.panels.some((p) => p.id === x) || (d.replaces && designPanelRefs(design(l)).includes(x)) || !Object.hasOwn(there, x), x);
+      assert.equal(new Set(refs.filter((x) => !Object.hasOwn(there, x) && !x.startsWith('builtin-') && !res.panels.some((p) => p.id === x) && x !== 'panel-pack0001')).size, d.replaces ? 1 : 2);
+    }
+  }
+  // A look of the player's by its id: the default look instead.
+  const doc = shared(l);
+  doc.layouts[0]!.hints.look = 'look-demo0001';
+  doc.layouts[0]!.pages[0].look = 'look-demo0001';
+  for (const d of [draft(doc), change(l, doc)]) {
+    const res = applyDraft(ok(readDraft(d, l)), l, false);
+    assert.deepEqual([res.design!.hints.look, res.design!.pages[0]!.look], ['hud', 'hud']);
+  }
+});
+
+test('a second Replace of what the assistant wrote keeps the player\'s own version', () => {
+  const l = mine();
+  l.panels['panel-second'] = { ...l.panels[PANEL]!, panel: { ...l.panels[PANEL]!.panel, name: 'Second' } };
+  const d0 = structuredClone(design(l));
+  d0.pages[0]!.panels[1]!.panel = 'panel-second';
+  l.layouts = [d0 as never];
+  const start = structuredClone(l);
+  // The first one leaves the second panel out of its file: the design names it by its own id.
+  const n1 = through(
+    l,
+    replaced(
+      l,
+      (d) => {
+        const at = d.panels.findIndex((p) => p.name === 'Second');
+        d.panels.find((p) => p.name === 'Landing')!.elements[0]!.label = 'One';
+        for (const pg of d.layouts[0]!.pages) for (const x of pg.panels) if (x.panel === `u${at}`) x.panel = 'panel-second';
+        d.panels[at] = { ...structuredClone(d.panels[at]!), name: 'Unused' };
+      },
+      { [refOf(l, 'Landing')]: PANEL },
+    ),
+  );
+  assert.ok(!Object.hasOwn(parseBefore(n1.before)!.panels, 'panel-second'));
+  // The second one also writes over a panel the first left alone, and adds one.
+  const doc = shared(n1);
+  doc.panels.find((p) => p.name === 'Second')!.elements[0]!.label = 'Two';
+  doc.panels.push({ ...structuredClone(doc.panels[0]!), name: 'Extra' });
+  doc.layouts[0]!.pages[1].panels[0].panel = `u${doc.panels.length - 1}`;
+  doc.layouts[0]!.name = 'Third deck';
+  const r = ok(readDraft(change(n1, doc, { [refOf(n1, 'Second')]: 'panel-second' }), n1));
+  assert.equal(keepsBefore(n1, r.over!, 'design'), true);
+  assert.equal(droppedBefore(n1, r.over!, 'design'), null);
+  const n2 = through(n1, after(n1, replaceEdit(applyDraft(r, n1, true), r.over!, 'design', 5000)));
+  const b = parseBefore(n2.before)!;
+  assert.deepEqual([b.name, b.at], ['Flight deck', 1000]);
+  const back = after(n2, bringBack(b));
+  assert.deepEqual(design(back), design(start));
+  assert.deepEqual({ ...back.panels }, start.panels, 'both panels as the player had them, the added one gone');
+  // Bring it forth, and a third Replace still knows whose is whose.
+  const forth = after(back, bringBack(parseBefore(back.before)!));
+  assert.deepEqual(forth.panels, n2.panels);
+  const r3 = ok(readDraft(change(forth, shared(forth), {}), forth));
+  assert.equal(keepsBefore(forth, r3.over!, 'design'), true);
+  // While the player's own is back in place, it is what a Replace writes over.
+  const r4 = ok(readDraft(change(back, shared(back), {}), back));
+  assert.equal(keepsBefore(back, r4.over!, 'design'), false);
+  assert.equal(droppedBefore(back, r4.over!, 'design')!.name, 'Third deck');
+});
+
+test('a Replace over the player\'s own edit, or of another item, takes a new version and says what it drops', () => {
+  const l = mine();
+  const n = replaced(l, (d) => (d.panels[0]!.elements[0]!.label = 'One'));
+  const edited = relabel(n, 'Mine since');
+  const r = ok(readDraft(change(edited, shared(edited)), edited));
+  assert.equal(keepsBefore(edited, r.over!, 'design'), false);
+  assert.deepEqual(droppedBefore(edited, r.over!, 'design'), { name: 'Flight deck', at: 1000 });
+  const doc = shared(edited);
+  doc.panels[0]!.elements[0]!.label = 'Two';
+  const r2 = ok(readDraft(change(edited, doc), edited));
+  const n2 = after(edited, replaceEdit(applyDraft(r2, edited, true), r2.over!, 'design', 5000));
+  const back = after(n2, bringBack(parseBefore(n2.before)!));
+  assert.equal(speedLabel(back), 'Mine since');
+  // An edit made between two swaps is the player's as well.
+  const swapped = after(back, bringBack(parseBefore(back.before)!));
+  assert.equal(speedLabel(swapped), 'Two');
+  const e0 = after(edited, bringBack(parseBefore(edited.before)!));
+  const e1 = after(e0, bringBack(parseBefore(e0.before)!));
+  assert.equal(speedLabel(e1), 'Mine since');
+  const r5 = ok(readDraft(change(e1, shared(e1)), e1));
+  assert.equal(keepsBefore(e1, r5.over!, 'design'), false);
+  // Another item: its own panel alone.
+  const p = JSON.parse(exportPanel(n.panels[PANEL]!.panel, '2.0.0').text);
+  const r3 = ok(readDraft(draft(p, { kind: 'panel', replaces: { id: PANEL, rev: n.rev } }), n));
+  assert.equal(droppedBefore(n, r3.over!, 'panel')!.name, 'Flight deck');
+  assert.equal(droppedBefore(l, r3.over!, 'panel'), null, 'nothing kept, nothing dropped');
+});
+
+test('what the last Replace wrote is known again for every ready-made panel', () => {
+  const l = mine();
+  for (const [id, panel] of Object.entries(BUILTIN_PANELS)) {
+    const m = after(l, (p) => putPanel(p, 'panel-x', structuredClone(panel)));
+    const d = draft(JSON.parse(exportPanel(m.panels['panel-x']!.panel, '2.0.0').text), { kind: 'panel', replaces: { id: 'panel-x', rev: m.rev } });
+    const r = ok(readDraft(d, m));
+    const n = through(m, after(m, replaceEdit(applyDraft(r, m, true), r.over!, 'panel')));
+    assert.equal(keepsBefore(n, r.over!, 'panel'), true, id);
+  }
+});
+
+test('bringing back says which other designs use a panel it writes over', () => {
+  const l = mine();
+  const n0 = replaced(l, (d) => (d.panels[0]!.elements[0]!.label = 'Fast'));
+  const n = after(n0, (p) => putDesign(p, { ...structuredClone(design(n0)), id: 'design-two', name: 'Second' }));
+  assert.deepEqual(bringBackShared(parseBefore(n.before)!, n), [{ name: 'Landing', by: ['Second'] }]);
+  const same = after(n, (p) => putPanel(p, PANEL, l.panels[PANEL]!.panel));
+  assert.deepEqual(bringBackShared(parseBefore(same.before)!, same), [], 'it is the same already');
 });

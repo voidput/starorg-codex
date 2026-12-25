@@ -2,7 +2,7 @@
  * An assistant's drafts in the in-browser mock (contract/design_drafts.rs), for renders:
  * `&drafts=new` (a new design), `change` (of the demo design, with `&designer=demo`), `danger`
  * (with a dangerous and a relabelled button), `panel`, `unreadable`, `round` (a second round
- * arrives after a moment), `many`, `crowded`; each turns the switch on. Synthetic documents only.
+ * arrives after a moment), `twice` (a second change comes once the first is saved), `many`, `crowded`; each turns the switch on. Synthetic documents only.
  */
 import type * as C from './cockpit';
 import type * as D from './designDrafts';
@@ -54,7 +54,7 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
   };
   const change = { replaces: { id: 'design-demo0001', rev: 1 }, own: { u0: 'panel-demo0001' } };
   if (mode === 'new' || mode === 'round' || mode === 'many') add(1, document('new'));
-  if (mode === 'change' || mode === 'many') add(2, document('change'), { ...change, round: 3 });
+  if (mode === 'change' || mode === 'many' || mode === 'twice') add(2, document('change'), { ...change, round: 3 });
   if (mode === 'danger') add(3, document('danger'));
   if (mode === 'panel' || mode === 'many') add(4, JSON.parse(exportPanel(demo().panels['panel-demo0001']!.panel, '2.1.0').text), { kind: 'panel' });
   if (mode === 'unreadable') add(5, { format: 'starorg-codex-layout', version: 7, kind: 'mfd', name: 'From the future' });
@@ -76,6 +76,11 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
       if (!d) return null;
       const v = save(req.save);
       drafts = drafts.filter((x) => x !== d);
+      if (mode === 'twice' && d.id.endsWith('2')) {
+        const next = document('change');
+        next.panels[0]!.elements[0].label = 'Speed again';
+        add(6, next, { ...change, replaces: { ...change.replaces, rev: v.doc.rev } });
+      }
       changed();
       return v;
     },
