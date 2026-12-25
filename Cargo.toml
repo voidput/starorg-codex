@@ -5,7 +5,7 @@ resolver = "3"
 members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "crates/starorg-plugin-host", "crates/starorg-devices", "crates/starorg-plugin-virpil", "app/src-tauri"]
 
 [workspace.package]
-version = "1.13.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
