@@ -136,6 +136,22 @@ and Light (the stream overlay's), and Phosphor (one green hue, grid, corner mark
 glow) and Conduit (slate and teal: a narrow band that turns into a side rail of blocks, pill buttons); and
 the ship makers' (Drake so far), in the colour and line of that maker's own HUD. They are read-only; Duplicate one to make your own.
 
+**Themes** are built-in looks made to dress a whole cockpit. Most have several accents: panels take
+turns in them by their place, keys by what they do (flying, weapons, power, sensors, the body).
+
+| Theme | What it is |
+|---|---|
+| Pennant | blue, yellow, white and sea green, with a striped rail and tall narrow type |
+| Reef | teal, coral, sand and blue, round panels and pill keys |
+| Hazard Yard | yellow, white and slate, filled title bars and a striped rail |
+| Neon Dusk | cyan, magenta, lime and violet, cut corners, grid and glow |
+| Quarry | moss, terracotta and bone, titles on tabs |
+| Floe | ice blue, orange and white, wide header bands |
+| Forge | orange, steel and brass, brackets |
+| Night Watch | dim and calm, for a dark room |
+| Chart Room | the light one: navy, teal and plum on paper |
+| Beacon | the highest contrast and the largest type |
+
 A **theme picker** changes the whole cockpit without a copy: see [Cockpits](user-guide.md#the-cockpit-group-in-the-sidebar). Which look a
 page is drawn in, first match first: the theme you picked for that place, the page's own look, the
 look of the ship you fly (if the design follows it), the design's look. A picked look that is gone

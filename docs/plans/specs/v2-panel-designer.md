@@ -270,6 +270,8 @@ A look, version 1:
   those and says so. `checkLook`: each accent 3:1 on the surface, its ink 4.5:1, and 20 (CIE76) from
   `ok`, `warn`, `danger` and every other accent; text 4.5:1 on a tinted key. A tint gives way to a
   key's on, unknown, warning and danger faces.
+- **Themes**: built-in looks with `theme: true` (order 71 to 80, `THEME_IDS`), our own colours and
+  shapes. The states of each stay 18 apart under the three common colour-vision deficiencies (test).
 - **Theme choice** (`viewer.ts` `pageLook`), first match first: the player's theme for that place
   (a look's id for the whole cockpit, or `maker`), the page's own look, `follow_maker`, `hints.look`.
   A theme that is gone is skipped. Kept beside the screen choice (`starorg.cockpit.<window>.theme`),

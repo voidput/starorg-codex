@@ -92,3 +92,45 @@ test('the picker: themes first, no ship makers, the own looks last, colours besi
   for (const x of all) assert.ok(swatch(x.look).colours.length >= 1 && swatch(x.look).colours.every((c) => parseColour(c)), x.id);
   assert.equal(themeName(null, {}), "Each cockpit's own");
 });
+
+/** The three common colour-vision deficiencies (Machado, Oliveira and Fernandes 2009, full strength). */
+const CVD: Record<string, number[][]> = {
+  deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  tritan: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+};
+const seenAs = (hex: string, m: number[][]): string => {
+  const c = parseColour(hex)!.slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  const un = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)));
+  return `#${m.map((r) => un(r[0]! * c[0]! + r[1]! * c[1]! + r[2]! * c[2]!).toString(16).padStart(2, '0')).join('')}`;
+};
+
+test('the built-in themes: every check, a clean round trip, figures and keys large enough', () => {
+  assert.ok(THEME_IDS.length >= 8);
+  assert.ok(THEME_IDS.filter((id) => (L[id]!.palette?.accents.length ?? 0) >= 3).length >= 5);
+  for (const id of THEME_IDS) {
+    const l = L[id]!;
+    assert.deepEqual(checkLook(l), [], id);
+    const r = parseLook(JSON.parse(JSON.stringify(l)));
+    assert.ok(r.ok && r.issues.length === 0, id);
+    assert.deepEqual((r as { look: Look }).look, l, id);
+    assert.ok(l.type.label_size >= 11 && l.type.value_size >= 20, id);
+  }
+});
+
+test('the states of every theme stay apart for the colour-blind', () => {
+  for (const id of THEME_IDS) {
+    const c = L[id]!.colour;
+    for (const [kind, m] of Object.entries(CVD))
+      for (const [a, b] of [['ok', 'warn'], ['ok', 'danger'], ['warn', 'danger']] as const)
+        assert.ok(colourDistance(seenAs(c[a], m), seenAs(c[b], m)) >= 18, `${id} ${kind}: ${a} and ${b}`);
+  }
+});
+
+test('no two themes share a shape and a palette', () => {
+  const form = (l: Look) => [l.frame.frame, l.shape.corner, l.frame.rail, l.frame.title_at, l.type.face, l.variants.button, l.variants.gauge, l.effects.backdrop].join(' ');
+  assert.equal(new Set(THEME_IDS.map((id) => form(L[id]!))).size, THEME_IDS.length);
+  for (const f of ['tab', 'band']) assert.ok(THEME_IDS.some((id) => L[id]!.frame.frame === f), f);
+  const light = THEME_IDS.filter((id) => Math.max(...parseColour(L[id]!.colour.bg)!.slice(0, 3)) > 128);
+  assert.equal(light.length, 1, 'one light one');
+});
