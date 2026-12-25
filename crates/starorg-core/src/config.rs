@@ -62,22 +62,25 @@ impl Config {
         }
     }
 
-    /// Write `config.toml` with every table but `[patch_repos]` and `[relay]`, which are kept
-    /// as they are on disk: they change only through
-    /// [`update_config`](crate::source::patch_repo::update_config) and [`update_relay_prefs`],
-    /// so a copy loaded before someone added or switched a repo, or stopped sharing with the
-    /// relay, cannot undo that. Holds the patch-repos lock.
+    /// Write `config.toml` with every table but `[patch_repos]`, `[relay]` and `[mcp]`, which are
+    /// kept as they are on disk: they change only through
+    /// [`update_config`](crate::source::patch_repo::update_config), [`update_relay_prefs`] and
+    /// [`update_mcp_design_drafts`], so a copy loaded before someone added or switched a repo,
+    /// stopped sharing with the relay, or turned an assistant's drafts off, cannot undo that.
+    /// Holds the patch-repos lock.
     pub fn save(&self, dirs: &AppDirs) -> std::io::Result<()> {
         crate::source::patch_repo::with_lock(dirs, || {
             let mut out = self.clone();
             if let Ok(disk) = Self::load(dirs) {
                 out.patch_repos = disk.patch_repos;
-                match disk.extra.get(RELAY) {
-                    Some(r) => {
-                        out.extra.insert(RELAY.into(), r.clone());
-                    }
-                    None => {
-                        out.extra.remove(RELAY);
+                for key in [RELAY, MCP] {
+                    match disk.extra.get(key) {
+                        Some(r) => {
+                            out.extra.insert(key.into(), r.clone());
+                        }
+                        None => {
+                            out.extra.remove(key);
+                        }
                     }
                 }
             }
@@ -635,6 +638,44 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
     if t.is_empty() {
         cfg.extra.remove(RELAY);
     }
+}
+
+/// The `[mcp]` table's key in [`Config::extra`].
+const MCP: &str = "mcp";
+
+/// `[mcp] design_drafts` in `config.toml`: "Let an assistant draft cockpit designs", on the
+/// Local MCP server's page (docs/plans/specs/mcp-cockpit-designs.md). Off unless set to true.
+/// Both transports of the MCP server read it at every tool list and call.
+pub fn mcp_design_drafts(cfg: &Config) -> bool {
+    cfg.extra
+        .get(MCP)
+        .and_then(|t| t.get("design_drafts"))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Set `[mcp] design_drafts` in `config.toml` (off is stored as no key), from a copy read under
+/// the lock [`Config::save`] holds; a save of a copy loaded earlier keeps what this wrote.
+pub fn update_mcp_design_drafts(dirs: &AppDirs, on: bool) -> Result<(), String> {
+    crate::source::patch_repo::with_lock(dirs, || {
+        let mut cfg = Config::load(dirs).map_err(|e| e.to_string())?;
+        if mcp_design_drafts(&cfg) == on {
+            return Ok(());
+        }
+        let mut t = match cfg.extra.remove(MCP) {
+            Some(toml::Value::Table(t)) => t,
+            _ => toml::Table::new(),
+        };
+        if on {
+            t.insert("design_drafts".into(), toml::Value::Boolean(true));
+        } else {
+            t.remove("design_drafts");
+        }
+        if !t.is_empty() {
+            cfg.extra.insert(MCP.into(), toml::Value::Table(t));
+        }
+        cfg.write_locked(dirs).map_err(|e| e.to_string())
+    })
 }
 
 /// The port the telemetry bridge listens on unless `[bridge] port` says otherwise (the one the
@@ -1254,6 +1295,46 @@ mod tests {
         std::fs::remove_file(dirs.config_toml()).unwrap();
         update_relay_prefs(&dirs, |_| ()).unwrap();
         assert!(!dirs.config_toml().exists());
+    }
+
+    #[test]
+    fn an_assistants_drafts_are_off_unless_turned_on_and_a_stale_save_never_changes_that() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(t.path());
+        let now = || mcp_design_drafts(&Config::load(&dirs).unwrap());
+        assert!(!now());
+        for wrong in [
+            "mcp = 1",
+            "[mcp]\ndesign_drafts = \"true\"",
+            "[mcp]\ndesign_drafts = 1",
+        ] {
+            assert!(
+                !mcp_design_drafts(&toml::from_str(wrong).unwrap()),
+                "{wrong}"
+            );
+        }
+        // Off when it is off: nothing written.
+        update_mcp_design_drafts(&dirs, false).unwrap();
+        assert!(!dirs.config_toml().exists());
+        update_mcp_design_drafts(&dirs, true).unwrap();
+        assert!(now());
+        // Turned off while another settings command holds an older copy.
+        let mut stale = Config::load(&dirs).unwrap();
+        update_mcp_design_drafts(&dirs, false).unwrap();
+        stale.default_channel = Some("PTU".into());
+        stale.save(&dirs).unwrap();
+        assert!(!now());
+        let text = std::fs::read_to_string(dirs.config_toml()).unwrap();
+        assert!(text.contains("PTU") && !text.contains("[mcp]"), "{text}");
+        // Keys this version does not know stay.
+        std::fs::write(dirs.config_toml(), "[mcp]\nlater = 5\n").unwrap();
+        update_mcp_design_drafts(&dirs, true).unwrap();
+        update_mcp_design_drafts(&dirs, false).unwrap();
+        assert!(
+            std::fs::read_to_string(dirs.config_toml())
+                .unwrap()
+                .contains("later = 5")
+        );
     }
 
     #[test]
