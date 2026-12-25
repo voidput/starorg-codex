@@ -64,7 +64,11 @@ fn test_keyrefs() -> starorg_core::groups::KeyRefs {
 
 /// Stock text from memory and one blueprint whose product is named by `item_NameRifle`.
 /// `.0`: milliseconds each load takes (a slow first read of Data.p4k); `.1` counts loads.
-struct TestSource(u64, Arc<std::sync::atomic::AtomicUsize>);
+/// `.2`: a second blueprint of the rifle's name ([`TWIN`]).
+struct TestSource(u64, Arc<std::sync::atomic::AtomicUsize>, bool);
+
+/// Record id of the second rifle, a GUID like the game's; its record is `bp_fake_rifle_b`.
+const TWIN: &str = "0f0e0d0c-0000-4000-8000-00000000000b";
 
 impl GameSource for TestSource {
     fn load(&self, _: &Channel, _: &Budget) -> Result<Loaded, SourceError> {
@@ -73,12 +77,19 @@ impl GameSource for TestSource {
         Ok(Loaded {
             base_ini: stock_bytes(),
             game_data: GameData {
-                blueprints: vec![Blueprint {
-                    record_name: "CraftingBlueprintRecord.bp_fake_rifle".into(),
-                    id: "bp-fake-rifle".into(),
+                blueprints: [
+                    ("bp_fake_rifle", "bp-fake-rifle"),
+                    ("bp_fake_rifle_b", TWIN),
+                ]
+                .iter()
+                .take(if self.2 { 2 } else { 1 })
+                .map(|(record, id)| Blueprint {
+                    record_name: format!("CraftingBlueprintRecord.{record}"),
+                    id: (*id).into(),
                     produces_name_key: Some("item_NameRifle".into()),
                     ..Blueprint::default()
-                }],
+                })
+                .collect(),
                 ships: ["SYN_Alpha", "SYN_Alpha_PU_AI", "SYN_Bravo"]
                     .iter()
                     .map(|r| Ship {
@@ -102,17 +113,18 @@ impl GameSource for TestSource {
     }
 }
 
-/// `.2`: a first-seen index served from memory (counts its requests); `None` = none.
+/// `.3`: [`TestSource`]'s twin. `.2`: a first-seen index served from memory (counts its requests); `None` = none.
 #[derive(Clone, Default)]
 struct TestSources(
     u64,
     Arc<std::sync::atomic::AtomicUsize>,
     Option<Arc<IndexServer>>,
+    bool,
 );
 
 impl SourceFactory for TestSources {
     fn source(&self, _: &AppDirs) -> Result<Box<dyn GameSource>, String> {
-        Ok(Box::new(TestSource(self.0, self.1.clone())))
+        Ok(Box::new(TestSource(self.0, self.1.clone(), self.3)))
     }
 
     fn first_seen_transport(
@@ -152,7 +164,7 @@ struct Fake {
     base: PathBuf,
     lib: PathBuf,
     dirs: AppDirs,
-    backend: RealBackend,
+    backend: Arc<RealBackend>,
     pick: Arc<Mutex<Option<PathBuf>>>,
     /// The folder the last file picker was asked to open in (`None` = Downloads).
     pick_dir: Arc<Mutex<Option<Option<PathBuf>>>>,
@@ -188,6 +200,17 @@ impl Fake {
         sources: TestSources,
         tokens: Option<Arc<dyn TokenStore>>,
     ) -> Self {
+        Self::with_files(starorg_base, sources, tokens, |_, _, _| {})
+    }
+
+    /// `prepare` puts files in place before the backend is built: the temp folder, the game
+    /// folder (LIVE and PTU are there) and the app's folders.
+    fn with_files(
+        starorg_base: &str,
+        sources: TestSources,
+        tokens: Option<Arc<dyn TokenStore>>,
+        prepare: impl FnOnce(&std::path::Path, &std::path::Path, &AppDirs),
+    ) -> Self {
         let t = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(t.path()).unwrap();
         let prefix = base.join("prefix");
@@ -218,6 +241,7 @@ impl Fake {
         )
         .unwrap();
         let dirs = AppDirs::under(&base.join("app"));
+        prepare(&base, &lib, &dirs);
         let mut ctx = Ctx::new(dirs.clone(), "0.0.0-test", "test");
         // The synthetic stock file is small; the real minimum is for real game files.
         ctx.min_stock_keys = 10;
@@ -252,7 +276,7 @@ impl Fake {
             }
         });
         let uex = Arc::new(FakeUex::default());
-        let backend = backend.with_uex(UexDeps::with(uex.clone()));
+        let backend = Arc::new(backend.with_uex(UexDeps::with(uex.clone())));
         Self {
             _t: t,
             base,
@@ -992,7 +1016,7 @@ fn concurrent_plan_setup_waits_for_the_running_read() {
     if elevated() {
         return;
     }
-    let src = TestSources(400, Arc::default(), None);
+    let src = TestSources(400, Arc::default(), None, false);
     let f = Arc::new(Fake::with("http://127.0.0.1:9", src.clone()));
     let req = {
         let id = f.install_id();
@@ -1531,6 +1555,373 @@ fn reset_character_removes_the_past_and_keeps_the_rest() {
     let mine = f.backend.list_characters(f.live()).unwrap();
     let me = mine.characters.iter().find(|c| c.id == "100001").unwrap();
     assert_eq!(me.owned, 0);
+}
+
+fn mark(
+    f: &Fake,
+    target: ChannelRef,
+    blueprint: &str,
+    owned: bool,
+) -> CmdResult<SetBlueprintOwnedResult> {
+    f.backend.set_blueprint_owned(SetBlueprintOwnedRequest {
+        target,
+        character: "300003".into(),
+        blueprint: blueprint.into(),
+        owned,
+    })
+}
+
+fn rifle_owners(f: &Fake, channel: &str) -> Vec<BlueprintOwner> {
+    let all = f
+        .backend
+        .blueprint_finder(BlueprintFinderRequest {
+            install: f.install_id(),
+            channels: vec![channel.into()],
+        })
+        .unwrap();
+    let r = all.rows.iter().find(|r| r.key == "bp-fake-rifle");
+    r.map(|r| r.owners.clone()).unwrap_or_default()
+}
+
+fn stale_owned(f: &Fake) -> bool {
+    matches!(
+        f.backend.channel_status(f.live()).unwrap().status,
+        ApplyState::Stale { ref reasons } if reasons.iter().any(|r| r == "owned blueprints")
+    )
+}
+
+/// "I own this": the chosen blueprint counts for the character, says who said so and when it
+/// was marked (not when it was received), asks for a re-apply, and Remove takes it back. A
+/// repeat, a refusal and a busy store write nothing.
+#[test]
+fn a_blueprint_marked_by_hand_counts_until_the_mark_is_removed() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    let s = f.setup_live();
+    // The build is not read yet: refused in words.
+    let e = mark(&f, f.live(), "bp-fake-rifle", true).unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
+    assert!(e.message.contains("not read yet"), "{}", e.message);
+    f.apply(false);
+    assert_eq!(
+        f.backend.list_characters(f.live()).unwrap().characters[0].owned,
+        0
+    );
+    assert!(!stale_owned(&f));
+    let file = f
+        .dirs
+        .channel_dir(&s.install, "LIVE")
+        .join("blueprints/300003.json");
+    for (bp, who) in [("bp-other", "300003"), ("bp-fake-rifle", "999")] {
+        let e = f
+            .backend
+            .set_blueprint_owned(SetBlueprintOwnedRequest {
+                target: f.live(),
+                character: who.into(),
+                blueprint: bp.into(),
+                owned: true,
+            })
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::NotFound, "{bp} {who}");
+    }
+    let held = starorg_core::lock::try_lock(&f.dirs.blueprint_lock(&s.install, "LIVE")).unwrap();
+    let e = mark(&f, f.live(), "bp-fake-rifle", true).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Busy);
+    drop(held);
+    assert!(
+        !std::fs::read_to_string(&file)
+            .unwrap_or_default()
+            .contains("manual")
+    );
+
+    // By record name as well as by id.
+    let r = mark(&f, f.live(), "BP_FAKE_RIFLE", true).unwrap();
+    assert_eq!(
+        r,
+        SetBlueprintOwnedResult {
+            channel: "LIVE".into(),
+            character: "300003".into(),
+            character_name: "Test_Pilot".into(),
+            name: "Fake Rifle Kestrel".into(),
+            owned: true,
+            changed: true,
+        }
+    );
+    let o = rifle_owners(&f, "LIVE");
+    assert_eq!(o.len(), 1);
+    assert_eq!(
+        (o[0].sources.as_slice(), o[0].acquired.as_deref()),
+        (&["manual".to_string()][..], None)
+    );
+    assert!(o[0].marked.is_some() && !o[0].ambiguous);
+    assert_eq!(
+        f.backend.list_characters(f.live()).unwrap().characters[0].owned,
+        1
+    );
+    assert!(stale_owned(&f), "a re-apply is offered");
+    let text = std::fs::read(&file).unwrap();
+    let r = mark(&f, f.live(), "bp-fake-rifle", true).unwrap();
+    assert!(!r.changed && r.owned);
+    assert_eq!(std::fs::read(&file).unwrap(), text);
+
+    // Applied with it, then the log line arrives: one entry more about the same blueprint.
+    f.apply(false);
+    assert!(!stale_owned(&f));
+    let log = f.lib.join("LIVE/Game.log");
+    let mut t = std::fs::read_to_string(&log).unwrap();
+    t.push_str(&bp_line("2026-03-02T10:05:00.000Z", "Fake Rifle Kestrel"));
+    std::fs::write(&log, t).unwrap();
+    let chars = f.backend.list_characters(f.live()).unwrap();
+    assert_eq!(chars.characters[0].owned, 1);
+    let o = rifle_owners(&f, "LIVE");
+    assert_eq!(o[0].acquired.as_deref(), Some("2026-03-02T10:05:00.000Z"));
+    assert_eq!(o[0].sources.len(), 2, "{o:?}");
+    // Remove takes the mark only, and cannot un-own what the log proves.
+    for changed in [true, false] {
+        let r = mark(&f, f.live(), "bp-fake-rifle", false).unwrap();
+        assert_eq!((r.changed, r.owned), (changed, true));
+    }
+    assert_eq!(rifle_owners(&f, "LIVE")[0].sources, ["log"]);
+}
+
+/// A mark outlives Re-scan game logs and a Smart Citizen re-import, both with Replace; a
+/// character reset clears it, and it can be set again after.
+#[test]
+fn a_mark_by_hand_survives_replace_and_not_a_reset() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    f.setup_live();
+    f.apply(false);
+    f.backend.list_characters(f.live()).unwrap();
+    mark(&f, f.live(), "bp-fake-rifle", true).unwrap();
+    for replace in [false, true] {
+        let r = f
+            .backend
+            .rescan_logs(RescanRequest {
+                target: f.live(),
+                dry_run: false,
+                replace,
+            })
+            .unwrap();
+        assert!(r.characters.iter().all(|c| c.removed.is_empty()), "{r:?}");
+        assert_eq!(rifle_owners(&f, "LIVE")[0].sources, ["manual"]);
+    }
+    let export = f.base.join("owned-blueprints.json");
+    std::fs::write(&export, r#"{"version": 1, "blueprints": []}"#).unwrap();
+    *f.pick.lock().unwrap() = Some(export);
+    let r = f
+        .backend
+        .import_smart_citizen(ImportRequest {
+            target: f.live(),
+            character: "300003".into(),
+            dry_run: false,
+            reuse_last: false,
+            replace: true,
+        })
+        .unwrap();
+    assert!(r.removed.is_empty(), "{r:?}");
+    assert_eq!(rifle_owners(&f, "LIVE").len(), 1);
+
+    let r = f
+        .backend
+        .reset_character(ResetCharacterRequest {
+            target: f.live(),
+            character: "300003".into(),
+            before: None,
+            dry_run: false,
+        })
+        .unwrap();
+    assert_eq!(r.removed, ["Fake Rifle Kestrel"]);
+    assert!(rifle_owners(&f, "LIVE").is_empty());
+    // Most likely in the same second as the reset.
+    assert!(mark(&f, f.live(), "bp-fake-rifle", true).unwrap().changed);
+    f.backend
+        .rescan_logs(RescanRequest {
+            target: f.live(),
+            dry_run: false,
+            replace: true,
+        })
+        .unwrap();
+    assert_eq!(rifle_owners(&f, "LIVE")[0].sources, ["manual"]);
+    let r = mark(&f, f.live(), "bp-fake-rifle", false).unwrap();
+    assert!(r.changed && !r.owned);
+    assert!(rifle_owners(&f, "LIVE").is_empty());
+}
+
+/// HOTFIX has LIVE's store: a mark made there counts for LIVE.
+#[test]
+fn a_mark_on_hotfix_is_lives() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    add_channel(&f, "HOTFIX");
+    let s = f.setup_live();
+    f.apply(false);
+    f.backend.list_characters(f.live()).unwrap();
+    let hot = ChannelRef {
+        install: f.install_id(),
+        channel: "HOTFIX".into(),
+    };
+    f.backend
+        .read_game_data(ReadGameDataRequest {
+            target: hot.clone(),
+        })
+        .unwrap();
+    let r = mark(&f, hot.clone(), "bp-fake-rifle", true).unwrap();
+    assert_eq!((r.channel.as_str(), r.changed), ("HOTFIX", true));
+    assert_eq!(rifle_owners(&f, "LIVE").len(), 1);
+    assert!(stale_owned(&f));
+    let own = f.dirs.channel_dir(&s.install, "HOTFIX").join("blueprints");
+    assert!(!own.join("300003.json").exists());
+    assert!(mark(&f, f.live(), "bp-fake-rifle", false).unwrap().changed);
+    assert!(rifle_owners(&f, "HOTFIX").is_empty());
+}
+
+/// A StarOrg push sends a marked blueprint like any owned one, without a received time; the
+/// click itself sends nothing.
+#[test]
+fn a_mark_by_hand_is_pushed_without_a_received_time() {
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let f = Fake::with_tokens(&m.base, TestSources::default(), None);
+    std::fs::write(f.lib.join("LIVE/Game.log"), LOGIN).unwrap();
+    f.setup_live();
+    f.apply(false);
+    f.backend.list_characters(f.live()).unwrap();
+    set_sync(&f, true, |s| {
+        s.push_blueprints = true;
+        s.auto_sync = true;
+    });
+    f.backend.starorg_login("LIVE".into()).unwrap();
+    assert_eq!(
+        f.backend.starorg_status("LIVE".into()).unwrap().push_count,
+        0
+    );
+    let before = m.requests().len();
+    mark(&f, f.live(), "bp-fake-rifle", true).unwrap();
+    f.backend.auto_tick_with(&|_, _, _| false);
+    assert_eq!(m.requests().len(), before, "the click sends nothing");
+    assert_eq!(
+        f.backend.starorg_status("LIVE".into()).unwrap().push_count,
+        1
+    );
+
+    let r = f.backend.starorg_push("LIVE".into()).unwrap();
+    assert_eq!(
+        (r.sent, r.added.as_slice()),
+        (1, &["Fake Rifle Kestrel".to_string()][..])
+    );
+    assert!(r.unmatched.is_empty());
+    let body = m
+        .requests()
+        .into_iter()
+        .rev()
+        .find(|q| q.method == "POST" && q.path.ends_with("/my-blueprints"))
+        .unwrap()
+        .body;
+    assert!(body.contains("\"blueprint_ids\":[10]"), "{body}");
+    assert!(!body.contains("202"), "no date of any kind: {body}");
+}
+
+/// Two blueprints share the name: the marked one is pushed by its record, not by the name (the
+/// id is a GUID the server does not know), and never the other one when the server lacks it.
+#[test]
+fn a_mark_is_pushed_as_that_blueprint_or_not_at_all() {
+    if elevated() {
+        return;
+    }
+    let row = |id: i64, k: &str| serde_json::json!({"id": id, "k": k, "n": "Fake Rifle Kestrel"});
+    let (a, b) = (row(10, "bp_fake_rifle"), row(11, "bp_fake_rifle_b"));
+    for (lookup, want) in [(vec![a.clone(), b], Some("[11]")), (vec![a], None)] {
+        let mut st = MockState::default();
+        st.lookup = lookup;
+        let m = MockServer::with(st);
+        let sources = TestSources(0, Arc::default(), None, true);
+        let f = Fake::with_tokens(&m.base, sources, None);
+        std::fs::write(f.lib.join("LIVE/Game.log"), LOGIN).unwrap();
+        f.setup_live();
+        f.apply(false);
+        f.backend.list_characters(f.live()).unwrap();
+        set_sync(&f, true, |s| s.push_blueprints = true);
+        f.backend.starorg_login("LIVE".into()).unwrap();
+        mark(&f, f.live(), TWIN, true).unwrap();
+        assert!(rifle_owners(&f, "LIVE").is_empty(), "the other rifle");
+        let r = f.backend.starorg_push("LIVE".into()).unwrap();
+        let sent = m
+            .requests()
+            .into_iter()
+            .rev()
+            .find(|q| q.method == "POST" && q.path.ends_with("/my-blueprints"));
+        match want {
+            Some(ids) => {
+                assert!(r.unmatched.is_empty(), "{r:?}");
+                let body = sent.unwrap().body;
+                assert!(body.contains(&format!("\"blueprint_ids\":{ids}")), "{body}");
+            }
+            None => {
+                assert_eq!((r.sent, r.unmatched.len()), (0, 1), "{r:?}");
+                assert!(sent.is_none());
+            }
+        }
+    }
+}
+
+/// All channels joins a character another channel merged: its kept id is taken here too, where
+/// the store knows only the older one, and the mark comes back off either.
+#[test]
+fn a_mark_finds_a_character_merged_on_another_channel() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    add_channel(&f, "PTU");
+    let s = f.setup_live();
+    f.apply(false);
+    f.backend.list_characters(f.live()).unwrap();
+    let ptu = f.dirs.channel_dir(&s.install, "PTU").join("blueprints");
+    std::fs::create_dir_all(&ptu).unwrap();
+    std::fs::write(
+        ptu.join("characters.json"),
+        r#"{"repair": 1, "aliases": {"300003": "300009"}, "characters": {
+            "300009": {"account_id": "900", "name": "Test_Pilot", "last_seen": "2026-04-02T10:00:00.000Z"}}}"#,
+    )
+    .unwrap();
+    let by = |owned: bool, who: &str| {
+        f.backend.set_blueprint_owned(SetBlueprintOwnedRequest {
+            target: f.live(),
+            character: who.into(),
+            blueprint: "bp-fake-rifle".into(),
+            owned,
+        })
+    };
+    let all = f
+        .backend
+        .blueprint_finder(BlueprintFinderRequest {
+            install: f.install_id(),
+            channels: vec!["LIVE".into(), "PTU".into()],
+        })
+        .unwrap();
+    assert!(
+        all.characters
+            .iter()
+            .any(|c| c.id == "300009" && c.channels.contains(&"LIVE".to_string())),
+        "{:?}",
+        all.characters
+    );
+    let r = by(true, "300009").unwrap();
+    assert!(r.changed && r.owned);
+    assert_eq!(r.character, "300003");
+    assert!(!by(true, "300003").unwrap().changed);
+    assert!(by(false, "300009").unwrap().changed);
+    assert!(rifle_owners(&f, "LIVE").is_empty());
+    assert_eq!(by(true, "300008").unwrap_err().code, ErrorCode::NotFound);
 }
 
 /// A reset that also changed the account (nothing proves one character): no merge, but
@@ -2516,7 +2907,7 @@ fn first_seen_index_follows_the_prebuilt_switch() {
     let server = Arc::new(IndexServer::default());
     let f = Fake::with(
         "http://127.0.0.1:9",
-        TestSources(0, Arc::default(), Some(server.clone())),
+        TestSources(0, Arc::default(), Some(server.clone()), false),
     );
     f.setup_live();
     f.backend
@@ -3103,6 +3494,7 @@ fn update_check_asks_only_with_the_switch_on_and_keeps_its_state() {
         _t, dirs, backend, ..
     } = Fake::new();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let backend = Arc::into_inner(backend).unwrap();
     let backend = backend.with_updater(Updater::with_fetch(
         dirs.data.join(UPDATE_JSON),
         Box::new(FakeGitHub {
@@ -3411,7 +3803,10 @@ fn schema1_profile_migrates_once_with_one_activity_line() {
     let now: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let expect: toml::Table =
         toml::from_str("branding = true\n[mission]\ntitle_rep_em = 2\n").unwrap();
-    assert_eq!(now["schema"].as_integer(), Some(3));
+    assert_eq!(
+        now["schema"].as_integer(),
+        Some(starorg_core::state::PROFILE_SCHEMA)
+    );
     assert_eq!(now["enhance"].as_table().unwrap(), &expect);
     let p = f.backend.get_profile(f.live()).unwrap();
     assert_eq!((p.mission.owned_em, p.mission.title_rep_em), (4, 2));
@@ -4194,7 +4589,9 @@ fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
         _t, backend, lib, ..
     } = starorg_fake(&m);
     let site = Arc::new(FakeDumpers::default());
-    let b = backend.with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO));
+    let b = Arc::into_inner(backend)
+        .unwrap()
+        .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO));
     let key = format!("dr_{}", "a".repeat(48));
     b.set_dumpers_key(DumpersKeyRequest {
         key: Some(key.clone()),
@@ -4225,9 +4622,357 @@ fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
     assert_eq!(site.0.lock().unwrap().len(), 3);
     assert!(b.dumpers_status().unwrap().last_sync.is_some());
 
+    // Sync now asks again (this site never has any): every blueprint once. It reads the game
+    // data, which marking by hand needs.
+    let sync = || {
+        site.0.lock().unwrap().clear();
+        b.dumpers_sync().unwrap();
+        let mut sent = site.0.lock().unwrap().clone();
+        sent.sort();
+        sent
+    };
+    let before = sync();
+    assert_eq!(before.len(), 3, "{before:?}");
+
+    // "I own this" on a blueprint the logs gave as well (filed under its id, not its name): not
+    // sent a second time, by itself or by hand.
+    let live = ChannelRef {
+        install: b.overview().unwrap().installs[0].id.clone(),
+        channel: "LIVE".into(),
+    };
+    let who = b.list_characters(live.clone()).unwrap().characters[0]
+        .id
+        .clone();
+    let marked = b
+        .set_blueprint_owned(SetBlueprintOwnedRequest {
+            target: live,
+            character: who,
+            blueprint: "bp-fake-rifle".into(),
+            owned: true,
+        })
+        .unwrap();
+    assert!(marked.changed);
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 3);
+    assert_eq!(sync(), before);
+
     // Removing the key stops it.
     b.set_dumpers_key(DumpersKeyRequest { key: None }).unwrap();
     assert!(!b.dumpers_status().unwrap().key_set);
     b.dumpers_auto_tick();
     assert_eq!(site.0.lock().unwrap().len(), 3);
+}
+
+// ---- The update from 1.13 (docs/release.md) -----------------------------------------------
+
+#[cfg(not(windows))]
+use starorg_codex_app::contract::{plugins::*, telemetry::*};
+
+#[cfg(not(windows))]
+fn json<T: serde::Serialize>(v: T) -> serde_json::Value {
+    serde_json::to_value(v).unwrap()
+}
+
+/// Everything a 1.13 user set, as the backend reads it: the same questions to 1.13 and to this
+/// version (fixtures/update-1.13/README.md).
+#[cfg(not(windows))]
+fn what_the_user_has(f: &Fake) -> serde_json::Value {
+    let cfg = starorg_core::config::Config::load(&f.dirs).unwrap();
+    let relay = starorg_core::config::relay_prefs(&cfg);
+    let lan = starorg_core::config::lan_prefs(&cfg);
+    let overlay = starorg_core::config::overlay_prefs(&cfg);
+    let bridge = starorg_core::config::bridge_prefs(&cfg);
+    let read = |p: PathBuf| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+    };
+    let fleet = f
+        .backend
+        .fleet_view(FleetViewRequest {
+            target: f.live(),
+            read_game_data: false,
+        })
+        .unwrap();
+    let patches: Vec<_> = f
+        .backend
+        .list_patches(f.live())
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let v = json(p);
+            serde_json::json!([v["id"], v["enabled"]])
+        })
+        .collect();
+    let t = f.backend.telemetry_status().unwrap();
+    serde_json::json!({
+        "settings": json(f.backend.get_settings().unwrap()),
+        "window": json(f.backend.window_settings().unwrap()),
+        "profile": json(f.backend.get_profile(f.live()).unwrap()),
+        "overrides": json(f.backend.list_overrides(f.live()).unwrap()),
+        "patches": patches,
+        "characters": json(f.backend.list_characters(f.live()).unwrap()),
+        "owned": json(f.backend.owned_blueprints(CharacterRequest { target: f.live(), character: "300003".into() }).unwrap()),
+        "ships": [json(fleet.scope), json(fleet.settings)],
+        "backups": json(f.backend.list_backups(f.live()).unwrap())["backups"].as_array().map(Vec::len),
+        "set_up": f.backend.overview().unwrap().installs[0].channels.iter().map(|c| (c.channel.clone(), c.set_up)).collect::<Vec<_>>(),
+        "telemetry": json(t.settings),
+        "alerts": json(f.backend.telemetry_alerts().unwrap().settings),
+        "sounds": json(f.backend.telemetry_sounds().unwrap()),
+        "bridge": [json(bridge.enabled), json(bridge.port), json(bridge.allow_triggers), json(bridge.approved)],
+        "lan": [json(lan.enabled), json(&lan.bind), json(lan.port)],
+        "lan_devices": read(f.dirs.config.join("lan-devices.json")),
+        "overlay": [json(overlay.enabled), json(overlay.port), json(&overlay.views)],
+        "relay": [json(&relay.address), json(&relay.room), json(&relay.member_name), json([relay.groups.ship, relay.groups.pilot, relay.groups.flight, relay.groups.location, relay.groups.crime, relay.groups.contract])],
+    })
+}
+
+#[cfg(not(windows))]
+fn update_fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/update-1.13")
+}
+
+/// Every file under `from`, as paths under it.
+#[cfg(not(windows))]
+fn files_under(from: &std::path::Path) -> Vec<PathBuf> {
+    walk(from)
+        .into_iter()
+        .filter(|p| p.is_file())
+        .map(|p| p.strip_prefix(from).unwrap().to_owned())
+        .collect()
+}
+
+/// The fixture's name of a file as it is called in this temp folder.
+#[cfg(not(windows))]
+fn real_name(rel: &std::path::Path, cfg_hash: &str) -> PathBuf {
+    let text = rel.to_str().unwrap();
+    PathBuf::from(
+        text.replace("Game.log.txt", "Game.log")
+            .replace("cfg/PTU.", &format!("cfg/{cfg_hash}.")),
+    )
+}
+
+/// The profile 1.13.0 wrote, under the fake install, as a user's PC has it at the update.
+#[cfg(not(windows))]
+fn updated_from_1_13() -> Fake {
+    // Never dial a real game that may be listening on this PC.
+    starorg_core::telemetry::discover::test_set_fixed_ports(Some(vec![]));
+    Fake::with_files(
+        "http://127.0.0.1:9",
+        TestSources::default(),
+        None,
+        |base, lib, dirs| {
+            let hash = starorg_core::usercfg::path_hash(&lib.join("PTU/USER.cfg"));
+            for (part, to) in [
+                ("app", dirs.config.parent().unwrap().to_owned()),
+                ("game", lib.to_owned()),
+            ] {
+                let from = update_fixture().join(part);
+                for rel in files_under(&from) {
+                    let bytes = std::fs::read(from.join(&rel)).unwrap();
+                    let bytes = match String::from_utf8(bytes) {
+                        Ok(t) => t
+                            .replace("@BASE@", base.to_str().unwrap())
+                            .replace("cfg/PTU.", &format!("cfg/{hash}."))
+                            .into_bytes(),
+                        Err(e) => e.into_bytes(),
+                    };
+                    let dst = to.join(real_name(&rel, &hash));
+                    std::fs::create_dir_all(dst.parent().unwrap()).unwrap();
+                    std::fs::write(dst, bytes).unwrap();
+                }
+            }
+        },
+    )
+}
+
+/// `now` still says everything `was` said; new keys may stand beside them. Differences as
+/// `path: was -> now`.
+#[cfg(not(windows))]
+fn lost(was: &serde_json::Value, now: &serde_json::Value, at: &str, out: &mut Vec<String>) {
+    match (was, now) {
+        (serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+            for (k, v) in a {
+                match b.get(k) {
+                    Some(n) => lost(v, n, &format!("{at}.{k}"), out),
+                    None => out.push(format!("{at}.{k}: {v} -> gone")),
+                }
+            }
+        }
+        (serde_json::Value::Array(a), serde_json::Value::Array(b)) if a.len() == b.len() => {
+            for (i, (v, n)) in a.iter().zip(b).enumerate() {
+                lost(v, n, &format!("{at}[{i}]"), out);
+            }
+        }
+        _ if was == now => {}
+        _ => out.push(format!("{at}: {was} -> {now}")),
+    }
+}
+
+/// What a JSON or TOML file holds; `None` for any other kind.
+#[cfg(not(windows))]
+fn parsed(path: &std::path::Path) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(path).ok()?;
+    match path.extension()?.to_str()? {
+        "json" => Some(serde_json::from_str(&text).unwrap()),
+        "toml" => Some(json(text.parse::<toml::Table>().unwrap())),
+        _ => None,
+    }
+}
+
+/// What the files 1.13 wrote no longer say (1.13 must still open them after a way back).
+#[cfg(not(windows))]
+fn files_lost(f: &Fake) -> Vec<String> {
+    let base = f.base.to_str().unwrap();
+    let hash = starorg_core::usercfg::path_hash(&f.lib.join("PTU/USER.cfg"));
+    let from = update_fixture().join("app");
+    let mut out = Vec::new();
+    for rel in files_under(&from) {
+        let now = f.base.join("app").join(real_name(&rel, &hash));
+        let name = rel.file_name().unwrap().to_str().unwrap().to_owned();
+        assert!(now.is_file(), "{} is gone", rel.display());
+        let Some(was) = parsed(&from.join(&rel)) else {
+            assert_eq!(
+                std::fs::read(from.join(&rel)).unwrap(),
+                std::fs::read(&now).unwrap(),
+                "{name}"
+            );
+            continue;
+        };
+        let was = was
+            .to_string()
+            .replace("@BASE@", base)
+            .replace("cfg/PTU.", &format!("cfg/{hash}."));
+        lost(
+            &serde_json::from_str(&was).unwrap(),
+            &parsed(&now).unwrap(),
+            &name,
+            &mut out,
+        );
+    }
+    out
+}
+
+/// The update from 1.13 with every setting used: nothing is lost, nothing new is on, and what
+/// this version leaves still holds all 1.13 wrote, in the shapes it reads. (Paths inside the
+/// profile are those of Linux; the formats are the same on Windows.)
+#[cfg(not(windows))]
+#[test]
+fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
+    let f = updated_from_1_13();
+    let mut said: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(update_fixture().join("as-1.13-reads-it.json"))
+            .unwrap()
+            .replace("@BASE@", f.base.to_str().unwrap()),
+    )
+    .unwrap();
+    // Not the user's: when the log was last read, and the game's own text of an edited line,
+    // which comes from the cache the fixture leaves out.
+    said["characters"]
+        .as_object_mut()
+        .unwrap()
+        .remove("last_scan");
+    said["overrides"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("original");
+    let nothing_lost = |f: &Fake, when: &str| {
+        let mut out = Vec::new();
+        lost(&said, &what_the_user_has(f), "", &mut out);
+        assert!(out.is_empty(), "{when}: {out:#?}");
+    };
+
+    // The first start: an update, not a new install, and the parts that were on are on.
+    assert!(!f.backend.overview().unwrap().first_run);
+    let shared: Arc<dyn Backend> = f.backend.clone();
+    // As `crate::run` does, in its order.
+    starorg_codex_app::contract::relay::RelayBackend::relay_host(&*f.backend).settle_update();
+    f.backend.plugins_attach(Arc::downgrade(&shared));
+    nothing_lost(&f, "first start");
+    let list = f.backend.plugins_list().unwrap();
+    let on: Vec<&str> = list
+        .plugins
+        .iter()
+        .filter(|p| p.enabled)
+        .map(|p| p.id.as_str())
+        .collect();
+    assert_eq!(on, ["tools.starorg.telemetry", "tools.starorg.bridge"]);
+    assert!(!f.backend.mcp_status().unwrap().running);
+    // Sharing never goes on by itself: the user is asked once.
+    let relay =
+        || starorg_core::config::relay_prefs(&starorg_core::config::Config::load(&f.dirs).unwrap());
+    assert!(!relay().plugin && !relay().sharing());
+    // A build without the relay leaves the switch alone (and cannot share).
+    assert_eq!(relay().was_on, cfg!(feature = "relay"), "asked once");
+    // Meant to change: sharing goes off, the profile's number goes up (1.13 reads it without a
+    // complaint: docs/release.md), and the copied log has another time than the one scanned.
+    let unexpected = |f: &Fake| -> Vec<String> {
+        files_lost(f)
+            .into_iter()
+            .filter(|l| {
+                l != "config.toml.relay.enabled: true -> gone"
+                    && l != "profile.toml.schema: 3 -> 4"
+                    && !l.starts_with("scan.json.files.Game.log.mtime_ns:")
+            })
+            .collect()
+    };
+    assert_eq!(
+        unexpected(&f),
+        Vec::<String>::new(),
+        "a start loses nothing"
+    );
+
+    // Used for a while: each part is saved again as it is, and one thing changes.
+    f.backend
+        .save_settings(f.backend.get_settings().unwrap())
+        .unwrap();
+    let profile = f.backend.get_profile(f.live()).unwrap();
+    f.backend
+        .save_profile(SaveProfileRequest {
+            target: f.live(),
+            profile,
+        })
+        .unwrap();
+    let alerts = f.backend.telemetry_alerts().unwrap().settings;
+    f.backend.telemetry_alerts_configure(alerts).unwrap();
+    let ships = f
+        .backend
+        .fleet_view(FleetViewRequest {
+            target: f.live(),
+            read_game_data: false,
+        })
+        .unwrap();
+    f.backend
+        .save_ship_names(SaveShipNamesRequest {
+            target: f.live(),
+            scope: ships.scope,
+            settings: ships.settings,
+        })
+        .unwrap();
+    f.backend
+        .plugin_set_enabled(PluginSetRequest {
+            id: "tools.starorg.bridge".into(),
+            enabled: false,
+            confirm: true,
+        })
+        .unwrap();
+    f.backend
+        .plugin_set_enabled(PluginSetRequest {
+            id: "tools.starorg.bridge".into(),
+            enabled: true,
+            confirm: true,
+        })
+        .unwrap();
+    nothing_lost(&f, "after saving each part");
+    assert_eq!(unexpected(&f), Vec::<String>::new());
+
+    if let Ok(out) = std::env::var("UPDATE_OUT") {
+        let out = PathBuf::from(out);
+        for (part, from) in [("app", f.base.join("app")), ("game", f.lib.clone())] {
+            for rel in files_under(&from) {
+                let dst = out.join(part).join(&rel);
+                std::fs::create_dir_all(dst.parent().unwrap()).unwrap();
+                std::fs::copy(from.join(&rel), dst).unwrap();
+            }
+        }
+        std::fs::write(out.join("base.txt"), f.base.to_str().unwrap()).unwrap();
+    }
 }

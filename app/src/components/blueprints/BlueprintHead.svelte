@@ -44,11 +44,11 @@
     <span class="text-muted-foreground min-w-0"><Hl text={rowMeta(r)} q={ctx.search} /></span>
     {#if r.record}<span class="text-muted-foreground/70 min-w-0 truncate font-mono text-[10.5px]" title={r.record}>{r.record}</span>{/if}
     {#if r.added}<span class="text-muted-foreground min-w-0 text-[11.5px]">{addedLines(r.added).join(' ')}</span>{/if}
-    {#if actions}<span class="ml-auto flex shrink-0 items-center gap-1.5">{@render actions()}</span>{/if}
+    {#if actions}<span class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5" data-head-actions>{@render actions()}</span>{/if}
   </div>
 {:else}
-  <header class="flex items-start gap-3">
-    <div class="grid min-w-0 flex-1 gap-1">
+  <header class="flex flex-wrap items-start gap-x-3 gap-y-2">
+    <div class="grid min-w-[min(100%,17rem)] flex-1 gap-1">
       <div class="flex flex-wrap items-center gap-2">
         {#if fav}<Star class="text-accent-2 size-4" aria-label="Favourite" />{/if}
         <h2 {id} class={cn('text-[17px] leading-tight font-bold')}><Hl text={r.name} q={ctx.search} /></h2>
@@ -58,6 +58,6 @@
       {#if r.record}<p class="text-muted-foreground/70 truncate font-mono text-[10.5px]" title={r.record}>{r.record}</p>{/if}
       {#if r.added}<p class="text-muted-foreground text-[11.5px]">{addedLines(r.added).join(' ')}</p>{/if}
     </div>
-    {#if actions}<div class="flex shrink-0 items-center gap-1.5">{@render actions()}</div>{/if}
+    {#if actions}<div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5" data-head-actions>{@render actions()}</div>{/if}
   </header>
 {/if}

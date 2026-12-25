@@ -29,7 +29,7 @@ use crate::helpers_ships::item_common::{
     health_of, item_identity, mass_of, resource_profile, volume_of,
 };
 use crate::helpers_ships::{at_map, number};
-use crate::localization::Localization;
+use crate::localization::{LocRefs, Localization};
 use crate::records::{GameRecord, RecordSet, array, at, num, str_};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -47,6 +47,9 @@ pub struct Component {
     /// True when the record has no real display name, i.e. a template or stub.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_template: Option<bool>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`, copied from the identity.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     pub record_name: String,
     pub id: String,
     pub category: &'static str,
@@ -602,6 +605,7 @@ pub fn parse_component(
         return Some(Component {
             name: identity.name,
             is_template: identity.is_template,
+            loc: identity.loc,
             record_name: record.name.clone(),
             id: record.id.clone(),
             category: cat.category,

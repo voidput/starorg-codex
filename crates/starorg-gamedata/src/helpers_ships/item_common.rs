@@ -13,7 +13,7 @@
 
 use super::{at_map, compact_obj, num_v, number, round_to};
 use crate::entity::{component, referenced_name};
-use crate::localization::{Localization, is_placeholder_name, localize};
+use crate::localization::{LocRefs, Localization, is_placeholder_name, loc_refs, localize};
 use crate::records::{GameRecord, array, at, num, str_};
 use serde_json::{Map, Value};
 
@@ -22,6 +22,8 @@ pub struct ItemIdentity {
     pub name: String,
     /// True when the record has no real display name, i.e. a template or stub.
     pub is_template: Option<bool>,
+    /// String-table keys of the name and description, and the name's status.
+    pub loc: LocRefs,
     pub ty: Option<String>,
     pub sub_type: Option<String>,
     pub size: Option<f64>,
@@ -55,6 +57,11 @@ pub fn item_identity(record: &GameRecord, localization: &Localization) -> ItemId
             localized.unwrap_or_default().to_string()
         },
         is_template: placeholder.then_some(true),
+        loc: loc_refs(
+            localization,
+            at_map(def, "Localization.Name"),
+            at_map(def, "Localization.Description"),
+        ),
         ty: str_(def.get("Type")).map(str::to_string),
         sub_type: sub_type.map(str::to_string),
         size: num(def.get("Size")),

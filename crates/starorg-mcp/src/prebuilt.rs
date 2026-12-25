@@ -212,6 +212,8 @@ pub const DUMP_USE: &[DumpUse] = &[
     DumpUse { dataset: "game-cargo", schemas: &[1], verified: V200, not_before: None, needs: &["manifests", "loading", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-commodities", schemas: &[1], verified: V200, not_before: None, needs: &["resources", "items", "damage", "byGroup", "summary"], may_strip: &["description"], typed: Some(typed_commodities) },
     DumpUse { dataset: "game-consumables", schemas: &[1], verified: V200, not_before: None, needs: &["consumables", "subtypes", "summary"], may_strip: &[], typed: None },
+    // Ported from sc-gamedata's Rust-only domain; byte-identical on LIVE 5.0.205.51942 r2.
+    DumpUse { dataset: "game-contracts", schemas: &[1], verified: &[], not_before: None, needs: &["contracts", "localities", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-containers", schemas: &[1], verified: V200, not_before: None, needs: &["containers", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-fps-weapons", schemas: &[1], verified: &[], not_before: None, needs: &["weapons", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-item-sources", schemas: &[1], verified: V200, not_before: None, needs: &["areas", "contractAwards", "summary"], may_strip: &[], typed: Some(typed_item_sources) },
@@ -1066,6 +1068,29 @@ mod tests {
         );
         // Read with the app's own type: a row of the wrong shape is refused.
         assert!(e(tags(json!({"items": [{"className": 5}]})), TAG).contains("does not read"));
+        // A `nameStatus` value newer than this app: the file is taken, the item reads as it
+        // would without one.
+        let newer = tags(json!({"items": [
+            {"name": "FS-9", "className": "gun", "id": "1", "nameStatus": "invented"},
+            {"name": "stub", "className": "stub", "id": "2", "isTemplate": true, "nameStatus": "invented"},
+            {"name": "gone", "className": "gone", "id": "3", "isTemplate": true, "nameStatus": "unresolved"},
+        ]}));
+        assert!(ok(newer.clone()).is_ok(), "{:?}", ok(newer.clone()));
+        let items: Vec<starorg_gamedata::query::types::ItemTags> =
+            serde_json::from_value(newer["items"].clone()).unwrap();
+        use starorg_gamedata::localization::NameStatus;
+        assert_eq!(
+            items.iter().map(|i| i.name_status).collect::<Vec<_>>(),
+            [
+                Some(NameStatus::Unknown),
+                Some(NameStatus::Unknown),
+                Some(NameStatus::Unresolved)
+            ]
+        );
+        assert_eq!(
+            items.iter().map(|i| i.template()).collect::<Vec<_>>(),
+            [false, true, true]
+        );
         assert!(e(json!([1]), TAG).contains("object"));
         // No `_schema`: only for a tag whose shape was checked, else the build.json schema.
         let mut bare = tags(json!({}));
@@ -1556,9 +1581,10 @@ mod tests {
             .insert(dump::revision_tag(TAG, 3), COMMIT.into());
         let r = Arc::new(r);
         let p = dumps_shared(r.clone(), true);
-        // Not known yet: nothing waits; the check runs in the background.
-        assert_eq!(p.head(TAG, Some("ref")), None);
+        // Not known yet: nothing waits; the check runs in the background (and may answer at once,
+        // so the generation is read before the question).
         let g0 = p.generation();
+        assert_eq!(p.head(TAG, Some("ref")), None);
         p.settle();
         assert!(p.generation() > g0, "the answer is announced");
         assert_eq!(r.calls.load(Ordering::SeqCst), 1, "one request: the ref");

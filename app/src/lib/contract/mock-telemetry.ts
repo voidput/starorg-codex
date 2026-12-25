@@ -23,8 +23,12 @@
 import type * as T from './types';
 import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
+import { DISPLAY_SLOTS, type DisplaySlot } from '../display.ts';
 import { planEvent, planRule } from '../soundPlan.ts';
 import { SYSTEM_VOICE, voicePack } from '../voicePacks.ts';
+import { validActionName } from '../designer/panel.ts';
+import { patternProblem } from '../logWatches.ts';
+import { longGuns, mockSignals } from './mock-signals.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -59,6 +63,8 @@ export interface TelemetryMockData {
   qtDemo?: QtDemo | null;
   /** `&hit=1`: the hull and shields take hits (applyHitDemo), for the cockpit's damage flash. */
   hitDemo?: boolean;
+  /** `&guns=12`: a ship with that many guns, long names. */
+  gunsDemo?: number;
   /** `&hold=<link state>`: the stream holds this link and sends no frame (the standby's link diagram). */
   holdLink?: L.LinkStatus | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
@@ -278,8 +284,10 @@ export interface TelemetryMockCtx {
   log(message: string, channel: string | null): void;
   /** `setInterval` / `clearInterval`, swappable in tests. */
   every?(ms: number, f: () => void): () => void;
-  /** Open the telemetry display page (a browser popup); none in tests. */
-  openDisplay?(req: L.DisplayOpenRequest): { closed: boolean; close(): void; focus(): void } | null;
+  /** Open a telemetry display page (a browser popup); none in tests. */
+  openDisplay?(req: L.DisplayOpenRequest, slot: DisplaySlot): { closed: boolean; close(): void; focus(): void } | null;
+  /** The desktop places windows (`&session=wayland`). */
+  wayland?: boolean;
 }
 
 type H<A, R> = (args: A) => R | Promise<R>;
@@ -289,10 +297,11 @@ export interface TelemetryHandlers {
   telemetry_start: H<{ req: T.ChannelRef }, L.TelemetryStatus>;
   telemetry_stop: H<Record<string, never>, L.TelemetryStatus>;
   telemetry_release: H<Record<string, never>, L.TelemetryStatus>;
-  telemetry_display_open: H<{ req: L.DisplayOpenRequest }, L.DisplayStatus>;
-  telemetry_display_close: H<Record<string, never>, L.DisplayStatus>;
-  telemetry_display_status: H<Record<string, never>, L.DisplayStatus>;
-  telemetry_display_mode: H<{ req: L.DisplayModeRequest }, L.DisplayStatus>;
+  telemetry_display_open: H<{ req: L.DisplayOpenRequest; slot?: DisplaySlot; place?: boolean }, L.DisplayStatus>;
+  telemetry_display_close: H<{ slot?: DisplaySlot }, L.DisplayStatus>;
+  telemetry_display_status: H<{ slot?: DisplaySlot }, L.DisplayStatus>;
+  telemetry_display_windows: H<Record<string, never>, L.DisplayWindow[]>;
+  telemetry_display_mode: H<{ req: L.DisplayModeRequest; slot?: DisplaySlot }, L.DisplayStatus>;
   telemetry_display_monitors: H<Record<string, never>, L.DisplayMonitors>;
   telemetry_actions: H<Record<string, never>, L.TelemetryActions>;
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
@@ -315,6 +324,10 @@ export interface TelemetryHandlers {
   telemetry_sound_rename: H<{ req: L.TelemetrySoundRename }, L.TelemetrySoundLibrary>;
   telemetry_sound_delete: H<{ req: L.TelemetrySoundRef }, L.TelemetrySoundLibrary>;
   telemetry_sound_data: H<{ req: L.TelemetrySoundRef }, L.TelemetrySoundData>;
+  telemetry_log_watches: H<Record<string, never>, L.TelemetryLogWatches>;
+  telemetry_log_watch_save: H<{ req: L.TelemetryLogWatch }, L.TelemetryLogWatches>;
+  telemetry_log_watch_remove: H<{ req: { slot: number } }, L.TelemetryLogWatches>;
+  telemetry_log_watch_test: H<{ req: { pattern: string } }, L.TelemetryLogWatchResult>;
   telemetry_gamelog: H<Record<string, never>, L.GameLogView | null>;
   telemetry_people_clear: H<Record<string, never>, L.GameLogView | null>;
   telemetry_sessions: H<Record<string, never>, L.TelemetrySessions>;
@@ -325,6 +338,7 @@ export interface TelemetryHandlers {
   telemetry_mission_history_clear: H<Record<string, never>, L.TelemetryMissionHistory>;
   telemetry_mission_cooldowns: H<Record<string, never>, L.MissionCooldowns | null>;
   telemetry_control_states: H<Record<string, never>, L.TelemetryControlStates>;
+  telemetry_signals: H<Record<string, never>, L.TelemetrySignals>;
   telemetry_bridge_status: H<Record<string, never>, L.TelemetryBridgeStatus>;
   telemetry_bridge_configure: H<{ req: L.TelemetryBridgeSettings }, L.TelemetryBridgeStatus>;
   telemetry_bridge_triggers: H<{ req: L.TelemetryBridgeTriggers }, L.TelemetryBridgeStatus>;
@@ -450,7 +464,7 @@ export function mockAlertEngine() {
         if (!on || t - s.last < r.cooldown_s) continue;
         s.armed = false;
         s.last = t;
-        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
+        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: r.speech ? renderAlert(r.speech, v) : null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
       }
       return out;
     },
@@ -463,6 +477,9 @@ export function shape(a: L.TelemetryAlert, s: L.TelemetryAlertSettings): L.Telem
     s.notifications !== 'in_app_sound' ? null : a.sound_only ? planEvent(s.sounds, a.rule.replace(/^event:/, ''), a.text) : planRule(s.sounds, a.rule, a.severity, a.sound !== null, a.speech, a.text);
   return { ...a, plan, sound: plan?.tone ?? null, speech: plan?.speech ?? null };
 }
+
+/** Synthetic lines for a watch's Test. */
+const MOCK_LOG = ['<Mock Door> Door 1 is open', '<Mock Door> Door 1 is shut', '<Mock Door> Door 2 is open', '<Mock Lift> Lift called'];
 
 /** A short mono 16-bit WAV of a 440 Hz tone (the mock's "own" sounds; no audio file in the repo). */
 export function synthWav(ms: number, rate = 8000): Uint8Array<ArrayBuffer> {
@@ -578,7 +595,13 @@ export function mockFrame(template: Obj, seq: number, t: number, st: MockState, 
     put(raw, `${q}.eta_seconds`, f32(left));
     put(raw, `${q}.remaining_distance_m`, (240_000_000 * left) / 20);
   }
-  return { seq, received_ms: now, snapshot: snapshotFromRaw(raw), raw };
+  // As the Rust mock's two guns (mock_telemetry.rs `mock_gun_names`): ready in combat mode only.
+  const list = at(raw, 'weapons.weapons');
+  const guns = (Array.isArray(list) ? list : []).map((w, i): L.TelemetryGun => ({
+    name: ['Mock Badger Repeater', 'MOCK Ballistic Gatling S3'][i % 2]!,
+    state: (w as Obj | null)?.ready_to_fire === true ? 'ready' : 'not_ready',
+  }));
+  return { seq, received_ms: now, snapshot: snapshotFromRaw(raw), raw, guns };
 }
 
 const TOGGLES: [keyof MockState, string, string, string][] = [
@@ -596,9 +619,26 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     });
   const listeners = new Set<(e: L.TelemetryEvent) => void>();
   const displayListeners = new Set<(e: L.DisplayStatus) => void>();
-  let display: { closed: boolean; close(): void; focus(): void } | null = null;
-  /** The popup's mode as asked (a browser popup has no frame to change). */
-  let displayMode: L.DisplayMode = 'windowed';
+  /** The open popups by display: their mode and monitor as asked (a browser popup has no frame to change). */
+  const displays = new Map<DisplaySlot, { win: { closed: boolean; close(): void; focus(): void }; mode: L.DisplayMode; monitor: L.DisplayMonitor | null }>();
+  const displayOf = (slot: DisplaySlot) => {
+    const d = displays.get(slot);
+    return d && !d.win.closed ? d : null;
+  };
+  const displayStatus = (slot: DisplaySlot): L.DisplayStatus => {
+    const d = displayOf(slot);
+    return { slot, open: !!d, mode: d?.mode ?? null };
+  };
+  const tellDisplay = (slot: DisplaySlot): L.DisplayStatus => {
+    const st = displayStatus(slot);
+    for (const l of displayListeners) l(st);
+    return st;
+  };
+  // A desk with a main screen and a touch panel below it (the names display.rs tests use).
+  const MONITORS: L.DisplayMonitor[] = [
+    { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
+    { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false },
+  ];
   const template = (data.frame.frame?.raw ?? {}) as Obj;
   const base = data.status;
   let settings: L.TelemetrySettings = clone(base.settings);
@@ -611,6 +651,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let link: L.LinkStatus = { state: 'disabled' };
   let stopTimer: (() => void) | null = null;
   const st: MockState = { lights: true, gear: false, shields: true };
+  /** `telemetry_signals`'s sequence number. */
+  let signalSeq = 0;
   const lastPress = new Map<string, number>();
   let sessions: L.TelemetrySessions = clone(data.sessions ?? { items: [], max_items: 2000, path: null, revision: 0, backfill_pending: 0, error: null });
   /** The mission run history (memory only): the synthetic runs that ended while "Missions" was on, as the Rust host writes them. */
@@ -885,6 +927,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let alertSettings: L.TelemetryAlertSettings = clone(data.alerts.settings);
   /** The sound library (memory): each import adds a synthetic beep. */
   let sounds: { file: L.TelemetrySoundFile; bytes: Uint8Array }[] = [];
+  let watches: L.TelemetryLogWatch[] = [];
+  const logWatches = (): L.TelemetryLogWatches => ({ watches: watches.map((w) => ({ ...w })), max: 8, pattern_min: 4, pattern_max: 200, active_max_s: 3600 });
   const soundView = (): L.TelemetrySoundLibrary => ({ files: sounds.map((x) => clone(x.file)), max_files: 32, max_bytes: 2 * 1024 * 1024, max_duration_ms: 10_000, path: '/synthetic/data/telemetry/sounds' });
   let recent: L.TelemetryAlert[] = [];
   const engine = mockAlertEngine();
@@ -1012,7 +1056,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return { status: status(), telemetry_line: tl, triggers_line: gl, displayinfo_line: dl, warnings: [] };
     },
     telemetry_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Live telemetry first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings > Add-ons > Live telemetry first.');
       offered(req);
       begin(`live ${req.install}/${req.channel}`);
       session++;
@@ -1055,6 +1099,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         }
         if (data.qtDemo && f.raw.vehicle) applyQtDemo(f, data.qtDemo, t);
         if (data.hitDemo && f.raw.vehicle) applyHitDemo(f, t);
+        if (data.gunsDemo && f.raw.vehicle) f.guns = longGuns(data.gunsDemo);
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
       });
@@ -1072,46 +1117,44 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     },
     // In a browser: the display page in a popup (its own mock and synthetic stream); in tests
     // and headless renders, where no popup opens, it stays closed.
-    telemetry_display_open: ({ req }) => {
-      if (display && !display.closed) {
-        display.focus();
-        return { open: true, mode: displayMode };
+    telemetry_display_open: ({ req, slot = 1, place = false }) => {
+      const was = displayOf(slot);
+      if (was && !place) {
+        was.win.focus();
+        return displayStatus(slot);
       }
-      display = ctx.openDisplay?.(req) ?? null;
-      const open = !!display;
-      displayMode = req.frame ?? (req.width !== null || req.height !== null ? 'borderless' : 'windowed');
-      const st: L.DisplayStatus = { open, mode: open ? displayMode : null };
-      for (const l of displayListeners) l(st);
-      return st;
+      const win = was?.win ?? ctx.openDisplay?.(req, slot) ?? null;
+      if (!win) return tellDisplay(slot);
+      const name = req.on?.name ?? req.monitor;
+      const frame = req.frame ?? (req.width !== null || req.height !== null ? 'borderless' : 'windowed');
+      const monitor = MONITORS.find((m) => m.name === name) ?? MONITORS[0]!;
+      displays.set(slot, { win, mode: req.fullscreen ? 'fullscreen' : frame, monitor });
+      return tellDisplay(slot);
     },
-    telemetry_display_close: () => {
-      display?.close();
-      display = null;
-      for (const l of displayListeners) l({ open: false, mode: null });
-      return { open: false, mode: null };
+    telemetry_display_close: ({ slot = 1 }) => {
+      displays.get(slot)?.win.close();
+      displays.delete(slot);
+      return tellDisplay(slot);
     },
-    telemetry_display_status: () => (display && !display.closed ? { open: true, mode: displayMode } : { open: false, mode: null }),
-    telemetry_display_mode: ({ req }) => {
-      if (!display || display.closed) return { open: false, mode: null };
-      displayMode = req.mode;
-      const st: L.DisplayStatus = { open: true, mode: displayMode };
-      for (const l of displayListeners) l(st);
-      return st;
+    telemetry_display_status: ({ slot = 1 }) => displayStatus(slot),
+    telemetry_display_windows: () =>
+      DISPLAY_SLOTS.flatMap((slot) => {
+        const d = displayOf(slot);
+        return d ? [{ slot, mode: d.mode, monitor: d.monitor }] : [];
+      }),
+    telemetry_display_mode: ({ req, slot = 1 }) => {
+      const d = displayOf(slot);
+      if (!d) return displayStatus(slot);
+      d.mode = req.mode;
+      return tellDisplay(slot);
     },
-    // A desk with a main screen and a touch panel below it (the names display.rs tests use).
-    telemetry_display_monitors: () => ({
-      monitors: [
-        { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
-        { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false },
-      ],
-      can_place: true,
-    }),
+    telemetry_display_monitors: () => ({ monitors: clone(MONITORS), can_place: ctx.wayland !== true }),
     telemetry_actions: () => ({ ...clone(data.actions), triggers_active: triggersOn(), source: streaming ? 'mock' : 'none', actions: streaming ? clone(data.actions.actions) : [] }),
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });
       if (!triggersOn()) return refuse('disabled', 'game action triggers are off');
-      if (!streaming) return { action: req.action, outcome: null, refused: null, error: 'live telemetry is not running; open the Live telemetry screen' };
-      if (!/^[a-z0-9_]{1,64}$/.test(req.action)) return refuse('invalid_name', 'action names are 1-64 characters of a-z, 0-9 and _');
+      if (!streaming) return { action: req.action, outcome: null, refused: null, error: 'live telemetry is not running; open the Live telemetry page' };
+      if (!validActionName(req.action)) return refuse('invalid_name', 'action names are 1-64 characters of a-z, 0-9 and _');
       if (req.hold_ms !== null && (req.hold_ms < 1 || req.hold_ms > 10_000)) return refuse('invalid_hold', 'a hold is 1-10000 ms');
       const a = data.actions.actions.find((x) => x.action_name === req.action);
       if (!a) return refuse('not_listed', 'the game does not list this action as triggerable');
@@ -1192,7 +1235,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return recordingsView();
     },
     telemetry_replay_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Live telemetry first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings > Add-ons > Live telemetry first.');
       if (recording?.name === req.name) recording = null;
       const rec = recordings.find((r) => r.name === req.name) ?? ctx.fail('invalid', `No recording ${req.name}`);
       startReplay(rec);
@@ -1220,11 +1263,20 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       }
       const snd = req.sounds;
       const tones = data.alerts.tones ?? [];
-      const okChoice = (c: L.TelemetrySoundChoice) => c.kind === 'silent' || c.kind === 'speech' || (c.kind === 'file' ? sounds.some((x) => x.file.id === c.file) : tones.includes(c.tone));
+      // A pack id need only be well formed (one no longer bundled plays the rule's default), and only a rule may name one.
+      // Bundled voice pack ids, or content pack ids (Settings -> Add-ons), as the Rust `valid_pack_ref`.
+      const okPack = (p: string) => p !== SYSTEM_VOICE && (/^[a-z0-9_]{1,48}$/.test(p) || /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/.test(p)) && !p.includes('..');
+      const okChoice = (c: L.TelemetrySoundChoice, rule = false): boolean => {
+        if (c.kind === 'silent' || c.kind === 'speech') return true;
+        if (c.kind === 'file') return sounds.some((x) => x.file.id === c.file);
+        if (c.kind === 'voice') return rule && okPack(c.pack);
+        if (c.kind === 'pack_sound') return okPack(c.pack) && /^[a-z0-9_]{1,48}$/.test(c.sound);
+        return tones.includes(c.tone) && (c.kind !== 'tone_voice' || (rule && okPack(c.pack)));
+      };
       for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
-      for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
+      for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c, true)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
       for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
-      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
+      if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice) && !okPack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
       alertSettings = clone(req);
@@ -1235,13 +1287,13 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return alertView();
     },
     telemetry_alert_test: ({ req }) => {
-      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings -> Live telemetry -> Alerts and sounds first.');
+      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings > Add-ons > Live telemetry > Alerts and sounds first.');
       if (req.rule.startsWith('event:')) {
         const e = (data.alerts.event_sounds ?? []).find((x) => `event:${x.kind}` === req.rule) ?? ctx.fail('not-found', `No Game.log event ${req.rule.slice(6)}`);
         return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, sound_only: true }, alertSettings);
       }
       const r = rules().find((x) => x.id === req.rule) ?? ctx.fail('not-found', `No alert rule ${req.rule}`);
-      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
+      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: r.speech ? renderAlert(r.speech, r.threshold) : null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
       return shape(a, alertSettings);
     },
     telemetry_sounds: () => soundView(),
@@ -1277,6 +1329,33 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     telemetry_sound_data: ({ req }) => {
       const x = sounds.find((s) => s.file.id === req.id) ?? ctx.fail('not-found', `No sound ${req.id}`);
       return { id: x.file.id, mime: 'audio/wav', data: b64(x.bytes) };
+    },
+    telemetry_log_watches: () => logWatches(),
+    telemetry_log_watch_save: ({ req }) => {
+      const w = { ...req, name: req.name.trim(), pattern: req.pattern.trim() };
+      const bad = !w.name || w.name.length > 40 ? 'Give the watch a name of 1 to 40 characters.' : !(w.active_s >= 1 && w.active_s <= 3600) ? '"Active for" is 1 to 3600 seconds.' : patternProblem(w.pattern, logWatches());
+      if (bad || !(w.slot >= 1 && w.slot <= 8)) ctx.fail('invalid', bad ?? 'A watch is number 1 to 8.');
+      watches = [...watches.filter((x) => x.slot !== w.slot), w].sort((a, b) => a.slot - b.slot);
+      return logWatches();
+    },
+    telemetry_log_watch_remove: ({ req }) => {
+      watches = watches.filter((x) => x.slot !== req.slot);
+      return logWatches();
+    },
+    telemetry_log_watch_test: ({ req }) => {
+      const bad = patternProblem(req.pattern, logWatches());
+      if (bad) ctx.fail('invalid', bad);
+      const parts = req.pattern.trim().split('*').filter(Boolean);
+      const hits = MOCK_LOG.filter((l) => {
+        let at = 0;
+        return parts.every((p) => {
+          const i = l.indexOf(p, at);
+          at = i + p.length;
+          return i >= 0;
+        });
+      });
+      const t = (i: number) => Date.now() - (hits.length - i) * 60_000;
+      return { found: true, matched: hits.length, first_ms: hits.length ? t(0) : null, last_ms: hits.length ? t(hits.length - 1) : null, lines: hits.map((text, i) => ({ t_ms: t(i), text })).reverse().slice(0, 5) };
     },
     telemetry_gamelog: () => gamelogView(),
     telemetry_sessions: () => clone(sessions),
@@ -1327,6 +1406,13 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (!gamelogView()) return null;
       peopleCleared = true;
       return gamelogView();
+    },
+    // The bus's values while the mock streams (mock-signals.ts); NO DATA otherwise.
+    telemetry_signals: () => {
+      const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
+      const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
+      signalSeq += 1;
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

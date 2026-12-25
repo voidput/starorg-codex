@@ -5,10 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, filterMinerals, bestPicks, flyingFactor, flyingWords, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, powerText, quantumText, sortByColumn, rankPlaces, timesText, rangeText, scaleNote, shareText, sortMinerals, sortPlaces, trusted } from '../src/lib/mining.ts';
+import { parseSignature, pushRecent, RECENT_MAX, scanMatchText, airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, filterMinerals, bestPicks, flyingFactor, flyingWords, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, powerText, quantumText, sortByColumn, rankPlaces, timesText, rangeText, scaleNote, shareText, sortMinerals, sortPlaces, trusted } from '../src/lib/mining.ts';
 import { findNav, isCommoditiesScreen, isScreen, navItems } from '../src/lib/nav.ts';
 import { currentId, stepId } from '../src/lib/commodities.ts';
-import type { MineralDetail, MiningDirectory, MiningInfo, MiningPlace } from '../src/lib/contract/types.ts';
+import type { MineralDetail, MiningDirectory, MiningInfo, MiningPlace, MiningScan } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const list = samples.mining_list as MiningDirectory;
@@ -299,4 +299,25 @@ test('a planet-file place names the ground the rock is on most', async () => {
   assert.equal(groundText({ grounds: [] }), '');
   assert.equal(groundText({}), '');
   assert.equal(groundList({ grounds: [g('granite', 'granite_02', 0.06), g('arid', 'arid_01', null)] }), 'granite (granite_02, density 0.06) · arid (arid_01)');
+});
+
+test('signature lookup: what may be typed, the session list, and a match in words', () => {
+  assert.deepEqual(['7170', ' 7,170 ', '7.170', '7 170', "1'000'000"].map(parseSignature), [7170, 7170, 7170, 7170, 1_000_000]);
+  assert.deepEqual(['', '0', '-5', '7,17', '71.5', '1e4', 'abc', '1000001'].map(parseSignature), Array(8).fill(null));
+  assert.deepEqual(pushRecent([3, 2, 1], 2), [2, 3, 1], 'once each, the newest first');
+  assert.equal(pushRecent([1, 2, 3, 4, 5, 6], 7).length, RECENT_MAX);
+
+  const scans = samples.mining_scans as MiningScan[];
+  const of = (n: number) => scans.find((s) => s.signature === n)!;
+  const one = of(3900);
+  assert.ok(one.exact && one.matches.length === 1);
+  assert.deepEqual(scanMatchText(one.matches[0]!), { count: '1 ×', rock: 'Fixtanium (Raw)', sum: '1 × 3,900 = 3,900', off: '', holds: 'Synthium, Fixtanium' });
+  assert.equal(of(8400).matches[0]!.rocks, 2, 'a cluster is a count of one rock');
+  assert.deepEqual(of(54600).matches.map((m) => m.rocks), [13, 14], 'two readings, the fewest rocks first');
+  const near = of(4000);
+  assert.equal(near.exact, false);
+  const offs = near.matches.map((m) => Math.abs(m.off!));
+  assert.deepEqual(offs, [...offs].sort((a, b) => a - b), 'the nearest first');
+  assert.equal(scanMatchText(near.matches[0]!).off, 'off by 100');
+  assert.equal(scanMatchText({ ...near.matches[0]!, names: [], more_names: 0, holds: ['A', 'B'], more_holds: 3 }).holds, 'A, B +3 more');
 });

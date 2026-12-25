@@ -27,21 +27,42 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Verdict LMG", "className": "ksar_lmg_energy_01", "id": "id-verdict", "type": "WeaponPersonal",
              "tags": [CAN, "LootGeneration/LootRarity/Common", "Manufacturer/KastakArms", "Weapon/FPS/Stocked/LMG/Verdict"]},
             {"name": "FS-9 Magazine", "className": "behr_lmg_ballistic_01_mag", "id": "id-mag", "type": "WeaponAttachment", "subType": "Magazine", "tags": ["Manufacturer/Behring"]},
-            {"name": "Door", "className": "door_01", "id": "id-door", "type": "Door", "tags": []}
+            {"name": "Door", "className": "door_01", "id": "id-door", "type": "Door", "tags": []},
+            // Synthetic harvestables and a craftable rifle (names and numbers invented).
+            {"name": "Zz Bogleaf", "className": "Harvestable_ZzBogleaf", "id": "id-bogleaf", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Mirecap", "className": "Carryable_1SCU_Zz_Mirecap", "id": "id-mirecap-1", "type": "Cargo", "tags": []},
+            {"name": "Zz Mirecap", "className": "Carryable_2SCU_Zz_Mirecap", "id": "id-mirecap-2", "type": "Cargo", "tags": []},
+            {"name": "Zz Mirecap", "className": "Carryable_4SCU_Zz_Mirecap", "id": "id-mirecap-4", "type": "Cargo", "tags": []},
+            {"name": "Zz Mirecap", "className": "Harvestable_ZzMirecap", "id": "id-mirecap", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Glowreed", "className": "Harvestable_ZzGlowreed", "id": "id-glowreed", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Grit", "className": "Harvestable_Mineral_1H_ZzGrit", "id": "id-grit", "type": "Misc", "subType": "Harvestable", "tags": []},
+            {"name": "Zz Test Rifle", "className": "zz_rifle_test_01", "id": "id-zzrifle", "type": "WeaponPersonal", "subType": "Medium", "tags": []},
+            {"name": "Zz Test Knife", "className": "zz_knife_test_01", "id": "id-zzknife", "type": "WeaponPersonal", "subType": "Knife", "tags": []},
+            // A prop without a name before the item it packs, and a module that shares a word
+            // with a ship.
+            {"name": "Carryable_packaging_zzstim_1", "className": "Carryable_packaging_zzstim_1", "id": "id-zzpack", "type": "Misc", "tags": []},
+            {"name": "ZzStim (Hemozal)", "className": "crlf_zzstim_01", "id": "id-zzstim", "type": "Misc", "tags": []},
+            {"name": "Vaux-Q7 Module", "className": "Mining_Module_Vaux_Zz", "id": "id-vauxq7", "type": "MiningModifier", "tags": []}
         ]}),
     );
     d.insert(
         "game-ships",
         json!({"_build": "4.10", "vehicles": [
-            {"name": "Aegis Gladius", "displayName": "Aegis Gladius", "recordName": "EntityClassDefinition.AEGS_Gladius", "id": "id-gladius", "manufacturer": "aegs", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": 220, "boostSpeed": 1200}, "loadout": [1, 2, 3]},
-            {"name": "Anvil Arrow", "displayName": "Anvil Arrow", "recordName": "EntityClassDefinition.ANVL_Arrow", "id": "id-arrow", "manufacturer": "anvl", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": if ptu { 240 } else { 230 }, "boostSpeed": 1250}, "loadout": []}
+            {"name": "Aegis Gladius", "displayName": "Aegis Gladius", "recordName": "EntityClassDefinition.AEGS_Gladius", "id": "id-gladius", "manufacturer": "aegs", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": 220, "boostSpeed": 1200}, "totals": {"cargoScu": 0},
+             "loadout": {"quantumDrives": [{"item": "QDRV_ZZ_S01_Quasar", "name": "Quasar", "size": 1}], "coolers": [{"item": "COOL_ZZ", "name": "Chill", "size": 1, "count": 2}], "armor": {"item": "ARMR_ZZ", "name": "Hull Armor", "size": 1}}},
+            {"name": "Anvil Arrow", "displayName": "Anvil Arrow", "recordName": "EntityClassDefinition.ANVL_Arrow", "id": "id-arrow", "manufacturer": "anvl", "role": "Light Fighter", "size": 2, "crewSize": 1, "flight": {"scmSpeed": if ptu { 240 } else { 230 }, "boostSpeed": 1250}, "totals": {"cargoScu": 6},
+             "loadout": {"cargoGrids": [{"item": "CargoGrid_ZZ", "size": 1}]}},
+            {"name": "Zz Q7 Hauler", "displayName": "Zz Q7 Hauler", "recordName": "EntityClassDefinition.ZZ_Hauler_Q7", "id": "id-q7", "manufacturer": "zz", "role": "Freight", "size": 5, "totals": {"cargoScu": 696}},
+            {"name": "Zz Q7 Hauler Military", "displayName": "Zz Q7 Hauler Military", "recordName": "EntityClassDefinition.ZZ_Hauler_Q7_Mil", "id": "id-q7m", "manufacturer": "zz", "role": "Freight", "size": 5, "totals": {"cargoScu": 468}}
         ]}),
     );
     d.insert(
         "game-fps-weapons",
         json!({"weapons": [
             {"name": fs9_name, "recordName": "EntityClassDefinition.behr_lmg_ballistic_01", "id": "id-fs9", "kind": "ranged", "damagePerShot": 18, "fireRate": 750},
-            {"name": "Verdict LMG", "recordName": "EntityClassDefinition.ksar_lmg_energy_01", "id": "id-verdict", "kind": "ranged", "damagePerShot": 12, "fireRate": 900}
+            {"name": "Verdict LMG", "recordName": "EntityClassDefinition.ksar_lmg_energy_01", "id": "id-verdict", "kind": "ranged", "damagePerShot": 12, "fireRate": 900},
+            {"name": "Zz Test Rifle", "recordName": "EntityClassDefinition.zz_rifle_test_01", "id": "id-zzrifle", "kind": "ranged", "size": 2},
+            {"name": "Zz Test Knife", "recordName": "EntityClassDefinition.zz_knife_test_01", "id": "id-zzknife", "kind": "melee", "size": 1}
         ]}),
     );
     d.insert(
@@ -51,7 +72,10 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Deadbolt III Cannon", "recordName": "EntityClassDefinition.KRIG_BallisticCannon_S3", "id": "id-deadbolt", "class": "ship", "type": "WeaponGun", "subType": "Gun", "size": 3, "manufacturer": "KRIG", "dps": 512.5, "range": 2200},
             {"name": "Acme Mining Laser S1", "recordName": "EntityClassDefinition.Mining_Laser_ACME_S1", "id": "id-ml1", "class": "ship", "type": "WeaponMining", "subType": "Gun", "size": 1,
              "modes": [{"name": "Beam", "kind": "beam", "dps": 2000}, {"name": "Beam", "kind": "beam", "dps": 1500}]}
-        ], "fpsWeapons": [], "missiles": []}),
+        ], "fpsWeapons": [
+            {"name": "Zz Test Rifle", "recordName": "EntityClassDefinition.zz_rifle_test_01", "id": "id-zzrifle", "class": "fps", "type": "WeaponPersonal", "size": 2,
+             "dps": 100, "alpha": 10, "fireRate": 600, "range": 500, "ammoCapacity": 30, "ammo": {"damagePerShot": 10, "capacity": 30}}
+        ], "missiles": []}),
     );
     d.insert(
         "game-npc-loadouts",
@@ -85,6 +109,9 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "M5A Cannon", "recordName": "EntityClassDefinition.BEHR_LaserCannon_S3", "id": "id-m5a", "category": "weapons", "type": "WeaponGun", "subType": "Gun", "size": 3, "manufacturer": "BEHR", "power": 1.3},
             {"name": "Deadbolt III Cannon", "recordName": "EntityClassDefinition.KRIG_BallisticCannon_S3", "id": "id-deadbolt", "category": "weapons", "type": "WeaponGun", "subType": "Gun", "size": 3, "manufacturer": "KRIG", "power": 1.1},
             {"name": "WEAP_Template", "isTemplate": true, "recordName": "EntityClassDefinition.WEAP_Template", "id": "id-tpl", "type": "WeaponGun"}
+        ], "quantumDrives": [
+            {"name": "Quasar", "recordName": "EntityClassDefinition.QDRV_ZZ_S01_Quasar", "id": "id-quasar", "type": "QuantumDrive", "size": 1,
+             "stats": {"driveSpeed": 100000000.0, "stageOneAccelRate": 10000000.0, "spoolUpTime": 5.0, "cooldownTime": 7.0, "quantumFuelRequirement": 0.01}}
         ], "shields": [
             {"name": "5SA 'Rhada'", "recordName": "EntityClassDefinition.SHLD_BEHR_S01_5SA_SCItem", "id": "id-rhada", "type": "Shield", "size": 1, "manufacturer": "BEHR"}
         ], "summary": {"weapons": 3, "shields": 1}}),
@@ -104,7 +131,10 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "v3slotpreset_rockcracker", "configs": [{"name": "Sadaryx minable", "spawnTags": [], "slots": [
                 {"entity": "mineablerock_fps_sadaryx", "weight": 1}]}]}
         ], "contractAwards": [
-            {"generator": "TheCollector", "contract": "TheCollector_FS9", "item": "behr_lmg_ballistic_01", "amount": 1}
+            {"generator": "TheCollector", "contract": "TheCollector_FS9", "item": "behr_lmg_ballistic_01", "amount": 1,
+             "title": "Big Gun For Favours", "titleKey": "TheCollector_FS9_Title"},
+            {"generator": "TheCollector", "contract": "TheCollector_Dev", "item": "behr_lmg_ballistic_01", "amount": 9,
+             "notForRelease": true}
         ]}),
     );
     d.insert(
@@ -112,28 +142,65 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         json!({"blueprints": [
             {"name": "BP_FS9", "recordName": "CraftingBlueprintRecord.BP_FS9", "id": "bp-fs9", "displayName": "FS-9 LMG", "produces": "behr_lmg_ballistic_01",
              "rewardedBy": [{"mission": "Eliminate the Boss", "contract": "Bounty_Elite_Stanton", "pool": "BP_REWARDS_A", "chance": 1}]},
-            {"name": "BP_Verdict", "recordName": "CraftingBlueprintRecord.BP_Verdict", "id": "bp-verdict", "displayName": "Verdict LMG", "produces": "ksar_lmg_energy_01"}
-        ]}),
+            {"name": "BP_Verdict", "recordName": "CraftingBlueprintRecord.BP_Verdict", "id": "bp-verdict", "displayName": "Verdict LMG", "produces": "ksar_lmg_energy_01"},
+            {"name": "Zz Test Rifle", "recordName": "CraftingBlueprintRecord.BP_ZZ_RIFLE", "id": "bp-zzrifle", "displayName": "Zz Test Rifle", "produces": "zz_rifle_test_01",
+             "tiers": [{"craftTimeSeconds": 60, "costs": [{"kind": "choice", "count": 3, "label": "ASPECTS", "slot": "ASPECTS", "options": [
+                {"kind": "choice", "count": 1, "label": "Frame", "slot": "FRAME", "modifiers": [
+                    {"property": "gpp_weapon_recoil_kick", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 1.25, "atEnd": 0.75}]}],
+                 "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.01}]},
+                {"kind": "choice", "count": 1, "label": "Stock", "slot": "STOCK:", "modifiers": [
+                    {"property": "gpp_weapon_recoil_kick", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 1.25, "atEnd": 0.75}]}],
+                 "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.01}]},
+                {"kind": "choice", "count": 1, "label": "Barrel", "slot": "BARREL:", "modifiers": [
+                    {"property": "gpp_weapon_damage", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 0.9, "atEnd": 1.1}]},
+                    {"property": "gpp_weapon_firerate", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 0.8, "atEnd": 1.2}]}],
+                 "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.01}]}
+             ]}]}]}
+        ], "rewardPools": [
+            {"name": "BP_REWARDS_A", "blueprints": [{"blueprint": "BP_FS9", "weight": 1}, {"blueprint": "BP_Verdict", "weight": 3}]},
+            {"name": "BP_REWARDS_ORPHAN", "blueprints": [{"blueprint": "BP_Verdict", "weight": 1}]}
+        ], "summary": {"blueprints": 3, "withModifiers": 1}}),
     );
-    d.insert("game-wikelo-trades", json!({"trades": []}));
+    d.insert(
+        "game-wikelo-trades",
+        json!({"trades": [{"name": "ZzTrade_Gun", "contracts": ["ZzTrade_Gun"],
+            "handIns": [{"item": "harvestable_zzbogleaf", "amount": 20}, {"item": "Zzium", "amount": 24, "kind": "resource"}]}]}),
+    );
     d.insert(
         "game-mining-spawns",
         json!({"rocks": [
             {"rock": "MineableRock_FPS_Sadaryx", "kind": "hand", "ores": [{"element": "minableelement_fps_sadaryx"}]},
-            {"rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "ores": [{"element": "quantainium_raw"}]}
+            {"rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "tier": "Rare", "deposit": "Zz Quantainium", "signature": 3500, "ores": [{"element": "quantainium_raw"}]}
         ], "oreSpawns": [
             {"ore": "quantainium_raw", "location": "Stanton1", "system": "Stanton", "body": "Hurston",
-             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.12}
+             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.12},
+            // Presets with no body: their `system` is the key's stem, as extracted.
+            {"ore": "quantainium_raw", "location": "Lagrange_B", "system": "Lagrange",
+             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.02},
+            {"ore": "quantainium_raw", "location": "AaronHalo", "system": "Aaronhalo", "body": "Aaron Halo",
+             "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.01}
         ], "locations": [
-            {"key": "Stanton1", "starmapRecord": "StarMapObject.Stanton1", "bodySize": 999000, "entries": []}
+            {"key": "Stanton1", "starmapRecord": "StarMapObject.Stanton1", "bodySize": 999000, "entries": []},
+            {"key": "Zeta1", "system": "Zeta", "body": "Zeta Prime", "entries": [
+                {"group": "Harvestables", "harvestable": "plant_zzbogleaf", "spawnShare": 7.5,
+                 "cluster": {"preset": "Cluster_Zz", "probability": 1, "minSize": 2, "maxSize": 4, "meanSize": 3, "sizes": []}}]},
+            {"key": "Zeta3", "system": "Zeta", "body": "Zeta III", "source": "planetFile", "entries": [
+                {"group": "PlanetResources", "harvestable": "zz_mirecap", "ground": "Zz Marsh", "density": 50},
+                {"group": "PlanetResources", "harvestable": "zz_stone", "rock": "MineableRock_ZzStone", "kind": "ship", "tier": "Rare",
+                 "deposit": "@items_zz_stone", "signature": 1700, "ground": "zz_granite", "density": 0.03}]}
         ]}),
     );
     d.insert(
         "game-bodies",
         json!({"_schema": "game-bodies@1", "bodies": [
             {"key": "stanton1", "starmapRecord": "StarMapObject.Stanton1", "radius": 1000000, "gravity": -9.81,
-             "atmosphere": {"height": 80000, "pressure": 0.9, "stateSource": "template", "model": {"surfaceDensity": 0.9831}}}
-        ], "summary": {"bodies": 1, "withModel": 1}}),
+             "atmosphere": {"height": 80000, "pressure": 0.9, "stateSource": "template", "model": {"surfaceDensity": 0.9831}}},
+            {"key": "zeta3", "name": "Zeta III", "system": "Zeta", "atmosphere": {}},
+            {"key": "zeta4", "name": "Zeta IV", "system": "Zeta", "atmosphere": {}}
+        ], "planetResources": [
+            {"name": "zz_mirecap", "minable": false, "resource": "g-1", "bodies": ["zeta3"]},
+            {"name": "zz_glowreed", "minable": false, "resource": "g-2", "bodies": ["zeta4"]}
+        ], "summary": {"bodies": 3, "withModel": 1}}),
     );
     d.insert(
         "game-commodities",
@@ -156,6 +223,85 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Eliminate the Boss", "recordName": "MissionBrokerEntry.PU_EliminateBoss", "id": "m1", "title": "Eliminate the Boss", "giver": "Bounty Hunters Guild", "type": "mercenary", "reward": 14000, "currency": "UEC", "lawful": true},
             {"name": "Deliver Cargo", "recordName": "MissionBrokerEntry.PU_Deliver", "id": "m2", "title": "Deliver Cargo", "giver": "Covalex", "type": "delivery", "reward": 5000, "currency": "UEC", "lawful": true}
         ]}),
+    );
+    // Synthetic contracts: three variants of one bounty (two alike, one at another place
+    // that needs another rank), an unlock chain, and one not for release.
+    let bounty = |place: &str, min: &str, rep: f64| {
+        json!({"generator": "Zz_BHG", "handler": "Zz_BHG_Career", "debugName": format!("ZzBounty_{place}_{min}"), "id": format!("c-{place}-{min}"),
+               "title": "Zz Bounty", "contractor": "Zz Hunters Guild", "missionType": "bountyhunter",
+               "availability": {"onceOnly": false, "hasPersonalCooldown": true, "personalCooldownTime": 30},
+               "standing": {"faction": "FactionReputation_Lawful_ZzHuntersGuild", "scope": "ZzScope",
+                            "minStanding": format!("SReputationStandingParams.Zz_{min}"), "maxStanding": "SReputationStandingParams.Zz_Top"},
+               "requires": {"localities": [place], "completedTags": [{"required": ["tag-intro"], "requiredCount": 1}],
+                            "reputation": [{"faction": "FactionReputation_Unlawful_ZzOutlaws", "scope": "ZzScope", "minStanding": "SReputationStandingParams.Zz_Rookie", "exclude": true}]},
+               "results": {"calculatedReward": true, "reputation": [{"faction": "FactionReputation_Lawful_ZzHuntersGuild", "scope": "ZzScope", "amount": rep}],
+                           "items": [{"item": "behr_lmg_ballistic_01", "amount": 1}], "blueprintPools": [{"pool": "BP_REWARDS_A", "chance": 0.5}]}})
+    };
+    d.insert(
+        "game-contracts",
+        json!({"contracts": [
+            bounty("ZzAlpha", "Rookie", 50.0),
+            bounty("ZzBeta", "Rookie", 50.0),
+            bounty("ZzAlpha", "Veteran", 400.0),
+            {"generator": "Zz_BHG", "handler": "Zz_BHG_Intro", "debugName": "ZzIntro", "id": "c-intro", "title": "Zz Intro Course", "contractor": "Zz Hunters Guild",
+             "availability": {"onceOnly": true}, "results": {"fixedReward": {"reward": 1000, "currencyType": "UEC"}, "completionTags": [{"tag": "tag-intro", "count": 1}], "badges": ["ZzBadge"]}},
+            {"generator": "TheCollector", "handler": "Zz_Collector", "debugName": "ZzTrade_Gun", "id": "c-trade", "title": "Zz Gun For Weeds", "contractor": "Wikelo",
+             "availability": {}, "results": {"items": [{"item": "behr_lmg_ballistic_01", "amount": 1}]}},
+            {"generator": "Zz_BHG", "handler": "Zz_Dev", "debugName": "ZzDev", "id": "c-dev", "title": "Zz Bounty", "notForRelease": true, "availability": {}}
+        ], "localities": {}, "summary": {"contracts": 5}}),
+    );
+    d.insert(
+        "game-reputation",
+        json!({"standings": [
+            {"name": "Zz_Rookie", "recordName": "SReputationStandingParams.Zz_Rookie", "id": "s1", "displayName": "Rookie", "organisation": "Zz", "minReputation": 0},
+            {"name": "Zz_Veteran", "recordName": "SReputationStandingParams.Zz_Veteran", "id": "s2", "displayName": "Veteran", "organisation": "Zz", "minReputation": 5000},
+            {"name": "Zz_Top", "recordName": "SReputationStandingParams.Zz_Top", "id": "s3", "displayName": "Top Hunter", "organisation": "Zz", "minReputation": 20000}
+        ], "byOrganisation": {}, "summary": {"standings": 3}}),
+    );
+    // Synthetic law, refining, starmap and rule datasets.
+    d.insert(
+        "game-law",
+        json!({"crimes": [
+            {"name": "ZzTrespass", "displayName": "Zz Trespassing", "category": "misdemeanours", "triggers": ["ZzEnter"],
+             "parameters": {"isFelony": false, "escalatedPaymentFineMultiplier": 64, "lifetime": 168, "coolOffTime": 5}},
+            {"name": "ZzMurder", "displayName": "Zz Murder", "category": "felonies", "triggers": [], "parameters": {"isFelony": true, "felonyMerits": 3000, "lifetime": 168}}
+        ], "jurisdictions": [
+            {"name": "ZzCorp", "displayName": "Zz Corporation", "parent": "uee", "respectsParentLaws": true, "isPrison": false, "baseFine": 125,
+             "maxStolenGoodsPossessionScu": 1, "crimes": [{"crime": "ZzTrespass"}], "prohibitedGoods": ["zzweed"],
+             "controlledSubstanceClasses": [{"commodities": [], "maxPossessionScu": 0.125}, {"commodities": ["zzdust"], "maxPossessionScu": 0.125}, {"commodities": [], "maxPossessionScu": 0.125}]}
+        ], "summary": {"crimes": 2}}),
+    );
+    d.insert(
+        "game-refining",
+        json!({"processes": [
+            {"name": "ZzSlow", "displayName": "Zz Slow Method", "ratings": {"yield": "High", "cost": "Low", "speed": "Slow", "yieldRank": 3, "costRank": 1, "speedRank": 1}},
+            {"name": "ZzFast", "displayName": "Zz Fast Method", "ratings": {"yield": "Low", "cost": "High", "speed": "Fast", "yieldRank": 1, "costRank": 3, "speedRank": 3}}
+        ], "refinables": [{"raw": "Ore_Zzite", "rawDisplayName": "Zzite (Ore)", "refined": "Zzite", "refinedDisplayName": "Zzite", "group": "Metal"}],
+           "workloadTiers": [{"level": "Low", "text": "Quiet."}], "settings": {"refiningQualityUnitMultiplier": 2}, "summary": {"processes": 2}}),
+    );
+    d.insert(
+        "game-starmap",
+        json!({"locations": [
+            {"name": "ZzPlanet", "recordName": "StarMapObject.ZzPlanet", "displayName": "Zz Prime", "type": "Planet", "system": "ZzSystem", "jurisdiction": "ZzCorp",
+             "position": {"x": 0.0, "y": 0.0, "z": 0.0}},
+            {"name": "ZzCity", "recordName": "StarMapObject.ZzCity", "displayName": "Zz City", "type": "LandingZone", "system": "ZzSystem", "parent": "StarMapObject.ZzPlanet",
+             "local": {"x": 1.0, "y": 2.0, "z": 3.0}},
+            {"name": "ZzStation", "recordName": "StarMapObject.ZzStation", "displayName": "Zz Station", "type": "Manmade", "system": "ZzSystem",
+             "position": {"x": 30000000000.0, "y": 40000000000.0, "z": 0.0}},
+            {"name": "YyPlanet", "recordName": "StarMapObject.YyPlanet", "displayName": "Yy Prime", "type": "Planet", "system": "YySystem", "position": {"x": 1.0, "y": 0.0, "z": 0.0}}
+        ], "byType": {}, "summary": {"locations": 4}}),
+    );
+    d.insert(
+        "game-salvage",
+        json!({"structural": {"vehicleFractureForceScale": 0.25}, "repairBeam": {"hitsPerSecond": 10}, "summary": {"records": 2}}),
+    );
+    d.insert(
+        "game-quantum",
+        json!({"rules": {"minimumAltitudeForQuantum": 2000}, "summary": {"records": 1}}),
+    );
+    d.insert(
+        "game-cargo",
+        json!({"manifests": [], "loading": {"cargoDeckLoadingTimePerSCU": 0.024}, "byCategory": {}, "summary": {"manifests": 0}}),
     );
     d.insert(
         "game-strings-english",
@@ -235,6 +381,7 @@ impl World {
             Source {
                 kind: "log".into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );
@@ -258,6 +405,21 @@ impl World {
                 {"id": 1, "nickname": "Guns Ruin", "displayname": "Ruin Station", "orbit_name": "Terminus", "star_system_name": "Pyro"},
                 {"id": 2, "nickname": "Dumper's GrimHEX", "displayname": "Grim HEX", "moon_name": "Yela", "orbit_name": "Crusader", "star_system_name": "Stanton"}
             ]})
+            .to_string(),
+        )
+        .unwrap();
+        // Ship and vehicle prices (`mcp --online` keeps these beside the item prices).
+        std::fs::write(
+            uex.join("uex-vehicle-prices.json"),
+            json!({"_fetched": "2026-12-19T00:00:00.000Z",
+                "purchases": [
+                    {"vehicle_name": "Zz Rover", "id_terminal": 2, "terminal_name": "Dumper's GrimHEX", "price_buy": 90720, "date_modified": 1797666552},
+                    {"vehicle_name": "Zz Rover", "id_terminal": 1, "terminal_name": "Guns Ruin", "price_buy": 88000},
+                    {"vehicle_name": "Zz Rover Mk II", "id_terminal": 1, "terminal_name": "Guns Ruin", "price_buy": 120000}
+                ],
+                "rentals": [
+                    {"vehicle_name": "Zz Rover", "id_terminal": 2, "terminal_name": "Dumper's GrimHEX", "price_rent": 3100}
+                ]})
             .to_string(),
         )
         .unwrap();
@@ -405,6 +567,17 @@ fn lifecycle_and_schemas() {
             "shop_inventory",
             "where_found",
             "where_mined",
+            "scan_signature",
+            "contract",
+            "reputation",
+            "law",
+            "refine",
+            "travel",
+            "cargo",
+            "rules",
+            "voice_guide",
+            "planet",
+            "reward_pools",
             "how_to_obtain",
             "mission",
             "compare",
@@ -474,7 +647,8 @@ fn search_and_item() {
     );
     assert_ne!(p1["rows"][0]["key"], p2["rows"][0]["key"]);
     // World furniture only with all.
-    assert_eq!(ok(&s, "search", json!({"query": "door"}))["total"], 0);
+    let door = ok(&s, "search", json!({"query": "door"}));
+    assert_eq!(door["total"], 0, "{door}");
     assert_eq!(
         ok(&s, "search", json!({"query": "door", "all": true}))["total"],
         1
@@ -487,8 +661,14 @@ fn search_and_item() {
     assert_eq!(it["stats"]["record"]["fireRate"], 750);
     let ship = ok(&s, "item", json!({"key": "AEGS_Gladius"}));
     assert_eq!(ship["item"]["kind"], "ship");
-    assert_eq!(ship["stats"]["loadoutPorts"], 3);
-    assert!(ship["stats"].get("loadout").is_none());
+    // Parts counted with their counts; the loadout as short lines per category.
+    assert_eq!(ship["stats"]["loadoutPorts"], 4);
+    assert_eq!(ship["stats"]["loadout"]["coolers"], json!(["Chill S1 x2"]));
+    assert_eq!(ship["stats"]["loadout"]["armor"], json!(["Hull Armor S1"]));
+    // An argument a tool does not take is refused and named.
+    let (err, v) = call(&s, "item", json!({"key": "AEGS_Gladius", "nmae": "x"}));
+    assert!(err);
+    assert!(v.as_str().unwrap().contains("nmae"), "{v}");
     // A typo finds the closest name.
     assert_eq!(
         ok(&s, "item", json!({"key": "verdcit"}))["item"]["key"],
@@ -587,6 +767,10 @@ fn ship_weapons_and_components_item_tags_lacks() {
     assert_eq!(buy["matches"], 1);
     assert!(buy.get("inexact").is_none());
     assert_eq!(buy["results"][0]["item"]["key"], "BEHR_LaserCannon_S3");
+    assert_eq!(
+        buy["results"][0]["app"],
+        "starorg-codex://open/shops?q=M5A%20Cannon"
+    );
     assert_eq!(buy["results"][0]["shops"]["rows"][0]["priceBuy"], 78262);
     assert_eq!(
         buy["results"][0]["shops"]["rows"][0]["terminal"],
@@ -822,6 +1006,40 @@ fn loot_screen_reads_only_cached_data() {
 }
 
 #[test]
+fn a_vehicle_name_answers_its_sellers_not_its_parts() {
+    let w = World::new();
+    let s = w.server();
+    for q in ["Zz Rover", "ZZCO Zz Rover", "ZZCO_Zz_Rover"] {
+        let buy = ok(&s, "where_to_buy", json!({"item": q}));
+        assert_eq!(buy["vehicle"]["vehicle"], "Zz Rover", "{q}");
+        let rows = &buy["vehicle"]["buy"]["shops"];
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        assert_eq!(rows[0]["terminal"], "Guns Ruin");
+        assert_eq!(rows[0]["price"], 88000);
+        assert_eq!(rows[1]["location"], "Grim HEX, Yela, Crusader, Stanton");
+        assert_eq!(rows[1]["updated"], "2026-12-19");
+        assert_eq!(buy["vehicle"]["rent"]["shops"][0]["price"], 3100);
+        assert_eq!(buy["results"].as_array().unwrap().len(), 0);
+        assert!(buy.get("inexact").is_none());
+    }
+    // In one place: that place's sellers, and the cheapest elsewhere.
+    let at = ok(
+        &s,
+        "where_to_buy",
+        json!({"item": "Zz Rover", "place": "Yela"}),
+    );
+    let b = &at["vehicle"]["buy"];
+    assert_eq!(b["shops"].as_array().unwrap().len(), 1);
+    assert_eq!(b["shopsElsewhere"], 1);
+    assert_eq!(b["cheapestElsewhere"]["terminal"], "Guns Ruin");
+    let how = ok(&s, "how_to_obtain", json!({"item": "Zz Rover Mk II"}));
+    assert_eq!(how["vehicle"]["vehicle"], "Zz Rover Mk II");
+    // An item stays an item.
+    let item = ok(&s, "where_to_buy", json!({"item": "FS-9 LMG"}));
+    assert!(item.get("vehicle").is_none());
+}
+
+#[test]
 fn where_to_buy_found_and_how_to_obtain() {
     let w = World::new();
     let s = w.server();
@@ -872,6 +1090,35 @@ fn where_to_buy_found_and_how_to_obtain() {
         ok(&s, "where_mined", json!({"ore": "FS-9 LMG"}))["matches"],
         0
     );
+    assert!(q.get("inexact").is_none(), "an exact name: {q}");
+    // The scanner: one rock, a cluster of two, a number nothing adds up to, and the table.
+    let one = ok(&s, "scan_signature", json!({"signature": 3500}));
+    assert_eq!(one["matches"][0]["rocks"], 1);
+    assert_eq!(one["matches"][0]["names"], json!(["Zz Quantainium"]));
+    assert_eq!(one["matches"][0]["site"], "asteroid");
+    assert_eq!(one["matches"][0]["holds"][0], "Quantainium", "{one}");
+    let two = ok(&s, "scan_signature", json!({"signature": "7,000"}));
+    assert_eq!(two["matches"][0]["rocks"], 2);
+    assert!(two.get("inexact").is_none());
+    let off = ok(&s, "scan_signature", json!({"signature": 3490}));
+    assert_eq!(off["matches"][0]["off"], -10.0);
+    assert!(off["inexact"].is_string());
+    let table = ok(&s, "scan_signature", json!({}));
+    assert_eq!(
+        table["total"], 1,
+        "the rock without a signature is not listed"
+    );
+    assert_eq!(ok(&s, "scan_signature", json!({"ore": "gold"}))["total"], 0);
+    assert!(call(&s, "scan_signature", json!({"signature": -1})).0);
+    // A misspelt ore is answered with the closest one, and says so; an item's name is not.
+    let typo = ok(&s, "where_mined", json!({"ore": "quantanium"}));
+    assert_eq!(typo["matches"], 1, "{typo}");
+    assert_eq!(typo["results"][0]["name"], "Quantainium");
+    assert_eq!(typo["inexact"]["asked"], "quantanium");
+    assert_eq!(typo["inexact"]["used"]["name"], "Quantainium");
+    assert!(typo["inexact"]["others"].is_array());
+    let none = ok(&s, "where_mined", json!({"ore": "FS-9 LMG"}));
+    assert!(none.get("inexact").is_none(), "{none}");
     assert!(call(&s, "where_mined", json!({})).0);
 
     let how = ok(
@@ -897,6 +1144,24 @@ fn where_to_buy_found_and_how_to_obtain() {
         json!({"item": "FS-9 LMG", "owned_by": "active"}),
     );
     assert_eq!(active["ownedBy"]["characters"], json!(["Pilot_A"]));
+    // A pool's blueprints owned, and the ones still missing; the same on contracts.
+    let pool = ok(
+        &s,
+        "reward_pools",
+        json!({"query": "rewards_a", "owned_by": "Pilot_A"}),
+    );
+    assert_eq!(pool["pools"]["rows"][0]["owned"], "1/2", "{pool}");
+    assert_eq!(pool["pools"]["rows"][0]["missing"], json!(["Verdict LMG"]));
+    assert_eq!(pool["ownedBy"]["characters"], json!(["Pilot_A"]));
+    let c = ok(
+        &s,
+        "contract",
+        json!({"query": "zz bounty", "owned_by": "Pilot_B"}),
+    );
+    assert_eq!(
+        c["contracts"]["rows"][0]["gives"]["blueprintPools"][0]["owned"],
+        "0/2"
+    );
     // PTU has no app data folder: owned_by is an error there, not a guess.
     assert!(
         call(
@@ -921,11 +1186,107 @@ fn mission_compare_string_diff_status() {
         m["contracts"]["rows"][0]["contract"],
         "Bounty_Elite_Stanton"
     );
-    assert_eq!(m["contracts"]["rows"][0]["blueprints"], json!(["FS-9 LMG"]));
+    let bp = &m["contracts"]["rows"][0]["blueprints"][0];
+    assert_eq!(bp["name"], "FS-9 LMG");
+    assert_eq!(bp["pool"], "BP_REWARDS_A");
+    assert_eq!(
+        (
+            bp["chance"].as_f64(),
+            bp["weight"].as_f64(),
+            bp["poolWeight"].as_f64()
+        ),
+        (Some(1.0), Some(1.0), Some(4.0))
+    );
+    // The pool itself, found by a blueprint in it, a contract, or its name.
+    for q in ["fs-9", "bounty elite", "rewards_a"] {
+        let p = ok(&s, "reward_pools", json!({"query": q}));
+        let row = &p["pools"]["rows"][0];
+        assert_eq!(row["pool"], "BP_REWARDS_A", "{q}: {p}");
+        assert_eq!(row["blueprintCount"], 2);
+        assert_eq!(row["awardedBy"][0]["contract"], "Bounty_Elite_Stanton");
+        assert_eq!(row["awardedBy"][0]["chance"], 1.0);
+    }
+    let p = ok(&s, "reward_pools", json!({"query": "fs-9"}));
+    let first = &p["pools"]["rows"][0]["blueprints"][0];
+    assert_eq!(first["name"], "FS-9 LMG");
+    assert_eq!(
+        (first["weight"].as_f64(), first["share"].as_f64()),
+        (Some(1.0), Some(0.25))
+    );
+    // A pool nothing awards from says so, after the ones with a source.
+    let p = ok(&s, "reward_pools", json!({"query": "verdict"}));
+    let rows = p["pools"]["rows"].as_array().unwrap();
+    assert_eq!(rows.last().unwrap()["pool"], "BP_REWARDS_ORPHAN");
+    assert!(rows.last().unwrap()["note"].is_string());
+    assert_eq!(
+        ok(&s, "reward_pools", json!({"query": "nothing here"}))["pools"]["total"],
+        0
+    );
+    // Contracts: needs and gives, alike variants merged, sorted by the rank needed.
+    let c = ok(&s, "contract", json!({"query": "zz bounty"}));
+    let rows = c["contracts"]["rows"].as_array().unwrap();
+    assert_eq!(c["contracts"]["total"], 2, "{c}");
+    let first = &rows[0];
+    assert_eq!(first["variants"], 2);
+    assert_eq!(first["where"], json!(["ZzAlpha", "ZzBeta"]));
+    let st = &first["needs"]["standing"];
+    assert_eq!(st["faction"], "Zz Hunters Guild");
+    assert_eq!(st["from"]["rank"], "Rookie");
+    assert_eq!(st["from"]["rep"].as_f64(), Some(0.0));
+    assert_eq!(st["to"]["rank"], "Top Hunter");
+    assert_eq!(first["needs"]["reputation"][0]["faction"], "Zz Outlaws");
+    assert_eq!(first["needs"]["reputation"][0]["not"], true);
+    assert_eq!(
+        first["needs"]["completed"][0],
+        json!({"count": 1, "of": ["Zz Intro Course"]})
+    );
+    assert_eq!(first["gives"]["payout"], "calculated");
+    assert_eq!(
+        first["gives"]["reputation"][0]["amount"].as_f64(),
+        Some(50.0)
+    );
+    assert_eq!(first["gives"]["items"][0]["item"], "FS-9 LMG");
+    assert_eq!(first["gives"]["blueprintPools"][0]["chance"], 0.5);
+    assert_eq!(first["cooldown"], 30);
+    assert_eq!(rows[1]["needs"]["standing"]["from"]["rank"], "Veteran");
+    assert_eq!(
+        rows[1]["gives"]["reputation"][0]["amount"].as_f64(),
+        Some(400.0)
+    );
+    // Matched by contractor; a fixed payout, once only, a badge.
+    let intro = ok(&s, "contract", json!({"query": "intro hunters"}));
+    let row = &intro["contracts"]["rows"][0];
+    assert_eq!(row["gives"]["payout"]["amount"], 1000);
+    assert_eq!(row["onceOnly"], true);
+    assert_eq!(row["gives"]["badges"], json!(["ZzBadge"]));
+    // Not for release only when asked.
+    let all = ok(
+        &s,
+        "contract",
+        json!({"query": "zz bounty", "unreleased": true}),
+    );
+    assert_eq!(all["contracts"]["total"], 3);
+    assert_eq!(
+        ok(&s, "contract", json!({"query": "nothing here"}))["contracts"]["total"],
+        0
+    );
+    // What finishing the intro unlocks.
+    assert_eq!(row["unlocks"]["contracts"], json!(["Zz Bounty"]));
     let collector = ok(&s, "mission", json!({"query": "collector"}));
     assert_eq!(
         collector["contracts"]["rows"][0]["items"][0]["item"],
         "behr_lmg_ballistic_01"
+    );
+    // Found by its title too, which the row carries; unfinished content says so.
+    let titled = ok(&s, "mission", json!({"query": "big gun favours"}));
+    assert_eq!(titled["contracts"]["total"], 1);
+    let row = &titled["contracts"]["rows"][0];
+    assert_eq!(row["contract"], "TheCollector_FS9");
+    assert_eq!(row["title"], "Big Gun For Favours");
+    assert!(row.get("notForRelease").is_none());
+    assert_eq!(
+        ok(&s, "mission", json!({"query": "collector_dev"}))["contracts"]["rows"][0]["notForRelease"],
+        true
     );
     assert_eq!(
         ok(&s, "mission", json!({"query": "cargo", "type": "delivery"}))["missions"]["total"],
@@ -2168,7 +2529,7 @@ fn generic_dataset_tools() {
         "dataset_read",
         json!({"dataset": "ships", "collection": "vehicles", "limit": 1}),
     );
-    assert_eq!(page["records"]["total"], 2);
+    assert_eq!(page["records"]["total"], 4);
     assert!(page["records"]["nextCursor"].is_string());
     // Any text field with `everywhere`: the role is not a name.
     let none = ok(
@@ -2280,6 +2641,10 @@ impl starorg_mcp::online::uex::UexApi for FakeUexApi {
     fn rows(&self, endpoint: &str) -> Result<Vec<Value>, String> {
         Ok(match endpoint {
             "commodities" => vec![json!({"id": 1, "name": "Laranite", "code": "LARA"})],
+            "items?id_category=87" => vec![json!({"id": 7, "name": "Test Ore"})],
+            "marketplace_listings?id_item=7" => vec![
+                json!({"id_item": 7, "operation": "sell", "price": "500", "unit": "unit", "is_sold_out": 0, "date_added": 1_790_000_000}),
+            ],
             _ => vec![],
         })
     }
@@ -2341,7 +2706,7 @@ fn online_tools_are_listed_only_online() {
     cfg.wiki_api = Some(std::sync::Arc::new(FakeWiki));
     let s = starorg_mcp::server(cfg, None);
     let names = list(&s);
-    assert_eq!(names.iter().filter(|n| n.starts_with("uex_")).count(), 6);
+    assert_eq!(names.iter().filter(|n| n.starts_with("uex_")).count(), 7);
     assert_eq!(names.iter().filter(|n| n.starts_with("wiki_")).count(), 4);
     let c = ok(&s, "uex_commodities", json!({}));
     assert_eq!(c["commodities"]["rows"][0]["name"], "Laranite");
@@ -2421,3 +2786,256 @@ fn three_dev_builds_in_a_row_leave_an_idle_installed_version_alone() {
         );
     });
 }
+
+/// Harvestables: where_found, how_to_obtain and where_mined join the spawn tables, the
+/// planet files and the resource library, with body names.
+#[test]
+fn harvestables_are_found_where_they_grow() {
+    let w = World::new();
+    let s = w.server();
+    // In a spawn table only.
+    let f = ok(&s, "where_found", json!({"item": "Zz Bogleaf"}));
+    let h = &f["results"][0]["harvested"];
+    assert_eq!(h.as_array().unwrap().len(), 1, "{f}");
+    assert_eq!(h[0]["body"], "Zeta Prime");
+    assert_eq!(h[0]["system"], "Zeta");
+    assert_eq!(h[0]["from"], "spawn table");
+    assert_eq!(h[0]["spawnShare"], 7.5);
+    assert_eq!(
+        (h[0]["patch"][0].as_f64(), h[0]["patch"][1].as_f64()),
+        (Some(2.0), Some(4.0))
+    );
+    // In a planet file and the library: one row. Asked by a name its commodity boxes share,
+    // the harvestable is answered too.
+    let f = ok(&s, "where_found", json!({"item": "Zz Mirecap"}));
+    let r = f["results"].as_array().unwrap();
+    assert_eq!(r.len(), 4, "the plant and three boxes: {f}");
+    assert_eq!(
+        r[0]["item"]["key"], "Harvestable_ZzMirecap",
+        "the plant comes first"
+    );
+    let plant = r
+        .iter()
+        .find(|x| x["item"]["key"] == "Harvestable_ZzMirecap")
+        .expect("the plant is answered");
+    assert!(
+        r.iter()
+            .filter(|x| x["item"]["key"] != "Harvestable_ZzMirecap")
+            .all(|x| x.get("harvested").is_none())
+    );
+    let h = &plant["harvested"];
+    assert_eq!(h.as_array().unwrap().len(), 1, "{f}");
+    assert_eq!(h[0]["body"], "Zeta III");
+    assert_eq!(h[0]["from"], "planet file");
+    assert_eq!(h[0]["grounds"], json!(["Zz Marsh"]));
+    // In the library only: the body name comes from game-bodies.
+    let f = ok(&s, "how_to_obtain", json!({"item": "Zz Glowreed"}));
+    let h = &f["results"][0]["harvested"];
+    assert_eq!(h[0]["body"], "Zeta IV", "{f}");
+    assert_eq!(h[0]["from"], "resource library");
+    // where_mined answers a plant too.
+    let m = ok(&s, "where_mined", json!({"ore": "Zz Bogleaf"}));
+    assert_eq!(m["matches"], 0);
+    assert_eq!(m["harvested"][0]["body"], "Zeta Prime", "{m}");
+    // A hand-mined mineral points to where_mined; a weapon has no harvested key.
+    let g = ok(&s, "where_found", json!({"item": "Zz Grit"}));
+    assert!(g["results"][0].get("harvested").is_none());
+    assert!(
+        g["results"][0]["seeAlso"]
+            .as_str()
+            .unwrap()
+            .starts_with("where_mined")
+    );
+    let fs9 = ok(&s, "where_found", json!({"item": "FS-9 LMG"}));
+    assert!(fs9["results"][0].get("harvested").is_none());
+    // An ore keeps its answer without harvested.
+    let q = ok(&s, "where_mined", json!({"ore": "quantainium"}));
+    assert!(q.get("harvested").is_none());
+}
+
+/// item: an FPS weapon joins game-weapons' stats with game-fps-weapons'; a craftable item
+/// has `crafted` with the combined slot modifiers and the stats they change.
+#[test]
+fn fps_weapon_stats_and_crafted_ranges() {
+    let w = World::new();
+    let s = w.server();
+    let it = ok(&s, "item", json!({"key": "Zz Test Rifle"}));
+    let st = &it["stats"];
+    assert_eq!(st["dataset"], "game-weapons");
+    assert_eq!(st["collection"], "fpsWeapons");
+    assert_eq!(st["record"]["dps"], 100);
+    assert_eq!(st["record"]["ammo"]["capacity"], 30);
+    assert_eq!(
+        st["record"]["kind"], "ranged",
+        "joined from game-fps-weapons"
+    );
+    assert_eq!(st["joined"][0]["dataset"], "game-fps-weapons");
+    let c = &it["crafted"];
+    assert_eq!(
+        c["blueprint"]["record"],
+        "CraftingBlueprintRecord.BP_ZZ_RIFLE"
+    );
+    let prop = |p: &str| {
+        c["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["property"] == p)
+            .cloned()
+            .unwrap()
+    };
+    let kick = prop("gpp_weapon_recoil_kick");
+    assert_eq!(kick["slots"], json!(["Frame", "Stock"]));
+    assert_eq!(
+        (kick["q0"].as_f64(), kick["q1000"].as_f64()),
+        (Some(1.5625), Some(0.5625))
+    );
+    let stat = |k: &str| {
+        c["stats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["stat"] == k)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(
+        (stat("alpha")["min"].as_f64(), stat("alpha")["max"].as_f64()),
+        (Some(9.0), Some(11.0))
+    );
+    assert_eq!(stat("fireRate")["q1000"].as_f64(), Some(720.0));
+    assert_eq!(
+        (stat("dps")["min"].as_f64(), stat("dps")["max"].as_f64()),
+        (Some(72.0), Some(132.0))
+    );
+    assert!(
+        c["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r.as_str().unwrap().starts_with("inferred"))
+    );
+    assert!(c["statsNote"].as_str().unwrap().starts_with("inferred"));
+    // A weapon only game-fps-weapons holds keeps that record; no blueprint, no crafted.
+    let knife = ok(&s, "item", json!({"key": "zz_knife_test_01"}));
+    assert_eq!(knife["stats"]["dataset"], "game-fps-weapons");
+    assert!(knife["stats"].get("joined").is_none());
+    assert!(knife.get("crafted").is_none());
+    // A blueprint without modifiers says so.
+    let fs9 = ok(&s, "item", json!({"key": "behr_lmg_ballistic_01"}));
+    assert_eq!(
+        fs9["crafted"]["note"],
+        "the blueprint records no quality modifiers"
+    );
+    // compare shares the joined stats.
+    let cmp = ok(
+        &s,
+        "compare",
+        json!({"keys": ["zz_rifle_test_01", "behr_lmg_ballistic_01"], "all": true}),
+    );
+    assert!(
+        cmp["rows"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["field"] == "fireRate"),
+        "{cmp}"
+    );
+}
+
+#[test]
+fn reputation_law_refine_travel_cargo_and_rules() {
+    let w = World::new();
+    let s = w.server();
+    // Reputation: the ladder from the ranks contracts name, rep per contract.
+    let r = ok(&s, "reputation", json!({"faction": "zz hunters"}));
+    let row = &r["scopes"]["rows"][0];
+    assert_eq!(row["scope"], "ZzScope", "{r}");
+    let ranks: Vec<&str> = row["ranks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["rank"].as_str().unwrap())
+        .collect();
+    assert_eq!(ranks, ["Rookie", "Veteran", "Top Hunter"]);
+    assert_eq!(row["repPerContract"]["min"].as_f64(), Some(50.0));
+    assert_eq!(row["repPerContract"]["max"].as_f64(), Some(400.0));
+
+    // Law: a crime, a jurisdiction, and a place's jurisdiction through its parent.
+    let l = ok(&s, "law", json!({"crime": "trespass"}));
+    assert_eq!(l["crimes"]["rows"][0]["crime"], "Zz Trespassing");
+    assert_eq!(l["crimes"]["rows"][0]["escalatedFineMultiplier"], 64);
+    let at = ok(&s, "law", json!({"at": "zz city"}));
+    assert_eq!(at["place"], "Zz City");
+    assert_eq!(at["jurisdiction"]["name"], "Zz Corporation");
+    assert_eq!(at["jurisdiction"]["baseFine"], 125);
+    assert_eq!(at["jurisdiction"]["localCrimes"], json!(["Zz Trespassing"]));
+    assert!(ok(&s, "law", json!({}))["jurisdictions"].is_array());
+
+    // Refining: best yield first, an ore's forms.
+    let f = ok(&s, "refine", json!({"ore": "zzite"}));
+    assert_eq!(f["methods"][0]["method"], "Zz Slow Method");
+    assert_eq!(f["ores"][0]["refined"], "Zzite");
+
+    // Travel: 50 Gm from the city (the planet's position) to the station; a ship's drive.
+    let t = ok(
+        &s,
+        "travel",
+        json!({"from": "zz city", "to": "zz station", "ship": "AEGS_Gladius"}),
+    );
+    assert_eq!(t["distance"]["gm"].as_f64(), Some(50.0), "{t}");
+    assert_eq!(t["from"]["positionOf"], "Zz Prime");
+    assert_eq!(t["quantum"]["drive"], "Quasar");
+    // 5e10 m at 1e8 m/s with 1e7 m/s2: 500 + 10 s, plus 5 s spool.
+    assert_eq!(t["quantum"]["seconds"].as_f64(), Some(515.0));
+    let other = ok(&s, "travel", json!({"from": "zz prime", "to": "yy prime"}));
+    assert!(other.get("distance").is_none());
+    assert!(other["note"].as_str().unwrap().contains("jump"));
+
+    // Cargo: a ship, and ships by capacity.
+    let c = ok(&s, "cargo", json!({"ship": "ANVL_Arrow"}));
+    assert_eq!(c["cargoScu"].as_f64(), Some(6.0));
+    let list = ok(&s, "cargo", json!({"min_scu": 1}));
+    assert_eq!(list["ships"]["total"], 3);
+
+    // Planet: a planet file's ground layers with rocks and pickups; a spawn table's groups.
+    let p = ok(&s, "planet", json!({"body": "zeta iii"}));
+    let grounds = p["grounds"].as_array().unwrap();
+    assert_eq!(grounds[0]["ground"], "Zz Marsh", "{p}");
+    assert_eq!(grounds[0]["pickups"][0]["pickup"], "Zz Mirecap");
+    assert_eq!(grounds[1]["rocks"][0]["rock"], "Zz Stone");
+    assert_eq!(grounds[1]["rocks"][0]["signature"], 1700);
+    let g = ok(&s, "planet", json!({"body": "zeta prime"}));
+    assert_eq!(g["spawnGroups"][0]["entries"][0]["pickup"], "Zzbogleaf");
+    assert!(call(&s, "planet", json!({"body": "nowhere"})).0);
+    // Voice guide: player names only, alphabetical; Roman numerals get a say-form.
+    let v = ok(
+        &s,
+        "voice_guide",
+        json!({"kinds": ["ores", "harvestables", "bodies"]}),
+    );
+    let ores: Vec<&str> = v["names"]["ores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|o| o["name"].as_str())
+        .collect();
+    assert!(ores.contains(&"Quantainium"), "{v}");
+    let plants = v["names"]["harvestables"].as_array().unwrap();
+    assert!(plants.contains(&json!("Zz Bogleaf")), "{v}");
+    assert!(v["names"].get("ships").is_none());
+    assert!(call(&s, "voice_guide", json!({"kinds": ["spells"]})).0);
+    // Rules by topic; an unknown topic names the topics.
+    assert_eq!(
+        ok(&s, "rules", json!({"topic": "salvage"}))["repairBeam"]["hitsPerSecond"],
+        10
+    );
+    assert_eq!(
+        ok(&s, "rules", json!({"topic": "quantum"}))["rules"]["minimumAltitudeForQuantum"],
+        2000
+    );
+}
+
+/// The table over every tool, and the answers that were once wrong.
+#[path = "tools/hardening.rs"]
+mod hardening;

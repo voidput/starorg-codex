@@ -1,5 +1,5 @@
 {
-  "about": "The app commands the telemetry display window may call (docs/plans/specs/telemetry-display-window.md, Capabilities). Rust refuses every other app command from that window (display.rs display_may_call); the display renders check the window calls nothing else (scripts/render-display.cjs).",
+  "about": "The app commands a telemetry display window (each of the three) may call (docs/plans/specs/telemetry-display-window.md, Capabilities). Rust refuses every other app command from those windows (display.rs display_may_call); the display renders check the window calls nothing else (scripts/render-display.cjs).",
   "commands": [
     "get_settings",
     "telemetry_status",
@@ -13,13 +13,18 @@
     "telemetry_actions",
     "telemetry_trigger",
     "telemetry_control_states",
+    "telemetry_signals",
+    "telemetry_history",
     "telemetry_alerts",
     "telemetry_alerts_mute",
     "telemetry_sound_data",
+    "packs_sound_data",
+    "packs_documents",
     "telemetry_missions",
     "telemetry_mission_cooldowns",
     "telemetry_mission_history",
     "telemetry_sessions",
-    "telemetry_usage"
+    "telemetry_usage",
+    "cockpit_layouts_get"
   ]
 }

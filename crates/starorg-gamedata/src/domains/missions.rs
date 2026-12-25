@@ -11,7 +11,9 @@
 use crate::collate::locale_compare;
 use crate::domain::{Domain, DomainError, ParseContext, field};
 use crate::helpers_gameplay::{add_count, by_count_desc, file_ref_stem, ref_short};
-use crate::localization::{Localization, is_placeholder_name, localize};
+use crate::localization::{
+    Localization, NameStatus, is_placeholder_name, loc_key, localize, name_status_field,
+};
 use crate::records::{GameRecord, at, num, str_};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -33,6 +35,16 @@ pub struct Mission {
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub giver: Option<String>,
+    /// String-table keys, as the table spells them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub giver_key: Option<String>,
+    /// The title's; absent when it is real.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_status: Option<NameStatus>,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub mission_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,6 +101,7 @@ fn non_zero(value: Option<&Value>) -> Option<f64> {
 pub fn parse_mission(record: &GameRecord, localization: &Localization) -> Mission {
     let v = &record.value;
     let text = |key: &str| localize(localization, v.get(key));
+    let key = |field: &str| loc_key(localization, v.get(field)).map(str::to_string);
     let title = text("title");
     let giver = text("missionGiver");
     let description = text("description");
@@ -101,6 +114,10 @@ pub fn parse_mission(record: &GameRecord, localization: &Localization) -> Missio
         title: real(title),
         description: real(description),
         giver: real(giver),
+        title_key: key("title"),
+        description_key: key("description"),
+        giver_key: key("missionGiver"),
+        name_status: name_status_field(localization, v.get("title")),
         mission_type: file_ref_stem(v.get("type")).map(str::to_string),
         // -1 means unset rather than "easiest".
         difficulty: num(v.get("missionDifficulty")).filter(|d| *d >= 0.0),
@@ -270,7 +287,12 @@ mod tests {
         assert_eq!(m.lawful, Some(false));
         let row = serde_json::to_value(&m).unwrap();
         let keys: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(keys, vec!["name", "recordName", "id", "type", "lawful", "tags"]);
+        // No title: the name status says so.
+        assert_eq!(
+            keys,
+            vec!["name", "recordName", "id", "nameStatus", "type", "lawful", "tags"]
+        );
+        assert_eq!(row["nameStatus"], "empty");
     }
 
     fn records() -> Vec<GameRecord> {

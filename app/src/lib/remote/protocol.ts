@@ -91,6 +91,71 @@ export function forgetPaired(storage: Pick<Storage, 'removeItem'> | null): void 
   storage?.removeItem(STORE);
 }
 
+/** A pairing the player has started on this page and not finished: kept for this tab only
+ *  (sessionStorage), so a refresh while the PC still asks goes on waiting for its answer. */
+export interface PendingPair {
+  via: Via;
+  /** The QR's secret or the typed code. */
+  code: string;
+  nonce: string;
+  name: string;
+  request: string;
+  server_nonce: string;
+  /** Unix ms when the PC took the request. */
+  at: number;
+}
+
+const PENDING = 'codex-lan-pairing';
+const SECRET = 'codex-lan-secret';
+/** How long a started pairing, or a scanned code, is worth coming back to. */
+export const PENDING_MS = 5 * 60_000;
+
+type TabStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+
+function readTab(storage: TabStore, key: string, now: number): Record<string, unknown> | null {
+  try {
+    const v = JSON.parse(storage?.getItem(key) ?? 'null') as Record<string, unknown> | null;
+    if (v && typeof v.at === 'number' && now >= v.at && now - v.at < PENDING_MS) return v;
+    storage?.removeItem(key);
+  } catch {
+    /* nothing kept */
+  }
+  return null;
+}
+function writeTab(storage: TabStore, key: string, v: unknown): void {
+  try {
+    storage?.setItem(key, JSON.stringify(v));
+  } catch {
+    /* remembered while open only */
+  }
+}
+
+export const savePending = (storage: TabStore, p: PendingPair): void => writeTab(storage, PENDING, p);
+
+export function loadPending(storage: TabStore, now: number): PendingPair | null {
+  const v = readTab(storage, PENDING, now);
+  if (!v || (v.via !== 'qr' && v.via !== 'code')) return null;
+  for (const k of ['code', 'nonce', 'name', 'request', 'server_nonce'] as const) if (typeof v[k] !== 'string') return null;
+  return v as unknown as PendingPair;
+}
+
+/** The scanned code, kept until it is used or refused: the address bar no longer has it. */
+export const saveSecret = (storage: TabStore, secret: string, now: number): void => writeTab(storage, SECRET, { secret, at: now });
+
+export function loadSecret(storage: TabStore, now: number): string | null {
+  const s = readTab(storage, SECRET, now)?.secret;
+  return typeof s === 'string' ? secretFromHash(`#q=${s}`) : null;
+}
+
+export function forgetPending(storage: TabStore): void {
+  try {
+    storage?.removeItem(PENDING);
+    storage?.removeItem(SECRET);
+  } catch {
+    /* nothing kept */
+  }
+}
+
 /** The QR's secret from the page's URL fragment (`#q=...`); null without one. */
 export function secretFromHash(hash: string): string | null {
   const m = /^#q=([A-Za-z0-9_-]{22})$/.exec(hash);

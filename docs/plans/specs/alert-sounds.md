@@ -2,7 +2,7 @@
 title: "Alert sounds: per-alert choice, volumes, own files and Game.log event sounds"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Alert sounds: per-alert choice, volumes, own files and Game.log event sounds
@@ -89,9 +89,13 @@ rule). The next save writes the new keys only where they differ from the default
 | `telemetry_sound_info` / `_warn` / `_critical` | `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>` | `tone:<severity>` |
 | `telemetry_sound_volume` / `_tone_volume` / `_speech_volume` | 0-100 | 100 |
 | `telemetry_sound_muted`, `telemetry_sound_critical_only`, `telemetry_sound_display` | bool | false |
-| `telemetry_sound_voice` | `system` or a voice pack id | none: `DEFAULT_VOICE` |
-| `[experimental.telemetry_rule_sounds]` | rule id = choice | none |
+| `telemetry_sound_voice` | `system`, a voice pack id, or an installed content pack's id (v2-content-packs.md) | none: `DEFAULT_VOICE` |
+| `[experimental.telemetry_rule_sounds]` | rule id = choice, also `voice:<pack>` and `tone_voice:<tone>:<pack>` | none |
 | `[experimental.telemetry_event_sounds]` | event kind = choice (silent is no entry) | none |
+
+Any choice may also be `pack:<pack>:<sound>`, a content pack's sound
+([v2-content-packs.md](v2-content-packs.md), "Built so far", step 2): it plays while the pack is
+installed with sounds on and plays the default otherwise.
 
 Unknown rule ids, event kinds, tones, file ids not in the library, and volumes above 100 are
 refused whole on save. A rule removed from the rules file keeps its key harmlessly.
@@ -115,25 +119,27 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   folder in; `--legacy` renames an older pack's files from its own alert ids to Codex rule ids
   (`LEGACY_IDS` in the script, the only id table) and leaves out lines with no true Codex rule.
 - **Bundled packs.** Ten, all Ogg Vorbis 48 kHz mono, generated with ElevenLabs voices.
-  Sedona (female), The Butler, Pirate Captain and Surfer Dude (funny), by the
-  owner: ten lines each, 1.34 MB together. Lines: `missile_locked`, `missile_incoming`,
-  `hull_critical`, `health_low`, `shield_emitters_lost`, `hit_warning`, `oxygen_low`,
-  `proximity_warning`, `hydrogen_low`, `qt_arrived`. Their older `pull_up`, `heart_rate_high`
-  and `qt_ready` lines have no Codex rule and are not shipped. Vincent (male), Jessica
-  (female), Panicky Gremlin (funny) and Angry Al (rude, explicit): a line for each of the 43
-  rules with a spoken callout, 4.99 MB together. Vincent and Jessica share one plain cockpit
-  script (1.0-2.5 s a line); the gremlin and Al have their own (at most about 5 s), the key
-  word (hull, oxygen, missile) first. `boost_low` and `hydrogen_low` speak a percentage in the
-  system voice; their lines are fixed ("Boost low.", "Hydrogen low.") with no number.
-  Santa (funny), by the owner: a line for each of the same 43 rules, 1.51 MB, 1.9-4.1 s a
-  line, Christmas jokes around the alert ("Ho ho no! Missile lock!"). Its `boost_low` and
-  `hydrogen_low` are fixed lines with no number too. Santa is a plain pack: it is not tied to
-  a season and is never picked for you. Narrator (funny), by the owner: the same 43 rules as
-  movie-trailer narration about "him" ("Little did he know, he had been locked."), 1.77 MB,
-  2.6-4.8 s a line and 5.5 s for `missile_incoming`; `boost_low` and `hydrogen_low` are fixed
-  lines with no number. None of the six full packs has a line for `qt_available` (the 44th
-  rule with a callout, added after they were recorded): it is spoken by this computer's voice
-  until a pack records it.
+  Nine have a line for each of the 44 rules with a spoken callout; Sedona (female, by the
+  owner) has ten: `missile_locked`, `missile_incoming`, `hull_critical`, `health_low`,
+  `shield_emitters_lost`, `hit_warning`, `oxygen_low`, `proximity_warning`, `hydrogen_low`,
+  `qt_arrived`, 0.22 MB. Its older `qt_ready` line has no
+  Codex rule; its `pull_up` and `heart_rate_high` lines are not shipped either (the rules came in 2.0; no pack has a line for them, so the computer's voice says them, or the severity tone plays); the rest of Sedona waits until its ElevenLabs voice is
+  confirmed (pack.json names only "Sedona"). The Butler, Pirate Captain and Surfer Dude
+  (funny, by the owner) started with the same ten and got the other 34 in their own style
+  (1.13.0): The Butler 1.78 MB, 2.3-4.5 s a line; Pirate Captain 1.60 MB, 2.0-4.1 s; Surfer
+  Dude 1.48 MB, 2.0-3.7 s. Vincent (male), Jessica (female), Panicky Gremlin (funny) and Angry
+  Al (rude, explicit): 5.09 MB together. Vincent and Jessica share one plain cockpit script
+  (1.0-2.5 s a line); the gremlin and Al have their own (at most about 5 s), the key word
+  (hull, oxygen, missile) first. `boost_low` and `hydrogen_low` speak a percentage in the
+  system voice; every pack's lines for them are fixed ("Boost low.", "Hydrogen low.") with no
+  number. Santa (funny), by the owner: 1.55 MB, 1.9-4.1 s a line, Christmas jokes around the
+  alert ("Ho ho no! Missile lock!"). Santa is a plain pack: it is not tied to a season and is
+  never picked for you. Narrator (funny), by the owner: movie-trailer narration about "him"
+  ("Little did he know, he had been locked."), 1.82 MB, 2.6-4.8 s a line and 5.5 s for
+  `missile_incoming`. `qt_available` (the 44th rule with a callout, added after the first
+  recordings) was recorded for all nine full packs in 1.13.0. Staged rules escalate by ear in
+  every pack: missile lock, locked, inbound; low, then critical or empty. All voice assets:
+  13.6 MB.
 - **Loudness.** Every bundled line is trimmed (about 40 ms before, 120 ms after the words) and
   normalised to integrated -14 LUFS with true peak at or below -1 dBFS (gain, a 4x-oversampled
   limiter, then Vorbis q5, measured again after encoding). The four older packs were
@@ -164,6 +170,34 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   manifest and LAN view serves them by exact route like its other files; its page plays the
   line the PC's plan names. The overlay plays no sound. The app's CSP allows `connect-src
   'self'` for this (its own bundled files only).
+- **A rule's own recorded voice (after 1.13.0).** Owner request: pick, per rule, which pack
+  speaks it, without depending on the one Callout voice (a partial pack such as Sedona
+  left the other alerts to a speech engine the PC did not have, so they were silent). Two more
+  choices, a rule's own only: `voice:<pack>` (that pack's line alone, like *Spoken*) and
+  `tone_voice:<tone>:<pack>` (a tone, then the line, like *tone + spoken*); serde
+  `{ kind: "voice", pack }` and `{ kind: "tone_voice", tone, pack }`. The rule's **Sound** menu
+  lists them under **Recorded voice: <category>** (only the packs with a line for that rule,
+  in the Callout voice picker's groups and order, *explicit language* marked) and one group
+  **<tone>, then recorded voice** with each of those packs after one tone: the tone the rule
+  plays now (its own choice's, else its default's, else its severity's), so the menu grows by
+  at most twice the packs, not tones x packs. A saved pair with another tone stays shown.
+  `plan_rule` names the pack's line whatever `telemetry_sound_voice` is; with no callout and
+  no toast text the line's own words fill `speech`. **Degrades, never an error:** the pack id
+  only has to be well formed (`valid_rule_id`, not `system`), so a pack that is gone, or has no
+  line for the rule, is kept in config and passed over: the rule's default plays (the menu
+  shows it as *no line for this alert: plays the default*). On a severity or an event the
+  choice is refused on save (`a recorded voice is chosen per rule`) and read from config as the
+  default. **Test** is the real alert path (`telemetry_alert_test` -> the same plan), so it
+  plays exactly that.
+- **No silent alert (after 1.13.0).** `playbackSteps` gives a speech step with no tone or file
+  before it a `fallback` (the plan's `fallback_tone`, the severity's) at `TONE_GAIN` x the
+  **Spoken callouts** volume; `playSteps` plays it when neither the line nor this computer's
+  voice can speak (`Played.toneInstead`). The Sounds part shows a hint computed from the real
+  plans (`toneInstead` in `soundPlan.ts`: enabled rules whose plan speaks without a line), for
+  example "Sedona has no line for 34 alerts and this computer has no speech voice: those
+  play a tone instead." The rules view carries each rule's callout (`speech`) for that count.
+  Main window, display window and LAN view page all play through `playbackSteps`/`playSteps`,
+  so all three follow both changes; the overlay plays nothing.
 - **Licence.** Origin only: "Voice lines generated with ElevenLabs voices (...)" in About ->
   Credits and in THIRD_PARTY_NOTICES.md (`scripts/gen-notices.sh`). The owner generated the
   lines on a paid ElevenLabs plan and cleared them for shipping in 1.13.0.
@@ -239,6 +273,9 @@ cannot play sounds. A file that does not decode plays its severity tone instead.
 
 ## Game.log event sounds
 
+Also offered, since catalogue version 3: contracts and blueprints, armistice and monitored space,
+jurisdiction, ATC and the eight log watches (`EventInput::from_mark`).
+
 Offered for every Game.log event kind that **no alert rule watches** (`EVENT_SOUND_KINDS`; a
 test fails when a new kind is added without a decision): game started (`log_started`), back at
 the main menu (`session_leave`), loading screen closed (`session_system`), disconnected
@@ -257,9 +294,15 @@ so no sink changes: they are never toasted, listed in the Alerts panel or served
 
 ## Who plays (single owner)
 
-`playsHere(displaySetting, inDisplay, displayOpen)` (over `soundOwner`): the **display
-window** when "Play sounds in the display window" is on and the display window is open;
-otherwise the **main window**. Never both. The main window follows the display's open state
+`playsHere(displaySetting, inDisplay, displayOpen, displayAudio)` (over `soundOwner`): the
+**display window** when "Play sounds in the display window" is on, the display window is open
+and its audio runs; otherwise the **main window**. Never both. The display writes whether its
+audio runs to localStorage (`starorg.telemetry.display.audio`; also '0' as it closes when its
+`pagehide` runs, which a crash skips, though a closed display never owns the sound anyway) and
+the main window reads it when an alert comes, so a display opened with the game and never
+tapped hands its sounds to the main window instead of dropping them (unknown: the display, as
+before). A display that lets an alert go this way tries to resume its audio, so it takes the
+next one back once its sound runs. The main window follows the display's open state
 (the existing display events). Both windows read the alert settings again the moment either
 changes them: `telemetry_alerts_configure`, `telemetry_alerts_mute` and
 `telemetry_sound_delete` emit `telemetry-alerts` (payload: the window label), so the owner and

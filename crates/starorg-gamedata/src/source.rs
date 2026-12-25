@@ -7,7 +7,9 @@ use crate::domain::FileSource;
 use crate::localization::{Localization, parse_global_ini_bytes};
 use crate::records::{RecordMeta, RecordSource, record_path_of_file_name};
 use serde_json::Value;
-use starorg_data::extract::{DCB_ENTRY, DCB_FALLBACK_ENTRY, INI_ENTRY, guarded};
+use starorg_data::extract::{
+    DCB_ENTRY, DCB_FALLBACK_ENTRY, INI_ENTRY, MAX_DCB_BYTES, guarded, open_checked, read_checked,
+};
 use starorg_data::starbreaker::{Archive, FullDataCore};
 use std::path::{Path, PathBuf};
 
@@ -78,9 +80,13 @@ impl FileSource for ArchiveFiles {
             .archive
             .entry(name)
             .ok_or_else(|| format!("{name}: not in archive"))?;
-        self.archive.read(&info).map_err(|e| e.to_string())
+        // Size and checksum too: a file the launcher is replacing must not pass for data.
+        read_checked(&self.archive, &info, MAX_DCB_BYTES).map_err(|e| e.to_string())
     }
 }
+
+/// The entries [`open`] reads; part of the declared inputs ([`crate::inputs`]).
+pub const CORE_ENTRIES: &[&str] = &[DCB_ENTRY, DCB_FALLBACK_ENTRY, INI_ENTRY];
 
 /// What [`open`] reads out of the archive.
 pub struct GameFiles {
@@ -94,12 +100,16 @@ pub struct GameFiles {
 }
 
 /// Open `p4k` and read the DataCore and the English string table. With `keep_archive`
-/// the archive stays open (its index is about 400 MB).
+/// the archive stays open (its index is about 400 MB). The archive must hold as many entries
+/// as it declares, and what is read must match its size and checksum.
 pub fn open(p4k: &Path, keep_archive: bool) -> Result<GameFiles, String> {
-    let archive = Archive::open(p4k).map_err(|e| e.to_string())?;
+    let (archive, _) = guarded("archive open", || open_checked(p4k)).map_err(|e| e.to_string())?;
     let read = |name: &str| -> Option<Result<Vec<u8>, String>> {
+        if !CORE_ENTRIES.contains(&name) {
+            return Some(Err(format!("{name}: not a declared input")));
+        }
         let info = archive.entry(name)?;
-        Some(archive.read(&info).map_err(|e| e.to_string()))
+        Some(read_checked(&archive, &info, MAX_DCB_BYTES).map_err(|e| e.to_string()))
     };
     let dcb = read(DCB_ENTRY)
         .or_else(|| read(DCB_FALLBACK_ENTRY))

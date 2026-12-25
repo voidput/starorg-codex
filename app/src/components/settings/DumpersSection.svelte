@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Online and privacy -> Upload blueprints to Dumper's Repo (spec
+   * Settings > Online and privacy > Upload blueprints to Dumper's Repo (spec
    * dumpers-repo-upload). The switch is the consent; with it on: the API key from the site
    * (saved in the keyring or a private file, never shown again), the automatic switch and
    * "Sync now".

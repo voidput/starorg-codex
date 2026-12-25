@@ -166,8 +166,8 @@
 
   const offLine = $derived(
     !v.gamelogOn
-      ? `Read Game.log events is off. Turn it on, then Missions, ${where}: Settings > Live telemetry > Data and recording.`
-      : `Missions is off. Turn it on ${where}: Settings > Live telemetry > Data and recording.`,
+      ? `Read Game.log events is off. Turn it on, then Missions, ${where}: Settings > Add-ons > Live telemetry > Data and recording.`
+      : `Missions is off. Turn it on ${where}: Settings > Add-ons > Live telemetry > Data and recording.`,
   );
 </script>
 
@@ -202,7 +202,7 @@
 <div class={['td-root bg-background text-foreground flex h-full flex-col', below && belowOn && 'td-with-bar']} oncontextmenu={noMenu} role="presentation">
   {@render bar({ link, channel: v.target?.channel ?? null, now: v.gameContext?.word ?? null, place: shortPlace, toggle, ontoggle })}
   {#if above}{@render above()}{/if}
-  <main class="min-h-0 flex-1" aria-label="Telemetry display">
+  <main class="min-h-0 flex-1" aria-label="Cockpit display">
     {#if extra}
       <div class="h-full overflow-y-auto">{@render extra()}</div>
     {:else if !st}
@@ -213,7 +213,7 @@
           <Gauge class="text-muted-foreground size-8" aria-hidden="true" />
           <h1 class="text-[20px] font-semibold">{!st.settings.enabled ? 'Live telemetry is off' : 'No 5.0 channel'}</h1>
           <p class="text-muted-foreground text-[14px]">
-            {!st.settings.enabled ? `Turn it on ${where}: Settings > Live telemetry.` : 'None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.'}
+            {!st.settings.enabled ? `Turn it on ${where}: Settings > Add-ons > Live telemetry.` : 'None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.'}
           </p>
         </div>
       </div>

@@ -591,9 +591,15 @@ export function barWidth(v: number | null | undefined): string {
   return `${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%`;
 }
 
-/** Shield face labels by count (sc-telemetry `shield_faces.json`: 1 is a bubble; the order of more is not verified, so F1..Fn). */
+/**
+ * Shield face labels by count, in the order the game sends them. 1 is a bubble. 4 are front, back,
+ * left, right: the third was seen to be the left one (one face tuned high, 2026-11-21), and the
+ * publisher's own field catalogue names all four in this order. Other counts have not been seen
+ * or checked, so F1..Fn.
+ */
 export function faceLabels(n: number): string[] {
   if (n === 1) return ['ALL'];
+  if (n === 4) return ['Front', 'Back', 'Left', 'Right'];
   return Array.from({ length: n }, (_, i) => `F${i + 1}`);
 }
 
@@ -932,7 +938,8 @@ const WORD: Readonly<Record<string, string>> = {
  * `toggleEquipHelmet` "Helmet on / off", `emote_atease` "Emote: At ease".
  */
 export function humanName(id: string): string {
-  const known = ACTION_WORDS[id] ?? NAME[id];
+  // Own keys only: `constructor` or `__proto__` (valid action names) are not table entries.
+  const known = (Object.hasOwn(ACTION_WORDS, id) ? ACTION_WORDS[id] : undefined) ?? (Object.hasOwn(NAME, id) ? NAME[id] : undefined);
   if (known) return known;
   if (/^emote_/.test(id)) return `Emote: ${emoteWord(id)}`;
   return words(id.replace(/^v_/, '')) || id;
@@ -948,7 +955,7 @@ function words(raw: string): string {
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .split(/[_\s]+/)
     .filter(Boolean)
-    .map((w) => WORD[w.toLowerCase()] ?? w.toLowerCase());
+    .map((w) => (Object.hasOwn(WORD, w.toLowerCase()) ? WORD[w.toLowerCase()] : undefined) ?? w.toLowerCase());
   const s = parts.join(' ').trim();
   return s ? s[0]!.toUpperCase() + s.slice(1) : '';
 }

@@ -1,0 +1,24 @@
+[package]
+name = "starorg-plugin-api"
+description = "Plugin API for the desktop app's 2.x plugin framework: the manifest types and strict parser, the Plugin trait a built-in implements, the context a plugin gets from the host, and the state, reason and availability types. No I/O and no threads (only the app and starorg-plugin-host may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri and starorg-plugin-host may depend on this crate: the CLI and the MCP
+# server never carry the app's plugin code (crates/starorg-cli/tests/no_http.rs and ci.yml's
+# cli-deps job).
+
+[dependencies]
+# Family names, sources and pattern checks against the catalogue. Never the frame classes.
+starorg-signals.workspace = true
+thiserror.workspace = true
+# The manifest is TOML; it is parsed by hand from a `toml::Table` so every error names its key.
+toml.workspace = true
+
+[lints]
+workspace = true

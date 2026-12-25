@@ -1,0 +1,8 @@
+# expect: plugin.name Name
+[plugin]
+id = "com.example.bad"
+name = "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]

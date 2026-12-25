@@ -1,0 +1,22 @@
+{
+  "created": "2026-12-24T08:15:03Z",
+  "created_unix": 1798100103,
+  "seq": 1,
+  "reason": "pre-existing",
+  "app_version": "0.0.0-test",
+  "build": {
+    "branch": "sc-alpha-4.10.0",
+    "game_version": "4.10.0",
+    "change": 13165946,
+    "version": "4.10.200.58746"
+  },
+  "file": {
+    "existed": false,
+    "on_disk_name": null,
+    "real_path": "@BASE@/prefix/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE/Data/Localization/english/global.ini",
+    "size": null,
+    "sha256": null,
+    "origin": "none",
+    "foreign_tool": null
+  }
+}

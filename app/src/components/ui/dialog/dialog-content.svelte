@@ -14,6 +14,7 @@
 		portalProps,
 		children,
 		showCloseButton = true,
+		onInteractOutside,
 		...restProps
 	}: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DialogPortal>>;
@@ -32,6 +33,11 @@
 			className
 		)}
 		{...restProps}
+		onInteractOutside={(e) => {
+			// Toasts sit above every dialog: Undo or Dismiss there does not close what is under it.
+			if ((e.target as Element | null)?.closest?.('[data-toaster]')) e.preventDefault();
+			else onInteractOutside?.(e);
+		}}
 	>
 		{@render children?.()}
 		{#if showCloseButton}

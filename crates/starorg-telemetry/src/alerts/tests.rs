@@ -105,18 +105,19 @@ fn defaults_are_valid() {
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
     // sc-telemetry's 47 rules (37 on frames, 10 on events), every kind used, and codex's
-    // own `contract_ready` (package B), `refinery_done` and `qt_available`; sc-telemetry's one
+    // own `contract_ready` (package B), `refinery_done`, `qt_available`, `pull_up` and
+    // `heart_rate_high`; sc-telemetry's one
     // MAJOR missile rule is two of codex's three missile stages (lock, locked, inbound).
-    assert_eq!(rules.len(), 51);
+    assert_eq!(rules.len(), 53);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
-    // Off by default only where sc-telemetry has it off: the corpse rule.
+    // Off by default: the corpse rule, as in sc-telemetry, and the heart rate (a sprint raises it).
     let off: Vec<&str> = rules
         .iter()
         .filter(|r| !r.enabled)
         .map(|r| r.id.as_str())
         .collect();
-    assert_eq!(off, vec!["corpse"]);
+    assert_eq!(off, vec!["corpse", "heart_rate_high"]);
 }
 
 #[test]
@@ -1460,7 +1461,16 @@ fn event_sound_kinds_are_every_unwatched_log_event() {
         })
         .filter(|k| !watched.contains(k))
         .collect();
+    // And what the log tells without an event kind of its own: marks and the user's watches.
+    unwatched.extend(
+        crate::gamelog::marks::Mark::ALL
+            .into_iter()
+            .map(|m| m.key().to_owned())
+            .filter(|k| EVENT_SOUND_KINDS.contains(&k.as_str())),
+    );
+    unwatched.extend((1..=8).map(|n| format!("watch{n}")));
     unwatched.sort();
+    unwatched.dedup();
     let mut kinds: Vec<String> = EVENT_SOUND_KINDS.iter().map(|k| (*k).to_owned()).collect();
     kinds.sort();
     assert_eq!(kinds, unwatched);
@@ -1690,6 +1700,7 @@ fn qt_available_survives_frames_without_a_body_through_the_hold() {
                 raw: raw.clone(),
                 qt_floor: None,
                 qt_no_data: false,
+                guns: Vec::new(),
             };
             let q = if hold {
                 h.floor(Some(&floors), &f)
@@ -1707,4 +1718,173 @@ fn qt_available_survives_frames_without_a_body_through_the_hold() {
         "per-frame floors: a gap every second kills the debounce"
     );
     assert_eq!(feed(true), 1, "held floors: one chime");
+}
+
+/// A piloted spaceship at `height` m over the ground, moving at `vsi` m/s up.
+fn sinking(height: f64, vsi: f64) -> Value {
+    json!({
+        "actor": {"state": {"crew_role": "ACTOR_CREW_ROLE_PILOT"}},
+        "vehicle": {"state": {
+            "name": "Test Ship",
+            "type": "VEHICLE_TYPE_SPACESHIP",
+            "quantum_travel": {"state": "QUANTUM_TRAVEL_STATE_IDLE"},
+            "flight": {
+                "instruments": {"radar_altitude": height, "vertical_speed_indicator": vsi},
+                "state": {"gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED", "is_landed": false}
+            }
+        }}
+    })
+}
+
+/// Level for 3 s, then sinking at `sink` from `from` m down to 20 m, each frame through `edit`.
+fn dive(from: f64, sink: f64, edit: impl Fn(&mut Value)) -> Vec<(f64, Value)> {
+    let mut f = ticks(0.0, 30, |_| sinking(from, 0.0));
+    let n = ((from - 20.0) / sink * 10.0) as usize;
+    f.extend(ticks(3.0, n, |t| sinking(from - (t - 3.0) * sink, -sink)));
+    for (_, x) in &mut f {
+        edit(x);
+    }
+    f
+}
+
+fn put(v: &mut Value, pointer: &str, x: Value) {
+    *v.pointer_mut(pointer).expect("a path of the frame") = x;
+}
+
+#[test]
+fn time_to_ground_is_height_over_sink_rate() {
+    let ttg = |h, v| time_to_ground(&sinking(h, v)["vehicle"]["state"]);
+    assert_eq!(ttg(400.0, -100.0), Some(4.0));
+    // Level, climbing, sinking slowly, under the ground: not heading for it.
+    for (h, v) in [(400.0, 0.0), (10.0, 60.0), (10.0, -19.9), (-3.0, -50.0)] {
+        assert_eq!(ttg(h, v), Some(TTG_MAX_S), "{h} {v}");
+    }
+    assert_eq!(ttg(1e9, -20.0), Some(TTG_MAX_S));
+    // No body below (the game's no-value marker), or no reading: none.
+    assert_eq!(ttg(3.402_823_5e38, -100.0), None);
+    assert_eq!(
+        time_to_ground(&json!({"flight": {"instruments": {}}})),
+        None
+    );
+    let mut jump = sinking(400.0, -100.0)["vehicle"]["state"].clone();
+    put(
+        &mut jump,
+        "/quantum_travel/state",
+        json!("QUANTUM_TRAVEL_STATE_TRAVELING"),
+    );
+    assert_eq!(time_to_ground(&jump), Some(TTG_MAX_S));
+}
+
+#[test]
+fn pull_up_fires_once_about_four_seconds_from_the_ground() {
+    let mut e = only(&["pull_up"]);
+    // 100 m/s from 1000 m: 4 s to go at t = 9, plus the debounce.
+    let fired = run(&mut e, &dive(1000.0, 100.0, |_| {}));
+    assert_eq!(fired.len(), 1, "{fired:?}");
+    assert!((9.2..9.6).contains(&fired[0].0), "{fired:?}");
+}
+
+#[test]
+fn pull_up_stays_quiet_where_it_would_be_a_false_alarm() {
+    const GEAR: &str = "/vehicle/state/flight/state/gear";
+    type Edit = Box<dyn Fn(&mut Value)>;
+    let set = |p: &'static str, x: Value| -> Edit { Box::new(move |f| put(f, p, x.clone())) };
+    let cases: Vec<(&str, f64, Edit)> = vec![
+        ("a slow approach", 15.0, Box::new(|_| {})),
+        (
+            "landing: gear down",
+            60.0,
+            set(GEAR, json!("VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED")),
+        ),
+        (
+            "gear on its way",
+            60.0,
+            set(GEAR, json!("VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING")),
+        ),
+        (
+            "landed (a lift going down)",
+            60.0,
+            set("/vehicle/state/flight/state/is_landed", json!(true)),
+        ),
+        (
+            "quantum travel",
+            60.0,
+            set(
+                "/vehicle/state/quantum_travel/state",
+                json!("QUANTUM_TRAVEL_STATE_TRAVELING"),
+            ),
+        ),
+        (
+            "a ground vehicle",
+            60.0,
+            set("/vehicle/state/type", json!("VEHICLE_TYPE_GROUND")),
+        ),
+        (
+            "a passenger",
+            60.0,
+            set("/actor/state/crew_role", json!("ACTOR_CREW_ROLE_CREW")),
+        ),
+        (
+            "on foot",
+            60.0,
+            Box::new(|f| {
+                f.as_object_mut().unwrap().remove("vehicle");
+            }),
+        ),
+    ];
+    for (what, sink, edit) in cases {
+        let fired = run(&mut only(&["pull_up"]), &dive(1000.0, sink, edit));
+        assert!(fired.is_empty(), "{what}: {fired:?}");
+    }
+    // One reading over a rock: under the debounce.
+    let mut f = ticks(0.0, 30, |_| sinking(1000.0, -30.0));
+    f.extend(ticks(3.0, 2, |_| sinking(60.0, -30.0)));
+    f.extend(ticks(3.2, 20, |_| sinking(900.0, -30.0)));
+    assert!(run(&mut only(&["pull_up"]), &f).is_empty());
+}
+
+#[test]
+fn pull_up_fires_again_on_the_next_dive() {
+    let mut e = only(&["pull_up"]);
+    let first = dive(1000.0, 100.0, |_| {});
+    let end = first.last().unwrap().0;
+    let mut f = first;
+    // Pulled out and climbing, then down again.
+    f.extend(ticks(end + 0.1, 30, |_| sinking(300.0, 40.0)));
+    f.extend(
+        dive(1000.0, 100.0, |_| {})
+            .into_iter()
+            .map(|(t, x)| (t + end + 3.2, x)),
+    );
+    assert_eq!(run(&mut e, &f).len(), 2);
+}
+
+#[test]
+fn the_heart_rate_warns_once_and_rearms_well_below() {
+    // Off by default; on when the user wants it.
+    let mut rules: Vec<Rule> = defaults();
+    rules.retain(|r| r.id == "heart_rate_high");
+    assert!(!rules[0].enabled);
+    rules[0].enabled = true;
+    let mut e = AlertEngine::new(rules);
+    let pulse = |bpm: f64, seat: bool| {
+        let mut f = json!({"actor": {"vitals": {"heart_rate": bpm, "health": {"current": 100.0}}}});
+        if seat {
+            f["vehicle"] = json!({"state": {"name": "Test Ship"}});
+        }
+        f
+    };
+    let mut f = ticks(0.0, 30, |_| pulse(80.0, false));
+    f.extend(ticks(3.0, 60, |_| pulse(160.0, false)));
+    // 140 is not back to normal: no second alert however long.
+    f.extend(ticks(9.0, 1300, |_| pulse(140.0, false)));
+    f.extend(ticks(139.0, 60, |_| pulse(160.0, false)));
+    f.extend(ticks(145.0, 60, |_| pulse(80.0, true)));
+    f.extend(ticks(151.0, 60, |_| pulse(160.0, true)));
+    let at: Vec<f64> = run(&mut e, &f).iter().map(|x| x.0).collect();
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert!(
+        (5.9..6.3).contains(&at[0]) && (153.9..154.3).contains(&at[1]),
+        "{at:?}"
+    );
 }

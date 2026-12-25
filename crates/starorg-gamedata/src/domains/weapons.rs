@@ -19,7 +19,7 @@ use crate::helpers_items::item_common::{
     manufacturer_of, resource_profile, sub_type_of, volume_of,
 };
 use crate::helpers_items::{js_round, locale_compare, truthy};
-use crate::localization::Localization;
+use crate::localization::{LocRefs, Localization, loc_refs};
 use crate::records::{GameRecord, at, num, str_};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -146,6 +146,9 @@ pub struct Weapon {
     pub class: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_template: Option<bool>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     #[serde(skip_serializing_if = "Option::is_none", rename = "type")]
     pub ty: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,6 +221,9 @@ pub struct Missile {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_template: Option<bool>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -262,6 +268,8 @@ pub struct SustainInput {
     pub heat_per_shot: Option<f64>,
     pub overheat_temperature: Option<f64>,
     pub cooling_per_second: Option<f64>,
+    /// `timeTillCoolingStarts`: seconds after a shot before the gun cools at all.
+    pub cooling_delay: Option<f64>,
     pub overheat_fix_time: Option<f64>,
 }
 
@@ -282,21 +290,26 @@ pub fn sustain(input: &SustainInput) -> Sustained {
         return Sustained::default();
     }
     let per_second = fire_rate / 60.0;
-    let shots_in = |seconds: f64| {
-        let n = (seconds * per_second + 1e-9).floor();
-        if truthy(Some(n)) { n } else { 1.0 }
-    };
+    let interval = 60.0 / fire_rate;
 
-    let mut overheat_seconds = None;
+    // Every shot restarts the cooling delay, so between two shots a gun cools only for what
+    // is left of the interval after it (nothing, on most guns). The shot that reaches the
+    // overheat temperature locks the gun.
+    let mut overheat_shots = None;
     if let (Some(heat), Some(temp)) = (input.heat_per_shot, input.overheat_temperature)
         && truthy(Some(heat))
         && truthy(Some(temp))
     {
-        let net = heat * per_second - input.cooling_per_second.unwrap_or(0.0);
-        if net > 0.0 {
-            overheat_seconds = Some(round(temp / net));
+        let cooling = (interval - input.cooling_delay.unwrap_or(0.0)).max(0.0)
+            * input.cooling_per_second.unwrap_or(0.0);
+        let net = heat - cooling;
+        if heat >= temp {
+            overheat_shots = Some(1.0);
+        } else if net > 1e-9 {
+            overheat_shots = Some(((temp - heat) / net - 1e-4).ceil() + 1.0);
         }
     }
+    let overheat_seconds = overheat_shots.map(|n: f64| round((n - 1.0) * interval));
 
     let capacitor = input.capacitor.as_ref();
     if let Some(pool) = capacitor.and_then(|c| c.shots).filter(|p| truthy(Some(*p))) {
@@ -322,15 +335,15 @@ pub fn sustain(input: &SustainInput) -> Sustained {
 
     let magazine = input.magazine.filter(|m| truthy(Some(*m)));
     let magazine_seconds = magazine.map(|m| m / per_second);
-    if let Some(overheat) = overheat_seconds
-        && magazine_seconds.is_none_or(|m| overheat < m)
+    if let Some(shots) = overheat_shots
+        && magazine.is_none_or(|m| shots < m)
     {
-        let shots = shots_in(overheat);
-        let cycle = overheat + input.overheat_fix_time.unwrap_or(0.0);
+        // First shot to first shot: the lock starts at the last shot of the burst.
+        let cycle = (shots - 1.0) * interval + input.overheat_fix_time.unwrap_or(0.0).max(interval);
         return Sustained {
             burst: Some(Burst {
                 shots,
-                seconds: overheat,
+                seconds: round(shots * interval),
                 damage: round(shots * alpha),
                 limit: "heat",
             }),
@@ -661,6 +674,7 @@ pub fn parse_weapon(record: &GameRecord, class: &'static str, ctx: &WeaponContex
         heat_per_shot: headline.and_then(|h| h.heat_per_shot),
         overheat_temperature: heat_num("overheatTemperature"),
         cooling_per_second: heat_num("coolingPerSecond"),
+        cooling_delay: heat_num("timeTillCoolingStarts"),
         overheat_fix_time: heat_num("overheatFixTime"),
     });
     let headline_spread = headline.and_then(|h| h.spread.as_ref());
@@ -675,6 +689,11 @@ pub fn parse_weapon(record: &GameRecord, class: &'static str, ctx: &WeaponContex
         id: record.id.clone(),
         class,
         is_template: placeholder.then_some(true),
+        loc: loc_refs(
+            ctx.localization,
+            at(def, "Localization.Name"),
+            at(def, "Localization.Description"),
+        ),
         ty: str_(def.get("Type")).map(str::to_string),
         sub_type: sub_type_of(def),
         size: num(def.get("Size")),
@@ -749,6 +768,11 @@ pub fn parse_missile(record: &GameRecord, localization: &Localization) -> Option
         record_name: record.name.clone(),
         id: record.id.clone(),
         is_template: placeholder.then_some(true),
+        loc: loc_refs(
+            localization,
+            at(def, "Localization.Name"),
+            at(def, "Localization.Description"),
+        ),
         size: num(def.get("Size")),
         manufacturer: manufacturer_of(def),
         damage_total: total_damage(damage.as_ref()),
@@ -1208,12 +1232,30 @@ mod tests {
             overheat_fix_time: Some(2.0),
             ..SustainInput::default()
         });
-        assert_eq!(heat.overheat_seconds, Some(10.0));
+        // 2 heat a shot less 1 cooled between shots: the 99th shot reaches 100
+        assert_eq!(heat.overheat_seconds, Some(9.8));
         assert_eq!(
             heat.burst,
-            Some(Burst { shots: 100.0, seconds: 10.0, damage: 10000.0, limit: "heat" })
+            Some(Burst { shots: 99.0, seconds: 9.9, damage: 9900.0, limit: "heat" })
         );
-        assert_eq!(heat.sustained_dps, Some(833.33));
+        assert_eq!(heat.sustained_dps, Some(838.98));
+
+        // RSI Medusa Cannon: the cooling delay equals the shot interval, so it never cools
+        // while firing: 16 shots in 18 s, then a 7 s lock.
+        let medusa = sustain(&SustainInput {
+            alpha: Some(11664.0),
+            fire_rate: Some(50.0),
+            magazine: Some(900.0),
+            heat_per_shot: Some(6.3),
+            overheat_temperature: Some(100.0),
+            cooling_per_second: Some(5.8),
+            cooling_delay: Some(1.2),
+            overheat_fix_time: Some(7.0),
+            ..SustainInput::default()
+        });
+        assert_eq!(medusa.overheat_seconds, Some(18.0));
+        assert_eq!(medusa.burst.as_ref().map(|b| (b.shots, b.limit)), Some((16.0, "heat")));
+        assert_eq!(medusa.sustained_dps, Some(7464.96));
 
         let magazine = sustain(&SustainInput {
             alpha: Some(950.0),

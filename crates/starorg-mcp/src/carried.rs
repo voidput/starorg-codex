@@ -48,8 +48,7 @@ pub const HINT_FLOOR: f64 = 0.01;
 pub const ASSUMPTION: &str = "chances are estimates per body: worn gear assumes an even pick among a loadout group's options; body loot assumes one roll of the NPC's loot table. A group's chance is the best of its records that carry the item (`npcs` of `of`); `outsideTown` is the same without town NPCs (civilians, staff, workers by their record's words), which the in-game line leaves out (`town`: only they carry it). An NPC record is no proof it spawns in the live game, and the data does not say where NPCs spawn.";
 
 /// What a caller says when the NPC loadouts are not read for the build.
-pub const UNAVAILABLE: &str =
-    "the NPC loadouts are not read for this build yet: Read game data (or an apply) reads them";
+pub const UNAVAILABLE: &str = "the NPC loadouts are not read for this build yet: Read game data in the app, an apply, or one dataset_search of npc-loadouts reads them; then ask again";
 
 /// The civilian factions' label ([`faction_label`]).
 const CIVILIANS: &str = "Civilians";

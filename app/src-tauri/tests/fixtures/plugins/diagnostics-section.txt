@@ -1,0 +1,12 @@
+## Plugins
+api 1
+tools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13
+tools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4
+tools.starorg.mcp: off, switch off
+tools.starorg.relay: off, switch off
+tools.starorg.joysticks: off, switch off
+com.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1
+com.example.lights: unavailable, switch off
+com.example.clock: running, switch on; audit: started 1
+com.example.panel: running, switch on; audit: started 1
+

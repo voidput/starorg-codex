@@ -39,6 +39,18 @@ pub const SCAN_JSON: &str = "scan.json";
 /// Source kinds stored per entry.
 pub const SOURCE_LOG: &str = "log";
 pub const SOURCE_SMART_CITIZEN: &str = "import:smart-citizen";
+/// The player said so ([`OwnedSet::mark`]). Source kinds are free text to every version, so an
+/// older one keeps and shows it.
+pub const SOURCE_MANUAL: &str = "manual";
+
+/// What the key of a blueprint marked by hand starts with; the blueprint id follows. Such an
+/// entry is about that one blueprint, whatever others share its name, so it is not filed under
+/// the name. [`normalize`] gives lower case only: no name can be this key.
+pub const MANUAL_KEY: &str = "ID:";
+
+fn manual_key(id: &str) -> String {
+    format!("{MANUAL_KEY}{}", id.to_ascii_lowercase())
+}
 
 /// Characters that are invisible in a name but break an exact comparison: the byte-order mark
 /// a Windows editor puts in front of a file (and that ends up glued to the first name), and
@@ -128,6 +140,10 @@ pub struct Source {
     /// Log line time, or the export's `exportedAt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<String>,
+    /// When the player marked it ([`SOURCE_MANUAL`]). Not `time`: nobody knows when it was
+    /// received, and no reader (an older version, a StarOrg push) may take this for that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marked: Option<String>,
     /// Log file (relative to the channel folder) for `log`; `HOTFIX/<file>` for a HOTFIX log
     /// in LIVE's store ([`logscan::store_log_files`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -160,13 +176,36 @@ impl OwnedEntry {
                     s.time = src.time;
                     s.file = src.file;
                 }
+                s.marked = match (s.marked.take(), src.marked) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                };
             }
             None => self.sources.push(src),
         }
     }
+
+    /// Marked by hand (the player said so, whatever else says it too).
+    pub fn manual(&self) -> bool {
+        self.sources.iter().any(|s| s.kind == SOURCE_MANUAL)
+    }
+
+    /// When it was received, as far as a source says so: never the time of a mark.
+    pub fn received(&self) -> Option<&str> {
+        self.sources.iter().filter_map(|s| s.time.as_deref()).min()
+    }
+
+    /// When the player marked it by hand.
+    pub fn marked(&self) -> Option<&str> {
+        self.sources
+            .iter()
+            .filter_map(|s| s.marked.as_deref())
+            .min()
+    }
 }
 
-/// One character's (or the unattributed) owned set, keyed by [`normalize`]d name.
+/// One character's (or the unattributed) owned set, keyed by [`normalize`]d name; an entry marked
+/// by hand is keyed by its blueprint id ([`OwnedSet::mark`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OwnedSet {
     pub schema: u32,
@@ -219,17 +258,144 @@ impl OwnedSet {
     fn drop_sources(&mut self, at: &str, undated: bool) -> Vec<String> {
         let mut removed = Vec::new();
         self.entries.retain(|_, e| {
-            e.sources.retain(|s| match s.time.as_deref() {
-                Some(t) => !at_or_before(t, at),
-                None => !undated,
-            });
+            e.sources
+                .retain(|s| match s.time.as_deref().or(s.marked.as_deref()) {
+                    Some(t) => !at_or_before(t, at),
+                    None => !undated,
+                });
             let keep = !e.sources.is_empty();
             if !keep {
                 removed.push(e.name.clone());
             }
             keep
         });
+        // A name can also have entries marked by hand: listed once, and only when all are gone.
+        let mut seen: BTreeSet<String> =
+            self.entries.values().map(|e| normalize(&e.name)).collect();
+        removed.retain(|n| seen.insert(normalize(n)));
         removed
+    }
+
+    /// The player owns blueprint `id`, called `name`: an entry of its own, so nothing is said
+    /// about another blueprint of that name, and an entry that name already has (from a log, an
+    /// import, StarOrg Tools; perhaps ambiguous) stays as it is. `now` is RFC 3339, UTC. A mark
+    /// always counts, also right after a reset. Returns false when it was marked already.
+    pub fn mark(&mut self, id: &str, name: &str, now: &str) -> bool {
+        if self.is_marked(id) {
+            return false;
+        }
+        // In the very second of the reset (or before one dated ahead) the time would read as
+        // from before it: such a mark has none.
+        let marked = (!self.before_reset(Some(now))).then(|| now.to_string());
+        self.entries.insert(
+            manual_key(id),
+            OwnedEntry {
+                name: clean_name(strip_tags(name)),
+                ids: vec![id.to_string()],
+                ambiguous: false,
+                favorite: false,
+                sources: vec![Source {
+                    kind: SOURCE_MANUAL.into(),
+                    time: None,
+                    marked,
+                    file: None,
+                }],
+            },
+        );
+        true
+    }
+
+    /// Blueprint `id` was marked by hand.
+    pub fn is_marked(&self, id: &str) -> bool {
+        self.entries.values().any(|e| marks(e, id))
+    }
+
+    /// Take the mark of exactly blueprint `id` back. What a log, an import or StarOrg Tools says
+    /// stays. Returns false when there was no mark.
+    pub fn unmark(&mut self, id: &str) -> bool {
+        let mut done = false;
+        self.entries.retain(|_, e| {
+            if marks(e, id) {
+                done = true;
+                e.sources.retain(|s| s.kind != SOURCE_MANUAL);
+            }
+            !e.sources.is_empty()
+        });
+        done
+    }
+
+    /// Give every mark the name its blueprint has now (`name_of` an id; `None` = not in the
+    /// build, left as it is), so one the game renamed is not counted beside the log line that
+    /// has the new name. Returns how many changed.
+    pub fn rename_marks(&mut self, name_of: &dyn Fn(&str) -> Option<String>) -> usize {
+        let mut changed = 0;
+        for (_, e) in self
+            .entries
+            .iter_mut()
+            .filter(|(k, _)| k.starts_with(MANUAL_KEY))
+        {
+            let Some(n) = e.ids.first().and_then(|i| name_of(i)) else {
+                continue;
+            };
+            let n = clean_name(strip_tags(&n));
+            if !n.is_empty() && n != e.name {
+                e.name = n;
+                changed += 1;
+            }
+        }
+        changed
+    }
+
+    /// The blueprints the set holds, by key -> display name: one marked by hand that a log, an
+    /// import or StarOrg Tools also names is there once, under the name.
+    pub fn held(&self) -> BTreeMap<String, String> {
+        let mut out: BTreeMap<String, String> = BTreeMap::new();
+        let mut by_name: BTreeSet<String> = BTreeSet::new();
+        for (k, e) in &self.entries {
+            if !k.starts_with(MANUAL_KEY) {
+                out.insert(k.clone(), e.name.clone());
+                continue;
+            }
+            // The first mark of a name is that name; further ones are other blueprints.
+            let n = normalize(&e.name);
+            if by_name.insert(n.clone()) {
+                out.entry(n).or_insert_with(|| e.name.clone());
+            } else {
+                out.insert(k.clone(), e.name.clone());
+            }
+        }
+        out
+    }
+
+    /// How many blueprints the set holds ([`held`](Self::held)).
+    pub fn count(&self) -> usize {
+        self.held().len()
+    }
+
+    /// The entries as a list to show: a mark is told in the line of the entry of its name, so
+    /// one blueprint is not listed twice. An ambiguous entry stays apart: the mark says which
+    /// one is owned, the entry does not.
+    pub fn listed(mut self) -> Vec<OwnedEntry> {
+        let keys: Vec<String> = self
+            .entries
+            .keys()
+            .filter(|k| k.starts_with(MANUAL_KEY))
+            .cloned()
+            .collect();
+        let mut told = BTreeSet::new();
+        for k in keys {
+            let n = normalize(&self.entries[&k].name);
+            if self.entries.get(&n).is_some_and(|e| !e.ambiguous)
+                && told.insert(n.clone())
+                && let Some(m) = self.entries.remove(&k)
+            {
+                let e = self.entries.get_mut(&n).expect("just seen");
+                for s in m.sources {
+                    e.add_source(s);
+                }
+            }
+        }
+        self.entries.into_values().collect()
     }
 
     /// Union in one name; returns true when the name was new. A source from before a reset
@@ -287,7 +453,12 @@ impl OwnedSet {
         let mut changed = 0;
         let old = std::mem::take(&mut self.entries);
         for (k, mut e) in old {
-            let nk = normalize(&e.name);
+            // Marked by hand: the key is the blueprint id, not the name.
+            let nk = if k.starts_with(MANUAL_KEY) {
+                k.clone()
+            } else {
+                normalize(&e.name)
+            };
             let nk = if nk.is_empty() { normalize(&k) } else { nk };
             if nk.is_empty() {
                 changed += 1;
@@ -310,6 +481,10 @@ impl OwnedSet {
         }
         changed
     }
+}
+
+fn marks(e: &OwnedEntry, id: &str) -> bool {
+    e.manual() && e.ids.iter().any(|i| i.eq_ignore_ascii_case(id))
 }
 
 impl OwnedEntry {
@@ -360,6 +535,21 @@ fn is_zero_u32(n: &u32) -> bool {
 }
 
 impl Characters {
+    /// Only the merges of `all` (the channels of one install; the first says it wins), to
+    /// resolve an id with [`canonical`](Self::canonical). A geid is the same character on every
+    /// channel, so a merge seen on one joins the character up on the others too.
+    pub fn merges<'a>(all: impl IntoIterator<Item = &'a Characters>) -> Characters {
+        let mut out = Characters::default();
+        for c in all {
+            for (from, to) in &c.aliases {
+                out.aliases
+                    .entry(from.clone())
+                    .or_insert_with(|| to.clone());
+            }
+        }
+        out
+    }
+
     /// The kept id for `geid` (itself unless it was merged into another).
     pub fn canonical(&self, geid: &str) -> String {
         let mut g = geid;
@@ -662,7 +852,7 @@ pub fn auto_character(channel_data: &Path, chars: &Characters) -> Result<AutoPic
         return Ok(pick);
     };
     let newest_count = match load_set(channel_data, newest) {
-        Ok(s) => s.entries.len(),
+        Ok(s) => s.count(),
         Err(e) => {
             pick.warnings.push(format!(
                 "owned blueprints of {} not read, counted as none: {e}",
@@ -680,7 +870,7 @@ pub fn auto_character(channel_data: &Path, chars: &Characters) -> Result<AutoPic
     let mut counts: Vec<(String, usize)> = Vec::new();
     for (g, c) in others {
         match load_set(channel_data, g) {
-            Ok(s) => counts.push((g.clone(), s.entries.len())),
+            Ok(s) => counts.push((g.clone(), s.count())),
             Err(e) => pick.warnings.push(format!(
                 "owned blueprints of {} not read, counted as none: {e}",
                 c.name
@@ -758,6 +948,9 @@ pub fn select(channel_data: &Path, choice_value: Option<&str>) -> Result<Selecti
     let mut names = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut ambiguous = BTreeSet::new();
+    // Names of the blueprints marked by hand, by id: only the id marks (another blueprint may
+    // have the name), the name is for the count.
+    let mut marked: BTreeMap<String, String> = BTreeMap::new();
     for g in &geids {
         // A set that does not read marks nothing; the apply says so instead of failing.
         let set = match load_set(channel_data, g) {
@@ -782,12 +975,25 @@ pub fn select(channel_data: &Path, choice_value: Option<&str>) -> Result<Selecti
                 continue;
             }
             ids.extend(e.ids.iter().map(|i| i.to_ascii_lowercase()));
+            if k.starts_with(MANUAL_KEY) {
+                marked.insert(k, normalize(&e.name));
+                continue;
+            }
             names.insert(k);
         }
     }
     // Another character's set may own the name unambiguously.
     ambiguous.retain(|k| !names.contains(k));
-    let hash = if names.is_empty() && ambiguous.is_empty() {
+    let mut by_name: BTreeMap<&str, usize> = BTreeMap::new();
+    for n in marked.values() {
+        *by_name.entry(n).or_default() += 1;
+    }
+    let count = names.len()
+        + by_name
+            .into_iter()
+            .map(|(n, k)| k - usize::from(names.contains(n)))
+            .sum::<usize>();
+    let hash = if names.is_empty() && ambiguous.is_empty() && ids.is_empty() {
         String::new()
     } else {
         let mut joined: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -806,7 +1012,7 @@ pub fn select(channel_data: &Path, choice_value: Option<&str>) -> Result<Selecti
         characters: geids,
         fallback_from,
         warnings,
-        count: names.len(),
+        count,
         ambiguous: ambiguous.len(),
         names,
         ids,
@@ -842,6 +1048,9 @@ impl crate::enhance::owned::OwnedBlueprints for Selection {
         }
     }
 }
+
+#[cfg(test)]
+mod manual_tests;
 
 #[cfg(test)]
 mod tests {
@@ -900,6 +1109,7 @@ mod tests {
         let src = || Source {
             kind: SOURCE_LOG.into(),
             time: None,
+            marked: None,
             file: None,
         };
         let mut a = OwnedSet::new(Some("111"));
@@ -944,6 +1154,7 @@ mod tests {
         let t = |x: &str| Source {
             kind: SOURCE_LOG.into(),
             time: Some(x.into()),
+            marked: None,
             file: Some(x.into()),
         };
         assert!(s.add("X", t("2026-02")));

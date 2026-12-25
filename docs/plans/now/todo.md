@@ -12,7 +12,7 @@ addendum [[specs/starorg-codex-v1-addendum]] ([plain](../specs/starorg-codex-v1-
 
 Release 2.1
 
-- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): upstream accepts the `starorg-codex` client id, then check against a real account and merge after 2.0
+- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built and on top of 2.0; waits for upstream to accept the `starorg-codex` client id (dumpers_repo PR 540), then a check against a real account
 
 Release and Windows
 
@@ -102,6 +102,7 @@ Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-d
 
 - [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions
 - [ ] Owner: check the port notice (Use / Keep) and Remember passphrase on Windows (spec steps 6 and 7, checklist §8b); relay terms question still open
+- [ ] Owner, before 2.0: on a real relay, sign in with Discord from the installed Windows and Store builds, share, stop, sign out, open a join link (tests and renders used stand-ins on this PC only) — [[specs/telemetry-relay]] ([plain](../specs/telemetry-relay.md#as-a-plugin-built-2026-12-23)); paste the relay lines of `docs/store-listing.md` into the Store listing
 
 Settings tree and Live telemetry quick settings — [[specs/settings-tree]] ([plain](../specs/settings-tree.md))
 

@@ -144,6 +144,45 @@ pub fn is_word_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
+// The next three are used by the commodities domain and by the query layer. They live here,
+// not in `query`, because a dataset's cache key (starorg-mcp `build.rs`) leaves `query` out.
+
+/// Abramowitz-Stegun 7.1.26 (error below 1.5e-7).
+fn erf(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
+    let y = 1.0
+        - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t
+            + 0.254_829_592)
+            * t
+            * (-x * x).exp();
+    if x < 0.0 { -y } else { y }
+}
+
+/// Normal distribution function: the share of a curve (`mean`, `sd`) at or below `x`.
+pub(crate) fn phi(x: f64, mean: f64, sd: f64) -> f64 {
+    0.5 * (1.0 + erf((x - mean) / (sd * std::f64::consts::SQRT_2)))
+}
+
+/// `UnrefinedOres` -> `Unrefined Ores`, `Raw_Minerals` -> `Raw Minerals`.
+pub fn group_label(key: &str) -> String {
+    let mut out = String::new();
+    let mut prev: Option<char> = None;
+    for c in key.chars() {
+        if c == '_' {
+            if !out.ends_with(' ') && !out.is_empty() {
+                out.push(' ');
+            }
+        } else {
+            if c.is_uppercase() && prev.is_some_and(|p| p.is_lowercase()) {
+                out.push(' ');
+            }
+            out.push(c);
+        }
+        prev = Some(c);
+    }
+    out.trim().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -23,6 +23,7 @@
     destructive = false,
     ack = null,
     disabledReason = null,
+    wide = false,
     onconfirm,
     children,
   }: {
@@ -37,6 +38,8 @@
     ack?: string | null;
     /** When set, the action cannot run now (game running); shown instead of the button. */
     disabledReason?: string | null;
+    /** More room, for a dialog that draws what it is about. */
+    wide?: boolean;
     /** Throw to keep the dialog open and show the error. */
     onconfirm: () => Promise<void>;
     children?: Snippet;
@@ -69,7 +72,7 @@
 </script>
 
 <Dialog.Root bind:open={() => open, (v) => { if (!busy) open = v; }}>
-  <Dialog.Content class="sm:max-w-lg" showCloseButton={!busy}>
+  <Dialog.Content class={wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'} showCloseButton={!busy}>
     <Dialog.Header>
       <Dialog.Title>{title}</Dialog.Title>
       <Dialog.Description>{description}</Dialog.Description>

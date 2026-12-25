@@ -1,0 +1,296 @@
+/*
+ * The designer's own layout (Cockpit > Designer, Cockpit view): the editor shell, canvas, handles.
+ * Colours and type come from the app's tokens; a look only ever styles the panels drawn inside
+ * (customPanel.css). Touch: every control 44 px on a coarse pointer; nothing needs hover.
+ */
+
+.dz {
+  container: dz / inline-size;
+}
+
+/* 44 px targets on touch screens (the main window's buttons are denser with a mouse). */
+@media (pointer: coarse) {
+  .dz button,
+  .dz [role='tab'],
+  .dz input:not([type='checkbox']):not([type='radio']),
+  .dz select,
+  .dz [data-slot='select-trigger'] {
+    min-height: 44px;
+  }
+  .dz [data-dz-handle] {
+    width: 44px !important;
+    height: 44px !important;
+  }
+}
+
+/* ---- Editor shell: catalogue | canvas | inspector, the foot bar under the canvas -------------- */
+
+.dz-shell {
+  display: grid;
+  grid-template-columns: minmax(180px, 230px) minmax(0, 1fr) minmax(250px, 310px);
+  grid-template-areas: 'cat canvas insp';
+  gap: 12px;
+  align-items: start;
+}
+.dz-cat {
+  grid-area: cat;
+}
+.dz-main {
+  grid-area: canvas;
+  min-width: 0;
+}
+.dz-insp {
+  grid-area: insp;
+}
+.dz-cat {
+  overflow-x: hidden;
+}
+.dz-cat,
+.dz-insp {
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 180px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Narrow: canvas first, then inspector and catalogue side by side, then one column. */
+@container dz (max-width: 939.98px) {
+  .dz-shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'canvas canvas'
+      'insp cat';
+  }
+  .dz-cat,
+  .dz-insp {
+    position: static;
+    max-height: none;
+  }
+}
+@container dz (max-width: 639.98px) {
+  .dz-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'canvas' 'insp' 'cat';
+  }
+}
+
+.dz-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 10px);
+  background: var(--card);
+}
+
+/* ---- Canvas ----------------------------------------------------------------------------------- */
+
+.dz-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  padding: 16px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+.dz-stage[data-frame='overlay'] {
+  background-color: #8a8f96;
+  background-image:
+    linear-gradient(45deg, #6d7279 25%, transparent 25%),
+    linear-gradient(-45deg, #6d7279 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #6d7279 75%),
+    linear-gradient(-45deg, transparent 75%, #6d7279 75%);
+  background-size: 20px 20px;
+  background-position:
+    0 0,
+    0 10px,
+    10px -10px,
+    -10px 0;
+}
+.dz-tile {
+  position: relative;
+  flex: none;
+}
+.dz-tile-render {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.dz-tile-render > * {
+  width: 100%;
+  height: 100%;
+}
+.dz-overlay {
+  position: absolute;
+  touch-action: none;
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--primary) 22%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--primary) 22%, transparent) 1px, transparent 1px);
+  background-size: calc(100% / 24) calc(100% / 24);
+  outline: 1px dashed color-mix(in oklab, var(--primary) 50%, transparent);
+}
+.dz-overlay[data-sub] {
+  background-color: color-mix(in oklab, var(--background) 35%, transparent);
+}
+.dz-el {
+  position: absolute;
+  border: 1px dashed color-mix(in oklab, var(--foreground) 45%, transparent);
+  border-radius: 3px;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+.dz-el:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+.dz-el[data-selected] {
+  border: 2px solid var(--primary);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+}
+.dz-el[data-dim] {
+  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+  cursor: default;
+}
+.dz-el[data-issue] {
+  border-color: var(--destructive);
+  border-style: solid;
+}
+.dz-el-tag {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  max-width: calc(100% - 4px);
+  overflow: hidden;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--background) 85%, transparent);
+  color: var(--foreground);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.dz-handle {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 1px solid var(--background);
+  background: var(--primary);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.dz-ghost {
+  position: absolute;
+  border: 2px dashed var(--primary);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+  pointer-events: none;
+}
+.dz-ghost[data-bad] {
+  border-color: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 15%, transparent);
+}
+.dz-carry {
+  position: fixed;
+  z-index: 60;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  transform: translate(8px, 8px);
+}
+
+/* ---- Page grid (screen designs) --------------------------------------------------------------- */
+
+.dz-scroll {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.dz-scroll[data-scrolls] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Up and down scrolls the page; sideways still turns it. */
+  touch-action: pan-y;
+}
+.dz-page {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  grid-template-rows: repeat(12, minmax(0, 1fr));
+  width: 100%;
+  height: 100%;
+}
+.dz-page > .dz-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.dz-page > .dz-cell > * {
+  width: 100%;
+  height: 100%;
+}
+/* A message line that warns grows over the titles below it (DesignPage.svelte), opaque and still; it
+   never takes a touch. Old readings keep it low, so the panels' STALE marks stay in sight. */
+.dz-page > .dz-line {
+  pointer-events: none;
+}
+.dz-page > .dz-line:has(.cp:not([data-stale]) .cp-banner:is([data-tone='warn'], [data-tone='danger'])) {
+  z-index: 2;
+}
+.dz-page > .dz-line > .cp:not([data-stale]):has(.cp-banner:is([data-tone='warn'], [data-tone='danger'])) {
+  height: var(--dz-warn, 100%);
+  /* A look's background may be see-through: the window's own colour under it. */
+  background: linear-gradient(var(--look-bg), var(--look-bg)) var(--background, #000);
+}
+.dz-line .cp-banner::before {
+  animation: none !important;
+}
+.dz-missing {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: center;
+  padding: 4px;
+}
+.dz-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #05070a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dz *,
+  .dz-view * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A kind's drawn sample in the catalogue: its name is above it. */
+.dz-kind .cp-title {
+  display: none;
+}

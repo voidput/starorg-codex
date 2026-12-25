@@ -105,6 +105,11 @@ pub struct LanDevice {
     pub last_seen_ms: Option<u64>,
     /// "Allow actions" for this device (stage 5): off when paired; turned on only on the PC.
     pub allow_actions: bool,
+    /// "Screens on this device": it may list and show screen designs (`crate::lan::screens`).
+    pub screens: bool,
+    /// The cockpit screen the PC set for it (`lan_device_screen`); `null`: the device chooses.
+    /// The screen it shows now is not known here.
+    pub screen: Option<String>,
     /// `qr` or `code`: how it was paired.
     pub paired_by: String,
     /// It has an open event stream now.
@@ -248,6 +253,9 @@ pub struct LanConfigureRequest {
 pub struct LanDecideRequest {
     pub request: String,
     pub accept: bool,
+    /// With `accept`: "Screens on this device" from the start.
+    #[serde(default)]
+    pub screens: bool,
 }
 
 /// `lan_device_update`: `null` keeps a value.
@@ -256,6 +264,16 @@ pub struct LanDeviceUpdate {
     pub id: String,
     pub name: Option<String>,
     pub allow_actions: Option<bool>,
+    #[serde(default)]
+    pub screens: Option<bool>,
+}
+
+/// `lan_device_screen`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LanDeviceScreen {
+    pub id: String,
+    /// A ready-made screen's id or one of the user's; `null`: the device chooses.
+    pub screen: Option<String>,
 }
 
 /// `lan_device_remove`.
@@ -413,8 +431,12 @@ pub trait LanBackend {
 
     /// Accept or decline the device waiting in the pairing window.
     fn lan_pair_decide(&self, req: LanDecideRequest) -> CmdResult<LanStatus> {
-        if let Some(name) = self.lan_host().pair_decide(&req.request, req.accept)? {
-            self.lan_activity(&format!("LAN view: paired {name}"), false);
+        if let Some((name, screens)) =
+            self.lan_host()
+                .pair_decide_with(&req.request, req.accept, req.screens)?
+        {
+            let with = if screens { " (screens on)" } else { "" };
+            self.lan_activity(&format!("LAN view: paired {name}{with}"), false);
         }
         self.lan_status()
     }
@@ -422,12 +444,24 @@ pub trait LanBackend {
     /// Rename a device or flip its "Allow actions" switch (the window asks before turning it
     /// on). Turning it off ends the device's sessions at once. Activity notes what changed.
     fn lan_device_update(&self, req: LanDeviceUpdate) -> CmdResult<LanStatus> {
-        let lines =
+        let mut lines =
             self.lan_host()
                 .device_update(&req.id, req.name.as_deref(), req.allow_actions)?;
+        if let Some(on) = req.screens {
+            lines.extend(self.lan_host().device_screens(&req.id, on)?);
+        }
         for l in lines {
             self.lan_activity(&l, false);
         }
+        self.lan_status()
+    }
+
+    /// Set the cockpit screen of one device; it opens there at once, or when the device comes
+    /// back. The same screen again counts as a new "open it now". Refused (`invalid`) for a
+    /// screen a device cannot open and while the device's screens are off.
+    fn lan_device_screen(&self, req: LanDeviceScreen) -> CmdResult<LanStatus> {
+        let line = self.lan_host().device_screen(&req.id, req.screen)?;
+        self.lan_activity(&line, false);
         self.lan_status()
     }
 
@@ -473,6 +507,7 @@ lan_commands! {
     lan_pair_cancel() -> LanStatus;
     lan_pair_decide(req: LanDecideRequest) -> LanStatus;
     lan_device_update(req: LanDeviceUpdate) -> LanStatus;
+    lan_device_screen(req: LanDeviceScreen) -> LanStatus;
     lan_device_remove(req: LanDeviceRef) -> LanStatus;
     lan_devices_clear() -> LanStatus;
 }
@@ -487,6 +522,7 @@ pub const LAN_COMMAND_NAMES: &[&str] = &[
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",
+    "lan_device_screen",
     "lan_device_remove",
     "lan_devices_clear",
 ];

@@ -1,0 +1,221 @@
+/**
+ * Built-in panels: combat (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). Threats
+ * first: one large word for the worst thing going on, quiet while there is none. Shield faces are
+ * front, back, left, right. A value the game does not send says so: no panel here calls it clear.
+ * Read-only data; one author at a time owns this file.
+ */
+import type { BannerEl, ButtonEl, Element, ReadoutEl, Rect, ShieldEl, ShipEl, StackEl, TextSize, ToneRule } from '../../panel.ts';
+import type { Rule } from '../../rules.ts';
+import { inShip, panels } from '../_panels.ts';
+
+// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red.
+const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.25, tone: 'warn' }];
+const HULL: ToneRule[] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
+
+const faces = { kind: 'shield', signal: 'ship.shield.faces' } satisfies Omit<ShieldEl, 'at'>;
+/** The ship from above: its shield faces round it, its hull as the fill. */
+const ship = { kind: 'ship', signal: 'ship.shield.faces', hull: 'ship.hull' } satisfies Omit<ShipEl, 'at'>;
+const hull = { kind: 'readout', signal: 'ship.hull', label: 'Hull', format: 'percent', size: 'xl', tones: HULL } satisfies Omit<ReadoutEl, 'at'>;
+
+/** The shield total; switched off or without emitters it says so in red. */
+function total(at: Rect, size: TextSize, align: ReadoutEl['align'] = 'start', label = 'Total'): StackEl {
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      // NAV mode rests them by design: quiet there.
+      { when: { all: [{ signal: 'control.power.shields', is: 'OFF' }, { signal: 'control.master_mode', is: 'NAV' }] }, elements: [{ kind: 'readout', at, size, align, signal: 'control.power.shields', label, map: { OFF: 'Off in NAV' }, tones: [{ is: 'OFF', tone: 'dim' }] }] },
+      { when: { signal: 'control.power.shields', is: 'OFF' }, elements: [{ kind: 'readout', at, size, align, signal: 'control.power.shields', label, map: { OFF: 'Off' }, tones: [{ is: 'OFF', tone: 'danger' }] }] },
+      { when: { signal: 'ship.power.shield_emitters', is: 'OFF' }, elements: [{ kind: 'readout', at, size, align, signal: 'ship.power.shield_emitters', label: 'Emitters', map: { OFF: 'Lost' }, tones: [{ is: 'OFF', tone: 'danger' }] }] },
+    ],
+    else: [{ kind: 'readout', at, size, align, signal: 'ship.shield', label, format: 'percent', tones: SHIELD }],
+  };
+}
+
+/** The worst thing going on in one message; quiet words while there is none. Said once: no lamp repeats it. */
+const threat: BannerEl = {
+  kind: 'banner',
+  at: [0, 0, 24, 24],
+  items: [
+    { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', note: 'Decoys', tone: 'danger' },
+    { when: { signal: 'alert.missile_locked', is: true }, text: 'Missile locked', tone: 'danger' },
+    { when: { signal: 'alert.missile_lock', is: true }, text: 'Lock warning', tone: 'warn' },
+    { when: { signal: 'alert.hit_warning', is: true }, text: 'Taking hits', tone: 'warn' },
+    { when: { signal: 'alert.proximity_warning', is: true }, text: 'Too close', tone: 'warn' },
+  ],
+  calm: 'No threats',
+};
+
+// The counters belong to the pilot's seat: a gunner's or crew seat always reads 0, which is no warning.
+const NOT_PILOT: Rule = { any: [{ signal: 'game.mode', is: 'gunner' }, { signal: 'game.mode', is: 'crew' }] };
+const EMPTY: ToneRule[] = [{ is: 0, tone: 'danger' }];
+function counters(at: Rect, decoys: Rect, noise: Rect, size: TextSize = 'l'): StackEl {
+  return {
+    kind: 'stack',
+    at,
+    cases: [{ when: NOT_PILOT, elements: [{ kind: 'readout', at, signal: 'game.mode', label: 'Decoys and noise', map: { gunner: 'With the pilot', crew: 'With the pilot' }, tones: [{ is: 'gunner', tone: 'dim' }, { is: 'crew', tone: 'dim' }] }] }],
+    else: [
+      { kind: 'readout', at: decoys, size, signal: 'ship.countermeasures.decoy', label: 'Decoys', format: 'int', tones: EMPTY },
+      { kind: 'readout', at: noise, size, signal: 'ship.countermeasures.noise', label: 'Noise', format: 'int' },
+    ],
+  };
+}
+
+function gunsReady(at: Rect, ready: Rect, fitted: Rect): StackEl {
+  const figures = (tones?: ToneRule[]): Element[] => [
+    { kind: 'readout', at: ready, size: 'xl', signal: 'ship.guns.ready', label: 'Ready', format: 'int', ...(tones ? { tones } : {}) },
+    { kind: 'readout', at: fitted, size: 'l', signal: 'ship.guns.total', label: 'Fitted', format: 'int' },
+  ];
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { signal: 'ship.guns.total', is: 0 }, elements: [{ kind: 'readout', at, size: 'l', signal: 'ship.guns.total', label: 'Guns fitted', format: 'int', tones: [{ is: 0, tone: 'dim' }] }] },
+      // NAV mode puts the guns away: nothing is wrong.
+      { when: { signal: 'control.master_mode', is: 'NAV' }, elements: figures([{ above: -1, tone: 'dim' }]) },
+      { when: { signal: 'ship.guns.ready', is: 0 }, elements: figures([{ is: 0, tone: 'danger' }]) },
+    ],
+    else: figures(),
+  };
+}
+type Setting = Omit<ReadoutEl, 'at'>;
+const WEAPONS: Setting = { kind: 'readout', signal: 'control.power.weapons', label: 'Weapons', map: { ON: 'On', OFF: 'Off' }, tones: [{ is: 'OFF', tone: 'danger' }] };
+const GIMBALS: Setting = { kind: 'readout', signal: 'control.weapons.gimbals', label: 'Gimbals', map: { FREE: 'Free', LOCKED: 'Locked' } };
+const GUN_STATE: readonly Setting[] = [
+  WEAPONS,
+  GIMBALS,
+  { kind: 'readout', signal: 'control.weapons.pip_lag', label: 'Pip', map: { LEAD: 'Lead', LAG: 'Lag' } },
+  { kind: 'readout', signal: 'control.weapons.stagger', label: 'Stagger', map: { ON: 'On', OFF: 'Off' } },
+];
+/** The four settings in `columns`, inside `at` (its sides divide evenly). */
+function gunState([x, y, w, h]: Rect, columns: number): Element[] {
+  const cw = w / columns;
+  const ch = h / Math.ceil(GUN_STATE.length / columns);
+  return GUN_STATE.map((g, i) => ({ at: [x + (i % columns) * cw, y + Math.floor(i / columns) * ch, cw, ch], ...g }));
+}
+
+type Key = Omit<ButtonEl, 'at' | 'kind'>;
+/** Shields and weapons switch on only: a hand brushing the screen in a fight never drops them. */
+const PILOT_KEYS: readonly Key[] = [
+  { action: 'v_set_guns_mode', icon: 'crosshair' },
+  { action: 'v_weapon_gimbals_state_toggle', icon: 'locate-fixed' },
+  { action: 'v_master_mode_set_scm', icon: 'swords' },
+  { action: 'v_power_set_shields_on', label: 'Shields on', icon: 'shield-check' },
+  { action: 'v_power_set_weapons_on', label: 'Weapons on', icon: 'zap' },
+  { action: 'v_weapon_staggered_fire_toggle', label: 'Stagger', icon: 'sparkles' },
+];
+const GUNNER_KEYS: readonly Key[] = [
+  { action: 'v_set_guns_mode', icon: 'crosshair' },
+  { action: 'v_weapon_gimbals_state_toggle', icon: 'locate-fixed' },
+  { action: 'v_invoke_ping', icon: 'radio' },
+  { action: 'v_set_scan_mode', icon: 'scan-search' },
+  { action: 'v_power_set_shields_on', label: 'Shields on', icon: 'shield-check' },
+  { action: 'v_power_set_weapons_on', label: 'Weapons on', icon: 'zap' },
+];
+/** The keys in 2 or 3 columns, row by row. */
+const grid = (list: readonly Key[], columns: 2 | 3): ButtonEl[] => {
+  const [w, h] = [24 / columns, (24 * columns) / list.length];
+  return list.map((k, i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], ...k }));
+};
+const stacked = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [0, i * 4, 24, 4], ...k }));
+
+export default panels({
+  id: 'combat',
+  label: 'Combat',
+  order: 40,
+  panels: {
+    'builtin-threats': {
+      name: 'Threats',
+      title: 'Threats',
+      size: { default: [12, 4], min: [8, 2], max: [24, 7] },
+      needs: inShip,
+      elements: [threat],
+    },
+    'builtin-shields': {
+      name: 'Shields',
+      title: 'Shields',
+      size: { default: [5, 6], min: [4, 4], max: [10, 10] },
+      needs: inShip,
+      elements: [{ ...faces, at: [0, 0, 24, 14] }, total([0, 14, 24, 10], 'l', 'center')],
+      shapes: {
+        strip: { elements: [{ ...faces, at: [0, 0, 12, 24] }, total([13, 2, 11, 20], 'l')] },
+        wide: { elements: [{ ...faces, at: [0, 0, 14, 24] }, total([15, 4, 9, 16], 'l')] },
+        column: { elements: [{ ...faces, at: [0, 2, 24, 13] }, total([0, 15, 24, 7], 'l', 'center')] },
+      },
+    },
+    'builtin-shields-large': {
+      name: 'Shields and hull, large',
+      title: 'Shields and hull',
+      size: { default: [10, 7], min: [9, 5], max: [24, 12] },
+      needs: inShip,
+      elements: [{ ...ship, at: [0, 0, 13, 24] }, total([13, 0, 11, 12], 'xl', 'start', 'Shields'), { ...hull, at: [13, 12, 11, 12] }],
+      shapes: {
+        strip: { elements: [{ ...ship, at: [0, 0, 12, 24] }, total([13, 0, 11, 12], 'xl', 'start', 'Shields'), { ...hull, at: [13, 12, 11, 12] }] },
+        desk: { elements: [{ ...ship, at: [0, 0, 24, 17] }, total([1, 17, 12, 7], 'xl', 'start', 'Shields'), { ...hull, at: [13, 17, 11, 7] }] },
+        tall: { elements: [{ ...ship, at: [0, 0, 24, 15] }, total([1, 15, 12, 9], 'xl', 'start', 'Shields'), { ...hull, at: [13, 15, 11, 9] }] },
+        column: { elements: [{ ...ship, at: [0, 0, 24, 13] }, total([1, 13, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 18, 23, 6] }] },
+      },
+    },
+    'builtin-defence': {
+      name: 'Defence',
+      title: 'Defence',
+      size: { default: [12, 6], min: [10, 4], max: [24, 12] },
+      needs: inShip,
+      elements: [{ ...ship, at: [0, 0, 11, 24] }, total([12, 0, 6, 12], 'l', 'start', 'Shields'), { ...hull, size: 'l', at: [12, 12, 6, 12] }, counters([18, 0, 6, 24], [18, 0, 6, 12], [18, 12, 6, 12])],
+      shapes: {
+        desk: { elements: [{ ...ship, at: [0, 0, 14, 24] }, total([14, 0, 10, 6], 'l', 'start', 'Shields'), { ...hull, size: 'l', at: [14, 6, 10, 6] }, counters([14, 12, 10, 12], [14, 12, 10, 6], [14, 18, 10, 6])] },
+        tall: { elements: [{ ...ship, at: [0, 0, 24, 12] }, total([1, 12, 12, 6], 'l', 'start', 'Shields'), { ...hull, size: 'l', at: [13, 12, 11, 6] }, counters([1, 18, 23, 6], [1, 18, 12, 6], [13, 18, 11, 6])] },
+        column: { elements: [{ ...ship, at: [0, 0, 24, 9] }, total([1, 9, 23, 4], 'l', 'start', 'Shields'), { ...hull, size: 'l', at: [1, 13, 23, 4] }, counters([1, 17, 23, 7], [1, 17, 23, 3], [1, 20, 23, 4])] },
+      },
+    },
+    'builtin-guns': {
+      name: 'Guns',
+      title: 'Guns',
+      size: { default: [10, 4], min: [7, 3], max: [16, 5] },
+      needs: inShip,
+      elements: [gunsReady([0, 0, 24, 14], [0, 0, 14, 14], [14, 0, 10, 14]), ...gunState([0, 14, 24, 10], 4)],
+      shapes: {
+        strip: { elements: [gunsReady([0, 0, 11, 24], [0, 0, 6, 24], [6, 0, 5, 24]), { ...WEAPONS, at: [11, 0, 7, 24] }, { ...GIMBALS, at: [18, 0, 6, 24] }] },
+        wide: { elements: [gunsReady([0, 0, 12, 24], [0, 0, 6, 24], [6, 0, 6, 24]), ...gunState([12, 0, 12, 24], 2)] },
+        desk: { elements: [gunsReady([0, 0, 24, 12], [0, 0, 14, 12], [14, 0, 10, 12]), ...gunState([0, 12, 24, 12], 2)] },
+        tall: { elements: [gunsReady([0, 0, 24, 12], [0, 0, 24, 7], [0, 7, 24, 5]), ...gunState([0, 12, 24, 12], 1)] },
+        column: { elements: [gunsReady([0, 0, 24, 12], [0, 0, 24, 7], [0, 7, 24, 5]), ...gunState([0, 12, 24, 12], 1)] },
+      },
+    },
+    'builtin-gun-list': {
+      name: 'Guns by name',
+      title: 'Guns by name',
+      size: { default: [10, 4], min: [7, 2], max: [24, 8] },
+      needs: inShip,
+      elements: [{ kind: 'guns', at: [0, 0, 24, 24] }],
+    },
+    'builtin-countermeasures': {
+      name: 'Countermeasures',
+      title: 'Countermeasures',
+      size: { default: [6, 3], min: [5, 2], max: [12, 4] },
+      needs: inShip,
+      elements: [counters([0, 0, 24, 24], [0, 0, 12, 24], [12, 0, 12, 24])],
+      shapes: {
+        strip: { elements: [counters([0, 0, 24, 24], [0, 0, 12, 24], [12, 0, 12, 24], 'xl')] },
+        tall: { elements: [counters([0, 0, 24, 24], [0, 0, 24, 12], [0, 12, 24, 12])] },
+        column: { elements: [counters([0, 0, 24, 24], [0, 0, 24, 12], [0, 12, 24, 12])] },
+      },
+    },
+    'builtin-combat-actions': {
+      name: 'Combat actions',
+      title: 'Actions',
+      size: { default: [12, 5], min: [12, 4], max: [24, 6] },
+      needs: inShip,
+      elements: grid(PILOT_KEYS, 2),
+      shapes: { strip: { elements: grid(PILOT_KEYS, 3) }, wide: { elements: grid(PILOT_KEYS, 3) }, tall: { elements: stacked(PILOT_KEYS) }, column: { elements: stacked(PILOT_KEYS) } },
+    },
+    'builtin-gunner-actions': {
+      name: 'Gunner actions',
+      title: 'Actions',
+      size: { default: [12, 5], min: [12, 4], max: [24, 6] },
+      needs: inShip,
+      elements: grid(GUNNER_KEYS, 2),
+      shapes: { strip: { elements: grid(GUNNER_KEYS, 3) }, wide: { elements: grid(GUNNER_KEYS, 3) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
+    },
+  },
+});

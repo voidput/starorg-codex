@@ -24,7 +24,7 @@
    * - Session (id `events`): this session, the server, Game.log events and People; Stats: Play
    *   time, Ships, Mission stats and Shard history;
    * - Recordings: recordings and the raw frame, then the endpoint and schema.
-   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpit > Display window and the
+   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpits > Display settings and the
    * display's bar): on Live telemetry, once the window has been left alone for 10 s, a change of
    * what you do in game brings back Now with the Cockpit at the top. A tab you pick waits for
    * the next change; Missions & stats is never switched.
@@ -36,7 +36,7 @@
    * Relay settings open in a side drawer (RelayDrawer.svelte, `relay.panelOpen`): docked beside
    * the page when it is wide (the page makes room), over it when narrow. "Telemetry settings"
    * opens the quick settings the same way (QuickSettingsDrawer.svelte, `telePanels.quickOpen`):
-   * notifications, sound, the bridge, and a link to all of Settings -> Live telemetry. With LAN
+   * notifications, sound, the bridge, and a link to all of Settings -> Add-ons -> Live telemetry. With LAN
    * view in the build (`lan.available`: every shipped one) "Pair a device" opens the pairing drawer the same way
    * (PairDrawer.svelte, `telePanels.pairOpen`). One drawer at a time: opening one closes the
    * others.
@@ -56,7 +56,6 @@
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import { Button } from '@/components/ui/button';
@@ -87,6 +86,7 @@
   import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
+  import DesignerEntry from '@/components/designer/DesignerEntry.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { sharingNote } from '@/lib/relay';
   import { PAGE_SCREEN, PAGE_TABS, TELEMETRY_TAB_KEYS, liveNote, lastEventSeq, loadPageTabs, pageOfTab, rowsForTab, sectionPlan, tabBadges, type SectionId, type TelemetryPage, type TelemetryTab } from '@/lib/telemetry';
@@ -94,7 +94,7 @@
   import { perfLineShown } from '@/lib/session';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
-  import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import DisplayButton from '@/components/telemetry/displays/DisplayButton.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
   import QuickSettingsButton from '@/components/telemetry/QuickSettingsButton.svelte';
@@ -128,7 +128,7 @@
   let relayReserve = $state(0);
   let quickReserve = $state(0);
   let pairReserve = $state(0);
-  const reserve = $derived(Math.max(relayReserve, quickReserve, pairReserve));
+  const reserve = $derived(Math.max(relay.on ? relayReserve : 0, quickReserve, pairReserve));
   // LAN view: whether this build has it ("Pair a device"), and whether it listens (the privacy note).
   onMount(() => lan.watch());
   // One side drawer at a time: the one opened last stays.
@@ -152,6 +152,12 @@
   }
   /** Each page's tab; the shown one is the page's. */
   const tabs = $state<Record<TelemetryPage, TelemetryTab>>(readTabs());
+  // An open link (starorg-codex://open/missions?q=): Missions & stats has no search box, so
+  // the link shows its Missions tab (not saved as your tab); the search text is not used.
+  $effect(() => {
+    if (page !== 'missions') return;
+    if (app.takeOpenSearch('tele-missions') !== null) untrack(() => (tabs.missions = 'missions'));
+  });
   const tab = $derived(tabs[page]);
   // Following shows Now and the Cockpit without saving the tab: the remembered one stays yours.
   const follow = useFollow({
@@ -221,6 +227,11 @@
 
   // Leaving the screen lets go of the stream: it stops unless the telemetry display holds it.
   onDestroy(() => void telemetry.release());
+  // A dangerous press's question still open when the page closes is dropped, never shown later.
+  onDestroy(() => {
+    controls.confirmOpen = false;
+    controls.confirm = null;
+  });
 
   const frame = $derived(v.frame);
   const hasFrame = $derived(v.hasFrame);
@@ -258,7 +269,7 @@
     const up = connected;
     untrack(() => controls.sync(r, up));
   });
-  // "Cockpit buttons" (Cockpit > Display window; one switch for both PC windows, on by default):
+  // "Cockpit buttons" (Cockpits > Display settings; one switch for both PC windows, on by default):
   // the cockpit's lamps, gauges and pills press their game actions.
   function readCockpitButtons(): boolean {
     try {
@@ -283,8 +294,6 @@
   const showRaw = $derived(card('raw'));
 
   // ---- The telemetry display window (docs/plans/specs/telemetry-display-window.md) ----------
-  // Its open state is shared with Cockpit > Display window (lib/stores/displayWin.svelte.ts).
-  onMount(() => displayWin.watch());
 
   const toggle = () => v.toggle();
   const startFresh = () => v.startFresh();
@@ -343,7 +352,7 @@
 
 {#if !st?.settings.enabled}
   <FullEmpty icon={Gauge} title="Live telemetry is off">
-    Turn it on under Settings → Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
+    Turn it on under Settings > Add-ons > Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
     {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button>{/snippet}
   </FullEmpty>
 {:else if offered.length === 0}
@@ -370,10 +379,7 @@
       <SoundMuteButton />
       <QuickSettingsButton id={quickBtnId} controls={quickId} />
       {#if lan.available}<PairButton id={pairBtnId} controls={pairId} />{/if}
-      <Button size="sm" variant="outline" onclick={() => void displayWin.toggle()} disabled={displayWin.busy}>
-        <MonitorUp aria-hidden="true" />
-        {displayWin.open ? 'Close telemetry display' : 'Open telemetry display'}
-      </Button>
+      <DisplayButton />
       {#if !replay}
         <Button size="sm" variant="outline" onclick={toggle} disabled={!target || telemetry.starting}>
           {#if running}<Square aria-hidden="true" /> Stop{:else if telemetry.starting}<Play aria-hidden="true" /> Starting…{:else}<Play aria-hidden="true" /> Start{/if}
@@ -402,6 +408,7 @@
         {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}
+        <DesignerEntry />
       {:else if tab === 'actions'}
         {#if showActions}<ActionsPanel />{/if}
       {:else if tab === 'missions'}
@@ -435,7 +442,7 @@
           {/if}
         {:else}
           <Empty class="rounded-xl border border-dashed">
-            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Live telemetry.
+            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings > Add-ons > Live telemetry.
             {#snippet action()}<Button size="sm" variant="outline" onclick={openSettings}>Open Settings</Button>{/snippet}
           </Empty>
         {/if}
@@ -459,7 +466,7 @@
       {/if}
     </div>
   </div>
-  {#if relay.available}
+  {#if relay.on}
     <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve={relayReserve} />
   {/if}
   <PressConfirm />

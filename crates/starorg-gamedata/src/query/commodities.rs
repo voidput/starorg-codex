@@ -12,6 +12,7 @@ use super::quality::{OreQuality, QualityIn, QualityResource, report};
 use super::sells::{CommodityPrice, KioskPrice, Side, by_resource, kiosk_prices};
 use super::shops::{AsOf, UexTerminal};
 use crate::collate::compare_names;
+pub use crate::helpers_world::group_label;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -218,26 +219,6 @@ pub struct CommodityDetail {
 pub struct CommodityInfo {
     pub state: CommodityDataState,
     pub commodity: Option<CommodityDetail>,
-}
-
-/// `UnrefinedOres` -> `Unrefined Ores`, `Raw_Minerals` -> `Raw Minerals`.
-pub fn group_label(key: &str) -> String {
-    let mut out = String::new();
-    let mut prev: Option<char> = None;
-    for c in key.chars() {
-        if c == '_' {
-            if !out.ends_with(' ') && !out.is_empty() {
-                out.push(' ');
-            }
-        } else {
-            if c.is_uppercase() && prev.is_some_and(|p| p.is_lowercase()) {
-                out.push(' ');
-            }
-            out.push(c);
-        }
-        prev = Some(c);
-    }
-    out.trim().to_string()
 }
 
 /// Placeholder groups (`HeatPlaceholder`, `PowerPlaceholder`) are ship systems, not trade.

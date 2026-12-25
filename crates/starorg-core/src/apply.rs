@@ -2493,7 +2493,7 @@ mod tests {
         );
         assert_eq!(
             d.whats_new[0],
-            crate::output_notes(19, 20)[0],
+            crate::output_notes(crate::OUTPUT_VERSION - 1, crate::OUTPUT_VERSION)[0],
             "newest first"
         );
         assert!(!d.game_files_unread);

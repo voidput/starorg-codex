@@ -7,7 +7,7 @@
    * them), re-scan and re-import, StarOrg pull/push (disabled with the reason when StarOrg is off
    * or not signed in) and the in-game markers. The finder and the markers load on their own:
    * they need neither the characters nor the StarOrg status, so they do not wait for the log
-   * scan. The finder reloads after an import, pull or rescan (`tick`).
+   * scan. The finder reloads after an import, pull, rescan or a mark by hand (`tick`).
    */
   import Upload from '@lucide/svelte/icons/upload';
   import Download from '@lucide/svelte/icons/download';
@@ -115,11 +115,11 @@
   }
 
   const syncBlocked = $derived(
-    starorgError ? `Could not read the StarOrg Tools status: ${starorgError.message}` : !starorg ? 'Loading…' : starorg.unavailable ? `${starorg.unavailable}.` : !starorg.enabled ? 'StarOrg Tools is off. Turn on “Connect StarOrg Tools” under Settings → Online and privacy; until then nothing is sent or received.' : !starorg.connected ? 'Not signed in. Sign in under Settings → Online and privacy → StarOrg Tools.' : null,
+    starorgError ? `Could not read the StarOrg Tools status: ${starorgError.message}` : !starorg ? 'Loading…' : starorg.unavailable ? `${starorg.unavailable}.` : !starorg.enabled ? 'StarOrg Tools is off. Turn on “Connect StarOrg Tools” under Settings > Online and privacy; until then nothing is sent or received.' : !starorg.connected ? 'Not signed in. Sign in under Settings > Online and privacy > StarOrg Tools.' : null,
   );
 
-  const pullOff = $derived(app.settings?.starorg.pull_blueprints ? null : 'Pull is off under Settings → Online and privacy → StarOrg Tools → What to sync.');
-  const pushOff = $derived(app.settings?.starorg.push_blueprints ? null : 'Push is off under Settings → Online and privacy → StarOrg Tools → What to sync.');
+  const pullOff = $derived(app.settings?.starorg.pull_blueprints ? null : 'Pull is off under Settings > Online and privacy > StarOrg Tools > What to sync.');
+  const pushOff = $derived(app.settings?.starorg.push_blueprints ? null : 'Push is off under Settings > Online and privacy > StarOrg Tools > What to sync.');
 
   async function pull() {
     if (!app.target || !pullInto) return;
@@ -195,6 +195,7 @@
       onimport={v ? () => (importing = true) : undefined}
       onsources={() => showSources()}
       oncharacters={() => showSources('characters')}
+      onowned={() => tick++}
     />
 
     <section id="bp-sources" bind:this={sourcesEl} aria-label="Ownership sources" class={cn('grid scroll-mt-3 gap-3 xl:grid-cols-2', !sourcesOpen && 'hidden')}>

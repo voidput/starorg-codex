@@ -594,6 +594,18 @@ mod tests {
         }
     }
 
+    /// `build.rs` leaves the query layer out of the keys, so a domain that used it would keep
+    /// a stale dataset after a change there. What both need lives in a helper module.
+    #[test]
+    fn no_domain_uses_the_query_layer() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../starorg-gamedata/src/domains");
+        for f in std::fs::read_dir(dir).unwrap() {
+            let f = f.unwrap().path();
+            let text = std::fs::read_to_string(&f).unwrap();
+            assert!(!text.contains("crate::query"), "{}", f.display());
+        }
+    }
+
     #[test]
     fn stamp_vouches_only_for_the_file_it_describes() {
         let t = tempfile::tempdir().unwrap();

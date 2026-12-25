@@ -1,6 +1,8 @@
 <script lang="ts">
   /**
-   * Settings -> Live telemetry -> Connection (docs/user-guide.md#live-telemetry): off by
+   * Live telemetry's own settings but its alerts, as sections of its plugin page (Settings >
+   * Add-ons > Plugins > Live telemetry; docs/user-guide.md#live-telemetry): Connection, Data and
+   * recording, Display window. Off by
    * default. Offered only for a channel whose build is 5.0 or newer (each channel says why
    * not). One choice: Off, Metrics (read only) or Metrics + actions. Metrics writes two lines to
    * that channel's USER.cfg (telemetry and displayinfo, the second never over the user's own
@@ -12,7 +14,7 @@
    * app's data folder for replay, and turning Metrics on never turns it on. Notifications
    * (alerts) are a separate choice in their own card (TelemetryAlertsSection).
    *
-   * "More from Live telemetry" groups the other switches, each off by default and each its own
+   * "Data and recording" groups the other switches, each off by default and each its own
    * choice: "Record sessions", "Read Game.log events" (the channel's own Game.log on this
    * computer, for the Events and Sessions panels) and, under it, "People" (the handles Game.log
    * names, memory only) and "Shard history" (the shards joined, in a file in the app's data
@@ -44,15 +46,21 @@
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
-  import { onMount, untrack } from 'svelte';
-  import Radio from '@lucide/svelte/icons/radio';
+  import { onMount } from 'svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import { relay } from '@/lib/stores/relay.svelte';
   import { cn } from '@/lib/utils';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { followSetting } from '@/lib/stores/follow.svelte';
+
+  import { displayName } from '@/lib/display';
+  import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import { untrack } from 'svelte';
+  import PluginSection from '@/components/settings/plugins/PluginSection.svelte';
+
+  /** `attention`: Live telemetry waits for something here (a channel, a port, a passphrase). */
+  let { attention = false }: { attention?: boolean } = $props();
 
   let introMore = $state(false);
   let stepsOpen = $state(false);
@@ -60,10 +68,10 @@
   $effect(() => {
     if (!telemetry.status) void telemetry.load();
   });
-  // Whether the relay row shows (a build without the relay has none).
-  $effect(() => {
-    if (!relay.status) untrack(() => void relay.load(true));
-  });
+
+  $effect(() => untrack(() => displayWin.watch()));
+  /** The display whose window mode is shown: the lowest open one, else the first. */
+  const modeSlot = $derived(displayWin.openSlots[0] ?? 1);
 
   const st = $derived(telemetry.status);
   /** Channels of several installs: each row names its install. */
@@ -81,9 +89,7 @@
    */
   const target = $derived<TelemetryChannel | null>(telemetryTarget(offered, telemetry.picked, st?.streaming ?? null, app.targetKey));
 
-  /** The relay's settings live on Cockpit > Sharing (their one place outside the Live page's drawer). */
-  const openSharing = () => app.go('tele-sharing');
-  /** The display window's monitor, frame and first page live on Cockpit > Display window. */
+  /** The display window's monitor, frame and first page live on Cockpits > Display settings. */
   const openDisplayPage = () => app.go('tele-display');
   /** "Follow what I'm doing": one switch for both windows (lib/stores/follow.svelte.ts). */
   let followError = $state<string | null>(null);
@@ -118,6 +124,13 @@
     void save({ enabled: m !== 'off', triggers: m === 'actions' });
   }
 
+  const connSummary = $derived(!st?.settings.enabled ? 'Off' : [MODES.find((m) => m.id === mode)?.label, target?.channel, `port ${st.settings.port}`].filter(Boolean).join(' · '));
+  const dataSummary = $derived.by(() => {
+    const x = st?.settings;
+    const on = [x?.record && 'recording', x?.gamelog && 'Game.log events', x?.gamelog && x.sessions && 'shard history', x?.gamelog && x.missions && 'missions'].filter(Boolean).join(', ');
+    return on ? on[0]!.toUpperCase() + on.slice(1) : 'All off';
+  });
+
   const ref = (c: TelemetryChannel) => ({ install: c.install, channel: c.channel });
 
   async function save(next: Partial<TelemetrySettings>, replaceOther = false) {
@@ -127,8 +140,8 @@
     error = null;
     try {
       const r: TelemetryConfigureResult = await telemetry.configure({ target: target ? ref(target) : null, settings, replace_other: replaceOther });
-      // Already on: a displayinfo line added now counts from the next game start.
-      if (wasOn && settings.enabled && r.displayinfo_line?.outcome === 'written') toast('success', 'USER.cfg line added', 'Restart the game: it reads the displayinfo line at start.');
+      // Already on: a line added now counts from the next game start.
+      if (wasOn && settings.enabled && [r.telemetry_line, r.displayinfo_line, r.triggers_line].some((l) => l?.outcome === 'written')) toast('success', 'USER.cfg line added', 'Restart the game: it reads USER.cfg at start.');
       const ask = [r.telemetry_line, r.triggers_line].find((l) => l?.outcome === 'needs-decision');
       decision = ask ? { line: ask.line, value: ask.value ?? '' } : null;
       for (const w of r.warnings) toast('warning', 'USER.cfg not changed', w);
@@ -171,7 +184,7 @@
     error = null;
     try {
       await telemetry.setRecord(on);
-      toast('success', on ? 'Record sessions on' : 'Record sessions off', on ? 'Each stream is saved on this computer from its first frame; replay it on the Live telemetry screen.' : 'A recording in progress was closed.');
+      toast('success', on ? 'Record sessions on' : 'Record sessions off', on ? 'Each stream is saved on this computer from its first frame; replay it in Missions & stats > Recordings.' : 'A recording in progress was closed.');
     } catch (e) {
       error = toContractError(e).message;
     }
@@ -193,15 +206,17 @@
     other: { tone: 'warning', label: 'Another value' },
   };
   const LINE_HINTS = ['while Live telemetry is on', 'with it: your fps and frame time (your own value stays)', 'only with Metrics + actions'];
-  /** On, the telemetry line there, the displayinfo line missing (set up before the app wrote it): one click adds it. */
-  const addDisplayinfo = $derived(!!st?.settings.enabled && target?.telemetry_line.state === 'set' && (target.displayinfo_line.state === 'missing' || target.displayinfo_line.state === 'no-file'));
+  /** On, and a line it needs is not in USER.cfg (set up by an older version, taken out by hand, a new USER.cfg): one click adds what is missing. */
+  const canAdd = (l: TelemetryCfgLine, i: number) => !!st?.settings.enabled && (i < 2 || st.settings.triggers) && (l.state === 'missing' || l.state === 'no-file');
   const lineBadge = (l: TelemetryCfgLine) => (l.state === 'other' ? { ...lineState.other, label: `Set to ${l.value ?? '?'}` } : lineState[l.state]);
 </script>
 
 <div class="grid gap-2" id="live-telemetry">
   {#if !st}
-    <Skeleton class="h-12 w-full" />
+    <Skeleton class="h-24 w-full" />
   {:else}
+    {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
+    <PluginSection id="telemetry" title="Connection" summary={connSummary} {attention}>
     <div class="grid gap-1.5" id="telemetry-on">
       <div class="flex flex-wrap items-center gap-3">
         <span class="text-[13px] font-medium">Live telemetry</span>
@@ -270,7 +285,7 @@
               <span class="mono">{l.line}</span>
               <ToneBadge tone={b.tone} label={b.label} />
               <span class="text-muted-foreground">{LINE_HINTS[i]}</span>
-              {#if i === 1 && addDisplayinfo}<Button size="xs" variant="outline" disabled={telemetry.busy} onclick={() => void save({})}>Add it</Button>{/if}
+              {#if canAdd(l, i)}<Button size="xs" variant="outline" disabled={telemetry.busy} onclick={() => void save({})}>Add it</Button>{/if}
             </div>
           {/each}
           <p class="text-muted-foreground">Taken out again when you switch off (unless you changed it since). Other lines stay as they are. The game reads USER.cfg at start: restart it after a change.</p>
@@ -308,16 +323,33 @@
             </div>
           {/if}
         </div>
-        <div class="grid gap-1.5 rounded-md border px-3 py-2" role="group" aria-labelledby="tele-extras" id="tele-more">
-          <div class="grid gap-0.5">
-            <span id="tele-extras" class="text-[12.5px] font-medium">More from Live telemetry</span>
-            <span class="text-muted-foreground text-[12px]">Each off until you turn it on.</span>
+        {#if st.settings.triggers}
+          <p class="text-muted-foreground text-[12px]">Presses are sent at once; self destruct, eject, emergency exit and power off ask every time.</p>
+          <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> A press acts in your game at once, as if you pressed the key. Use it only while you can see the game.</p>
+        {/if}
+        <div class="grid gap-1.5" id="tele-fix-port">
+          <div class="flex flex-wrap items-center gap-2 text-[12px]">
+            <span class="font-medium">Fix the port (optional, {st.help_os === 'windows' ? 'Windows' : 'Linux'})</span>
+            <span class="text-muted-foreground">Rarely needed: only when other programs hold 2942 to 2945 all; then use a free port (for example 2950) in place of 2942. The app does not change the launcher for you.</span>
+            <DetailsToggle controls="tele-steps" label="Show steps" bind:open={stepsOpen} />
+            <Button variant="ghost" size="xs" onclick={() => copy(st.env_help)}><Copy aria-hidden="true" /> Copy steps</Button>
           </div>
+          <DetailsPanel id="tele-steps" open={stepsOpen} class="border-l-0 bg-transparent p-0">
+            <pre class="mono bg-background/60 text-foreground max-h-72 overflow-auto rounded-md border p-3 text-[12px] leading-relaxed whitespace-pre-wrap">{st.env_help}</pre>
+          </DetailsPanel>
+        </div>
+      {/if}
+    </div>
+    </PluginSection>
+    {#if st.settings.enabled}
+      <PluginSection title="Data and recording" summary={dataSummary}>
+        <div class="grid gap-1.5" role="group" aria-label="Data and recording" id="tele-more">
+          <p class="text-muted-foreground text-[12px]">Each off until you turn it on.</p>
           <SwitchRow
             id="tele-record"
             size="sm"
             label="Record sessions"
-            hint="Saves each live stream so you can replay it on the Live telemetry screen."
+            hint="Saves each live stream so you can replay it in Missions & stats > Recordings."
             checked={st.settings.record}
             disabled={telemetry.busy}
             onchange={(v) => void setRecord(v)}
@@ -333,7 +365,7 @@
             disabled={telemetry.busy}
             onchange={(v) => void save({ gamelog: v, people: v ? st.settings.people : false, sessions: v ? st.settings.sessions : false, missions: v ? st.settings.missions : false })}
           >
-            {#snippet details()}<p>While the Live telemetry screen is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. {gamelogNote(lan.sharing)}</p>{/snippet}
+            {#snippet details()}<p>While the Live telemetry page is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. {gamelogNote(lan.sharing)}</p>{/snippet}
           </SwitchRow>
           <SwitchRow
             id="tele-people"
@@ -376,46 +408,23 @@
             {/snippet}
           </SwitchRow>
         </div>
-        <DisplayModeSetting>
-          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Cockpit → Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
-        </DisplayModeSetting>
+      </PluginSection>
+      <PluginSection title="Cockpit display" summary={followSetting.on ? "Follows what you're doing" : 'Window mode and following'}>
+        {#key modeSlot}<DisplayModeSetting label={modeSlot === 1 ? undefined : `Cockpit display, ${displayName(modeSlot)}`} slot={modeSlot}>
+          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor, sets and more: Cockpits > Display settings <ArrowRight aria-hidden="true" /></Button>{/snippet}
+        </DisplayModeSetting>{/key}
         <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-follow" data-setting-row>
           <SwitchRow
             id="tele-follow-switch"
             size="sm"
             label="Follow what I'm doing"
-            hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Cockpit → Display window and the display's bar."
+            hint="When what you do in game changes, a display goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as in Cockpits > Display settings and the display's bar."
             checked={followSetting.on}
             onchange={pickFollow}
           />
           {#if followError}<span class="text-destructive text-[12px]" role="alert">{followError}</span>{/if}
         </div>
-        {#if relay.available}
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-relay" data-setting-row>
-            <div class="grid min-w-48 flex-1 gap-0.5">
-              <span class="text-[12.5px] font-medium">Share with your team's relay</span>
-              <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on Cockpit → Sharing, and behind the Relay settings button on the Live telemetry page, so you can change them while you play.</span>
-            </div>
-            <Button size="sm" variant="outline" onclick={openSharing}><Radio aria-hidden="true" /> Open relay settings</Button>
-          </div>
-        {/if}
-        {#if st.settings.triggers}
-          <p class="text-muted-foreground text-[12px]">Presses are sent at once; self destruct, eject, emergency exit and power off ask every time.</p>
-          <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> A press acts in your game at once, as if you pressed the key. Use it only while you can see the game.</p>
-        {/if}
-        <div class="grid gap-1.5" id="tele-fix-port">
-          <div class="flex flex-wrap items-center gap-2 text-[12px]">
-            <span class="font-medium">Fix the port (optional, {st.help_os === 'windows' ? 'Windows' : 'Linux'})</span>
-            <span class="text-muted-foreground">Rarely needed: only when other programs hold 2942 to 2945 all; then use a free port (for example 2950) in place of 2942. The app does not change the launcher for you.</span>
-            <DetailsToggle controls="tele-steps" label="Show steps" bind:open={stepsOpen} />
-            <Button variant="ghost" size="xs" onclick={() => copy(st.env_help)}><Copy aria-hidden="true" /> Copy steps</Button>
-          </div>
-          <DetailsPanel id="tele-steps" open={stepsOpen} class="border-l-0 bg-transparent p-0">
-            <pre class="mono bg-background/60 text-foreground max-h-72 overflow-auto rounded-md border p-3 text-[12px] leading-relaxed whitespace-pre-wrap">{st.env_help}</pre>
-          </DetailsPanel>
-        </div>
-      {/if}
-      {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
-    </div>
+      </PluginSection>
+    {/if}
   {/if}
 </div>

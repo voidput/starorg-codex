@@ -7,7 +7,7 @@
    *
    * In the display window, while it is the one that plays and its audio has not started yet
    * (browsers need a tap first), the button says so: "Tap to turn on sound". The tap starts the
-   * audio and changes nothing else.
+   * audio and changes nothing else; until then the main window plays the sounds.
    *
    * `compact` (the display bar): under 560 px of bar the text is for screen readers only and the
    * icon stays; the button keeps its name for the keyboard.
@@ -35,7 +35,7 @@
 
 {#if on}
   {#if needsTap}
-    <Button variant="default" size="sm" class={box} title="This window plays the alert sounds. Browsers start sound only after a tap." onclick={() => unlock()} data-sound-mute="tap">
+    <Button variant="default" size="sm" class={box} title="This window plays the alert sounds once its sound starts; until then the main window plays them." onclick={() => unlock()} data-sound-mute="tap">
       <Volume2 class={icon} aria-hidden="true" /> <span class={text}>Tap to turn on sound</span>
     </Button>
   {:else}

@@ -10,7 +10,7 @@
  * user is already signed in to this relay.
  */
 import type { RelayGroup, RelayGroupInfo, RelayGroups, RelayStatus } from './contract/relay';
-import { GROUP_LABEL } from './relay.ts';
+import { GROUP_LABEL, signInNeeded } from './relay.ts';
 
 export type WizardStep = 'relay' | 'room' | 'sign_in' | 'groups' | 'review';
 
@@ -35,7 +35,7 @@ export interface WizardDraft {
 }
 
 /** The parts of the relay status the step logic reads. */
-export type WizardStatus = Pick<RelayStatus, 'settings' | 'origin' | 'host' | 'address_error' | 'door' | 'sign_in' | 'groups'>;
+export type WizardStatus = Pick<RelayStatus, 'settings' | 'origin' | 'host' | 'address_error' | 'door' | 'sign_in' | 'groups'> & Partial<Pick<RelayStatus, 'publisher'>>;
 
 const ALL_OFF: RelayGroups = { ship: false, pilot: false, flight: false, location: false, crime: false, contract: false };
 
@@ -100,6 +100,7 @@ export function missingFor(step: WizardStep, s: WizardStatus | null, d: WizardDr
     case 'sign_in':
       if (s.sign_in.in_progress) return 'Finish signing in in your browser, or cancel it.';
       if (s.sign_in.checking) return 'Checking the sign-in: answer the keyring\'s unlock prompt if one is open.';
+      if (s.sign_in.signed_in && signInNeeded(s)) return 'Your sign-in has ended. Sign in again, with Discord or a pasted token.';
       if (!s.sign_in.signed_in) return 'Sign in to this relay, with Discord or a pasted token.';
       return null;
     case 'groups':
@@ -119,7 +120,7 @@ export function stepDone(step: WizardStep, s: WizardStatus | null): boolean {
     case 'room':
       return !!s.settings.room && !!s.door;
     case 'sign_in':
-      return s.sign_in.signed_in;
+      return s.sign_in.signed_in && !signInNeeded(s);
     case 'groups':
       return sendingGroups(s.groups, s.settings.groups).length > 0;
     case 'review':
@@ -131,8 +132,13 @@ export function stepDone(step: WizardStep, s: WizardStatus | null): boolean {
 export function nextStep(step: WizardStep, s: WizardStatus | null): WizardStep | null {
   const i = WIZARD_STEPS.indexOf(step);
   let n = WIZARD_STEPS[i + 1] ?? null;
-  if (n === 'sign_in' && s?.sign_in.signed_in && !s.sign_in.in_progress) n = WIZARD_STEPS[i + 2] ?? null;
+  if (n === 'sign_in' && s?.sign_in.signed_in && !signInNeeded(s) && !s.sign_in.in_progress) n = WIZARD_STEPS[i + 2] ?? null;
   return n;
+}
+
+/** Where "Set up" opens: the first step that is not done, else the review. */
+export function firstMissingStep(s: WizardStatus | null): WizardStep {
+  return WIZARD_STEPS.find((w) => w !== 'review' && !stepDone(w, s)) ?? 'review';
 }
 
 /** The step before `step` (Back); null on the first. Back never skips, so the sign-in can be seen and changed. */
@@ -175,7 +181,7 @@ export function reviewRows(s: WizardStatus): ReviewRow[] {
       step: 'room',
     },
     { label: 'Your name in the room', value: s.settings.member_name ?? 'The name from your sign-in', step: 'room' },
-    { label: 'Signed in as', value: s.sign_in.signed_in ? (s.sign_in.name ?? 'unknown') : checking ? KEYRING_CHECKING : 'Not signed in', step: 'sign_in' },
+    { label: 'Signed in as', value: s.sign_in.signed_in ? `${s.sign_in.name ?? 'unknown'}${signInNeeded(s) ? ' (ended: sign in again)' : ''}` : checking ? KEYRING_CHECKING : 'Not signed in', step: 'sign_in' },
     { label: 'Sent', value: sending.length ? sending.map((g) => GROUP_LABEL[g] ?? g).join(', ') : 'Nothing', step: 'groups' },
   ];
 }
@@ -185,8 +191,19 @@ export function finishLabel(enabled: boolean): string {
   return enabled ? 'Keep sharing on' : 'Turn on sharing';
 }
 
-/** The toast after closing the wizard before its end: what was kept and that nothing was turned on. */
-export function closeText(enabled: boolean): string {
+/** Under the title: when anything is sent. Sharing may be on already when the setup is changed. */
+export function sendsText(enabled: boolean): string {
+  return enabled
+    ? 'Sharing is on: a change you save counts at once. Another relay address turns sharing off until you turn it on again.'
+    : 'Nothing is sent until you click Turn on sharing at the end.';
+}
+
+/**
+ * The toast after closing the wizard before its end: what was kept and that nothing was turned
+ * on. `before`: sharing was on when it opened (a new address may have turned it off).
+ */
+export function closeText(enabled: boolean, before = enabled): string {
+  if (before && !enabled) return 'What you saved on the steps you finished is kept. The relay address changed, so sharing was turned off.';
   return enabled
     ? 'What you saved on the steps you finished is kept. Sharing was already on and stays on.'
     : 'What you saved on the steps you finished is kept. Sharing was not turned on.';

@@ -141,7 +141,7 @@ fn off(what: &str) -> AppError {
     err(
         ErrorCode::Invalid,
         format!(
-            "{what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync."
+            "{what} is off under Settings > Online and privacy > StarOrg Tools > What to sync."
         ),
     )
 }
@@ -193,9 +193,52 @@ impl Lookup {
         }
         one(self.by_name.get(&blueprints::normalize(&e.name)))
     }
+
+    /// The server id of a blueprint marked by hand, by its record alone: its name can be
+    /// another blueprint's too, and that one is not owned.
+    fn find_record(&self, record: &str) -> Option<i64> {
+        let s = self.by_key.get(&net::canonical_key(record))?;
+        (s.len() == 1).then(|| s.first().copied()).flatten()
+    }
 }
 
 impl RealBackend {
+    /// Record names of the blueprints marked by hand in `entries`, by lower-case id: from
+    /// `channel`'s build, else from the other build on its store. Game data as read before.
+    fn marked_records(
+        &self,
+        f: &Found,
+        channel: &str,
+        entries: &BTreeMap<String, blueprints::OwnedEntry>,
+    ) -> HashMap<String, String> {
+        let mut want: BTreeSet<String> = entries
+            .iter()
+            .filter(|(k, _)| k.starts_with(blueprints::MANUAL_KEY))
+            .flat_map(|(_, e)| e.ids.iter().map(|i| i.to_ascii_lowercase()))
+            .collect();
+        let mut out = HashMap::new();
+        let mut order = blueprints::store_channels(channel);
+        order.sort_by_key(|c| !c.eq_ignore_ascii_case(channel));
+        for name in order {
+            if want.is_empty() {
+                break;
+            }
+            let Some(c) = f
+                .channel(&name)
+                .ok()
+                .and_then(|ch| self.bp_catalog(f, ch, false))
+            else {
+                continue;
+            };
+            for i in c.iter() {
+                if want.remove(&i.id.to_ascii_lowercase()) {
+                    out.insert(i.id.to_ascii_lowercase(), i.record.clone());
+                }
+            }
+        }
+        out
+    }
+
     pub(super) fn prefs(&self) -> SyncPrefs {
         SyncPrefs::load(self.dirs())
     }
@@ -224,7 +267,7 @@ impl RealBackend {
         } else {
             Err(err(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings > Online and privacy first.",
             ))
         }
     }
@@ -243,7 +286,7 @@ impl RealBackend {
         let not_in = || {
             err(
                 ErrorCode::Invalid,
-                "Not signed in to StarOrg Tools. Sign in under Settings -> Online and privacy -> StarOrg Tools.",
+                "Not signed in to StarOrg Tools. Sign in under Settings > Online and privacy > StarOrg Tools.",
             )
         };
         if !acc.signed_in {
@@ -363,7 +406,7 @@ impl RealBackend {
         let a = self.app_file();
         let ticked = a.sync_ticks(channel).cloned();
         let mut chars = Vec::new();
-        let mut union: BTreeSet<String> = BTreeSet::new();
+        let mut union = OwnedSet::new(None);
         if let Some(f) = self.installs().into_iter().find(|f| f.id.is_some())
             && let Some(ch) = f.install.channel(channel)
         {
@@ -374,13 +417,14 @@ impl RealBackend {
             {
                 let set =
                     blueprints::load_set(&data, &g).unwrap_or_else(|_| OwnedSet::new(Some(&g)));
+                let owned = set.count() as u32;
                 let on = ticked.as_ref().is_none_or(|t| t.contains(&g));
                 if on {
-                    union.extend(set.entries.keys().cloned());
+                    union.entries.extend(set.entries);
                 }
                 chars.push(SyncCharacter {
                     ticked: on,
-                    owned: set.entries.len() as u32,
+                    owned,
                     id: g,
                     name: c.name,
                 });
@@ -406,7 +450,7 @@ impl RealBackend {
             token_store: acc.token_store.filter(|_| acc.signed_in),
             last_sync: acc.last_sync.clone(),
             sync_characters: chars,
-            push_count: union.len() as u32,
+            push_count: union.count() as u32,
             unavailable: (!so::syncs(channel)).then(|| so::SYNC_LIVE_ONLY.to_string()),
         })
     }
@@ -651,6 +695,7 @@ impl RealBackend {
             let src = blueprints::Source {
                 kind: format!("starorg:{from}"),
                 time: r.acquired_at.clone(),
+                marked: None,
                 file: None,
             };
             if set.add(&r.name, src) {
@@ -703,7 +748,7 @@ impl RealBackend {
         let from = gname
             .clone()
             .unwrap_or_else(|| core_env(env).host().to_string());
-        let (_f, data) = self.sync_target(channel)?;
+        let (f, data) = self.sync_target(channel)?;
         let ticked = self.app_file().sync_ticks(channel).cloned();
         // Q22: the union of the ticked characters' sets, earliest time per name.
         let mut union: BTreeMap<String, blueprints::OwnedEntry> = BTreeMap::new();
@@ -737,8 +782,22 @@ impl RealBackend {
         let mut names: HashMap<i64, String> = HashMap::new();
         let mut times: BTreeMap<i64, String> = BTreeMap::new();
         let mut unmatched = Vec::new();
-        for e in union.values() {
-            match lookup.find(e) {
+        // Marked by hand and in the build, but no such record on the server.
+        let mut unknown = BTreeSet::new();
+        let records = self.marked_records(&f, channel, &union);
+        for (key, e) in &union {
+            let by_hand = key.starts_with(blueprints::MANUAL_KEY);
+            let record = e
+                .ids
+                .first()
+                .and_then(|i| records.get(&i.to_ascii_lowercase()));
+            let found = if by_hand {
+                // A build whose names were never read leaves the id, which can be a record.
+                record.or(e.ids.first()).and_then(|r| lookup.find_record(r))
+            } else {
+                lookup.find(e)
+            };
+            match found {
                 Some(id) => {
                     if let std::collections::hash_map::Entry::Vacant(v) = names.entry(id) {
                         ids.push(id);
@@ -759,9 +818,19 @@ impl RealBackend {
                         }
                     }
                 }
+                None if by_hand && record.is_some() => {
+                    unknown.insert(e.name.clone());
+                }
                 None => unmatched.push(e.name.clone()),
             }
         }
+        // Listed once per name, and not at all when a blueprint of that name was sent: a name
+        // that fits several is settled by the mark, and a mark whose record is not read yet by
+        // the log line. A marked one the server does not have is always told.
+        let mut seen: BTreeSet<String> = names.values().map(|n| blueprints::normalize(n)).collect();
+        seen.extend(unknown.iter().map(|n| blueprints::normalize(n)));
+        unmatched.retain(|n| seen.insert(blueprints::normalize(n)));
+        unmatched.extend(unknown);
         let r = if ids.is_empty() {
             net::AddResult::default()
         } else {
@@ -836,7 +905,7 @@ impl RealBackend {
         if !p.any_network() {
             return Err(err(
                 ErrorCode::Invalid,
-                "Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.",
+                "Nothing to sync: turn on a StarOrg switch under Settings > Online and privacy > StarOrg Tools > What to sync.",
             ));
         }
         // Signed in, or nothing runs.

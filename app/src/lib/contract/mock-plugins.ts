@@ -1,0 +1,233 @@
+/**
+ * The Plugins list in the in-browser mock. No JSON import here, so node can load it.
+ *
+ * By default: the Rust sample `plugins_list` (the real host over scripted plugins: Live
+ * telemetry waiting for a channel, the bridge waiting on it, the MCP server off, an example
+ * stopped after an error, one not in this build, and a running pair). `&plugins=none`: no
+ * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
+ * `&plugins=off|mix|on|nodevices`: the app's own six plugins over the other mocks' switches: all
+ * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
+ *
+ * Switches change the demo's state with the host's rules in small: a provider with switched-on
+ * dependents asks first, Live telemetry needs its setup, a plugin not in this build is
+ * refused, a paused dependent keeps its switch and waits.
+ */
+import type * as T from './types';
+import type { RelayBlock, RelayStatus } from './relay';
+
+export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
+  const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
+  if (param !== null && OWN_SETS.has(param)) return { ...base, plugins: [...base.plugins.filter((p) => p.id.startsWith('tools.starorg.')).map((p) => ({ ...p, enabled: false, state: { state: 'off' as const }, activity: null })), virpilRow(param === 'nodevices')] };
+  if (param === 'none') return { ...base, plugins: [] };
+  if (param === 'error') return { ...base, plugins: [], error: 'com.example.panel: requires com.example.missing, which is not registered' };
+  return base;
+}
+
+/** `?plugins=` values that show the app's own plugins only, following the other mocks. */
+export const OWN_SETS = new Set(['off', 'mix', 'on', 'nodevices']);
+
+/** Virpil LEDs, as crates/starorg-plugin-virpil/plugin.toml (the Rust sample has no device plugin). */
+function virpilRow(gone: boolean): T.PluginInfo {
+  return {
+    id: 'tools.starorg.virpil',
+    name: 'Virpil LEDs',
+    description: 'Lists Virpil devices and keeps the lights you set up. No light changes yet: nothing is sent to a device.',
+    version: '0.1.0',
+    kinds: ['device'],
+    experimental: true,
+    session_only: false,
+    tier: 'Built-in',
+    enabled: false,
+    state: gone ? { state: 'unavailable', why: 'not_in_this_build', provider: null } : { state: 'off' },
+    activity: null,
+    requires: [{ id: 'tools.starorg.telemetry', name: 'Live telemetry' }],
+    optional: [],
+    used_by: [],
+    held_by: [],
+    grants: [],
+    setup: 'devices',
+    note: null,
+  };
+}
+
+const NEEDS_SETUP = new Set(['tools.starorg.telemetry']);
+const RELAY = 'tools.starorg.relay';
+const JOYSTICKS = 'tools.starorg.joysticks';
+
+const NEED: Partial<Record<RelayBlock, string>> = {
+  no_address: "the relay's address",
+  no_room: 'a room',
+  no_door: "the room's password or an invite",
+  signed_out: 'a sign-in to this relay',
+  no_groups: 'at least one kind of data',
+};
+
+/** The relay row's own state, as plugins/relay/mod.rs `readiness_of`. */
+export function relayRowState(s: RelayStatus): T.PluginInfo['state'] {
+  const own = (code: string, text: string): T.PluginInfo['state'] => ({ state: 'waiting', cause: { kind: 'own', reason: { code, text, fix: 'tele-relay' } } });
+  const host = s.host ?? 'the relay';
+  switch (s.publisher.state) {
+    case 'connected':
+      return { state: 'running' };
+    case 'connecting':
+      return own('connecting', `connecting to ${host}`);
+    case 'waiting':
+      return own('in_lobby', `waiting for someone in the room at ${host} to let you in`);
+    case 'needs_sign_in':
+      return own('sign_in_expired', `the sign-in to ${host} has ended: sign in again. Nothing is sent`);
+    case 'replaced':
+      return own('error_replaced', 'another connection of your account took over: retry to share from here again. Nothing is sent');
+    case 'refused':
+      return own('error_refused', `the relay ${s.host ?? ''} refused the connection: check the room and its password. Nothing is sent`);
+    case 'unreachable':
+      return own('error_unreachable', `cannot reach ${host}, trying again by itself. Nothing is sent`);
+    case 'off': {
+      const missing = s.blocked_by.filter((b) => NEED[b]);
+      if (missing.length) return own(missing[0]!, `still needed: ${missing.map((b) => NEED[b]).join(', ')}. Nothing is sent`);
+      return own('waiting_for_game', 'waiting for Live telemetry to stream the game. Nothing is sent until then');
+    }
+  }
+}
+
+/** The relay mock behind the relay's row: the plugin's switch is the relay's, as in the app. */
+export interface PluginsMockCtx {
+  relay(): RelayStatus;
+  setRelayPlugin(on: boolean): void;
+  /** `?relay=<state>`: show the relay's own state, not Live telemetry's. */
+  telemetryRuns: boolean;
+  /** Joystick slots' switch, the same one whatever `?plugins=` says (mock-joysticks.ts). */
+  joysticks?: { get(): boolean; set(on: boolean): void };
+  /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
+  switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
+}
+
+export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
+  const list: T.PluginList = structuredClone(start);
+  const listeners = new Set<(l: T.PluginList) => void>();
+  const failed = new Set(list.plugins.filter((p) => p.state.state === 'failed').map((p) => p.id));
+  const byId = (id: string) => list.plugins.find((p) => p.id === id);
+  /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
+  function followSwitches() {
+    const j = byId(JOYSTICKS);
+    if (j && ctx?.joysticks && j.enabled !== ctx.joysticks.get()) {
+      j.enabled = ctx.joysticks.get();
+      settle();
+    }
+    if (!ctx?.switches) return;
+    for (const [id, s] of Object.entries(ctx.switches)) {
+      const p = byId(id);
+      if (!p || p.state.state === 'unavailable') continue;
+      p.enabled = s.get();
+      if (p.state.state === 'waiting' && p.state.cause.kind === 'own' && id !== RELAY) p.state = { state: 'running' };
+    }
+    settle();
+  }
+  const now = (): T.PluginList => {
+    followSwitches();
+    followRelay();
+    return structuredClone(list);
+  };
+
+  function followRelay() {
+    const p = byId(RELAY);
+    if (!p || !ctx) return;
+    const s = ctx.relay();
+    if (!s.available) {
+      p.state = { state: 'unavailable', why: 'not_in_this_build', provider: null };
+      p.enabled = false;
+      p.setup = null;
+      return;
+    }
+    const t = byId('tools.starorg.telemetry');
+    if (ctx.telemetryRuns && !ctx.switches && t) {
+      t.enabled = true;
+      t.state = { state: 'running' };
+    }
+    p.enabled = s.plugin;
+    settle();
+    if (p.enabled && s.settings.enabled && !(p.state.state === 'waiting' && p.state.cause.kind === 'provider')) p.state = relayRowState(s);
+    p.activity = p.state.state !== 'running' ? null : !s.settings.enabled ? 'Not sharing. Nothing is sent' : `Sharing with ${s.host}: ${s.groups.filter((g) => g.sends).map((g) => g.group).join(', ')}`;
+  }
+
+  /** Every dependent (any number of hops) of `id`. */
+  function dependents(id: string): T.PluginInfo[] {
+    const out: T.PluginInfo[] = [];
+    const todo = [id];
+    while (todo.length) {
+      const k = todo.pop()!;
+      for (const p of list.plugins) if (p.requires.some((r) => r.id === k) && !out.includes(p)) (out.push(p), todo.push(p.id));
+    }
+    return out;
+  }
+
+  /** States again, in start order (providers come first in the list). */
+  function settle() {
+    for (const p of list.plugins) {
+      if (p.state.state === 'unavailable') continue;
+      if (!p.enabled) {
+        p.state = { state: 'off' };
+        p.activity = null;
+        continue;
+      }
+      const req = p.requires.map((r) => byId(r.id)).find((r) => r && r.state.state !== 'running');
+      if (req) {
+        const s = req.state;
+        const state: T.PluginProviderState = s.state === 'off' ? 'off' : s.state === 'failed' ? 'failed' : s.state === 'unavailable' ? 'unavailable' : 'waiting';
+        const reason = s.state === 'waiting' ? (s.cause.kind === 'own' ? s.cause.reason : s.cause.reason) : s.state === 'failed' ? { code: 'failed', text: s.text, fix: null } : null;
+        p.state = { state: 'waiting', cause: { kind: 'provider', id: req.id, name: req.name, state, reason } };
+        p.activity = null;
+        continue;
+      }
+      if (p.state.state === 'waiting' && p.state.cause.kind === 'own') continue;
+      if (failed.has(p.id)) {
+        p.state = { state: 'failed', text: 'the example page could not open its window' };
+        continue;
+      }
+      p.state = { state: 'running' };
+    }
+    for (const p of list.plugins) p.held_by = list.plugins.filter((d) => d.state.state === 'running' && d.requires.some((r) => r.id === p.id) && d.kinds.includes('sink')).map((d) => d.id);
+  }
+
+  const result = (outcome: T.PluginSetOutcome, extra: Partial<T.PluginSetResult> = {}): T.PluginSetResult => ({ outcome, pauses: [], setup: null, message: null, list: now(), ...extra });
+
+  const handlers = {
+    plugins_list: (): T.PluginList => now(),
+    plugin_set_enabled: ({ req }: { req: T.PluginSetRequest }): T.PluginSetResult => {
+      const p = byId(req.id);
+      if (!p) return result('refused', { message: `no plugin ${req.id}` });
+      if (p.state.state === 'unavailable') return result('refused', { message: 'not available in this version of the app' });
+      if (req.enabled && NEEDS_SETUP.has(p.id)) return result('needs_setup', { setup: p.setup });
+      if (!req.enabled) {
+        const pauses = dependents(p.id).filter((d) => d.enabled && (d.state.state === 'running' || d.state.state === 'waiting'));
+        if (pauses.length && !req.confirm) return result('needs_confirm', { pauses: pauses.map((d) => ({ id: d.id, name: d.name })) });
+      }
+      if (p.id === RELAY && ctx) {
+        ctx.setRelayPlugin(req.enabled);
+        return result('done');
+      }
+      ctx?.switches?.[p.id]?.set?.(req.enabled);
+      if (p.id === JOYSTICKS) ctx?.joysticks?.set(req.enabled);
+      p.enabled = req.enabled;
+      if (!req.enabled) failed.delete(p.id);
+      settle();
+      return result('done');
+    },
+    plugin_retry: ({ req }: { req: { id: string } }): T.PluginList => {
+      settle();
+      void req;
+      return now();
+    },
+    plugins_audit: (): T.PluginAudit => structuredClone(audit ?? { entries: [] }),
+  };
+  return {
+    handlers,
+    onChange(cb: (l: T.PluginList) => void): () => void {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    changed(): void {
+      const l = now();
+      for (const cb of listeners) cb(l);
+    },
+  };
+}

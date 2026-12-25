@@ -87,7 +87,7 @@ fn stdio_server_lists_tools_and_answers_from_the_cache() {
     );
     assert_eq!(answers[0]["result"]["serverInfo"]["name"], "starorg-codex");
     let tools = answers[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 16);
+    assert_eq!(tools.len(), 27);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for t in ["builds", "datasets", "dataset_search", "dataset_read"] {
         assert!(names.contains(&t), "{t} listed");
@@ -104,6 +104,47 @@ fn stdio_server_lists_tools_and_answers_from_the_cache() {
     assert!(st["network"].as_str().unwrap().starts_with("none"));
     assert_eq!(answers[4]["result"]["isError"], true);
     assert_eq!(answers[5]["result"]["isError"], true);
+}
+
+/// A client may close the server's stderr, and send a line that is no UTF-8: the server
+/// answers the next question all the same (it used to exit on either).
+#[test]
+fn a_closed_stderr_and_a_broken_line_do_not_end_the_server() {
+    let f = Fake::new();
+    let mut child = f
+        .cmd(&["mcp"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut first = String::new();
+    err.read_line(&mut first).unwrap();
+    assert!(first.contains("read-only"), "{first}");
+    drop(err);
+    let mut stdin = child.stdin.take().unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut ask = |line: &[u8]| -> Value {
+        stdin.write_all(line).unwrap();
+        stdin.write_all(b"\n").unwrap();
+        stdin.flush().unwrap();
+        let mut l = String::new();
+        out.read_line(&mut l).unwrap();
+        serde_json::from_str(&l).unwrap_or_else(|e| panic!("{e}: no answer to {line:?}"))
+    };
+    assert_eq!(ask(b"\xff\xfe{")["error"]["code"], -32700);
+    // Needs an extraction, which is noted on stderr (and fails: the archive is a fake).
+    let a = ask(call(1, "law", json!({})).to_string().as_bytes());
+    assert_eq!(a["result"]["isError"], true, "{a}");
+    // The error says what went wrong without the home folder's path.
+    let home = f.base.join("home").display().to_string();
+    assert!(!a.to_string().contains(&home), "{a}");
+    let a = ask(call(2, "status", json!({})).to_string().as_bytes());
+    assert_eq!(a["result"]["isError"], false);
+    assert!(!a.to_string().contains(&home), "{a}");
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
 }
 
 #[test]

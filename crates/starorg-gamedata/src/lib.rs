@@ -18,6 +18,7 @@
 //! - [`pipeline`]: extraction scoping and running a domain;
 //! - [`query`] (`query/*.ts`): fuzzy find, where an item comes from, shops (reads datasets);
 //! - [`compare`]: the byte compare and path diff the `gamedata-port` harness uses against golden dumps;
+//! - [`inputs`]: every archive entry the datasets can read (the MCP cache's archive identity);
 //! - [`source`]: the real archive via `starorg-data`'s StarBreaker adapter;
 //! - [`fixtures`]: in-memory sources for tests.
 
@@ -33,6 +34,7 @@ pub mod helpers_gameplay;
 pub mod helpers_items;
 pub mod helpers_ships;
 pub mod helpers_world;
+pub mod inputs;
 pub mod js;
 pub mod localization;
 pub mod output;

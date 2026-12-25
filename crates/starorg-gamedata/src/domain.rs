@@ -1,5 +1,6 @@
 //! What a domain is (port of `sc-gamedata/src/domains/types.ts`).
 
+use crate::glob::GlobSet;
 use crate::localization::Localization;
 use crate::records::RecordSet;
 use serde_json::{Map, Value};
@@ -40,6 +41,77 @@ impl FileSource for NoFiles {
     }
     fn read(&self, name: &str) -> Result<Vec<u8>, String> {
         Err(format!("{name}: no archive files in this run"))
+    }
+}
+
+/// Every archive file glob a domain may read: its `files` and what it `follows`.
+pub fn declared_files(domain: &dyn Domain) -> Vec<&'static str> {
+    [domain.files(), domain.follows()].concat()
+}
+
+/// The part of an archive a domain declared ([`declared_files`]); the rest is not listed and
+/// cannot be read. What goes wrong is kept for [`DeclaredFiles::check`], because a domain
+/// turns a failed read into a warning.
+pub struct DeclaredFiles<'a> {
+    inner: &'a dyn FileSource,
+    set: GlobSet,
+    names: Vec<String>,
+    problem: Mutex<Option<String>>,
+}
+
+impl<'a> DeclaredFiles<'a> {
+    pub fn new(inner: &'a dyn FileSource, globs: &[&str]) -> Self {
+        let set = GlobSet::new(globs);
+        let names = if globs.is_empty() {
+            Vec::new()
+        } else {
+            let listed = |n: &&String| set.is_match(&n.replace('\\', "/"));
+            inner.names().iter().filter(listed).cloned().collect()
+        };
+        Self {
+            inner,
+            set,
+            names,
+            problem: Mutex::new(None),
+        }
+    }
+
+    /// The first read of an undeclared file, or of a listed file that failed (damaged, or
+    /// being replaced by the launcher): the dataset must not be kept.
+    pub fn check(&self) -> Result<(), DomainError> {
+        self.problem
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+            .map_or(Ok(()), |p| Err(DomainError::Message(p)))
+    }
+
+    fn fail(&self, problem: String) -> Result<Vec<u8>, String> {
+        self.problem
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_or_insert_with(|| problem.clone());
+        Err(problem)
+    }
+}
+
+impl FileSource for DeclaredFiles<'_> {
+    fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    fn read(&self, name: &str) -> Result<Vec<u8>, String> {
+        if !self.set.is_match(&name.replace('\\', "/")) {
+            return self.fail(format!(
+                "{name}: read outside the domain's declared files (Domain::files, Domain::follows)"
+            ));
+        }
+        match self.inner.read(name) {
+            Err(e) if self.names.iter().any(|n| n.eq_ignore_ascii_case(name)) => {
+                self.fail(format!("cannot read an archive file: {e}"))
+            }
+            r => r,
+        }
     }
 }
 
@@ -109,6 +181,12 @@ pub trait Domain: Sync {
     fn files(&self) -> &'static [&'static str] {
         &[]
     }
+    /// More archive files the domain may read, found by following what `files` hold (`moreFiles`).
+    /// Together with `files` the only ones it can read ([`DeclaredFiles`]), and what decides
+    /// whether a game patch makes its dataset be read again ([`crate::inputs`]).
+    fn follows(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// Whether output resolves `@keys` (`needsLocalization`).
     fn needs_localization(&self) -> bool {
         false
@@ -136,6 +214,40 @@ pub fn field<T: serde::Serialize>(
 mod tests {
     use super::*;
     use crate::fixtures::MemFiles;
+
+    struct Broken(Vec<String>);
+    impl FileSource for Broken {
+        fn names(&self) -> &[String] {
+            &self.0
+        }
+        fn read(&self, name: &str) -> Result<Vec<u8>, String> {
+            Err(format!("{name}: CRC"))
+        }
+    }
+
+    #[test]
+    fn only_declared_files_can_be_read_and_a_failed_read_is_kept() {
+        let mut f = MemFiles::default();
+        f.insert(r"Data\Scripts\Loadouts\a.xml", vec![1]);
+        f.insert(r"Data\Other\b.xml", vec![2]);
+        let d = DeclaredFiles::new(&f, &["Data/Scripts/Loadouts/**"]);
+        assert_eq!(d.names(), [r"Data\Scripts\Loadouts\a.xml"]);
+        assert_eq!(d.read(r"data\scripts\loadouts\A.xml").unwrap(), vec![1]);
+        // Declared, not in the archive: the domain's own matter.
+        assert!(d.read(r"Data\Scripts\Loadouts\none.xml").is_err());
+        assert!(d.check().is_ok());
+        assert!(d.read(r"Data\Other\b.xml").is_err());
+        assert!(d.check().unwrap_err().to_string().contains("declared"));
+
+        let none = DeclaredFiles::new(&f, &[]);
+        assert!(none.names().is_empty());
+        assert!(none.read(r"Data\Other\b.xml").is_err());
+
+        let broken = Broken(vec![r"Data\Scripts\Loadouts\a.xml".into()]);
+        let d = DeclaredFiles::new(&broken, &["Data/Scripts/Loadouts/**"]);
+        assert!(d.read(&broken.0[0]).is_err());
+        assert!(d.check().unwrap_err().to_string().contains("CRC"));
+    }
 
     #[test]
     fn files_match_like_starbreaker() {

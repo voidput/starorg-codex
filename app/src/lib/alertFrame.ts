@@ -17,6 +17,9 @@
  * It follows alerts as they fire, never frames: the PC's rules fire an alert again only after
  * its own cooldown, so a repeating alert restarts the frame at that pace and no faster. A newer
  * alert as severe or more restarts it in its colour; a lesser one while it shows leaves it.
+ *
+ * With it goes one line of words, the alert's own (AlertNow.svelte, `nextNow`): the same choice of
+ * alert, shown 6, 4 or 3 s, closed by a tap.
  */
 import type { AlertSeverity, TelemetryAlert } from './contract/telemetry.ts';
 
@@ -67,12 +70,12 @@ export interface FrameMotion {
  * The most severe of the alerts that fired with one event (the first of the most severe), or
  * null when none shows: a Game.log event's sound (`sound_only`) has no banner and no frame.
  */
-export function topFired(fired: readonly Pick<TelemetryAlert, 'rule' | 'severity' | 'sound_only'>[]): { rule: string; severity: AlertSeverity } | null {
-  let top: { rule: string; severity: AlertSeverity } | null = null;
+export function topFired(fired: readonly Pick<TelemetryAlert, 'rule' | 'severity' | 'sound_only' | 'text'>[]): { rule: string; severity: AlertSeverity; text: string } | null {
+  let top: { rule: string; severity: AlertSeverity; text: string } | null = null;
   for (const a of Array.isArray(fired) ? fired : []) {
     if (a.sound_only || !known(a.severity)) continue;
     const sev: AlertSeverity = a.severity;
-    if (!top || RANK[sev] > RANK[top.severity]) top = { rule: a.rule, severity: sev };
+    if (!top || RANK[sev] > RANK[top.severity]) top = { rule: a.rule, severity: sev, text: a.text };
   }
   return top;
 }
@@ -98,4 +101,39 @@ export function nextFrame(cur: FrameShown | null, fire: FrameFire | null, now: n
 /** The frame's motion for a severity; `reduced`: no blink, steady for the same time. */
 export function frameMotion(severity: AlertSeverity, reduced: boolean): FrameMotion {
   return { pulses: reduced ? 0 : FRAME_PULSES[severity], stepMs: PULSE_STEP_MS, showMs: FRAME_SHOW_MS[severity] };
+}
+
+// ---- The alert in words ----------------------------------------------------------------------------
+
+/** How long the words show. */
+export const NOW_SHOW_MS: Readonly<Record<AlertSeverity, number>> = { critical: 6000, warn: 4000, info: 3000 };
+/** A tap within this of the words appearing was meant for what is under them. */
+export const NOW_TAP_AFTER_MS = 400;
+/** The severity in a word: never told by the colour alone. */
+export const SEVERITY_WORD: Readonly<Record<AlertSeverity, string>> = { critical: 'Critical', warn: 'Warning', info: 'Notice' };
+
+/** An alert that fired with its words, and when it came (Unix ms). */
+export interface NowFire extends FrameFire {
+  text: string;
+  at: number;
+}
+
+export interface NowShown {
+  seq: number;
+  severity: AlertSeverity;
+  text: string;
+  until: number;
+}
+
+/**
+ * The words after `fire` at `now`: a newer alert as severe or more takes the place of the one
+ * showing, a lesser one waits for nothing (it is in the sound and the Alerts panel), one that came
+ * longer ago than its time (a page opened since) is not shown again.
+ */
+export function nextNow(cur: NowShown | null, fire: NowFire | null, now: number): NowShown | null {
+  const live = cur && cur.until > now ? cur : null;
+  if (!fire || !known(fire.severity) || !fire.text) return live;
+  if (live && (fire.seq === live.seq || RANK[fire.severity] < RANK[live.severity])) return live;
+  const until = fire.at + NOW_SHOW_MS[fire.severity];
+  return until > now ? { seq: fire.seq, severity: fire.severity, text: fire.text, until } : live;
 }

@@ -59,6 +59,9 @@ export const NO_INSTALL_BOX: HomeBox = {
   buttons: [{ action: 'find-game', label: 'Find my game', writes: false }],
 };
 
+/** An apply (or setup) would change this channel's game file: not when it is up to date. */
+export const needsApply = (ch: ChannelSummary): boolean => !ch.set_up || ch.interrupted_apply || !!foreignOf(ch) || ch.status.state !== 'applied';
+
 /**
  * Every condition of the channel that asks something of the player, most urgent first. The
  * first is the box; the rest show under it as short lines with their own buttons. Never empty:
@@ -69,7 +72,8 @@ export function homeBoxes(ch: ChannelSummary, queued = false): HomeBox[] {
   const out: HomeBox[] = [];
   const fc = foreignOf(ch);
   const name = ch.channel;
-  if (ch.game_running) {
+  // Nothing waits for the game to close: the player is not asked for anything.
+  if (ch.game_running && (queued || needsApply(ch))) {
     out.push({
       kind: 'running',
       tone: 'warn',
@@ -149,7 +153,7 @@ export function homeBoxes(ch: ChannelSummary, queued = false): HomeBox[] {
       kind: 'ok',
       tone: 'ok',
       title: 'Nothing to do',
-      body: `Changed your settings? Use Apply to ${name} at the top right.`,
+      body: ch.game_running ? `The game is running with your text. A change you make now can be applied once ${name} has closed.` : `Changed your settings? Use Apply to ${name} at the top right.`,
       buttons: [],
     });
   }

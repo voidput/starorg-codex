@@ -24,7 +24,7 @@ use crate::domain::{Domain, DomainError, ParseContext, field};
 use crate::entity::component;
 use crate::helpers_items::item_common::{attach_def, display_name, manufacturer_of};
 use crate::helpers_items::tags::{TagIndex, build_tag_index};
-use crate::localization::Localization;
+use crate::localization::{LocRefs, Localization, loc_refs};
 use crate::records::{GameRecord, at, ref_path, ref_path_str, str_};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -49,6 +49,9 @@ pub struct ItemTags {
     pub manufacturer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_template: Option<bool>,
+    /// `nameKey`, `descriptionKey`, `nameStatus`.
+    #[serde(flatten)]
+    pub loc: LocRefs,
     pub tags: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ammo_items: Option<Vec<String>>,
@@ -202,6 +205,11 @@ pub fn parse_item_tags(
         sub_type: sub_type.filter(|s| *s != "UNDEFINED").map(str::to_string),
         manufacturer: manufacturer_of(def),
         is_template: placeholder.then_some(true),
+        loc: loc_refs(
+            localization,
+            at(def, "Localization.Name"),
+            at(def, "Localization.Description"),
+        ),
         tags: paths,
         ammo_items: None,
     })
@@ -480,6 +488,7 @@ mod tests {
             body["items"],
             json!([{"name": "ksar_lmg_energy_01", "className": "ksar_lmg_energy_01",
                     "id": "id-ksar_lmg_energy_01", "type": "WeaponPersonal", "isTemplate": true,
+                    "nameKey": "nope", "nameStatus": "unresolved",
                     "tags": ["LootGeneration/CanGenerateAsLoot", "Weapon/FPS"]}])
         );
         assert_eq!(body["summary"]["canGenerateAsLoot"], 1);

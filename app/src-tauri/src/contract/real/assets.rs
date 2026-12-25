@@ -453,6 +453,7 @@ impl RealBackend {
         let before = assetcache::resolve(self.dirs(), &self.config_now(), None)
             .root()
             .to_path_buf();
+        let _cfg = self.config_lock();
         let mut cfg = self.config_now();
         assetcache::set_configured_dir(&mut cfg, dir);
         cfg.save(self.dirs()).map_err(io)?;

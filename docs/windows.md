@@ -13,10 +13,10 @@ get it, from the same code:
 |---|---|---|
 | Files | `StarOrg.Codex_<v>_x64-setup.exe` (NSIS, per user), `..._x64_en-US.msi`, CLI `starorg-codex-v<v>-windows-x86_64.zip` | Store listing (the release also carries the `.msix` sent to the Store) |
 | Signed | Yes, with Azure Artifact Signing since 0.0.2: the app exe, both installers and the CLI exe ([Code signing](#code-signing)). Prereleases (`X.Y.Z-beta.1` ...) are unsigned | Signed by Microsoft when published |
-| Updates | In the app (Settings -> Online and privacy -> Check for updates, off by default), signed with the updater key ([updates](updates.md)) | Only through the Store. The app never checks GitHub and never installs an update. With Check for updates on (off by default) it asks the Microsoft Store, through Windows, whether an update is waiting and offers **Open Microsoft Store** |
+| Updates | In the app (Settings > Online and privacy > Check for updates, off by default), signed with the updater key ([updates](updates.md)) | Only through the Store. The app never checks GitHub and never installs an update. With Check for updates on (off by default) it asks the Microsoft Store, through Windows, whether an update is waiting and offers **Open Microsoft Store** |
 | App data | `%APPDATA%\StarOrg Tools\Codex\` (config, data), `%LOCALAPPDATA%\StarOrg Tools\Codex\cache\` (extracted game text; the Developer mode asset cache in `assets\`, 1 GB by default or a folder you choose; MCP datasets in `mcp\`) | The same paths as the app sees them, but Windows redirects them into the package folder (`%LOCALAPPDATA%\Packages\<package>\LocalCache\...`), see [Store notes](#store-notes) |
 | CLI | In the zip | Not included |
-| Uninstall | Settings -> Apps. **Run Remove in the app first**: the uninstaller option that puts the game back to stock (spec 2) is not built yet | Settings -> Apps. **Run Remove in the app first**: a Store package cannot run code when it is uninstalled |
+| Uninstall | Settings > Apps. **Run Remove in the app first**: the uninstaller option that puts the game back to stock (spec 2) is not built yet | Settings > Apps. **Run Remove in the app first**: a Store package cannot run code when it is uninstalled |
 
 All uninstall steps and data folders: [uninstall](uninstall.md).
 
@@ -124,8 +124,8 @@ equivalent in the RSI Launcher, so you trigger it yourself or let Task Scheduler
 
 **In the app:** quit the game, open **Blueprints** (it reads the new `Received Blueprint` lines
 from `Game.log` and `logbackups`), then **Home -> Apply**: a channel with new blueprints shows
-**Stale** ("owned blueprints"). After a character reset: Blueprints -> **Fix owned blueprints**
--> **Re-scan game logs**, then apply.
+**Stale** ("owned blueprints"). After a character reset: Blueprints > **Fix owned blueprints** >
+**Re-scan game logs**, then apply.
 
 **From a terminal** (the CLI zip, see [Install](#install-direct-download)):
 
@@ -172,7 +172,7 @@ the Store app, use the in-app steps above.
 
 ## Updates per flavour
 
-- **Direct download:** off until you turn on Settings -> Online and privacy -> Check for updates. Then the
+- **Direct download:** off until you turn on Settings > Online and privacy > Check for updates. Then the
   NSIS and MSI installs update in the app (download, signature check against our key, install,
   restart). The portable CLI is updated by downloading the new zip. Details: [updates](updates.md).
 - **Microsoft Store:** the same **Check for updates** switch (off by default), but the app never
@@ -188,6 +188,10 @@ the Store app, use the in-app steps above.
 
 ## Store notes
 
+- The Store version has the same plugins as the direct download (Settings > Add-ons >
+  Plugins: Live telemetry, the telemetry bridge, the local MCP server), except device lights:
+  Virpil LEDs reads "Not in the Microsoft Store version" until HID access from the package is
+  checked ([Virpil LEDs on Windows](#virpil-leds-on-windows)).
 - Desktop apps from the Store run with a package identity, and Windows redirects the app's writes
   to `%APPDATA%` and `%LOCALAPPDATA%` into the package's private folder. So the Store version and a
   direct-download copy (or the CLI) keep **separate** settings and backups, and uninstalling the
@@ -196,14 +200,14 @@ the Store app, use the in-app steps above.
   Store app is removed. Use **Remove** (or `starorg-codex remove --all` from the zip) first.
 - Writes to the game folder go to the real folder (it is not part of the package), so the
   launcher's "Verify files" or a game patch behave as with the direct download.
-- The relay's join link (`starorg-codex://relay/join?...`,
-  [user guide](user-guide.md#share-with-a-relay)) is registered by the package manifest
-  (`app/scripts/msix.ts`). The Store version never writes the link to the registry itself. The
-  installer (NSIS) registers it for your user. A portable or dev copy registers it when it
-  starts, but never over a copy that is installed.
-  **Not in this version:** release builds of this version leave sharing with a relay out. A
-  portable or dev copy does not register the link when it starts, and the app ignores every
-  such link (Activity says so), also when the installer or the Store package registered it.
+- The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
+  with its search filled in ([user guide](user-guide.md#links-that-open-a-screen)), and the
+  relay's join link (`starorg-codex://relay/join?...`,
+  [user guide](user-guide.md#share-with-a-relay)) fills in a dialog you confirm. The package
+  manifest (`app/scripts/msix.ts`) registers the link; the Store version never writes it to the
+  registry itself. The installer (NSIS) registers it for your user. A portable or dev copy
+  registers it when it starts, but never over a copy that is installed. To test it, run
+  `start starorg-codex://open/loot?q=Compboard` in a command prompt.
 
 ## Live telemetry on Windows
 
@@ -236,14 +240,32 @@ Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-
   networks** unticked. If you pressed Cancel, or a phone cannot reach the PC, allow
   `starorg-codex-app.exe` for Private networks in Windows Security -> Firewall & network
   protection -> Allow an app through firewall, and check that Windows treats your home
-  network as **Private** (Settings -> Network & internet -> your connection -> Network
+  network as **Private** (Settings > Network & internet > your connection > Network
   profile type).
 - **Stream overlay (OBS)** listens on `127.0.0.1` only (port 8768 unless you change it): OBS
-  on the same PC reaches it without a firewall question.
+  on the same PC reaches it without a firewall question. **Add to OBS** connects to OBS's own
+  WebSocket server on `127.0.0.1` (port 4455 unless changed in OBS under Tools > WebSocket
+  Server Settings), so it needs no firewall rule either. A remembered OBS password is in
+  Windows Credential Manager (a `starorg-codex` entry named `obs-websocket`).
 - **Microsoft Store version:** the package is a full-trust desktop app (`runFullTrust`), so it
   listens like the direct download and needs no extra package capability. Windows may ask the
   firewall question again after a Store update, because the app's folder changes with each
   version; this has not been checked on a real Store install yet.
+
+## Virpil LEDs on Windows
+
+Device lights ([user guide](user-guide.md#devices-experimental)) talk to a Virpil device's
+control interface through Windows' own HID support: no driver to install is expected (to be
+checked). Nothing is measured on Windows yet:
+
+- **Virpil lights do nothing yet.** Until device support is measured in, the app lists Virpil
+  devices and sends nothing to them.
+- Running next to **VPC Configurator** is not blocked; whether both can use the device at once
+  is not checked yet. A failed write shows as "The device stopped answering" with **Try again**.
+- The game holds the joystick interface; the app opens only the control interface, never the
+  joystick one.
+- The **Microsoft Store version** has no device lights ("Not in the Microsoft Store version"):
+  whether a Store package may open a HID device is not checked yet.
 
 ## Troubleshooting
 
@@ -260,13 +282,14 @@ Both are off until you turn them on ([LAN view](user-guide.md#lan-view-phone-or-
 | The window stays blank | Install or repair the WebView2 runtime from Microsoft, then restart the app |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |
 | `starorg-codex` is not recognized | The CLI folder is not on `PATH`: see [Install](#install-direct-download), or call it by full path |
-| Developer mode or the MCP server refuses a dataset ("needs about 4.1 GB, more than the ... memory limit allows") | Raise Settings -> Advanced -> Memory limit (default 5 GB or half the RAM). Each worker stops itself at 90% of the limit; Windows has no hard cap |
+| Developer mode or the MCP server refuses a dataset ("needs about 4.1 GB, more than the ... memory limit allows") | Raise Settings > Advanced > Memory limit (default 5 GB or half the RAM). Each worker stops itself at 90% of the limit; Windows has no hard cap |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. Update the GPU driver and check that hardware acceleration is not turned off for the GPU. "Export .glb" works either way; open the file in Blender |
+| Live telemetry alert sounds work, then stop, then work again | The app keeps its sound running: it starts it again when a window gets focus or is shown, after a headset or speaker change, and on any click or key. Its windows let WebView2 play sound without a click first (`--autoplay-policy=no-user-gesture-required`), and while the display window's sound is not running the main window plays the alerts. A spoken callout that hangs is reset before the next one. If it still happens, note what changed just before (minimised, game in front, display opened, headset switched) and attach the diagnostics report |
 | Developer mode: a sound will not play ("The app's webview could not play…") | WebView2 plays the converted sound itself and needs no extra codecs; repair the WebView2 runtime and restart the app. Exporting the sound and playing it in another player works either way |
-| Blueprints shows your character twice, or missions mark nothing `[Owned]` | A character reset gives a new id. Same account and name are merged on their own (the store is backed up first under the channel's `blueprints\backups\`). Otherwise: Blueprints -> Fix owned blueprints -> Re-scan game logs or Re-import from Smart Citizen into your current character, or choose "Any of my characters"; then re-apply. Command line: `starorg-codex blueprints rescan --dry-run`, `blueprints reimport --character <name> --dry-run` |
-| The game wiped your blueprints but the app still marks them `[Owned]` | Blueprints -> Fix owned blueprints -> Reset blueprints, pick the character (and the day of the wipe if you have played since); then re-apply. Old logs do not bring them back. Command line: `starorg-codex blueprints reset --character <name> --dry-run` |
+| Blueprints shows your character twice, or missions mark nothing `[Owned]` | A character reset gives a new id. Same account and name are merged on their own (the store is backed up first under the channel's `blueprints\backups\`). Otherwise: Blueprints > Fix owned blueprints > Re-scan game logs or Re-import from Smart Citizen into your current character, or choose "Any of my characters"; then re-apply. Command line: `starorg-codex blueprints rescan --dry-run`, `blueprints reimport --character <name> --dry-run` |
+| The game wiped your blueprints but the app still marks them `[Owned]` | Blueprints > Fix owned blueprints > Reset blueprints, pick the character (and the day of the wipe if you have played since); then re-apply. Old logs do not bring them back. Command line: `starorg-codex blueprints reset --character <name> --dry-run` |
 
-Diagnostics (Activity -> Diagnostics) exports a report with user names and home paths replaced.
+Diagnostics (Activity > Diagnostics) exports a report with user names and home paths replaced.
 Attach it to a bug report.
 
 ## Code signing
@@ -287,7 +310,7 @@ Owner setup (once):
 3. Create a **certificate profile** (Public Trust).
 4. Create an **App registration** (Entra ID) with a client secret, and give it the role
    *Artifact Signing Certificate Profile Signer* on the account.
-5. Add to the repo (Settings -> Secrets and variables -> Actions):
+5. Add to the repo (Settings > Secrets and variables > Actions):
    - secrets `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`;
    - variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`.
 6. Next release: the app job log says nothing about "not code-signed". The jobs check the
@@ -317,7 +340,7 @@ install by double-click. Without the three `MSIX_*` variables the job skips with
 Partner Center rejects a package whose version starts with 0 (Microsoft Learn, "App package
 requirements for MSIX app": each of the four parts is 0-65535, "except for the first section,
 which cannot be 0"). Decision (2026-11-15): the package version is the app version plus `.0`,
-with no offset, so the Store, Settings -> Apps and the About box show the same number; therefore
+with no offset, so the Store, Settings > Apps and the About box show the same number; therefore
 **0.x releases get no Store package** and the first Store release is app version **1.0.0**.
 For a 0.x release the store job ends with the notice "No Store package for 0.x.y" and the rest
 of the release is unaffected; `app/scripts/msix.ts` refuses a 0.x version too
@@ -353,7 +376,7 @@ Owner setup:
 7. Certification notes for the tester: "Needs a Star Citizen install to apply. Without one, the
    setup wizard shows 'No Star Citizen install found'. With the default settings the app makes
    two kinds of request, both to public GitHub repositories: prebuilt game data for the
-   installed build (Settings -> Game) and text fixes from patch repositories (Settings ->
+   installed build (Settings > Game) and text fixes from patch repositories (Settings >
    Online and privacy); with both off it makes none."
 
 Age rating (IARC questionnaire): a utility, not a game; no violence, sexual content, gambling or

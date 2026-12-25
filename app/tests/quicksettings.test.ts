@@ -57,15 +57,15 @@ test('the drawer: shared stores only, LAN view and the overlay only in a build w
   assert.match(panel, /lan\.configure\(\{ \.\.\.lst\.settings, enabled: on \}\)/);
   assert.match(panel, /overlay\.configure\(on, ost\.port\)/);
   assert.match(panel, /overlay\.copy\(view\.url\)/);
-  assert.match(panel, /displayWin\.toggle\(\)/);
+  assert.match(panel, /<DisplayButton /);
   assert.match(panel, /autoOpenSetting\.set\('open', on\)/);
-  assert.match(panel, /<DisplayModeSetting label="Window mode" stack \/>/);
+  assert.match(panel, /<DisplayModeSetting label=\{modeSlot === 1 \? 'Window mode' : .*\} stack slot=\{modeSlot\} \/>/);
   // "Pair a device" opens the page's pairing drawer; the page then closes this one.
   assert.match(panel, /function pairDevice\(\) \{\s*telePanels\.pairOpen = true;/);
   assert.match(src('components/screens/TelemetryScreen.svelte'), /if \(telePanels\.pairOpen\) untrack\(\(\) => \(\(relay\.panelOpen = false\), \(telePanels\.quickOpen = false\)\)\)/);
   // Links to the full cards in Settings.
   assert.match(panel, /openSettings\('lan-view'\)/);
-  assert.match(panel, /openSettings\('stream-overlay'\)/);
+  assert.match(panel, /app\.go\('share-overlay'\)/);
   // Never the mode or the channel: they rewrite USER.cfg and ask first.
   assert.ok(!panel.includes('TelemetrySection'));
   assert.ok(!/\btelemetry\.(save|configure|setMode|setChannel)/.test(panel), 'no Live telemetry mode or channel change');
@@ -81,5 +81,5 @@ test('the overlay card copies through the same store call as the drawer', () => 
   assert.match(card, /<Card\.Root id="stream-overlay"/);
   assert.match(src('components/settings/LanSection.svelte'), /<Card\.Root id="lan-view"/);
   const settings = src('components/settings/TelemetryCategory.svelte');
-  assert.ok(settings.includes('<LanSection />') && settings.includes('<OverlaySection />'), 'Settings shows both cards');
+  assert.ok(settings.includes('<LanSection />') && !settings.includes('OverlaySection'), 'Settings has LAN view; the overlay has its own page');
 });

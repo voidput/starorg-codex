@@ -8,6 +8,7 @@
 //! numbers but not how the game samples it.
 
 use super::mined::ore_core;
+use crate::helpers_world::phi;
 use serde::{Deserialize, Serialize};
 
 /// The curve numbers, as the dataset writes them.
@@ -144,21 +145,6 @@ pub(crate) fn resource_core(name: &str) -> String {
         .find_map(|p| lower.strip_prefix(p).filter(|r| !r.is_empty()))
         .unwrap_or(&lower);
     ore_core(s)
-}
-
-/// Abramowitz-Stegun 7.1.26 (error below 1.5e-7).
-fn erf(x: f64) -> f64 {
-    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
-    let y = 1.0
-        - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t
-            + 0.254_829_592)
-            * t
-            * (-x * x).exp();
-    if x < 0.0 { -y } else { y }
-}
-
-fn phi(x: f64, mean: f64, sd: f64) -> f64 {
-    0.5 * (1.0 + erf((x - mean) / (sd * std::f64::consts::SQRT_2)))
 }
 
 /// Estimated share (0..1) of rolls at or above `at` on curve `r`: integer rolls on a normal

@@ -4,7 +4,7 @@
  * shows. The data comes from `mining_list` (summaries) and `mining_detail` (one mineral),
  * typed in `starorg_mcp::mining`.
  */
-import type { PlaceSummary, Difficulty, MineralSummary, MiningGrade, MiningPlace, MiningTool, PatchSize, PlaceBody, PlaceQuality, QualityRange } from './contract/types';
+import type { PlaceSummary, Difficulty, MineralSummary, MiningGrade, MiningPlace, MiningScanMatch, MiningTool, PatchSize, PlaceBody, PlaceQuality, QualityRange } from './contract/types';
 import { matchesWords } from './shops.ts';
 
 /** The kind chips: every kind of mining, then the three the rocks name. */
@@ -465,4 +465,41 @@ export function filterPlaces(places: PlaceSummary[] | null | undefined, query: s
       const hay = [p.place, p.system ?? '', ...p.ores.map((o) => o.name)].join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     });
+}
+
+// ---- Signature lookup (MiningSignature.svelte; the answer is `mining_scan`) --------------------------
+
+/** Highest number looked up (`SCAN_MAX` in Rust). */
+export const SIGNATURE_MAX = 1_000_000;
+/** Lookups kept for the session. */
+export const RECENT_MAX = 6;
+
+/** A typed signature: whole digits, thousands marks allowed ("7,170", "7 170"); null for anything else. */
+export function parseSignature(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+$/.test(t) && !/^\d{1,3}([.,'\s]\d{3})+$/.test(t)) return null;
+  const n = Number(t.replace(/\D/g, ''));
+  return n > 0 && n <= SIGNATURE_MAX ? n : null;
+}
+
+/** The lookups with `n` first, each once, at most {@link RECENT_MAX}. */
+export function pushRecent(recent: readonly number[], n: number): number[] {
+  return [n, ...recent.filter((x) => x !== n)].slice(0, RECENT_MAX);
+}
+
+const num = (n: number) => Math.round(n).toLocaleString('en-US');
+const listed = (names: string[] | null | undefined, more: number): string => {
+  const l = Array.isArray(names) ? names : [];
+  return l.length ? `${l.join(', ')}${more > 0 ? ` +${more} more` : ''}` : '';
+};
+
+/** One match in words: "2 x Gold (Ore)", "2 x 3,585", "off by 10 (the scan is higher)", what it can hold. */
+export function scanMatchText(m: MiningScanMatch): { count: string; rock: string; sum: string; off: string; holds: string } {
+  return {
+    count: `${m.rocks} ×`,
+    rock: listed(m.names, m.more_names) || 'A rock without a name in the data',
+    sum: `${m.rocks} × ${num(m.rock_signature)} = ${num(m.rocks * m.rock_signature)}`,
+    off: m.off === null ? '' : `off by ${num(Math.abs(m.off))}`,
+    holds: listed(m.holds, m.more_holds),
+  };
 }

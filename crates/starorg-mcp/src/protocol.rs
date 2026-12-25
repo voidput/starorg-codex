@@ -5,8 +5,10 @@
 //! for HTTP, a web framework; this server only ever answers one local client's requests in
 //! order. Transports ([`crate::stdio`], `http`) hand each message to [`Server::handle`].
 
+use crate::store::{ToolError, ToolResult};
 use crate::tools::Tools;
 use serde_json::{Map, Value, json};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Instant;
 
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -53,8 +55,10 @@ impl Server {
         Self {
             instructions: format!(
                 "Read-only Star Citizen game data from this computer's install (channels: {}; default {default}). \
-                 Start with `search` to find keys, then `item`, `how_to_obtain`, `where_found`, `where_mined`, `where_to_buy`, \
-                 `mission`, `compare`, `string` or `diff`. The first question about a build extracts the datasets \
+                 Tools take plain names: call the answering tool directly and use `search` only when a name misses. Tools: `item`, `how_to_obtain`, `where_found`, `where_mined`, `where_to_buy`, \
+                 `mission`, `compare`, `string` or `diff`. `scan_signature` names the rocks behind a mining scanner number. `contract`, `reputation` and `reward_pools` answer what contracts need and give; \
+                 `law`, `refine`, `travel`, `cargo` and `rules` cover crimes, refining, quantum travel time, cargo capacity and global settings; `planet` what spawns on a body's grounds. `where_found` also covers harvestables (plants: where they grow) \
+                 and `item` gives a craftable item's stat range by material quality (`crafted`). The first question about a build extracts the datasets \
                  it needs from Data.p4k (seconds to a minute, once per build). Shop prices are UEX data (player-reported) \
                  and only present when the UEX files are in the app cache.",
                 tools.store.channel_names().join(", ")
@@ -87,16 +91,39 @@ impl Server {
         }
     }
 
+    /// The tool's answer. A panic in a tool is that call's error, not the end of a server
+    /// that other questions still go to (over stdio it would take the process down).
+    fn call(&self, name: &str, args: &Map<String, Value>) -> ToolResult<Value> {
+        // Unwind safe: every lock of the store and the tools is taken poison or not, and
+        // holds values that are replaced whole.
+        catch_unwind(AssertUnwindSafe(|| self.tools.call(name, args))).unwrap_or_else(|_| {
+            Err(ToolError(format!(
+                "{name} failed with an internal error; other questions still work. Please report it with the question that caused it"
+            )))
+        })
+    }
+
+    /// The answer to a message that cannot be read at all.
+    pub fn unreadable(&self, why: &str) -> Value {
+        error(Value::Null, code::PARSE, &format!("parse error: {why}"))
+    }
+
     fn one(&self, msg: &Value, log: &mut Vec<Handled>) -> Option<Value> {
         let Some(obj) = msg.as_object() else {
             return Some(error(Value::Null, code::INVALID_REQUEST, "not an object"));
         };
         let method = obj.get("method").and_then(Value::as_str);
         let id = obj.get("id").cloned();
-        let (Some(method), Some(id)) = (method, id) else {
-            // A notification (no id) or a response to us (no method): nothing to answer.
-            if method.is_none() && obj.get("id").is_none() {
-                return Some(error(Value::Null, code::INVALID_REQUEST, "no method"));
+        let (Some(method), Some(id)) = (method, id.clone()) else {
+            // A notification (no id) or a response to us (a result or an error): nothing to
+            // answer. Anything else without a method is a broken request, and its sender
+            // would wait for ever without an answer.
+            if method.is_none() && !obj.contains_key("result") && !obj.contains_key("error") {
+                return Some(error(
+                    id.unwrap_or(Value::Null),
+                    code::INVALID_REQUEST,
+                    "no method",
+                ));
             }
             return None;
         };
@@ -136,15 +163,16 @@ impl Server {
             "tools/call" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
                 entry.tool = Some(name.to_string());
-                let args = params
-                    .get("arguments")
-                    .and_then(Value::as_object)
-                    .unwrap_or(&empty);
-                if !self.tools.definitions().iter().any(|d| d.name == name) {
+                let given = params.get("arguments").filter(|a| !a.is_null());
+                let args = given.and_then(Value::as_object).unwrap_or(&empty);
+                if given.is_some_and(|a| !a.is_object()) {
+                    entry.ok = false;
+                    error(id, code::INVALID_PARAMS, "arguments must be an object")
+                } else if !self.tools.definitions().iter().any(|d| d.name == name) {
                     entry.ok = false;
                     error(id, code::INVALID_PARAMS, &format!("unknown tool {name:?}"))
                 } else {
-                    match self.tools.call(name, args) {
+                    match self.call(name, args) {
                         Ok(v) => result(
                             id,
                             json!({"content": [{"type": "text", "text": starorg_gamedata::output::to_js_json_compact(&v)}],

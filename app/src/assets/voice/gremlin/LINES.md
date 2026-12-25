@@ -36,6 +36,7 @@ fallback in docs/plans/specs/alert-sounds.md (this computer's voice).
 | `ping_high` | "Ping's high! Everything's so laggy!" |
 | `proximity_warning` | "Too close! Too close! Something's RIGHT there!" |
 | `qt_arrived` | "We made it! Quantum travel done!" |
+| `qt_available` | "Quantum drive's ready! Let's get out of here!" |
 | `quantum_low` | "Quantum fuel low! No more space-hopping for us!" |
 | `radiation` | "Radiation! I think I'm starting to glow!" |
 | `radiation_critical` | "Radiation critical! Get out, get out, get OUT!" |

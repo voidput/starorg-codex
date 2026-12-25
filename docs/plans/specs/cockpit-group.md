@@ -17,6 +17,51 @@ display window: monitor, Windowed / Borderless / Fullscreen, what it shows).
 
 User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#the-cockpit-group-in-the-sidebar).
 
+## Built so far
+
+2.0 (2026-12-24, owner: "tree it more", also for Sharing and the sidebar) replaced the flat group.
+Where a section below differs, this one is right.
+
+- **Tree** (`COCKPIT_GROUP` in `nav.ts`): `telemetry` › `tele-missions`; `tele-sharing` ›
+  `share-bridge`, `share-relay`, `share-lan`; `share-overlay` on its own (owner, 2026-12-24); `tele-screens` (Cockpits) › `tele-designer`;
+  `devices` only while its plugin is on. Two levels, no more. App stays
+  flat (two short entries read better than a branch). A way of sharing this build does not have is
+  left out (`CockpitParts.without`).
+- **Sidebar** (`Sidebar.svelte`): a parent opens its own page; a separate arrow opens or closes its
+  branch (`starorg:nav-open`). Going to a page opens its branch before the paint. Buttons in nested
+  lists with `aria-expanded` on the arrow, not `role=tree`; one tab stop, keys from `stepTree`
+  (`lib/navTree.ts`, shared with the Settings tree) over `shownItems`. Collapsed: parents only, their
+  pages in a menu on click (also with Enter or Space). Off ways of sharing are dimmed and say "(off)" to
+  screen readers. The list scrolls by itself; the version block stays.
+- **Live telemetry off**: the group is the one entry Live telemetry. Every page of the group but the
+  Designer shows `TelemetryOff.svelte` (the texts are in `lib/cockpitOff.ts`). While the status is
+  not read yet nothing is drawn, so nothing goes from on to off.
+- **Sharing** (`SharingScreen.svelte`): three rows with a state and one line (`lib/share.ts`,
+  `stores/shareState`). Each page is `SharePage.svelte` with the same component as in Settings. Off:
+  `PluginOff` for the bridge and the relay, the switch and one line for LAN view and the overlay.
+- **Cockpits** (`CockpitsScreen.svelte`, page id `tele-screens`; owner, 2026-12-24: "make it more
+  streamlined") took in Screens, Display window and most of Cockpit view:
+  - `OpenNow.svelte`: the open displays (screen picker, mode, monitor, Close), Close all, Save as a
+    set, the sets as buttons.
+  - The gallery: yours, `ReadyMade.svelte`, `PackScreens.svelte` (both take the card's buttons as
+    a snippet), Classic pages last. `OpenOn.svelte` is a card's **Open** (own display, or to the
+    front; all in use: the menu asks which to replace) and **Open on…** (display 1 to 3, this
+    window, `devicesFor` phones and tablets, Edit, Duplicate).
+  - `DisplaySettings.svelte` (the former Display window page), closed by default.
+  - `tele-view` (Cockpit view) stays a page, not listed: `parentOf` is Cockpits, the sidebar marks
+    Cockpits, **Back to Cockpits** leads back. With nothing to show it goes to Cockpits.
+  - `landingOf` maps the older id `tele-display` to Cockpits with Display settings open, for
+    `?screen=` and `app.go`.
+- **What a display opens with** (`firstOpen` in `lib/displaySets.ts`, asked by the button, the menu
+  and the open with the game): a stored screen, or `starorg.cockpit.<window>.chosen` = `1` (written
+  with every choice, also Classic pages and a set's line), stays. Neither: Full dashboard, stored
+  like a pick; when the display was open before (it wrote `starorg.telemetry.display.shown`, which only an open
+  display does, from 1.12), a toast says so, once, and stays until dismissed. Display settings shows
+  what a display opens with (`opensWith`), so Classic pages is a pick there. A
+  stored nothing still means the classic pages for a chosen display, a set and a device.
+- Every older id, `?screen=` value and open link still names its page (`tests/nav.test.ts`). The
+  palette names the parent ("Sharing: Team relay", `fullLabel`).
+
 ## Sidebar
 
 - `app/src/lib/nav.ts`: `COCKPIT_GROUP` (label `Cockpit`) with `telemetry` (Live telemetry,
@@ -56,11 +101,11 @@ User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#
 | Connection, Data and recording, Alerts and sounds | Settings > Live telemetry | Quick settings drawer (some) | unchanged |
 | Bridge | `BridgeSection` over `lib/stores/bridge` | Settings > Live telemetry and Cockpit > Sharing | the same component, the same store |
 | LAN view (incl. pairing, QR) | `LanSection` (a titled card) and the "Pair a device" drawer (`PairDrawer`), both over `lib/stores/lan` | Settings > Live telemetry, Cockpit > Sharing, the Live page's and Sharing's "Pair a device" drawer | one store (reads Rust every 2 s while shown), one `PairingPanel` for the window and the accept prompt |
-| Relay | `RelaySection` over `lib/stores/relay` | the Live page's Relay settings drawer and Cockpit > Sharing | the same component, the same store; Settings' "Open relay settings" now opens Sharing |
-| Display window mode | `DisplayModeSetting` (Rust + `starorg.telemetry.display.frame`) | Settings > Live telemetry and Cockpit > Display window | the same component (`label` prop: "Window mode" on the page) |
-| Display window monitor, fullscreen at open | Cockpit > Display window only | Settings links there | `starorg.telemetry.display.window` (the display's own saved geometry) |
-| Display window page | the display's own tabs and Cockpit > Display window | | `starorg.telemetry.display.page`; the open display follows the `storage` event and says what it shows now under `starorg.telemetry.display.shown` (following included) |
-| Display open / closed | `lib/stores/displayWin.svelte.ts` | Live page button and Display window page | one store, refcounted follow of `telemetry_display_status` and the `telemetry-display` event |
+| Relay | `RelayPanel` over `lib/stores/relay` | the Live page's Relay settings drawer and Cockpit > Sharing | the same component, the same store; Settings' "Open relay settings" now opens Sharing |
+| Display window mode | `DisplayModeSetting` (Rust + `starorg.telemetry.display.frame`) | Settings > Live telemetry and Cockpits > Display settings | the same component (`label` prop: "Window mode" on the page) |
+| Display window monitor, fullscreen at open | Cockpits > Display settings only | Settings links there | `starorg.telemetry.display.window` (the display's own saved geometry) |
+| Display window page | the display's own tabs and Cockpits > Display settings | | `starorg.telemetry.display.page`; the open display follows the `storage` event and says what it shows now under `starorg.telemetry.display.shown` (following included) |
+| Display open / closed | `lib/stores/displayWin.svelte.ts` | Live page button and Cockpits | one store, refcounted follow of `telemetry_display_status` and the `telemetry-display` event |
 
 Nothing is copied into page-local state: every page reads the store or the saved key and
 writes through the same call. Settings keeps all its sections, so search (`SETTINGS_INDEX`)
@@ -73,7 +118,7 @@ and `app.settingsSection` deep links land where they did.
 - `settingsSection` ids (`telemetry`, `telemetry-alerts`, `telemetry-bridge`, `lan-view`,
   `tele-relay`, `tele-display-mode`, ...), and the quick settings' **All telemetry settings**.
 
-## Display window page (`DisplayWindowScreen.svelte`)
+## Display settings (`DisplaySettings.svelte`, the former Display window page)
 
 - New command `telemetry_display_monitors` -> `DisplayMonitors { monitors: [{ name, x, y,
   width, height, scale, primary }], can_place }` (display.rs `monitor_list`, `monitors_now`;

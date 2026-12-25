@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::watch;
@@ -50,6 +50,12 @@ pub const HEARTBEAT: Duration = Duration::from_secs(5);
 pub const KEEPALIVE: Duration = Duration::from_secs(45);
 pub const BACKOFF_MIN: Duration = Duration::from_secs(1);
 pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
+/// A connection that held this long starts the backoff over; a shorter one does not.
+const STEADY: Duration = Duration::from_secs(60);
+/// A send the socket does not take within this is a lost connection.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+/// The wait for the close frame of a connection we end.
+const GOODBYE_TIMEOUT: Duration = Duration::from_secs(2);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const WELCOME_TIMEOUT: Duration = Duration::from_secs(15);
 /// An "approve" room keeps a newcomer waiting up to 10 minutes.
@@ -230,6 +236,8 @@ pub struct Publisher {
     tx: watch::Sender<Inputs>,
     status: watch::Receiver<Status>,
     sent: Arc<AtomicU64>,
+    /// The code of the relay's last close frame; 0: none ([`Publisher::close_code`]).
+    code: Arc<AtomicU16>,
     task: Option<tokio::task::JoinHandle<()>>,
     gate: Arc<HelloGate>,
 }
@@ -285,11 +293,20 @@ impl Publisher {
         let (status_tx, status) = watch::channel(Status::Off);
         let sent = Arc::new(AtomicU64::new(0));
         let gate = Arc::new(HelloGate::default());
-        let task = rt.spawn(run(config, rx, status_tx, sent.clone(), gate.clone(), open));
+        let code = Arc::new(AtomicU16::new(0));
+        let task = rt.spawn(run(
+            config,
+            rx,
+            (status_tx, code.clone()),
+            sent.clone(),
+            gate.clone(),
+            open,
+        ));
         Self {
             tx,
             status,
             sent,
+            code,
             task: Some(task),
             gate,
         }
@@ -356,6 +373,13 @@ impl Publisher {
     /// `frame` messages sent since start.
     pub fn frames_sent(&self) -> u64 {
         self.sent.load(Ordering::Relaxed)
+    }
+
+    /// The close code behind the last `Refused` or `Unreachable`, `None` when the relay sent no
+    /// close frame. With a code the status' reason is the relay's own text; without one it is
+    /// ours.
+    pub fn close_code(&self) -> Option<u16> {
+        Some(self.code.load(Ordering::Relaxed)).filter(|c| *c != 0)
     }
 
     /// Close the socket and wait for the task to end.
@@ -516,7 +540,7 @@ fn is_stopped(rx: &watch::Receiver<Inputs>) -> bool {
 async fn run<L, F, Fut>(
     cfg: PublisherConfig,
     mut rx: watch::Receiver<Inputs>,
-    status: watch::Sender<Status>,
+    (status, close_code): (watch::Sender<Status>, Arc<AtomicU16>),
     sent: Arc<AtomicU64>,
     gate: Arc<HelloGate>,
     mut open: F,
@@ -528,13 +552,35 @@ async fn run<L, F, Fut>(
     let mut backoff = BACKOFF_MIN;
     // Set after a close the user has to act on: (token_gen, retry_gen) at that moment.
     let mut blocked: Option<(u64, u64)> = None;
+    // Sign-in refusals in a row, each answered with a new token (the app renews by itself),
+    // without a connection that held. The first new token is used at once; a relay that goes on
+    // like that is met with the backoff, not with a sign-in as fast as it can refuse.
+    let mut auth_closes = 0u32;
+    let mut pause = false;
     loop {
+        if std::mem::take(&mut pause) {
+            status.send_replace(Status::Unreachable {
+                reason: "the relay ended the sign-in again".into(),
+                retry_in_s: backoff.as_secs(),
+            });
+            if !wait_backoff(&mut rx, backoff).await {
+                status.send_replace(Status::Off);
+                return;
+            }
+            backoff = (backoff * 2).min(BACKOFF_MAX);
+        }
         let (token, token_gen, retry_gen) = loop {
             let (go, stop, token) = {
                 let i = rx.borrow_and_update();
                 if blocked.is_some_and(|b| b != (i.token_gen, i.retry_gen)) {
+                    let asked = blocked.is_some_and(|b| b.1 != i.retry_gen);
                     blocked = None;
-                    backoff = BACKOFF_MIN;
+                    if asked || auth_closes == 0 {
+                        backoff = BACKOFF_MIN;
+                        auth_closes = 0;
+                    } else {
+                        pause = auth_closes > 1;
+                    }
                 }
                 (
                     i.selection.sends_anything() && blocked.is_none(),
@@ -549,6 +595,9 @@ async fn run<L, F, Fut>(
             if go {
                 break token;
             }
+            if pause {
+                break token;
+            }
             if blocked.is_none() {
                 status.send_replace(Status::Off);
             }
@@ -557,6 +606,10 @@ async fn run<L, F, Fut>(
                 return;
             }
         };
+
+        if pause {
+            continue;
+        }
 
         // A token goes only to the relay it belongs to (a join link may have pointed the
         // settings at another one): no connection at all, wait for a token for this relay.
@@ -574,6 +627,7 @@ async fn run<L, F, Fut>(
             () = stopped(rx.clone()) => None,
             c = open(cfg.relay.clone()) => Some(c),
         };
+        let mut held_since = None;
         let outcome = match connected {
             None => Outcome::Stopped,
             Some(Ok(mut link)) => {
@@ -583,7 +637,7 @@ async fn run<L, F, Fut>(
                     (&token, token_gen),
                     &mut rx,
                     &status,
-                    &sent,
+                    (&sent, &mut held_since),
                     &gate,
                 )
                 .await
@@ -593,11 +647,24 @@ async fn run<L, F, Fut>(
                 welcomed: false,
             },
         };
+        // Only a connection that held says the relay is well: one that welcomes and closes at
+        // once would otherwise get the token and the password every second, for ever.
+        if held_since.is_some_and(|t: Instant| t.elapsed() >= STEADY) {
+            backoff = BACKOFF_MIN;
+            auth_closes = 0;
+        }
+        close_code.store(
+            match &outcome {
+                Outcome::Closed { code: Some(c), .. } => *c,
+                _ => 0,
+            },
+            Ordering::Relaxed,
+        );
         let gens = {
             let i = rx.borrow();
             (i.token_gen, i.retry_gen)
         };
-        let (reason, welcomed) = match outcome {
+        let reason = match outcome {
             Outcome::Stopped => {
                 status.send_replace(Status::Off);
                 return;
@@ -632,6 +699,7 @@ async fn run<L, F, Fut>(
                 ..
             } => {
                 status.send_replace(Status::NeedsSignIn);
+                auth_closes = auth_closes.saturating_add(1);
                 blocked = Some(gens);
                 continue;
             }
@@ -648,27 +716,17 @@ async fn run<L, F, Fut>(
             Outcome::Closed {
                 code: Some(close::TRY_LATER),
                 reason,
-                welcomed,
-            } => (
-                clean_reason(&reason, "the relay or the room is full"),
-                welcomed,
-            ),
-            Outcome::Closed {
-                code,
-                reason,
-                welcomed,
-            } => {
+                ..
+            } => clean_reason(&reason, "the relay or the room is full"),
+            Outcome::Closed { code, reason, .. } => {
                 let fallback = match code {
                     Some(c) => format!("connection closed ({c})"),
                     None => "connection closed".into(),
                 };
-                (clean_reason(&reason, &fallback), welcomed)
+                clean_reason(&reason, &fallback)
             }
-            Outcome::Lost { reason, welcomed } => (reason, welcomed),
+            Outcome::Lost { reason, .. } => reason,
         };
-        if welcomed {
-            backoff = BACKOFF_MIN;
-        }
         status.send_replace(Status::Unreachable {
             reason,
             retry_in_s: backoff.as_secs(),
@@ -727,7 +785,7 @@ async fn session<L: Link>(
     (token, token_gen): (&ClientToken, u64),
     rx: &mut watch::Receiver<Inputs>,
     status: &watch::Sender<Status>,
-    sent: &AtomicU64,
+    (sent, held_since): (&AtomicU64, &mut Option<Instant>),
     gate: &HelloGate,
 ) -> Outcome {
     // Stopped, a new token or nothing to send any more while connecting: no hello (it carries
@@ -743,7 +801,7 @@ async fn session<L: Link>(
     let Some(on_its_way) = gate.begin() else {
         return Outcome::Stopped;
     };
-    let said = link.send(Out::Text(hello)).await;
+    let said = send_in_time(link, Out::Text(hello)).await;
     drop(on_its_way);
     if let Err(reason) = said {
         return Outcome::Lost {
@@ -758,12 +816,12 @@ async fn session<L: Link>(
             r = rx.changed() => {
                 let o = if r.is_err() { Some(Outcome::Stopped) } else { interrupt(rx, token_gen) };
                 if let Some(o) = o {
-                    let _ = link.send(Out::Close(close::NORMAL)).await;
+                    say_goodbye(link).await;
                     return o;
                 }
             }
             _ = sleep_until(deadline) => {
-                let _ = link.send(Out::Close(close::NORMAL)).await;
+                say_goodbye(link).await;
                 return Outcome::Lost { reason: "the relay did not answer the hello".into(), welcomed: false };
             }
             m = link.recv() => match m {
@@ -783,7 +841,7 @@ async fn session<L: Link>(
         }
     };
     let Some(limits) = welcome.limits.usable() else {
-        let _ = link.send(Out::Close(close::NORMAL)).await;
+        say_goodbye(link).await;
         return Outcome::Unusable("the relay's limits are too small to publish".into());
     };
     // The room shown is the one the user chose, not the relay's claim; the relay's text is
@@ -793,6 +851,7 @@ async fn session<L: Link>(
         member: display_label(&welcome.name),
         members: None,
     });
+    *held_since = Some(Instant::now());
     pump(link, rx, &limits, sent, token_gen).await
 }
 
@@ -845,20 +904,47 @@ struct Sent {
     last_tx: Instant,
 }
 
+/// One send, given up after [`SEND_TIMEOUT`]: a socket that takes no data (the network is gone,
+/// the relay reads nothing) is a lost connection.
+async fn send_in_time<L: Link>(link: &mut L, out: Out) -> Result<(), String> {
+    match timeout(SEND_TIMEOUT, link.send(out)).await {
+        Ok(r) => r,
+        Err(_) => Err("the relay takes no data".into()),
+    }
+}
+
+/// [`send_in_time`] while connected; a stop does not wait for it. A message cut off half way is
+/// never finished: the socket is dropped with it.
+async fn send_or_stop<L: Link>(
+    link: &mut L,
+    rx: &watch::Receiver<Inputs>,
+    out: Out,
+) -> Result<(), Outcome> {
+    tokio::select! {
+        biased;
+        r = send_in_time(link, out) => r.map_err(|reason| Outcome::Lost {
+            reason,
+            welcomed: true,
+        }),
+        () = stopped(rx.clone()) => Err(Outcome::Stopped),
+    }
+}
+
+/// The close frame, as long as the socket takes it at once.
+async fn say_goodbye<L: Link>(link: &mut L) {
+    let _ = timeout(GOODBYE_TIMEOUT, link.send(Out::Close(close::NORMAL))).await;
+}
+
 /// Send one `state` message, counted against the budget. The caller checked the budget and
 /// the size.
 async fn send_msg<L: Link>(
     link: &mut L,
+    rx: &watch::Receiver<Inputs>,
     msg: String,
     budget: &mut Budget,
     now: Instant,
 ) -> Result<(), Outcome> {
-    link.send(Out::Text(msg))
-        .await
-        .map_err(|reason| Outcome::Lost {
-            reason,
-            welcomed: true,
-        })?;
+    send_or_stop(link, rx, Out::Text(msg)).await?;
     budget.spend(now);
     Ok(())
 }
@@ -915,7 +1001,7 @@ async fn sync_kinds<L: Link>(
             msg = protocol::state_json(kind, &json!({}));
             holds = None;
         }
-        send_msg(link, msg, budget, now).await?;
+        send_msg(link, rx, msg, budget, now).await?;
         st.last_tx = now;
         match kind {
             Kind::Signals => st.signals = holds,
@@ -934,7 +1020,7 @@ pub(crate) async fn pump<L: Link>(
 ) -> Outcome {
     // Inputs may have changed while connecting.
     if let Some(o) = interrupt(rx, token_gen) {
-        let _ = link.send(Out::Close(close::NORMAL)).await;
+        say_goodbye(link).await;
         return o;
     }
     let (sel, frame_gen) = {
@@ -981,7 +1067,7 @@ pub(crate) async fn pump<L: Link>(
             r = rx.changed() => {
                 let o = if r.is_err() { Some(Outcome::Stopped) } else { interrupt(rx, token_gen) };
                 if let Some(o) = o {
-                    let _ = link.send(Out::Close(close::NORMAL)).await;
+                    say_goodbye(link).await;
                     return o;
                 }
                 let (sel, frame_gen) = {
@@ -1018,7 +1104,7 @@ pub(crate) async fn pump<L: Link>(
                     // Too big for the relay: not sent, and not recorded as sent; tried again
                     // at the next frame or heartbeat.
                     if limits.fits(&msg) {
-                        if let Err(o) = send_msg(link, msg, &mut budget, now).await {
+                        if let Err(o) = send_msg(link, rx, msg, &mut budget, now).await {
                             return o;
                         }
                         sent.fetch_add(1, Ordering::Relaxed);
@@ -1027,8 +1113,8 @@ pub(crate) async fn pump<L: Link>(
                     }
                     st.frame_at = Some(now);
                 } else if keepalive_due <= now {
-                    if let Err(reason) = link.send(Out::Ping).await {
-                        return Outcome::Lost { reason, welcomed: true };
+                    if let Err(o) = send_or_stop(link, rx, Out::Ping).await {
+                        return o;
                     }
                     st.last_tx = now;
                 }
@@ -1364,7 +1450,7 @@ mod tests {
                 (&token, 0),
                 &mut rx,
                 &status_tx,
-                &sent,
+                (&sent, &mut None),
                 &gate,
             )
             .await
@@ -1518,7 +1604,7 @@ mod tests {
         let task = tokio::spawn(run(
             cfg,
             rx,
-            status_tx,
+            (status_tx, Arc::default()),
             Arc::default(),
             Arc::default(),
             move |_| {
@@ -1667,6 +1753,189 @@ mod tests {
             !out.load(Ordering::SeqCst),
             "the hello went out after the stop returned"
         );
+    }
+
+    /// A relay for the run loop: every connection is welcomed, kept for `hold`, then closed with
+    /// `code`. Hands back when each connection was opened.
+    fn closing_relay(
+        hold: Duration,
+        code: u16,
+    ) -> (
+        Publisher,
+        mpsc::UnboundedReceiver<Instant>,
+        watch::Receiver<Status>,
+    ) {
+        let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000))
+            .unwrap()
+            .for_relay(&relay);
+        let cfg = PublisherConfig {
+            relay,
+            room: "alpha".into(),
+            door: Door::Password(crate::Secret::new("pw")),
+            member_name: None,
+        };
+        let (opened, opens) = mpsc::unbounded_channel();
+        let p = Publisher::spawn_with(
+            &tokio::runtime::Handle::current(),
+            cfg,
+            token,
+            Selection::none().with(Group::Pilot),
+            move |_| {
+                let _ = opened.send(Instant::now());
+                let (out, mut sent) = mpsc::unbounded_channel();
+                let (inp_tx, inp) = mpsc::unbounded_channel();
+                tokio::spawn(async move {
+                    let welcome = json!({"op":"welcome","room":"alpha","name":"Zed",
+                        "limits":{"msg":65536,"rate":60,"kinds":16}});
+                    let _ = inp_tx.send(In::Text(welcome.to_string()));
+                    tokio::time::sleep(hold).await;
+                    let _ = inp_tx.send(In::Closed {
+                        code: Some(code),
+                        reason: "go away".into(),
+                    });
+                    while sent.recv().await.is_some() {}
+                });
+                async move { Ok(ChanLink { out, inp }) }
+            },
+        );
+        let status = p.watch_status();
+        (p, opens, status)
+    }
+
+    async fn gaps(opens: &mut mpsc::UnboundedReceiver<Instant>, n: usize) -> Vec<u64> {
+        let mut at = Vec::new();
+        for _ in 0..n {
+            at.push(opens.recv().await.unwrap());
+        }
+        at.windows(2).map(|w| (w[1] - w[0]).as_secs()).collect()
+    }
+
+    /// Each connection carries the token and the password: a relay that welcomes and closes is
+    /// not a relay that works.
+    #[tokio::test(start_paused = true)]
+    async fn a_relay_that_welcomes_and_closes_is_met_with_the_backoff() {
+        let (p, mut opens, _) = closing_relay(Duration::from_millis(100), 1000);
+        assert_eq!(gaps(&mut opens, 9).await, [1, 2, 4, 8, 16, 30, 30, 30]);
+        assert_eq!(p.close_code(), Some(1000));
+        // One that held for a minute was well: the next try is soon again.
+        let (_p, mut opens, _) = closing_relay(Duration::from_secs(61), 1001);
+        assert_eq!(gaps(&mut opens, 4).await, [62, 62, 62]);
+        let (_p, mut opens, _) = closing_relay(Duration::from_secs(59), 1001);
+        assert_eq!(gaps(&mut opens, 4).await, [60, 61, 63]);
+    }
+
+    /// The app answers a refused sign-in with a renewed token by itself: the first at once, then
+    /// at the backoff. What the user asks for never waits.
+    #[tokio::test(start_paused = true)]
+    async fn a_relay_that_refuses_every_renewed_sign_in_is_met_with_the_backoff() {
+        let (p, mut opens, mut status) = closing_relay(Duration::from_millis(100), close::AUTH);
+        let p = Arc::new(p);
+        let renews = p.clone();
+        let renewing = tokio::spawn(async move {
+            let mut n = 0;
+            while status.changed().await.is_ok() {
+                if *status.borrow_and_update() == Status::NeedsSignIn {
+                    n += 1;
+                    let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+                    let t = ClientToken::parse(&fake_token("client", 2_000_000_000 + n)).unwrap();
+                    renews.set_token(t.for_relay(&relay));
+                }
+            }
+        });
+        assert_eq!(gaps(&mut opens, 8).await, [0, 1, 2, 4, 8, 16, 30]);
+        // In the wait now: Try again.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let asked = Instant::now();
+        p.retry();
+        assert_eq!(opens.recv().await.unwrap(), asked);
+        renewing.abort();
+    }
+
+    /// A socket that takes the hello and then no more data; `gone` is set once it is dropped.
+    struct Stalled {
+        hello: bool,
+        inp: mpsc::UnboundedReceiver<In>,
+        stuck: mpsc::UnboundedSender<()>,
+        gone: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl Drop for Stalled {
+        fn drop(&mut self) {
+            self.gone.store(true, Ordering::SeqCst);
+        }
+    }
+
+    impl Link for Stalled {
+        async fn send(&mut self, _: Out) -> Result<(), String> {
+            if !std::mem::replace(&mut self.hello, true) {
+                return Ok(());
+            }
+            let _ = self.stuck.send(());
+            std::future::pending().await
+        }
+        async fn recv(&mut self) -> Option<In> {
+            self.inp.recv().await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_send_stuck_on_a_stalled_socket_ends() {
+        for stop in [false, true] {
+            let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+            let token = ClientToken::parse(&fake_token("client", 2_000_000_000))
+                .unwrap()
+                .for_relay(&relay);
+            let cfg = PublisherConfig {
+                relay,
+                room: "alpha".into(),
+                door: Door::Password(crate::Secret::new("pw")),
+                member_name: None,
+            };
+            let (stuck_tx, mut stuck) = mpsc::unbounded_channel();
+            let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let (inp_tx, inp) = mpsc::unbounded_channel();
+            let welcome = json!({"op":"welcome","room":"alpha","name":"Zed",
+                "limits":{"msg":65536,"rate":60,"kinds":16}});
+            inp_tx.send(In::Text(welcome.to_string())).unwrap();
+            let mut link = Some(Stalled {
+                hello: false,
+                inp,
+                stuck: stuck_tx,
+                gone: gone.clone(),
+            });
+            let p = Publisher::spawn_with(
+                &tokio::runtime::Handle::current(),
+                cfg,
+                token,
+                Selection::none().with(Group::Pilot),
+                move |_| {
+                    let l = link.take();
+                    async move { l.ok_or_else(|| "one connection only".to_string()) }
+                },
+            );
+            p.set_frame(stuffed_frame());
+            stuck.recv().await.unwrap();
+            assert!(!gone.load(Ordering::SeqCst));
+            let mut status = p.watch_status();
+            let t = Instant::now();
+            if stop {
+                // Stopped by the user: the message half way out goes nowhere any more.
+                drop(p);
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                assert!(gone.load(Ordering::SeqCst));
+            } else {
+                let lost = status.wait_for(|s| matches!(s, Status::Unreachable { .. }));
+                timeout(Duration::from_secs(60), lost)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(t.elapsed(), SEND_TIMEOUT);
+                assert!(gone.load(Ordering::SeqCst));
+                assert_eq!(p.close_code(), None);
+            }
+            drop(inp_tx);
+        }
     }
 
     #[tokio::test(start_paused = true)]

@@ -228,6 +228,10 @@ impl SessionState {
         self.v.clone()
     }
 
+    pub(super) fn brief(&self) -> &SessionView {
+        &self.v
+    }
+
     fn set_shard(&mut self, shard: Option<&str>) {
         self.v.shard = shard.map(str::to_owned);
         let (code, name, short) = shard.map(parse_shard).unwrap_or_default();

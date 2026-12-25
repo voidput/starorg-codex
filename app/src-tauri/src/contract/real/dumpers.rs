@@ -178,7 +178,19 @@ impl RealBackend {
             });
             item.record = item.record.take().or(record);
         }
-        items.into_values().collect()
+        // A blueprint marked by hand is filed under its id, one from the logs under its name: the
+        // same blueprint both ways is sent once, as the one from the logs (it may be sent
+        // already). Without game data to tell, one from the logs of that name stands for it.
+        let by_hand = |i: &Item| i.key.starts_with(blueprints::MANUAL_KEY);
+        let mut seen = BTreeSet::new();
+        let logs = items.values().filter(|i| !by_hand(i));
+        logs.chain(items.values().filter(|i| by_hand(i)))
+            .filter(|i| match &i.record {
+                Some(r) => seen.insert(r.clone()),
+                None => !by_hand(i) || !items.contains_key(&blueprints::normalize(&i.name)),
+            })
+            .cloned()
+            .collect()
     }
 
     /// One run. `manual` ("Sync now") reads game data for the record keys and retries the
@@ -187,7 +199,7 @@ impl RealBackend {
         if !self.settings().network.dumpers {
             return Err(err(
                 ErrorCode::NetworkOff,
-                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings -> Online and privacy first.",
+                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings > Online and privacy first.",
             ));
         }
         let Ok(_running) = self.dumpers.running.try_lock() else {

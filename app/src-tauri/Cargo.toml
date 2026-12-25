@@ -41,6 +41,19 @@ starorg-mcp = { workspace = true, features = ["http"] }
 # the game's own gRPC service on 127.0.0.1, schema read at run time from the user's
 # StarCitizen.exe. Runs on Tauri's Tokio runtime.
 starorg-telemetry.workspace = true
+starorg-signals.workspace = true
+# The 2.x plugin host (docs/plans/specs/v2-plugin-host.md, src/plugins/): Live telemetry, the
+# telemetry bridge and the local MCP server as built-in plugins, with the Plugins list in
+# Settings. Only this crate may depend on them: the CLI and the MCP server never link them.
+starorg-plugin-api.workspace = true
+starorg-plugin-host.workspace = true
+# Device lights (docs/plans/specs/v2-devices-and-bindings.md, src/devices/): the registry, the
+# write guard and the mock device. Its HID transport (`hidapi`) is off here: only the `virpil`
+# feature below turns it on, so the default and the Store builds never link it. Only this crate
+# may depend on these: the CLI and the MCP server never link them (ci.yml cli-deps).
+starorg-devices.workspace = true
+# Virpil LEDs (docs/plans/specs/v2-virpil-leds.md): only with the `virpil` feature below.
+starorg-plugin-virpil = { workspace = true, optional = true }
 # The telemetry relay (Settings -> Live telemetry -> "Share with a relay";
 # docs/plans/specs/telemetry-relay.md): off by default, publishes only the data groups the
 # user switched on to the address the user typed. Only this crate may depend on it: the CLI
@@ -55,6 +68,21 @@ starorg-bridge.workspace = true
 # `lan` below, in `default`). Only this crate may depend on it: the CLI and the MCP server never
 # link it (ci.yml cli-deps).
 starorg-lan.workspace = true
+# "Add to OBS" on the stream overlay card (src/overlay/obs.rs): one short obs-websocket 5
+# connection to OBS on 127.0.0.1 only (plain ws://, no TLS), and the challenge/salt SHA-256
+# password scheme. The same tungstenite, sha2 and base64 starorg-relay already links (no new
+# crate in the lock file); the CLI and the MCP server never link them (ci.yml cli-deps).
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+sha2.workspace = true
+base64 = "0.22"
+# Content packs (src/packs/, docs/plans/specs/v2-content-packs.md): reads and writes
+# `.codexpack` archives (zip). The same zip and deflate starorg-data already links (no new
+# crate in the lock file).
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Joystick slots (src/joysticks/actionmaps.rs): reads the game's saved controls, with DOCTYPE
+# refused. The same roxmltree starorg-data already links through StarBreaker (no new crate in
+# the lock file).
+roxmltree = "0.21"
 # The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
 # Only with the `lan` feature below (in `default`, so in every shipped build) and in tests.
 qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }
@@ -111,10 +139,10 @@ windows = { version = "0.62", optional = true, features = [
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for
 # UI work without a game install. Tests always compile the mock (contract drift checks).
-# LAN view and the stream overlay are in every shipped build (the installers and the Store's
-# .msix); each stays off until the user turns it on. `--no-default-features` is the build
-# without them (CI keeps it compiling and its tests green).
-default = ["lan", "overlay"]
+# LAN view, the stream overlay and the telemetry relay are in every shipped build (the
+# installers and the Store's .msix); each stays off until the user turns it on.
+# `--no-default-features` is the build without them (CI keeps it compiling and its tests green).
+default = ["lan", "overlay", "relay"]
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
 # this flavour never checks GitHub for releases and never installs an update itself. With
@@ -122,13 +150,15 @@ mock-backend = []
 # waiting (src/update/store_probe.rs) and offers "Open Microsoft Store". release.yml builds it
 # for the .msix.
 store = ["dep:windows"]
-# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). Off in default and
-# release builds (crate::relay::RELAY_AVAILABLE is false): the host spawns no publisher, makes
-# no relay or sign-in request, never reads the relay keyring entries and refuses the
-# starorg-codex://relay/join link; the window hides every relay control. The code and its
-# tests still build and run either way (tests build hosts with availability set explicitly).
-# Bring it back in a release by adding `relay` to `default` above and dropping the "Not in this
-# version" sentences from docs/user-guide.md, docs/privacy.md, docs/linux.md and docs/windows.md.
+# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). In `default` above,
+# so in every shipped build since 2.0 (crate::relay::RELAY_AVAILABLE; owner decision
+# 2026-12-23): nothing is sent until the user turned the plugin on, entered a relay address, a
+# room and its password, signed in, chose data and started sharing in a 2.x build (`[relay]
+# consent`; a switch left on in 1.x is turned off at the first start and the app asks).
+# Without the feature the host spawns no publisher, makes no relay or sign-in request, reads neither `[relay]` nor the relay keyring entries and
+# refuses the starorg-codex://relay/join link; the Plugins list says "Not in this version" and
+# the window hides every other relay control. The code and its tests build and run either way
+# (tests build hosts with availability set explicitly).
 relay = []
 # LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). In `default` above, so in
 # every shipped build (crate::lan::LAN_AVAILABLE): the server listens on a private address
@@ -144,6 +174,13 @@ lan = ["dep:qrcode"]
 # server, and the window's card says the overlay is not in this build. The code and its tests
 # build and run either way (tests build hosts with availability set).
 overlay = []
+# Virpil LEDs (src/plugins/virpil.rs, docs/plans/specs/v2-virpil-leds.md). Off by default: a
+# build without it shows "Device lights are not part of this version", links no HID library and
+# opens no device. With it the HID transport (hidapi, pure-Rust hidraw and Windows backends; no
+# libusb) is compiled in, and the device plugin is still off until the user turns
+# `[experimental] devices` on. Unavailable in the Store flavour whatever this says. Until the
+# owner measures the byte layout in (`Layout::MEASURED`), Virpil lights do nothing.
+virpil = ["dep:starorg-plugin-virpil", "starorg-devices/hid"]
 
 [dev-dependencies]
 tauri = { version = "2.13.1", features = ["test"] }

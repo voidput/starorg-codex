@@ -6,7 +6,7 @@
 
 use crate::rss;
 use crate::worker::Measurement;
-use starorg_gamedata::domain::{FileSource, NoFiles};
+use starorg_gamedata::domain::{FileSource, NoFiles, declared_files};
 use starorg_gamedata::pipeline::{self, Game};
 use starorg_gamedata::source::{self, ArchiveFiles, DataCoreSource};
 use starorg_gamedata::{domains, output, strings};
@@ -34,7 +34,7 @@ pub fn extract_here(p4k: &Path, dataset: &str, out: &Path) -> Result<Measurement
         (output::to_js_json(&v), 0)
     } else {
         let domain = domains::find(dataset).ok_or_else(|| format!("unknown dataset {dataset}"))?;
-        let files = source::open(p4k, !domain.files().is_empty())?;
+        let files = source::open(p4k, !declared_files(domain).is_empty())?;
         let records = DataCoreSource::parse(&files.dcb)?;
         let archive = files.archive.map(ArchiveFiles::new);
         let file_source: &dyn FileSource = match &archive {

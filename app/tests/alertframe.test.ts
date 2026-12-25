@@ -6,9 +6,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FRAME_PULSES, FRAME_SHOW_MS, PULSE_STEP_MS, frameMotion, nextFrame, topFired } from '../src/lib/alertFrame.ts';
+import { FRAME_PULSES, FRAME_SHOW_MS, NOW_SHOW_MS, PULSE_STEP_MS, SEVERITY_WORD, frameMotion, nextFrame, nextNow, topFired } from '../src/lib/alertFrame.ts';
 
-const fired = (rule: string, severity: 'info' | 'warn' | 'critical', sound_only = false) => ({ rule, severity, sound_only });
+const fired = (rule: string, severity: 'info' | 'warn' | 'critical', sound_only = false) => ({ rule, severity, sound_only, text: `${rule} words` });
 
 test('alert frame: the blink is finite and maps by severity (8, 4, 2 steps of 200 ms)', () => {
   assert.deepEqual(FRAME_PULSES, { critical: 8, warn: 4, info: 2 });
@@ -36,7 +36,7 @@ test('alert frame: reduced motion shows it steady for the same time', () => {
 });
 
 test('alert frame: the most severe alert of an event; sound-only ones have none', () => {
-  assert.deepEqual(topFired([fired('a', 'info'), fired('b', 'critical'), fired('c', 'warn'), fired('d', 'critical')]), { rule: 'b', severity: 'critical' });
+  assert.deepEqual(topFired([fired('a', 'info'), fired('b', 'critical'), fired('c', 'warn'), fired('d', 'critical')]), { rule: 'b', severity: 'critical', text: 'b words' });
   assert.equal(topFired([fired('event:hit', 'critical', true)]), null);
   assert.equal(topFired([]), null);
   assert.equal(topFired(null as unknown as []), null);
@@ -122,4 +122,35 @@ test('alert frame: fixed, inert, below dialogs, finite iterations, still under r
   // Dialogs and toasts are z-50: the frame stays under them.
   const dialog = readFileSync(new URL('../src/components/ui/dialog/dialog-content.svelte', import.meta.url), 'utf8');
   assert.match(dialog, /\bz-50\b/);
+});
+
+const now = (seq: number, severity: 'info' | 'warn' | 'critical', at: number, text = `alert ${seq}`) => ({ seq, rule: 'r', severity, text, at });
+
+test('alert in words: 6, 4 and 3 s, newer or more severe replaces, a lesser one does not', () => {
+  assert.deepEqual(NOW_SHOW_MS, { critical: 6000, warn: 4000, info: 3000 });
+  assert.equal(new Set(Object.values(SEVERITY_WORD)).size, 3);
+  const w = nextNow(null, now(1, 'warn', 1000), 1000);
+  assert.deepEqual(w, { seq: 1, severity: 'warn', text: 'alert 1', until: 5000 });
+  assert.equal(nextNow(w, now(2, 'warn', 2000), 2000)?.text, 'alert 2');
+  const c = nextNow(w, now(3, 'critical', 2000), 2000);
+  assert.equal(c?.until, 8000);
+  assert.equal(nextNow(c, now(4, 'info', 3000), 3000), c);
+  assert.equal(nextNow(c, now(3, 'critical', 2000), 7999), c, 'the same alert again restarts nothing');
+  assert.equal(nextNow(c, now(4, 'info', 7990), 8000)?.severity, 'info');
+  assert.equal(nextNow(c, null, 8000), null);
+});
+
+test('alert in words: a page opened since does not show an old alert, nor one without words', () => {
+  assert.equal(nextNow(null, now(1, 'critical', 1000), 7000), null);
+  assert.equal(nextNow(null, now(1, 'warn', 1000, ''), 1000), null);
+  assert.equal(nextNow(null, null, 1000), null);
+});
+
+test('alert in words: only the line takes taps, and it is mounted where toasts are not seen', () => {
+  const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  const c = src('components/telemetry/AlertNow.svelte');
+  assert.match(c, /class="pointer-events-none fixed/);
+  assert.match(c, /settled && 'pointer-events-auto'/);
+  assert.match(c, /SEVERITY_WORD\[shown\.severity\]/);
+  for (const p of ['DisplayApp.svelte', 'RemoteApp.svelte', 'components/screens/CockpitViewScreen.svelte']) assert.match(src(p), /<AlertNow fire=/, p);
 });

@@ -81,7 +81,7 @@ export interface CheckState {
 
 /** Why Check now cannot be pressed for this repo, or null when it can. */
 export function checkBlocked(repo: PatchRepoView, s: CheckState): string | null {
-  if (!s.download) return 'Downloading is off (Settings → Online and privacy).';
+  if (!s.download) return 'Downloading is off (Settings > Online and privacy).';
   if (!repo.published) return 'The app does not ask for it yet.';
   // An added repo nobody reviewed cannot be switched on either: the way on is Review.
   if (!repo.official && !repo.pin) return 'Review it first.';

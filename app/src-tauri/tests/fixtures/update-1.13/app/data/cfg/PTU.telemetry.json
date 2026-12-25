@@ -1,0 +1,11 @@
+{
+  "real_path": "@BASE@/prefix/drive_c/Program Files/Roberts Space Industries/StarCitizen/PTU/USER.cfg",
+  "previous": null,
+  "written": "server.game.telemetry.enabled = 1",
+  "added_newline": false,
+  "channels": [
+    "778adec7cc9137f2/PTU"
+  ],
+  "reference_copy": "@BASE@/app/data/cfg/PTU.before.cfg",
+  "created": false
+}

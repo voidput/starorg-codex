@@ -673,6 +673,21 @@ pub fn diagnostics(b: &RealBackend) -> Diagnostics {
         }
         text.push('\n');
     }
+    text.push_str(&crate::plugins::diagnostics_section(
+        b.plugins_runtime().host(),
+    ));
+    text.push_str(&crate::devices::diagnostics_section(b));
+    // Content packs: ids, versions and kinds only (a pack's name or text could be anything).
+    let packs = crate::contract::packs::PacksBackend::packs_store(b).diagnostics();
+    text.push_str("## Content packs\n");
+    if packs.is_empty() {
+        text.push_str("none\n");
+    }
+    for l in packs {
+        text.push_str(&l);
+        text.push('\n');
+    }
+    text.push('\n');
     text.push_str("## Recent log\n");
     for e in b.mem().log.iter().rev().take(50) {
         text.push_str(&format!("{} {} {}\n", e.time, kebab(&e.level), e.message));

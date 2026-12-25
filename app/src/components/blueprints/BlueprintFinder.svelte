@@ -30,9 +30,10 @@
   import { ADDED_RETRY, askAgainForAdded } from '@/lib/addedin';
   import { clearFacets, filterCount, missionIndex } from '@/lib/bpdetail';
   import { missionKeys, missionList } from '@/lib/bpmissions';
-  import { keepSelection, loadView, progress, saveView, type BpView, type FinderCtx } from '@/lib/bpviews';
+  import { keepSelection, loadView, ownState, progress, saveView, type BpView, type FinderCtx } from '@/lib/bpviews';
   import { GROUPS_KEY } from '@/lib/collapse';
   import { app } from '@/lib/stores/app.svelte';
+  import { toast } from '@/lib/stores/toast.svelte';
 
   let {
     target,
@@ -43,6 +44,7 @@
     onimport,
     onsources,
     oncharacters,
+    onowned,
   }: {
     target: ChannelRef;
     /** Channel names of the install, in its order. */
@@ -59,6 +61,8 @@
     onsources?: () => void;
     /** Shows the character for the [Owned] tags. */
     oncharacters?: () => void;
+    /** A blueprint was marked by hand (or unmarked): what shows ownership loads again. */
+    onowned?: () => void;
   } = $props();
 
   // Prefs (per channel) ---------------------------------------------------------------------------
@@ -87,6 +91,13 @@
     }
   });
   const set = (patch: Partial<FinderPrefs>) => (prefs = { ...prefs, ...patch });
+  // An open link's search (starorg-codex://open/blueprints?q=), once this channel's prefs are
+  // read (they hold the search): the search box with that text; the filters stay as they are.
+  $effect(() => {
+    if (!prefsFor) return;
+    const q = app.takeOpenSearch('blueprints');
+    if (q) untrack(() => set({ search: q }));
+  });
   const flip = (f: FacetId, id: string) => (prefs = toggle(prefs, f, id));
 
   // The view (per viewer) ---------------------------------------------------------------------------
@@ -162,7 +173,9 @@
     return c ? characterLabel(c, data?.characters ?? []) : '—';
   };
   // Collection groups by category; the others are flat. Maybe owned counts as Not owned.
-  const qctx = $derived<ViewCtx>({ channels: inView, characterName: charName });
+  /** Marked or unmarked while open: it stays in the list until it is closed (see `setOwned`). */
+  let keep = $state<string | null>(null);
+  const qctx = $derived<ViewCtx>({ channels: inView, characterName: charName, keep });
   const v = $derived(data ? query(data, prefs, { ...qctx, byKind: view === 'collection' }) : null);
   const rows = $derived(v?.rows ?? []);
   const notRead = $derived((data?.channels ?? []).filter((c) => c.catalog === null && inView.includes(c.channel)).map((c) => c.channel));
@@ -199,6 +212,8 @@
           charName,
           rowOf: (k: string) => byKey.get(k),
           missionsBy,
+          keep,
+          setOwned,
         }
       : null,
   );
@@ -226,6 +241,10 @@
     const m = untrack(() => selMission);
     if (m !== null && byMission && !missions.some((x) => x.id === m)) selMission = null;
   });
+  // Closed, or another one opened: the filters decide about it again.
+  $effect(() => {
+    if (keep !== null && selected !== keep) keep = null;
+  });
   const selectedName = $derived(selected ? (byKey.get(selected)?.name ?? null) : null);
   /** Another blueprint (Also awards, Could be, the rest of a type): show it; only what hides it is cleared. */
   function jump(key: string) {
@@ -235,6 +254,62 @@
     }
     selected = key;
   }
+
+  // "I own this" ------------------------------------------------------------------------------------
+  /** One at a time, in the order asked: an Undo or a second mark while one is saved waits, it is not lost. */
+  let saving: Promise<void> = Promise.resolve();
+  /** What the user did since (see the window listeners): a reload does not take the focus from someone who moved on. */
+  let pointed = 0;
+  let typed = 0;
+  /** After the reload: the control that replaces the pressed one, when it was pressed there (`had`) or the focus went with it. */
+  let focusNext: { key: string; sel: string; had: boolean; pointed: number; typed: number } | null = null;
+  /** `undo`: from the toast, so the focus goes back to where the button was. */
+  function setOwned(key: string, character: string, owned: boolean, channel: string, undo = false, install = target.install): void {
+    const row = byKey.get(key);
+    // Marked from "Who owns it" (another character has it already) or from the head.
+    const below = !!row && !!ctx && ownState(row, ctx) === 'owned';
+    const next = {
+      key,
+      sel: owned ? (below || undo ? `[data-own-remove="${CSS.escape(character)}"]` : '[data-head-actions] button') : undo ? '[data-own-mark]' : '[data-own-heading]',
+      had: !!document.activeElement?.matches('[data-own-remove],[data-own-mark]:not([aria-haspopup])'),
+      pointed,
+      typed,
+    };
+    // A blueprint this channel's build no longer has cannot be marked again: no Undo.
+    const undoable = owned || (!!row && row.record !== null && row.channels.includes(channel));
+    saving = saving.then(async () => {
+      try {
+        const r = await api.setBlueprintOwned({ target: { install, channel }, character, blueprint: key, owned });
+        if (selected === key) keep = key;
+        focusNext = next;
+        if (!onowned) retry++;
+        onowned?.();
+        if (!r.changed) return;
+        const apply = 'Re-apply to update the [Owned] tags in game.';
+        const action = undoable ? { label: 'Undo', run: () => setOwned(key, character, !owned, channel, true, install) } : undefined;
+        if (owned) toast('success', 'Marked as owned', apply, action);
+        else toast('success', 'No longer marked by hand', r.owned ? `${r.character_name} still owns it: another source says so.` : apply, action);
+      } catch (e) {
+        toast('error', owned ? 'Not marked as owned' : 'Not removed', toContractError(e).message);
+      }
+    });
+  }
+  $effect(() => {
+    if (!loaded || !focusNext) return;
+    const next = focusNext;
+    focusNext = null;
+    untrack(() => {
+      void tick().then(() => {
+        const a = document.activeElement;
+        const lost = !a || a === document.body || !a.isConnected;
+        // Pressed something else since: the focus is theirs. A dialog moves a lost focus by itself.
+        if (next.pointed !== pointed || (!lost && !(next.had && next.typed === typed))) return;
+        const el = selected === next.key ? document.querySelector<HTMLElement>(next.sel) : null;
+        if (el) el.focus();
+        else viewRef()?.focusItem(next.key);
+      });
+    });
+  });
 
   /** Which blueprints the list holds (a primitive: mode, search, filters, channels, Plan list; not the sort). */
   const listKey = $derived(`${tkey}|${scopeAll ? '*' : ''}|${JSON.stringify({ ...prefs, sort: null, desc: null })}`);
@@ -273,7 +348,7 @@
   const STAGE = 'h-[max(24rem,calc(100vh-18.75rem))]';
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onkeydowncapture={() => typed++} onpointerdowncapture={() => pointed++} />
 
 <div class="grid gap-2.5">
   <FinderTopBar
@@ -302,6 +377,12 @@
   />
   <FinderFilters {v} {prefs} {set} {flip} {scopeAll} characters={data?.characters ?? []} {nFilters} onclear={() => set(clearFacets(prefs))} sortNote={byMission ? 'Missions: most still to get first' : null} />
 
+  {#if v && v.total > 0}
+    <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]" role="note">
+      <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <span>Some blueprints you own may be missing here. The app finds them in Game.log and the older logs the game keeps, so any whose log was deleted cannot be found.{' '}To add one yourself, open it and press “I own this”.{#if onsources}{' '}<button type="button" class="text-primary underline-offset-2 hover:underline" onclick={onsources}>Ownership sources</button> has other ways.{/if}</span>
+    </p>
+  {/if}
   {#if skipped}
     <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]" role="note">
       <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -348,7 +429,7 @@
         </div>
       {:else if prefs.owned === 'owned' && !nFilters}
         <p class="text-foreground font-medium">No owned blueprints known{prefs.character.length ? ` for ${whose}` : ''} on {scopeAll ? 'any channel' : target.channel} yet.</p>
-        <p class="max-w-sm text-[12px]">Ownership comes from the game's <span class="font-mono">Received Blueprint</span> lines in Game.log (read when you open this page, by the post-exit hook, or a re-scan), from a Smart Citizen export, or from a StarOrg Tools pull.</p>
+        <p class="max-w-sm text-[12px]">Ownership comes from the game's <span class="font-mono">Received Blueprint</span> lines in Game.log (read when you open this page, by the post-exit hook, or a re-scan), from a Smart Citizen export, or from a StarOrg Tools pull. You can also open a blueprint and press “I own this”.</p>
         <div class="flex flex-wrap justify-center gap-2">
           {#if onimport}<Button variant="outline" size="sm" onclick={onimport}><FileInput aria-hidden="true" /> Import from Smart Citizen</Button>{/if}
           {#if onsources}<Button variant="outline" size="sm" onclick={onsources}>Ownership sources</Button>{/if}

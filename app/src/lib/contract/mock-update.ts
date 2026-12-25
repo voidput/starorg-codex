@@ -87,7 +87,7 @@ export function createUpdateMock(settings: () => T.Settings, params: URLSearchPa
     update_status: () => view(),
     check_for_updates: ({ req }) => {
       const on = settings().network.check_updates;
-      if (!on) return req.force ? fail('network-off', 'Turn on "Check for updates" under Settings -> Online and privacy first.') : view();
+      if (!on) return req.force ? fail('network-off', 'Turn on "Check for updates" under Settings > Online and privacy first.') : view();
       if (req.force || st.last_checked === null) (st.install === 'store' ? runStore : run)();
       return view();
     },
@@ -115,7 +115,7 @@ export function createUpdateMock(settings: () => T.Settings, params: URLSearchPa
     },
     install_update: () => {
       if (st.install === 'store') fail('invalid', st.install_note);
-      if (!settings().network.check_updates) fail('network-off', 'Turn on "Check for updates" under Settings -> Online and privacy first.');
+      if (!settings().network.check_updates) fail('network-off', 'Turn on "Check for updates" under Settings > Online and privacy first.');
       return fail('internal', 'The mock backend does not install updates.');
     },
   };

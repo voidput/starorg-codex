@@ -1,5 +1,5 @@
 /**
- * "Open the display when the game starts" on Cockpit > Display window: the telemetry display
+ * "Open the display when the game starts" on Cockpits > Display settings: the telemetry display
  * opens by itself, once per game session. Pure rules, unit-tested in
  * tests/displayautoopen.test.ts; the main window runs them (lib/stores/displayAutoOpen.svelte.ts)
  * on every change of what they read.

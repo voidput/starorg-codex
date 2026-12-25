@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Toast stack, bottom right. Info/success/warning in one polite region; each error is its own
-   * role=alert item so it is announced when it appears (spec 9.6). Hover or focus pauses timers.
+   * role=alert item so it is announced when it appears (spec 9.6). Above dialogs, so what
+   * a slide-over did can be read and undone (`ui/dialog` ignores clicks on `[data-toaster]`). Hover or focus pauses timers.
    */
   import X from '@lucide/svelte/icons/x';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -27,7 +28,7 @@
     <Icon class={cn('mt-0.5 size-4 shrink-0', tone[t.tone])} aria-hidden="true" />
     <div class="min-w-0 flex-1">
       <div class="font-semibold">{t.title}</div>
-      {#if t.detail}<div class="text-muted-foreground mt-0.5 text-[12px] break-words">{t.detail}</div>{/if}
+      {#if t.detail}<div class="text-muted-foreground mt-0.5 text-[12px] break-words whitespace-pre-line">{t.detail}</div>{/if}
       {#if t.action}
         <Button variant="link" size="xs" class="mt-1 h-auto p-0" onclick={() => { t.action?.run(); dismiss(t.id); }}>{t.action.label}</Button>
       {/if}
@@ -37,7 +38,8 @@
 {/snippet}
 
 <div
-  class="pointer-events-none fixed right-4 bottom-8 z-50 flex flex-col items-end gap-2"
+  data-toaster
+  class="pointer-events-none fixed right-4 bottom-8 z-[60] flex flex-col items-end gap-2"
   role="region"
   aria-label="Notifications"
   onpointerenter={() => (hover = true)}

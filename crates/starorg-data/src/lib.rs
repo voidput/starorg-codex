@@ -4,6 +4,8 @@
 //!   [`assets`] (Developer mode asset export, which drives StarBreaker's model, texture and
 //!   audio crates directly).
 //! - [`eocd`]: our own reader of the declared entry count (spec 3.3 step 2).
+//! - [`directory`]: names and checksums of chosen entries, read from the central directory
+//!   without building StarBreaker's index (the MCP cache's archive identity).
 //! - [`extract`]: the extraction steps.
 //! - [`gamedata`]: DataCore records -> `GameData`.
 //! - [`worker`]: the `extract-worker` process body.
@@ -13,6 +15,7 @@
 pub mod assets;
 pub mod assetworker;
 pub mod devworker;
+pub mod directory;
 pub mod eocd;
 pub mod extract;
 pub mod gamedata;

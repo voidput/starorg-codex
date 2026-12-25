@@ -105,7 +105,7 @@ impl std::fmt::Display for UexError {
             Self::Network(m) => write!(f, "UEX could not be reached: {m}"),
             Self::Token(m) => write!(
                 f,
-                "UEX refused the token ({m}). Check it in Settings -> Online and privacy, or remove it: every file is public."
+                "UEX refused the token ({m}). Check it in Settings > Online and privacy, or remove it: every file is public."
             ),
             Self::Refused(m) => write!(f, "UEX answered with an error: {m}"),
             Self::Bad(m) => write!(f, "UEX sent something unexpected: {m}"),
@@ -225,6 +225,22 @@ fn scrub(msg: &str, token: Option<&str>) -> String {
         m = m.replace(t, "[token]");
     }
     m
+}
+
+/// The rows of `endpoint`, asked with the token when one is set. When UEX refuses the token
+/// the endpoint is asked once more without it: the public endpoints answer either way, so a
+/// stale or mistyped token does not take them down. One that needs a token then fails
+/// again, and the token error is the one reported.
+pub fn rows_with_fallback(
+    transport: &dyn UexTransport,
+    endpoint: &str,
+    token: Option<&str>,
+) -> Result<Vec<Value>, UexError> {
+    let ask = |t: Option<&str>| rows_of(endpoint, &transport.get(endpoint, t)?, t);
+    match ask(token) {
+        Err(UexError::Token(m)) if token.is_some() => ask(None).map_err(|_| UexError::Token(m)),
+        r => r,
+    }
 }
 
 /// The `data` rows of an answer: checks HTTP status and UEX's own `status` (UEX answers
@@ -461,11 +477,113 @@ pub fn fetch_market(
     Ok(FetchReport { bytes, ..report })
 }
 
+/// `uex-vehicle-prices.json`: ships and ground vehicles for sale and for rent per terminal,
+/// `{ _source, _fetched, purchases: [...], rentals: [...], summary: { purchases, rentals } }`.
+/// Not one of [`FILES`]: the app does not fetch it; `mcp --online` does.
+pub const VEHICLE_PRICES_FILE: &str = "uex-vehicle-prices.json";
+
+/// The columns a vehicle price row keeps.
+pub const VEHICLE_PRICE_KEYS: &[&str] = &[
+    "id_vehicle",
+    "id_terminal",
+    "vehicle_name",
+    "terminal_name",
+    "price_buy",
+    "price_rent",
+    "date_modified",
+];
+
+/// Fetches `vehicles_purchases_prices_all` and `vehicles_rentals_prices_all` and writes
+/// [`VEHICLE_PRICES_FILE`] into `dir` (atomically). Nothing is written unless both answer
+/// with rows. Returns the purchase and rental row counts.
+pub fn fetch_vehicle_prices(
+    t: &dyn UexTransport,
+    dir: &Path,
+    token: Option<&str>,
+) -> Result<(usize, usize), UexError> {
+    let buy = rows_of(
+        "vehicles_purchases_prices_all",
+        &t.get("vehicles_purchases_prices_all", token)?,
+        token,
+    )?;
+    let rent = rows_of(
+        "vehicles_rentals_prices_all",
+        &t.get("vehicles_rentals_prices_all", token)?,
+        token,
+    )?;
+    if buy.is_empty() || rent.is_empty() {
+        return Err(UexError::Bad(format!(
+            "{} vehicle purchase and {} rental prices; keeping the file there was",
+            buy.len(),
+            rent.len()
+        )));
+    }
+    let trim = |v: &[Value]| -> Vec<Value> {
+        v.iter()
+            .map(|r| trim_nonzero(r, VEHICLE_PRICE_KEYS))
+            .collect()
+    };
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let mut body = file_body(
+        &iso_millis(ms),
+        "purchases",
+        trim(&buy),
+        serde_json::json!({ "purchases": buy.len(), "rentals": rent.len() }),
+    );
+    body["rentals"] = Value::Array(trim(&rent));
+    let b = serde_json::to_vec(&body).map_err(|e| UexError::Io(e.to_string()))?;
+    fsutil::write_atomic(&dir.join(VEHICLE_PRICES_FILE), &b)
+        .map_err(|e| UexError::Io(format!("{VEHICLE_PRICES_FILE}: {e}")))?;
+    Ok((buy.len(), rent.len()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::Mutex;
+
+    /// Refuses any token; answers `open` without one and refuses `closed` either way.
+    struct TokenShy(Mutex<Vec<Option<String>>>);
+
+    impl UexTransport for TokenShy {
+        fn get(&self, endpoint: &str, token: Option<&str>) -> Result<Answer, UexError> {
+            self.0.lock().unwrap().push(token.map(str::to_string));
+            let (status, body) = if token.is_some() || endpoint == "closed" {
+                (
+                    401,
+                    json!({"status": "error", "message": "invalid bearer token"}),
+                )
+            } else {
+                (200, json!({"status": "ok", "data": [{"id": 1}]}))
+            };
+            Ok(Answer {
+                status,
+                body: serde_json::to_vec(&body).unwrap(),
+            })
+        }
+    }
+
+    #[test]
+    fn a_refused_token_falls_back_to_the_public_answer() {
+        let t = TokenShy(Mutex::new(Vec::new()));
+        let rows = rows_with_fallback(&t, "open", Some("zztoken")).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(*t.0.lock().unwrap(), [Some("zztoken".to_string()), None]);
+        // Still refused without it: the token error is reported, without the token.
+        let e = rows_with_fallback(&t, "closed", Some("zztoken")).unwrap_err();
+        assert!(
+            matches!(&e, UexError::Token(m) if !m.contains("zztoken")),
+            "{e:?}"
+        );
+        // No token: one request.
+        let t = TokenShy(Mutex::new(Vec::new()));
+        assert!(rows_with_fallback(&t, "open", None).is_ok());
+        assert_eq!(t.0.lock().unwrap().len(), 1);
+    }
 
     /// Answers per endpoint, and the tokens it was asked with.
     struct Fake {

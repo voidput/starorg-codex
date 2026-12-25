@@ -1,0 +1,12 @@
+# A provider: fills signal families. Built-in only keys (publish, frames, trusted).
+[plugin]
+id = "com.example.feed"
+name = "Example feed"
+description = "Fills the example signal families."
+version = "1.0.0"
+api = "1"
+kind = ["provider"]
+
+[capabilities]
+publish = ["control.*", "ship.*", "identity.*"]
+trusted = ["install", "app-data"]

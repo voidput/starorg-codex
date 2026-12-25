@@ -80,7 +80,7 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
 #[test]
 fn everything_off_by_default() {
     let (h, relay, _) = host();
-    let s = h.status();
+    let s = h.settled_status();
     assert_eq!(s.settings, RelaySettings::default());
     assert!(!s.settings.enabled && s.settings.address.is_empty());
     assert_eq!(s.settings.groups, Selection::none());
@@ -109,11 +109,11 @@ fn all_conditions_start_and_each_missing_one_stops() {
     let (h, relay, _) = host();
     ready(&h);
     h.reconcile();
-    assert!(h.is_running(), "{:?}", h.status().blocked_by);
+    assert!(h.is_running(), "{:?}", h.settled_status().blocked_by);
     assert_eq!(relay.seen().spawned, 1);
-    assert!(h.status().blocked_by.is_empty());
+    assert!(h.settled_status().blocked_by.is_empty());
     until("connected", || {
-        matches!(h.status().publisher, Status::Connected { .. })
+        matches!(h.settled_status().publisher, Status::Connected { .. })
     });
 
     // The truth table: each condition missing on its own means no publisher.
@@ -161,11 +161,11 @@ fn all_conditions_start_and_each_missing_one_stops() {
         settle();
         assert!(!h.is_running(), "{name}: still running");
         assert!(
-            h.status().blocked_by.contains(&block),
+            h.settled_status().blocked_by.contains(&block),
             "{name}: {:?}",
-            h.status().blocked_by
+            h.settled_status().blocked_by
         );
-        assert_eq!(h.status().publisher, Status::Off, "{name}");
+        assert_eq!(h.settled_status().publisher, Status::Off, "{name}");
         // And from scratch, with only that condition missing, nothing ever starts.
         let (h2, relay2, _) = host();
         ready(&h2);
@@ -362,7 +362,7 @@ fn a_link_fed_after_its_stream_stopped_never_restarts_sharing() {
     assert!(stream.join().unwrap(), "the session check had passed");
     h.join_starts();
     assert!(!h.is_running(), "a late link restarted sharing");
-    assert!(!h.status().live);
+    assert!(!h.settled_status().live);
     assert_eq!(relay.seen().spawned, 0);
 }
 
@@ -392,7 +392,7 @@ fn nothing_of_an_ended_stream_reaches_the_next_one() {
     }
     h.join_starts();
     assert!(!h.is_running());
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.live && s.preview.is_none());
     assert_eq!(relay.seen().spawned, 1);
     // The next stream shares again, without anything of the old one.
@@ -575,7 +575,7 @@ fn live_frames_reach_the_publisher_and_the_preview_is_filtered() {
         serde_json::json!({"system": "Stanton"}),
     ));
     assert_eq!(relay.seen().frames, vec![frame]);
-    let p = h.status().preview.unwrap();
+    let p = h.settled_status().preview.unwrap();
     assert_eq!(
         p.frame.unwrap(),
         serde_json::json!({"shared": ["ship"], "vehicle": {"state": {"class_name": "RSI_Perseus", "health": 0.75}}})
@@ -588,7 +588,7 @@ fn live_frames_reach_the_publisher_and_the_preview_is_filtered() {
     // The stream ends: the preview has nothing, the publisher is gone.
     h.feed(RelayFeed::Ended);
     assert!(!h.is_running());
-    assert!(h.status().preview.is_none());
+    assert!(h.settled_status().preview.is_none());
 }
 
 #[test]
@@ -606,7 +606,7 @@ fn accept_join_turns_nothing_on_and_keeps_the_invite_only_in_the_keyring() {
     assert!(j.has_invite && j.sends.is_empty() && !j.signed_in && j.replaces.is_none());
     assert!(!format!("{j:?}").contains(INVITE));
     // Parsing changed nothing.
-    assert_eq!(h.status().settings, RelaySettings::default());
+    assert_eq!(h.settled_status().settings, RelaySettings::default());
 
     let s = h.accept_join(&link).unwrap();
     assert!(!s.settings.enabled, "the switch stays off");
@@ -741,7 +741,7 @@ fn a_failed_save_still_leaves_the_publisher_matching_the_keyring() {
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Internal);
     assert!(!h.is_running(), "still sharing without the room password");
-    assert!(h.status().blocked_by.contains(&RelayBlock::NoDoor));
+    assert!(h.settled_status().blocked_by.contains(&RelayBlock::NoDoor));
     assert_eq!(relay.seen().spawned, 1);
 
     // A join link for the same room replaces the password with its invite, then the save
@@ -751,7 +751,7 @@ fn a_failed_save_still_leaves_the_publisher_matching_the_keyring() {
         h.accept_join(&join_link("https://relay.example.org", "alpha"))
             .is_err()
     );
-    assert_eq!(h.status().door, Some(RelayDoorKind::Invite));
+    assert_eq!(h.settled_status().door, Some(RelayDoorKind::Invite));
     assert!(h.is_running());
     assert_eq!(relay.seen().spawned, 2, "the old password stayed in use");
 }
@@ -941,7 +941,7 @@ fn a_join_link_saved_late_never_undoes_a_stop_sharing() {
         "Stop sharing was undone"
     );
     assert!(!h.is_running(), "sharing again after Stop sharing");
-    assert_eq!(h.status().door, Some(RelayDoorKind::Invite));
+    assert_eq!(h.settled_status().door, Some(RelayDoorKind::Invite));
     drop(relay);
 }
 
@@ -1150,7 +1150,7 @@ fn the_status_poll_never_waits_for_a_keyring_prompt_in_flight() {
     answer.send(()).unwrap();
     retry.join().unwrap();
     poll.join().unwrap();
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.sign_in.checking && s.sign_in.signed_in);
 }
 
@@ -1187,7 +1187,7 @@ fn a_sign_out_that_fails_half_way_still_stops_on_the_token_gone() {
     let e = h.sign_out().unwrap_err();
     assert_eq!(e.code, ErrorCode::Internal);
     assert!(!h.is_running(), "still sharing on a token no longer kept");
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.sign_in.signed_in);
     assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
     assert_eq!(relay.seen().spawned, 1);
@@ -1264,7 +1264,7 @@ fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
     // The keyring answers reads again, with the token: Retry reads it, and it is no sign-in.
     let deletes = tokens.deletes.load(Ordering::SeqCst);
     h.retry();
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.sign_in.signed_in, "Retry undid the Sign out");
     assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
     assert!(!h.is_running(), "sharing resumed on a token signed out of");
@@ -1281,7 +1281,7 @@ fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
     h.join_starts();
     h.reconcile();
     assert!(
-        !h.status().sign_in.signed_in,
+        !h.settled_status().sign_in.signed_in,
         "a restart undid the Sign out"
     );
     assert!(!h.is_running(), "sharing resumed after a restart");
@@ -1297,7 +1297,10 @@ fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
         token: TOKEN.into(),
     })
     .unwrap();
-    assert!(h.status().sign_in.signed_in);
+    assert!(h.settled_status().sign_in.signed_in);
+    // Signed in, not started.
+    assert!(!h.is_running());
+    save(&h, settings(true, RELAY, "alpha", ship()), None);
     assert!(h.is_running());
     assert!(!lock(&marks.0).iter().any(|m| m == ORIGIN || m == "*"));
 }
@@ -1338,7 +1341,7 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
     });
     save(&h, settings(false, RELAY, "alpha", ship()), None);
     tokens.set(Slot::RelayToken, &token_record()).unwrap();
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     // A paste cannot clear marks it cannot save: an error, and still signed out.
     let e = h
         .paste_token(RelayTokenRequest {
@@ -1346,7 +1349,7 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Internal);
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
 }
 
 /// The marks file in a folder that can be read but not written (a read-only data folder),
@@ -1401,7 +1404,7 @@ fn a_sign_out_the_keyring_and_the_data_folder_both_refused_survives_a_restart() 
     h.join_starts();
     h.reconcile();
     assert!(
-        !h.status().sign_in.signed_in,
+        !h.settled_status().sign_in.signed_in,
         "a restart undid the Sign out"
     );
     assert!(!h.is_running(), "sharing resumed after a restart");
@@ -1428,6 +1431,9 @@ fn a_sign_out_the_keyring_and_the_data_folder_both_refused_survives_a_restart() 
         token: TOKEN.into(),
     })
     .unwrap();
+    // Signed in, not started.
+    assert!(!h.is_running());
+    save(&h, settings(true, RELAY, "alpha", ship()), None);
     assert!(h.is_running());
     assert!(
         !t.path()
@@ -1519,7 +1525,7 @@ fn a_sign_in_over_unreadable_marks_keeps_every_other_relay_signed_out() {
     // The marks (which may have named X) cannot be read; the user signs in to this relay.
     ready(&h);
     h.reconcile();
-    assert!(h.status().sign_in.signed_in);
+    assert!(h.settled_status().sign_in.signed_in);
     assert!(h.is_running());
     let saved = lock(&marks.saved).clone().expect("written by the sign-in");
     assert!(
@@ -1537,7 +1543,7 @@ fn a_sign_in_over_unreadable_marks_keeps_every_other_relay_signed_out() {
     tokens.set(Slot::RelayToken, &rec).unwrap();
     save(&h, settings(true, X, "alpha", ship()), Some(PASSWORD));
     h.retry();
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.sign_in.signed_in, "X counted as signed in");
     assert!(s.sign_in.token_relay.is_none());
     assert!(
@@ -1609,7 +1615,7 @@ fn sign_out_over_a_refusing_keyring_is_an_error_removes_the_file_copy_and_is_mar
     // The keyring still holds it: never a sign-in.
     assert!(store.get(Slot::RelayToken).unwrap().is_some());
     h.retry();
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     assert!(!h.is_running());
 }
 
@@ -1626,7 +1632,7 @@ fn the_status_poll_reads_the_keyring_once_not_every_second() {
     assert!(h.is_running());
     let before = *lock(&store.gets);
     for _ in 0..10 {
-        let s = h.status();
+        let s = h.settled_status();
         assert!(s.sign_in.signed_in);
         assert_eq!(s.door, Some(RelayDoorKind::Password));
     }
@@ -1637,12 +1643,12 @@ fn the_status_poll_reads_the_keyring_once_not_every_second() {
     );
     // Writes go through the host, so the copy follows them without a read.
     assert!(!h.sign_out().unwrap().sign_in.signed_in);
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     h.paste_token(RelayTokenRequest {
         token: TOKEN.into(),
     })
     .unwrap();
-    assert!(h.status().sign_in.signed_in);
+    assert!(h.settled_status().sign_in.signed_in);
     assert_eq!(*lock(&store.gets), before);
     // Retry reads it again, once per entry.
     h.retry();
@@ -1670,12 +1676,15 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
         auth: Arc::new(FakeAuth::default()),
         browser: Arc::new(|_| Ok(())),
     });
+    // A new config.toml: the plugin is off until the user turns it on.
+    assert!(!h.on());
+    h.set_plugin(true).unwrap();
     ready(&h);
     h.reconcile();
     assert!(h.is_running());
     h.accept_join(&join_link("https://relay.example.org", "alpha"))
         .unwrap();
-    let s = h.status();
+    let s = h.settled_status();
     assert!(s.sign_in.signed_in);
     assert_eq!(s.sign_in.name.as_deref(), Some("Test Pilot"));
     assert_eq!(s.sign_in.expires, Some(4_102_444_800));
@@ -1708,7 +1717,7 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
     // Stopping keeps the sign-in; only Sign out removes the token.
     save(&h, settings(false, RELAY, "alpha", ship()), None);
     assert!(tokens.get(Slot::RelayToken).unwrap().is_some());
-    assert!(h.status().sign_in.signed_in);
+    assert!(h.settled_status().sign_in.signed_in);
     assert!(!h.sign_out().unwrap().sign_in.signed_in);
     assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
 }
@@ -1736,7 +1745,7 @@ fn settings_are_checked_before_anything_is_saved() {
         assert_eq!(e.code, ErrorCode::Invalid, "{}", e.message);
         assert!(!e.message.contains(PASSWORD));
     }
-    assert_eq!(h.status().settings, RelaySettings::default());
+    assert_eq!(h.settled_status().settings, RelaySettings::default());
     // Spellings of one origin are saved as the origin.
     let s = save(
         &h,
@@ -1891,7 +1900,7 @@ fn a_renewal_in_flight_never_undoes_a_sign_out() {
         "the renewal put the sign-in back"
     );
     h.retry();
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.sign_in.signed_in);
     assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
     assert!(!h.is_running());
@@ -1920,7 +1929,7 @@ fn a_sign_in_exchange_in_flight_never_undoes_a_sign_out() {
         "the sign-in was kept after Sign out"
     );
     h.retry();
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     assert_eq!(relay.seen().spawned, 0);
     // A sign-in with nothing in between is kept.
     assert!(h.sign_in().unwrap().sign_in.signed_in);
@@ -1933,7 +1942,7 @@ fn needs_sign_in_tries_one_renewal_then_asks() {
     ready(&h);
     h.reconcile();
     until("connected", || {
-        matches!(h.status().publisher, Status::Connected { .. })
+        matches!(h.settled_status().publisher, Status::Connected { .. })
     });
     relay.set_status(Status::NeedsSignIn);
     until("renewal", || *lock(&auth.refreshed) == 1);
@@ -1953,15 +1962,15 @@ fn needs_sign_in_tries_one_renewal_then_asks() {
     ready(&h);
     h.reconcile();
     until("connected", || {
-        matches!(h.status().publisher, Status::Connected { .. })
+        matches!(h.settled_status().publisher, Status::Connected { .. })
     });
     relay.set_status(Status::NeedsSignIn);
     until("renewal", || *lock(&auth.refreshed) == 1);
     relay.set_status(Status::NeedsSignIn);
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(*lock(&auth.refreshed), 1, "one try only");
-    assert_eq!(h.status().publisher, Status::NeedsSignIn);
-    assert!(h.status().sign_in.error.is_some());
+    assert_eq!(h.settled_status().publisher, Status::NeedsSignIn);
+    assert!(h.settled_status().sign_in.error.is_some());
     assert!(
         h.take_log()
             .iter()
@@ -2130,7 +2139,7 @@ fn the_mock_stream_and_a_replay_are_never_published() {
     );
     std::thread::sleep(Duration::from_millis(600));
     assert!(!h.is_running(), "the mock is not the game");
-    assert!(h.status().preview.is_none());
+    assert!(h.settled_status().preview.is_none());
     let name = tele.recordings()[0].name.clone();
     tele.start_replay(&name, quiet()).unwrap();
     std::thread::sleep(Duration::from_millis(400));
@@ -2161,7 +2170,7 @@ fn the_games_own_stream_is_published_and_a_replay_ends_it() {
     let f = crate::telemetry::mock_frame(&schema, 2, 0.5, &st);
     assert!(tele.test_forward(&sink, session, LiveEvent::Frame(Box::new(f))));
     assert_eq!(relay.seen().frames.len(), 1);
-    assert!(h.status().preview.unwrap().frame.is_some());
+    assert!(h.settled_status().preview.unwrap().frame.is_some());
 
     // A replay replaces the stream: sharing stops at once and nothing of it is fed.
     let rec = crate::contract::mock_telemetry::mock_host();
@@ -2279,7 +2288,7 @@ fn a_sign_out_over_a_token_whose_relay_was_never_read_is_never_undone() {
         .unwrap();
     tokens.locked.store(true, Ordering::SeqCst);
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     let e = h.sign_out().unwrap_err();
     assert!(!e.message.contains(TOKEN), "a secret in the error");
     let m = lock(&marks.0).clone();
@@ -2292,7 +2301,7 @@ fn a_sign_out_over_a_token_whose_relay_was_never_read_is_never_undone() {
     h.join_starts();
     let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
     assert!(!s.sign_in.signed_in, "Sign out undone for the other relay");
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     assert!(!h.is_running(), "sharing on a token signed out of");
     assert_eq!(relay.seen().spawned, 0);
     assert!(
@@ -2323,7 +2332,7 @@ fn a_sign_out_over_an_unread_token_removes_every_let_in() {
         .unwrap();
     tokens.locked.store(true, Ordering::SeqCst);
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     assert!(h.sign_out().is_err());
     let m = lock(&marks.0).clone();
     assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
@@ -2391,7 +2400,7 @@ fn a_sign_out_whose_token_read_as_nothing_removes_every_let_in() {
         .unwrap();
     tokens.absent.store(true, Ordering::SeqCst);
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     h.sign_out().unwrap();
     let m = lock(&marks.0).clone();
     assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
@@ -2487,7 +2496,7 @@ fn a_sign_out_over_a_token_read_from_the_file_removes_every_let_in() {
     });
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
     assert!(
-        h.status().sign_in.signed_in,
+        h.settled_status().sign_in.signed_in,
         "the file's token is a sign-in"
     );
     // The delete answers done: the keyring counts as absent, the file is removed.
@@ -2533,10 +2542,10 @@ fn without_a_keyring_a_sign_in_after_a_sign_out_lets_its_relay_in_again() {
     let m = lock(&marks.0).clone();
     assert!(!m.iter().any(|m| m == ORIGIN), "{m:?}");
     assert!(m.contains(&format!("{LET_IN}{ORIGIN}")), "{m:?}");
-    assert!(h.status().sign_in.signed_in);
+    assert!(h.settled_status().sign_in.signed_in);
     // A restart reads it from the file: still a sign-in.
     h.retry();
-    assert!(h.status().sign_in.signed_in);
+    assert!(h.settled_status().sign_in.signed_in);
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
     h.reconcile();
     assert!(h.is_running(), "sharing again after the new sign-in");
@@ -2544,7 +2553,7 @@ fn without_a_keyring_a_sign_in_after_a_sign_out_lets_its_relay_in_again() {
     h.sign_out().expect("signed out again");
     assert!(!h.is_running());
     assert!(!store.file_path(Slot::RelayToken).exists());
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
 }
 
 /// A [`crate::tokens::MemoryStore`] that notes the signed-out marks at each token delete.
@@ -2638,7 +2647,7 @@ fn sign_out_marks_the_relay_of_the_kept_token_and_the_one_in_settings() {
         .unwrap();
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
     // The status reads the token: it is for the other relay.
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.sign_in.signed_in);
     assert_eq!(
         s.sign_in.token_relay.as_deref(),
@@ -2735,7 +2744,7 @@ fn a_sign_out_whose_mark_cannot_be_saved_says_what_it_means() {
     assert!(e.message.contains("could not be saved"), "{}", e.message);
     assert!(e.message.contains("sign out again"), "{}", e.message);
     assert!(!e.message.contains(TOKEN), "a secret in the error");
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     assert!(!h.is_running());
     assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
 
@@ -2791,14 +2800,17 @@ fn marks_that_cannot_be_read_ignore_the_token_and_leave_it() {
     tokens.set(Slot::RelayToken, &token_record()).unwrap();
     marks.fail.store(true, Ordering::SeqCst);
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
-    assert!(!h.status().sign_in.signed_in, "used over unreadable marks");
+    assert!(
+        !h.settled_status().sign_in.signed_in,
+        "used over unreadable marks"
+    );
     assert!(
         tokens.get(Slot::RelayToken).unwrap().is_some(),
         "a valid sign-in removed over a read error"
     );
     // The marks can be read again (and name nothing): the sign-in is there.
     marks.fail.store(false, Ordering::SeqCst);
-    assert!(h.status().sign_in.signed_in);
+    assert!(h.settled_status().sign_in.signed_in);
 }
 
 #[test]
@@ -2815,7 +2827,7 @@ fn a_failing_removal_is_tried_again_at_retry_not_at_each_status_poll() {
     tokens.refuse.store(true, Ordering::SeqCst);
     save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
     for _ in 0..3 {
-        assert!(!h.status().sign_in.signed_in);
+        assert!(!h.settled_status().sign_in.signed_in);
     }
     assert_eq!(
         tokens.deletes.load(Ordering::SeqCst),
@@ -2823,7 +2835,7 @@ fn a_failing_removal_is_tried_again_at_retry_not_at_each_status_poll() {
         "a delete per poll"
     );
     h.retry();
-    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.settled_status().sign_in.signed_in);
     assert_eq!(
         tokens.deletes.load(Ordering::SeqCst),
         2,
@@ -2964,7 +2976,7 @@ fn a_renewal_failing_after_sign_out_leaves_the_card_signed_out() {
     h.take_log();
     release.send(()).unwrap();
     renewal.join().unwrap();
-    let s = h.status();
+    let s = h.settled_status();
     assert!(!s.sign_in.signed_in);
     assert_eq!(s.sign_in.error, None, "an error on a signed-out card");
     assert!(
@@ -2979,12 +2991,14 @@ fn a_renewal_failing_after_sign_out_leaves_the_card_signed_out() {
 fn never_two_renewals_at_once() {
     let (h, relay, auth, _) = renew_host(true);
     until("connected", || {
-        matches!(h.status().publisher, Status::Connected { .. })
+        matches!(h.settled_status().publisher, Status::Connected { .. })
     });
     // A renewal of an earlier publisher is still on its way.
     h.state().renewing = true;
     relay.set_status(Status::NeedsSignIn);
-    until("seen", || h.status().publisher == Status::NeedsSignIn);
+    until("seen", || {
+        h.settled_status().publisher == Status::NeedsSignIn
+    });
     assert_eq!(h.inner.renews.load(Ordering::SeqCst), 0, "a second renewal");
     assert!(!h.state().refresh_tried, "its one try used up");
     // That one is done: the next ask renews.
@@ -3026,12 +3040,14 @@ fn a_renewal_kept_during_a_reconcile_reaches_the_publisher_it_starts() {
 fn a_sign_in_ask_during_another_renewal_is_renewed_once_that_one_is_done() {
     let (h, relay, auth, _) = renew_host(true);
     until("connected", || {
-        matches!(h.status().publisher, Status::Connected { .. })
+        matches!(h.settled_status().publisher, Status::Connected { .. })
     });
     // A renewal of an earlier publisher is on its way when this one asks (once: an edge).
     h.state().renewing = true;
     relay.set_status(Status::NeedsSignIn);
-    until("seen", || h.status().publisher == Status::NeedsSignIn);
+    until("seen", || {
+        h.settled_status().publisher == Status::NeedsSignIn
+    });
     assert_eq!(h.inner.renews.load(Ordering::SeqCst), 0, "a second renewal");
     assert!(
         !h.take_log()
@@ -3078,7 +3094,7 @@ fn a_publisher_whose_watcher_cannot_start_is_never_made() {
     h.reconcile();
     assert_eq!(relay.seen().spawned, 0, "a publisher made unwatched");
     assert!(!h.is_running(), "a publisher runs unwatched");
-    assert_eq!(h.status().publisher, Status::Off);
+    assert_eq!(h.settled_status().publisher, Status::Off);
     let log = h.take_log();
     assert!(
         log.iter()
@@ -3221,4 +3237,63 @@ fn racing_live_telemetry_switches_end_as_the_switch_is_saved() {
     off.join().unwrap();
     assert!(!h.state().telemetry_on, "on, with the switch saved off");
     assert!(!h.is_running());
+}
+
+/// A relay that comes and goes: each kind of line once, then one count per window.
+#[test]
+fn a_flapping_relay_gives_a_summary_not_a_flood() {
+    let mut l = LinkLines::default();
+    let t = Instant::now();
+    let s = Duration::from_secs;
+    let mut lines = 0;
+    for i in 0..60 {
+        let at = t + s(i * 30);
+        lines += u32::from(l.flush(at, false).is_some());
+        lines += u32::from(l.note(LinkLine::Connected, "relay.example.org", at));
+        lines += u32::from(l.note(LinkLine::Lost, "relay.example.org", at));
+    }
+    // Half an hour: the first two, and a summary at 10 and at 20 minutes.
+    assert_eq!(lines, 4);
+    let last = l.flush(t + s(1800), true).unwrap();
+    assert!(
+        last.contains("relay.example.org") && last.contains("connected 20"),
+        "{last}"
+    );
+    assert!(l.flush(t + s(1800), true).is_none());
+    // A quiet window starts over, and another relay is not counted with this one.
+    assert!(l.note(LinkLine::Lost, "relay.example.org", t + s(1800)));
+    assert!(l.flush(t + s(2500), false).is_none());
+    assert!(l.note(LinkLine::Lost, "relay.example.org", t + s(2500)));
+    assert!(l.note(LinkLine::Lost, "other.example.net", t + s(2501)));
+
+    // The same through the host, up to the summary at the stop.
+    let (h, relay, _) = host();
+    ready(&h);
+    settle();
+    relay.seen().close_code = Some(1001);
+    for i in 0..8u32 {
+        relay.set_status(if i % 2 == 0 {
+            Status::Unreachable {
+                reason: format!("CANARY {i}"),
+                retry_in_s: 1,
+            }
+        } else {
+            Status::Connected {
+                room: "alpha".into(),
+                member: None,
+                members: None,
+            }
+        });
+        let end = Instant::now() + s(5);
+        while h.settled_status().publisher != relay.status_now() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    save(&h, settings(false, RELAY, "alpha", ship()), None);
+    let log: Vec<String> = h.take_log().into_iter().map(|(_, l)| l).collect();
+    let n = |w: &str| log.iter().filter(|l| l.contains(w)).count();
+    assert_eq!(n("connected to relay.example.org"), 1, "{log:?}");
+    assert_eq!(n("closed the connection (code 1001)"), 1, "{log:?}");
+    assert_eq!(n("connected 3 and lost 3 more times"), 1, "{log:?}");
+    assert_eq!(n("CANARY"), 0, "{log:?}");
 }

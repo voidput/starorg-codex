@@ -19,8 +19,13 @@ Tauri 2 + Svelte 5 app. `unsafe_code` is forbidden workspace-wide.
 | `crates/starorg-telemetry` | Experimental live telemetry: the game's local gRPC service on loopback, schema read at run time from the user's `StarCitizen.exe` (nothing CIG-derived in the repo; tests use `mock`) |
 | `crates/starorg-bridge` | Telemetry bridge transport for the app only: loopback HTTP + server-sent events on `std::net`, Host/Origin guard, caps, ETag. Off by default, opt-in. The CLI and MCP crates must never depend on it (`no_http.rs`, CI `cli-deps`) |
 | `crates/starorg-lan` | LAN view transport for the app only: HTTP + server-sent events on `std::net` for devices paired on a private network; private-IPv4 bind only (never `0.0.0.0`), peer filter, exact-IP Host/Origin guard, security headers, HMAC-SHA-256 primitives. In every shipped app build (app feature `lan`, in its `default`), off until the user turns it on. The CLI and MCP crates must never depend on it (`no_http.rs`, CI `cli-deps`) |
+| `crates/starorg-signals` | Signal catalogue and in-process bus for the 2.x plugin framework ([spec](docs/plans/specs/v2-signals.md)): a fixed, append-only list of named values with a latest sample each, change streams, rate caps, and two built-in-only frame classes. No I/O and no type that can cause a game action. The app fills it from every telemetry stream and the Game.log missions fold (`app/src-tauri/src/signal_feed.rs`); the plugin host brokers it. Only the app and `starorg-telemetry` may depend on it; the CLI and MCP crates must never (`no_http.rs`, CI `cli-deps`) |
+| `crates/starorg-plugin-api` | Plugin API for the 2.x plugin framework ([spec](docs/plans/specs/v2-plugin-host.md)): the manifest types and strict parser, the `Plugin` trait, `PluginCtx`, state, reason and availability types, `API_MAJOR`. No I/O, no threads. Only the app and the plugin host may depend on it; the CLI and MCP crates must never depend on it (`no_http.rs`, CI `cli-deps`) |
+| `crates/starorg-plugin-host` | Plugin host for the 2.x plugin framework ([spec](docs/plans/specs/v2-plugin-host.md)): registry and graph check (`seal`), one reconciler thread for every state change, `catch_unwind` around every plugin call, holds and `demand`, the capability broker with implicit grants for built-ins, the audit ring (ids and counts, never values), the action service (`Press` built by the host only), capped per-plugin storage (its only files), and the binding engine with the `[devices]` table of profile schema 4 (`src/bindings/`, [devices spec](docs/plans/specs/v2-devices-and-bindings.md)). No Tauri, no async runtime, no game knowledge. The app registers its built-ins (Live telemetry, the bridge, the MCP server) in `app/src-tauri/src/plugins/`. Only the app may depend on it; the CLI and MCP crates must never depend on it (`no_http.rs`, CI `cli-deps`) |
+| `crates/starorg-devices` | Device lights for the 2.x plugin framework ([spec](docs/plans/specs/v2-devices-and-bindings.md)): device identity, output and input kinds, the `DeviceDriver` and `DeviceIo` traits, the registry with one worker thread per open device (frame merge and diff), the write guard (never-send list, grant, size, rate) and the mock transport and devices. Names no signal (`kind = device` plugins get none). The HID transport over `hidapi` is behind the cargo feature `hid`, off by default ([decision](docs/decisions/hid-library.md)). Only the app and the plugin host may depend on it; the CLI and MCP crates must never depend on it or on `hidapi` (`no_http.rs`, CI `cli-deps`) |
+| `crates/starorg-plugin-virpil` | Virpil LEDs, the first device plugin of the 2.x framework ([spec](docs/plans/specs/v2-virpil-leds.md)): `tools.starorg.virpil`, experimental and off by default. The codec (`proto.rs`, the only place that builds a report: identity read, LED frame, reset on report `0x02`), the device table (`data/devices.toml`, our own data), the session (frames, the reset rules, the length probe, the "written to" marker in plugin storage). Byte values no spec gives are not in the repo: `Layout::MEASURED` is `None` and the driver sends nothing until the owner moves them in. Tests use a fake port and a synthetic layout. Only the app may depend on it (app feature `virpil`); the CLI and MCP crates must never (`no_http.rs`, CI `cli-deps`) |
 | `crates/starorg-cli` | The `starorg-codex` binary. Must not pull in GTK or an HTTP client (CI `cli-deps` job) |
-| `app/src-tauri` | Crate `starorg-codex-app`: the Tauri shell. Command contract in `src/contract/` (`types.rs`, `mod.rs`, real backend in `real/`, `mock.rs`) |
+| `app/src-tauri` | Crate `starorg-codex-app`: the Tauri shell. Command contract in `src/contract/` (`types.rs`, `mod.rs`, real backend in `real/`, `mock.rs`; the Plugins half in `plugins.rs`, `real/plugins.rs`, `mock_plugins.rs`; the Devices half in `devices.rs`, `real/devices.rs`, `mock_devices.rs`; Joystick slots in `joysticks.rs`, `real/joysticks.rs`, `mock_joysticks.rs`, its pure part in `src/joysticks/`). Built-in plugins in `src/plugins/` (one `plugin.toml` each; Virpil LEDs is the crate's, or a stand-in without the `virpil` feature). Device lights runtime in `src/devices/` (registry, the binding engine's own thread, layout files) |
 | `app/src` | Svelte 5 UI. `lib/contract/samples.gen.json` is generated from the Rust mock and type-checked against the TS types |
 | `app/tests` | Node unit tests (`*.test.ts`); golden files in `app/tests/fixtures/` |
 | `fixtures/` | Shared test vectors (coverage, ship names) |
@@ -42,8 +47,11 @@ cargo test --workspace --locked
 cargo test --release --locked -p starorg-cli --test worker    # release profile, panic=unwind
 (cd app/src-tauri && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 (cd app/src-tauri && cargo clippy --all-targets --locked --features store -- -D warnings \
-  && cargo test --locked --features store --lib update)       # Microsoft Store flavour
-cargo deny --workspace check
+  && cargo test --locked --features store --lib -- update plugins)   # Microsoft Store flavour
+(cd app/src-tauri && cargo clippy --all-targets --locked --features virpil -- -D warnings \
+  && cargo test --locked --features virpil --lib)   # Virpil lights (HID on); then the device crates:
+cargo test --locked -p starorg-devices -p starorg-plugin-virpil --features starorg-devices/hid,starorg-plugin-virpil/hid
+cargo deny --workspace --all-features check
 scripts/gen-notices.sh --check   # warning only in CI; needs cargo-about and npm ci in app/
 
 cd app && npm ci && npm run check && npm test && npm run build
@@ -59,6 +67,11 @@ build needs it.
   dependencies need a licence allowed in `deny.toml`.
 - New workspace crate? Add its `Cargo.lock` entry to `release-please-config.json`; CI checks it
   ([docs/release.md](docs/release.md)).
+- App feature `virpil` (off by default): links `starorg-plugin-virpil` and `hidapi`. CI builds it
+  with warnings denied and runs its tests (the `Virpil feature (HID on)` step of the `rust` job,
+  Windows included on `main`); `cargo deny` runs with `--all-features` so `hidapi` is checked. The
+  default and `store` builds must never link `hidapi`: the `cli-deps` job fails if
+  `cargo tree -p starorg-codex-app -e normal | grep hidapi` prints anything.
 - Linux needs the WebKitGTK packages from the `Tauri system libraries` step in `ci.yml`.
 - Windows: CI covers it. A local try under Wine is in [docs/windows.md](docs/windows.md)
   (throwaway `WINEPREFIX` only).
@@ -78,7 +91,8 @@ build needs it.
   the generated text changes for the same inputs. That covers a new or changed enhancement, a
   changed setting default, a new built-in patch, or a fix in the text or merge. Do not bump it
   for releases that leave the output as it was. Users see `Stale (enhancer update)` after a bump.
-- **Profile schema** (`PROFILE_SCHEMA` in `crates/starorg-core/src/state.rs`, now 3):
+- **Profile schema** (`PROFILE_SCHEMA` in `crates/starorg-core/src/state.rs`, now 4; schema 4 adds the 2.x
+  `[devices]` table, parsed by the plugin host, never by the core):
   `[enhance]` is sparse. A save holds only the settings that differ from the preset
   (`Profile::sparse_over` in `enhance/profile.rs`), so new defaults reach users who never
   changed them. Never write a full `[enhance]` table. A schema change needs a migration in

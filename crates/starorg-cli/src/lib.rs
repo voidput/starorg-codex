@@ -606,7 +606,7 @@ pub enum BlueprintCmd {
         /// Print what would change; write nothing.
         #[arg(long)]
         dry_run: bool,
-        /// Start every set empty: only what the logs show is kept.
+        /// Start every set again: only what the logs show, and what you added by hand, is kept.
         #[arg(long)]
         replace: bool,
     },

@@ -1,0 +1,9 @@
+# expect: plugin.nmae UnknownKey
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+nmae = "x"

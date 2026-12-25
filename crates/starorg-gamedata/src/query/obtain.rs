@@ -1641,7 +1641,7 @@ pub fn obtain(
         .contract_awards
         .iter()
         .flatten()
-        .filter(|a| a.item.to_lowercase() == cls)
+        .filter(|a| a.item.to_lowercase() == cls && !a.not_for_release)
         .cloned()
         .collect();
     let name_key = squash(&item.name);
@@ -2012,11 +2012,18 @@ pub fn render_obtain(report: &ObtainReport, limit: usize, shops_loaded: Option<b
     if !report.contract_awards.is_empty() {
         let mut by: Vec<&str> = Vec::new();
         for a in &report.contract_awards {
-            if !by.contains(&a.contract.as_str()) {
-                by.push(&a.contract);
+            if !by.contains(&a.label()) {
+                by.push(a.label());
             }
         }
-        lines.push(format!("  contracts  awarded by {}", by.join(", ")));
+        // Scrip is paid by over a hundred contracts: name the first few.
+        const MAX_CONTRACTS: usize = 8;
+        let more = match by.len().saturating_sub(MAX_CONTRACTS) {
+            0 => String::new(),
+            n => format!(" and {n} more"),
+        };
+        by.truncate(MAX_CONTRACTS);
+        lines.push(format!("  contracts  awarded by {}{more}", by.join(", ")));
     } else if !report.wikelo_inferred.is_empty() {
         let n: Vec<&str> = report
             .wikelo_inferred
@@ -2559,8 +2566,16 @@ mod tests {
             generator: "TheCollector".into(),
             contract: "TheCollector_FS9".into(),
             item: "behr_lmg_ballistic_01".into(),
+            title: Some("FS-9 For Favours".into()),
             ..Default::default()
         }]);
+        // Unfinished content is never a way to get an item.
+        d.contract_awards.as_mut().unwrap().push(ContractAward {
+            contract: "Dev_Test".into(),
+            item: "behr_lmg_ballistic_01".into(),
+            not_for_release: true,
+            ..Default::default()
+        });
         let row = |uuid: Option<&str>, name: Option<&str>, terminal: &str, buy: f64| ShopPrice {
             item_uuid: uuid.map(str::to_string),
             item_name: name.map(str::to_string),
@@ -2576,6 +2591,7 @@ mod tests {
         let index = build_loot_index(d.loot.as_ref().unwrap());
         let report = obtain(&d, &fs9(), Some(&index), &ObtainOptions::default());
         assert_eq!(report.blueprints.len(), 1);
+        assert_eq!(report.contract_awards.len(), 1);
         assert_eq!(report.contract_awards[0].contract, "TheCollector_FS9");
         let names: Vec<&str> = report
             .shops
@@ -2585,7 +2601,10 @@ mod tests {
         assert_eq!(names, ["Guns Ruin", "No uuid row"]);
         let text = render_obtain(&report, 15, Some(true));
         assert!(text.contains("Guns Ruin"));
-        assert!(text.contains("TheCollector_FS9"));
+        assert!(
+            text.contains("FS-9 For Favours"),
+            "the title names the contract"
+        );
     }
 
     #[test]

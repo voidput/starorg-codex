@@ -1,14 +1,17 @@
 /**
- * Settings page model (components/screens/SettingsScreen.svelte): the six categories as a
+ * Settings page model (components/screens/SettingsScreen.svelte): the categories as a
  * two-level tree (each category opens one page; its children are the sections on that page,
  * jump points in the rail), the searchable index of every setting and action ("Find a setting"),
  * which category holds a section id that other screens jump to (`app.settingsSection`), the live
- * summary line under each category, the "downloads on" count and the "N developer settings
+ * summary line under each category, the "connections on" count and the "N developer settings
  * hidden" note. Spec: docs/plans/specs/settings-tree.md.
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'storage' | 'advanced';
+import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, pluginOfAnchor, type PluginNode } from './plugins.ts';
+import type { TreeItem } from './navTree.ts';
+
+export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
 
 /** One section of a category: a child in the rail. `anchor` is the DOM id on the page. */
 export interface SettingsChild {
@@ -18,8 +21,6 @@ export interface SettingsChild {
   anchor: string;
   /** Scrolled to when `anchor` is not shown (a part that shows only while something is on). */
   fallback?: string;
-  /** Only in a build with the relay (`RelayStatus.available`). */
-  relay?: boolean;
   /** Only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
 }
@@ -46,18 +47,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   },
   {
     id: 'telemetry',
-    name: 'Live telemetry',
-    desc: 'Live data from the game on this PC: what is read, alerts and sounds, the relay, the bridge, LAN view and the stream overlay.',
-    badge: 'Experimental',
+    name: 'LAN view',
+    desc: 'Show the live data on your phone or tablet. It follows Live telemetry, a plugin with its own page under Add-ons.',
     children: [
-      { id: 'connection', label: 'Connection', anchor: 'telemetry' },
-      { id: 'data', label: 'Data and recording', anchor: 'tele-more', fallback: 'telemetry' },
-      { id: 'display', label: 'Display window', anchor: 'tele-display-mode', fallback: 'telemetry' },
-      { id: 'relay', label: 'Relay', anchor: 'tele-relay', fallback: 'telemetry', relay: true },
-      { id: 'alerts', label: 'Alerts and sounds', anchor: 'telemetry-alerts', fallback: 'telemetry' },
-      { id: 'bridge', label: 'Bridge', anchor: 'telemetry-bridge' },
       { id: 'lan', label: 'LAN view', anchor: 'lan-view', lan: true },
-      { id: 'overlay', label: 'Stream overlay', anchor: 'stream-overlay' },
     ],
   },
   {
@@ -79,6 +72,16 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     ],
   },
   {
+    id: 'addons',
+    name: 'Add-ons',
+    desc: 'Plugins that run inside the app, and packs of sounds, looks and panels you add. A pack is data only: nothing in it runs.',
+    children: [
+      { id: 'plugins', label: 'Plugins', anchor: 'plugins' },
+      { id: 'packs', label: 'Packs', anchor: 'packs' },
+      { id: 'pack-export', label: 'Export a pack', anchor: 'pack-export' },
+    ],
+  },
+  {
     id: 'storage',
     name: 'Storage and help',
     desc: 'What the app keeps on this PC, and tools for when something goes wrong.',
@@ -90,19 +93,23 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'advanced',
     name: 'Advanced',
-    desc: 'Developer mode, the local MCP server and the command line.',
+    desc: 'Developer mode and the command line.',
     children: [
       { id: 'dev-mode', label: 'Developer mode', anchor: 'advanced' },
-      { id: 'mcp', label: 'Local MCP server', anchor: 'experimental' },
       { id: 'cli', label: 'Command line', anchor: 'cli' },
     ],
   },
 ];
 
-/** The children shown in the rail (the relay one only in a build with the relay, LAN view's only in one with LAN view). */
-export function visibleChildren(cat: SettingsCat, relay: boolean, lan = false): readonly SettingsChild[] {
+/** The children shown in the rail (LAN view's only in a build with LAN view). */
+export function visibleChildren(cat: SettingsCat, lan = false): readonly SettingsChild[] {
   const c = SETTINGS_CATEGORIES.find((x) => x.id === cat);
-  return (c?.children ?? []).filter((ch) => (relay || !ch.relay) && (lan || !ch.lan));
+  return (c?.children ?? []).filter((ch) => lan || !ch.lan);
+}
+
+/** The children worth a branch in the rail: none for a category that is one section. */
+export function railChildren(cat: SettingsCat, lan = false): readonly SettingsChild[] {
+  return (SETTINGS_CATEGORIES.find((x) => x.id === cat)?.children.length ?? 0) > 1 ? visibleChildren(cat, lan) : [];
 }
 
 export function isSettingsCat(v: unknown): v is SettingsCat {
@@ -115,6 +122,8 @@ export interface SettingEntry {
   cat: SettingsCat;
   /** The card it sits in, shown as "Category › Section" in search results. */
   sec: string;
+  /** On a plugin's own page (Add-ons › Plugins › the plugin), not on the category's. */
+  plugin?: string;
   label: string;
   /** The one sentence shown under it. */
   one: string;
@@ -122,12 +131,14 @@ export interface SettingEntry {
   words?: string;
   /** Shown only with Developer mode on. */
   dev?: boolean;
-  /** Shown only in a build with the relay (`RelayStatus.available`; off in release builds for now). */
+  /** Shown only in a build with the relay (`RelayStatus.available`; every shipped build). */
   relay?: boolean;
   /** Shown only in a build with LAN view (`LanStatus.available`; every shipped build). */
   lan?: boolean;
   anchor: string;
   fallback?: string;
+  /** Not in Settings but on this page of the app: picking it goes there. */
+  page?: 'share-overlay';
 }
 
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
@@ -135,36 +146,37 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'install', cat: 'game', sec: 'Install', label: 'Game folder and channels', one: 'Where the game is installed and which channels are set up.', words: 'path install folder lug helper wine prefix channel live ptu hotfix status', anchor: 'game' },
   { id: 'default-channel', cat: 'game', sec: 'Install', label: 'Default channel', one: 'The channel the app opens with.', anchor: 'set-default-channel', fallback: 'game' },
   { id: 'auto-apply', cat: 'game', sec: 'Install', label: 'Always apply automatically when needed', one: 'Re-applies a channel by itself when its game closes, at app start and after a game update.', words: 'auto apply automatic reapply re-apply game closes close exit update patch queue when game closes', anchor: 'set-auto-apply', fallback: 'game' },
-  { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE in the switcher, on Home and in Diff.', words: 'channel switcher tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
+  { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE, and a HOTFIX that is the same as LIVE.', words: 'channel switcher hotfix same duplicate tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
   { id: 'setup-again', cat: 'game', sec: 'Install', label: 'Run setup again', one: 'Opens the setup wizard to add a channel or change your choices.', words: 'wizard', anchor: 'set-setup-again', fallback: 'game' },
   { id: 'rescan', cat: 'game', sec: 'Install', label: 'Re-scan for installs', one: 'Looks for game installs again.', words: 'rescan find install', anchor: 'set-rescan', fallback: 'game' },
   { id: 'hooks', cat: 'game', sec: 'Launch hooks', label: 'Launch hooks', one: 'Re-apply before launch and import blueprints after you quit (LUG Helper on Linux).', words: 'prelaunch postexit sc-prelaunch.sh sc-postexit.sh install update remove script', anchor: 'hooks' },
   { id: 'data-prebuilt', cat: 'game', sec: 'Game data', label: 'Download prebuilt game data', one: 'Faster than reading Data.p4k when your exact build is published.', words: 'dumps github checksum datasets p4k network internet online privacy', anchor: 'data-prebuilt' },
   // Live telemetry
-  { id: 'telemetry', cat: 'telemetry', sec: 'Connection', label: 'Live telemetry', one: 'Health, ship, fuel and shields while you play, read from the game on this PC.', words: 'metrics actions user.cfg port experimental off on', anchor: 'telemetry-on', fallback: 'telemetry' },
-  { id: 'tele-channel', cat: 'telemetry', sec: 'Connection', label: 'Channel and port', one: 'Which channel gets the USER.cfg lines, and the port the game is read on.', words: 'user.cfg port 2942 channel live ptu', anchor: 'tele-port', fallback: 'telemetry' },
-  { id: 'tele-fix-port', cat: 'telemetry', sec: 'Connection', label: 'Fix the port (game setup steps)', one: 'Launcher steps for when other programs hold the ports the game uses.', words: 'launcher environment variable steps copy 2942 2950', anchor: 'tele-fix-port', fallback: 'telemetry' },
-  { id: 'tele-remember', cat: 'telemetry', sec: 'Connection', label: 'Remember passphrase on this PC', one: 'Keeps a passphrase you type on the Live telemetry page for the next time.', words: 'passphrase password keyring credential secret forget', anchor: 'tele-remember', fallback: 'telemetry' },
-  { id: 'tele-record', cat: 'telemetry', sec: 'Data and recording', label: 'Record sessions', one: 'Saves each live stream so you can replay it.', words: 'recording replay', anchor: 'tele-record', fallback: 'telemetry' },
-  { id: 'tele-gamelog', cat: 'telemetry', sec: 'Data and recording', label: 'Read Game.log events', one: 'Adds where you are, your shard, quantum travel and deaths to Live telemetry.', words: 'people shard history missions log', anchor: 'tele-gamelog', fallback: 'telemetry' },
-  { id: 'tele-people', cat: 'telemetry', sec: 'Data and recording', label: 'People', one: 'Also lists the player names Game.log mentions, in memory only.', words: 'players crew party names handles', anchor: 'tele-people', fallback: 'tele-more' },
-  { id: 'tele-sessions', cat: 'telemetry', sec: 'Data and recording', label: 'Shard history', one: 'Keeps a list of the shards you join, on this PC.', words: 'sessions server region', anchor: 'tele-sessions', fallback: 'tele-more' },
-  { id: 'tele-missions', cat: 'telemetry', sec: 'Data and recording', label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
-  { id: 'tele-display-mode', cat: 'telemetry', sec: 'Display window', label: 'Telemetry display window', one: 'Windowed, Borderless or Fullscreen; its monitor and page on Cockpit → Display window.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
-  { id: 'tele-follow', cat: 'telemetry', sec: 'Display window', label: "Follow what I'm doing", one: 'The display window and the Live telemetry page switch to what you do in game, after 10 s left alone.', words: 'follow auto switch page context cockpit now foot ship quantum mining salvage display', anchor: 'tele-follow', fallback: 'telemetry' },
-  { id: 'relay', cat: 'telemetry', sec: 'Relay', label: "Share with your team's relay", one: 'Its settings are on Cockpit → Sharing and the Live telemetry page.', words: 'relay team share', relay: true, anchor: 'tele-relay', fallback: 'telemetry' },
-  { id: 'notifications', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
-  { id: 'tele-sounds', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert sounds', one: 'What each alert plays: a tone, a spoken callout or your own file.', words: 'sound tone speech callout file display window', anchor: 'tele-sounds-h', fallback: 'telemetry-alerts' },
-  { id: 'tele-mute', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Mute alert sounds', one: 'No sound at all; toasts and the Alerts panel still show.', words: 'mute silent quiet sound', anchor: 'tele-sound-mute', fallback: 'telemetry-alerts' },
-  { id: 'tele-volume', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert volume', one: 'How loud alert sounds play on this PC.', words: 'volume loud quiet sound speech tones', anchor: 'tele-vol-volume', fallback: 'telemetry-alerts' },
-  { id: 'tele-voice', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Callout voice', one: "Who speaks the callouts: this computer's voice or a recorded voice pack.", words: 'voice pack spoken callouts speech recorded narrator male female funny rude sedona butler pirate surfer elevenlabs', anchor: 'tele-voice', fallback: 'tele-sounds-h' },
-  { id: 'bridge', cat: 'telemetry', sec: 'Bridge', label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck dashboard port 8765 programs', anchor: 'telemetry-bridge' },
-  { id: 'bridge-keys', cat: 'telemetry', sec: 'Bridge', label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry screen offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
-  { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port pair qr', lan: true, anchor: 'lan-view' },
+  { id: 'telemetry', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Live telemetry', one: 'Health, ship, fuel and shields while you play, read from the game on this PC.', words: 'metrics actions user.cfg port experimental off on', anchor: 'telemetry-on', fallback: 'telemetry' },
+  { id: 'tele-channel', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Channel and port', one: 'Which channel gets the USER.cfg lines, and the port the game is read on.', words: 'user.cfg port 2942 channel live ptu', anchor: 'tele-port', fallback: 'telemetry' },
+  { id: 'tele-fix-port', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Fix the port (game setup steps)', one: 'Launcher steps for when other programs hold the ports the game uses.', words: 'launcher environment variable steps copy 2942 2950', anchor: 'tele-fix-port', fallback: 'telemetry' },
+  { id: 'tele-remember', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Remember passphrase on this PC', one: 'Keeps a passphrase you type on the Live telemetry page for the next time.', words: 'passphrase password keyring credential secret forget', anchor: 'tele-remember', fallback: 'telemetry' },
+  { id: 'tele-record', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Record sessions', one: 'Saves each live stream so you can replay it.', words: 'recording replay', anchor: 'tele-record', fallback: 'telemetry' },
+  { id: 'tele-gamelog', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Read Game.log events', one: 'Adds where you are, your shard, quantum travel and deaths to Live telemetry.', words: 'people shard history missions log', anchor: 'tele-gamelog', fallback: 'telemetry' },
+  { id: 'tele-people', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'People', one: 'Also lists the player names Game.log mentions, in memory only.', words: 'players crew party names handles', anchor: 'tele-people', fallback: 'tele-more' },
+  { id: 'tele-sessions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Shard history', one: 'Keeps a list of the shards you join, on this PC.', words: 'sessions server region', anchor: 'tele-sessions', fallback: 'tele-more' },
+  { id: 'tele-missions', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
+  { id: 'tele-display-mode', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Cockpit display', one: 'Windowed, Borderless or Fullscreen; its monitor, sets and page on Cockpits > Display settings.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
+  { id: 'tele-follow', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: "Follow what I'm doing", one: 'The display and the Live telemetry page switch to what you do in game, after 10 s left alone.', words: 'follow auto switch page context cockpit now foot ship quantum mining salvage display', anchor: 'tele-follow', fallback: 'telemetry' },
+  { id: 'relay', cat: 'addons', sec: 'Telemetry relay', plugin: RELAY_PLUGIN, label: "Share with your team's relay", one: 'Its address, sign-in and what is sent.', words: 'relay team share', relay: true, anchor: 'tele-relay' },
+  { id: 'notifications', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
+  { id: 'tele-sounds', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Alert sounds', one: 'What each alert plays: a tone, a spoken callout or your own file.', words: 'sound tone speech callout file display window', anchor: 'tele-sounds-h', fallback: 'telemetry-alerts' },
+  { id: 'tele-mute', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Mute alert sounds', one: 'No sound at all; toasts and the Alerts panel still show.', words: 'mute silent quiet sound', anchor: 'tele-sound-mute', fallback: 'telemetry-alerts' },
+  { id: 'tele-volume', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Alert volume', one: 'How loud alert sounds play on this PC.', words: 'volume loud quiet sound speech tones', anchor: 'tele-vol-volume', fallback: 'telemetry-alerts' },
+  { id: 'tele-voice', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Callout voice', one: "Who speaks the callouts: this computer's voice or a recorded voice pack.", words: 'voice pack spoken callouts speech recorded narrator male female funny rude sedona butler pirate surfer elevenlabs', anchor: 'tele-voice', fallback: 'tele-sounds-h' },
+  { id: 'log-watches', cat: 'addons', sec: 'Live telemetry', plugin: TELEMETRY_PLUGIN, label: 'Game log watches', one: "A text of your own to look for in the game's log, for panels, sounds and lights.", words: 'game.log pattern match line watch wildcard event', anchor: 'telemetry-log-watches' },
+  { id: 'bridge', cat: 'addons', sec: 'Telemetry bridge', plugin: BRIDGE_PLUGIN, label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck dashboard port 8765 programs', anchor: 'telemetry-bridge' },
+  { id: 'bridge-keys', cat: 'addons', sec: 'Telemetry bridge', plugin: BRIDGE_PLUGIN, label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry page offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
+  { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the live data and cockpits on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port pair qr', lan: true, anchor: 'lan-view' },
   { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code qr scan camera accept decline remove devices', lan: true, anchor: 'lan-view' },
-  { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay' },
-  { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay' },
-  { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay' },
+  { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay', page: 'share-overlay' },
+  { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay', page: 'share-overlay' },
+  { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay', page: 'share-overlay' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -192,6 +204,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'sync-fleet', cat: 'online', sec: 'StarOrg Tools', label: 'Pull fleet and hangar', one: 'Adds your hangar from starorg.tools to Ships.', words: 'ships fleet', anchor: 'sync-fleet', fallback: 'starorg' },
   { id: 'sync-auto', cat: 'online', sec: 'StarOrg Tools', label: 'Sync automatically after the game closes', one: 'Runs the sync switches when you quit the game.', words: 'auto exit', anchor: 'sync-auto', fallback: 'starorg' },
   { id: 'sync-chars', cat: 'online', sec: 'StarOrg Tools', label: 'Characters to push', one: 'Which characters a push covers.', words: 'character', anchor: 'sync-chars', fallback: 'starorg' },
+  // Add-ons
+  { id: 'packs', cat: 'addons', sec: 'Packs', label: 'Packs', one: 'Add, preview, switch and remove packs of sounds, looks and panels.', words: 'addon add-on pack codexpack sounds tones voice look theme panel install remove folder dev', anchor: 'packs' },
+  { id: 'pack-export', cat: 'addons', sec: 'Export a pack', label: 'Export a pack', one: 'Saves your own alert sounds as a .codexpack to share.', words: 'share export codexpack sounds', anchor: 'pack-export' },
   // Storage and help
   { id: 'storage', cat: 'storage', sec: 'Storage', label: 'Cache folder and what it holds', one: 'Sizes of the game data cache, datasets, prices, history and backups.', words: 'disk space cap measure clear history missions shard sessions backups size', anchor: 'storage' },
   { id: 'clear-assets', cat: 'storage', sec: 'Storage', label: 'Clear asset cache', one: 'Deletes decoded sounds, exported models and previews.', dev: true, anchor: 'set-clear-assets', fallback: 'storage' },
@@ -201,31 +216,42 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dev-mode', cat: 'advanced', sec: 'Developer mode', label: 'Developer mode', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'explorer datasets diff files developer', anchor: 'dev-mode' },
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
-  { id: 'mcp', cat: 'advanced', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental', anchor: 'mcp-server' },
+  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices', anchor: 'plugins' },
+  { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
 
 /**
- * Section ids other screens ask for (`app.settingsSection = 'network'`, footer Privacy, Live
- * telemetry links) that are not a child anchor or an index anchor: older ids kept so stale
- * callers still land in the right category, and wrappers the page renders.
+ * Section ids that belong to a plugin's own page and are no index entry's anchor: the hosts'
+ * setup targets, and ids older versions of the page had, so a stale link still lands there.
  */
-const SECTION_ALIASES: Record<string, SettingsCat> = {
-  'live-telemetry': 'telemetry',
-  'telemetry-on': 'telemetry',
-  'telemetry-notifications': 'telemetry',
-  'tele-sounds-h': 'telemetry',
+const PLUGIN_SECTIONS: Record<string, string> = {
+  telemetry: TELEMETRY_PLUGIN,
+  'live-telemetry': TELEMETRY_PLUGIN,
+  'telemetry-notifications': TELEMETRY_PLUGIN,
+  'telemetry-alerts': TELEMETRY_PLUGIN,
+  'telemetry-log-watches': TELEMETRY_PLUGIN,
+  'tele-sounds-h': TELEMETRY_PLUGIN,
+  'tele-more': TELEMETRY_PLUGIN,
+  'telemetry-bridge': BRIDGE_PLUGIN,
+  'tele-relay': RELAY_PLUGIN,
+  experimental: MCP_PLUGIN,
 };
 
-/** The category that shows this section or setting anchor; null when unknown. */
+/** Old anchors that moved: where they land now. */
+const ANCHOR_MOVES: Record<string, string> = { experimental: 'mcp-server' };
+
+/** The plugin whose own page has this section or setting; null for one on a category's page. */
+export function pluginOfSection(id: string | null | undefined): string | null {
+  if (!id) return null;
+  return pluginOfAnchor(id) ?? PLUGIN_SECTIONS[id] ?? SETTINGS_INDEX.find((e) => e.plugin && (e.anchor === id || e.id === id))?.plugin ?? null;
+}
+
+/** The category that shows this section or setting anchor (a plugin's page is under Add-ons); null when unknown. */
 export function categoryOfSection(id: string | null | undefined): SettingsCat | null {
   if (!id) return null;
-  return (
-    SETTINGS_CATEGORIES.find((c) => c.children.some((ch) => ch.anchor === id))?.id ??
-    SECTION_ALIASES[id] ??
-    SETTINGS_INDEX.find((e) => e.anchor === id || e.id === id)?.cat ??
-    null
-  );
+  if (pluginOfSection(id)) return 'addons';
+  return SETTINGS_CATEGORIES.find((c) => c.children.some((ch) => ch.anchor === id))?.id ?? SETTINGS_INDEX.find((e) => !e.page && (e.anchor === id || e.id === id))?.cat ?? null;
 }
 
 /**
@@ -236,7 +262,7 @@ export function categoryOfSection(id: string | null | undefined): SettingsCat | 
  */
 export function revealChain(anchor: string): string[] {
   const out: string[] = [];
-  let cur: string | undefined = anchor;
+  let cur: string | undefined = ANCHOR_MOVES[anchor] ?? anchor;
   while (cur && !out.includes(cur) && out.length < 6) {
     out.push(cur);
     const entry = SETTINGS_INDEX.find((e) => e.id === cur || e.anchor === cur);
@@ -342,7 +368,7 @@ export function downloadRows(s: DownloadInputs, opts: { storeManaged?: boolean }
 }
 
 export function downloadsSummary(rows: readonly DownloadRow[]): string {
-  return `${rows.filter((r) => r.on).length} of ${rows.length} downloads on`;
+  return `${rows.filter((r) => r.on).length} of ${rows.length} connections on`;
 }
 
 // Category summary lines -----------------------------------------------------------------
@@ -363,6 +389,19 @@ export function gameSummary(channels: readonly { channel: string; set_up: boolea
 
 export function storageSummary(totalBytes: number | null | undefined, sizeText: (n: number) => string): string {
   return totalBytes == null ? 'Sizes not measured yet' : `${sizeText(totalBytes)} on this PC`;
+}
+
+/** Add-ons' line: the plugins that are on, how many packs are installed (and how many dev folders). */
+export function addonsSummary(packs: number, dev = 0, plugins = ''): string {
+  const n = (k: number) => (k === 0 ? 'No packs' : k === 1 ? '1 pack' : `${k} packs`);
+  // The rail has room for the plugins alone; the packs are named on the page.
+  if (plugins) return plugins;
+  return dev > 0 ? `${n(packs)}, ${dev} local` : n(packs);
+}
+
+/** LAN view in one line; nothing while it is not known yet or not in this build. */
+export function lanSummary(on: boolean | null): string {
+  return on === null ? '' : on ? 'On' : 'Off';
 }
 
 export function advancedSummary(devMode: boolean): string {
@@ -403,76 +442,57 @@ export function stepCategory(cur: SettingsCat, key: string): SettingsCat | null 
 /** localStorage key of the expanded categories (a JSON array of category ids). */
 export const TREE_KEY = 'starorg:settings-tree';
 
-/** A rail node: a category ("game") or one of its children ("telemetry/alerts"). */
+/**
+ * A rail node's key: a category ("game"), one of its sections ("game/hooks"), or a plugin under
+ * Add-ons › Plugins ("addons/plugins/tools.starorg.bridge").
+ */
 export type TreeKey = string;
 
 export const treeKey = (cat: SettingsCat, child?: string): TreeKey => (child ? `${cat}/${child}` : cat);
+/** The branch that holds the plugins. */
+export const PLUGINS_KEY: TreeKey = 'addons/plugins';
+export const pluginKey = (id: string): TreeKey => `${PLUGINS_KEY}/${id}`;
 
-export function parseTreeKey(k: TreeKey): { cat: SettingsCat; child: string | null } | null {
-  const [cat, child] = k.split('/', 2);
-  return isSettingsCat(cat) ? { cat, child: child ?? null } : null;
+export function parseTreeKey(k: TreeKey): { cat: SettingsCat; child: string | null; plugin: string | null } | null {
+  const [cat, child, plugin] = k.split('/', 3);
+  return isSettingsCat(cat) ? { cat, child: child ?? null, plugin: plugin ?? null } : null;
 }
 
-/** The expanded categories saved in localStorage; junk, or no saved state, gives `fallback` alone. */
-export function parseTreeState(raw: string | null | undefined, fallback: SettingsCat): SettingsCat[] {
+const isBranch = (v: unknown): v is TreeKey => isSettingsCat(v) || v === PLUGINS_KEY || (typeof v === 'string' && v.startsWith(`${PLUGINS_KEY}/`) && pluginOfAnchor(`plugin-${v.slice(PLUGINS_KEY.length + 1)}`) !== null);
+
+/** The open branches saved in localStorage; junk, or no saved state, gives `fallback` alone. */
+export function parseTreeState(raw: string | null | undefined, fallback: SettingsCat): TreeKey[] {
   if (!raw) return [fallback];
   try {
     const v: unknown = JSON.parse(raw);
     if (!Array.isArray(v)) return [fallback];
-    return [...new Set(v.filter(isSettingsCat))];
+    return [...new Set(v.filter(isBranch))];
   } catch {
     return [fallback];
   }
 }
 
-/** The nodes the rail shows, top to bottom: each category, then its children when it is expanded. */
-export function visibleNodes(expanded: ReadonlySet<SettingsCat> | readonly SettingsCat[], relay: boolean, lan = false): TreeKey[] {
-  const open = new Set(expanded);
-  const out: TreeKey[] = [];
+/** The nodes the rail shows, top to bottom: each category, and what is in the open branches. */
+export function visibleNodes(expanded: readonly TreeKey[], lan = false, plugins: readonly PluginNode[] = []): TreeItem[] {
+  const out: TreeItem[] = [];
+  const add = (nodes: readonly PluginNode[], parent: TreeKey) => {
+    for (const n of nodes) {
+      const key = pluginKey(n.plugin.id);
+      out.push({ key, parent, kids: n.kids.length > 0 });
+      if (expanded.includes(key)) add(n.kids, key);
+    }
+  };
   for (const c of SETTINGS_CATEGORIES) {
-    out.push(c.id);
-    if (open.has(c.id)) for (const ch of visibleChildren(c.id, relay, lan)) out.push(treeKey(c.id, ch.id));
+    out.push({ key: c.id, parent: null, kids: c.children.length > 1 });
+    if (!expanded.includes(c.id)) continue;
+    for (const ch of railChildren(c.id, lan)) {
+      const key = treeKey(c.id, ch.id);
+      const branch = key === PLUGINS_KEY && plugins.length > 0;
+      out.push({ key, parent: c.id, kids: branch });
+      if (branch && expanded.includes(key)) add(plugins, key);
+    }
   }
   return out;
-}
-
-export type TreeStep = { focus: TreeKey } | { expand: SettingsCat } | { collapse: SettingsCat };
-
-/**
- * A key in the rail tree (disclosure navigation): Up/Down move across the shown nodes, wrapping;
- * Home/End to the first and last; Right expands a category, or moves into its first child; Left
- * collapses a category, or moves from a child to its category. Null for any other key.
- */
-export function stepTree(visible: readonly TreeKey[], cur: TreeKey, key: string): TreeStep | null {
-  const n = visible.length;
-  if (!n) return null;
-  const i = Math.max(0, visible.indexOf(cur));
-  const node = parseTreeKey(cur);
-  switch (key) {
-    case 'ArrowDown':
-      return { focus: visible[(i + 1) % n]! };
-    case 'ArrowUp':
-      return { focus: visible[(i - 1 + n) % n]! };
-    case 'Home':
-      return { focus: visible[0]! };
-    case 'End':
-      return { focus: visible[n - 1]! };
-    case 'ArrowRight': {
-      if (!node || node.child) return null;
-      const next = visible[i + 1];
-      if (next && next.startsWith(`${node.cat}/`)) return { focus: next };
-      const hasChildren = (SETTINGS_CATEGORIES.find((c) => c.id === node.cat)?.children.length ?? 0) > 0;
-      return hasChildren ? { expand: node.cat } : null;
-    }
-    case 'ArrowLeft': {
-      if (!node) return null;
-      if (node.child) return { focus: node.cat };
-      const next = visible[i + 1];
-      return next && next.startsWith(`${node.cat}/`) ? { collapse: node.cat } : null;
-    }
-    default:
-      return null;
-  }
 }
 
 // Storage ----------------------------------------------------------------------------------
@@ -485,7 +505,7 @@ export const AREA_ONE: Record<string, string> = {
   'asset-exports': 'Decoded sounds, exported models and previews.',
   temporary: 'Removed after each read; leftovers go after an hour.',
   telemetry: 'The game service layout for Live telemetry; the last 3 builds.',
-  'telemetry-recordings': 'Replays you recorded; delete them on the Live telemetry screen.',
+  'telemetry-recordings': 'Replays you recorded; delete them in Missions & stats > Recordings.',
   'telemetry-sessions': 'Shards you joined; never a server address or player name.',
   'telemetry-missions': 'Contracts you finished; no mission id, title, giver or money.',
   'telemetry-sounds': 'Alert sounds you added; copies that never leave this PC.',

@@ -1,0 +1,11 @@
+# expect: provides.interface Provides
+[plugin]
+id = "com.example.bad"
+name = "Bad example"
+description = "Breaks one rule."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+
+[provides]
+interface = "telemetry.signals"

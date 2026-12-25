@@ -1,0 +1,23 @@
+# The telemetry bridge as a built-in plugin (docs/plans/specs/v2-bridge-and-mcp-plugins.md,
+# section 2.1). The switch is `[bridge] enabled` in config.toml, where it was in 1.x.
+[plugin]
+id = "tools.starorg.bridge"
+name = "Telemetry bridge"
+description = "Serves Live telemetry to programs on this PC over a local port."
+version = "1.0.0"
+api = "1"
+kind = ["sink", "server"]
+experimental = true
+
+[depends]
+requires = ["tools.starorg.telemetry"]
+holds = true                  # the stream runs with the Live telemetry page closed
+
+[capabilities]
+signal_sources = ["game", "replay", "mock"]
+frames = ["bridge-v1"]        # the 1.x bridge frame; no typed signal family
+trusted = [
+  "listen-loopback",          # port from [bridge] port
+  "press",                    # key presses through the action service, origin set by the host
+  "services",                 # the typed telemetry services its routes read
+]

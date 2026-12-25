@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings > Online and privacy: how many downloads are on (the app has no telemetry), the
+   * Settings > Online and privacy: how many connections are on (the app has no telemetry), the
    * Downloads card (updates, text fixes, UEX prices, the Dumper's Repo upload, StarOrg Tools, and with Developer mode the
    * published LIVE builds for Diff) and the StarOrg Tools card.
    */
@@ -31,9 +31,9 @@
   const on = $derived(rows.filter((r) => r.on).length);
   /** Relay sharing is not a download switch, but it sends data while on: say so here. */
   const relayHost = $derived(relaySendsTo(relay.status));
-  /** Where live data goes besides this PC: the relay while sharing, paired devices while LAN view listens. */
+  /** What goes out besides downloads: the relay while sharing, owned blueprints to Dumper's Repo, paired devices while LAN view listens. */
   const sends = $derived(
-    [relayHost ? `Relay sharing is also on: the live data you chose under Live telemetry → Relay settings goes to ${relayHost}.` : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
+    [relayHost ? `Relay sharing is also on: the live data you chose under Live telemetry > Relay settings goes to ${relayHost}.` : '', app.settings?.network.dumpers ? "The Dumper's Repo upload is on: with your key saved, the blueprints you own go to your account there." : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
   );
   onMount(() => {
     if (!relay.status) void relay.load(true);
@@ -47,7 +47,7 @@
   <div class="border-success/35 bg-card grid gap-2 rounded-lg border px-4 py-3">
     <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <ShieldCheck class="text-success size-4 shrink-0" aria-hidden="true" />
-      <b class="font-semibold">{on} of {rows.length} downloads on.</b>
+      <b class="font-semibold">{on} of {rows.length} connections on.</b>
       <span>{sends ? `${sends} ` : ''}Nothing else leaves this PC: the app has no telemetry, crash upload or analytics.</span>
       <DetailsToggle controls="privacy-details" bind:open={privacy} />
     </p>

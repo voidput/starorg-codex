@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "id": "00112233445566aa",
+      "name": "Test tablet",
+      "added_ms": 1700000000000,
+      "last_seen_ms": null,
+      "allow_actions": false,
+      "paired_by": "qr"
+    }
+  ]
+}

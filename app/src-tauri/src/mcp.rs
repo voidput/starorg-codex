@@ -11,6 +11,7 @@ use crate::contract::types::{LogLevel, McpRequest, McpStatus};
 use starorg_mcp::http::{HttpServer, RequestLog, new_token};
 use starorg_mcp::store::StoreConfig;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Requests kept for the Activity view.
@@ -35,6 +36,20 @@ struct Running {
 pub struct McpHost {
     state: Mutex<Running>,
     shared: Arc<Shared>,
+    /// The user's switch (memory only): on from `enable` until `disable`, also when the
+    /// start failed.
+    wanted: AtomicBool,
+    /// Start attempts so far (`enable` while not running).
+    attempts: AtomicU64,
+}
+
+/// The switch as the Plugins list reads it ([`McpHost::switch`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct McpSwitch {
+    /// Switched on and not off since, whether the start worked or not.
+    pub on: bool,
+    /// Start attempts so far: a new number means a fresh attempt since the last look.
+    pub attempts: u64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -100,9 +115,11 @@ impl McpHost {
     /// Start the server with `cfg()` (when not running). A failure leaves it off with the
     /// reason in `error`.
     pub fn enable(&self, cfg: impl FnOnce() -> Result<StoreConfig, String>) -> McpStatus {
+        self.wanted.store(true, Ordering::SeqCst);
         {
             let mut s = lock(&self.state);
             if s.server.is_none() {
+                self.attempts.fetch_add(1, Ordering::SeqCst);
                 let started = (|| -> Result<(HttpServer, Vec<String>), String> {
                     let cfg = cfg()?;
                     let channels: Vec<String> =
@@ -161,6 +178,7 @@ impl McpHost {
     }
 
     pub fn disable(&self) -> McpStatus {
+        self.wanted.store(false, Ordering::SeqCst);
         let stopped = {
             let mut s = lock(&self.state);
             let h = s.server.take();
@@ -172,6 +190,14 @@ impl McpHost {
             self.note(LogLevel::Info, "Local MCP server stopped".into());
         }
         self.status()
+    }
+
+    /// The user's switch and the number of start attempts (the Plugins list's row).
+    pub fn switch(&self) -> McpSwitch {
+        McpSwitch {
+            on: self.wanted.load(Ordering::SeqCst),
+            attempts: self.attempts.load(Ordering::SeqCst),
+        }
     }
 
     /// Lines for the Activity log since the last call.
@@ -278,6 +304,76 @@ mod tests {
         // A new start gets a new token.
         let again = host.enable(|| Ok(cfg(dir.path())));
         assert_ne!(again.token.unwrap(), token);
+        host.disable();
+    }
+
+    /// Off and on again while a question is still being answered (a first question reads the
+    /// game for seconds): neither waits for it, the answer still arrives, and the token of
+    /// before opens nothing.
+    #[test]
+    fn switching_off_and_on_does_not_wait_for_a_running_request() {
+        struct Slow(
+            std::sync::mpsc::Sender<()>,
+            Mutex<std::sync::mpsc::Receiver<()>>,
+        );
+        impl Extractor for Slow {
+            fn extract(&self, _: &Path, d: &str, _: &Path) -> Result<Measurement, String> {
+                let _ = self.0.send(());
+                let _ = lock(&self.1).recv_timeout(std::time::Duration::from_secs(20));
+                Err(format!("{d}: no game in this test"))
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let live = dir.path().join("LIVE");
+        std::fs::create_dir_all(&live).unwrap();
+        std::fs::write(live.join("Data.p4k"), "x").unwrap();
+        let (began_tx, began) = std::sync::mpsc::channel();
+        let (go, go_rx) = std::sync::mpsc::channel();
+        let mut slow = cfg(dir.path());
+        slow.extractor = Arc::new(Slow(began_tx, Mutex::new(go_rx)));
+        slow.channels = vec![starorg_mcp::store::ChannelSource {
+            name: "LIVE".into(),
+            p4k: live.join("Data.p4k"),
+            build: Some("1.2.3.4".into()),
+            dir: live,
+            data_dir: None,
+            dump_only: false,
+        }];
+        let host = McpHost::default();
+        let on = host.enable(move || Ok(slow));
+        let (url, token) = (on.url.unwrap(), on.token.unwrap());
+        let addr = url
+            .trim_start_matches("http://")
+            .trim_end_matches("/mcp")
+            .to_string();
+        let t2 = token.clone();
+        let running = std::thread::spawn(move || {
+            let mut s = std::net::TcpStream::connect(addr).unwrap();
+            let body = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"law","arguments":{}}}"#;
+            write!(
+                s,
+                "POST /mcp HTTP/1.1\r\nAuthorization: Bearer {t2}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            let mut out = String::new();
+            s.read_to_string(&mut out).unwrap();
+            out
+        });
+        began
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the question reached the extractor");
+        let started = std::time::Instant::now();
+        assert!(!host.disable().running);
+        let again = host.enable(|| Ok(cfg(dir.path())));
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        let url = again.url.unwrap();
+        assert_eq!(post(&url, Some(&token)), 401);
+        assert_eq!(post(&url, again.token.as_deref()), 200);
+        go.send(()).unwrap();
+        let out = running.join().unwrap();
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        assert!(out.contains("\"isError\":true"), "{out}");
         host.disable();
     }
 
