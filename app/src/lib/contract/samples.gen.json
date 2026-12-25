@@ -37954,6 +37954,26 @@
     }
   },
   "read_string_groups": "exact",
+  "refinery_orders_get": {
+    "list": {
+      "orders": [
+        {
+          "createdMs": 1000,
+          "id": "r1",
+          "note": "private note",
+          "ores": "Mockite 24 SCU",
+          "readyAtMs": 1700000000000,
+          "state": "pending",
+          "station": "Test Station"
+        }
+      ],
+      "seen": [
+        "1000|test station|1"
+      ]
+    },
+    "state": "ok"
+  },
+  "refinery_orders_save": null,
   "relay_accept_join": {
     "address_error": null,
     "available": true,

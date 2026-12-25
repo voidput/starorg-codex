@@ -84,6 +84,7 @@ import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
+import type { RefineryList } from './refinery';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
@@ -1191,6 +1192,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     mcp = clone(SAMPLES.set_mcp_enabled);
   }
   // Joystick slots (mock-joysticks.ts): off; `&joysticks=<state>` turns it on in that state.
+  let refineryList: RefineryList | null = null;
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
@@ -2221,6 +2223,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     open_link: ({ link }) => {
       const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
+      return null;
+    },
+    refinery_orders_get: () => (refineryList ? { list: clone(refineryList), state: 'ok' } : { list: { orders: [], seen: [] }, state: 'none' }),
+    refinery_orders_save: ({ req }) => {
+      refineryList = clone(req);
       return null;
     },
     open_lab: () => {

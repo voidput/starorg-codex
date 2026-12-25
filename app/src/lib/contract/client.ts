@@ -17,6 +17,7 @@ import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
+import type { RefineryCommandMap } from './refinery';
 import type { PacksCommandMap } from './packs';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import type { OpenCommandMap, OpenLink } from './open';
@@ -42,7 +43,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -454,6 +455,8 @@ export const COMMANDS = [
   'packs_export',
   'cockpit_layouts_get',
   'cockpit_layouts_save',
+  'refinery_orders_get',
+  'refinery_orders_save',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.

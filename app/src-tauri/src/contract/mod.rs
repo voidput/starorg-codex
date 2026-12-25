@@ -57,6 +57,7 @@ pub mod overlay;
 pub mod packs;
 pub mod plugins;
 pub mod real;
+pub mod refinery;
 pub mod relay;
 pub mod schema;
 pub mod signals;
@@ -88,7 +89,8 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
 /// [`nav::NavBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
-/// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
+/// the cockpit layouts file the [`cockpit::CockpitBackend`] half; the refinery orders file the
+/// [`refinery::RefineryBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -102,6 +104,7 @@ pub trait Backend:
     + nav::NavBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
+    + refinery::RefineryBackend
     + Send
     + Sync
     + 'static
@@ -841,6 +844,8 @@ macro_rules! contract_handler {
             $crate::contract::packs::packs_export,
             $crate::contract::cockpit::cockpit_layouts_get,
             $crate::contract::cockpit::cockpit_layouts_save,
+            $crate::contract::refinery::refinery_orders_get,
+            $crate::contract::refinery::refinery_orders_save,
         ]
     };
 }
@@ -1137,6 +1142,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "packs_export",
     "cockpit_layouts_get",
     "cockpit_layouts_save",
+    "refinery_orders_get",
+    "refinery_orders_save",
 ];
 
 #[cfg(test)]

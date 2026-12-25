@@ -305,7 +305,7 @@ fn save(store: &CockpitStore<'_>, req: CockpitLayoutsSave) -> CmdResult<CockpitL
     match store {
         CockpitStore::File(path) => {
             if damaged {
-                keep_damaged(path)?;
+                keep_aside(path, COCKPIT_LAYOUTS_DAMAGED)?;
             }
             starorg_core::fsutil::write_atomic(path, &bytes).map_err(io)?;
         }
@@ -320,7 +320,7 @@ fn save(store: &CockpitStore<'_>, req: CockpitLayoutsSave) -> CmdResult<CockpitL
 }
 
 /// The damaged file moved aside under a name of its own (an earlier copy is never replaced).
-fn keep_damaged(path: &Path) -> CmdResult<()> {
+pub(super) fn keep_aside(path: &Path, prefix: &str) -> CmdResult<()> {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -328,9 +328,9 @@ fn keep_damaged(path: &Path) -> CmdResult<()> {
     let aside = (0..1000u32)
         .map(|n| {
             let name = if n == 0 {
-                format!("{COCKPIT_LAYOUTS_DAMAGED}-{ms}.json")
+                format!("{prefix}-{ms}.json")
             } else {
-                format!("{COCKPIT_LAYOUTS_DAMAGED}-{ms}-{n}.json")
+                format!("{prefix}-{ms}-{n}.json")
             };
             path.with_file_name(name)
         })

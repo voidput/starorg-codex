@@ -868,7 +868,8 @@ place an order, so you type it in:
   holds it), and with it the marking; the countdown still runs and **Mark ready** works by hand.
 
 The orders stay in this app on this PC (one list for every channel, up to 100) and are never
-sent anywhere.
+sent anywhere. With the [telemetry bridge](#telemetry-bridge) on, other programs on this PC, such
+as a dashboard tile, can read each order's station, due time and status; not its ores or note.
 
 ## Loot
 

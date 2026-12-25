@@ -32,6 +32,7 @@ mod overlay;
 mod packs;
 mod patch_repos;
 mod plugins;
+mod refinery;
 mod relay;
 mod starorg;
 mod storage;
