@@ -16,6 +16,7 @@
     subTone = null,
     cool = false,
     knob = null,
+    like = undefined,
     px = 15,
     wide = 1,
   }: {
@@ -27,12 +28,15 @@
     cool?: boolean;
     /** Drawn as a switch: its knob on or off; null: an icon. */
     knob?: 'on' | 'off' | null;
+    /** Sizes the label as if it were this text: keys side by side then share one size. */
+    like?: string;
     px?: number;
     wide?: number;
   } = $props();
   let w = $state(0);
   let h = $state(0);
-  const fit = $derived(keyFit({ w, h, label: face.label.length, word: face.word.length, sub: sub.length, icon: !!face.icon || knob !== null, px, wide, longest: Math.max(...face.label.split(' ').map((x) => x.length)) }));
+  const sized = $derived(like ?? face.label);
+  const fit = $derived(keyFit({ w, h, label: sized.length, word: face.word.length, sub: sub.length, icon: !!face.icon || knob !== null, px, wide, longest: Math.max(...sized.split(' ').map((x) => x.length)) }));
 </script>
 
 <span class="cp-kf" data-stack={fit.stack || undefined}>
