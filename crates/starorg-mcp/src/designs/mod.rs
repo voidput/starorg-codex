@@ -5,7 +5,8 @@
 //! - [`layouts`]: the player's own items, read from the app's `cockpit-layouts.json` (never
 //!   written here) and given out in the Share file format;
 //! - [`check`]: the first look at a draft (the full parse is the app's, as for an import);
-//! - [`drafts`]: the drafts folder, shared with the app.
+//! - [`drafts`]: the drafts folder, shared with the app;
+//! - [`pictures`]: a drawing by the app, asked for through that folder.
 //!
 //! The tools are there only while "Let an assistant draft cockpit designs" is on
 //! ([`starorg_core::config::mcp_design_drafts`], off by default), read again at every list and
@@ -15,6 +16,7 @@ pub mod check;
 pub mod drafts;
 pub mod guide;
 pub mod layouts;
+pub mod pictures;
 
 use crate::store::{ToolError, ToolResult, tool_err};
 use crate::tools::{Args, ToolDef};
@@ -26,7 +28,7 @@ use starorg_core::config::{self, Config};
 use std::collections::BTreeMap;
 
 /// Added to the server's instructions while the tools are there.
-pub const INSTRUCTIONS: &str = " Cockpit designs (the player allowed drafts): `design_guide` says how one is built, `designs_list` and `design_read` show what is there, `design_draft` hands in a draft for the player to look at in the app, `design_draft_status` says what became of it. A draft changes nothing until the player saves it.";
+pub const INSTRUCTIONS: &str = " Cockpit designs (the player allowed drafts): `design_guide` says how one is built, `designs_list` and `design_read` show what is there, `design_draft` hands in a draft for the player to look at in the app, `design_draft_status` says what became of it, `design_picture` draws a draft or a design with sample values while the app is open. A draft changes nothing until the player saves it.";
 
 /// Whether the player's switch is on now. A config that cannot be read counts as off.
 pub fn allowed(dirs: &AppDirs) -> bool {
@@ -89,6 +91,23 @@ pub fn definitions() -> Vec<ToolDef> {
             annotations: drafts,
         },
         ToolDef {
+            name: "design_picture",
+            title: "A picture of a draft or a design",
+            description: "A PNG of one page with sample values, drawn by the app (never the player's screen): look at your own layout before the player does. Give `draft`, or `kind` and `id`. StarOrg Codex has to be open; takes a few seconds.",
+            input_schema: schema(
+                json!({
+                    "draft": draft_id("A draft that waits, from design_draft."),
+                    "kind": {"type": "string", "enum": Kind::NAMES, "description": "With `id`: one of the player's items or a ready-made one."},
+                    "id": {"type": "string", "description": "From designs_list."},
+                    "shape": {"type": "string", "enum": pictures::SHAPES, "description": "For a design: the screen shape. Default: the one it is made for."},
+                    "page": {"type": "integer", "minimum": 1, "maximum": pictures::MAX_PAGE, "description": "For a design: which page. Default: 1."},
+                    "width": {"type": "integer", "minimum": pictures::MIN_WIDTH, "maximum": pictures::MAX_SIDE, "description": "In pixels. Default: 960; the height is at most 1280, so an upright shape comes out narrower."}
+                }),
+                &[],
+            ),
+            annotations: reads.clone(),
+        },
+        ToolDef {
             name: "design_draft_status",
             title: "What became of a draft",
             description: "What the app made of a draft: waiting for the app, shown to the player (with the parts it left out), unreadable, saved or discarded. Without `draft`: every draft that waits.",
@@ -111,8 +130,21 @@ pub fn call(dirs: &AppDirs, name: &str, a: &Args<'_>) -> ToolResult<Value> {
         "design_read" => read(dirs, a),
         "design_draft" => draft(dirs, a),
         "design_draft_status" => status(dirs, a),
+        "design_picture" => picture(dirs, a, pictures::WAIT),
         _ => tool_err("unknown design tool"),
     }
+}
+
+/// A tool's answer as MCP content blocks: its JSON as text, and a picture as an image.
+pub fn content(name: &str, mut v: Value) -> Value {
+    let mut out = Vec::new();
+    if name == "design_picture"
+        && let Some(png) = v.as_object_mut().and_then(|o| o.remove("png"))
+    {
+        out.push(json!({"type": "image", "data": png, "mimeType": "image/png"}));
+    }
+    out.push(json!({"type": "text", "text": starorg_gamedata::output::to_js_json_compact(&v)}));
+    Value::Array(out)
 }
 
 fn kind_of(a: &Args<'_>) -> ToolResult<Option<Kind>> {
@@ -347,6 +379,68 @@ fn draft(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
     )
 }
 
+fn whole(a: &Args<'_>, key: &str, lo: u32, hi: u32, default: u32) -> ToolResult<u32> {
+    match a.0.get(key) {
+        None => Ok(default),
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| (lo..=hi).contains(n))
+            .ok_or_else(|| ToolError(format!("{key} is a whole number from {lo} to {hi}"))),
+    }
+}
+
+fn picture(dirs: &AppDirs, a: &Args<'_>, wait: std::time::Duration) -> ToolResult<Value> {
+    let store = Drafts::new(dirs);
+    let shape = match a.str("shape") {
+        None => None,
+        Some(s) if pictures::SHAPES.contains(&s) => Some(s.to_string()),
+        Some(_) => {
+            return tool_err(format!("shape is one of {}", pictures::SHAPES.join(", ")));
+        }
+    };
+    let page = whole(a, "page", 1, pictures::MAX_PAGE, 1)?;
+    let width = whole(
+        a,
+        "width",
+        pictures::MIN_WIDTH,
+        pictures::MAX_SIDE,
+        pictures::DEFAULT_WIDTH,
+    )?;
+    let document = match a.str("draft") {
+        Some(_) if a.0.contains_key("id") || a.0.contains_key("kind") => {
+            return tool_err("give either draft, or kind and id");
+        }
+        Some(id) => match store.read(id)? {
+            Some(d) => d.document,
+            None => {
+                return tool_err(
+                    "that draft is not waiting any more (saved, discarded or too old)",
+                );
+            }
+        },
+        None => match read(dirs, a)? {
+            Value::Object(mut o) => o.remove("document").unwrap_or_default(),
+            _ => Value::Null,
+        },
+    };
+    // The player's own item can be larger than a draft may be.
+    let document = Value::Object(check::document(&document)?);
+    let id = store.ask_picture(document, shape, page, width)?;
+    match store.await_picture(&id, wait)? {
+        Some(pictures::PictureAnswer { png: Some(png), .. }) => Ok(
+            json!({"png": png, "page": page, "note": "Sample values, not the player's. A part the app left out is not drawn: design_draft_status names it."}),
+        ),
+        Some(p) => tool_err(format!(
+            "the app could not draw it: {}",
+            p.error.unwrap_or_else(|| "no reason given".into())
+        )),
+        None => tool_err(
+            "no picture came. The player has to open StarOrg Codex to get a picture (its window, not only the tray icon); then ask again",
+        ),
+    }
+}
+
 fn status(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
     let store = Drafts::new(dirs);
     let Some(id) = a.str("draft") else {
@@ -360,7 +454,11 @@ fn status(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
                 )
             })
             .collect::<ToolResult<_>>()?;
-        return Ok(json!({ "drafts": all }));
+        let mut out = json!({ "drafts": all });
+        if store.crowded() {
+            out["note"] = drafts::CROWDED.into();
+        }
+        return Ok(out);
     };
     let (d, r) = (store.read(id)?, store.result(id)?);
     if d.is_none() && r.is_none() {

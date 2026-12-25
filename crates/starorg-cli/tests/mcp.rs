@@ -370,7 +370,7 @@ fn design_tools_follow_the_players_switch() {
         &[],
         &[list, draft(doc), call(3, "designs_list", json!({}))],
     );
-    assert_eq!(on[0]["result"]["tools"].as_array().unwrap().len(), 32);
+    assert_eq!(on[0]["result"]["tools"].as_array().unwrap().len(), 33);
     let id = text(&on[1])["draft"].as_str().unwrap().to_string();
     assert!(
         dir("data")

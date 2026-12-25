@@ -4,10 +4,13 @@
 //!
 //! - `<id>.json`: a [`Draft`] that waits for the player;
 //! - `<id>.result.json`: a [`DraftResult`], what the app made of it. It stays (14 days) after the
-//!   draft is saved or discarded, so the assistant can ask.
+//!   draft is saved or discarded, so the assistant can ask;
+//! - `picture-<hex>.request.json` and `.answer.json`: a drawing asked for and given
+//!   ([`super::pictures`]), there for seconds.
 //!
 //! For the app: [`Drafts::list`] and [`Drafts::read`], [`Drafts::write_result`] (saved and
-//! discarded also take the draft away), [`Drafts::remove`], [`Drafts::clean_up`].
+//! discarded also take the draft away), [`Drafts::remove`], [`Drafts::clean_up`]; for its watcher
+//! [`Drafts::stamp`] and [`Drafts::crowded`].
 //!
 //! The folder is hostile input: any program of this user can write there. File names come only from
 //! ids of a strict grammar, links and other non-files are never read, sizes are checked before
@@ -15,6 +18,7 @@
 
 use super::check::{self, Finding};
 use super::layouts::valid_id;
+use super::pictures;
 use crate::store::{ToolError, ToolResult, tool_err};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -22,6 +26,7 @@ use starorg_core::appdirs::AppDirs;
 use starorg_core::fsutil;
 use starorg_core::lock::{self, Lock, LockError};
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -37,7 +42,9 @@ pub const MAX_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 const MAX_DRAFT_BYTES: u64 = check::MAX_BYTES as u64 + 64 * 1024;
 const MAX_RESULT_BYTES: u64 = 256 * 1024;
 /// Entries of the folder looked at, whatever is in there.
-const MAX_SCAN: usize = 4096;
+pub const MAX_SCAN: usize = 4096;
+/// What is said while the folder holds more entries than that.
+pub const CROWDED: &str = "the app's drafts folder (design-drafts) holds too many other files, so drafts may be missed; the player can delete those files, and it works again at once";
 /// Answers kept after their draft is gone.
 const MAX_RESULTS: usize = 64;
 /// Parts of an answer, and the length of its texts.
@@ -194,16 +201,18 @@ impl DraftResult {
 
 /// `draft-` and 16 lower-case hex digits: the only ids there are, so an id is a safe file name.
 pub fn valid_draft_id(s: &str) -> bool {
-    s.strip_prefix("draft-").is_some_and(|h| {
-        h.len() == 16
-            && h.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    })
+    s.strip_prefix("draft-").is_some_and(hex16)
+}
+
+pub(super) fn hex16(h: &str) -> bool {
+    h.len() == 16
+        && h.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The drafts folder of one app data folder.
 pub struct Drafts {
-    dir: PathBuf,
+    pub(super) dir: PathBuf,
     lock: PathBuf,
 }
 
@@ -228,7 +237,7 @@ impl Drafts {
     }
 
     /// Whether the folder is there. A link or a file in its place is refused.
-    fn there(&self) -> ToolResult<bool> {
+    pub(super) fn there(&self) -> ToolResult<bool> {
         match std::fs::symlink_metadata(&self.dir) {
             Ok(m) if m.is_dir() => Ok(true),
             Ok(_) => {
@@ -248,7 +257,7 @@ impl Drafts {
     }
 
     /// Held while files change, for both processes. Waits up to two seconds.
-    fn locked(&self) -> ToolResult<Lock> {
+    pub(super) fn locked(&self) -> ToolResult<Lock> {
         for _ in 0..40 {
             match lock::try_lock(&self.lock) {
                 Ok(l) => return Ok(l),
@@ -261,39 +270,72 @@ impl Drafts {
         tool_err("the drafts are in use; try again")
     }
 
-    /// The files of ours, newest first, and whether the folder holds more than is looked at.
-    fn scan(&self) -> ToolResult<(Vec<Entry>, bool)> {
+    /// The plain files whose name `pick` knows, and whether the folder holds more entries than are
+    /// looked at.
+    pub(super) fn files<T>(
+        &self,
+        pick: impl Fn(&str) -> Option<T>,
+    ) -> ToolResult<(Vec<(T, std::fs::Metadata)>, bool)> {
         if !self.there()? {
             return Ok((Vec::new(), false));
         }
         let mut dir = std::fs::read_dir(&self.dir)
             .map_err(|e| ToolError(format!("the drafts folder cannot be read ({})", e.kind())))?;
-        let mut out: Vec<Entry> = dir
+        let out = dir
             .by_ref()
             .take(MAX_SCAN)
             .flatten()
             .filter_map(|e| {
-                let name = e.file_name();
-                let name = name.to_str()?.strip_suffix(".json")?;
-                let (id, result) = match name.strip_suffix(".result") {
-                    Some(id) => (id, true),
-                    None => (name, false),
-                };
+                let what = pick(e.file_name().to_str()?)?;
                 // `DirEntry::metadata` does not follow a link.
-                let m = e.metadata().ok().filter(|m| m.is_file())?;
-                valid_draft_id(id).then(|| Entry {
-                    id: id.into(),
-                    result,
-                    modified: m.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-                })
+                Some((what, e.metadata().ok().filter(|m| m.is_file())?))
             })
             .collect();
-        out.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.id.cmp(&b.id)));
         Ok((out, dir.next().is_some()))
     }
 
+    /// The drafts and answers, newest first, and whether the folder holds more than is looked at.
+    fn scan(&self) -> ToolResult<(Vec<Entry>, bool)> {
+        let (files, more) = self.files(entry_name)?;
+        let mut out: Vec<Entry> = files
+            .into_iter()
+            .map(|((id, result), m)| Entry {
+                id,
+                result,
+                modified: modified(&m),
+            })
+            .collect();
+        out.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.id.cmp(&b.id)));
+        Ok((out, more))
+    }
+
+    /// Whether the folder holds more entries than are looked at: drafts may be missed until the
+    /// player deletes the foreign ones ([`CROWDED`]).
+    pub fn crowded(&self) -> bool {
+        matches!(self.files(|_| None::<()>), Ok((_, true)))
+    }
+
+    /// Changes whenever something for the app does: a draft, a new round, a picture asked for, or
+    /// the folder being crowded. For a watcher: one folder listing, no file is opened.
+    pub fn stamp(&self) -> u64 {
+        let Ok((mut files, more)) = self.files(|n| {
+            let ours =
+                matches!(entry_name(n), Some((_, false))) || pictures::request_name(n).is_some();
+            ours.then(|| n.to_string())
+        }) else {
+            return 1;
+        };
+        files.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut h = DefaultHasher::new();
+        more.hash(&mut h);
+        for (name, m) in &files {
+            (name, m.len(), m.modified().ok()).hash(&mut h);
+        }
+        h.finish()
+    }
+
     /// A file's bytes when it is a plain file within its cap.
-    fn bytes(path: &Path, cap: u64) -> ToolResult<Option<Vec<u8>>> {
+    pub(super) fn bytes(path: &Path, cap: u64) -> ToolResult<Option<Vec<u8>>> {
         match std::fs::symlink_metadata(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Ok(m) if m.is_file() && m.len() <= cap => {}
@@ -371,7 +413,7 @@ impl Drafts {
             None => {
                 let (files, more) = self.scan()?;
                 if more {
-                    return tool_err("the drafts folder holds too many files");
+                    return tool_err(CROWDED);
                 }
                 if files.iter().filter(|f| !f.result).count() >= MAX_WAITING {
                     return tool_err(format!(
@@ -399,7 +441,7 @@ impl Drafts {
         Ok(d)
     }
 
-    fn write<T: Serialize>(&self, path: &Path, v: &T, cap: u64) -> ToolResult<()> {
+    pub(super) fn write<T: Serialize>(&self, path: &Path, v: &T, cap: u64) -> ToolResult<()> {
         let b =
             serde_json::to_vec(v).map_err(|_| ToolError("the draft cannot be written".into()))?;
         if b.len() as u64 > cap {
@@ -425,7 +467,7 @@ impl Drafts {
         Ok(true)
     }
 
-    fn delete(&self, path: &Path) -> ToolResult<()> {
+    pub(super) fn delete(&self, path: &Path) -> ToolResult<()> {
         match fsutil::remove_retry(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 tool_err(format!("the draft cannot be removed ({})", e.kind()))
@@ -456,6 +498,7 @@ impl Drafts {
     }
 
     fn sweep(&self) -> ToolResult<()> {
+        self.sweep_pictures()?;
         let (files, _) = self.scan()?;
         let mut answers = 0;
         for f in &files {
@@ -467,6 +510,20 @@ impl Drafts {
         }
         Ok(())
     }
+}
+
+/// A draft's or an answer's file name: the id, and whether it is the answer.
+fn entry_name(name: &str) -> Option<(String, bool)> {
+    let name = name.strip_suffix(".json")?;
+    let (id, result) = match name.strip_suffix(".result") {
+        Some(id) => (id, true),
+        None => (name, false),
+    };
+    valid_draft_id(id).then(|| (id.into(), result))
+}
+
+pub(super) fn modified(m: &std::fs::Metadata) -> SystemTime {
+    m.modified().unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
 fn too_old(modified: SystemTime) -> bool {

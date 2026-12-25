@@ -6,8 +6,9 @@ use serde_json::{Map, Value, json};
 use starorg_core::appdirs::AppDirs;
 use starorg_core::config::update_mcp_design_drafts;
 use starorg_mcp::designs::drafts::{
-    DraftResult, DraftState, Drafts, FOLDER, Kind, MAX_AGE, MAX_WAITING,
+    self, DraftResult, DraftState, Drafts, FOLDER, Kind, MAX_AGE, MAX_WAITING,
 };
+use starorg_mcp::designs::pictures::{self, PictureAnswer};
 use starorg_mcp::designs::{check::Finding, guide, layouts};
 use starorg_mcp::http::{HttpServer, new_token};
 use starorg_mcp::store::StoreConfig;
@@ -17,11 +18,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-const TOOLS: [&str; 5] = [
+const TOOLS: [&str; 6] = [
     "design_guide",
     "designs_list",
     "design_read",
     "design_draft",
+    "design_picture",
     "design_draft_status",
 ];
 
@@ -829,8 +831,212 @@ fn thousands_of_files_neither_hang_nor_hide_the_error() {
         std::fs::write(dir.join(format!("junk-{i}")), "").unwrap();
     }
     let e = call(&ask, "design_draft", json!({ "document": doc })).unwrap_err();
-    assert!(e.contains("too many files"), "{e}");
-    assert!(call(&ask, "design_draft_status", json!({})).is_ok());
+    assert!(e.contains("too many other files"), "{e}");
+    assert!(!e.contains("home-of-somebody"), "{e}");
+    let st = call(&ask, "design_draft_status", json!({})).unwrap();
+    assert_eq!(st["note"], drafts::CROWDED);
+    assert!(p.drafts().crowded());
+    let e = call(&ask, "design_picture", json!({"kind": "look", "id": "hud"})).unwrap_err();
+    assert!(e.contains("too many other files"), "{e}");
+    // Once they are gone it works again, with nothing to reset.
+    let stamp = p.drafts().stamp();
+    for i in 0..5000 {
+        std::fs::remove_file(dir.join(format!("junk-{i}"))).unwrap();
+    }
+    assert!(!p.drafts().crowded());
+    assert_ne!(p.drafts().stamp(), stamp, "the app hears of it");
+    call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+    let st = call(&ask, "design_draft_status", json!({})).unwrap();
+    assert_eq!(st.get("note"), None);
+    assert_eq!(st["drafts"].as_array().unwrap().len(), 1);
+}
+
+/// The smallest thing that passes for a PNG here.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUg==";
+
+/// The app's side: answers the pictures asked for until one was answered.
+fn app_draws(d: Drafts, answer: fn(&str) -> PictureAnswer) -> std::thread::JoinHandle<Value> {
+    std::thread::spawn(move || {
+        for _ in 0..200 {
+            if let Some(r) = d.pictures().unwrap().first() {
+                assert!(d.answer_picture(answer(&r.id)).unwrap());
+                assert!(d.pictures().unwrap().is_empty(), "answered once");
+                return serde_json::to_value(r).unwrap();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("no picture was asked for")
+    })
+}
+
+#[test]
+fn a_picture_is_drawn_by_the_app_and_comes_back_as_an_image() {
+    let p = Player::new(true);
+    let before = std::fs::read(p.layouts()).unwrap();
+    for (what, ask) in both(&p) {
+        let doc = example(&ask);
+        let id = call(&ask, "design_draft", json!({ "document": doc })).unwrap()["draft"].clone();
+        for (args, shape, page, width) in [
+            (json!({"draft": id}), Value::Null, 1, 960),
+            (
+                json!({"kind": "design", "id": "design-1a2b", "shape": "tall", "page": 2, "width": 400}),
+                "tall".into(),
+                2,
+                400,
+            ),
+            (json!({"kind": "look", "id": "hud"}), Value::Null, 1, 960),
+        ] {
+            let app = app_draws(p.drafts(), |id| {
+                PictureAnswer::new(id, Some(PNG.into()), None)
+            });
+            let a = ask(&request(
+                "tools/call",
+                json!({"name": "design_picture", "arguments": args}),
+            ));
+            let asked = app.join().unwrap();
+            assert_eq!(asked["shape"], shape, "{what}");
+            assert_eq!(asked["page"], page);
+            assert_eq!(asked["width"], width);
+            assert_eq!(asked["document"]["format"], "starorg-codex-layout");
+            let c = a["result"]["content"].as_array().unwrap();
+            assert_eq!(
+                c[0],
+                json!({"type": "image", "data": PNG, "mimeType": "image/png"}),
+                "{what}: {a}"
+            );
+            assert_eq!(c[1]["type"], "text");
+            assert!(!c[1]["text"].as_str().unwrap().contains(PNG));
+            assert_eq!(a["result"]["isError"], false);
+        }
+        let app = app_draws(p.drafts(), |id| {
+            PictureAnswer::new(id, None, Some("The file holds no design.".into()))
+        });
+        let e = call(&ask, "design_picture", json!({"draft": id})).unwrap_err();
+        app.join().unwrap();
+        assert!(e.contains("The file holds no design."), "{e}");
+    }
+    assert_eq!(std::fs::read(p.layouts()).unwrap(), before);
+    let left = std::fs::read_dir(p.drafts().dir())
+        .unwrap()
+        .filter(|e| {
+            let n = e.as_ref().unwrap().file_name();
+            n.to_string_lossy().starts_with("picture-")
+        })
+        .count();
+    assert_eq!(left, 0, "nothing stays behind");
+}
+
+#[test]
+fn picture_requests_and_answers_are_checked() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    for args in [
+        json!({}),
+        json!({"kind": "design"}),
+        json!({"kind": "design", "id": "../x"}),
+        json!({"draft": "../x"}),
+        json!({"draft": "draft-00000000000000aa"}),
+        json!({"draft": "draft-00000000000000aa", "kind": "look", "id": "hud"}),
+        json!({"kind": "look", "id": "hud", "width": 1281}),
+        json!({"kind": "look", "id": "hud", "width": 9.5}),
+        json!({"kind": "look", "id": "hud", "page": 0}),
+        json!({"kind": "look", "id": "hud", "shape": "round"}),
+    ] {
+        assert!(
+            call(&ask, "design_picture", args.clone()).is_err(),
+            "{args}"
+        );
+    }
+    let d = p.drafts();
+    assert!(!d.dir().exists(), "refused before anything is written");
+
+    let doc = example(&ask);
+    let new = || d.ask_picture(doc.clone(), None, 1, 960);
+    let id = new().unwrap();
+    for bad in [
+        "",
+        "AAAA",
+        "iVBORw0KGgo",
+        "iVBORw0KGgoA<svg",
+        PNG.trim_end(),
+    ] {
+        let ok = d.answer_picture(PictureAnswer::new(&id, Some(bad.into()), None));
+        assert_eq!(ok.is_ok(), bad == PNG, "{bad}");
+    }
+    let huge = format!("{PNG}{}", "A".repeat(pictures::MAX_PNG_CHARS));
+    assert!(
+        d.answer_picture(PictureAnswer::new(&id, Some(huge), None))
+            .is_err()
+    );
+    assert!(
+        d.answer_picture(PictureAnswer::new("../x", None, None))
+            .is_err()
+    );
+    assert!(
+        !d.answer_picture(PictureAnswer::new("picture-00000000000000aa", None, None))
+            .unwrap(),
+        "nobody asked"
+    );
+    // A planted answer that is not a picture is no answer.
+    std::fs::write(
+        d.dir().join(format!("{id}.answer.json")),
+        json!({"format": pictures::ANSWER_FORMAT, "version": 1, "id": id, "png": "<svg>"})
+            .to_string(),
+    )
+    .unwrap();
+    let wait = std::time::Duration::from_millis(150);
+    assert_eq!(d.await_picture(&id, wait).unwrap(), None);
+    assert_eq!(std::fs::read_dir(d.dir()).unwrap().count(), 0);
+    // No app: no answer, and nothing is left.
+    let id = new().unwrap();
+    assert_eq!(d.await_picture(&id, wait).unwrap(), None);
+    assert_eq!(std::fs::read_dir(d.dir()).unwrap().count(), 0);
+    // Four at once; those of a tool that died are swept.
+    let ids: Vec<String> = (0..4).map(|_| new().unwrap()).collect();
+    assert!(new().is_err());
+    let old = SystemTime::now() - std::time::Duration::from_secs(60);
+    for id in &ids {
+        let f = std::fs::File::options()
+            .write(true)
+            .open(d.dir().join(format!("{id}.request.json")))
+            .unwrap();
+        f.set_modified(old).unwrap();
+    }
+    assert!(d.pictures().unwrap().is_empty());
+    new().unwrap();
+    assert_eq!(std::fs::read_dir(d.dir()).unwrap().count(), 1);
+}
+
+#[test]
+fn the_shapes_are_the_apps() {
+    let p = Player::new(true);
+    let s = call(&stdio(&p), "design_guide", json!({"topic": "screens"})).unwrap();
+    let shapes: Vec<&str> = s["shapes"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{s}"))
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(shapes, pictures::SHAPES);
+}
+
+#[test]
+fn the_watchers_stamp_follows_drafts_not_answers() {
+    let p = Player::new(true);
+    let (ask, d) = (stdio(&p), p.drafts());
+    let doc = example(&ask);
+    let none = d.stamp();
+    assert_eq!(none, d.stamp());
+    let id = call(&ask, "design_draft", json!({ "document": doc })).unwrap()["draft"].clone();
+    let one = d.stamp();
+    assert_ne!(none, one);
+    let draft = d.read(id.as_str().unwrap()).unwrap().unwrap();
+    d.write_result(DraftResult::new(&draft, DraftState::Shown))
+        .unwrap();
+    assert_eq!(one, d.stamp(), "the app's own answer is no news");
+    d.write_result(DraftResult::new(&draft, DraftState::Discarded))
+        .unwrap();
+    assert_eq!(none, d.stamp());
 }
 
 #[cfg(unix)]

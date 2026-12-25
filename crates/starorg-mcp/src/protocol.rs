@@ -184,8 +184,7 @@ impl Server {
                     match self.call(name, args) {
                         Ok(v) => result(
                             id,
-                            json!({"content": [{"type": "text", "text": starorg_gamedata::output::to_js_json_compact(&v)}],
-                                   "isError": false}),
+                            json!({"content": crate::designs::content(name, v), "isError": false}),
                         ),
                         Err(e) => {
                             entry.ok = false;
