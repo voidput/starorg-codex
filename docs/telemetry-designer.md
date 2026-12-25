@@ -234,7 +234,8 @@ The fourth tab chooses what warns you: **Off**, **In app** or **In app + sound**
 severity, the callout voice, volumes and your own sound files, and every alert with its switch,
 threshold, cooldown and sound. Type in **Find an alert** to narrow the list. These are the settings under
 Settings > Add-ons > Live telemetry > **Alerts and sounds**: a change in one place shows in the other. They count
-for every cockpit, not for one design. What each does: [user guide](user-guide.md#live-telemetry).
+for every cockpit, not for one design. **Change sounds for** picks whose sounds you change: **Both**, **My sounds**
+(this PC) or **Stream** (your stream overlays). What each does: [user guide](user-guide.md#live-telemetry).
 
 ## Cockpit view
 

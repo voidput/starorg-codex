@@ -402,6 +402,7 @@ fn alert(rule: &str, test: bool, sound_only: bool) -> Alert {
         at_ms: T0,
         test,
         plan: None,
+        stream_plan: None,
         sound_only,
     }
 }

@@ -27,6 +27,9 @@
   import { packs } from '@/lib/stores/packs.svelte';
   import { cn } from '@/lib/utils';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import StreamLink from '@/components/settings/sounds/StreamLink.svelte';
+  import { applyScope, forStream, isApart, linked, SCOPE_SAYS, SOUND_SCOPES, streamCount, type SoundScope } from '@/lib/streamSounds';
+  import { overlay } from '@/lib/stores/overlay.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
 
@@ -59,8 +62,28 @@
   const setMode = (m: TelemetryNotifications) => s && m !== s.notifications && void save({ ...s, notifications: m });
   const patch = (r: TelemetryAlertRule, p: Partial<TelemetryRuleOverride> | null) => s && void save(withOverride(s, r, p));
   /** Default: the rule's overrides and its own sound both go. */
-  const restore = (r: TelemetryAlertRule) => s && void save({ ...withOverride(s, r, null), sounds: withRuleChoice(s.sounds, r.id, null) });
-  const setSound = (r: TelemetryAlertRule, c: TelemetrySoundChoice | null) => s && void save({ ...s, sounds: withRuleChoice(s.sounds, r.id, c) });
+  const restore = (r: TelemetryAlertRule) => s && void save({ ...withOverride(s, r, null), sounds: applyScope(s.sounds, withRuleChoice(s.sounds, r.id, null), scope) });
+  const setSound = (r: TelemetryAlertRule, c: TelemetrySoundChoice | null) => s && shown && void save({ ...s, sounds: applyScope(s.sounds, withRuleChoice(shown, r.id, c), scope) });
+
+  // Whose sounds an edit changes: this PC's and the stream's together, or one of them (lib/streamSounds.ts).
+  let picked = $state<SoundScope>('both');
+  const scope = $derived<SoundScope>(overlay.available ? picked : 'both');
+  const onStream = $derived(scope === 'stream');
+  /** The sounds the rows show: under Stream, what the stream plays. */
+  const shown = $derived(s ? (onStream ? forStream(s.sounds) : s.sounds) : null);
+  const apart = $derived(s ? streamCount(s.sounds) : 0);
+  const link = (what: string | null) => s && void save({ ...s, sounds: linked(s.sounds, what) });
+  $effect(() => overlay.watch());
+  const playing = $derived(overlay.status?.enabled ? overlay.status.views.filter((x) => x.widgets.alerts && x.sound.play) : []);
+  /** Why the stream makes no sound now, or cannot be tested; null: an open overlay plays them. */
+  const streamOff = $derived(
+    playing.length === 0
+      ? 'No stream overlay plays alert sounds yet: turn on "Play alert sounds in the overlay" under Cockpit > Stream overlay.'
+      : playing.every((x) => x.connected.pages === 0)
+        ? 'No overlay with sounds is open in OBS now, so there is nothing to test on.'
+        : null,
+  );
+  const streamTest = (rule: string) => void overlay.testAlert(null, rule);
   const fileNames = $derived(Object.fromEntries((telemetryAlerts.library?.files ?? []).map((f) => [f.id, f.name])));
 
   function num(text: string): number | null {
@@ -101,7 +124,25 @@
     {#if !enabled}<p>They are checked only while Live telemetry is on and its screen is open.</p>{/if}
   </DetailsPanel>
   {#if v && s && s.notifications === 'in_app_sound'}
-    <TelemetrySoundsSection view={v} onerror={(m) => (error = m)} />
+    {#if overlay.available}
+      <div class="grid gap-1.5" data-sound-scope>
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-[13px] font-medium">Change sounds for</span>
+          <Segmented ariaLabel="Whose sounds a change counts for" size="sm" options={SOUND_SCOPES} value={scope} onchange={(x) => (picked = x)} />
+          {#if apart}
+            <span class="text-muted-foreground text-xs">{apart} {apart === 1 ? 'sound differs' : 'sounds differ'} on stream</span>
+            <Button variant="ghost" size="xs" class="pointer-coarse:h-11" disabled={telemetryAlerts.busy} title="Drop the stream's own sounds: it plays what this PC plays" onclick={() => link(null)}>Use my sounds for all</Button>
+          {/if}
+        </div>
+        <p class="text-muted-foreground text-xs">{SCOPE_SAYS[scope]}</p>
+        {#if onStream}
+          <p class="text-muted-foreground text-xs">Tones and recorded voices reach the stream; your own sound files, added packs and this computer's voice play as a tone there. If OBS also records your desktop audio, viewers hear this PC's sounds too: leave this app out of that capture.</p>
+          {#if streamOff}<p class="text-warning text-xs" role="status">{streamOff}</p>{/if}
+          {#if overlay.error}<p class="text-destructive text-xs" role="alert">{overlay.error}</p>{/if}
+        {/if}
+      </div>
+    {/if}
+    <TelemetrySoundsSection view={v} {scope} onstreamtest={streamTest} streamTestOff={streamOff} onerror={(m) => (error = m)} />
   {/if}
   {#if page && s && s.notifications !== 'in_app_sound'}
     <p class="text-[13px]">{s.notifications === 'off' ? 'Alerts are off.' : 'Alerts show without a sound.'} Choose <b class="font-medium">In app + sound</b> to pick what each one plays.</p>
@@ -118,34 +159,37 @@
       <ul class={cn('mt-2 grid grid-cols-1 gap-1.5 [contain:inline-size]', page && 'xl:grid-cols-2')} aria-label="Alert rules">
         {#each rules as r (r.id)}
           {@const th = thresholdText(r)}
-          {@const snd = s ? ruleChoice(s.sounds, r.id, r.severity, r.sound !== null) : null}
-          {@const dflt = r.sound !== null ? s.sounds[r.severity] : ({ kind: 'silent' } as const)}
+          {@const snd = shown ? ruleChoice(shown, r.id, r.severity, r.sound !== null) : null}
+          {@const dflt = r.sound !== null ? (shown ?? s.sounds)[r.severity] : ({ kind: 'silent' } as const)}
           <li class="grid grid-cols-1 gap-1 rounded-md border px-2 py-1.5">
             <div class="flex flex-wrap items-center gap-2">
-              <Checkbox id={`rule-${r.id}`} checked={r.enabled} disabled={telemetryAlerts.busy} onCheckedChange={(c) => patch(r, { enabled: c === true })} aria-label={`Alert ${r.id}`} />
+              <Checkbox id={`rule-${r.id}`} checked={r.enabled} disabled={telemetryAlerts.busy || onStream} title={onStream ? 'Turns the alert off everywhere: change it under Both or My sounds. For the stream alone, pick Silent.' : undefined} onCheckedChange={(c) => patch(r, { enabled: c === true })} aria-label={`Alert ${r.id}`} />
               <label for={`rule-${r.id}`} class={cn('cursor-pointer', page ? 'text-[13px] font-medium' : 'mono')} title={page ? r.id : undefined}>{page ? ruleTitle(r.id) : r.id}</label>
               <ToneBadge tone={severityTone(r.severity)} label={severityLabel(r.severity)} />
               {#if !r.verified}<ToneBadge tone="muted" label="Unverified" />{/if}
               <span class="flex-1"></span>
-              <Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" disabled={!r.enabled || s.notifications === 'off'} onclick={() => void telemetryAlerts.test(r.id)} title="Show (and play) this alert once"><Volume2 aria-hidden="true" /> Test</Button>
-              {#if isChanged(r) || snd?.own}<Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" onclick={() => restore(r)} title="Back to the default"><RotateCcw aria-hidden="true" /> Default</Button>{/if}
+              <Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" disabled={!r.enabled || s.notifications === 'off' || (onStream && !!streamOff)} onclick={() => (onStream ? streamTest(r.id) : void telemetryAlerts.test(r.id))} title={onStream ? (streamOff ?? 'Show and play this alert once in your stream overlays') : 'Show (and play) this alert once'}><Volume2 aria-hidden="true" /> Test</Button>
+              {#if !onStream && (isChanged(r) || snd?.own)}<Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" onclick={() => restore(r)} title="Back to the default"><RotateCcw aria-hidden="true" /> Default</Button>{/if}
             </div>
             <p class="text-muted-foreground">{r.description}</p>
             <div class="flex flex-wrap items-center gap-2">
-              {#if r.threshold !== null}
+              {#if r.threshold !== null && !onStream}
                 <label for={`th-${r.id}`}>Threshold</label>
                 <Input id={`th-${r.id}`} class="h-6 w-20 font-mono text-[12px]" inputmode="decimal" value={String(toShown(r, r.threshold))} disabled={telemetryAlerts.busy} onchange={(e: Event) => setThreshold(r, (e.currentTarget as HTMLInputElement).value)} />
                 <span class="text-muted-foreground">{unitSuffix(r)} {th}</span>
               {/if}
+              {#if !onStream}
               <span class="inline-flex items-center gap-2">
               <label for={`cd-${r.id}`}>Cooldown</label>
               <Input id={`cd-${r.id}`} class="h-6 w-16 font-mono text-[12px]" inputmode="decimal" value={String(r.cooldown_s)} disabled={telemetryAlerts.busy} onchange={(e: Event) => setCooldown(r, (e.currentTarget as HTMLInputElement).value)} />
               <span class="text-muted-foreground">s</span>
               </span>
+              {/if}
               {#if s.notifications === 'in_app_sound' && snd}
-                <span class="inline-flex max-w-full min-w-0 items-center gap-2">
+                <span class="inline-flex max-w-full min-w-0 flex-wrap items-center gap-2">
                 <label for={`snd-${r.id}`}>Sound</label>
                 <SoundChoiceSelect
+                  stream={onStream}
                   id={`snd-${r.id}`}
                   label={`Sound of ${r.id}`}
                   value={snd.own ? snd.choice : null}
@@ -153,10 +197,11 @@
                   rule={r.id}
                   comboTone={voiceComboTone(snd.own ? snd.choice : null, dflt, r.severity)}
                   tones={v.tones}
-                  files={telemetryAlerts.library?.files ?? []}
+                  files={(telemetryAlerts.library?.files ?? []).filter((f) => !onStream || (snd.choice.kind === 'file' && snd.choice.file === f.id))}
                   disabled={telemetryAlerts.busy}
                   onchange={(c) => setSound(r, c)}
                 />
+                {#if isApart(s.sounds, `rule:${r.id}`)}<StreamLink name={ruleTitle(r.id)} stream={onStream} disabled={telemetryAlerts.busy} onlink={() => link(`rule:${r.id}`)} />{/if}
                 </span>
               {/if}
             </div>

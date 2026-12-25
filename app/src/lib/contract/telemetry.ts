@@ -1229,6 +1229,18 @@ export interface TelemetrySoundSettings {
   display: boolean;
   /** Spoken callouts' voice: `system` (this computer's) or a bundled voice pack id; null: the default (`DEFAULT_VOICE`). */
   voice: string | null;
+  /** What the stream overlay plays differently (`lib/streamSounds.ts`). */
+  stream: TelemetryStreamSounds;
+}
+
+/** The stream overlay's own choices; whatever is null or absent follows this PC's. */
+export interface TelemetryStreamSounds {
+  info: TelemetrySoundChoice | null;
+  warn: TelemetrySoundChoice | null;
+  critical: TelemetrySoundChoice | null;
+  /** By rule id; null: its severity's sound, even where this PC's rule has its own. */
+  rules: { [rule: string]: TelemetrySoundChoice | null };
+  voice: string | null;
 }
 
 export type TelemetrySoundFormat = 'wav' | 'ogg' | 'mp3';

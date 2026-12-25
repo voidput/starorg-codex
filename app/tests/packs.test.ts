@@ -182,7 +182,7 @@ test('a pack sound choice: config key, label, plan, and "missing: <name>" when g
   assert.equal(choiceLabel(c, {}, { packs: {} }, (id) => packNameOf(listed, id)), 'missing: Night flight');
   assert.equal(packUnavailable(c, 'hull_half', idx), false);
   assert.equal(packUnavailable(c, 'hull_half'), true);
-  const s = { info: { kind: 'tone', tone: 'info' }, warn: { kind: 'tone', tone: 'warn' }, critical: c, rules: { hull_half: c }, events: { qt_route: c }, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false, voice: null } as T.TelemetrySoundSettings;
+  const s = { info: { kind: 'tone', tone: 'info' }, warn: { kind: 'tone', tone: 'warn' }, critical: c, rules: { hull_half: c }, events: { qt_route: c }, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false, voice: null, stream: { info: null, warn: null, critical: null, rules: {}, voice: null } } as T.TelemetrySoundSettings;
   assert.equal(planRule(s, 'hull_half', 'warn', true, null, 'x', idx)?.file, packFileId('example.night-flight', 'missile_locked'));
   assert.equal(planRule(s, 'hull_half', 'warn', true, null, 'x')?.tone, 'warn');
   assert.equal(planRule(s, 'hull_critical', 'critical', true, null, 'x')?.tone, 'critical');

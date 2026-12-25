@@ -50929,6 +50929,13 @@
         "muted": false,
         "rules": {},
         "speech_volume": 100,
+        "stream": {
+          "critical": null,
+          "info": null,
+          "rules": {},
+          "voice": null,
+          "warn": null
+        },
         "tone_volume": 100,
         "voice": null,
         "volume": 100,
@@ -52332,6 +52339,13 @@
           }
         },
         "speech_volume": 100,
+        "stream": {
+          "critical": null,
+          "info": null,
+          "rules": {},
+          "voice": null,
+          "warn": null
+        },
         "tone_volume": 100,
         "voice": null,
         "volume": 80,
@@ -53735,6 +53749,13 @@
           }
         },
         "speech_volume": 100,
+        "stream": {
+          "critical": null,
+          "info": null,
+          "rules": {},
+          "voice": null,
+          "warn": null
+        },
         "tone_volume": 100,
         "voice": null,
         "volume": 80,

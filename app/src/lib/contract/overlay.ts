@@ -140,6 +140,8 @@ export interface OverlaySampleRequest {
 
 export interface OverlayTestAlertRequest {
   id: string | null;
+  /** The alert to show and play; none: the hull alert. */
+  rule?: string | null;
 }
 
 /** "Add to OBS": OBS's WebSocket port (always on 127.0.0.1) and whether a password is remembered. */
@@ -216,7 +218,7 @@ export const overlayApi = {
   reset: (id: string) => call('overlay_view_reset', { req: { id } }),
   url: (id: string, withOptions: boolean) => call('overlay_url', { req: { id, with_options: withOptions } }),
   sample: (on: boolean) => call('overlay_sample', { req: { on } }),
-  testAlert: (id: string | null) => call('overlay_test_alert', { req: { id } }),
+  testAlert: (id: string | null, rule: string | null = null) => call('overlay_test_alert', { req: { id, rule } }),
   obsInfo: () => call('overlay_obs_info', none),
   obsAdd: (req: OverlayObsAddRequest) => call('overlay_obs_add', { req }),
   obsForget: () => call('overlay_obs_forget', none),

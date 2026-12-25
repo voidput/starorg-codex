@@ -1432,10 +1432,11 @@ fn notifications_gate_lets_only_test_alerts_through_without_a_backend() {
         at_ms: 1,
         test: false,
         plan: None,
+        stream_plan: None,
         sound_only: false,
     }]);
     std::thread::sleep(Duration::from_millis(600));
-    h.test_alert(Some("alerts"));
+    h.test_alert(Some("alerts"), None);
     read_until(&mut c, &mut got, "event: alert\n");
     read_until(&mut c, &mut got, "\"title\":\"Hull critical\"");
     got.push_str(&drain(&mut c, 400));
@@ -1469,7 +1470,7 @@ fn alert_sounds_reach_only_an_overlay_that_plays_them_and_shows_the_alert() {
     wait("connected", || h.open_streams() == 3);
     std::thread::sleep(Duration::from_millis(400));
     let mut a = real_alert("shields_low", Severity::Warn, 0.2);
-    a.plan = Some(plan(Some("siren"), Some(ALERT_TEXT), None, None));
+    a.stream_plan = Some(plan(Some("siren"), Some(ALERT_TEXT), None, None));
     hub.push_alerts(&[a]);
     read_until(&mut c, &mut got, "event: alert\n");
     read_until(&mut c, &mut got, "\"spoken\":true");
@@ -1487,7 +1488,7 @@ fn alert_sounds_reach_only_an_overlay_that_plays_them_and_shows_the_alert() {
     h.set_views(toml::Table::new());
     read_until(&mut c, &mut got, "\"sound\":false");
     let mut a = real_alert("hull_critical", Severity::Critical, 0.2);
-    a.plan = Some(plan(Some("pulse"), None, None, None));
+    a.stream_plan = Some(plan(Some("pulse"), None, None, None));
     hub.push_alerts(&[a]);
     read_until(&mut c, &mut got, "\"Hull critical\"");
     got.push_str(&drain(&mut c, 300));
@@ -1509,12 +1510,27 @@ fn a_test_card_plays_a_tone_only_where_sounds_are_on() {
     read_until(&mut f, &mut fgot, "event: hello\n");
     wait("connected", || h.open_streams() == 2);
     std::thread::sleep(Duration::from_millis(300));
-    h.test_alert(None);
+    h.test_alert(None, None);
     read_until(&mut c, &mut got, "event: alert\n");
     read_until(&mut c, &mut got, "\"fallback_tone\":\"critical\"");
     read_until(&mut f, &mut fgot, "event: alert\n");
     fgot.push_str(&drain(&mut f, 300));
     assert!(!fgot.contains("fallback_tone"), "{fgot}");
+    // Any alert, with the sound set apart for the stream.
+    let b = Arc::new(crate::contract::mock::MockBackend::default());
+    {
+        use starorg_telemetry::alerts::SoundChoice;
+        let mut t = b.tele();
+        let own = &mut t.alerts.sounds.rules;
+        own.insert("shields_low".into(), SoundChoice::tone("rise"));
+        let stream = &mut t.alerts.sounds.stream.rules;
+        stream.insert("shields_low".into(), Some(SoundChoice::tone("knock")));
+    }
+    h.attach_backend(Arc::downgrade(&b) as BackendRef);
+    h.test_alert(None, Some("shields_low"));
+    read_until(&mut c, &mut got, "\"rule\":\"shields_low\"");
+    read_until(&mut c, &mut got, "\"tone\":\"knock\"");
+    assert!(!got.contains("rise"), "{got}");
 }
 
 #[test]
@@ -1594,6 +1610,7 @@ fn real_alert(rule: &str, severity: Severity, value: f64) -> Alert {
         at_ms: 1,
         test: false,
         plan: None,
+        stream_plan: None,
         sound_only: false,
     }
 }
@@ -1682,7 +1699,7 @@ fn a_late_pump_still_sends_what_came_after_the_page_opened() {
 fn test_alerts_without_a_page_are_not_kept_for_later() {
     let (h, _hub, port) = host();
     for _ in 0..5 {
-        h.test_alert(None);
+        h.test_alert(None, None);
     }
     let (mut c, mut got) = stream(port, "alerts");
     read_until(&mut c, &mut got, "event: hello\n");
@@ -1690,7 +1707,7 @@ fn test_alerts_without_a_page_are_not_kept_for_later() {
     got.push_str(&drain(&mut c, 700));
     assert_eq!(got.matches("event: alert\n").count(), 0, "{got}");
     // With a page: one press, one card, and its seq is exact in JavaScript (below 2^53).
-    h.test_alert(None);
+    h.test_alert(None, None);
     read_until(&mut c, &mut got, "event: alert\n");
     got.push_str(&drain(&mut c, 400));
     let seqs = alert_seqs(&got);

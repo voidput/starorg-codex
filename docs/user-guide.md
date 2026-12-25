@@ -2453,6 +2453,11 @@ game.
     instead: it never speaks with the computer's own voice (OBS's browser usually has none, and
     the words could name a place). Your own sound files stay on the PC: the overlay plays the
     alert's tone for them. Volume, Mute and Critical only of the app do not apply to the overlay.
+  - To give viewers other sounds than you hear, set **Change sounds for** in the alert settings
+    (Designer > Notifications) to **Stream** and pick them; **My sounds** changes only what you
+    hear, **Both** changes the two together. A sound that differs says **Different on stream**;
+    **Link again** makes it follow yours, **Use my sounds for all** does so for every one.
+    **Test** under **Stream** plays the alert in your open overlays.
   - With the switch on, **Test alert** plays the Hull critical sound, so you can check OBS hears
     it.
 - With Location off, the mission tracker shows "Contract" with its progress and time left, but

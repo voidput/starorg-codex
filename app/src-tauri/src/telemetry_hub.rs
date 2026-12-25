@@ -99,8 +99,8 @@ pub struct HubAlert {
     pub test: bool,
     pub boot: String,
     pub supersedes: Vec<String>,
-    /// What the PC plays for it (set only with "In app + sound"), for the stream overlay's
-    /// alert sounds (`crate::overlay::project::overlay_sound`, which never passes on the words).
+    /// What the stream plays for it (the PC's choices, or those set apart for the stream; set
+    /// only with "In app + sound"), for the stream overlay's alert sounds (`crate::overlay::project::overlay_sound`, which never passes on the words).
     /// Not part of the bridge's JSON.
     #[serde(skip)]
     pub plan: Option<starorg_telemetry::alerts::SoundPlan>,
@@ -453,7 +453,7 @@ impl BridgeHub {
                     test: a.test,
                     boot: s.boot.clone(),
                     supersedes: supersedes_of(&a.rule),
-                    plan: a.plan.clone(),
+                    plan: a.stream_plan.clone(),
                 };
                 s.alerts.push_front(item);
             }
@@ -989,6 +989,7 @@ mod tests {
             at_ms,
             test: false,
             plan: None,
+            stream_plan: None,
             sound_only: false,
         };
         let h = BridgeHub::default();
