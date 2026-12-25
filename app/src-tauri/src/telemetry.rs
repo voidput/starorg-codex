@@ -432,16 +432,8 @@ fn deliver(
     sounds: &SoundSettings,
     packs: &InstalledPacks,
 ) -> Alert {
-    let plan = if notifications != Notifications::InAppSound {
-        None
-    } else if a.sound_only {
-        sounds.plan_event_in(
-            packs,
-            a.rule.strip_prefix("event:").unwrap_or(&a.rule),
-            &a.text,
-        )
-    } else {
-        sounds.plan_rule_in(
+    let rule_plan = |s: &SoundSettings| {
+        s.plan_rule_in(
             packs,
             &a.rule,
             severity_name(a.severity),
@@ -450,6 +442,16 @@ fn deliver(
             &a.text,
         )
     };
+    let (plan, stream_plan) = if notifications != Notifications::InAppSound {
+        (None, None)
+    } else if a.sound_only {
+        // The stream overlay has no card for an event, so no sound either.
+        let kind = a.rule.strip_prefix("event:").unwrap_or(&a.rule);
+        (sounds.plan_event_in(packs, kind, &a.text), None)
+    } else {
+        (rule_plan(sounds), rule_plan(&sounds.for_stream()))
+    };
+    a.stream_plan = stream_plan;
     a.sound = plan.as_ref().and_then(|p| p.tone.clone());
     a.speech = plan.as_ref().and_then(|p| p.speech.clone());
     a.plan = plan;
@@ -1007,6 +1009,25 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
             errors.push(format!("{id}: no such sound"));
         }
     }
+    let stream = &snd.stream;
+    for (what, c) in [
+        ("info", &stream.info),
+        ("warn", &stream.warn),
+        ("critical", &stream.critical),
+    ] {
+        if c.as_ref()
+            .is_some_and(|c| !c.is_valid() || c.pack().is_some())
+        {
+            errors.push(format!("stream {what}: no such sound"));
+        }
+    }
+    for (id, c) in &stream.rules {
+        if !defaults.iter().any(|r| &r.id == id) {
+            errors.push(format!("stream {id}: no such alert rule"));
+        } else if c.as_ref().is_some_and(|c| !c.is_valid()) {
+            errors.push(format!("stream {id}: no such sound"));
+        }
+    }
     for (kind, c) in &snd.events {
         if !alerts::EVENT_SOUND_KINDS.contains(&kind.as_str()) {
             errors.push(format!("{kind}: no such Game.log event"));
@@ -1022,6 +1043,12 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
         .retain(|_, c| *c != alerts::SoundChoice::Silent);
     // A bundled voice, or a well-formed pack id: an installed voice pack, or one removed since
     // (kept, and spoken by the default voice until it is back).
+    if let Some(v) = stream.voice.as_deref()
+        && !starorg_core::telemetry::voice::valid_voice(v)
+        && !starorg_core::telemetry::sounds::valid_pack_ref(v)
+    {
+        errors.push(format!("stream: no such voice {v}"));
+    }
     if let Some(v) = snd.voice.as_deref()
         && !starorg_core::telemetry::voice::valid_voice(v)
         && !starorg_core::telemetry::sounds::valid_pack_ref(v)
@@ -4482,6 +4509,30 @@ mod tests {
         let a = crossing(&mut h2);
         assert!(a[0].plan.is_none() && a[0].sound.is_none(), "{a:?}");
         assert_eq!(h2.recent.len(), 1, "silent still lists it");
+    }
+
+    /// A sound set apart for the stream changes the stream's plan only, and the other way round.
+    #[test]
+    fn the_stream_has_its_own_plan() {
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .stream
+            .rules
+            .insert("boost_low".into(), Some(alerts::SoundChoice::tone("siren")));
+        let a = crossing(&mut h);
+        let tone = |p: &Option<alerts::SoundPlan>| p.as_ref().and_then(|p| p.tone.clone());
+        assert_eq!(tone(&a[0].plan).as_deref(), Some("warn"));
+        assert_eq!(tone(&a[0].stream_plan).as_deref(), Some("siren"));
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .rules
+            .insert("boost_low".into(), alerts::SoundChoice::Silent);
+        h.sounds.stream.rules.insert("boost_low".into(), None);
+        let a = crossing(&mut h);
+        assert!(a[0].plan.is_none());
+        assert_eq!(tone(&a[0].stream_plan).as_deref(), Some("warn"));
+        let mut h = hub(Notifications::InApp, false);
+        assert!(crossing(&mut h)[0].stream_plan.is_none());
     }
 
     /// A Game.log event of a kind no rule watches sounds only when chosen, only with sound on,

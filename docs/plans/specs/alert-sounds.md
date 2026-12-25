@@ -92,6 +92,8 @@ rule). The next save writes the new keys only where they differ from the default
 | `telemetry_sound_voice` | `system`, a voice pack id, or an installed content pack's id (v2-content-packs.md) | none: `DEFAULT_VOICE` |
 | `[experimental.telemetry_rule_sounds]` | rule id = choice, also `voice:<pack>` and `tone_voice:<tone>:<pack>` | none |
 | `[experimental.telemetry_event_sounds]` | event kind = choice (silent is no entry) | none |
+| `telemetry_stream_sound_info` / `_warn` / `_critical`, `telemetry_stream_voice` | as the keys without `stream` | none: follows this PC |
+| `[experimental.telemetry_stream_rule_sounds]` | rule id = choice, or `default` (the stream's severity sound) | none: follows this PC |
 
 Any choice may also be `pack:<pack>:<sound>`, a content pack's sound
 ([v2-content-packs.md](v2-content-packs.md), "Built so far", step 2): it plays while the pack is
@@ -314,6 +316,24 @@ nothing while nothing changes.
 The display's audio starts only after a tap (browsers). While the display owns playback and
 its audio has not started, its bar shows **Tap to turn on sound** in place of Mute, so alerts
 are never silently lost without a visible reason.
+
+## Stream sounds
+
+The stream overlay plays the PC's choices until one is set apart for it
+(`SoundSettings::stream`, `for_stream`; one set for all overlays). `deliver` makes two plans
+per alert: `plan` for the windows, `stream_plan` for the overlay (`HubAlert::plan`), never
+serialized. **Change sounds for** in the alert settings picks what an edit changes
+(`app/src/lib/streamSounds.ts` `applyScope`):
+
+- **Both:** the PC's choice; what was set apart stays, marked "Different on stream".
+- **My sounds:** the PC's choice; what the stream played is pinned first.
+- **Stream:** the stream's choice only.
+
+A choice equal on both sides is linked again; **Link again** and **Use my sounds for all** do it
+by hand. Volume, Mute, Critical only and Game.log event sounds are the PC's alone. Own files,
+sounds and voices from added packs, and the computer's voice play as a tone on stream, so Stream
+does not offer the first two. **Test** under Stream plays in the open overlays
+(`overlay_test_alert` with `rule`).
 
 ## UI
 

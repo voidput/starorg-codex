@@ -1276,6 +1276,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
       for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c, true)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
       for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
+      for (const sev of ['info', 'warn', 'critical'] as const) if (snd.stream[sev] && !okChoice(snd.stream[sev])) ctx.fail('invalid', `stream ${sev}: no such sound`);
+      for (const [id, c] of Object.entries(snd.stream.rules)) if (!data.alerts.rules.some((r) => r.id === id) || (c && !okChoice(c, true))) ctx.fail('invalid', `stream ${id}: no such alert rule or sound`);
       if (snd.voice !== null && snd.voice !== SYSTEM_VOICE && !voicePack(snd.voice) && !okPack(snd.voice)) ctx.fail('invalid', `${snd.voice}: no such voice`);
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
@@ -1324,6 +1326,9 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         if (c.kind === 'file' && c.file === req.id) s[sev] = { kind: 'tone', tone: sev };
       }
       for (const m of [s.rules, s.events]) for (const [k, c] of Object.entries(m)) if (c.kind === 'file' && c.file === req.id) delete m[k];
+      const named = (c: L.TelemetrySoundChoice | null) => c?.kind === 'file' && c.file === req.id;
+      for (const sev of ['info', 'warn', 'critical'] as const) if (named(s.stream[sev])) s.stream[sev] = { kind: 'tone', tone: sev };
+      for (const [k, c] of Object.entries(s.stream.rules)) if (named(c)) s.stream.rules[k] = null;
       alertSettings = { ...alertSettings, sounds: s };
       return soundView();
     },

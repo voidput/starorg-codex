@@ -31,7 +31,7 @@ export function severityToneId(s: string): string {
 /** The defaults: each severity its tone, plus speech when the old "Spoken callouts" was on. */
 export function migratedSounds(speech: boolean): TelemetrySoundSettings {
   const d = (s: string): TelemetrySoundChoice => (speech ? { kind: 'tone_speech', tone: severityToneId(s) } : { kind: 'tone', tone: severityToneId(s) });
-  return { info: d('info'), warn: d('warn'), critical: d('critical'), rules: {}, events: {}, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false, voice: null };
+  return { info: d('info'), warn: d('warn'), critical: d('critical'), rules: {}, events: {}, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false, voice: null, stream: { info: null, warn: null, critical: null, rules: {}, voice: null } };
 }
 
 export function severityChoice(s: TelemetrySoundSettings, severity: string): TelemetrySoundChoice {

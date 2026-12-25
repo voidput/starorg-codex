@@ -220,7 +220,10 @@ line, through the same playback code as the app (`soundPlan.ts` `playbackSteps`,
   The 120 KB gzip budget counts JS and CSS only.
 - Two overlays with sounds on, both in the stream, both play every alert; the card says to turn
   it on for one only.
-- **Test alert** with sounds on plays the user's Hull critical sound (critical tone when none).
+- The plan is the stream's: the PC's choices with those set apart for the stream in place
+  (`SoundSettings::for_stream`, [alert-sounds.md](plans/specs/alert-sounds.md#stream-sounds)).
+- **Test alert** with sounds on plays the stream's Hull critical sound (critical tone when the
+  choices cannot be read); **Test** under **Stream** in the alert settings plays any alert.
 - OBS mixes the page's audio only with "Control audio via OBS" ticked (`reroute_audio`); Add to
   OBS ticks it when sounds are on. The URL never carries the sound switch.
 
