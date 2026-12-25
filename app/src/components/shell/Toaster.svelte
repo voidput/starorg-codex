@@ -2,7 +2,7 @@
   /**
    * Toast stack, bottom right. Info/success/warning in one polite region; each error is its own
    * role=alert item so it is announced when it appears (spec 9.6). Above dialogs, so what
-   * a slide-over did can be read and undone (its content must then ignore clicks on `[data-toaster]`). Hover or focus pauses timers.
+   * a slide-over did can be read and undone (`ui/dialog` ignores clicks on `[data-toaster]`). Hover or focus pauses timers.
    */
   import X from '@lucide/svelte/icons/x';
   import CircleCheck from '@lucide/svelte/icons/circle-check';

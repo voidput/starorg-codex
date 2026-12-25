@@ -30,7 +30,7 @@
   import { ADDED_RETRY, askAgainForAdded } from '@/lib/addedin';
   import { clearFacets, filterCount, missionIndex } from '@/lib/bpdetail';
   import { missionKeys, missionList } from '@/lib/bpmissions';
-  import { keepSelection, loadView, progress, saveView, type BpView, type FinderCtx } from '@/lib/bpviews';
+  import { keepSelection, loadView, ownState, progress, saveView, type BpView, type FinderCtx } from '@/lib/bpviews';
   import { GROUPS_KEY } from '@/lib/collapse';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -256,42 +256,58 @@
   }
 
   // "I own this" ------------------------------------------------------------------------------------
-  let marking = false;
-  /**
-   * After the reload: the control that replaces the pressed one. `force`: it was pressed there, so
-   * the focus goes with it (a dialog has put it on something else of its own by then).
-   */
-  let focusNext: { key: string; sel: string; force: boolean } | null = null;
-  async function setOwned(key: string, character: string, owned: boolean, channel: string) {
-    if (marking) return;
-    marking = true;
-    const force = !!document.activeElement?.matches('[data-own-remove],[data-own-mark]:not([aria-haspopup])');
-    try {
-      const r = await api.setBlueprintOwned({ target: { install: target.install, channel }, character, blueprint: key, owned });
-      if (selected === key) keep = key;
-      focusNext = { key, sel: owned ? `[data-own-remove="${CSS.escape(character)}"]` : '[data-own-mark]', force };
-      if (!onowned) retry++;
-      onowned?.();
-      const apply = 'Re-apply to update the [Owned] tags in game.';
-      if (owned) toast('success', 'Marked as owned', apply, { label: 'Undo', run: () => void setOwned(key, character, false, channel) });
-      else toast('success', 'No longer marked by hand', r.owned ? `${r.character_name} still owns it: another source says so.` : apply, { label: 'Undo', run: () => void setOwned(key, character, true, channel) });
-    } catch (e) {
-      toast('error', owned ? 'Not marked as owned' : 'Not removed', toContractError(e).message);
-    } finally {
-      marking = false;
-    }
+  /** One at a time, in the order asked: an Undo or a second mark while one is saved waits, it is not lost. */
+  let saving: Promise<void> = Promise.resolve();
+  /** What the user did since (see the window listeners): a reload does not take the focus from someone who moved on. */
+  let pointed = 0;
+  let typed = 0;
+  /** After the reload: the control that replaces the pressed one, when it was pressed there (`had`) or the focus went with it. */
+  let focusNext: { key: string; sel: string; had: boolean; pointed: number; typed: number } | null = null;
+  /** `undo`: from the toast, so the focus goes back to where the button was. */
+  function setOwned(key: string, character: string, owned: boolean, channel: string, undo = false, install = target.install): void {
+    const row = byKey.get(key);
+    // Marked from "Who owns it" (another character has it already) or from the head.
+    const below = !!row && !!ctx && ownState(row, ctx) === 'owned';
+    const next = {
+      key,
+      sel: owned ? (below || undo ? `[data-own-remove="${CSS.escape(character)}"]` : '[data-head-actions] button') : undo ? '[data-own-mark]' : '[data-own-heading]',
+      had: !!document.activeElement?.matches('[data-own-remove],[data-own-mark]:not([aria-haspopup])'),
+      pointed,
+      typed,
+    };
+    // A blueprint this channel's build no longer has cannot be marked again: no Undo.
+    const undoable = owned || (!!row && row.record !== null && row.channels.includes(channel));
+    saving = saving.then(async () => {
+      try {
+        const r = await api.setBlueprintOwned({ target: { install, channel }, character, blueprint: key, owned });
+        if (selected === key) keep = key;
+        focusNext = next;
+        if (!onowned) retry++;
+        onowned?.();
+        if (!r.changed) return;
+        const apply = 'Re-apply to update the [Owned] tags in game.';
+        const action = undoable ? { label: 'Undo', run: () => setOwned(key, character, !owned, channel, true, install) } : undefined;
+        if (owned) toast('success', 'Marked as owned', apply, action);
+        else toast('success', 'No longer marked by hand', r.owned ? `${r.character_name} still owns it: another source says so.` : apply, action);
+      } catch (e) {
+        toast('error', owned ? 'Not marked as owned' : 'Not removed', toContractError(e).message);
+      }
+    });
   }
   $effect(() => {
     if (!loaded || !focusNext) return;
     const next = focusNext;
     focusNext = null;
     untrack(() => {
-      const go = () => {
+      void tick().then(() => {
+        const a = document.activeElement;
+        const lost = !a || a === document.body || !a.isConnected;
+        // Pressed something else since: the focus is theirs. A dialog moves a lost focus by itself.
+        if (next.pointed !== pointed || (!lost && !(next.had && next.typed === typed))) return;
         const el = selected === next.key ? document.querySelector<HTMLElement>(next.sel) : null;
         if (el) el.focus();
         else viewRef()?.focusItem(next.key);
-      };
-      void (next.force ? tick().then(go) : refocus(go));
+      });
     });
   });
 
@@ -332,7 +348,7 @@
   const STAGE = 'h-[max(24rem,calc(100vh-18.75rem))]';
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onkeydowncapture={() => typed++} onpointerdowncapture={() => pointed++} />
 
 <div class="grid gap-2.5">
   <FinderTopBar

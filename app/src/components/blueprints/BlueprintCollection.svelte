@@ -17,6 +17,7 @@
   import AwardBadge from './AwardBadge.svelte';
   import BlueprintDetail from './BlueprintDetail.svelte';
   import BlueprintHead from './BlueprintHead.svelte';
+  import OwnThis from './OwnThis.svelte';
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
   import AddedChip from './AddedChip.svelte';
@@ -227,10 +228,6 @@
   {#if sliding && cur}
     <Dialog.Content
       class="data-open:slide-in-from-right-8 top-0 right-0 left-auto flex h-full w-[min(540px,calc(100vw-48px))] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-l p-0 sm:max-w-none data-closed:zoom-out-100 data-open:zoom-in-100"
-      onInteractOutside={(e: Event) => {
-        // Undo in a toast does not close what it is about.
-        if ((e.target as Element | null)?.closest?.('[data-toaster]')) e.preventDefault();
-      }}
       onCloseAutoFocus={(e: Event) => {
         e.preventDefault();
         const el = opener?.isConnected ? opener : lastKey ? root?.querySelector<HTMLElement>(`[data-key="${CSS.escape(lastKey)}"]`) : null;
@@ -242,7 +239,8 @@
       <Dialog.Description class="sr-only">Who owns it and how to get it</Dialog.Description>
       <div class="border-b px-5 pt-4 pb-3 pr-12">
         <BlueprintHead {ctx} row={cur} />
-        <div class="mt-2.5 flex flex-wrap gap-1.5">
+        <div class="mt-2.5 flex flex-wrap gap-1.5" data-head-actions>
+          <OwnThis {ctx} row={cur} />
           <Button variant="outline" size="sm" onclick={() => onview('plan')}><Columns2 aria-hidden="true" /> Open in Plan</Button>
           <Button variant="outline" size="sm" onclick={() => onview('table')}><Table aria-hidden="true" /> Show in Table</Button>
         </div>

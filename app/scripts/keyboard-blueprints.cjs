@@ -2,8 +2,9 @@
 // clears it, category chips toggle with Space/Enter (aria-pressed), All / Owned / Not owned moves
 // with arrow keys, column headers sort (aria-sort), the prefs survive a reload per channel, a row
 // opens and closes with the focus kept; "I own this" in every view (one character, or a menu of
-// several): the detail stays open in Not owned, the focus goes to Remove and back, Undo in the
-// toast works; "Edit blueprint markers" opens Enhancements on its Blueprints tab. Mock backend.
+// several): seen in the detail's head without scrolling, the detail stays open in Not owned, the
+// focus is never lost nor taken back from someone who moved on, Undo in the toast works, and a
+// second mark while one is saving counts; "Edit blueprint markers" opens Enhancements on its Blueprints tab. Mock backend.
 // Never opens a window.
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:4317/') + '?state=ready&delay=0&theme=dark&screen=blueprints';
@@ -21,6 +22,11 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
   const mode = (name) => page.getByRole('radio', { name });
   const count = async () => Number(((await page.getByRole('status').filter({ hasText: 'ownership counted for' }).textContent()) ?? '').match(/(\d+)\s+of\s+\d+ blueprints/)?.[1] ?? -1);
   const focused = (sel) => page.evaluate((s) => !!document.activeElement?.matches(s), sel);
+  const seen = async (l) => l.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    const at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    return b.top >= 0 && b.bottom <= innerHeight && (el === at || el.contains(at)) ? '' : at?.closest('[data-toaster]') ? 'under a toast' : `${at?.tagName} ${Math.round(b.top)}-${Math.round(b.bottom)}`;
+  });
   const settle = () => page.waitForTimeout(350);
   await page.goto(BASE);
   await search.waitFor({ timeout: 60000 });
@@ -86,18 +92,22 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
     await items.first().focus();
     await page.keyboard.press('Enter');
     const own = page.locator('[data-own-mark]');
+    const remove = page.locator('[data-own-remove]');
     await own.waitFor();
+    check(`${view}: "I own this" is in the head, seen without scrolling`, (await own.count()) === 1 && (await page.locator('[data-head-actions] [data-own-mark]').count()) === 1 && !(await seen(own)), await seen(own));
     check(`${view}: the button names the one character`, /I own this\s*Mark as owned by Alt_B/.test((await own.textContent()) ?? ''), (await own.textContent())?.trim());
     await own.focus();
     await page.keyboard.press('Enter');
     await page.locator('[data-own-remove]').waitFor();
     await settle();
     check(`${view}: marked, with no received date`, /Added by hand\s*marked on/.test((await page.locator('li:has([data-own-remove])').textContent()) ?? '') && (await page.getByText('Re-apply to update the [Owned] tags in game.').first().isVisible()));
-    check(`${view}: the detail stays open in Not owned, the focus is on Remove`, (await focused('[data-own-remove]')) && (await items.count()) === 1 && (await page.getByText('it leaves the Not owned list when you close it').isVisible()));
+    check(`${view}: the detail stays open in Not owned, the focus is on the next button of the head`, (await focused('[data-head-actions] button')) && (await own.count()) === 0 && (await items.count()) === 1 && (await page.getByText('it leaves the Not owned list when you close it').isVisible()));
+    await remove.focus();
     await page.keyboard.press('Enter');
     await own.waitFor();
     await settle();
-    check(`${view}: Remove takes it back, the focus is on "I own this"`, (await focused('[data-own-mark]')) && (await page.locator('[data-own-remove]').count()) === 0);
+    check(`${view}: Remove takes it back, the focus stays at "Who owns it"`, (await focused('[data-own-heading]')) && (await remove.count()) === 0);
+    await own.focus();
     await page.keyboard.press('Enter');
     await page.locator('[data-own-remove]').waitFor();
     await settle();
@@ -121,6 +131,8 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
     await settle();
     await page.keyboard.press('Escape');
     await mode(/^Not owned/).click();
+    // The toasts of a view's many marks would cover the next one's head.
+    while (await page.locator('[data-toaster] li').count()) await page.locator('[data-toaster] li').last().getByRole('button', { name: 'Dismiss' }).click();
     await settle();
   }
   await page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Table' }).click();
@@ -136,7 +148,13 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
   await page.keyboard.press('Enter');
   await page.locator('[data-own-remove]').waitFor();
   await settle();
-  check('picked with the keyboard; the focus stays on the button for the others', await focused('[data-own-mark]'));
+  check('picked with the keyboard: the button leaves the head, the focus is on the next one', (await focused('[data-head-actions] button')) && (await page.locator('[data-head-actions] [data-own-mark]').count()) === 0);
+  await page.locator('[data-own-mark]').focus();
+  await page.keyboard.press('Enter');
+  await menu.first().waitFor();
+  check('the others are offered quietly under "Who owns it"', (await menu.count()) === 2 && !(await menu.allTextContents()).some((x) => x.includes('Alt_C')), (await menu.allTextContents()).join(', '));
+  await page.keyboard.press('Escape');
+  await settle();
   await page.keyboard.press('Escape');
   await settle();
   await mode(/^Owned/).click();
@@ -160,6 +178,33 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
   await page.goto(BASE + '&bpnotice=1');
   await page.getByText('Two characters, one name').first().waitFor();
   check('name notice shown once', (await page.getByText('Two characters, one name').count()) === 1);
+
+  // A slow save: a second mark waits for the first, and the focus stays where the user went.
+  await page.goto(BASE.replace('delay=0', 'delay=1500'));
+  await search.waitFor();
+  await page.locator('button[data-name]').first().waitFor();
+  await mode(/^All/).click();
+  await search.fill('sniper');
+  await settle();
+  await page.locator('button[data-name]').first().click();
+  for (const who of ['Alt_B', 'Alt_C']) {
+    await page.locator('[data-head-actions] [data-own-mark]').focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: who }).click();
+  }
+  await search.click();
+  await page.locator('[data-own-remove]').nth(1).waitFor();
+  await page.waitForTimeout(500);
+  check('two marks at once are both saved', (await page.locator('[data-own-remove]').count()) === 2);
+  check('the focus stays where the user went', await focused('input[type=search]'));
+
+  // A toast over any dialog: Dismiss there does not close the dialog.
+  await page.locator('[data-toaster] li').first().waitFor();
+  await page.getByRole('contentinfo').getByRole('button', { name: 'About' }).first().click();
+  await page.getByRole('dialog').waitFor();
+  await page.locator('[data-toaster] li').last().getByRole('button', { name: 'Dismiss' }).click();
+  await settle();
+  check('a click on a toast leaves the dialog under it open', (await page.getByRole('dialog').count()) === 1);
 
   await browser.close();
   if (errors.length) console.log(`errors:\n${errors.join('\n')}`);

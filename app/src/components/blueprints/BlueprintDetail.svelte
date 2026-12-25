@@ -114,7 +114,7 @@
 
 {#snippet owned()}
   <section class="grid gap-2" aria-labelledby="{uid}-own">
-    <h3 id="{uid}-own" class="text-muted-foreground flex items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.12em] uppercase">
+    <h3 id="{uid}-own" tabindex="-1" data-own-heading class="outline-none text-muted-foreground flex items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.12em] uppercase">
       Who owns it
       <span class="font-sans text-[11.5px] font-normal tracking-normal normal-case">{sure.length} character{sure.length === 1 ? '' : 's'}{maybes.length ? ` · ${maybes.length} maybe` : ''}</span>
       <span class="bg-border h-px flex-1" aria-hidden="true"></span>
@@ -141,7 +141,7 @@
     {:else}
       <p class="text-muted-foreground text-[12.5px]">{ctx.chars.length ? `Not owned by ${whose}` : 'None of your characters owns it'}{ctx.scopeAll ? '' : ` on ${ctx.channel}`}.</p>
     {/if}
-    <OwnThis {ctx} row={r} />
+    {#if had}<OwnThis {ctx} row={r} quiet />{/if}
     {#if leaving}<p class="text-muted-foreground text-[12px]">{leaving}</p>{/if}
   </section>
 {/snippet}
