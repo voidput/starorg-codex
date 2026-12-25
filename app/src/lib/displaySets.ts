@@ -17,7 +17,7 @@
  */
 import type { LanDevice, LanStatus } from './contract/lan';
 import type { DisplayOpenRequest, DisplayWindow } from './contract/telemetry';
-import { DISPLAY_MODES, DISPLAY_SLOTS, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo } from './display.ts';
+import { DISPLAY_MODES, DISPLAY_SLOTS, displayKeys, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo } from './display.ts';
 import { lanStateText } from './lanView.ts';
 
 export const DISPLAY_SETS_KEY = 'starorg.telemetry.displaySets';
@@ -330,7 +330,7 @@ export function entriesFromDevices(lan: Pick<LanStatus, 'available' | 'devices'>
   return lan.devices.flatMap((d): DeviceEntry[] => (d.screens && d.screen ? [{ kind: 'device', device: d.id, device_name: d.name, screen: d.screen, screen_name: nameOf(d.screen) }] : [])).slice(0, MAX_SET_DEVICES);
 }
 
-// ---- The "Open telemetry display" button --------------------------------------------------------
+// ---- The "Open cockpit" button --------------------------------------------------------
 
 /** What was opened last (localStorage): a display, or a set. */
 export const DISPLAY_LAST_KEY = 'starorg.telemetry.display.last';
@@ -344,6 +344,23 @@ export function parseLast(v: string | null | undefined): LastOpened {
 }
 export const lastValue = (l: LastOpened): string => ('set' in l ? `set:${l.set}` : `slot:${l.slot}`);
 
+/** What a display with no screen picked opens with (lib/designer/builtins/designs/dashboard.ts). */
+export const FIRST_SCREEN = { id: 'builtin-design-dashboard', name: 'Full dashboard' } as const;
+
+/**
+ * What opening a display does about its screen. No stored screen means the classic pages, for a
+ * display that was told so (`chosen`) and for sets. Never told: Full dashboard, once ('new'), and
+ * said when that display was used before, which showed the classic pages then ('upgrade').
+ */
+export const firstOpen = (d: { screen: string | null; chosen: boolean; used: boolean }): 'keep' | 'new' | 'upgrade' => (d.screen !== null || d.chosen ? 'keep' : d.used ? 'upgrade' : 'new');
+
+/**
+ * The display was open before: it says which page it shows as it opens, and nothing but an open
+ * display writes that (its place, frame and page are written by the settings too). Every version
+ * with the display did, from 1.12, for display 1.
+ */
+export const usedBefore = (store: Pick<Storage, 'getItem'>, slot: DisplaySlot): boolean => store.getItem(displayKeys(slot).shown) !== null;
+
 /** What a click on the button does. */
 export type ButtonDoes = { kind: 'open'; slot: DisplaySlot; label: string } | { kind: 'open-set'; set: DisplaySet; label: string } | { kind: 'close'; slots: DisplaySlot[]; label: string };
 
@@ -353,17 +370,19 @@ export type ButtonDoes = { kind: 'open'; slot: DisplaySlot; label: string } | { 
  * A set of devices only opens nothing here that could be closed: a click sends it again.
  */
 export function buttonDoes(last: LastOpened, open: readonly DisplaySlot[], sets: readonly DisplaySet[]): ButtonDoes {
-  const n = (slot: DisplaySlot, always: boolean) => (always || slot > 1 ? ` ${slot}` : '');
   const set = 'set' in last ? sets.find((s) => s.id === last.set) : undefined;
   if (open.length && !(set && !windowsOf(set).length)) {
-    if ('set' in last) return { kind: 'close', slots: [...open], label: open.length > 1 ? 'Close telemetry displays' : 'Close telemetry display' };
+    if ('set' in last) return { kind: 'close', slots: [...open], label: open.length > 1 ? 'Close cockpits' : 'Close cockpit' };
     const slot = open.includes(last.slot) ? last.slot : ([...open].sort((a, b) => b - a)[0] as DisplaySlot);
-    return { kind: 'close', slots: [slot], label: `Close telemetry display${n(slot, open.length > 1)}` };
+    return { kind: 'close', slots: [slot], label: open.length > 1 ? `Close cockpit on display ${slot}` : 'Close cockpit' };
   }
-  if (set) return { kind: 'open-set', set, label: `Open displays: ${set.name}` };
-  const slot = 'slot' in last ? last.slot : 1;
-  return { kind: 'open', slot, label: `Open telemetry display${n(slot, false)}` };
+  if (set) return { kind: 'open-set', set, label: `Open ${set.name}` };
+  return { kind: 'open', slot: 'slot' in last ? last.slot : 1, label: 'Open cockpit' };
 }
+
+/** The paired phones and tablets a cockpit can be sent to now: LAN view on, "Screens on this device" on, and not a pack's. */
+export const devicesFor = (id: string, lan: LanNow | null, screens: ScreensNow): LanDevice[] =>
+  lan && Array.isArray(lan.devices) ? lan.devices.filter((d) => !deviceStop({ kind: 'device', device: d.id, device_name: d.name, screen: id, screen_name: null }, lan, screens)) : [];
 
 /** The display a new screen opens in: the lowest closed one; null with all of them open. */
 export const freeSlot = (open: readonly DisplaySlot[]): DisplaySlot | null => DISPLAY_SLOTS.find((s) => !open.includes(s)) ?? null;

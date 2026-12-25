@@ -734,7 +734,7 @@ mod tests {
         .unwrap();
         let mut out = String::new();
         c.read_to_string(&mut out).unwrap();
-        assert!(out.starts_with("HTTP/1.1 405"), "{out}");
+        assert!(out.starts_with("HTTP/1.1 405"));
     }
 
     /// Without the token the answer is `401` at once: the announced 1 MiB body is never read.

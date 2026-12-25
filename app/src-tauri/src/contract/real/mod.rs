@@ -1804,6 +1804,22 @@ impl RealBackend {
             None,
         );
         let repaired = r.repaired.as_ref().filter(|x| x.changed());
+        // Marks follow a renamed item, from the names last read for this build. LIVE's for the
+        // store it shares with HOTFIX: two builds must not rename in turns.
+        let build = self
+            .mem()
+            .bp_catalogs
+            .get(&(id.clone(), ch.name.clone()))
+            .map(|(_, c)| c.clone())
+            .filter(|_| blueprints::store_channel(&ch.name) == ch.name);
+        let renamed = build.is_some_and(|c| {
+            let name_of = |id: &str| {
+                c.iter()
+                    .find(|i| i.id.eq_ignore_ascii_case(id))
+                    .map(|i| i.name.clone())
+            };
+            store.rename_marks(&data, &name_of).unwrap_or(0) > 0
+        });
         for w in r
             .warnings
             .iter()
@@ -1811,7 +1827,7 @@ impl RealBackend {
         {
             self.log(LogLevel::Warn, Some(JobKind::Import), Some(&ch.name), w);
         }
-        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() {
+        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() && !renamed {
             return;
         }
         if let Err(e) = store.save(&data) {
@@ -2160,7 +2176,7 @@ impl RealBackend {
                     name: c.name.clone(),
                     last_seen: c.last_seen.clone(),
                     owned: blueprints::load_set(&data, g)
-                        .map(|s| s.entries.len() as u32)
+                        .map(|s| s.count() as u32)
                         .unwrap_or(0),
                 })
                 .collect(),
@@ -2172,7 +2188,7 @@ impl RealBackend {
                 larger: pick.larger,
             },
             unattributed: blueprints::load_unattributed(&data)
-                .map(|s| s.entries.len() as u32)
+                .map(|s| s.count() as u32)
                 .unwrap_or(0),
             last_scan: std::fs::metadata(blueprints::dir(&data).join(blueprints::SCAN_JSON))
                 .and_then(|m| m.modified())
@@ -3816,10 +3832,10 @@ impl Backend for RealBackend {
         let set =
             blueprints::load_set(&data, &req.character).map_err(|e| err(ErrorCode::Invalid, e))?;
         let mut out: Vec<OwnedBlueprint> = set
-            .entries
-            .into_values()
+            .listed()
+            .into_iter()
             .map(|e| OwnedBlueprint {
-                acquired: e.sources.iter().filter_map(|s| s.time.clone()).min(),
+                acquired: e.received().map(str::to_string),
                 sources: e.sources.iter().map(|s| s.kind.clone()).collect(),
                 name: e.name,
                 ambiguous: e.ambiguous,
@@ -4168,6 +4184,138 @@ impl Backend for RealBackend {
             before: rep.before as u32,
             after: rep.after as u32,
             removed: rep.removed,
+        })
+    }
+
+    fn set_blueprint_owned(
+        &self,
+        req: SetBlueprintOwnedRequest,
+    ) -> CmdResult<SetBlueprintOwnedResult> {
+        let f = self.resolve(&req.target)?;
+        let ch = f.channel(&req.target.channel)?;
+        let id =
+            f.id.clone()
+                .ok_or_else(|| err(ErrorCode::NotFound, "no characters for this install"))?;
+        // The build as read before; never extracts. Taking a mark back works without it.
+        let build = self.bp_catalog(&f, ch, true);
+        let item = build.as_ref().and_then(|c| {
+            c.iter().find(|i| {
+                i.id.eq_ignore_ascii_case(&req.blueprint)
+                    || i.record.eq_ignore_ascii_case(&req.blueprint)
+            })
+        });
+        if req.owned && item.is_none() {
+            return Err(match build {
+                None => err(
+                    ErrorCode::NotFound,
+                    format!("The blueprints of {} are not read yet.", ch.name),
+                ),
+                Some(_) => err(
+                    ErrorCode::NotFound,
+                    format!("This blueprint is not in {}'s build.", ch.name),
+                ),
+            });
+        }
+        let key = item.map_or(req.blueprint.as_str(), |i| i.id.as_str());
+        // The finder joins a character merged on any channel (All channels): this store may
+        // know it by its older id.
+        let merges: Vec<blueprints::Characters> = f
+            .install
+            .channels
+            .iter()
+            .filter_map(|c| blueprints::load_characters(&self.data_dir(&f, c)).ok())
+            .collect();
+        let merges = blueprints::Characters::merges(&merges);
+        // A scan of the logs in this app ends first; another process with the store is busy.
+        let _one = self.scans_lock();
+        let _l = self.blueprint_lock(&id, ch)?;
+        let data = self.data_dir(&f, ch);
+        let mut store = Store::load(&data).map_err(io)?;
+        let asked = merges.canonical(&store.characters.canonical(&req.character));
+        // Every id of that character here, the one to write to first: the kept id, else the
+        // one seen last.
+        let mut ids: Vec<(String, blueprints::Character)> = store
+            .characters
+            .characters
+            .iter()
+            .filter(|(g, _)| merges.canonical(g) == asked)
+            .map(|(g, c)| (g.clone(), c.clone()))
+            .collect();
+        ids.sort_by(|a, b| ((b.0 == asked), &b.1.last_seen).cmp(&((a.0 == asked), &a.1.last_seen)));
+        let Some((who, character_name)) = ids.first().map(|(g, c)| (g.clone(), c.name.clone()))
+        else {
+            return Err(err(ErrorCode::NotFound, "no such character"));
+        };
+        let mut sets = Vec::new();
+        for (g, _) in &ids {
+            sets.push((g, blueprints::load_set(&data, g).map_err(io)?));
+        }
+        let name = item
+            .map(|i| i.name.clone())
+            .or_else(|| {
+                sets.iter()
+                    .flat_map(|(_, s)| s.entries.values())
+                    .find(|e| e.ids.iter().any(|i| i.eq_ignore_ascii_case(key)))
+                    .map(|e| e.name.clone())
+            })
+            .unwrap_or_else(|| key.to_string());
+        let mut changed = false;
+        if req.owned {
+            if !sets.iter().any(|(_, s)| s.is_marked(key)) {
+                let (g, set) = &mut sets[0];
+                changed = set.mark(key, &name, &fsutil::rfc3339(fsutil::unix_now()));
+                *store.set_mut(&data, g).map_err(io)? = set.clone();
+            }
+        } else {
+            for (g, set) in &mut sets {
+                if set.unmark(key) {
+                    changed = true;
+                    *store.set_mut(&data, g).map_err(io)? = set.clone();
+                }
+            }
+        }
+        // As the finder tells an owner: by id, else by a name only this blueprint has.
+        let norm = blueprints::normalize(&name);
+        let alone = build.as_ref().is_none_or(|c| {
+            c.iter()
+                .filter(|i| blueprints::normalize(&i.name) == norm)
+                .count()
+                <= 1
+        });
+        let owned = sets.iter().any(|(_, set)| {
+            set.is_marked(key)
+                || set.entries.iter().any(|(k, e)| {
+                    !e.ambiguous
+                        && (e.ids.iter().any(|i| i.eq_ignore_ascii_case(key))
+                            || (alone && *k == norm))
+                })
+        });
+        if changed {
+            store.save(&data).map_err(io)?;
+            for name in blueprints::store_channels(&ch.name) {
+                if let Ok(c) = f.channel(&name) {
+                    self.forget_tables(&f, c);
+                }
+            }
+            self.mem().mission_owned = None;
+            self.log(
+                LogLevel::Info,
+                None,
+                Some(&ch.name),
+                if req.owned {
+                    "Marked a blueprint as owned by hand"
+                } else {
+                    "Removed a blueprint's mark as owned by hand"
+                },
+            );
+        }
+        Ok(SetBlueprintOwnedResult {
+            channel: ch.name.clone(),
+            character: who,
+            character_name,
+            name,
+            owned,
+            changed,
         })
     }
 

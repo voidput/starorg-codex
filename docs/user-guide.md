@@ -455,8 +455,22 @@ each layer comes from.
   build's blueprints are read and reloads after an import, a pull or a re-scan.
 - **Some blueprints you own may be missing.** The app finds them in Game.log and the older logs
   the game keeps in `logbackups`. If a log was deleted, for example by reinstalling the game, the
-  blueprints received in it cannot be found there. An import from Smart Citizen or a pull from
-  StarOrg Tools can add them.
+  blueprints received in it cannot be found there. Add them by hand (next point), or with an
+  import from Smart Citizen or a pull from StarOrg Tools.
+- **I own this:** open a blueprint (in any view) and press **I own this** at the top of its
+  detail to mark it as owned by a character, on the channel picked at the top (HOTFIX shares LIVE's
+  list). With several characters and none picked under Ownership, a menu asks which. Once one of
+  them owns it, the others are offered under **Who owns it** instead. It then
+  shows *Added by hand* with the day you marked it, never as the day you received it, and counts
+  everywhere: the `[Owned]`, `[Missing]` and `[BP Owned]` tags after the next apply, progress, the
+  mission lists and, if you turned it on, the push to StarOrg Tools (without a received time).
+  - It marks exactly that blueprint, also when others share its name.
+  - **Remove** beside it under **Who owns it**, or **Undo** in the message, takes it back. Only the mark goes: a
+    blueprint a log, an import or StarOrg Tools also names stays owned.
+  - It stays when you re-scan the logs or re-import, also with Replace. **Reset blueprints**
+    clears it; you can mark it again.
+  - In *Not owned* the blueprint stays open until you close it, then it leaves that list.
+  - An older version (1.13) shows and counts it, but its own re-scan with Replace removes it.
 - **Search** (`/` focuses it, Down goes to the list, Escape clears it) matches the name, record,
   type and maker, and the title, faction and star system of a mission that awards the
   blueprint: type a mission or faction to see what it can award. Matches are highlighted.
@@ -1249,8 +1263,8 @@ Each tab lists its own **Not active** rows. What the panels show:
   go grey and the cockpit says *Link stale*: what you see are the last values. This holds
   whether or not the cockpit buttons are on.
 
-  **Cockpit buttons** (on by default; the switch is under Cockpit > Screens > Display window and covers
-  this page and the telemetry display): the cockpit's lamps, the Shields gauge and the pills
+  **Cockpit buttons** (on by default; the switch is under Cockpits > Display settings and covers
+  this page and the cockpit display): the cockpit's lamps, the Shields gauge and the pills
   press their game action directly, as the Actions tab does, with "Allow game actions" on:
   - the **SHLD** and **WPN** lamps switch shields and weapons power; **THR** and **PWR**
     switch thrusters and power; **QDRV** engages the quantum drive; **RADR** pings; **PROX**
@@ -1448,7 +1462,7 @@ reads *Alert switched off* there, and a warning line then says *Some alerts are 
   vehicle released or destroyed, spawned, respawned) can each have a sound. All are silent
   until you pick one, play at most once a second per kind, and never for lines from before
   the stream started or lines without a time.
-- **Play sounds in the display window**: while the display window is open, it plays the
+- **Play sounds in the display**: while a display is open, it plays the
   sounds and the main window stays silent; closed, the main window plays them. Never both.
   Toasts stay in the main window. If the display's sound has not started (it was opened with
   the game and never tapped, or the system paused it), the main window plays the sounds until
@@ -1691,7 +1705,7 @@ The sidebar's **Cockpit** group, after Game, is a small tree:
 - **Live telemetry** > Missions & stats
 - **Sharing** > Programs on this PC, Team relay, Phone or tablet
 - **Stream overlay**
-- **Screens** > Designer, Cockpit view, Display window
+- **Cockpits** > Designer
 - **Devices**, only while the **Virpil LEDs** plugin is on
 - **Joysticks**, only while the **Joystick slots** plugin is on: under Devices, or on its own while
   Devices does not show ([Joysticks](#joysticks-experimental))
@@ -1783,29 +1797,35 @@ mentions what is off ([Plugins](#plugins)).
   remove it on the PC too). The alerts the PC's rules fire show as banners there, silent
   until you turn on **Sound on this device** (under **This device** at any time, or next to
   the banners), and the page's edge blinks in the alert's colour for a few seconds (see
-  **Alert edge**, under the telemetry display). Where the browser allows it, the bar has
+  **Alert edge**, under the cockpit display). Where the browser allows it, the bar has
   **Full screen** (and **Exit full screen**) beside **This device**; iPhone Safari has no full
   screen for pages, so the button is not there. While the page waits (connecting to the PC,
   stopped, waiting for the game, or the PC lost), a small **PC app — Game** drawing under the
   sentence shows which end is there and whether the link is up, being made or broken;
   **Removed on the PC** keeps its own screen.
-- **Screens**: your screens from the Designer, each drawn small, with **Open** (in Cockpit view),
-  **Edit** (in the Designer) and **Show on display** (on a telemetry display, opened when none is;
-  with more than one open it asks which). Under it: the Designer, Cockpit view and Display window.
-- **Display window**: the telemetry displays ([below](#telemetry-display-second-screen)), up to
-  three: open and close them, a list of the open ones with their screen and monitor, and the
-  [display sets](#several-displays-and-display-sets). Under that the settings of **Display 1**, **2** or
-  **3**: the **Screen** it shows, the **Monitor** it opens on (centred there at its last size; **Where the
-  desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**
-  (Windowed, Borderless, and Fullscreen while it is open) and the **Page it shows** (Cockpit,
-  Missions or Session; while the window is open it shows the page it shows now, following
-  included, and a pick switches it at once). The monitor is chosen while the window
-  is closed (open, drag it there: its place is remembered), and not on Wayland, where the
-  desktop places windows.
+- **Cockpits**: the one place to open a cockpit, a screen of live panels, on a second monitor, a
+  touch strip, a phone or in this window. From top to bottom:
+  - **Open now**: each open [display](#cockpit-display-second-screen) with the cockpit it shows (pick another there), its mode and
+    monitor, and **Close**; **Close all**; **Save as a set**; and your saved
+    [sets](#several-displays-and-display-sets), one click each.
+  - The cockpits: yours, the ready-made ones (Full dashboard first), those from packs, and
+    **Classic pages** last. **Open** puts one in a window of its own. If it is open already, the
+    card says on which display and the button brings it to the front. With all three displays in
+    use it asks which one to replace. **Open on…** picks the display, **This window** (full view;
+    Escape leaves it, **Back to Cockpits** goes back) or a paired phone or tablet that has
+    **Screens on this device** on, and has **Edit in the Designer** and **Duplicate to change it**.
+  - **Display settings**, closed until you open it: the sets to edit, and for **Display 1**, **2** or
+    **3** the **Monitor** it opens on (centred there at its last size; **Where the desktop puts it**
+    forgets the place) with **Fullscreen when it opens**, the **Window mode** (Windowed, Borderless,
+    and Fullscreen while it is open), the **Cockpit** it shows, whether it is a touch screen (**This
+    display is**), and with Classic pages the **Page it shows** (while the window is open it shows
+    the page it shows now, following included, and a pick switches it at once). The monitor is
+    chosen while the window is closed (open, drag it there: its place is remembered), and not on
+    Wayland, where the desktop places windows. Opening it when the game starts is there too.
 
 **One setting, one place to save it.** The pages under Sharing show the same sections as Settings
 (the bridge and the relay on their plugins' pages, LAN view under **LAN view**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
-Display window; the monitor and the first page are set on Display window only (Settings links
+Cockpits > Display settings; the monitor and the first page are set there only (Settings links
 there). Settings search and links into Settings land where they did; a relay join link still
 opens Relay settings on the Live telemetry page.
 
@@ -1855,9 +1875,9 @@ it opens, and the other way round):
   saying whether it listens and whether an OBS page is open, an **Overlay** list with **Copy
   browser source link** (the same OBS URL as **Copy OBS URL** on its card) and its size, and a
   link to the overlay card in Settings for its overlays, privacy switches and port.
-- **Telemetry display**: **Open telemetry display** or **Close telemetry display**, **Open it
-  when the game starts** (the same switch as on COCKPIT > Screens > Display window), its **Window mode**,
-  and a link to the Display window page for its monitor and first page.
+- **Cockpit display**: **Open cockpit** or **Close cockpit**, **Open it when the game starts** (the
+  same switch as in Cockpits > Display settings), its **Window mode**, and a link to Display settings
+  for its monitor and first page.
 - **Telemetry bridge**: **Serve telemetry to programs on this PC** and **Allow key presses from
   the bridge**, with the same warnings as in Settings, and a link to choose the dangerous
   actions there. With the bridge's plugin off: one line with a link to its switch.
@@ -1868,26 +1888,31 @@ does). They are the same settings as in Settings, saved the same way: a change i
 shows in the other. The Live telemetry mode and the channel are not there, because they change
 `USER.cfg`; nor are LAN view's address and port or the overlay's port and privacy switches.
 
-### Telemetry display (second screen)
+### Cockpit display (second screen)
 
-**Open telemetry display** (on the Live telemetry page beside Start and Stop, and on Cockpit >
-Display window) opens a second
+**Open cockpit** (on the Live telemetry page beside Start and Stop, and in Telemetry settings), or
+**Open** on a card of Cockpits, opens a second
 window made for a touch strip such as the Corsair Xeneon Edge (2560x720, or 720x2560
-upright); it works on any screen. **Close telemetry display** on the same page, or **Close** in
+upright); it works on any screen. **Close cockpit** on the same page, or **Close** in
 the window, closes it. It is never opened on its own at app start, unless **Open the display
 when the game starts** is on and the game is already running.
 
+The first time, **Open cockpit** opens **Full dashboard**. After that it opens what you opened last.
+If you used the display in 1.x, it opens Full dashboard once instead of the pages it had, and the
+app says so. Those pages are **Classic pages**, last in the menu beside the button and on Cockpits.
+What you pick stays, Classic pages too.
+
 #### Several displays and display sets
 
-Up to three displays can be open, each with its own cockpit screen, size, place and mode. The
-arrow beside **Open telemetry display** lists what you can open: the classic pages, your own
-screens, the ready-made ones, those from packs, your display sets, and **Close all**. The button
-itself opens what you opened last, or closes it.
+Up to three displays can be open, each with its own cockpit, size, place and mode. The
+arrow beside **Open cockpit** lists **Close all**, your display sets, your own cockpits, the
+ready-made ones, those from packs, Classic pages, and **All cockpits…** for the page. The button
+itself opens what you opened last (**Open** and the set's name for a set), or closes it.
 
-A **display set** is a named list of displays: which screen, on which monitor, windowed,
+A **display set** is a named list of displays: which cockpit, on which monitor, windowed,
 borderless or fullscreen. One click opens the whole set, moves displays that are open already, and
-closes those that are not in it. It can also set the screen of paired phones and tablets. Make one on Cockpit > Display window with **New set**, or set up
-your displays by hand and press **Save what is open now as a set**.
+closes those that are not in it. It can also set the screen of paired phones and tablets. Open what you want
+and press **Save as a set** at the top of Cockpits, or make one in Display settings with **New set**.
 
 - You can keep up to 12 sets. They stay on this PC and are not in the file you export from the
   Designer, because the monitors are this PC's.
@@ -1897,8 +1922,7 @@ your displays by hand and press **Save what is open now as a set**.
   tablet** in the set gives it one of your screens or a ready-made one. A set has up to eight, one line per
   device, and can have nothing but devices; then displays that are open stay open. A device that is
   online opens the screen at once, one that is away when it comes back. Devices that are not in
-  the set are left alone, and **Close all** and the button close windows only. **Save what is open
-  now as a set** takes the devices whose screen you set on this PC too.
+  the set are left alone, and **Close all** and the button close windows only. **Save as a set** takes the devices whose screen you set on this PC too.
 - If a device in the set cannot get its screen, the rest still opens and the app says why: it is no longer paired
   (pair it again and pick it in the set), **Screens on this device** is off (**Turn on** in the
   set, or its row under Phone or tablet), LAN view is off, the screen is from a pack (duplicate it
@@ -1925,7 +1949,7 @@ your displays by hand and press **Save what is open now as a set**.
   sentence shows the link: a filled dot for an end that is there, the line solid (up), dashed
   (being made) or broken with a small × (not there, for example with the USER.cfg line
   missing). Alerts toast in the main window only; their sounds play here instead with
-  **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
+  **Play sounds in the display** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
   should play the sounds and its sound has not started (the main window plays them meanwhile).
 - **Alert edge.** When an alert fires, a 5 px border round the whole window blinks in its
@@ -1966,8 +1990,8 @@ your displays by hand and press **Save what is open now as a set**.
   Each button shows its state (**Lights · ON**) and what happens after a tap (see **Quick bar**
   under Game actions). Dangerous
   actions (self destruct, eject, power off...) are red and ask first, every time, with the same
-  dialog as the Actions tab. Turn the page on or off with **Actions page** on Cockpit >
-  Display window (**What it shows**), where it can also be the page it shows. It is on by
+  dialog as the Actions tab. Turn the page on or off with **Actions page** in Cockpits >
+  Display settings (**What it shows**), where it can also be the page it shows. It is on by
   default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
   actions are pressed on the PC only.
 - **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
@@ -1977,7 +2001,7 @@ your displays by hand and press **Save what is open now as a set**.
   are ten equal lenses, five by two, 44 px tall, and the cockpit still fits 2560x720 without
   scrolling (the warning band then leaves out the lit lamps, which the lenses show). One line
   over the lamps says why none can press (*Replay*, *Link stale*, *Away*, *Game actions off*).
-  Turn them on or off with **Cockpit buttons** on Cockpit > Screens > Display window: one switch for
+  Turn them on or off with **Cockpit buttons** in Cockpits > Display settings: one switch for
   the display and the Live telemetry page, on by default. A paired phone or tablet shows them
   while the PC lets it press (its **Allow actions**): there a tap is always a tap (no hold is
   sent from a device), the Shields gauge, the SHLD lamp and the G-SAFE cell still switch off
@@ -1985,7 +2009,7 @@ your displays by hand and press **Save what is open now as a set**.
   (PWR, THR, QDRV) read *On the PC only*. With the switch off, or on a device
   not allowed to press, the cockpit looks as before.
 - **Follow what I'm doing.** Off by default. Turn it on with **Follow** in its bar or on
-  Cockpit > Screens > Display window or Settings > Add-ons > Live telemetry (one switch for both windows). When what you do in game changes (going on
+  Cockpits > Display settings or Settings > Add-ons > Live telemetry (one switch for both windows). When what you do in game changes (going on
   foot, taking a seat in a ship or a ground vehicle, quantum travel, the mining or salvage
   mode), the display goes back to its **Cockpit** page, and the Live telemetry page to **Now**
   with the cockpit on top; the cockpit itself shows what fits each one. It never moves a page
@@ -2025,8 +2049,8 @@ your displays by hand and press **Save what is open now as a set**.
 - **What it can do.** The display window can call only the app commands it needs (live
   telemetry, the Actions page, Mute, its own mode); anything else, such as LAN devices or
   settings, is refused for it and stays in the main window.
-- **Windowed, Borderless or Fullscreen.** Pick one with the mode button in its bar, on Cockpit > Screens > Display window,
-  or in Settings > Add-ons > Live telemetry > Display window (**Telemetry display window**). **Windowed** has the usual
+- **Windowed, Borderless or Fullscreen.** Pick one with the mode button in its bar, in Cockpits > Display settings,
+  or in Settings > Add-ons > Live telemetry > Cockpit display. **Windowed** has the usual
   title bar and edges: move and resize it like any window. **Borderless** has no frame, for a
   touch panel: drag the handle at the left of its bar (mouse or touch) to move it, and drag
   its outer edges or corners with the mouse to resize it (a touch there taps or swipes the
@@ -2049,7 +2073,7 @@ your displays by hand and press **Save what is open now as a set**.
 picked) or **Auto: ship maker**. On Auto, while Live telemetry knows the ship you sit in, the
 app takes its maker's look: the maker's HUD colour becomes the accent everywhere (buttons,
 switches, highlights), and the cockpit's card and gauges get the maker's border, on the Live
-telemetry page, in the telemetry display and on a paired phone or tablet (LAN view).
+telemetry page, in the cockpit display and on a paired phone or tablet (LAN view).
 
 | Maker | Border | Colour |
 |---|---|---|
@@ -2273,7 +2297,7 @@ that blocks incoming connections must allow the port ([Linux](linux.md)).
 the device list has the same switch, **Screens on this device**. It is off for a device you
 paired before this version. While it is on, the device's page has a **Screens** tab:
 
-- It lists the ready-made screens and your own from COCKPIT -> Designer -> Screens, the best for
+- It lists the ready-made screens and your own from Cockpits > Designer > Screens, the best for
   the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
   goes back. After a reload the same screen opens again.
 - Swipe between pages, or let the page follow what you do if the screen has page rules. Turning

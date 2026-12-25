@@ -16,7 +16,7 @@
 // text under 16 device px at the Edge sizes, a cockpit taller than the 2560x720 window in a
 // ship, a context menu that is not prevented, tabs that do not follow a tap or a swipe, keys, a
 // bar taller than 48 px, on more than one row or with space under it (every size and mode).
-// `main` renders the main window's Live screen too (its "Open telemetry display" button).
+// `main` renders the main window's Live screen too (its "Open cockpit" button).
 // `mode` renders the three window modes (Windowed, Borderless, Fullscreen) at 2560x720 and
 // 1280x360, dark and light, and checks what the bar shows in each (handle, Close, resize edges).
 // `follow` renders the bar with "Follow what I'm doing" on; `follow-walk` (by name only, about a
@@ -933,7 +933,7 @@ const subContrast = (arg) => {
     }
   }
 
-  // "Actions page" turned off (Cockpit > Display window): three tabs, a saved Actions page opens
+  // "Actions page" turned off (Cockpits > Display settings): three tabs, a saved Actions page opens
   // on the Cockpit.
   if (wanted('actions-switched-off')) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 400 }, colorScheme: 'dark', reducedMotion: 'reduce' });
@@ -957,7 +957,7 @@ const subContrast = (arg) => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       await page.goto(`${BASE}?backend=mock&state=ready&screen=telemetry&telemetry=missions&theme=${theme}`);
-      await page.getByRole('button', { name: 'Open telemetry display' }).waitFor();
+      await page.getByRole('button', { name: 'Open cockpit' }).waitFor();
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${OUT}/main-live-${theme}.png` });
       await ctx.close();
@@ -1468,7 +1468,7 @@ const subContrast = (arg) => {
     await ctx.close();
   }
 
-  // Settings > Add-ons > Live telemetry > Display window: its mode (closed:
+  // Settings > Add-ons > Live telemetry > Cockpit display: its mode (closed:
   // Windowed and Borderless; a first-ever user sees Windowed).
   if (wanted('main') || wanted('settings')) {
     for (const theme of ['dark', 'light']) {
@@ -1478,7 +1478,7 @@ const subContrast = (arg) => {
       await page.addInitScript(() => localStorage.setItem('starorg:settings-tree', JSON.stringify(['addons', 'addons/plugins'])));
       await page.goto(`${BASE}?backend=mock&state=ready&screen=settings&telemetry=missions&theme=${theme}`);
       await page.locator('[data-tree-node="addons/plugins/tools.starorg.telemetry"]:visible').click();
-      await page.locator('[data-plugin-section] > h3 > button', { hasText: 'Display window' }).click();
+      await page.locator('[data-plugin-section] > h3 > button', { hasText: 'Cockpit display' }).click();
       await page.locator('#tele-display-mode').waitFor();
       await page.evaluate(() => {
         const m = document.getElementById('main');

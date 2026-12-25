@@ -28,7 +28,7 @@
   import DesignSummary from './DesignSummary.svelte';
   import PackScreens from './PackScreens.svelte';
   import { duplicatePackScreen } from '@/lib/designer/addImport';
-  import { showInView } from '@/lib/designer/show';
+  import { viewHere } from '@/lib/designer/show';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, freshId } from '@/lib/designer/editor';
   import { designsOf, dropDesign, putDesign } from '@/lib/designer/layouts';
@@ -92,10 +92,7 @@
       toast('error', 'Not deleted', toContractError(e).message);
     }
   }
-  function view(d: Design) {
-    showInView(d.id);
-    app.go('tele-view');
-  }
+  const view = (d: Design) => viewHere(d.id);
 </script>
 
 {#if editing}

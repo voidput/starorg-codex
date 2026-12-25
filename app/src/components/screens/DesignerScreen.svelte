@@ -3,7 +3,7 @@
    * Cockpit > Designer (docs/plans/specs/v2-panel-designer.md 5, decision 1): make your own panels,
    * looks and screen designs. Three tabs: Panels (the panel editor), Looks (the look editor),
    * Screens (designs: pages of panels per screen shape, input kind and look; 5.4). A design is
-   * shown live on Cockpit > Cockpit view or the display window.
+   * shown live on Cockpit view or the display window.
    *
    * Deep links for renders: `?screen=tele-designer&dtab=panels|looks|screens&dedit=<id>|new`.
    */

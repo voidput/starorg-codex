@@ -3,18 +3,18 @@
    * Designer > Screens: the whole screens of the content packs that are switched on (Settings >
    * Add-ons > Packs), grouped by pack, read-only. Open shows one live in Cockpit view (its buttons
    * press through Allow game actions, the dangerous ones are gone); Duplicate makes your own copy
-   * with its panels and looks. Used by Designer > Screens and by the Screens page. One that does not read is listed with the reason.
+   * with its panels and looks. Used by Designer > Screens and by Cockpits (`actions`: its own buttons). One that does not read is listed with the reason.
    */
   import Copy from '@lucide/svelte/icons/copy';
   import Play from '@lucide/svelte/icons/play';
   import { Button } from '@/components/ui/button';
   import DesignSummary from './DesignSummary.svelte';
-  import ShowOnDisplay from '@/components/telemetry/displays/ShowOnDisplay.svelte';
+  import type { Snippet } from 'svelte';
   import { packGroups, screenNotes, type PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
-  let { sample, full, onopen, onduplicate, onDisplay = false }: { sample: TelemetrySignals; full: boolean; onopen: (it: PackItem) => void; onduplicate: (it: PackItem) => void; /** With "Show on display" (the Screens page). */ onDisplay?: boolean } = $props();
+  let { sample, full, onopen, onduplicate, actions }: { sample: TelemetrySignals; full?: boolean; onopen?: (it: PackItem) => void; onduplicate?: (it: PackItem) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[PackItem, string]> } = $props();
   const groups = $derived(packGroups(designer.packItems, 'screen'));
 </script>
 
@@ -30,10 +30,11 @@
             <DesignSummary design={it.screen.design} {sample} />
             {#if notes.length}<p class="text-warning text-[11.5px]">{notes.join('; ')}</p>{/if}
             <div class="flex flex-wrap items-center gap-1">
-              <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-label="Open {it.name} from {g.name}" onclick={() => onopen(it)}><Play aria-hidden="true" /> Open</Button>
-              {#if onDisplay}<ShowOnDisplay design={{ id: it.ref, name: it.name }} from={g.name} class="pointer-coarse:min-h-11" />{/if}
+              {#if actions}{@render actions(it, g.name)}{:else}
+              <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-label="Open {it.name} from {g.name}" onclick={() => onopen?.(it)}><Play aria-hidden="true" /> Open</Button>
               <span class="flex-1"></span>
-              <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={full} aria-label="Duplicate {it.name} from {g.name}" onclick={() => onduplicate(it)}><Copy aria-hidden="true" /> Duplicate</Button>
+              <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={full} aria-label="Duplicate {it.name} from {g.name}" onclick={() => onduplicate?.(it)}><Copy aria-hidden="true" /> Duplicate</Button>
+              {/if}
             </div>
           {:else}
             <span class="truncate text-[13px] font-semibold">{it.name}</span>

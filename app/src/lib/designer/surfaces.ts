@@ -31,7 +31,7 @@ export const DEFAULT_SERVES: SurfaceServes = { display: DISPLAY_SERVES };
 export const heldFromDevices = (id: string): boolean => CRIME_STAT_SIGNALS.includes(id) || id === 'game.log.place' || id === 'game.log.last_event' || /^game\.log\.(watch[1-8]|jurisdiction_changed)(\.|$)/.test(id);
 
 export type Surface = 'main' | 'display' | 'device' | 'overlay';
-export const SURFACE_LABEL: Readonly<Record<Surface, string>> = { main: 'This window', display: 'Display window', device: 'Phone or tablet (LAN view)', overlay: 'Stream overlay' };
+export const SURFACE_LABEL: Readonly<Record<Surface, string>> = { main: 'This window', display: 'Cockpit display', device: 'Phone or tablet (LAN view)', overlay: 'Stream overlay' };
 
 /** The commands a surface serves that custom panels read (`telemetry_signals`) and press with (`telemetry_trigger`). */
 export interface SurfaceServes {

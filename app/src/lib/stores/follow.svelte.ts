@@ -24,7 +24,7 @@ class FollowSetting {
 
   constructor() {
     if (typeof window === 'undefined') return;
-    // The other window changed it (the display's bar, or Cockpit > Display window).
+    // The other window changed it (the display's bar, or Cockpits > Display settings).
     window.addEventListener('storage', (e) => {
       if (e.key === DISPLAY_FOLLOW_KEY) this.on = parseFollow(e.newValue);
     });

@@ -265,6 +265,11 @@ pub trait Backend:
     /// Reset one character's owned blueprints: what was received up to the reset time goes
     /// and stays gone on a re-scan; dry run first, then confirm.
     fn reset_character(&self, req: ResetCharacterRequest) -> CmdResult<ResetReport>;
+    /// Mark one blueprint of the build as owned by a known character, or take the mark back.
+    fn set_blueprint_owned(
+        &self,
+        req: SetBlueprintOwnedRequest,
+    ) -> CmdResult<SetBlueprintOwnedResult>;
 
     /// Catalogue, fleet and ship-name settings of one channel (addendum §6).
     fn fleet_view(&self, req: FleetViewRequest) -> CmdResult<FleetView>;
@@ -465,6 +470,7 @@ commands! {
     rescan_logs(req: RescanRequest) -> RescanReport;
     forget_character(req: CharacterRequest) -> CharactersView;
     reset_character(req: ResetCharacterRequest) -> ResetReport;
+    set_blueprint_owned(req: SetBlueprintOwnedRequest) -> SetBlueprintOwnedResult;
     fleet_view(req: FleetViewRequest) -> FleetView;
     fleet_import(req: FleetImportRequest) -> FleetImportReport;
     fleet_match(req: FleetMatchRequest) -> FleetView;
@@ -614,6 +620,7 @@ macro_rules! contract_handler {
             $crate::contract::rescan_logs,
             $crate::contract::forget_character,
             $crate::contract::reset_character,
+            $crate::contract::set_blueprint_owned,
             $crate::contract::fleet_view,
             $crate::contract::fleet_import,
             $crate::contract::fleet_match,
@@ -905,6 +912,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "rescan_logs",
     "forget_character",
     "reset_character",
+    "set_blueprint_owned",
     "fleet_view",
     "fleet_import",
     "fleet_match",

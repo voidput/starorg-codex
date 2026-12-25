@@ -89,7 +89,7 @@
    */
   const target = $derived<TelemetryChannel | null>(telemetryTarget(offered, telemetry.picked, st?.streaming ?? null, app.targetKey));
 
-  /** The display window's monitor, frame and first page live on Cockpit > Display window. */
+  /** The display window's monitor, frame and first page live on Cockpits > Display settings. */
   const openDisplayPage = () => app.go('tele-display');
   /** "Follow what I'm doing": one switch for both windows (lib/stores/follow.svelte.ts). */
   let followError = $state<string | null>(null);
@@ -409,16 +409,16 @@
           </SwitchRow>
         </div>
       </PluginSection>
-      <PluginSection title="Display window" summary={followSetting.on ? "Follows what you're doing" : 'Window mode and following'}>
-        {#key modeSlot}<DisplayModeSetting label={modeSlot === 1 ? undefined : `Telemetry display window, ${displayName(modeSlot)}`} slot={modeSlot}>
-          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Screens > Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
+      <PluginSection title="Cockpit display" summary={followSetting.on ? "Follows what you're doing" : 'Window mode and following'}>
+        {#key modeSlot}<DisplayModeSetting label={modeSlot === 1 ? undefined : `Cockpit display, ${displayName(modeSlot)}`} slot={modeSlot}>
+          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor, sets and more: Cockpits > Display settings <ArrowRight aria-hidden="true" /></Button>{/snippet}
         </DisplayModeSetting>{/key}
         <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-follow" data-setting-row>
           <SwitchRow
             id="tele-follow-switch"
             size="sm"
             label="Follow what I'm doing"
-            hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Screens > Display window and the display's bar."
+            hint="When what you do in game changes, a display goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as in Cockpits > Display settings and the display's bar."
             checked={followSetting.on}
             onchange={pickFollow}
           />

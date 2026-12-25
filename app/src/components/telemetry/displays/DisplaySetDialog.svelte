@@ -81,7 +81,7 @@
   <Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
     <Dialog.Header>
       <Dialog.Title>{isNew ? 'New display set' : `Edit ${set.name}`}</Dialog.Title>
-      <Dialog.Description>Which screen opens on which monitor{#if lan.available}, phone or tablet{/if}.</Dialog.Description>
+      <Dialog.Description>Which cockpit opens on which monitor{#if lan.available}, phone or tablet{/if}.</Dialog.Description>
     </Dialog.Header>
     <form class="grid gap-3" onsubmit={save}>
       <div class="grid gap-1">
@@ -92,8 +92,8 @@
         <fieldset class="grid gap-2 rounded-md border px-3 pt-1 pb-3">
           <legend class="px-1 text-[12.5px] font-medium">Display {i + 1}</legend>
           <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto]">
-            <div class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Screen</span>
-              <ScreenSelect ariaLabel="Screen of display {i + 1}" class="w-full" value={e.screen} name={e.screen_name} onchange={(id, name) => ((e.screen = id), (e.screen_name = name))} />
+            <div class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Cockpit</span>
+              <ScreenSelect ariaLabel="Cockpit of display {i + 1}" class="w-full" value={e.screen} name={e.screen_name} onchange={(id, name) => ((e.screen = id), (e.screen_name = name))} />
             </div>
             <label class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Monitor</span>
               <select class={SELECT} aria-label="Monitor of display {i + 1}" value={monitorValue(e)} onchange={(ev) => pickMonitor(e, ev.currentTarget.value)}>
@@ -117,8 +117,8 @@
         <fieldset class="grid gap-2 rounded-md border px-3 pt-1 pb-3" data-set-device>
           <legend class="px-1 text-[12.5px] font-medium">Phone or tablet {i + 1}</legend>
           <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto]">
-            <div class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Screen</span>
-              <ScreenSelect device ariaLabel="Screen of phone or tablet {i + 1}" class="w-full" value={e.screen} name={e.screen_name} onchange={(id, name) => { if (id) (e.screen = id), (e.screen_name = name); }} />
+            <div class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Cockpit</span>
+              <ScreenSelect device ariaLabel="Cockpit of phone or tablet {i + 1}" class="w-full" value={e.screen} name={e.screen_name} onchange={(id, name) => { if (id) (e.screen = id), (e.screen_name = name); }} />
             </div>
             <label class="grid gap-1 text-[12px] sm:col-span-2"><span class="text-muted-foreground">Device</span>
               <select class={SELECT} aria-label="Device of phone or tablet {i + 1}" value={e.device} onchange={(ev) => pickDevice(e, ev.currentTarget.value)}>

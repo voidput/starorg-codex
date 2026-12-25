@@ -27,9 +27,9 @@
    *   the Live telemetry screen's Actions tab; the page also waits for a stream connected to the
    *   game, which that tab does not: "Allow game actions", then a live stream).
    *   Dangerous actions ask every time, as on the Actions tab. Shown while "Actions page" is on
-   *   (Cockpit > Display window; on by default, `actionsPageOn`).
+   *   (Cockpits > Display settings; on by default, `actionsPageOn`).
    * - Cockpit buttons (stage 1.5, CockpitButton.svelte): the Cockpit page's lamps, gauges and
-   *   pills press their actions while "Cockpit buttons" is on (Cockpit > Display window, one
+   *   pills press their actions while "Cockpit buttons" is on (Cockpits > Display settings, one
    *   switch with the Live telemetry page; on by default, `cockpitButtonsOn`, followed live).
    * - Alerts toast in the main window only (`quietAlerts`); warnings still show in the cockpit, and
    *   each alert that fires blinks the window's edge in its colour for a few seconds
@@ -43,7 +43,7 @@
    * - Keyboard: Esc leaves fullscreen, F11 toggles it (back to the frame it had); the tabs take
    *   Left, Right, Home, End, the modes Left and Right.
    * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts);
-   *   Cockpit > Display window in the main window can pick the monitor and the page shown (the
+   *   Cockpits > Display settings in the main window can pick the monitor and the page shown (the
    *   page follows at once through the `storage` event).
    * - "Follow what I'm doing" (lib/follow.ts, off by default; the bar's Follow switch and Cockpit >
    *   Display window): the Cockpit page comes back by itself when what you do in game changes,
@@ -79,7 +79,7 @@
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
-  import { missingScreen } from '@/lib/designer/screenChoice';
+  import { missingScreen, writeScreen } from '@/lib/designer/screenChoice';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { builtinDesignOf } from '@/lib/designer/builtins/designs';
@@ -118,7 +118,7 @@
     }
   }
   let actionsOn = $state(readActions());
-  // "Cockpit buttons" (Cockpit > Display window, on by default): the cockpit page's elements press.
+  // "Cockpit buttons" (Cockpits > Display settings, on by default): the cockpit page's elements press.
   function readButtons(): boolean {
     try {
       return cockpitButtonsOn(localStorage);
@@ -139,7 +139,7 @@
   // Following shows the context's page without saving it: the remembered page stays yours. It
   // pauses on the Actions page until that is left.
   const follow = useFollow({ active: () => followActive(page), go: (to) => (page = DISPLAY_FOLLOW[to]) });
-  // The Actions page turned off (Cockpit > Display window) while shown: back to the cockpit.
+  // The Actions page turned off (Cockpits > Display settings) while shown: back to the cockpit.
   $effect(() => {
     const p = pageWithActions(page, actionsOn);
     if (p !== page) page = p;
@@ -158,7 +158,7 @@
     const up = telemetry.link.state === 'connected';
     untrack(() => controls.sync(r, up));
   });
-  // What it shows now, following included, for Cockpit > Display window's "Page it shows".
+  // What it shows now, following included, for Cockpits > Display settings's "Page it shows".
   $effect(() => publishShown(page));
   function selectPage(p: DisplayPage) {
     follow.picked();
@@ -170,7 +170,7 @@
     }
   }
 
-  // ---- A screen design (Cockpit > Cockpit view: "Show on the display window") ----------------
+  // ---- A screen design (Cockpits: Open) ----------------
   // Chosen in the main window, shared through localStorage (no Rust command): while set and found,
   // the design fills the window in place of the classic pages; "Classic pages" goes back.
   function readKey(k: string): string | null {
@@ -192,11 +192,7 @@
   const designContext = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
   function classicPages() {
     designId = null;
-    try {
-      localStorage.removeItem(VIEW_DESIGN_KEY(win));
-    } catch {
-      /* storage blocked */
-    }
+    writeScreen(win, null);
   }
 
   // ---- Window controls -----------------------------------------------------------------------
@@ -247,7 +243,7 @@
       designInput = e.newValue;
       return;
     }
-    // The page picked on Cockpit > Display window in the main window (the same key).
+    // The page picked on Cockpits > Display settings in the main window (the same key).
     if (e.key === keys.page) {
       if (e.newValue) {
         follow.picked();
@@ -255,7 +251,7 @@
       }
       return;
     }
-    // "Actions page" turned on or off on Cockpit > Display window.
+    // "Actions page" turned on or off on Cockpits > Display settings.
     if (e.key === DISPLAY_ACTIONS_KEY) {
       const on = parseActionsPage(e.newValue);
       if (on !== null) actionsOn = on;
@@ -389,7 +385,7 @@
 {:else if goneScreen}
   <div class="fixed inset-0 grid place-content-center gap-3 bg-black p-6 text-center text-white" role="status" data-screen-missing>
     <p class="text-[18px] font-semibold">{goneScreen}</p>
-    <p class="text-white/75">It was deleted, or its pack was removed or switched off. Pick another design in the main window, or go back to the classic pages.</p>
+    <p class="text-white/75">It was deleted, or its pack was removed or switched off. Pick another cockpit in the main window, or go back to Classic pages.</p>
     <div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}>Classic pages</button></div>
   </div>
 {:else}

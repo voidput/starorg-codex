@@ -15,9 +15,9 @@
    *   line, an overlay and "Copy browser source link" (its OBS URL, `overlay.copy`, as the card's
    *   Copy OBS URL) and a link to the overlay card in Settings.
    * - Telemetry display: Open / Close it (`displayWin`, the strip button's store), "Open the
-   *   display when the game starts" (`autoOpenSetting`, as Cockpit > Display window) and its
+   *   display when the game starts" (`autoOpenSetting`, as Cockpits > Display settings) and its
    *   window mode (DisplayModeSetting, the same component as Settings and Cockpit > Display
-   *   window); a link to Cockpit > Display window for its monitor and page.
+   *   window); a link to Cockpits > Display settings for its monitor and page.
    * - Bridge: serve telemetry to programs on this PC, and allow key presses from it, each with
    *   its warning; the dangerous actions are chosen in Settings.
    * The Live telemetry mode and channel are not here: they change USER.cfg and ask first, so they
@@ -288,8 +288,8 @@
 
   <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-display">
     <div class="grid gap-0.5">
-      <h3 id="{uid}-display" class="text-[13px] font-semibold">Telemetry display</h3>
-      <p class="text-muted-foreground">Windows for a touch panel or other screens.</p>
+      <h3 id="{uid}-display" class="text-[13px] font-semibold">Cockpit display</h3>
+      <p class="text-muted-foreground">A cockpit in a window of its own, for a touch panel or another screen.</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <DisplayButton class="pointer-coarse:min-h-11" />
@@ -306,7 +306,7 @@
     />
     {#if autoError}<p class="text-destructive" role="alert">{autoError}</p>{/if}
     {#key modeSlot}<DisplayModeSetting label={modeSlot === 1 ? 'Window mode' : `Window mode, ${displayName(modeSlot)}`} stack slot={modeSlot} />{/key}
-    <button type="button" class={LINK} onclick={openDisplayPage}>Display window page: sets, monitors and more <ArrowRight class="size-3" aria-hidden="true" /></button>
+    <button type="button" class={LINK} onclick={openDisplayPage}>Display settings: sets, monitors and more <ArrowRight class="size-3" aria-hidden="true" /></button>
   </section>
 
   {#if plugins.phase(BRIDGE_PLUGIN) === 'off'}

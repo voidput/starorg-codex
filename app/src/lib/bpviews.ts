@@ -6,7 +6,7 @@
  * Pure, so `npm test` covers it (tests/bpviews.test.ts). The components stay thin.
  */
 import type { BlueprintFinder, BlueprintKind, BlueprintOwner, BlueprintRow } from './contract/types.ts';
-import { KINDS, SORTS, acquired, earnFor, earnId, earnScore, firstDesc, fold, kindLabel, type FinderPrefs, type OwnedFilter, type SortKey } from './bpfinder.ts';
+import { KINDS, SORTS, UNATTRIBUTED, acquired, earnFor, earnId, earnScore, firstDesc, fold, kindLabel, markedAt, type FinderPrefs, type OwnedFilter, type SortKey } from './bpfinder.ts';
 import { AWARD_TEXT, routes, searchEntry, type Route } from './bpdetail.ts';
 
 // Views -----------------------------------------------------------------------------------------
@@ -75,6 +75,9 @@ export interface CharOwner {
   channels: string[];
   sources: string[];
   acquired: string | null;
+  /** Channels where the player marked it by hand, and when. */
+  markedOn: string[];
+  marked: string | null;
   favorite: boolean;
   /** Its ownership counts (picked, or no character is picked). */
   picked: boolean;
@@ -93,6 +96,8 @@ export function ownersOf(r: BlueprintRow, c: OwnCtx & { charName: (id: string) =
       channels: [...new Set(os.map((o) => o.channel))],
       sources: [...new Set(os.flatMap((o) => o.sources))],
       acquired: acquired(os),
+      markedOn: os.filter((o) => o.sources.includes('manual')).map((o) => o.channel),
+      marked: markedAt(os),
       favorite: os.some((o) => o.favorite),
       picked: !c.chars.length || c.chars.includes(id),
       maybe,
@@ -100,6 +105,22 @@ export function ownersOf(r: BlueprintRow, c: OwnCtx & { charName: (id: string) =
   };
   const sure = per(r.owners, false);
   return [...sure, ...per(r.maybe, true).filter((m) => !sure.some((s) => s.id === m.id))];
+}
+
+/**
+ * "I own this": the characters that can be marked as owner of `r` on `channel` (known there and
+ * not a sure owner yet; only the picked ones while some are picked), or why there is none.
+ */
+export function markable(data: Pick<BlueprintFinder, 'characters'>, r: BlueprintRow, channel: string, picked: readonly string[]): { who: string[]; why: string | null } {
+  // An owned name that is no blueprint of a read build: nothing exact to mark.
+  if (r.record === null) return { who: [], why: null };
+  if (!r.channels.includes(channel)) return { who: [], why: `This blueprint is not in ${channel}'s build${r.channels.length ? ` (only ${r.channels.join(', ')})` : ''}.` };
+  const known = data.characters.filter((c) => c.id !== UNATTRIBUTED && c.channels.includes(channel)).map((c) => c.id);
+  if (!known.length) return { who: [], why: `No character is known on ${channel} yet: the app reads them from the game's log. Log in to the game once, then come back.` };
+  const mine = new Set(r.owners.filter((o) => o.channel === channel).map((o) => o.character));
+  const ask = known.filter((c) => !picked.length || picked.includes(c));
+  if (!ask.length) return { who: [], why: `The character picked under Ownership is not known on ${channel}.` };
+  return { who: ask.filter((c) => !mine.has(c)), why: null };
 }
 
 /** First letter of a character name, for its chip. */
@@ -354,4 +375,8 @@ export interface FinderCtx extends OwnCtx {
   charName: (id: string) => string;
   rowOf: (key: string) => BlueprintRow | undefined;
   missionsBy: ReadonlyMap<number, readonly string[]>;
+  /** The blueprint that stays listed while it is open ([`ViewCtx.keep`]). */
+  keep?: string | null;
+  /** Mark `key` as owned by hand on `channel`, or take the mark back. */
+  setOwned?: (key: string, character: string, owned: boolean, channel: string) => void;
 }

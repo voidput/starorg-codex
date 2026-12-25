@@ -44,7 +44,6 @@
   import FilesScreen from '@/components/screens/FilesScreen.svelte';
   import TelemetryScreen from '@/components/screens/TelemetryScreen.svelte';
   import SharingScreen from '@/components/screens/SharingScreen.svelte';
-  import DisplayWindowScreen from '@/components/screens/DisplayWindowScreen.svelte';
   import DevicesScreen from '@/components/screens/DevicesScreen.svelte';
   import JoysticksScreen from '@/components/screens/JoysticksScreen.svelte';
   import DesignerScreen from '@/components/screens/DesignerScreen.svelte';
@@ -60,7 +59,7 @@
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
-  import ScreensOverviewScreen from '@/components/screens/ScreensOverviewScreen.svelte';
+  import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { JOYSTICKS_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import PluginOff from '@/components/common/PluginOff.svelte';
@@ -161,7 +160,7 @@
   // filled in. Only navigates; nothing is applied or saved.
   onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));
   onMount(() => app.watchStatus());
-  // Cockpit > Display window "Open the display when the game starts": on each status read above.
+  // Cockpits > Display settings "Open the display when the game starts": on each status read above.
   useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
   onMount(() => refinery.watch());
@@ -194,7 +193,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => screen, (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.off} />
+      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.off} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
@@ -234,9 +233,7 @@
           {:else if isShareScreen(screen)}
             {#if telemetry.status}{#key screen}<SharePage {screen} />{/key}{/if}
           {:else if screen === 'tele-screens'}
-            {#if telemetry.status}<ScreensOverviewScreen />{/if}
-          {:else if screen === 'tele-display'}
-            {#if telemetry.status}<DisplayWindowScreen />{/if}
+            {#if telemetry.status}<CockpitsScreen />{/if}
           {:else if screen === 'devices'}
             {#if devicesPhase === 'off' || devicesPhase === 'unavailable'}
               <PluginOff plugin={VIRPIL_PLUGIN} name="Virpil LEDs" text="Your devices and their lights show here while it is on." />

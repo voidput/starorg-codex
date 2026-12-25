@@ -3,7 +3,7 @@
  * (docs/plans/specs/telemetry-display-window.md): which are open and in what mode, followed from
  * Rust (`telemetry_display_status` and the `telemetry-display` event) while a page shows it, and
  * their open / close. One state for every page, so they never disagree. What they show, the
- * display sets and the "Open telemetry display" button are lib/stores/displays.svelte.ts.
+ * display sets and the "Open cockpit" button are lib/stores/displays.svelte.ts.
  */
 import { api } from '@/lib/contract/client';
 import { telemetryApi, type DisplayStatus } from '@/lib/contract/telemetry';

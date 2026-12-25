@@ -1865,14 +1865,18 @@ export interface BlueprintFinderCharacter {
 export interface BlueprintOwner {
   channel: string;
   character: string;
+  /** `log`, `import:smart-citizen`, `starorg:<guild>`, `manual`. */
   sources: string[];
+  /** Null when it was only marked by hand: nobody knows when it was received. */
   acquired: string | null;
+  /** When it was marked by hand. */
+  marked: string | null;
   favorite: boolean;
   ambiguous: boolean;
 }
 
 export interface BlueprintRow {
-  /** Blueprint id (lower case) or `name:<normalised>` for a name no single blueprint has. */
+  /** Blueprint id (lower case) or `name:<normalised>` for a name no single blueprint has. One marked by hand that no read build has keeps its id (`record` is null). */
   key: string;
   name: string;
   record: string | null;
@@ -2019,6 +2023,26 @@ export interface ImportReport {
   removed: string[];
   /** Nothing was taken: the export is older than the character's blueprint reset (its time). */
   before_reset?: string | null;
+}
+
+/** Mark a blueprint as owned by hand, or take that mark back (`owned: false`). */
+export interface SetBlueprintOwnedRequest {
+  target: ChannelRef;
+  character: string;
+  /** Blueprint id (`BlueprintRow.key`) or record. */
+  blueprint: string;
+  owned: boolean;
+}
+
+export interface SetBlueprintOwnedResult {
+  channel: string;
+  character: string;
+  character_name: string;
+  name: string;
+  /** The character owns it now, from any source. */
+  owned: boolean;
+  /** False: it was like this already, nothing was written. */
+  changed: boolean;
 }
 
 /** Reset one character's owned blueprints (after a wipe). */

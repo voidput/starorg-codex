@@ -2,7 +2,7 @@
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
  * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo) · Cockpit, a small tree
  * (Live telemetry › Missions & stats; Sharing › Programs on this PC, Team relay, Phone or tablet;
- * Stream overlay; Screens › Designer, Cockpit view, Display window; Devices › Joysticks; Live telemetry alone while it is off,
+ * Stream overlay; Cockpits › Designer; Devices › Joysticks; Live telemetry alone while it is off,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
  * opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
@@ -13,7 +13,9 @@ export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'bluepr
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed last in the Cockpit group. */
 export type DevicesScreenId = 'devices' | 'joysticks';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
-export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | ShareScreenId | 'tele-screens' | 'tele-display' | 'tele-designer' | 'tele-view';
+export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | ShareScreenId | 'tele-screens' | 'tele-designer' | 'tele-view';
+/** Page ids of older versions, which still open the right place ([`landingOf`]). */
+export type OldScreenId = 'tele-display';
 /** The ways of sharing, each a page: under Sharing, and the stream overlay on its own. */
 export type ShareScreenId = 'share-bridge' | 'share-relay' | 'share-lan' | 'share-overlay';
 export type DevScreenId = 'explorer' | 'datasets' | 'diff' | 'files';
@@ -102,17 +104,17 @@ export const COCKPIT_GROUP: NavGroup = {
     { id: 'share-overlay', label: 'Stream overlay', description: 'Ship, alerts and contract as an OBS Browser Source', key: '' },
     {
       id: 'tele-screens',
-      label: 'Screens',
-      description: 'Yours, ready-made ones and those from packs: open one, or show it on the display window',
+      label: 'Cockpits',
+      description: 'Yours, ready-made ones and those from packs: open one on a second screen or a phone, display sets and settings',
       key: '',
       children: [
         { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },
-        { id: 'tele-view', label: 'Cockpit view', description: 'One of your screen designs, live, full window', key: '' },
-        { id: 'tele-display', label: 'Display window', description: 'The telemetry displays: open them, sets, their monitors, frames and first page', key: '' },
       ],
     },
   ],
 };
+/** One cockpit live in this window: opened from Cockpits or the Designer, not listed in the sidebar. */
+const VIEW_ITEM: NavItem = { id: 'tele-view', label: 'Cockpit view', description: 'One cockpit, live, in this window', key: '', under: 'Cockpits' };
 /**
  * Devices (experimental): hardware lights that follow the game. Shown at the end of the Cockpit
  * group while its plugin (Virpil LEDs) is on, but not a Cockpit page: an old link opens it with
@@ -126,7 +128,7 @@ export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', descript
 export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', description: 'Which stick is in which slot, against the order you saved as good', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
-export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view', 'tele-display'];
+export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
 /** The rows of the Sharing page: the pages under it. */
 export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-relay', 'share-lan'];
 export const isShareScreen = (s: ScreenId): s is ShareScreenId => s === 'share-overlay' || (SHARE_SCREENS as readonly string[]).includes(s);
@@ -182,13 +184,19 @@ export const flatItems = (groups: readonly NavGroup[]): NavItem[] => groups.flat
 
 export const navItems = (dev: boolean, telemetry: boolean | null = null, parts: CockpitParts = NO_DEVICES): NavItem[] => flatItems(navGroups(dev, telemetry, parts));
 
-const EVERY = navItems(true, true, { devices: true, joysticks: true, without: [] });
+const EVERY = [...navItems(true, true, { devices: true, joysticks: true, without: [] }), VIEW_ITEM];
 export const findNav = (id: ScreenId): NavItem => EVERY.find((i) => i.id === id) ?? NAV_ITEMS[0]!;
 
 export const isScreen = (s: string | null): s is ScreenId => EVERY.some((n) => n.id === s);
 
+/**
+ * Where a page id leads, an older version's included; null for no page. Cockpits took the place of
+ * "Display window", whose settings are in its closed part: `settings` opens that.
+ */
+export const landingOf = (id: string | null): { screen: ScreenId; settings: boolean } | null => (id === 'tele-display' ? { screen: 'tele-screens', settings: true } : isScreen(id) ? { screen: id, settings: false } : null);
+
 /** The page `id` sits under; null at the top. */
-export const parentOf = (id: ScreenId): ScreenId | null => (id === 'joysticks' ? 'devices' : null) ?? COCKPIT_GROUP.items.find((i) => i.children?.some((c) => c.id === id))?.id ?? null;
+export const parentOf = (id: ScreenId): ScreenId | null => (id === 'joysticks' ? 'devices' : id === 'tele-view' ? 'tele-screens' : null) ?? COCKPIT_GROUP.items.find((i) => i.children?.some((c) => c.id === id))?.id ?? null;
 
 /** A page's name where its place is not visible (the command palette): "Sharing: Team relay". */
 export const fullLabel = (i: NavItem): string => (i.under ? `${i.under}: ${i.label}` : i.label);

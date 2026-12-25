@@ -124,11 +124,11 @@
       <Dialog.Title>{mode ? TITLES[mode] : ''}</Dialog.Title>
       <Dialog.Description>
         {#if mode === 'rescan'}
-          Reads Game.log and every log backup of {target.channel}{view.shared_with ? ` and ${view.shared_with}` : ''} from the start and rebuilds the blueprints found there. Entries from Smart Citizen or StarOrg Tools stay unless you tick Replace. A blueprint whose log was deleted cannot be found.
+          Reads Game.log and every log backup of {target.channel}{view.shared_with ? ` and ${view.shared_with}` : ''} from the start and rebuilds the blueprints found there. Entries from Smart Citizen or StarOrg Tools stay unless you tick Replace; what you added by hand always stays. A blueprint whose log was deleted cannot be found.
         {:else if mode === 'reset'}
-          For after a wipe: removes the blueprints one character has received so far, from the game logs, Smart Citizen and StarOrg Tools. They stay removed when the logs are read again. Blueprints you receive from now on are added as usual. A copy of the list is saved first.
+          For after a wipe: removes the blueprints one character has received so far, from the game logs, Smart Citizen, StarOrg Tools and those you added by hand. They stay removed when the logs are read again. Blueprints you receive from now on are added as usual. A copy of the list is saved first.
         {:else}
-          {view.last_import ? `Reads ${view.last_import} again (the picker opens if it moved)` : 'Pick the owned-blueprints export file you saved (you pick it again to confirm)'} and adds it to one character. Blueprints from the game logs or StarOrg Tools are never removed.
+          {view.last_import ? `Reads ${view.last_import} again (the picker opens if it moved)` : 'Pick the owned-blueprints export file you saved (you pick it again to confirm)'} and adds it to one character. Blueprints from the game logs or StarOrg Tools, or added by hand, are never removed.
         {/if}
         {#if view.shared_with}<span class="mt-1 block" data-testid="bp-shared-confirm">{target.channel} shares {view.shared_with}'s blueprints: this changes them on {view.shared_with} too.</span>{/if}
       </Dialog.Description>
@@ -157,7 +157,7 @@
           <Label for="reimport-replace" class="grid gap-0.5 font-normal">
             <span>Replace</span>
             <span class="text-muted-foreground text-[12px]">
-              {mode === 'rescan' ? 'Start every character empty: only what the logs show is kept (imported and StarOrg entries go).' : 'Remove what an earlier Smart Citizen import added and this export no longer has.'}
+              {mode === 'rescan' ? 'Start every character again: only what the logs show and what you added by hand is kept (imported and StarOrg entries go).' : 'Remove what an earlier Smart Citizen import added and this export no longer has.'}
             </span>
           </Label>
         </div>

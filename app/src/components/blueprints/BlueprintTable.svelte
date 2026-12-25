@@ -16,6 +16,7 @@
   import AwardBadge from './AwardBadge.svelte';
   import BlueprintDetail from './BlueprintDetail.svelte';
   import BlueprintHead from './BlueprintHead.svelte';
+  import OwnThis from './OwnThis.svelte';
   import Hl from './Hl.svelte';
   import AddedChip from './AddedChip.svelte';
   import OwnerChips from './OwnerChips.svelte';
@@ -243,6 +244,7 @@
               <div class="grid gap-3">
                 <BlueprintHead {ctx} row={r} inline>
                   {#snippet actions()}
+                    <OwnThis {ctx} row={r} />
                     <Button variant="outline" size="sm" onclick={onplan}><Columns2 aria-hidden="true" /> Open in Plan</Button>
                     <Button variant="ghost" size="icon-sm" aria-label="Collapse" title="Collapse (Esc)" onclick={() => collapse(r.key)}><X aria-hidden="true" /></Button>
                   {/snippet}

@@ -20,6 +20,7 @@ import {
   keepSelection,
   listSummary,
   loadView,
+  markable,
   ownState,
   ownersOf,
   parseView,
@@ -44,7 +45,7 @@ const names = (rows: { name: string }[]) => rows.map((r) => r.name);
 
 const mission = (title: string, over: Partial<BlueprintMission> = {}): BlueprintMission => ({ title, record: title.replace(/ /g, '_'), generator: `gen_${title.replace(/ /g, '_')}`, factions: [], reputation: [], systems: [], kinds: [], requires: null, contracts: 1, ...over });
 const earn = (m: number, over: Partial<BlueprintEarn> = {}): BlueprintEarn => ({ mission: m, award: 'chance', odds: '25%', variants: 1, pool: '4', pick: null, channels: ['LIVE'], ...over });
-const owner = (character: string, channel = 'LIVE'): BlueprintOwner => ({ channel, character, sources: ['log'], acquired: '2026-01-01T00:00:00Z', favorite: false, ambiguous: false });
+const owner = (character: string, channel = 'LIVE'): BlueprintOwner => ({ channel, character, sources: ['log'], acquired: '2026-01-01T00:00:00Z', marked: null, favorite: false, ambiguous: false });
 const mk = (name: string, over: Partial<BlueprintRow> = {}): BlueprintRow => ({
   key: `bp_${name.toLowerCase().replace(/ /g, '_')}`,
   name,
@@ -262,4 +263,28 @@ test('search highlight: every word, case-insensitive, overlaps merged', () => {
     { t: 'İx ', hit: false },
     { t: 'Mark', hit: true },
   ]);
+});
+
+test('"I own this": who can be marked, or why nobody can', () => {
+  const who = (id: string, ...channels: string[]) => ({ id, name: id, last_seen: null, channels });
+  const data = { characters: [who('pilot_a', 'LIVE'), who('alt_b', 'LIVE', 'PTU'), who('ptu_c', 'PTU'), who('unattributed', 'LIVE')] };
+  const r = mk('Mock Shield', { owners: [owner('alt_b', 'PTU')], maybe: [owner('pilot_a')] });
+  // Known on this channel only, never "unattributed"; maybe owned, or owned on another channel, can be marked.
+  assert.deepEqual(markable(data, r, 'LIVE', []), { who: ['pilot_a', 'alt_b'], why: null });
+  assert.deepEqual(markable(data, r, 'LIVE', ['alt_b']).who, ['alt_b']);
+  const had = mk('Mock Shield', { owners: [owner('pilot_a')] });
+  assert.deepEqual(markable(data, had, 'LIVE', []).who, ['alt_b']);
+  assert.deepEqual(markable(data, had, 'LIVE', ['pilot_a']), { who: [], why: null }, 'owned already: no button');
+  assert.match(markable(data, r, 'PTU', []).why!, /not in PTU's build \(only LIVE\)/);
+  assert.match(markable({ characters: [data.characters[3]!] }, r, 'LIVE', []).why!, /No character is known on LIVE yet/);
+  assert.match(markable(data, r, 'LIVE', ['ptu_c']).why!, /not known on LIVE/);
+  // An owned name that is no single blueprint: open the exact one instead.
+  assert.deepEqual(markable(data, mk('Twin', { record: null, channels: [] }), 'LIVE', []), { who: [], why: null });
+});
+
+test('a mark by hand names its channels and its own date, apart from the received one', () => {
+  const by = (channel: string, over: Partial<BlueprintOwner>) => ({ ...owner('pilot_a', channel), ...over });
+  const r = mk('Mock Shield', { owners: [by('LIVE', { sources: ['log'] }), by('PTU', { sources: ['manual'], acquired: null, marked: '2026-12-02T00:00:00Z' })] });
+  const o = ownersOf(r, { ownerChans: new Set(['LIVE', 'PTU']), chars: [], charName: (x) => x })[0]!;
+  assert.deepEqual([o.sources, o.markedOn, o.acquired, o.marked], [['log', 'manual'], ['PTU'], '2026-01-01T00:00:00Z', '2026-12-02T00:00:00Z']);
 });

@@ -410,6 +410,30 @@ impl Store {
         Ok(self.sets.get_mut(geid).expect("inserted above"))
     }
 
+    /// [`OwnedSet::rename_marks`] over every character; only sets that change are written.
+    /// A set that does not read is left alone.
+    pub fn rename_marks(
+        &mut self,
+        channel_data: &Path,
+        name_of: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<usize, String> {
+        let geids: Vec<String> = self.characters.characters.keys().cloned().collect();
+        let mut changed = 0;
+        for g in geids {
+            let set = match self.sets.get(&g) {
+                Some(s) => Ok(s.clone()),
+                None => super::load_set(channel_data, &g),
+            };
+            let Ok(mut set) = set else { continue };
+            let n = set.rename_marks(name_of);
+            if n > 0 {
+                *self.set_mut(channel_data, &g)? = set;
+                changed += n;
+            }
+        }
+        Ok(changed)
+    }
+
     /// Take a character's set out of the store; its file is removed on save.
     pub(crate) fn take_set(&mut self, channel_data: &Path, geid: &str) -> Result<OwnedSet, String> {
         let s = match self.sets.remove(geid) {
@@ -1195,6 +1219,7 @@ fn scan_file(
                 let src = Source {
                     kind: SOURCE_LOG.into(),
                     time,
+                    marked: None,
                     file: Some(rel.to_string()),
                 };
                 let set = match &owner {
@@ -1299,6 +1324,7 @@ fn backfill_line(
     let src = Source {
         kind: SOURCE_LOG.into(),
         time,
+        marked: None,
         file: Some(rel.to_string()),
     };
     let set = match &owner {
@@ -1679,6 +1705,7 @@ mod tests {
             Source {
                 kind: SOURCE_LOG.into(),
                 time: Some("2025-12-01T00:00:00.000Z".into()),
+                marked: None,
                 file: Some("logbackups/gone.log".into()),
             },
         );
@@ -2302,6 +2329,7 @@ mod tests {
                 Source {
                     kind: SOURCE_LOG.into(),
                     time: Some(t.into()),
+                    marked: None,
                     file: Some(f.into()),
                 },
             );
@@ -2364,6 +2392,7 @@ mod tests {
             Source {
                 kind: SOURCE_LOG.into(),
                 time: Some(time.into()),
+                marked: None,
                 file: Some(file.into()),
             },
         )
@@ -2561,6 +2590,7 @@ mod tests {
         let src = |t: &str, f: &str| Source {
             kind: SOURCE_LOG.into(),
             time: Some(t.into()),
+            marked: None,
             file: Some(f.into()),
         };
         let mut mine = OwnedSet::new(Some("1001"));
@@ -2576,6 +2606,7 @@ mod tests {
             Source {
                 kind: crate::blueprints::SOURCE_SMART_CITIZEN.into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );
@@ -2763,6 +2794,7 @@ mod tests {
             Source {
                 kind: crate::blueprints::SOURCE_SMART_CITIZEN.into(),
                 time: None,
+                marked: None,
                 file: None,
             },
         );
@@ -2772,6 +2804,7 @@ mod tests {
             Source {
                 kind: SOURCE_LOG.into(),
                 time: None,
+                marked: None,
                 file: Some("Game.log".into()),
             },
         );

@@ -880,14 +880,14 @@ fn diagnostics_name_ids_versions_and_kinds_only() {
         text,
         "example.night-flight 1.0.0 (sounds, look, panel)\n1 local pack folder(s) in packs/dev"
     );
-    for secret in [
+    for word in [
         "Pilot42",
         "SECRET",
         "Users",
         "Dim red",
         tmp.path().to_str().unwrap(),
     ] {
-        assert!(!text.contains(secret), "{secret}");
+        assert!(!text.contains(word), "{word}");
     }
 }
 

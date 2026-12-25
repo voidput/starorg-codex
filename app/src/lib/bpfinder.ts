@@ -121,8 +121,8 @@ export function sourceId(s: string): string {
   if (s.startsWith('starorg:')) return 'starorg';
   return s;
 }
-const SOURCE_LABELS: Record<string, string> = { log: 'Game log', 'smart-citizen': 'Smart Citizen', starorg: 'StarOrg' };
-const SOURCE_RANK = ['log', 'smart-citizen', 'starorg'];
+const SOURCE_LABELS: Record<string, string> = { log: 'Game log', 'smart-citizen': 'Smart Citizen', starorg: 'StarOrg', manual: 'Added by hand' };
+const SOURCE_RANK = ['log', 'smart-citizen', 'starorg', 'manual'];
 export const sourceLabel = (id: string) => SOURCE_LABELS[id] ?? id;
 /** A stored source for display: `StarOrg (Org)` keeps the org name. */
 export const sourceText = (s: string) => (s.startsWith('starorg:') ? `StarOrg (${s.slice(8)})` : sourceLabel(sourceId(s)));
@@ -339,6 +339,8 @@ export interface ViewCtx {
   /** Channels in view (the current one, or all). */
   channels: string[];
   characterName: (id: string) => string;
+  /** A row just marked by hand, or unmarked, stays listed while it is open, whatever the filters say. */
+  keep?: string | null;
   /** Group the rows by category (the Collection). */
   byKind?: boolean;
 }
@@ -554,7 +556,7 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
     facets[f] = [...ids].map((id) => ({ id, label: labels[f](id), count: counts[f].get(id) ?? 0, on: p[f].includes(id) })).sort(order[f]);
   }
 
-  const hits = evals.filter((e) => e.ownedOk && passAll(e));
+  const hits = evals.filter((e) => (e.ownedOk && passAll(e)) || e.r.key === ctx.keep);
   const sorted = sortRows(hits, p, s.words.length > 0);
   return { rows: sorted.map((e) => e.r), groups: ctx.byKind ? byKind(sorted) : null, facets, owned, total: rows.length };
 }
@@ -579,6 +581,9 @@ export function acquired(owners: BlueprintOwner[]): string | null {
   for (const o of owners) if (o.acquired && (best === null || o.acquired < best)) best = o.acquired;
   return best;
 }
+
+/** Earliest time the player marked it by hand, over these owners. */
+export const markedAt = (owners: BlueprintOwner[]): string | null => owners.reduce<string | null>((best, o) => (o.marked && (best === null || o.marked < best) ? o.marked : best), null);
 
 /** Distinct characters among the owners in view. */
 export const ownerCount = (owners: BlueprintOwner[]) => new Set(owners.map((o) => o.character)).size;

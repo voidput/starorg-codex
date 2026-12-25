@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * The "Open telemetry display" button, the same one everywhere it is
+   * The "Open cockpit" button, the same one everywhere it is
    * (docs/plans/specs/telemetry-interactive-cockpit.md section 7). The button opens what was
    * opened last (a display or a set) or closes it (lib/displaySets.ts `buttonDoes`); the arrow
-   * beside it lists the screens (yours, ready-made, packs), the saved sets and Close all. A screen
-   * opens in a display of its own; with all of them open the list says so.
+   * beside it lists Close all, the saved sets, the cockpits (yours, ready-made, packs), Classic
+   * pages, and "All cockpits…", the page. A cockpit opens in a display of its own; with all of them
+   * open the list says so (Cockpits offers to replace one).
    */
   import { DropdownMenu } from 'bits-ui';
   import Check from '@lucide/svelte/icons/check';
@@ -15,6 +16,8 @@
   import { designer } from '@/lib/designer/store.svelte';
   import { countText } from '@/lib/displaySets';
   import { DISPLAY_SLOTS } from '@/lib/display';
+  import { app } from '@/lib/stores/app.svelte';
+  import { telePanels } from '@/lib/stores/telePanels.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { displays } from '@/lib/stores/displays.svelte';
   import { cn } from '@/lib/utils';
@@ -43,7 +46,7 @@
   </DropdownMenu.Item>
 {/snippet}
 
-<div class="inline-flex w-fit" role="group" aria-label="Telemetry display">
+<div class="inline-flex w-fit" role="group" aria-label="Cockpit displays">
   <Button size="sm" {variant} class={cn('rounded-r-none', className)} onclick={() => void displays.toggle()} disabled={displayWin.busy}>
     <MonitorUp aria-hidden="true" />
     <span class="max-w-60 truncate">{displays.button.label}</span>
@@ -51,7 +54,7 @@
   <DropdownMenu.Root bind:open>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
-        <Button {...props} size="sm" {variant} class={cn('-ml-px rounded-l-none px-1.5', className)} aria-label="Pick a screen or a display set" disabled={displayWin.busy}><ChevronDown aria-hidden="true" /></Button>
+        <Button {...props} size="sm" {variant} class={cn('-ml-px rounded-l-none px-1.5', className)} aria-label="Pick a cockpit or a display set" disabled={displayWin.busy}><ChevronDown aria-hidden="true" /></Button>
       {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal>
@@ -72,18 +75,17 @@
           </DropdownMenu.Group>
           <DropdownMenu.Separator class="bg-border -mx-1 my-1 h-px" />
         {/if}
-        {#if displays.free === null}<p class="px-2 py-1.5 text-[12px]">All {DISPLAY_SLOTS.length} displays are open. Close one to open another screen.</p>{/if}
-        <DropdownMenu.Group>
-          <DropdownMenu.GroupHeading class={HEAD}>Open a screen</DropdownMenu.GroupHeading>
-          {@render screen(null, 'Classic pages')}
-        </DropdownMenu.Group>
+        {#if displays.free === null}<p class="px-2 py-1.5 text-[12px]">All {DISPLAY_SLOTS.length} displays are open. Close one, or replace one on Cockpits.</p>{/if}
         {#each groups as g (g.key)}
           <DropdownMenu.Group>
             <DropdownMenu.GroupHeading class={HEAD}>{g.label}</DropdownMenu.GroupHeading>
             {#each g.screens as s (s.id)}{@render screen(s.id, s.name)}{/each}
           </DropdownMenu.Group>
         {/each}
-        {#if !designer.loaded}<p class="text-muted-foreground px-2 py-1.5 text-[12px]" role="status">Reading your screens…</p>{/if}
+        {#if !designer.loaded}<p class="text-muted-foreground px-2 py-1.5 text-[12px]" role="status">Reading your cockpits…</p>{/if}
+        <DropdownMenu.Separator class="bg-border -mx-1 my-1 h-px" />
+        {@render screen(null, 'Classic pages')}
+        <DropdownMenu.Item class={ITEM} onSelect={() => (telePanels.quickOpen = false, app.go('tele-screens'))}>All cockpits…</DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>

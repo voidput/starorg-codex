@@ -1221,6 +1221,7 @@
             "channel": "PTU",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -1507,6 +1508,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -1517,6 +1519,7 @@
             "channel": "PTU",
             "character": "1000000000003",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -1792,6 +1795,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "import:smart-citizen"
             ]
@@ -1939,6 +1943,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -1982,6 +1987,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2027,6 +2033,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2065,6 +2072,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2110,6 +2118,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2168,6 +2177,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "starorg:Test Org"
             ]
@@ -2247,6 +2257,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "import:smart-citizen"
             ]
@@ -2339,6 +2350,7 @@
             "channel": "PTU",
             "character": "1000000000003",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2396,6 +2408,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2406,6 +2419,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2416,6 +2430,7 @@
             "channel": "HOTFIX",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2426,6 +2441,7 @@
             "channel": "PTU",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2713,6 +2729,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -2860,6 +2877,7 @@
             "channel": "LIVE",
             "character": "unattributed",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -3355,6 +3373,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -3614,6 +3633,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "import:smart-citizen"
             ]
@@ -3753,6 +3773,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -3794,6 +3815,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -3837,6 +3859,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -3874,6 +3897,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -3917,6 +3941,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -3972,6 +3997,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "starorg:Test Org"
             ]
@@ -4047,6 +4073,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "import:smart-citizen"
             ]
@@ -4166,6 +4193,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -4176,6 +4204,7 @@
             "channel": "LIVE",
             "character": "1000000000002",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -4446,6 +4475,7 @@
             "channel": "LIVE",
             "character": "1000000000001",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -4585,6 +4615,7 @@
             "channel": "LIVE",
             "character": "unattributed",
             "favorite": false,
+            "marked": null,
             "sources": [
               "log"
             ]
@@ -38461,6 +38492,14 @@
       "symbol": "*"
     },
     "warnings": []
+  },
+  "set_blueprint_owned": {
+    "changed": true,
+    "channel": "LIVE",
+    "character": "1000000000001",
+    "character_name": "Pilot_A",
+    "name": "Test Sniper",
+    "owned": true
   },
   "set_mcp_enabled": {
     "channels": [

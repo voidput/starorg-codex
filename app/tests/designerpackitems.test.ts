@@ -282,13 +282,16 @@ test('the designs repository’s screens read whole', { skip: !process.env.CODEX
   assert.ok(n > 0);
 });
 
-test('the Screens page and the Designer list the packs’ screens with the same component', () => {
+test('Cockpits and the Designer list the packs’ screens with the same component', () => {
   const src = (f: string) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8');
-  const page = src('screens/ScreensOverviewScreen.svelte');
-  assert.match(page, /<PackScreens [^\n]*onDisplay\b/);
+  const page = src('screens/CockpitsScreen.svelte');
+  assert.match(page, /<PackScreens \{sample\}>\s*\{#snippet actions\(it, pack\)\}<OpenOn /);
   assert.match(src('designer/ScreensTab.svelte'), /<PackScreens /);
   // Yours first, then the packs'; "none yet" belongs to yours only, so the packs show without any.
-  assert.ok(page.indexOf('<ReadyMade ') > page.indexOf('id="screens-yours"') && page.indexOf('<ReadyMade ') < page.indexOf('<PackScreens '));
+  assert.ok(page.indexOf('<ReadyMade>') > page.indexOf('id="screens-yours"') && page.indexOf('<ReadyMade>') < page.indexOf('<PackScreens '));
   assert.ok(page.indexOf('id="screens-yours"') < page.indexOf('<PackScreens '));
-  assert.ok(page.lastIndexOf('</section>') < page.indexOf('<PackScreens '));
+  // Yours shows only when there are any; Classic pages come last, then the settings, closed.
+  assert.match(page, /\{#if designer\.designs\.length\}\s*<section[^>]*aria-labelledby="screens-yours"/);
+  assert.ok(page.indexOf('<PackScreens ') < page.indexOf('id="screens-classic"') && page.indexOf('id="screens-classic"') < page.indexOf('<DisplaySettings />'));
+  assert.match(page, /let settings = \$state\(false\);/);
 });
