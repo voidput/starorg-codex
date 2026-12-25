@@ -10470,6 +10470,64 @@
     "state": "applies",
     "title": "Short component labels (copy)"
   },
+  "design_draft_answer": false,
+  "design_draft_save": null,
+  "design_drafts_event": "design-drafts",
+  "design_drafts_get": {
+    "drafts": [],
+    "on": false,
+    "pictures": [],
+    "too_many": false
+  },
+  "design_drafts_waiting": {
+    "drafts": [
+      {
+        "answered": true,
+        "created": 1767000000,
+        "document": {
+          "format": "starorg-codex-layout",
+          "kind": "look",
+          "looks": [
+            {}
+          ],
+          "name": "Night shift",
+          "version": 1
+        },
+        "id": "draft-00112233445566aa",
+        "kind": "look",
+        "name": "Night shift",
+        "own": {
+          "l0": "look-1"
+        },
+        "replaces": {
+          "id": "look-1",
+          "rev": 3
+        },
+        "round": 2,
+        "updated": 1767000060
+      }
+    ],
+    "on": true,
+    "pictures": [
+      {
+        "document": {
+          "format": "starorg-codex-layout",
+          "kind": "look",
+          "looks": [
+            {}
+          ],
+          "name": "Night shift",
+          "version": 1
+        },
+        "id": "picture-00112233445566bb",
+        "page": 1,
+        "shape": "wide",
+        "width": 960
+      }
+    ],
+    "too_many": false
+  },
+  "design_picture_answer": false,
   "dev_add_source": [
     {
       "build": "4.10.0-mock",

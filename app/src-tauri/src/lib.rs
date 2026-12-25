@@ -46,6 +46,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(contract::telemetry::ScreenHolds::default())
         // The `starorg-codex://open/...` link waiting for the UI (crate::openlink).
         .manage(openlink::PendingOpen::default())
+        // The watch over an assistant's cockpit drafts, while its switch is on.
+        .manage(contract::design_drafts::DraftsWatch::default())
         // The telemetry display window may call only its own commands (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![
             commands::list_channels,

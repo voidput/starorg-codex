@@ -13,6 +13,7 @@
 
 pub mod assets;
 pub mod cockpit;
+pub mod design_drafts;
 pub mod dev;
 pub mod devices;
 pub mod finder;
@@ -86,7 +87,8 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
-/// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
+/// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
+/// [`design_drafts::DesignDraftsBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -99,6 +101,7 @@ pub trait Backend:
     + joysticks::JoystickBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
+    + design_drafts::DesignDraftsBackend
     + Send
     + Sync
     + 'static
@@ -836,6 +839,10 @@ macro_rules! contract_handler {
             $crate::contract::packs::packs_export,
             $crate::contract::cockpit::cockpit_layouts_get,
             $crate::contract::cockpit::cockpit_layouts_save,
+            $crate::contract::design_drafts::design_drafts_get,
+            $crate::contract::design_drafts::design_draft_answer,
+            $crate::contract::design_drafts::design_draft_save,
+            $crate::contract::design_drafts::design_picture_answer,
         ]
     };
 }
@@ -1129,6 +1136,10 @@ pub const COMMAND_NAMES: &[&str] = &[
     "packs_export",
     "cockpit_layouts_get",
     "cockpit_layouts_save",
+    "design_drafts_get",
+    "design_draft_answer",
+    "design_draft_save",
+    "design_picture_answer",
 ];
 
 #[cfg(test)]

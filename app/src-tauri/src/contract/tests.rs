@@ -344,6 +344,7 @@ fn samples() -> Value {
         .chain(super::tests_joysticks::joystick_samples())
         .chain(super::tests_packs::packs_samples())
         .chain(super::cockpit::tests::cockpit_samples())
+        .chain(super::design_drafts::tests::design_draft_samples())
     {
         v[k] = x;
     }
@@ -1845,7 +1846,8 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::devices::{name},"))
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
                 || src.contains(&format!("$crate::contract::packs::{name},"))
-                || src.contains(&format!("$crate::contract::cockpit::{name},")),
+                || src.contains(&format!("$crate::contract::cockpit::{name},"))
+                || src.contains(&format!("$crate::contract::design_drafts::{name},")),
             "{name} missing from contract_handler!"
         );
     }

@@ -284,6 +284,12 @@ interface Samples {
   cockpit_layouts_get: T.CockpitLayoutsView;
   cockpit_layouts_save: T.CockpitLayoutsView;
   cockpit_layouts_event: string;
+  design_drafts_get: T.DesignDraftsView;
+  design_drafts_waiting: T.DesignDraftsView;
+  design_draft_answer: boolean;
+  design_draft_save: T.CockpitLayoutsView | null;
+  design_picture_answer: boolean;
+  design_drafts_event: string;
   telemetry_bridge_status: T.TelemetryBridgeStatus;
   telemetry_bridge_configure: T.TelemetryBridgeStatus;
   telemetry_bridge_triggers: T.TelemetryBridgeStatus;

@@ -2455,6 +2455,7 @@ export type * from './relay';
 export type * from './open';
 export type * from './lan';
 export type * from './cockpit';
+export type * from './designDrafts';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';

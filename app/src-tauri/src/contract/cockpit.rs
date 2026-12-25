@@ -65,6 +65,10 @@ pub struct CockpitDoc {
     /// (crate::overlay::panels) only while its switch is on.
     #[serde(default)]
     pub overlays: BTreeMap<String, Json>,
+    /// What the last Replace of an assistant's draft wrote over, so the player can bring it back
+    /// (docs/plans/specs/mcp-cockpit-designs.md). In this file, so one write does both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Json>,
 }
 
 impl CockpitDoc {
@@ -76,6 +80,7 @@ impl CockpitDoc {
             looks: BTreeMap::new(),
             layouts: Vec::new(),
             overlays: BTreeMap::new(),
+            before: None,
         }
     }
 }
@@ -191,6 +196,9 @@ pub fn check_envelope(doc: &CockpitDoc) -> Result<(), AppError> {
     }
     if doc.layouts.iter().any(|l| !l.is_object()) {
         return Err(invalid("Each layout is an object."));
+    }
+    if doc.before.as_ref().is_some_and(|b| !b.is_object()) {
+        return Err(invalid("before is not an object."));
     }
     for (id, body) in &doc.overlays {
         if !crate::designer::panel_overlay::is_panel_slot(id) {
@@ -522,6 +530,11 @@ pub(crate) mod tests {
         assert!(!ok(&d));
         d.layouts = vec![json!(3)];
         assert!(!ok(&d));
+        let mut d = CockpitDoc::empty();
+        d.before = Some(json!([]));
+        assert!(!ok(&d));
+        d.before = Some(json!({"any": "object"}));
+        assert!(ok(&d));
         // Content is TypeScript's: any object passes here.
         let mut d = CockpitDoc::empty();
         d.panels.insert(

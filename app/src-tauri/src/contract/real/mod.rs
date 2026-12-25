@@ -17,6 +17,7 @@ mod assets;
 mod caches;
 mod cockpit;
 pub(crate) mod convert;
+mod design_drafts;
 mod dev;
 mod devices;
 mod diag;

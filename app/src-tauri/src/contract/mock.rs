@@ -4702,6 +4702,13 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
     out
 }
 
+/// No folder: the mock has no assistant.
+impl super::design_drafts::DesignDraftsBackend for MockBackend {
+    fn design_drafts_folder(&self) -> Option<starorg_mcp::designs::drafts::Drafts> {
+        None
+    }
+}
+
 impl super::cockpit::CockpitBackend for MockBackend {
     fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
         super::cockpit::CockpitStore::Memory(&self.cockpit)
