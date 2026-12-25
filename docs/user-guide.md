@@ -1918,8 +1918,11 @@ first when your designs were saved after the assistant read them. **Discard** th
 you look, a newer version of the draft does not come in by itself: **Show the newer version** does that.
 
 After a Replace the page keeps the version before it: **Bring it back** swaps the two, also after a
-restart of the app, and again if you change your mind. One such version is kept, of the last Replace;
-**Forget it** removes it.
+restart of the app, and again if you change your mind. One such version is kept. When
+your assistant changes the same design again and you did not edit it in between, your own version from
+before its first change stays the kept one; else the new one takes its place, and the page says so beside
+**Replace**. If you deleted the design since, **Bring it back** puts it back and keeps the panels and looks you
+have now. **Forget it** removes the kept version.
 
 The assistant can ask for a picture of a draft or a design, to check its own work. The app draws it with
 sample values, never from your screen, and only while its window is open.

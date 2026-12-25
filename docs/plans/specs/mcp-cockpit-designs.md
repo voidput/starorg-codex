@@ -59,7 +59,9 @@ Annotations: all but `design_draft` are read-only; `design_draft` is not destruc
   catalogue and parsers, and built into the MCP crate. A test fails when it is out of date, as
   for `samples.gen.json`.
 - A draft is one file in the app's data folder (`design-drafts/<id>.json`, atomic write). At most
-  16 wait; 256 KB and 32 levels of nesting for each document; older than 14 days are removed.
+  16 wait; 256 KB and 32 levels of nesting for each document; older than 14 days are
+  removed: when the app starts, when the switch is turned off and with every new draft (no timer). With the
+  switch off, drafts that wait stay until then.
 - The main window watches the folder, parses the draft as an import, shows the card, and writes the
   result beside it for `design_draft_status`. With the app closed the status is "waiting for
   the app".
@@ -67,9 +69,20 @@ Annotations: all but `design_draft` are read-only; `design_draft` is not destruc
   written over without asking. The version before it can be brought back.
 - The version before it goes into the layouts file itself, as `before`, in the same save as the Replace:
   one atomic write, so there is no state in which one is saved and the other lost, and it survives a
-  restart. **Bring it back** puts it in and the replaced one in its place. One is kept, of the
-  last Replace. Items the Replace had added go again unless something uses them by now. An older version of
+  restart. **Bring it back** puts it in and the replaced one in its place. One is kept. Items the Replace had added go again unless something uses them by now. An older version of
   the app does not know `before` and drops it at its next save.
+- **A second Replace keeps the player's own version.** `before.wrote` marks (length and CRC-32 of the
+  items) what the Replace left. While the same item is replaced again and still has that mark, `before`
+  stays, and items only the second one touches join it as they are now. Edited in between, or another item: a new
+  `before`, and the card says beside Replace which kept version goes. After **Bring it back** the kept one
+  is the assistant's (`theirs`), so the next Replace takes the player's version again.
+- A design deleted since: bringing it back keeps the panels and looks that are there (`before` with
+  `design: null` and the design's name). Bringing that back takes the design out again. `before` goes only when
+  nothing at all is there to keep. Panels other designs use too are named, as for Replace.
+- **A panel the draft names but does not carry** is "not there" on the card and stays so after saving: its ref
+  becomes an id nothing has, unless it is built in or the changed design uses it already. Else a draft
+  could bring in one of the player's or a pack's panels, with buttons the card never showed. Looks: the default look.
+- A designs file of a newer app version: the card says so, and nothing can be saved.
 - **Only what the player saw is saved.** The card keeps the round it was opened with; a newer one is
   told ("A newer version of this draft arrived") and comes in on a click. Saving names the round and runs
   in Rust with the drafts folder locked (`Drafts::finish`): check the round, save the layouts, write the
@@ -136,7 +149,7 @@ sizes and times, every ten seconds in a crowded folder, nothing at all while the
 
 The picture is the app's own drawing in a place off the screen, cloned with the app's CSS and fonts
 into an SVG and painted on a canvas (`lib/designer/picture.ts`): no new dependency, the CSP as it is, and
-nothing loaded. It needs the window to be laid out, so with the window in the tray the answer says so.
+nothing loaded. Every time of day in it is UTC (`lib/designer/zone.ts`), so it does not say the time zone. It needs the window to be laid out, so with the window in the tray the answer says so.
 
 The switch is `[mcp] design_drafts = true` in `config.toml` (absent: off), written by the command
 `set_mcp_design_drafts` and shown as `McpStatus.design_drafts`. Both transports read it at every

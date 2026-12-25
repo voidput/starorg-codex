@@ -451,11 +451,12 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   The app reads it as an import (T17's parser rules): dangerous actions out unless ticked, every button
   with its real action, identity signals named. A save names the round the player saw and runs with the
   folder locked, so an unseen round is never saved; a Replace names what else uses a panel, asks when the
-  file was saved since the assistant read it, and keeps the version before. `design_picture` is drawn from
+  file was saved since the assistant read it, and keeps the player's own version. A panel the draft names but
+  does not carry stays missing after a save, so no button gets in that the card did not list. `design_picture` is drawn from
   the document with sample values, never from the screen; the page's rules (CSP) stay as they are.
 - Rule: R20 holds: no design tool reads the bus. Names and texts of the player's designs do leave to
   the client: the switch and the privacy page say so. Answers carry only the fields the designer
-  knows, no path, no device or monitor name; a clock in a picture shows UTC.
+  knows, no path, no device or monitor name; every time in a picture is UTC.
 - Check: `crates/starorg-mcp/tests/designs.rs` (both transports: off means neither listed nor callable;
   the layouts file byte for byte after every tool; caps, links, ids, floods, a shared list of bad
   examples that the app's parser reads too), `contract/design_drafts.rs` (rounds, the watch ending with the

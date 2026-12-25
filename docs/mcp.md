@@ -433,7 +433,8 @@ lists the tools once, when it connects, needs a reconnect after the switch is tu
 - **Pictures** need the app open, with its window not minimized or in the tray. No side is over 1280
   pixels. The app is asked through a file in the drafts folder; without an answer in 12 seconds the
   tool says to open StarOrg Codex.
-- **Limits:** a document of 256 KB and 32 levels, 16 drafts at once, 14 days. A design larger than
+- **Limits:** a document of 256 KB and 32 levels, 16 drafts at once; older than 14 days they go at the app's next
+  start, when the switch is turned off or with the next draft. A design larger than
   that reads, and says that it cannot be handed back. Drafts are in the app's data folder, in
   `design-drafts/`. When too many other files lie there the tools and the Cockpits page say so; it works
   again once they are gone.

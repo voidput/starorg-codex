@@ -215,8 +215,10 @@ assistant on your computer ask read-only questions about your game data ([detail
   assistant your cockpit designs, panels and looks: their names and every text you typed into them,
   and a drawing with made-up values when it asks for one. No live values, no character names,
   no names of your devices or screens. What it hands in waits in the app's data folder
-  (`design-drafts/`, 16 at most, 14 days) until you save or discard it; an assistant that runs in
-  the cloud sends what it read to its provider.
+  (`design-drafts/`, 16 at most) until you save or discard it, also while the switch is off. Drafts
+  older than 14 days, and the app's answers to them, are deleted when the app starts, when you turn the switch
+  off and when a new draft comes in. Times of day in a drawing are UTC, not your time zone. An assistant
+  that runs in the cloud sends what it read to its provider.
 - It makes no network request, unless you start the command-line server with `--online`
   (below). The app's server listens on `127.0.0.1` only (other computers cannot reach it) and
   needs a token that is made fresh each time it starts. It is off at every start of the app.
