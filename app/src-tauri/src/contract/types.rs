@@ -2499,6 +2499,9 @@ pub struct FleetHull {
     /// Cargo grid SCU of the stock loadout; `None` when the game data has none or the
     /// records disagree.
     pub cargo_scu: Option<f64>,
+    /// The ship's own record (`AEGS_Gladius`), which is its StarOrg Lab id; `None` when
+    /// several records share the name.
+    pub record: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3016,6 +3019,60 @@ impl ExternalLink {
             Self::StoreUpdates => "Opened the Microsoft Store app".into(),
             _ => format!("Opened the {} link in the browser", self.label()),
         }
+    }
+}
+
+/// "Open in Lab": a StarOrg Lab page on one record. The webview names the page and the record's
+/// id; Rust builds the address and refuses an id that is not plain (`starorg_core::lab`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LabRequest {
+    /// `LIVE` or `PTU`: the Lab has no other data.
+    pub channel: String,
+    pub target: LabTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum LabTarget {
+    /// [`FleetHull::record`].
+    Ship { page: LabShipPage, record: String },
+    /// A key of `MineralDetail.ores`, on the map's mining tab.
+    Ore { ore: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LabShipPage {
+    TimeToKill,
+    Missiles,
+    FireTargets,
+}
+
+impl LabRequest {
+    /// The page's address; `None` for another channel or an id that is not plain.
+    pub fn url(&self) -> Option<String> {
+        use starorg_core::lab::{self, ShipPage};
+        match &self.target {
+            LabTarget::Ship { page, record } => {
+                let page = match page {
+                    LabShipPage::TimeToKill => ShipPage::TimeToKill,
+                    LabShipPage::Missiles => ShipPage::Missiles,
+                    LabShipPage::FireTargets => ShipPage::FireTargets,
+                };
+                lab::ship(&self.channel, page, record)
+            }
+            LabTarget::Ore { ore } => lab::ore(&self.channel, ore),
+        }
+    }
+
+    /// [`Self::url`], or the error both backends answer.
+    pub fn checked_url(&self) -> CmdResult<String> {
+        self.url().ok_or_else(|| {
+            AppError::new(
+                ErrorCode::Invalid,
+                "StarOrg Lab has no page for this. It covers LIVE and PTU.",
+            )
+        })
     }
 }
 

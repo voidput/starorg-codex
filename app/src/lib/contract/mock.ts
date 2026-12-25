@@ -2213,6 +2213,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },
+    open_lab: () => {
+      addLog('info', null, null, 'Opened StarOrg Lab');
+      return null;
+    },
     ...createUpdateMock(() => settings, params),
   };
 
