@@ -47,7 +47,7 @@ Nothing reaches a cockpit, a phone or an overlay before that click.
 | `design_guide` | How a design is built: screen shapes, element kinds and their fields, signals by family, action names, looks, limits, one small example. By topic, so an answer stays small |
 | `designs_list` | The player's designs, panels and looks, and the ready-made ones: id, name, kind, shape |
 | `design_read` | One of them in full, in the Share file format |
-| `design_draft` | Hands in a new design, panel or look, or a changed one (`replaces`: the id and the revision it was read at). Answers with a draft id and what the first check found |
+| `design_draft` | Hands in a new design, panel or look, or a changed one (`replaces`: the id and the revision it was read at; `own`: see below). `draft`: takes the place of an earlier draft. Answers with a draft id and what the first check found |
 | `design_picture` | A drawing of a draft or a design with sample values (PNG), so the assistant sees its own layout. Needs the app open; else it says so |
 | `design_draft_status` | What the app made of it: dropped or unknown parts by element, or waiting, saved, discarded |
 
@@ -59,13 +59,56 @@ Annotations: all but `design_draft` are read-only; `design_draft` is not destruc
   catalogue and parsers, and built into the MCP crate. A test fails when it is out of date, as
   for `samples.gen.json`.
 - A draft is one file in the app's data folder (`design-drafts/<id>.json`, atomic write). At most
-  16 wait; 256 KB each; older than 14 days are removed.
+  16 wait; 256 KB and 32 levels of nesting for each document; older than 14 days are removed.
 - The main window watches the folder, parses the draft as an import, shows the card, and writes the
   result beside it for `design_draft_status`. With the app closed the status is "waiting for
   the app".
 - **Replace** goes through `itemChange` and `base_rev`: a design changed since it was read is not
   written over without asking. The version before it can be brought back.
 - An iteration replaces its own draft (same draft id), so ten tries are one card.
+- A Share file names its own panels and looks `u0`, `l0`..., so it does not say which of them are
+  the player's changed ones. `design_read` therefore also gives `own` (`{"u0": "panel-1"}`), and
+  `design_draft` takes it back beside `replaces`. **Replace** writes those items over the player's
+  and adds the others as new. Without `own` every panel and look of the draft is new.
+- `replaces` with an older revision is taken and told (`changed_since`): the app asks, as for
+  any edit. A ready-made item cannot be replaced.
+
+## File formats
+
+For the app side (steps 4 and 5). The Rust API is `starorg_mcp::designs::drafts` (`Drafts::new`,
+`list`, `read`, `write_result`, `remove`, `clean_up`, `dir` for the watcher); the app does not
+open the files itself. Writes take `<data>/locks/design-drafts.lock`.
+
+`design-drafts/<id>.json`, `<id>` = `draft-` and 16 hex digits:
+
+| Field | Holds |
+|---|---|
+| `format`, `version` | `starorg-codex-design-draft`, 1 |
+| `id`, `kind`, `name` | `kind`: `design`, `panel` or `look` (`overlay` later); `name` is only to show |
+| `created`, `updated` | Unix seconds |
+| `round` | 1, and one more for each iteration |
+| `replaces` | `{id, rev}`, only for a change |
+| `own` | Only for a change of a design: the document's refs to the player's ids |
+| `found` | What the first check said, `[{path, what, detail}]` |
+| `document` | The Share file. Untrusted: read it with `buildPreview`, as an import |
+
+`design-drafts/<id>.result.json`, the app's answer:
+
+| Field | Holds |
+|---|---|
+| `format`, `version` | `starorg-codex-design-draft-result`, 1 |
+| `id`, `round` | The round it is about. An answer to an earlier round does not count |
+| `state` | `shown`, `unreadable`, `saved` or `discarded` |
+| `error`, `parts` | Why it is unreadable; what the import dropped or changed, as `found` |
+| `saved_as` | With `saved`: the id of the player's item |
+
+`write_result` with `saved` or `discarded` also removes the draft; the answer stays 14 days for
+`design_draft_status`. It writes nothing and says `false` when the draft is gone or has a newer round:
+read it again. The assistant reads `error` and `parts`: no paths, device names or live values in them.
+
+The switch is `[mcp] design_drafts = true` in `config.toml` (absent: off), written by the command
+`set_mcp_design_drafts` and shown as `McpStatus.design_drafts`. Both transports read it at every
+list and call; a client that lists tools only once at its start needs a reconnect to see them.
 
 ## Privacy
 
