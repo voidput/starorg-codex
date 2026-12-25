@@ -261,8 +261,8 @@ fn no_password_asked_sends_no_authentication() {
 
 #[test]
 fn adding_the_same_overlay_again_updates_its_own_source_only() {
-    // Another overlay's source, this one's (with options in its URL), and the user's own
-    // browser source (no prefix: never read).
+    // Another overlay's source, this one's (with options in its URL), and one the user made by
+    // hand: the app's own is found first, so the other is never read.
     let (addr, h) = fake(|mut ws| {
         hello(&mut ws, false);
         identified(&mut ws);
@@ -323,6 +323,81 @@ fn adding_the_same_overlay_again_updates_its_own_source_only() {
             .all(|m| !m.contains("CreateInput") && !m.contains("CreateSceneItem")),
         "{more:?}"
     );
+}
+
+#[test]
+fn a_source_made_by_hand_is_updated_not_duplicated() {
+    // No name of the app's shows this overlay: the others are read, and the one at its address
+    // is updated under its own name. A private link in between is compared and nothing more.
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        let asked = sources(
+            &mut ws,
+            &[
+                ("Tips", "https://alerts.example/box?token=private"),
+                ("Codex alerts", "http://localhost:8768/o/alerts?bg=none"),
+                (
+                    "StarOrg Codex: Ship status bar",
+                    "http://127.0.0.1:8768/o/ship-bar",
+                ),
+            ],
+        );
+        let set = answer(&mut ws, "SetInputSettings", true, 100, "", json!({}));
+        answer(
+            &mut ws,
+            "GetSceneItemId",
+            true,
+            100,
+            "",
+            json!({"sceneItemId": 3}),
+        );
+        (asked, set, rest(&mut ws))
+    });
+    assert_eq!(
+        add(addr, None, &spec(true)),
+        Ok(Added::Updated {
+            name: "Codex alerts".into(),
+            added_to: None,
+        })
+    );
+    let (asked, set, more) = h.join().unwrap();
+    assert_eq!(
+        asked,
+        ["StarOrg Codex: Ship status bar", "Tips", "Codex alerts"]
+    );
+    assert_eq!(set["inputName"], "Codex alerts");
+    assert_eq!(
+        set["inputSettings"]["url"],
+        "http://127.0.0.1:8768/o/alerts"
+    );
+    assert!(more.is_empty(), "{more:?}");
+}
+
+#[test]
+fn a_source_gone_since_the_list_is_passed_over() {
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        let list = json!({"inputs": [{"inputName": "Old page", "inputKind": "browser_source"}]});
+        answer(&mut ws, "GetInputList", true, 100, "", list);
+        answer(
+            &mut ws,
+            "GetInputSettings",
+            false,
+            600,
+            "No source was found.",
+            json!({}),
+        );
+        answer(&mut ws, "CreateInput", true, 100, "", json!({}));
+    });
+    assert!(matches!(
+        add(addr, None, &spec(false)),
+        Ok(Added::Created { .. })
+    ));
+    h.join().unwrap();
 }
 
 #[test]
