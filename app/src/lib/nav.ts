@@ -76,7 +76,8 @@ export const NAV_ITEMS = NAV.flatMap((g) => g.items);
 /**
  * The Cockpit group (docs/plans/specs/cockpit-group.md), between Game and Dev, as a small tree: a
  * parent is a page of its own, with the pages under it in a branch. While Live telemetry is off it
- * is one entry, Live telemetry, whose page says how to turn it on. Live telemetry keeps the
+ * is one entry, Live telemetry, whose page says how to turn it on (in the palette; the sidebar
+ * lists nothing that is off, `sidebarGroups`). Live telemetry keeps the
  * Experimental badge; Missions & stats is the same screen with the other tabs.
  */
 export const COCKPIT_GROUP: NavGroup = {
@@ -108,7 +109,7 @@ export const COCKPIT_GROUP: NavGroup = {
       description: 'Yours, ready-made ones and those from packs: open one on a second screen or a phone, display sets and settings',
       key: '',
       children: [
-        { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs for a second screen, a tablet or a touch strip', key: '' },
+        { id: 'tele-designer', label: 'Designer', description: 'Make your own panels, looks and screen designs, and choose alerts and their sounds', key: '' },
       ],
     },
   ],
@@ -156,7 +157,7 @@ export interface CockpitParts {
   devices: boolean;
   /** Joystick slots is on: Joysticks shows. */
   joysticks?: boolean;
-  /** Ways of sharing this build does not have (never one that is only off: that stays, dimmed). */
+  /** Ways of sharing this build does not have (one that is only off is left out by `sidebarGroups` alone). */
   without: readonly ShareScreenId[];
 }
 const NO_DEVICES: CockpitParts = { devices: false, without: [] };
@@ -177,6 +178,21 @@ export function navGroups(dev: boolean, telemetry: boolean | null = null, parts:
   const middle = [...(telemetry === null ? [] : [cockpit]), ...(dev ? [DEV_GROUP] : [])];
   const last = dev ? { ...app, items: app.items.map((i) => (i.id === 'settings' ? { ...i, key: '0' } : i)) } : app;
   return [...NAV.slice(0, -1), ...middle, last];
+}
+
+/**
+ * What the sidebar lists of [navGroups]: nothing that is off (owner, 2026-12-25). `off` holds the
+ * ways of sharing that are off or not read yet; Live telemetry off takes the whole group with it,
+ * but Joysticks, which does not need it. The page on show stays listed while it is on show, so
+ * turning a thing off never takes the entry from under the pointer. The palette (Ctrl+K), Sharing and Settings
+ * still lead to everything.
+ */
+export function sidebarGroups(dev: boolean, telemetry: boolean | null, parts: CockpitParts = NO_DEVICES, off: readonly ScreenId[] = [], current: ScreenId | null = null): NavGroup[] {
+  const shown = (i: NavItem) => i.id === current || !off.includes(i.id);
+  const alone = (i: NavItem) => i.id !== TELEMETRY_ITEM.id || (current !== null && isCockpitScreen(current));
+  return navGroups(dev, telemetry, parts)
+    .map((g) => (g.label !== COCKPIT_GROUP.label ? g : { ...g, items: (telemetry ? g.items : g.items.filter(alone)).filter(shown).map((i) => (i.children ? { ...i, children: i.children.filter(shown) } : i)) }))
+    .filter((g) => g.items.length > 0);
 }
 
 /** Every page in one list, a page under another after it and naming it (`under`). */

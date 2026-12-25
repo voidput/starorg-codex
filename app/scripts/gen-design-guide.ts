@@ -137,6 +137,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   selector: { about: 'Up to eight choices, the one in force lit.', fields: { items: req(list(MAX_CHOICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, 1)), label, enabled } },
   stepper: { about: 'Minus and plus with the value between.', fields: { minus: req(action), plus: req(action), signal: signal('readout'), label, unit: text(MAX_UNIT), format, enabled } },
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
+  sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
 };
 

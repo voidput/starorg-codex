@@ -195,7 +195,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.off} waiting={drafts.waiting} />
+      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.hidden} waiting={drafts.waiting} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">

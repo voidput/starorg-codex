@@ -1712,16 +1712,18 @@ The sidebar's **Cockpit** group, after Game, is a small tree:
 
 Click a name to open its page. The arrow beside it opens or closes what is under it, without
 leaving the page you are on; what is open is kept for the next start, and going to a page opens
-the branch it is in, or its own. A way of sharing that is off stays in the list, dimmed. With the keyboard: Up
-and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
+the branch it is in, or its own. What is off is not
+in the list: a way of sharing or the stream overlay shows there once it is on. **Sharing** lists them
+all with a way to each, and Ctrl+K finds every page. With the keyboard: Up and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
 End. Collapsed to icons, only the top pages show; one with pages under it opens them as a menu
 when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Team
 relay**.
 
-**While Live telemetry is off** the group is one entry, **Live telemetry** (and Joysticks, which
-does not need it). Its page says so in one
-line, with a button to where you turn it on, and one to the Designer, which works without it. An
-old link or shortcut to one of the other pages shows the same line. Nothing else in the app
+**While Live telemetry is off** the group is not in the sidebar (only Joysticks, which does not need
+it, while that is on). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
+telemetry**: its page says so in one line, with a button to where you turn it on, and one to the
+Designer, which works without it. An old link or shortcut to one of the other pages shows the same
+line. A page you are on stays in the sidebar until you leave it. Nothing else in the app
 mentions what is off ([Plugins](#plugins)).
 
 - **Live telemetry**: the Now and Actions tabs ([above](#live-telemetry)).
@@ -1732,7 +1734,7 @@ mentions what is off ([Plugins](#plugins)).
   the telemetry bridge ([below](#telemetry-bridge)), **Team relay** the relay for your team (a
   build with the relay only, [below](#share-with-a-relay)), and **Phone or tablet** LAN view, with
   pairing and its QR code ([below](#lan-view-phone-or-tablet)). **Stream overlay**, for OBS on this
-  PC ([below](#stream-overlay-obs)), is its own entry under Sharing. Each is off until you turn it on. While it is
+  PC ([below](#stream-overlay-obs)), has a page of its own, in the sidebar while it is on. Each is off until you turn it on. While it is
   off its page is short: the bridge and the relay are plugins, so one line links to the switch in
   Settings; LAN view and the overlay have their switch there.
   **Pair a device** (on Phone or tablet and in the Live telemetry strip) opens a
@@ -1869,7 +1871,7 @@ playing, beside the cockpit (docked on a wide window, over the page on a narrow 
 X closes it; only one drawer shows at a time, so it closes Relay settings or Pair a device when
 it opens, and the other way round):
 
-- **Notifications**: Off, In app or In app + sound.
+- **Notifications**: Off, In app or In app + sound. Also a tab of the Designer (Cockpit > Designer > **Notifications**).
 - With sound: **Mute**, **Critical alerts only**, the **Volume**, and a link to every alert
   sound in Settings.
 - **LAN view** ([below](#lan-view-phone-or-tablet)): the **LAN view** switch, one line saying
@@ -2404,7 +2406,7 @@ game.
      scene OBS shows now, with the overlay's address and size (and **Control audio via OBS**
      ticked while the overlay plays alert sounds). Each overlay has its own source: pressed
      again for the same overlay, it updates that overlay's source (found by its address, so
-     renaming it in OBS or in the app is fine) and never changes another overlay's. It needs OBS 28 or newer with its
+     one you made by hand under another name, or renamed, is updated too) and never changes another overlay's. It needs OBS 28 or newer with its
      WebSocket server on: in OBS, **Tools** > **WebSocket Server Settings** > **Enable WebSocket
      server**. The port there (4455 unless you changed it) goes into **WebSocket port**, and the
      password (**Show Connect Info**) into **Password**; leave it empty if OBS has none. The app

@@ -157,7 +157,7 @@ test('no accent of a theme passes for a state, for the colour-blind too', () => 
   const CANNOT: readonly string[] = [];
   for (const id of THEME_IDS) {
     const c = L[id]!.colour;
-    for (const a of L[id]!.palette!.accents)
+    for (const a of L[id]!.palette?.accents ?? [c.accent])
       for (const [kind, m] of Object.entries(CVD))
         for (const t of ['ok', 'warn', 'danger'] as const) {
           const far = colourDistance(seenAs(a, m), seenAs(c[t], m));
@@ -183,12 +183,11 @@ test('no two themes share a shape and a palette', () => {
   assert.equal(light.length, 1, 'one light one');
 });
 
-test('the ready-made cockpits: themes that suit them, not one for all, and none turns with the ship', () => {
-  const used = BUILTIN_DESIGNS.map((b) => b.design.hints.look);
-  assert.ok(used.every((id) => THEME_IDS.includes(id)));
-  assert.ok(new Set(used).size >= 7);
-  assert.ok(!BUILTIN_DESIGNS.some((b) => b.design.hints.follow_maker), "ship maker's colours are the player's choice");
-  assert.ok(L[BUILTIN_DESIGNS.find((b) => b.design.id === 'builtin-design-dashboard')!.design.hints.look]!.palette!.accents.length >= 3);
-  // Nobody asked for a bright screen in a dark room.
-  for (const id of used) assert.ok(Math.max(...parseColour(L[id]!.colour.bg)!.slice(0, 3)) < 64, id);
+test('the ready-made cockpits: all in the clean look, the first theme; the others are the player\'s to pick', () => {
+  assert.ok(BUILTIN_DESIGNS.every((b) => b.design.hints.look === 'clean' && !b.design.hints.follow_maker));
+  assert.equal(THEME_IDS[0], 'clean');
+  const c = L.clean!;
+  // Plain (owner, 2026-12-25): no bands, rails, glow or capitals, one colour beside the states.
+  assert.deepEqual([c.frame.frame, c.frame.rail, c.effects.glow, c.effects.backdrop, c.type.caps, c.palette], ['box', 'off', 0, 'none', false, undefined]);
+  assert.ok(Math.max(...parseColour(c.colour.bg)!.slice(0, 3)) < 64, 'nobody asked for a bright screen in a dark room');
 });

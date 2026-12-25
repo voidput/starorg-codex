@@ -19,19 +19,21 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { TelemetryAlertRule, TelemetryAlertSettings, TelemetryNotifications, TelemetryRuleOverride, TelemetrySoundChoice } from '@/lib/contract/telemetry';
-  import { NOTIFICATION_MODES, fromShown, isChanged, severityLabel, severityTone, thresholdText, toShown, unitSuffix, withOverride } from '@/lib/telemetryAlerts';
+  import { NOTIFICATION_MODES, fromShown, isChanged, ruleMatches, ruleTitle, severityLabel, severityTone, thresholdText, toShown, unitSuffix, withOverride } from '@/lib/telemetryAlerts';
   import TelemetrySoundsSection from '@/components/settings/sounds/TelemetrySoundsSection.svelte';
   import SoundChoiceSelect from '@/components/settings/sounds/SoundChoiceSelect.svelte';
   import { choiceLabel, ruleChoice, voiceComboTone, withRuleChoice } from '@/lib/soundPlan';
   import { packNameOf, soundIndex } from '@/lib/packSounds';
   import { packs } from '@/lib/stores/packs.svelte';
+  import { cn } from '@/lib/utils';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
 
   let more = $state(false);
 
-  let { enabled }: { enabled: boolean } = $props();
+  let { enabled, page = false }: { enabled: boolean; /** On its own page (Designer > Notifications): the rules open, with a search. */ page?: boolean } = $props();
+  let find = $state('');
 
   $effect(() => {
     if (!telemetryAlerts.view) void telemetryAlerts.load();
@@ -40,6 +42,8 @@
   const v = $derived(telemetryAlerts.view);
   const s = $derived(v?.settings ?? null);
   let error = $state<string | null>(null);
+
+  const rules = $derived((v?.rules ?? []).filter((r) => !page || ruleMatches(r, find)));
 
   const MODES = NOTIFICATION_MODES;
 
@@ -99,20 +103,27 @@
   {#if v && s && s.notifications === 'in_app_sound'}
     <TelemetrySoundsSection view={v} onerror={(m) => (error = m)} />
   {/if}
+  {#if page && s && s.notifications !== 'in_app_sound'}
+    <p class="text-[13px]">{s.notifications === 'off' ? 'Alerts are off.' : 'Alerts show without a sound.'} Choose <b class="font-medium">In app + sound</b> to pick what each one plays.</p>
+  {/if}
   {#if v && s}
-    <details class="rounded-md border px-3 py-2 text-[12px]">
-      <summary class="cursor-pointer font-medium">Rules ({v.rules.filter((r) => r.enabled).length} of {v.rules.length} on)</summary>
+    <details class="rounded-md border px-3 py-2 text-[12px]" open={page}>
+      <summary class="cursor-pointer font-medium">{page ? 'Alerts' : 'Rules'} ({v.rules.filter((r) => r.enabled).length} of {v.rules.length} on)</summary>
       <p class="text-muted-foreground mt-1.5">Each rule fires once when its condition starts, never on what holds when a stream starts or a ship appears, and again only after its cooldown. "Unverified" rules are reasonable guesses not yet seen in a recording.</p>
+      {#if page}
+        <Input class="mt-2 h-8 max-w-sm text-[13px] pointer-coarse:h-11" type="search" bind:value={find} placeholder="Find an alert: fuel, shield, missile…" aria-label="Find an alert" />
+        {#if !rules.length}<p class="mt-2" role="status">No alert matches "{find.trim()}".</p>{/if}
+      {/if}
       <!-- Its width comes from the page, never from the longest sound name in a list. -->
-      <ul class="mt-2 grid grid-cols-1 gap-1.5 [contain:inline-size]" aria-label="Alert rules">
-        {#each v.rules as r (r.id)}
+      <ul class={cn('mt-2 grid grid-cols-1 gap-1.5 [contain:inline-size]', page && 'xl:grid-cols-2')} aria-label="Alert rules">
+        {#each rules as r (r.id)}
           {@const th = thresholdText(r)}
           {@const snd = s ? ruleChoice(s.sounds, r.id, r.severity, r.sound !== null) : null}
           {@const dflt = r.sound !== null ? s.sounds[r.severity] : ({ kind: 'silent' } as const)}
           <li class="grid grid-cols-1 gap-1 rounded-md border px-2 py-1.5">
             <div class="flex flex-wrap items-center gap-2">
               <Checkbox id={`rule-${r.id}`} checked={r.enabled} disabled={telemetryAlerts.busy} onCheckedChange={(c) => patch(r, { enabled: c === true })} aria-label={`Alert ${r.id}`} />
-              <label for={`rule-${r.id}`} class="mono cursor-pointer">{r.id}</label>
+              <label for={`rule-${r.id}`} class={cn('cursor-pointer', page ? 'text-[13px] font-medium' : 'mono')} title={page ? r.id : undefined}>{page ? ruleTitle(r.id) : r.id}</label>
               <ToneBadge tone={severityTone(r.severity)} label={severityLabel(r.severity)} />
               {#if !r.verified}<ToneBadge tone="muted" label="Unverified" />{/if}
               <span class="flex-1"></span>
@@ -126,9 +137,11 @@
                 <Input id={`th-${r.id}`} class="h-6 w-20 font-mono text-[12px]" inputmode="decimal" value={String(toShown(r, r.threshold))} disabled={telemetryAlerts.busy} onchange={(e: Event) => setThreshold(r, (e.currentTarget as HTMLInputElement).value)} />
                 <span class="text-muted-foreground">{unitSuffix(r)} {th}</span>
               {/if}
+              <span class="inline-flex items-center gap-2">
               <label for={`cd-${r.id}`}>Cooldown</label>
               <Input id={`cd-${r.id}`} class="h-6 w-16 font-mono text-[12px]" inputmode="decimal" value={String(r.cooldown_s)} disabled={telemetryAlerts.busy} onchange={(e: Event) => setCooldown(r, (e.currentTarget as HTMLInputElement).value)} />
               <span class="text-muted-foreground">s</span>
+              </span>
               {#if s.notifications === 'in_app_sound' && snd}
                 <span class="inline-flex max-w-full min-w-0 items-center gap-2">
                 <label for={`snd-${r.id}`}>Sound</label>

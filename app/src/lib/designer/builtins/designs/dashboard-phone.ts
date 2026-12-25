@@ -13,7 +13,7 @@ export default builtinDesign({
   order: 18,
   made_for: 'touch',
   shape: 'tall',
-  look: 'reef',
+  look: 'clean',
   sample: 'ship',
   pages: [
     page({

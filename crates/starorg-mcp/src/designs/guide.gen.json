@@ -42,7 +42,8 @@
   "selector": {"about":"Up to eight choices, the one in force lit.","fields":{"items":{"t":"list","max":8,"min":1,"fields":{"label":{"t":"text","max":24,"req":true},"action":{"t":"action","req":true},"when":{"t":"rule","about":"It is in force."},"icon":{"t":"icon"}},"req":true},"label":{"t":"text","max":24},"enabled":{"t":"object","fields":{"when":{"t":"rule","req":true},"reason":{"t":"text","max":40,"about":"Why it cannot be pressed now."}},"about":"Pressable only while the rule holds."}}},
   "stepper": {"about":"Minus and plus with the value between.","fields":{"minus":{"t":"action","req":true},"plus":{"t":"action","req":true},"signal":{"t":"signal","use":"readout"},"label":{"t":"text","max":24},"unit":{"t":"text","max":12},"format":{"t":"enum","of":["int","1dp","percent","distance","speed","heading","duration","clock","credits_delta","text"]},"enabled":{"t":"object","fields":{"when":{"t":"rule","req":true},"reason":{"t":"text","max":40,"about":"Why it cannot be pressed now."}},"about":"Pressable only while the rule holds."}}},
   "page": {"about":"Goes to another page of the design. Sends nothing to the game.","fields":{"go":{"t":"enum","of":["next","previous","follow","named"],"req":true,"ex":"named"},"page":{"t":"text","max":40,"about":"The page's name, for `named`."},"label":{"t":"text","max":24},"icon":{"t":"icon"}}},
-  "guns": {"about":"The seat's guns by name with their state.","sized":true,"fields":{"rows":{"t":"int","min":1,"max":8}}}
+  "guns": {"about":"The seat's guns by name with their state.","sized":true,"fields":{"rows":{"t":"int","min":1,"max":8}}},
+  "sounds": {"about":"On, Critical only or Off for the alert sounds of the player's PC. Sends nothing to the game.","fields":{"label":{"t":"text","max":24}}}
  },
  "families": {
   "control": "Controls",

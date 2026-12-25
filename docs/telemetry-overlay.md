@@ -49,11 +49,13 @@ line at a time cannot hold the button.
    as OBS's WebSocket server does".
 2. `GetCurrentProgramScene`.
 3. **This overlay's own source**: `GetInputList` (kind `browser_source`), then
-   `GetInputSettings` for each whose name starts with "StarOrg Codex" (at most 32). The one
+   `GetInputSettings` for each until one matches: names starting with "StarOrg Codex" first,
+   then the others (128 in all). The address of another source is compared and nothing else:
+   never kept, logged or shown. The one
    whose `url` is this overlay's page (`http://127.0.0.1:<any port>/o/<id>` or `localhost`, any
    query) gets `SetInputSettings` (overlay mode) and keeps the name it has in OBS. So renaming
    the overlay in the app, or the source in OBS, neither orphans nor duplicates it, and a source
-   made by the first build ("StarOrg Codex overlay") is found the same way. Then
+   made by hand under any name, or by the first build ("StarOrg Codex overlay"), is found the same way. Then
    `GetSceneItemId` in the current program scene; not there (600): `CreateSceneItem`, so the
    source shows in the scene OBS shows now, as a new one would. Sources inside a group are not
    looked into.

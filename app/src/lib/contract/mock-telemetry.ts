@@ -1283,7 +1283,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return alertView();
     },
     telemetry_alerts_mute: ({ req }) => {
-      alertSettings = { ...alertSettings, sounds: { ...alertSettings.sounds, muted: req.muted } };
+      const only = req.critical_only ?? null;
+      alertSettings = { ...alertSettings, notifications: only !== null && !req.muted ? 'in_app_sound' : alertSettings.notifications, sounds: { ...alertSettings.sounds, muted: req.muted, critical_only: only ?? alertSettings.sounds.critical_only } };
       return alertView();
     },
     telemetry_alert_test: ({ req }) => {

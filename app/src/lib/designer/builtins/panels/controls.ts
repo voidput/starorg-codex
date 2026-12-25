@@ -79,6 +79,12 @@ export default panels({
   label: 'Controls',
   order: 90,
   panels: {
+    'builtin-sounds': {
+      name: 'Alert sounds',
+      title: 'Alert sounds',
+      size: { default: [8, 3], min: [7, 3], max: [16, 8] },
+      elements: [{ kind: 'sounds', at: [0, 0, 24, 24] }],
+    },
     'builtin-gear-lights': {
       name: 'Gear and lights',
       title: 'Gear and lights',

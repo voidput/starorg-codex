@@ -233,7 +233,7 @@ fn the_guide_is_complete_and_each_answer_small() {
         topic("overview")
     );
     let kinds = topic("elements")["kinds"].as_object().unwrap().clone();
-    assert_eq!(kinds.len(), 28);
+    assert_eq!(kinds.len(), 29);
     for k in kinds.keys() {
         let v = call(
             &ask,

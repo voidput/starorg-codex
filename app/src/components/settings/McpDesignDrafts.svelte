@@ -49,6 +49,7 @@
     {#snippet details()}
       <p>The assistant can read your designs, panels and looks and the ready-made ones, hand in a new or a changed one, and ask for a drawing of it with made-up values. It cannot save, replace or delete a design, open a display or press a button, and it gets no live values and no names of your devices or screens.</p>
       <p class="mt-1">Reconnect your assistant once after you turn this on (in Claude Code: /mcp): it reads the list of tools when it connects. It works with the command line server too, with the server above switched off.</p>
+      <p class="mt-1">Drafts wait on the Cockpits page, which is in the sidebar while Live telemetry is on.</p>
     {/snippet}
   </SwitchRow>
 </div>

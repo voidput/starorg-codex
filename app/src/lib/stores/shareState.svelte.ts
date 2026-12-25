@@ -1,6 +1,6 @@
 /**
  * The four ways of sharing at a glance: on, off, needs attention, not in this build, or not known
- * yet. Read by the sidebar (an off one is dimmed, one this build does not have is left out) and
+ * yet. Read by the sidebar (only those that are on) and
  * the Sharing page's rows. The bridge and the relay are plugins; LAN view and the stream overlay
  * have switches of their own.
  */
@@ -39,8 +39,8 @@ class ShareStates {
   });
   /** Not in this build: no page for them in the sidebar. */
   readonly without = $derived((Object.keys(this.states) as ShareScreenId[]).filter((k) => this.states[k].mark === 'gone'));
-  /** Off: dimmed there. */
-  readonly off = $derived((Object.keys(this.states) as ShareScreenId[]).filter((k) => this.states[k].mark === 'off'));
+  /** Off, or not read yet: not in the sidebar (so nothing shows there and goes again). */
+  readonly hidden = $derived((Object.keys(this.states) as ShareScreenId[]).filter((k) => this.states[k].mark === 'off' || this.states[k].mark === 'loading'));
 
   line(id: ShareScreenId): string {
     return this.states[id].line ?? shareLine(id);

@@ -114,6 +114,12 @@ Start from a template at the top of *Controls* and change its words, action and 
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
   what you do. It sends nothing to the game, so it also works on a view-only screen.
 
+**Alert sounds** has three keys, **On**, **Critical only** and **Off**, for how this PC's alerts sound; the
+one in force is lit. On and Critical only also choose In app + sound under
+[Notifications](#notifications), so you hear what you picked; with Off the alerts still show. It
+sends nothing to the game. A paired device draws it but cannot change it, and a stream overlay leaves
+it out. There is a ready-made panel of it too, under Controls.
+
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
 
@@ -141,6 +147,7 @@ turns in them by their place, keys by what they do (flying, weapons, power, sens
 
 | Theme | What it is |
 |---|---|
+| Clean | charcoal and one blue, soft corners, no bands or glow; every ready-made screen starts in it |
 | Pennant | blue, yellow, white and sea green, with a striped rail and tall narrow type |
 | Reef | teal, coral, sand and blue, round panels and pill keys |
 | Hazard Yard | yellow, white and slate, filled title bars and a striped rail |
@@ -214,11 +221,20 @@ Best first:
 
 **Ready-made** designs are listed under yours, drawn with made-up values on the screen shape you pick
 (strip, wide, desk, tall, column). **Open** shows one in Cockpit view as it is; **Duplicate** makes
-your own copy to change. Each comes in a theme that suits it. Every ready-made design is laid out by hand for all five shapes.
+your own copy to change. All start in the **Clean** theme; pick another under **Theme**, for one
+place, or give your copy its own look. Every ready-made design is laid out by hand for all five shapes.
 
 **Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
 when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while
 you are on foot. A page with a look of its own keeps it.
+
+## Notifications
+
+The fourth tab chooses what warns you: **Off**, **In app** or **In app + sound**, the sound of each
+severity, the callout voice, volumes and your own sound files, and every alert with its switch,
+threshold, cooldown and sound. Type in **Find an alert** to narrow the list. These are the settings under
+Settings > Add-ons > Live telemetry > **Alerts and sounds**: a change in one place shows in the other. They count
+for every cockpit, not for one design. What each does: [user guide](user-guide.md#live-telemetry).
 
 ## Cockpit view
 
