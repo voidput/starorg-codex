@@ -1518,7 +1518,7 @@ mod tests {
             l["palette"],
             json!({"accents": ["#5ec8f0", "#e88ad0"], "spread": "parts", "rows": "on", "keys": "tint"})
         );
-        assert_eq!(l["frame"]["rail_size"], 16);
+        assert_eq!(l["frame"]["rail_size"], 16.0);
         let mut ov = BTreeMap::new();
         ov.insert(
             "panel-1".to_owned(),
