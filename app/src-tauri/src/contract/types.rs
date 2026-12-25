@@ -3038,6 +3038,10 @@ pub enum LabTarget {
     Ship { page: LabShipPage, record: String },
     /// A key of `MineralDetail.ores`, on the map's mining tab.
     Ore { ore: String },
+    /// A place on the star map: a `ContractPlace`'s system and record.
+    Place { system: String, record: String },
+    /// A star system on the map (`Stanton`).
+    System { system: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -3062,6 +3066,8 @@ impl LabRequest {
                 lab::ship(&self.channel, page, record)
             }
             LabTarget::Ore { ore } => lab::ore(&self.channel, ore),
+            LabTarget::Place { system, record } => lab::place(&self.channel, system, Some(record)),
+            LabTarget::System { system } => lab::place(&self.channel, system, None),
         }
     }
 

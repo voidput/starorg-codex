@@ -3712,6 +3712,8 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "missiles", "record": "AEGS_Gladius" } }),
         json!({ "channel": "PTU", "target": { "kind": "ship", "page": "fire-targets", "record": "AEGS_Gladius" } }),
         json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold_ore" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor" } }),
+        json!({ "channel": "PTU", "target": { "kind": "system", "system": "Pyro" } }),
     ] {
         assert_eq!(open(ok.clone()).unwrap(), Value::Null, "{ok}");
     }
@@ -3721,6 +3723,10 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold&x=1" } }),
         json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "home", "record": "AEGS_Gladius" } }),
         json!({ "channel": "LIVE", "target": { "kind": "url", "url": "https://example.com" } }),
+        json!({ "channel": "EPTU", "target": { "kind": "system", "system": "Pyro" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "a&b=c" } }),
+        // Nothing else fits in: the title, the step or the player's name.
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor", "title": "x" } }),
     ] {
         assert!(open(bad.clone()).is_err(), "{bad}");
     }

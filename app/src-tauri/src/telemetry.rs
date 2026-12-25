@@ -86,6 +86,7 @@ use starorg_telemetry::gamelog::missions::backfill::{self as mission_backfill, M
 use starorg_telemetry::gamelog::missions::cooldowns::{self, CooldownTable, MissionCooldowns};
 use starorg_telemetry::gamelog::missions::details::MissionsIndex;
 use starorg_telemetry::gamelog::missions::farm::{self, ReadyStage, ReadyTracker};
+use starorg_telemetry::gamelog::missions::places::PlaceIndex;
 use starorg_telemetry::gamelog::missions::store::{self as mission_store, RunStore};
 use starorg_telemetry::gamelog::missions::{MissionRun, MissionsView, SharedMissions};
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
@@ -850,6 +851,8 @@ pub struct TelemetryHost {
     qt_floors: Arc<Mutex<Option<Arc<QtFloors>>>>,
     /// The streamed build's names for ship guns ([`Self::set_gun_names`]).
     gun_names: Arc<Mutex<Option<Arc<GunNames>>>>,
+    /// The streamed build's place names, for the open contracts ([`Self::set_mission_places`]).
+    mission_places: Arc<Mutex<Option<Arc<PlaceIndex>>>>,
     /// The last body's floor, held over frames that name none, for one session.
     qt_hold: Arc<Mutex<(u64, QtHold)>>,
     /// The typed passphrase and what worked per channel (memory only).
@@ -1234,6 +1237,7 @@ impl TelemetryHost {
             farm_inputs: Arc::default(),
             qt_floors: Arc::default(),
             gun_names: Arc::default(),
+            mission_places: Arc::default(),
             qt_hold: Arc::default(),
             dial: DialState::default(),
             sync_gate: Arc::default(),
@@ -1262,6 +1266,18 @@ impl TelemetryHost {
     /// frames then carry the tidied class name). See [`starorg_telemetry::guns`].
     pub fn set_gun_names(&self, names: Option<Arc<GunNames>>) {
         *lock(&self.gun_names) = names;
+    }
+
+    /// The build's star map places (cached game data only; `None`: not read yet, contracts then
+    /// have no place). `telemetry_missions` lays them over the open contracts on each read;
+    /// nothing on disk, in a frame, or for a stream has them.
+    pub fn set_mission_places(&self, places: Option<Arc<PlaceIndex>>) {
+        *lock(&self.mission_places) = places;
+    }
+
+    /// The places [`Self::set_mission_places`] last handed over.
+    pub fn mission_places(&self) -> Option<Arc<PlaceIndex>> {
+        lock(&self.mission_places).clone()
     }
 
     /// What this build's game data adds to a frame of `session`: the body's quantum floor and
