@@ -15,9 +15,11 @@
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
-  import { PREVIEW_T, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
+  import { themeName } from '@/lib/designer/themes';
+  import { designer } from '@/lib/designer/store.svelte';
+  import { PREVIEW_T, sampleMaker, pageLook, panelFor, sampleValues } from '@/lib/designer/viewer';
 
-  let { onopen, onduplicate, actions, full = false, level = 2 }: { onopen?: (d: Design) => void; onduplicate?: (d: Design) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[Design]>; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3 } = $props();
+  let { onopen, onduplicate, actions, full = false, level = 2, theme = null }: { onopen?: (d: Design) => void; onduplicate?: (d: Design) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[Design]>; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3; /** Drawn in this theme (a look's id, or `maker`); null: each its own look. */ theme?: string | null } = $props();
 
   const uid = $props.id();
   let shape = $state<Shape>('wide');
@@ -56,7 +58,7 @@
           <div class="dz-frame" style:width="{SHAPE_SIZE[shape][0] * fit}px" style:height="{SHAPE_SIZE[shape][1] * fit}px">
             {#if near[d.id]}
               <div class="origin-top-left" inert aria-hidden="true" style:width="{SHAPE_SIZE[shape][0]}px" style:height="{SHAPE_SIZE[shape][1]}px" style:transform="scale({fit})">
-                <DesignPage page={d.pages[0]!} look={pageLook(d, 0, {})} panelOf={(r) => panelFor(r, {})} sample={sampleValues(b.sample, PREVIEW_T)} context={b.sample} {shape} input="pointer" gap={8} preview />
+                <DesignPage page={d.pages[0]!} look={pageLook(d, 0, designer.looks, theme ? sampleMaker() : null, theme)} panelOf={(r) => panelFor(r, {})} sample={sampleValues(b.sample, PREVIEW_T)} context={b.sample} {shape} input="pointer" gap={8} preview />
               </div>
             {/if}
           </div>
@@ -64,7 +66,7 @@
         <div class="min-w-0">
           <svelte:element this={`h${level + 1}`} class="truncate text-[13.5px] font-semibold">{d.name}</svelte:element>
           <p class="text-[12.5px]">{b.about}</p>
-          <p class="text-muted-foreground text-[11.5px]">Made for {d.made_for ?? 'pointer'} · {BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look{d.hints.follow_maker ? ", follows the ship's maker" : ''} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}{d.logic?.on ? ' that follow what you do' : ''}</p>
+          <p class="text-muted-foreground text-[11.5px]">Made for {d.made_for ?? 'pointer'} · {theme ? themeName(theme, designer.looks) : `${BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look${d.hints.follow_maker ? ", follows the ship's maker" : ''}`} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}{d.logic?.on ? ' that follow what you do' : ''}</p>
         </div>
         <div class="flex flex-wrap items-center gap-1 self-end">
           {#if actions}{@render actions(d)}{:else}

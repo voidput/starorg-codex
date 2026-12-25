@@ -5,7 +5,7 @@
  */
 import { contrast, hexToRgb, mixHex, onAccent, rgbToHex } from '../../makerTheme.ts';
 import { LOOK_MAKERS, type LookMakerId } from '../makers.ts';
-import type { ColourToken, Look } from '../look.ts';
+import type { ColourToken, Look, LookPalette } from '../look.ts';
 
 export const LOOK_FORMAT = 'starorg-codex-look';
 export const LOOK_VERSION = 1;
@@ -18,10 +18,21 @@ export interface BuiltinLook {
   /** A few words for the list of looks. */
   note: string;
   look: Look;
+  /** Made to dress a whole cockpit: first in the Theme pickers. */
+  theme?: true;
 }
 
 export function builtinLook(id: string, order: number, name: string, note: string, colour: Record<ColourToken, string>, parts: LookParts): BuiltinLook {
   return { id, order, note, look: { format: LOOK_FORMAT, version: LOOK_VERSION, name, colour, ...parts, floor: 'on' } };
+}
+
+/**
+ * A theme for a whole cockpit (order 71 to 99): a look with a palette, its first accent the look's
+ * own. The colours and shapes are ours; none follows a design from a film, a game or a product.
+ */
+export function themeLook(id: string, order: number, name: string, note: string, colour: Omit<Record<ColourToken, string>, 'accent' | 'edge' | 'track'>, palette: LookPalette, parts: Omit<LookParts, 'palette'>): BuiltinLook {
+  const accent = palette.accents[0]!;
+  return { ...builtinLook(id, order, name, note, { ...colour, accent, edge: accent, track: `${accent}2e` }, { ...parts, palette }), theme: true };
 }
 
 /**

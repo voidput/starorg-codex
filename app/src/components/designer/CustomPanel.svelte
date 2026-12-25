@@ -30,6 +30,7 @@
     context = null,
     preview = false,
     scale = 1,
+    turn = 0,
     class: klass = '',
   }: {
     panel: Panel;
@@ -42,6 +43,8 @@
     preview?: boolean;
     /** The screen's type scale (lib/designer/fit.ts `surfaceScale`); 1 for a panel on its own. */
     scale?: number;
+    /** The panel's place on its page: which accent of a look's palette it starts at. */
+    turn?: number;
     class?: string;
   } = $props();
 
@@ -97,4 +100,4 @@
   <SparkElement el={e} {wrong} sampled={live ? undefined : history} />
 {/snippet}
 
-<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {button} {spark} {history} class={klass} />
+<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {button} {spark} {history} class={klass} />

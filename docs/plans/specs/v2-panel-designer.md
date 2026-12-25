@@ -260,6 +260,22 @@ A look, version 1:
   values, so nothing changes for a saved overlay.
 - **Ship maker accent** stays a switch on top of any look: it replaces `accent` and the frame
   shape while seated, as the maker theme does now.
+- **Several accents** (`palette`, optional, still version 1): `accents` (2 to 5 opaque colours),
+  `spread` (`panels`, `parts`), `rows` (off, on: a coloured block beside each readout), `keys`
+  (`plain`, `tint`). `lib/designer/palette.ts` says which accent goes where, by place and never by
+  chance: a panel's frame, title and rail by its place in the page's list; with `parts` the
+  instruments go on from there; keys by what they work on. A look without one draws exactly as
+  before (golden test). An older build leaves the group out and draws the one `accent`. Also new:
+  `frame.rail_size` (4 to 28) and the frames `tab` and `band`; an older build takes hud's frame for
+  those and says so. `checkLook`: each accent 3:1 on the surface, its ink 4.5:1, and 20 (CIE76) from
+  `ok`, `warn`, `danger` and every other accent; text 4.5:1 on a tinted key. A tint gives way to a
+  key's on, unknown, warning and danger faces.
+- **Theme choice** (`viewer.ts` `pageLook`), first match first: the player's theme for that place
+  (a look's id for the whole cockpit, or `maker`), the page's own look, `follow_maker`, `hints.look`.
+  A theme that is gone is skipped. Kept beside the screen choice (`starorg.cockpit.<window>.theme`),
+  never in a design; a display set's line may carry it. A copy takes it (`inTheme`). A paired
+  device keeps its own choice: the PC's screen choice does not carry it, since that would change the
+  LAN protocol and the device file for something the device can do alone.
 - Built-in looks: the three above plus four to six of our own, named and drawn by us. Read-only;
   duplicate to edit.
 
@@ -504,7 +520,7 @@ time):
 - **`needs`** holds contexts only; a `needs` rule (3.2) is not in the format yet.
 - **Looks:** `edge` and `track` may be see-through too (the overlay's values are); a top-level
   `floor` (`on`/`off`) records a knowingly lowered surface. Faces: inter, jetbrains_mono,
-  orbitron (no condensed face is bundled). Ranges: radius 0-24, edge width 0-6, pad and gap
+  orbitron, barlow_condensed (OFL, one weight, 22 KB). Ranges: radius 0-24, edge width 0-6, pad and gap
   0-32, label 9-32, value 10-96 px. Missing or refused tokens take the hud look's values.
 - **Contrast:** heading on surface is checked as well; tones need 3:1 only when `value_size`
   is 24 px or more. Pairs are measured on the surface as drawn (opaque), or over a backdrop

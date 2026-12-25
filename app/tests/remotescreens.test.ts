@@ -37,6 +37,11 @@ test('an open design asks for the signals it reads, its page logic included', ()
   const d = parseDesign({ kind: 'design', id: 'd', name: 'D', hints: { shape: 'tall', look: 'hud', follow_maker: true }, pages: [{ id: 'p', name: 'P', panels: [{ id: 'a', panel: 'mine' }, { id: 'b', panel: 'gone' }], forms: {} }], logic: { on: true, rules: [{ page: 'p', when: { signal: 'game.on_foot', is: true } }] } })!.design;
   const mine = { panel: { format: 'starorg-codex-panel', version: 1, name: 'M', size: { default: [4, 4], min: [4, 4], max: [4, 4] }, elements: [{ kind: 'button', at: [0, 0, 24, 24], action: 'v_lights', state: 'control.lights' }] } } as never;
   assert.deepEqual(signalsForDesign(d, { mine }).sort(), ['control.lights', 'game.link', 'game.on_foot', 'ship.class']);
+  // The ship maker's colours, picked on the device, need the ship's class too.
+  const plain = { ...d, hints: { shape: d.hints.shape, look: d.hints.look } };
+  assert.ok(!signalsForDesign(plain, { mine }).includes('ship.class'));
+  assert.ok(!signalsForDesign(plain, { mine }, 'reef').includes('ship.class'));
+  assert.ok(signalsForDesign(plain, { mine }, 'maker').includes('ship.class'));
   // Ids that are none of this build's are not asked for, however many a design names.
   const odd = { panel: { ...(mine as { panel: object }).panel, elements: Array.from({ length: 48 }, (_, i) => ({ kind: 'readout', at: [0, 0, 1, 1], signal: `later.signal_${i}` })) } } as never;
   assert.deepEqual(signalsForDesign(d, { mine: odd }).sort(), ['game.link', 'game.on_foot', 'ship.class']);

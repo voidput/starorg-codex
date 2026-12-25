@@ -5,6 +5,7 @@
  *
  * - `shows`: the screen design each display has (null: the classic pages), its own localStorage
  *   key, followed when the display changes it ("Classic pages").
+ * - `themes`: the theme each is drawn in (null: the cockpit's own look), kept beside the screen.
  * - A display nobody picked a screen for opens with Full dashboard, once (`firstOpen`); every
  *   choice after that is kept, Classic pages too (`VIEW_CHOSEN_KEY`, written with the screen).
  * - Sets and what was opened last are this PC's (localStorage), never in the layouts file.
@@ -16,8 +17,9 @@ import { toContractError } from '@/lib/contract/client';
 import { telemetryApi } from '@/lib/contract/telemetry';
 import { builtinDesignOf } from '@/lib/designer/builtins/designs';
 import { missingScreen, writeScreen } from '@/lib/designer/screenChoice';
+import { readTheme, writeTheme } from '@/lib/designer/themes';
 import { designer } from '@/lib/designer/store.svelte';
-import { VIEW_CHOSEN_KEY, VIEW_DESIGN_KEY, viewWin } from '@/lib/designer/viewer';
+import { VIEW_CHOSEN_KEY, VIEW_DESIGN_KEY, VIEW_THEME_KEY, viewWin } from '@/lib/designer/viewer';
 import { DISPLAY_SLOTS, displayName, type DisplaySlot } from '@/lib/display';
 import {
   DISPLAY_LAST_KEY,
@@ -71,9 +73,11 @@ function put(key: string, v: string): boolean {
   }
 }
 const readShows = (): Record<DisplaySlot, string | null> => ({ 1: get(VIEW_DESIGN_KEY(viewWin(1))), 2: get(VIEW_DESIGN_KEY(viewWin(2))), 3: get(VIEW_DESIGN_KEY(viewWin(3))) });
+const readThemes = (): Record<DisplaySlot, string | null> => ({ 1: readTheme(viewWin(1)), 2: readTheme(viewWin(2)), 3: readTheme(viewWin(3)) });
 
 class Displays {
   shows = $state.raw(readShows());
+  themes = $state.raw(readThemes());
   #sets = $state.raw<DisplaySets>(parseSets(get(DISPLAY_SETS_KEY)));
   last = $state.raw<LastOpened>(parseLast(get(DISPLAY_LAST_KEY)));
   sets = $derived<DisplaySet[]>(this.#sets.sets);
@@ -90,6 +94,7 @@ class Displays {
       if (e.key === DISPLAY_SETS_KEY) this.#sets = parseSets(e.newValue);
       else if (e.key === DISPLAY_LAST_KEY) this.last = parseLast(e.newValue);
       else if (DISPLAY_SLOTS.some((s) => e.key === VIEW_DESIGN_KEY(viewWin(s)))) this.shows = readShows();
+      else if (DISPLAY_SLOTS.some((s) => e.key === VIEW_THEME_KEY(viewWin(s)))) this.themes = readThemes();
     });
   }
 
@@ -119,6 +124,12 @@ class Displays {
   setScreen(slot: DisplaySlot, id: string | null, name: string | null = null): void {
     writeScreen(viewWin(slot), id, name);
     this.shows = readShows();
+  }
+
+  /** The theme a display is drawn in from now on (an open one at once); null: the cockpit's own look. */
+  setTheme(slot: DisplaySlot, theme: string | null): void {
+    writeTheme(viewWin(slot), theme);
+    this.themes = readThemes();
   }
 
   /** A display about to open that nobody picked a screen for: Full dashboard, from now on. */
@@ -167,16 +178,18 @@ class Displays {
   }
 
   /** The menu: a screen (null: the classic pages) on a display of its own, or to the front where it is already open. */
-  async openScreen(id: string | null, name: string | null = null): Promise<void> {
+  async openScreen(id: string | null, name: string | null = null, theme?: string | null): Promise<void> {
     const there = displayWin.openSlots.find((s) => this.shows[s] === id);
     const slot = there ?? this.free;
     if (!slot) return;
-    await this.openOn(slot, id, name);
+    // Only brought to the front: it keeps the theme it has.
+    await this.openOn(slot, id, name, there ? undefined : theme);
   }
 
-  /** A screen on this display, in place of what it shows; it comes to the front. */
-  async openOn(slot: DisplaySlot, id: string | null, name: string | null = null): Promise<void> {
+  /** A screen on this display, in place of what it shows; it comes to the front. `theme` undefined: the display keeps its own. */
+  async openOn(slot: DisplaySlot, id: string | null, name: string | null = null, theme?: string | null): Promise<void> {
     if (displayWin.busy) return;
+    if (theme !== undefined) this.setTheme(slot, theme);
     this.setScreen(slot, id, name);
     await this.openSlot(slot);
   }
@@ -231,6 +244,7 @@ class Displays {
         if (!slot) break;
         used.push(slot);
         this.setScreen(slot, e.screen, e.screen_name);
+        if (e.theme !== undefined) this.setTheme(slot, e.theme);
         const missing = missingScreen(viewWin(slot), e.screen);
         if (missing) notes.push(`${displayName(slot)}: ${missing}.`);
         const p = placeEntry(e, readSaved(slot), savedFrame(slot), list);
@@ -294,7 +308,7 @@ class Displays {
       ...entriesFromOpen(windows, (slot) => {
         const id = this.shows[slot];
         return id ? { id, name: this.screenName(slot).replace(/^missing: /, '') } : null;
-      }),
+      }, (slot) => this.themes[slot]),
       ...entriesFromDevices(now, (id) => this.nameOf(id)),
     ];
   }

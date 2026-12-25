@@ -63,7 +63,7 @@
  */
 .cp[data-frame='elbow'] {
   --eh: max(calc(var(--look-edge-width) * 3 + 8px), calc(var(--look-label-size) * 1.25 + 4px));
-  --ew: 10px;
+  --ew: var(--look-rail-size, 10px);
   --er: calc(var(--look-radius) * 0.6 + 4px);
   border-color: transparent;
   border-radius: calc(var(--look-radius) * 1.5) 0 0 0;
@@ -149,16 +149,16 @@
 
 /* Rail: blocks of the look's rail colours down one side; decoration only. */
 .cp[data-rail='left'] {
-  padding-left: calc(var(--look-pad) + 14px);
+  padding-left: calc(var(--look-pad) + var(--look-rail-size, 10px) + 4px);
 }
 .cp[data-rail='right'] {
-  padding-right: calc(var(--look-pad) + 14px);
+  padding-right: calc(var(--look-pad) + var(--look-rail-size, 10px) + 4px);
 }
 .cp-rail {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 10px;
+  width: var(--look-rail-size, 10px);
   display: grid;
   grid-auto-rows: 1fr;
   gap: 3px;
@@ -240,6 +240,10 @@
   padding: calc(var(--look-gap) / 4);
   display: grid;
   overflow: hidden;
+}
+/* The cell's own height, never its words': a readout measures it to size them. */
+.cp-el[data-kind='readout'] {
+  grid-template-rows: minmax(0, 1fr);
 }
 .cp-el[data-kind='list'] {
   container-type: normal;

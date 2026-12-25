@@ -240,6 +240,20 @@ test('"Save what is open now as a set": the open displays in order, with their s
   assert.deepEqual(parseSets(setsJson([set('a', 'a', got)])).sets[0]!.entries, got);
 });
 
+test('a set keeps the theme of each display; one from before themes says nothing about it', () => {
+  const got = entriesFromOpen(
+    [{ slot: 1, mode: 'borderless', monitor: EDGE }, { slot: 2, mode: 'windowed', monitor: null }],
+    () => ({ id: 'd1', name: 'Flight' }),
+    (s) => (s === 1 ? 'reef' : null),
+  );
+  assert.deepEqual(got.map((e) => e.theme), ['reef', null]);
+  assert.deepEqual(parseSets(setsJson([set('a', 'a', got)])).sets[0]!.entries, got);
+  const old = parseSets(setsJson([set('a', 'a', [line()])])).sets[0]!.entries[0]!;
+  assert.ok(!('theme' in old), 'the display keeps its own');
+  const bad = parseSets(JSON.stringify({ v: 1, sets: [{ id: 'a', name: 'a', entries: [{ kind: 'window', screen: null, mode: 'windowed', theme: 7 }] }] })).sets[0]!.entries[0]!;
+  assert.equal((bad as { theme?: unknown }).theme, null);
+});
+
 test('the button: opens what was last, closes what is open', () => {
   const sets = [set('set-1', 'Desk')];
   assert.deepEqual(parseLast(null), { slot: 1 });

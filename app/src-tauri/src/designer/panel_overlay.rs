@@ -1030,7 +1030,9 @@ pub fn project_look(v: &Json) -> Option<Json> {
             _ => None,
         }
     };
-    for g in ["colour", "shape", "type", "effects", "frame", "variants"] {
+    for g in [
+        "colour", "shape", "type", "effects", "frame", "variants", "palette",
+    ] {
         let Some(go) = o.get(g).and_then(Json::as_object) else {
             continue;
         };
@@ -1039,7 +1041,7 @@ pub fn project_look(v: &Json) -> Option<Json> {
             if k.len() > 24 || !k.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
                 continue;
             }
-            if k == "rail_colors" {
+            if k == "rail_colors" || k == "accents" {
                 let cols: Vec<Json> = v
                     .as_array()
                     .into_iter()
@@ -1509,6 +1511,14 @@ mod tests {
         assert!(l["colour"].get("evil").is_none());
         assert_eq!(l["frame"]["rail_colors"], json!(["#112233"]));
         assert!(l.get("script").is_none());
+        assert!(l.get("palette").is_none());
+        // Several accents: the overlay's page and a paired device (lan/screens.rs) get them too.
+        let l = project_look(&json!({"format": "starorg-codex-look", "version": 1, "name": "N", "frame": {"rail_size": 16}, "palette": {"accents": ["#5ec8f0", "javascript:1", "#e88ad0"], "spread": "parts", "rows": "on", "keys": "tint", "x-y": "z"}})).unwrap();
+        assert_eq!(
+            l["palette"],
+            json!({"accents": ["#5ec8f0", "#e88ad0"], "spread": "parts", "rows": "on", "keys": "tint"})
+        );
+        assert_eq!(l["frame"]["rail_size"], 16);
         let mut ov = BTreeMap::new();
         ov.insert(
             "panel-1".to_owned(),

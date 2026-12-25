@@ -22,8 +22,9 @@
     labelPx = 14,
     valuePx = 18,
     variant = 'plain',
+    rows = false,
     wide = 1,
-  }: { el: ReadoutEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; now: number; labelPx?: number; valuePx?: number; variant?: string; wide?: number } = $props();
+  }: { el: ReadoutEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; now: number; labelPx?: number; valuePx?: number; variant?: string; /** A block of colour beside it (a palette's `rows`). */ rows?: boolean; wide?: number } = $props();
   const missing = $derived(wrong || isMissing(r));
   // A metre signal picks its unit by size; an element that names its own unit keeps whole numbers.
   const format = $derived(el.format ?? (el.unit && def?.kind.t === 'number' && def.kind.unit === 'm' ? 'int' : undefined));
@@ -35,7 +36,7 @@
   let w = $state(0);
   let h = $state(0);
   // The variant's own frame takes room: boxed a border and padding, row its left bar.
-  const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' ? 10 : 0);
+  const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' || rows ? 10 : 0);
   const fit = $derived(
     readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : text, unit: missing ? '' : unit, toneWord: drawn, labelPx, valuePx, row: variant === 'row', wide }),
   );

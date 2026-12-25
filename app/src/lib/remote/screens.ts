@@ -38,6 +38,9 @@ export const REMOTE_SCREEN_LAST_KEY = 'starorg.remote.screen.last';
 /** Which of the PC's settings this device has followed already: `<device id> <rev>`. */
 export const REMOTE_SCREEN_SEEN_KEY = 'starorg.remote.screen.seen';
 
+/** The theme picked on this device for the screens it shows; absent: each screen's own look. */
+export const REMOTE_THEME_KEY = 'starorg.remote.theme';
+
 /** The screen the PC set for this device; `rev` changes each time it is set, the same one too. */
 export interface PcScreen {
   id: string;

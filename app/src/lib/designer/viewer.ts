@@ -45,14 +45,39 @@ export function makerLook(seen: MakerSeen | null): Look | null {
   return seen && isBuiltinLookId(id) ? BUILTIN_LOOKS[id]! : null;
 }
 
+/** A theme choice that is no look's id: the colours of the ship being flown. */
+export const THEME_MAKER = 'maker';
+
 /**
- * The look a page is drawn in: its own; else, on a design that follows the ship's maker, the look
- * of the ship being flown (`maker`); else its design's.
+ * The look a page is drawn in. In this order:
+ * 1. `theme`, picked by the player for the place the cockpit shows in: a look for every page, or
+ *    `maker`, the look of the ship being flown. It beats what the design says.
+ * 2. The page's own look.
+ * 3. On a design that follows the ship's maker, the look of the ship being flown.
+ * 4. The design's look.
+ * A step with nothing to give (no theme picked, a look that is gone, no ship or one whose maker has
+ * no look) leaves it to the next.
  */
-export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null): Look {
+export function pageLook(d: Design, pageIndex: number, user: Readonly<Record<string, Look>>, maker: MakerSeen | null = null, theme: string | null = null): Look {
+  if (theme && theme !== THEME_MAKER && (Object.hasOwn(user, theme) || isBuiltinLookId(theme))) return lookFor(theme, user);
+  if (theme === THEME_MAKER) {
+    const flown = makerLook(maker);
+    if (flown) return flown;
+  }
   const own = d.pages[pageIndex]?.look;
   return own ? lookFor(own, user) : ((d.hints.follow_maker ? makerLook(maker) : null) ?? lookFor(d.hints.look, user));
 }
+
+/** A design with the theme it is shown in as its own, for a copy: no page keeps another look. */
+export function inTheme(d: Design, theme: string | null): Design {
+  if (!theme) return d;
+  const { follow_maker: _, ...hints } = d.hints;
+  const pages = d.pages.map(({ look: _own, ...p }) => p);
+  return { ...d, hints: theme === THEME_MAKER ? { ...hints, follow_maker: true } : { ...hints, look: theme }, pages };
+}
+
+/** A theme choice as it is kept: a look's id or `maker`; null for none. A look that is gone is found out where it is drawn. */
+export const parseTheme = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : null);
 
 /**
  * The maker a screen follows after one more reading: the ship's while in one; on foot or between
@@ -76,6 +101,9 @@ export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_00
 /** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */
 export const PREVIEW_T = 19;
 
+/** The maker of the sample ship, for a preview in the ship maker's colours. */
+export const sampleMaker = (): MakerSeen | null => nextMaker(null, sampleValues('ship', PREVIEW_T));
+
 /** A display's name in the keys below: the first keeps `display`, from when there was one. */
 export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : `display-${slot}`);
 /** localStorage keys, per window (`main`, `display`, `display-2`, `display-3`: `viewWin`). */
@@ -84,6 +112,10 @@ export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;
 /** '1' once a screen was picked for that window, Classic pages included (which stores no design). */
 export const VIEW_CHOSEN_KEY = (win: string) => `starorg.cockpit.${win}.chosen`;
+/** The theme picked for that window (`pageLook`); absent: each cockpit's own look. Beside the screen, never in a design. */
+export const VIEW_THEME_KEY = (win: string) => `starorg.cockpit.${win}.theme`;
+/** The theme picked above the gallery on Cockpits, which what is opened there starts with. */
+export const GALLERY_THEME_KEY = 'starorg.cockpit.gallery.theme';
 export const VIEW_INPUT_KEY = (win: string) => `starorg.cockpit.${win}.input`;
 /** The page shown, per window and per design (a design switch never lands on another design's page). */
 export const VIEW_PAGE_KEY = (win: string, design: string) => `starorg.cockpit.${win}.page.${design}`;

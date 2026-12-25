@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONTEXT_LABEL, SAMPLE_CONTEXTS, VIEW_PAGE_KEY, lookFor, makerLook, nextMaker, pageLook, panelFor, parseInputChoice, pickDesign, sampleValues, screenInput, stepPage, swipeStep, viewWin } from '../src/lib/designer/viewer.ts';
-import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, FRAMES, checkLook, contrastRatio, parseLook } from '../src/lib/designer/look.ts';
+import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, FRAMES, THEME_IDS, checkLook, contrastRatio, parseLook } from '../src/lib/designer/look.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { newDesign, parseDesign } from '../src/lib/designer/designs.ts';
@@ -81,7 +81,7 @@ test('the design a window shows, its input kind, page steps and swipes', () => {
 
 test('the four looks of our own pass checkLook, round-trip, and cover the token ranges', () => {
   const own = ['phosphor', 'ops', 'bulkhead', 'conduit'] as const;
-  assert.deepEqual(BUILTIN_LOOK_IDS.filter((k) => !k.startsWith('maker-')).slice(3), [...own]);
+  assert.deepEqual(BUILTIN_LOOK_IDS.filter((k) => !k.startsWith('maker-') && !THEME_IDS.includes(k)).slice(3), [...own]);
   for (const id of own) {
     const l = BUILTIN_LOOKS[id];
     assert.deepEqual(checkLook(l), [], id);
@@ -94,7 +94,8 @@ test('the four looks of our own pass checkLook, round-trip, and cover the token 
   const frames = new Set([...looks, BUILTIN_LOOKS.hud].map((l) => l.frame.frame));
   // (`underline` is a ship maker's: Origin.)
   frames.add(BUILTIN_LOOKS['maker-origin']!.frame.frame);
-  for (const f of FRAMES.filter((f) => f !== 'none')) assert.ok(frames.has(f), f);
+  // (`tab` and `band` are the themes', tests/designerthemes.test.ts.)
+  for (const f of FRAMES.filter((f) => !['none', 'tab', 'band'].includes(f))) assert.ok(frames.has(f), f);
   assert.deepEqual(new Set(looks.map((l) => l.effects.backdrop)), new Set(['grid', 'dots', 'none']));
   assert.deepEqual(new Set(looks.map((l) => l.shape.corner)), new Set(['square', 'cut', 'round']));
   const rail = BUILTIN_LOOKS.conduit;

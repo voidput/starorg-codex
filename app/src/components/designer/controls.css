@@ -73,6 +73,19 @@
 .cp[data-button='pill'] .cp-key .ab-btn {
   border-radius: min(999px, 26cqmin);
 }
+/* A palette's keys at rest: a wash of the key's own accent (lib/designer/palette.ts `keyGroup`). On is
+ * still the only full fill; caution, a key that asks and one that is not known keep their own face. */
+.cp[data-keys='tint'] .cp-key:not([data-look='on'], [data-look='unknown'], [data-tone], [data-ask], [data-dim], :has([data-sub-tone='warn'], [data-sub-tone='danger'])) {
+  /* 22 %: look.ts KEY_TINT, which checkLook measures the words on. */
+  --key-fill: color-mix(in srgb, var(--look-accent) 22%, var(--look-surface));
+  --key-line: var(--look-accent);
+  --key-name: var(--look-text);
+  --key-icon: var(--look-accent);
+}
+/* What it says of the ship under its name: in the key's ink here, a colour only when it is bad (then the key is plain). */
+.cp[data-keys='tint'] .cp-key .cp-kf-sub[data-sub-tone='ok'] {
+  color: var(--key-ink);
+}
 /* A legend: the lamp strip down the side, lit with the key. */
 .cp[data-button='legend'] .cp-key .ab-btn::before {
   content: '';

@@ -1,17 +1,17 @@
 /**
  * The signals an open design reads: its panels' (built-in ones and `user`'s), its page logic's,
- * the ship's class when it follows the maker, and the link. What a paired device asks the PC for
+ * the ship's class when it follows the maker (or the theme picked there does), and the link. What a paired device asks the PC for
  * (components/remote/RemoteScreens.svelte). Pure; node tests (tests/remotescreens.test.ts).
  */
 import type { Design } from './designs.ts';
 import { signalsOf, type Panel } from './panel.ts';
 import { ruleSignals } from './rules.ts';
 import { signalDef } from './signals.ts';
-import { panelFor } from './viewer.ts';
+import { THEME_MAKER, panelFor } from './viewer.ts';
 
-export function signalsForDesign(d: Design, user: Readonly<Record<string, { panel: Panel }>>): string[] {
+export function signalsForDesign(d: Design, user: Readonly<Record<string, { panel: Panel }>>, theme: string | null = null): string[] {
   const out = new Set(['game.link']);
-  if (d.hints.follow_maker) out.add('ship.class');
+  if (d.hints.follow_maker || theme === THEME_MAKER) out.add('ship.class');
   for (const r of d.logic?.rules ?? []) ruleSignals(r.when).forEach((s) => out.add(s));
   for (const ref of new Set(d.pages.flatMap((p) => p.panels.map((x) => x.panel)))) {
     const p = panelFor(ref, user);

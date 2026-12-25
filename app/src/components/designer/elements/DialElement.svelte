@@ -58,7 +58,8 @@
   };
 
   // The figure under the hub, the name under it, in the open quarter.
-  const boxW = $derived(R * 1.16);
+  // A narrow face is held by the width too, or its large figure runs into the last number of the scale.
+  const boxW = $derived(R * (wide < 1 ? 0.94 : 1.16));
   const figPx = $derived(Math.min(Math.max(valuePx * 1.2, R * 0.2), R * 0.34, boxW / wide / textWidth(text.length + (unit ? unit.length * 0.55 + 0.6 : 0), 1) / 1.06));
   const namePx = $derived(wordPx(name.length, (R * 1.3) / wide, Math.min(Math.max(labelPx, R * 0.085), Math.max(11, R * 0.17))));
   const plain = $derived(readoutFit({ w, h, label: name, value: text || '\u2013', unit, toneWord: '', labelPx, valuePx, row: false, wide }));

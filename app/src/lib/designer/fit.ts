@@ -49,8 +49,8 @@ export function surfaceScale(w: number, h: number): number {
   return Math.round(Math.min(2.2, Math.max(1, Math.sqrt(w * h) / 950)) * 100) / 100;
 }
 
-/** How much wider a look's face runs than the others (Orbitron is a wide one). */
-export const FACE_WIDTH: Readonly<Record<string, number>> = { inter: 1, jetbrains_mono: 1, orbitron: 1.22 };
+/** How much wider a look's face runs than the others (Orbitron is a wide one, Barlow Condensed a narrow one). */
+export const FACE_WIDTH: Readonly<Record<string, number>> = { inter: 1, jetbrains_mono: 1, orbitron: 1.22, barlow_condensed: 0.74 };
 
 export interface ReadoutFitIn {
   /** The cell's inner size, CSS px. */

@@ -80,10 +80,11 @@
   import { controls } from '@/lib/stores/controls.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import { missingScreen, writeScreen } from '@/lib/designer/screenChoice';
+  import { readTheme } from '@/lib/designer/themes';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { builtinDesignOf } from '@/lib/designer/builtins/designs';
-  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, screenInput, viewWin } from '@/lib/designer/viewer';
+  import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, VIEW_THEME_KEY, parseTheme, screenInput, viewWin } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import '@/components/designer/designer.css';
@@ -181,6 +182,7 @@
     }
   }
   let designId = $state(readKey(VIEW_DESIGN_KEY(win)));
+  let designTheme = $state(readTheme(win));
   let designInput = $state(readKey(VIEW_INPUT_KEY(win)));
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   $effect(() => {
@@ -237,6 +239,10 @@
   function onStorage(e: StorageEvent) {
     if (e.key === VIEW_DESIGN_KEY(win)) {
       designId = e.newValue;
+      return;
+    }
+    if (e.key === VIEW_THEME_KEY(win)) {
+      designTheme = parseTheme(e.newValue);
       return;
     }
     if (e.key === VIEW_INPUT_KEY(win)) {
@@ -374,7 +380,7 @@
   <div class="fixed inset-0 flex flex-col bg-black">
     <DisplayDesignShell bar={designBar}>
       {#key shownDesign.id}
-        <DesignViewer design={shownDesign} {win} input={screenInput(designInput, coarse)} context={designContext}>
+        <DesignViewer design={shownDesign} {win} theme={designTheme} input={screenInput(designInput, coarse)} context={designContext}>
           {#snippet bar()}
             <button type="button" class="flex min-h-11 items-center gap-1.5 rounded-md border border-white/20 px-3 text-[13px] text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}><LayoutGrid class="size-4" aria-hidden="true" /> Classic pages</button>
           {/snippet}

@@ -4,10 +4,10 @@
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { lookThere, missingLabel } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
-  import { lookFor, panelFor } from '@/lib/designer/viewer';
+  import { sampleMaker, lookFor, pageLook, panelFor } from '@/lib/designer/viewer';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
-  let { design: d, sample }: { design: Design; sample: TelemetrySignals } = $props();
+  let { design: d, sample, theme = null }: { design: Design; sample: TelemetrySignals; /** Drawn in this theme (a look's id); null: its own look. */ theme?: string | null } = $props();
   const size = $derived(SHAPE_SIZE[d.hints.shape]);
   /** The shape's representative size into 260 by 160. */
   const fit = $derived(Math.min(260 / size[0], 160 / size[1]));
@@ -16,7 +16,7 @@
 
 <div class="dz-frame mx-auto" style:width="{size[0] * fit}px" style:height="{size[1] * fit}px">
   <div class="origin-top-left" inert style:width="{size[0]}px" style:height="{size[1]}px" style:transform="scale({fit})">
-    <DesignPage page={d.pages[0]!} look={lookFor(d.pages[0]!.look ?? d.hints.look, designer.looks)} {panelOf} {sample} shape={d.hints.shape} input="pointer" gap={8} preview missing={(r) => missingLabel(d, r)} />
+    <DesignPage page={d.pages[0]!} look={pageLook({ ...d, hints: { ...d.hints, follow_maker: false } }, 0, designer.looks, theme ? sampleMaker() : null, theme)} {panelOf} {sample} shape={d.hints.shape} input="pointer" gap={8} preview missing={(r) => missingLabel(d, r)} />
   </div>
 </div>
 <div class="min-w-0">

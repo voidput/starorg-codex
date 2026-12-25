@@ -14,6 +14,7 @@
    * - Look: `lookToCssVars` on the wrapper; elements are styled only through those variables
    *   (./customPanel.css). The enumerated tokens are read into data attributes (CSS cannot branch
    *   on a variable's value).
+   * - `turn`: the panel's place on its page, for a look with a palette (lib/designer/palette.ts).
    * - `input`: `view` draws every button as its state lamp; `touch` keeps 44 px targets.
    * - `context`: outside the panel's `needs`, its `empty` words show instead of the elements.
    * - Stale dims the panel and says STALE. Reduced motion: effects off and no transitions.
@@ -23,6 +24,7 @@
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { lookToCssVars, type Look } from '@/lib/designer/look';
+  import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
   import type { ChartHistory } from '@/lib/designer/instruments';
@@ -55,6 +57,7 @@
   import ShipElement from './elements/ShipElement.svelte';
   import './customPanel.css';
   import './instruments.css';
+  import './palette.css';
 
   let {
     panel,
@@ -68,6 +71,7 @@
     preview = false,
     performance = false,
     scale = 1,
+    turn = 0,
     button = undefined,
     spark = undefined,
     history = undefined,
@@ -87,6 +91,7 @@
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
     scale?: number;
+    turn?: number;
     button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
     spark?: Snippet<[SparkEl, boolean]>;
     /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
@@ -113,11 +118,11 @@
 
   /** The face's width: words are fitted by their length in characters. */
   const wide = $derived(FACE_WIDTH[look?.type?.face] ?? 1);
-  const base = $derived(lookToCssVars(look, { reducedMotion: reduced, performance }));
+  const base = $derived(lookToCssVars(turnLook(look, turn), { reducedMotion: reduced, performance }));
   const px = (v: string | undefined, d: number) => (parseInt(v ?? '', 10) || d) * scale;
   const labelPx = $derived(px(base['--look-label-size'], 14));
   const valuePx = $derived(px(base['--look-value-size'], 18));
-  const vars = $derived<Record<string, string>>({ ...base, '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(scale), '--cp-face': String(wide) });
+  const vars = $derived<Record<string, string>>({ ...base, ...rowVars(look, turn), '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(scale), '--cp-face': String(wide) });
   const style = $derived(Object.entries(vars).map(([k, v]) => `${k}: ${v}`).join('; '));
   const railCount = $derived(Number(base['--look-rail-count'] ?? '0') || 0);
   const pressable = $derived(canPress(input));
@@ -131,7 +136,7 @@
   const place = (e: DrawElement) => {
     const t = typeOf(e);
     const own = 'size' in e && e.size && e.size !== 'm' ? `; --look-label-size: ${t.label}px; --look-value-size: ${t.value}px` : '';
-    return `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}${own}`;
+    return `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}${own}${elementVars(look, elementTurn(look, turn, e))}`;
   };
 
   type Bound = { r: Reading; def: SignalDef | undefined; wrong: boolean };
@@ -185,6 +190,9 @@
   data-lamp={vars['--look-lamp-variant']}
   data-button={vars['--look-button-variant']}
   data-tape={vars['--look-tape-variant']}
+  data-spread={vars['--look-spread']}
+  data-rows={vars['--look-rows']}
+  data-keys={vars['--look-keys']}
   data-input={input}
   data-stale={stale || undefined}
   data-bare={bare || undefined}
@@ -195,7 +203,7 @@
     </span>
   {/if}
   <header class={bare ? 'cp-sr' : 'cp-head'}>
-    <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx((panel.title ?? panel.name).length, (w - (stale ? 70 * scale : 0)) / wide, labelPx)}px">{panel.title ?? panel.name}</h3>
+    <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx((panel.title ?? panel.name).length, (w - (stale ? 70 * scale : 0) - (look.frame?.frame === 'tab' ? 16 : 0)) / wide, labelPx)}px">{panel.title ?? panel.name}</h3>
     {#if note !== null}<span class={note ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
@@ -208,7 +216,7 @@
         {@const b = boundOf(e)}
         <div class="cp-el" data-kind={e.kind} data-size={'size' in e ? e.size : undefined} style={place(e)}>
           {#if e.kind === 'readout'}
-            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} {wide} />
+            <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} rows={vars['--look-rows'] === 'on'} {wide} />
           {:else if e.kind === 'text'}
             <TextElement el={e} />
           {:else if e.kind === 'bar'}

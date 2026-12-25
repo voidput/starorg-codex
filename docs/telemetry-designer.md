@@ -136,13 +136,23 @@ and Light (the stream overlay's), and Phosphor (one green hue, grid, corner mark
 glow) and Conduit (slate and teal: a narrow band that turns into a side rail of blocks, pill buttons); and
 the ship makers' (Drake so far), in the colour and line of that maker's own HUD. They are read-only; Duplicate one to make your own.
 
+A **theme picker** changes the whole cockpit without a copy: see [Cockpits](user-guide.md#the-cockpit-group-in-the-sidebar). Which look a
+page is drawn in, first match first: the theme you picked for that place, the page's own look, the
+look of the ship you fly (if the design follows it), the design's look. A picked look that is gone
+is skipped. **Duplicate** takes the picked theme into the copy.
+
+**Several accents** in the look editor gives a look of yours two to five of them: whether they
+change by panel or also by instrument, whether keys at rest are tinted, and whether each figure has
+a coloured block. The OK, caution and warning colours stay the look's own, and every accent has to
+differ from them.
+
 The look editor has every token on the left (colour, shape, type, effects, frame, variants per
 element kind) and a live sample page on the right with the contrast figures. Text on the surface,
 muted text, headings and text on the accent need 4.5:1; tones 3:1 when values are 24 px or more;
 the ok, caution and warning tones must look different from each other; a see-through surface over
 a see-through background keeps 60 % unless you turn that floor off. A failure is shown beside the
 tokens that cause it, and **Save** waits until none is left. Effects are off under the system's
-reduced motion setting.
+reduced motion setting. Each accent needs 3:1 on the surface.
 
 ## Screens
 

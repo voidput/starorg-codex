@@ -944,6 +944,9 @@ fn an_export_refuses_what_is_not_a_look_or_panel_document() {
     )
     .unwrap_err();
     assert!(e.contains("author") && !e.contains("SECRET"), "{e}");
+    // A look with several accents (its `palette`) is written whole.
+    let many = r##"{"format":"starorg-codex-look","version":1,"name":"Many","palette":{"accents":["#5ec8f0","#e88ad0"],"spread":"parts","rows":"on","keys":"plain"}}"##;
+    assert!(try_doc(PackKind::Look, many).is_ok());
     // A screen: only what sharing writes, in it and in the panels and looks it carries.
     let good: Value =
         serde_json::from_str(include_str!("../../../../fixtures/pack-export/screen.json")).unwrap();

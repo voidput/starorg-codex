@@ -23,7 +23,7 @@
   import { displays } from '@/lib/stores/displays.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
 
-  let { design, from = '', size = 'sm', disabled = false, onhere, onedit, onduplicate, full = false }: { design: { id: string | null; name: string }; /** The pack it is from, for the buttons' names. */ from?: string; size?: 'sm' | 'default'; disabled?: boolean; /** Shows it in this window. */ onhere?: () => void; onedit?: () => void; onduplicate?: () => void; /** No room for another design of your own. */ full?: boolean } = $props();
+  let { design, theme = undefined, from = '', size = 'sm', disabled = false, onhere, onedit, onduplicate, full = false }: { design: { id: string | null; name: string }; /** The theme it opens in; undefined: the display keeps its own. */ theme?: string | null; /** The pack it is from, for the buttons' names. */ from?: string; size?: 'sm' | 'default'; disabled?: boolean; /** Shows it in this window. */ onhere?: () => void; onedit?: () => void; onduplicate?: () => void; /** No room for another design of your own. */ full?: boolean } = $props();
 
   $effect(() => displayWin.watch());
   $effect(() => lan.watch());
@@ -34,10 +34,10 @@
   const off = $derived(disabled || displayWin.busy);
 
   function open() {
-    if (on.length || displays.free) void displays.openScreen(design.id, design.name);
+    if (on.length || displays.free) void displays.openScreen(design.id, design.name, theme);
     else menu = true;
   }
-  const put = (s: DisplaySlot) => void displays.openOn(s, design.id, design.name);
+  const put = (s: DisplaySlot) => void displays.openOn(s, design.id, design.name, theme);
   const says = (s: DisplaySlot) => (on.includes(s) ? 'shows it now' : displayWin.isOpen(s) ? `replaces ${displays.screenName(s)}` : 'closed: opens');
 
   const ITEM = 'data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-50 flex min-h-7 cursor-default items-center gap-2 rounded-md px-2 py-1 text-[13px] outline-hidden select-none pointer-coarse:min-h-11 [&_svg]:size-3.5 [&_svg]:shrink-0';

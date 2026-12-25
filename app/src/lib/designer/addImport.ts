@@ -5,13 +5,14 @@
 import { MAX_DESIGNS, type Design } from './designs';
 import { designsOf, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts } from './layouts';
 import { applyImport, type ImportPreview, type ImportResult } from './share';
+import { inTheme } from './viewer';
 import type { PackItem } from './packItems';
 import { designer } from './store.svelte';
 import { toContractError } from '@/lib/contract/client';
 import { toast } from '@/lib/stores/toast.svelte';
 
 /** Throws with the reason when nothing was added. */
-export async function addImport(p: ImportPreview): Promise<ImportResult> {
+export async function addImport(p: ImportPreview, theme: string | null = null): Promise<ImportResult> {
   const l = designer.data;
   const { designs, others } = designsOf(l);
   const res = applyImport(p, {
@@ -22,6 +23,7 @@ export async function addImport(p: ImportPreview): Promise<ImportResult> {
     lookNames: Object.values(l.looks).map((x) => x.name),
     designNames: designs.map((d) => d.name),
   });
+  if (res.design) res.design = inTheme(res.design, theme);
   if (res.design && designs.length + others.length >= MAX_DESIGNS) throw new Error(`You have ${MAX_DESIGNS} designs: delete one to add another.`);
   await designer.change((cur) => {
     let next: LayoutsParts = cur;
@@ -33,11 +35,11 @@ export async function addImport(p: ImportPreview): Promise<ImportResult> {
   return res;
 }
 
-/** A pack's screen as the user's own design, with its panels and looks; says what happened. Null: not added. */
-export async function duplicatePackScreen(it: PackItem): Promise<Design | null> {
+/** A pack's screen as the user's own design, with its panels and looks, in the theme it was shown in; says what happened. Null: not added. */
+export async function duplicatePackScreen(it: PackItem, theme: string | null = null): Promise<Design | null> {
   if (!it.screen) return null;
   try {
-    const r = await addImport(it.screen.preview);
+    const r = await addImport(it.screen.preview, theme);
     toast('success', `Added ${r.design?.name}`, `Your own copy, with ${r.panels.length} ${r.panels.length === 1 ? 'panel' : 'panels'} and ${r.looks.length} ${r.looks.length === 1 ? 'look' : 'looks'}.`);
     return r.design;
   } catch (e) {

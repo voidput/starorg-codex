@@ -121,23 +121,23 @@ export function plan(job: Job): SheetPlan[] {
       }
     });
   }
-  if (job.overview) out.push(...overview(job, frames));
+  if (job.overview) for (const look of looks.length ? looks : [null]) out.push(...overview(job, frames, look));
   return out;
 }
 
 /** Every page of every chosen design on one screen, in the order of the ready-made list. */
-function overview(job: Job, frames: (id: string) => boolean): SheetPlan[] {
+function overview(job: Job, frames: (id: string) => boolean, look: string | null): SheetPlan[] {
   const out: SheetPlan[] = [];
   for (const [f, fr] of Object.entries(FRAMES)) {
     if (!frames(f)) continue;
     const tiles: Tile[] = BUILTIN_DESIGNS.filter((b) => want(job.designs, b.design.id, b.design.id.replace('builtin-design-', ''))).flatMap((b) =>
       b.design.pages.map((pg, page) => ({
-        title: `${f}, ${b.design.name}${b.design.pages.length > 1 ? `: ${pg.name}` : ''}`, kind: 'design' as const, id: b.design.id, page, look: null, w: fr.w, h: pageHeight(fr.w, fr.h - (b.design.pages.length > 1 ? TABS_PX : 0)), scale: 1, sample: pageSample(b.sample, pg.id), input: job.input ?? fr.input,
+        title: `${f}, ${b.design.name}${b.design.pages.length > 1 ? `: ${pg.name}` : ''}`, kind: 'design' as const, id: b.design.id, page, look, w: fr.w, h: pageHeight(fr.w, fr.h - (b.design.pages.length > 1 ? TABS_PX : 0)), scale: 1, sample: pageSample(b.sample, pg.id), input: job.input ?? fr.input,
       })),
     );
     // Four to a row on a lying screen, more of an upright one; never larger than life.
     const across = fr.w >= fr.h ? 4 : 8;
-    if (tiles.length) out.push({ name: `overview-${f}`, zoom: Math.min(1, (3200 - 32 - 18 * across) / across / fr.w), width: 3200, tiles });
+    if (tiles.length) out.push({ name: `overview-${f}${look ? `-${look}` : ''}`, zoom: Math.min(1, (3200 - 32 - 18 * across) / across / fr.w), width: 3200, tiles });
   }
   return out;
 }
