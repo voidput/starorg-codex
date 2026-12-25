@@ -134,3 +134,13 @@ test('no two themes share a shape and a palette', () => {
   const light = THEME_IDS.filter((id) => Math.max(...parseColour(L[id]!.colour.bg)!.slice(0, 3)) > 128);
   assert.equal(light.length, 1, 'one light one');
 });
+
+test('the ready-made cockpits: themes that suit them, not one for all, and none turns with the ship', () => {
+  const used = BUILTIN_DESIGNS.map((b) => b.design.hints.look);
+  assert.ok(used.every((id) => THEME_IDS.includes(id)));
+  assert.ok(new Set(used).size >= 7);
+  assert.ok(!BUILTIN_DESIGNS.some((b) => b.design.hints.follow_maker), "ship maker's colours are the player's choice");
+  assert.ok(L[BUILTIN_DESIGNS.find((b) => b.design.id === 'builtin-design-dashboard')!.design.hints.look]!.palette!.accents.length >= 3);
+  // Nobody asked for a bright screen in a dark room.
+  for (const id of used) assert.ok(Math.max(...parseColour(L[id]!.colour.bg)!.slice(0, 3)) < 64, id);
+});

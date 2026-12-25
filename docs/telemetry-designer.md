@@ -213,7 +213,7 @@ Best first:
 
 **Ready-made** designs are listed under yours, drawn with made-up values on the screen shape you pick
 (strip, wide, desk, tall, column). **Open** shows one in Cockpit view as it is; **Duplicate** makes
-your own copy to change. Every ready-made design is laid out by hand for all five shapes.
+your own copy to change. Each comes in a theme that suits it. Every ready-made design is laid out by hand for all five shapes.
 
 **Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
 when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while

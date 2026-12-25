@@ -278,6 +278,9 @@ A look, version 1:
   never in a design; a display set's line may carry it. A copy takes it (`inTheme`). A paired
   device keeps its own choice: the PC's screen choice does not carry it, since that would change the
   LAN protocol and the device file for something the device can do alone.
+- **The ready-made designs do not follow the maker** (2026-12-25): with themes that have several
+  accents, a cockpit that changes with each ship would lose its own. "Ship maker's colours" in the
+  picker does it for whoever wants it.
 - Built-in looks: the three above plus four to six of our own, named and drawn by us. Read-only;
   duplicate to edit.
 
