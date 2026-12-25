@@ -18,6 +18,9 @@
   import { numText } from '@/lib/commodities';
   import { airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, GRADE_LABEL, gradeTone, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, rangeText, timesText, scaleNote, shareText, sortPlaces, type PlaceSort, bestPicks, flyingWords, rankPlaces, FIRST_DIR, sortByColumn, type PlaceColumn, type SortDir, quantumText, quantumTitle, groundText, groundList } from '@/lib/mining';
   import { app } from '@/lib/stores/app.svelte';
+  import Crosshair from '@lucide/svelte/icons/crosshair';
+  import { targetFor } from '@/lib/miningTargets';
+  import { miningTargets } from '@/lib/stores/miningTargets.svelte';
   import { cn } from '@/lib/utils';
 
   interface Props {
@@ -30,6 +33,9 @@
     oncommodity: (id: string) => void;
   }
   let { m, physics, spawnsRead, spotsRead, oncommodity }: Props = $props();
+  /** This mineral as one of the channel's ore targets (lib/stores/miningTargets.svelte.ts). */
+  const scope = $derived(app.targetKey);
+  const target = $derived(targetFor(miningTargets.of(scope), m.name, m.refined?.name));
 
   let sort = $state<PlaceSort>('recommended');
   let open = $state<Record<string, boolean>>({});
@@ -90,7 +96,14 @@
 
 <article class="grid gap-4" aria-labelledby="mineral-title">
   <header class="grid gap-1">
-    <h2 id="mineral-title" class="text-[16px] font-semibold">{m.name}</h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 id="mineral-title" class="min-w-0 flex-1 text-[16px] font-semibold">{m.name}</h2>
+      {#if scope}
+        <Button size="sm" variant={target ? 'secondary' : 'outline'} aria-pressed={!!target} onclick={() => (target ? miningTargets.remove(scope, target.key) : miningTargets.add(scope, [{ name: m.name, scu: null, min_quality: null, from: 'hand' }]))}>
+          <Crosshair aria-hidden="true" />{target ? 'Target' : 'Add to targets'}
+        </Button>
+      {/if}
+    </div>
     <p class="text-muted-foreground text-[12px]">
       {m.kinds.map(kindLabel).join(', ') || 'No place in the mining data'}{m.tier ? ` · ${m.tier}` : ''}{#if devOn}{' · '}<span class="mono select-all">{m.ores.join(', ') || m.id}</span>{/if}
     </p>
