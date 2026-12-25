@@ -53,6 +53,7 @@ function virpilRow(gone: boolean): T.PluginInfo {
 const NEEDS_SETUP = new Set(['tools.starorg.telemetry']);
 const RELAY = 'tools.starorg.relay';
 const JOYSTICKS = 'tools.starorg.joysticks';
+const NAV = 'tools.starorg.nav';
 
 const NEED: Partial<Record<RelayBlock, string>> = {
   no_address: "the relay's address",
@@ -97,6 +98,8 @@ export interface PluginsMockCtx {
   telemetryRuns: boolean;
   /** Joystick slots' switch, the same one whatever `?plugins=` says (mock-joysticks.ts). */
   joysticks?: { get(): boolean; set(on: boolean): void };
+  /** Navigation's, the same way (mock-nav.ts). */
+  nav?: { get(): boolean; set(on: boolean): void };
   /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
   switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
 }
@@ -108,9 +111,10 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
   /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
   function followSwitches() {
-    const j = byId(JOYSTICKS);
-    if (j && ctx?.joysticks && j.enabled !== ctx.joysticks.get()) {
-      j.enabled = ctx.joysticks.get();
+    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav]] as const) {
+      const p = byId(id);
+      if (!p || !own || p.enabled === own.get()) continue;
+      p.enabled = own.get();
       settle();
     }
     if (!ctx?.switches) return;
@@ -207,6 +211,7 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       }
       ctx?.switches?.[p.id]?.set?.(req.enabled);
       if (p.id === JOYSTICKS) ctx?.joysticks?.set(req.enabled);
+      if (p.id === NAV) ctx?.nav?.set(req.enabled);
       p.enabled = req.enabled;
       if (!req.enabled) failed.delete(p.id);
       settle();

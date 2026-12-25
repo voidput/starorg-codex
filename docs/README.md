@@ -82,6 +82,7 @@ updated: 2026-12-23
 - [2.1 cockpit designs over MCP: let Claude draft and edit them](plans/specs/mcp-cockpit-designs.md)
 - [2.x panel designer: user-made panels, looks and overlays](plans/specs/v2-panel-designer.md)
 - [2.x content packs: user-added sounds, looks, panels and layouts](plans/specs/v2-content-packs.md)
+- [Navigation and in-game overlays, with StarOrg Lab and Snares links](plans/specs/nav-game-overlay.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md) · [HID library for device lights](decisions/hid-library.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

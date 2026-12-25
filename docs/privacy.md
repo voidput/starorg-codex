@@ -179,6 +179,13 @@ built into the app: none is downloaded, and nothing in the list can add one.
   when the app closes. The diagnostics report adds each plugin's state and these counts, with
   no error or reason text.
 
+## Navigation (experimental, off by default)
+
+Places and planet data come with the app; the page downloads and sends nothing. It gets your position
+only when you paste a `/showlocation` line into it. That is used for the answer on the page and is not
+saved, logged or shared. A place link (`starorg-codex://nav/go`) opens the page on a place and does
+nothing else; Activity does not name the place.
+
 ## Joystick slots (experimental, off by default)
 
 **Nothing leaves this PC.** Cockpit > Joysticks ([user guide](user-guide.md#joysticks-experimental))

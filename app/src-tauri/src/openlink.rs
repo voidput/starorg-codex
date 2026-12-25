@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! starorg-codex://open/<screen>[?q=<url-encoded text>]
-//! screen = blueprints | mining | commodities | loot | wikelo | shops | missions
+//! screen = blueprints | mining | commodities | loot | wikelo | shops | missions | navigation
 //! ```
 //!
 //! - The scheme and the host `open` in any case; the screen name in any case, nothing after it
@@ -68,7 +68,12 @@ impl OpenRefusal {
 /// Whether `raw` asks for the open host (`starorg-codex://open` followed by `/`, `?`, `#` or
 /// the end, any case). Only routing: [`parse_open_link`] checks the rest.
 pub fn is_open_link(raw: &str) -> bool {
-    let prefix = format!("{}://{HOST}", crate::deeplink::SCHEME);
+    has_host(raw, HOST)
+}
+
+/// Whether `raw` is `starorg-codex://<host>` followed by `/`, `?`, `#` or the end, any case.
+pub(crate) fn has_host(raw: &str, host: &str) -> bool {
+    let prefix = format!("{}://{host}", crate::deeplink::SCHEME);
     let s = raw.trim();
     s.get(..prefix.len())
         .is_some_and(|p| p.eq_ignore_ascii_case(&prefix))
@@ -80,7 +85,7 @@ pub fn is_open_link(raw: &str) -> bool {
 
 /// Characters that are not control characters but reorder, hide or break the text around
 /// them (the relay crate's `display_label` rule, for the search box).
-fn is_hidden_format(c: char) -> bool {
+pub(crate) fn is_hidden_format(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'
@@ -213,7 +218,12 @@ pub fn receive_at(
     log: impl FnOnce(crate::contract::types::LogLevel, String),
 ) -> Option<OpenLink> {
     use crate::contract::types::LogLevel;
-    match parse_open_link(raw) {
+    let link = if crate::navlink::is_nav_link(raw) {
+        crate::navlink::open_link(raw).map_err(|w| crate::navlink::refused_line(raw.len(), w))
+    } else {
+        parse_open_link(raw).map_err(|w| refused_line(raw.len(), w))
+    };
+    match link {
         Ok(link) => {
             if pending.offer_at(link.clone(), now) {
                 log(LogLevel::Info, accepted_line(&link));
@@ -222,8 +232,8 @@ pub fn receive_at(
                 None
             }
         }
-        Err(why) => {
-            log(LogLevel::Warn, refused_line(raw.len(), why));
+        Err(line) => {
+            log(LogLevel::Warn, line);
             None
         }
     }
