@@ -155,7 +155,7 @@ impl App {
     fn share(&self, on: bool) {
         let settings = RelaySettings {
             enabled: on,
-            ..self.b.relay_status().unwrap().settings
+            ..self.h().settled_status().settings
         };
         self.save(settings, None);
     }
@@ -168,7 +168,7 @@ impl App {
     /// The plugin stays on; sharing is started or not.
     fn agree(&self, on: bool) {
         assert!(self.row().enabled);
-        assert_eq!(self.b.relay_status().unwrap().settings.enabled, on);
+        assert_eq!(self.h().settled_status().settings.enabled, on);
     }
 }
 
@@ -201,7 +201,7 @@ fn the_row_follows_start_and_stop_sharing() {
     a.share(false);
     a.until("idle");
     a.agree(false);
-    let st = a.b.relay_status().unwrap();
+    let st = a.h().settled_status();
     assert!(!a.h().is_running() && st.sign_in.signed_in && st.door.is_some());
 }
 
@@ -237,7 +237,7 @@ fn the_plugin_switch_never_starts_sharing_and_off_stops_it() {
     a.game_streams();
     a.rt.host().refresh();
     assert_eq!(a.row().state, PluginState::Off);
-    let st = a.b.relay_status().unwrap();
+    let st = a.h().settled_status();
     assert!(st.available && !st.plugin && !st.settings.enabled && st.was_on);
     assert_eq!(st.host.as_deref(), Some("relay.example.org"));
     // Every command but an accepted link is refused, and nothing was read.
@@ -260,7 +260,7 @@ fn the_plugin_switch_never_starts_sharing_and_off_stops_it() {
     // On: the parts, the sign-in and password as they were, sharing off.
     assert_eq!(a.switch(true), SetOutcome::Done);
     a.until("idle");
-    let st = a.b.relay_status().unwrap();
+    let st = a.h().settled_status();
     assert!(st.plugin && st.was_on && st.sign_in.signed_in && st.door.is_some());
     a.game_streams();
     a.agree(false);
@@ -283,7 +283,7 @@ fn the_plugin_switch_never_starts_sharing_and_off_stops_it() {
     // On again: kept, and still not sharing.
     a.switch(true);
     a.until("idle");
-    let st = a.b.relay_status().unwrap();
+    let st = a.h().settled_status();
     assert!(st.sign_in.signed_in && st.door.is_some() && st.settings.groups.pilot);
     assert_eq!(st.settings.room, ROOM);
     assert_eq!(relay.seen().spawned, 1);
@@ -485,7 +485,7 @@ fn sharing_left_on_before_the_update_waits_for_the_user() {
     a.h().settle_update();
     a.game_streams();
     a.agree(false);
-    let st = a.b.relay_status().unwrap();
+    let st = a.h().settled_status();
     assert!(st.was_on && st.sign_in.signed_in && st.door.is_some() && st.settings.groups.ship);
     let log = a.h().take_log();
     let told: Vec<_> = log
@@ -500,12 +500,12 @@ fn sharing_left_on_before_the_update_waits_for_the_user() {
     let a = restart();
     a.h().settle_update();
     a.game_streams();
-    assert!(a.b.relay_status().unwrap().was_on);
+    assert!(a.h().settled_status().was_on);
     assert!(a.h().take_log().is_empty());
     // One start; the question is gone.
     a.share(true);
     a.until("running");
-    assert!(!a.b.relay_status().unwrap().was_on);
+    assert!(!a.h().settled_status().was_on);
     // This version's own restart goes on as before.
     drop(a);
     let a = restart();
@@ -518,7 +518,7 @@ fn sharing_left_on_before_the_update_waits_for_the_user() {
     let a = restart();
     a.h().settle_update();
     a.save(settings(false), None);
-    assert!(!a.b.relay_status().unwrap().was_on);
+    assert!(!a.h().settled_status().was_on);
 }
 
 /// Sign out switches sharing off: signing in later starts nothing, from any screen.
@@ -572,7 +572,7 @@ fn a_new_address_stops_sharing_and_gets_nothing_of_the_old_one() {
     assert!(!a.h().is_running());
     a.until("idle");
     a.agree(false);
-    let st = a.b.relay_status().unwrap();
+    let st = a.h().settled_status();
     assert!(st.door.is_none() && !st.sign_in.signed_in);
     // Filled in for the new relay: still off until it is started.
     moved.enabled = false;
@@ -788,7 +788,7 @@ fn at_exit_sharing_stops_once() {
         .collect();
     assert_eq!(stops.len(), 1, "{stops:?}");
     assert_eq!(relay.seen().spawned, 1);
-    assert!(a.b.relay_status().unwrap().settings.enabled, "on next time");
+    assert!(a.h().settled_status().settings.enabled, "on next time");
 }
 
 /// Its manifest: no host of its own, the user's address as a built-in-only capability.
@@ -996,7 +996,7 @@ fn the_whole_path_against_a_relay_on_this_pc() {
     assert!(e.message.contains("not allowed in the browser"), "{e:?}");
     *relay.login.lock().unwrap() = Login::Refuse;
     assert!(a.b.relay_sign_in().is_err());
-    let st = a.b.relay_status().unwrap();
+    let st = a.h().settled_status();
     assert!(st.sign_in.error.is_some() && !st.sign_in.signed_in && !st.sign_in.in_progress);
 
     // Finished; started from the list; the relay lets us in.
@@ -1100,11 +1100,11 @@ fn a_sign_in_that_does_not_finish_leaves_the_way_open() {
     }
     a.b.relay_cancel_sign_in().unwrap();
     assert!(t.join().unwrap().is_err());
-    let st = a.b.relay_status().unwrap().sign_in;
+    let st = a.h().settled_status().sign_in;
     assert!(!st.in_progress && !st.signed_in && st.error.is_none());
     let e = a.b.relay_sign_in().unwrap_err();
     assert!(e.message.contains("not finished in time"), "{e:?}");
-    assert!(a.b.relay_status().unwrap().sign_in.error.is_some());
+    assert!(a.h().settled_status().sign_in.error.is_some());
     auth.0.store(true, Ordering::SeqCst);
     assert!(a.b.relay_sign_in().unwrap().sign_in.error.is_none());
     assert_eq!((a.state().as_str(), relay.seen().spawned), ("idle", 0));

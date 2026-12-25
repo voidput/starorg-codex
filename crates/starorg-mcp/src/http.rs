@@ -654,8 +654,14 @@ mod tests {
         let out = ping(srv.addr(), srv.token());
         assert!(out.starts_with("HTTP/1.1 200"), "{out}");
         assert!(started.elapsed() > Duration::from_millis(100));
-        drop(idle);
+        // The first slot that came free answered the ping; the other idle ones reach their
+        // deadline a moment later (they are still open here, so nothing else ends them).
+        let until = Instant::now() + Duration::from_secs(10);
+        while srv.refused() < MAX_CONNECTIONS as u64 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         assert_eq!(srv.refused(), MAX_CONNECTIONS as u64);
+        drop(idle);
         let log = log.lock().unwrap();
         assert_eq!(log.len(), 1, "{log:?}");
         assert_eq!(log[0].method.as_deref(), Some("ping"));

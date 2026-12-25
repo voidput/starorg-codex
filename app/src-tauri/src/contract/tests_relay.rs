@@ -74,13 +74,8 @@ fn sharing() -> RelayStatus {
         json!({"own_ship": {"display": "RSI Perseus"}, "zone": {"text": "Area18"}, "armistice": true}),
         json!({"system": "Stanton"}),
     ));
-    // The link's own step may be reading the keyring now: "checking", the door not known yet.
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let mut s = h.status();
-    while s.sign_in.checking && std::time::Instant::now() < until {
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        s = h.status();
-    }
+    // Settled: the link's own step may be reading the keyring now.
+    let mut s = h.settled_status();
     // A fixed connection for the sample (the stand-in reports it a moment later).
     s.publisher = RelayPublisher::Connected {
         room: "alpha".into(),
@@ -273,12 +268,12 @@ fn the_mock_stream_is_never_shared() {
     .unwrap();
     save(&b, settings(true, ship_location()), Some(PASSWORD));
     b.relay_sign_in().unwrap();
-    let s = b.relay_status().unwrap();
+    let s = b.relay_host().settled_status();
     assert!(s.telemetry_on && s.sign_in.signed_in);
     assert_eq!(s.blocked_by, [RelayBlock::NotLive]);
     b.telemetry_start(target, Arc::new(|_| {})).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(600));
-    let s = b.relay_status().unwrap();
+    let s = b.relay_host().settled_status();
     assert!(!s.live, "the synthetic stream is not the game");
     assert_eq!(s.publisher, RelayPublisher::Off);
     assert!(s.preview.is_none());
@@ -445,7 +440,7 @@ fn a_relay_command_never_writes_the_live_telemetry_switch() {
     assert!(b.relay_status().unwrap().telemetry_on);
     // The switch-off reached the host after this command read the switch as on.
     b.relay_host().set_telemetry_on(false);
-    let s = b.relay_status().unwrap();
+    let s = b.relay_host().settled_status();
     assert!(!s.telemetry_on);
     assert!(s.blocked_by.contains(&RelayBlock::TelemetryOff));
 }
@@ -453,7 +448,7 @@ fn a_relay_command_never_writes_the_live_telemetry_switch() {
 #[test]
 fn the_mock_without_the_relay_says_so_and_changes_nothing() {
     let b = MockBackend::default().with_relay_available(false);
-    let s = b.relay_status().unwrap();
+    let s = b.relay_host().settled_status();
     assert_eq!(s, RelayStatus::unavailable());
     assert!(!s.available);
     for r in [

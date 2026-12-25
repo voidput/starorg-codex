@@ -153,7 +153,7 @@ fn a_link_enables_nothing_and_needs_the_users_confirmation() {
     let host = b.relay_host().clone();
     assert!(receive_at(&host, LINK, Instant::now()));
     // Held only: settings, door, sign-in and Live telemetry as before.
-    let s = b.relay_status().unwrap();
+    let s = b.relay_host().settled_status();
     assert_eq!(s.settings, RelaySettings::default());
     assert_eq!(s.door, None);
     assert!(!s.sign_in.signed_in && !s.telemetry_on);
@@ -167,7 +167,7 @@ fn a_link_enables_nothing_and_needs_the_users_confirmation() {
     assert!(!serde_json::to_string(&join).unwrap().contains(INVITE));
     assert!(b.relay_pending_link().unwrap().is_none(), "cleared");
     // Fetching changed nothing either.
-    let s = b.relay_status().unwrap();
+    let s = b.relay_host().settled_status();
     assert_eq!(s.settings, RelaySettings::default());
     assert!(!s.settings.enabled);
     assert_eq!(s.settings.groups, RelayGroups::none());
@@ -450,7 +450,7 @@ fn without_the_relay_a_link_is_ignored_with_one_line() {
     assert!(!lines[0].contains(INVITE) && !lines[0].contains("alpha"));
     // Nothing for the dialog, nothing changed.
     assert!(b.relay_pending_link().unwrap().is_none());
-    let s = b.relay_status().unwrap();
+    let s = b.relay_host().settled_status();
     assert!(!s.available);
     assert_eq!(s.settings, RelaySettings::default());
     assert!(
