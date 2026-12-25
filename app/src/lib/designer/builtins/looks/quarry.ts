@@ -11,7 +11,7 @@ export default themeLook('quarry', 75, 'Quarry', 'Moss, terracotta and bone on d
   ok: '#45d6b0',
   warn: '#ffc21a',
   danger: '#ff5470',
-}, { accents: ['#a3bf5b', '#e07f50', '#e4d8bb'], spread: 'parts', rows: 'on', keys: 'tint' }, {
+}, { accents: ['#a3bf5b', '#e07f50', '#f6f0cd'], spread: 'parts', rows: 'on', keys: 'tint' }, {
   shape: { corner: 'round', radius: 8, edge_width: 3, pad: 10, gap: 8 },
   type: { face: 'inter', label_size: 12, value_size: 24, caps: false },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },

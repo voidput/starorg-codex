@@ -18,6 +18,11 @@ import type { DrawElement } from './panel.ts';
 const at = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length]!;
 const alphaOf = (hex: string) => hex.slice(7);
 
+/** The most a track may have of its accent: more, and a bar that is nearly empty looks full. */
+const MAX_TRACK = 0x4c;
+/** An accent's own track: as strong as the look's, up to `MAX_TRACK` (a look may have a solid one). */
+const trackOf = (look: Look, accent: string): string => accent + Math.min(MAX_TRACK, parseInt(alphaOf(look.colour.track) || 'ff', 16)).toString(16).padStart(2, '0');
+
 const seen = new WeakMap<Look, Look[]>();
 /** The look a panel is drawn in at `turn`: its accent and what follows from it. Without a palette, the look itself. */
 export function turnLook(look: Look, turn = 0): Look {
@@ -32,9 +37,9 @@ export function turnLook(look: Look, turn = 0): Look {
       ...look.colour,
       accent: p.accents[n]!,
       on_accent: inkOn(p.accents[n]!, look),
-      // As strong as the look's own edge and track, in this accent.
+      // As strong as the look's own edge, in this accent.
       edge: p.accents[n]! + alphaOf(look.colour.edge),
-      track: p.accents[n]! + alphaOf(look.colour.track),
+      track: trackOf(look, p.accents[n]!),
       // A title is read: an accent too dark for that keeps the look's heading.
       heading: contrastRatio(p.accents[n]!, look.colour.surface, look.colour.bg.slice(0, 7)) >= MIN_TEXT_CONTRAST ? p.accents[n]! : look.colour.heading,
     },
@@ -44,13 +49,15 @@ export function turnLook(look: Look, turn = 0): Look {
 }
 
 const KEYS: readonly (readonly [RegExp, number])[] = [
-  [/^emote_|^pc_|flashlight|visor|helmet|mobiglas|stance|inventory/i, 4],
-  [/weapon|guns|missile|gimbal|counter|target|decoy|noise|pip_/i, 1],
-  [/power|shield|cooler|engine|flightready|thrust|capacitor/i, 2],
-  [/scan|ping|starmap|quantum|mining|salvage|light|hail|atc|esp|focus/i, 3],
+  [/^_emote_|^_pc_|_(flashlight|visor|helmet|mobiglas|stance|inventory)_/, 4],
+  [/_(weapon|gun|missile|gimbal|counter|countermeasure|target|decoy|noise|pip)s?_/, 1],
+  [/_(power|shield|cooler|engine|flightready|thrust|thruster|capacitor)s?_/, 2],
+  [/_(scan|scanning|ping|starmap|quantum|mining|salvage|tractor|light|headlight|hail|atc|esp|focus)s?_/, 3],
 ];
+/** An action's words between underscores ("toggleEquipHelmet" too), so "light" is never found in "flight". */
+const wordsOf = (action: string): string => `_${action.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase()}_`;
 /** What an action works on: 0 flying, landing and doors, 1 weapons, 2 power, 3 sensors and tools, 4 the body. */
-export const keyGroup = (action: string): number => KEYS.find(([re]) => re.test(action))?.[1] ?? 0;
+export const keyGroup = (action: string): number => KEYS.find(([re]) => re.test(wordsOf(action)))?.[1] ?? 0;
 
 function actionOf(e: DrawElement): string | null {
   if (e.kind === 'button') return e.action;
@@ -79,8 +86,7 @@ export function elementTurn(look: Look, turn: number, e: DrawElement): number | 
 export function elementVars(look: Look, turn: number | null): string {
   if (turn === null || !look.palette) return '';
   const c = turnLook(look, turn).colour;
-  const a = parseInt(alphaOf(c.track) || 'ff', 16) / 255;
-  return `; --look-accent: ${c.accent}; --look-on-accent: ${c.on_accent}; --look-track: color-mix(in srgb, ${c.accent} ${Math.round(a * 100)}%, transparent)`;
+  return `; --look-accent: ${c.accent}; --look-on-accent: ${c.on_accent}; --look-track: ${c.track}`;
 }
 
 /** The properties the rows of one element (lamps, columns, lines) take turns in: six, so three, four or five accents never meet themselves. */

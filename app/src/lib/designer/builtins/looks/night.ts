@@ -4,14 +4,14 @@ import { themeLook } from '../_looks.ts';
 export default themeLook('night', 78, 'Night Watch', 'Low red, ochre and stone for a dark room', {
   bg: '#070302',
   surface: '#100907',
-  heading: '#d99a7c',
-  muted: '#b98a72',
-  text: '#ecc3a0',
+  heading: '#c9b08c',
+  muted: '#a8977f',
+  text: '#dccbb2',
   on_accent: '#070302',
   ok: '#a3cf94',
   warn: '#ffb637',
   danger: '#ff5555',
-}, { accents: ['#bd5f45', '#a88544', '#8a8378'], spread: 'panels', rows: 'off', keys: 'plain' }, {
+}, { accents: ['#bd5927', '#967338', '#8a8378'], spread: 'panels', rows: 'off', keys: 'plain' }, {
   shape: { corner: 'round', radius: 6, edge_width: 1, pad: 10, gap: 8 },
   type: { face: 'inter', label_size: 12, value_size: 22, caps: false },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'none' },

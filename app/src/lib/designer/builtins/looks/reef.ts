@@ -11,7 +11,7 @@ export default themeLook('reef', 72, 'Reef', 'Deep water: teal, coral, sand and 
   ok: '#92f09a',
   warn: '#ffae00',
   danger: '#ff4d6d',
-}, { accents: ['#2ec4b6', '#ff8c73', '#ead6a6', '#5fb0f0'], spread: 'parts', rows: 'off', keys: 'tint' }, {
+}, { accents: ['#2ec4b6', '#ff8667', '#f0e2c4', '#5fb0f0'], spread: 'parts', rows: 'off', keys: 'tint' }, {
   shape: { corner: 'round', radius: 16, edge_width: 2, pad: 10, gap: 8 },
   type: { face: 'inter', label_size: 12, value_size: 24, caps: false },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },

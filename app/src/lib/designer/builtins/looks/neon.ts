@@ -11,7 +11,7 @@ export default themeLook('neon', 74, 'Neon Dusk', 'Cyan, magenta, lime and viole
   ok: '#3ddc97',
   warn: '#ffb02e',
   danger: '#ff5a4f',
-}, { accents: ['#26dfff', '#ff5cdb', '#c0ff45', '#a58bff'], spread: 'parts', rows: 'off', keys: 'tint' }, {
+}, { accents: ['#62f7ff', '#ff5cdb', '#c0ff45', '#a58bff'], spread: 'parts', rows: 'off', keys: 'tint' }, {
   shape: { corner: 'cut', radius: 0, edge_width: 2, pad: 10, gap: 8 },
   type: { face: 'jetbrains_mono', label_size: 11, value_size: 22, caps: true },
   effects: { glow: 0.5, glow_on: 'all', scan: 0, backdrop: 'grid', motion: 'fade' },

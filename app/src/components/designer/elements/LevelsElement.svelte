@@ -2,7 +2,8 @@
   /**
    * `levels`: two to six levels in one instrument. Nested rings carry each name at its own ring's
    * start, in the open quarter (or in a list beside them); rings side by side; or upright bars. A
-   * cell too small for any of them lists the names and values: no level is ever without its name.
+   * cell too small for any of them lists the names and values: no level is ever without its name. A
+   * level in caution or warning carries a mark, not the colour alone.
    */
   import { arcPath } from '@/lib/overlay/graphic';
   import type { LevelsEl } from '@/lib/designer/panel';
@@ -13,6 +14,7 @@
   import { TONE_WORD, isMissing, levelOf, readSignal, readingText, toneFor } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { Glide } from '@/lib/designer/glide';
+  import ToneMark from './ToneMark.svelte';
   import GaugeElement from './GaugeElement.svelte';
 
   let { el, values, variant, labelPx = 14, wide = 1 }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number } = $props();
@@ -57,7 +59,7 @@
       </svg>
       {#if lay.mode === 'nested'}
         {#each items as x (x.i)}
-          <span class="cp-ring-name" data-tone={x.tone ?? undefined} style:top="{x.i * (lay.stroke + lay.gap)}px" style:height="{lay.stroke}px" style:right="{lay.d / 2 + 7}px" style:font-size="{lay.px}px"><span class="cp-label">{x.label}</span><b class="cp-value">{x.text}</b></span>
+          <span class="cp-ring-name" data-tone={x.tone ?? undefined} style:top="{x.i * (lay.stroke + lay.gap)}px" style:height="{lay.stroke}px" style:right="{lay.d / 2 + 7}px" style:font-size="{lay.px}px"><span class="cp-label">{x.label}</span><b class="cp-value">{x.text}</b><ToneMark tone={x.tone} /></span>
         {/each}
       {/if}
     </span>
@@ -65,7 +67,7 @@
   {#if lay.mode === 'legend' || lay.mode === 'list'}
     <span class="cp-level-list" data-bars={(lay.mode === 'list' && h / items.length >= 28) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
       {#each items as x (x.i)}
-        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value">{x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
+        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
       {/each}
     </span>
   {:else if lay.mode === 'row'}
@@ -78,7 +80,7 @@
     <span class="cp-level-cols" aria-hidden="true" style:--cols={items.length} style:font-size="{lay.px}px">
       {#each items as x (x.i)}
         <span class="cp-level-col" data-tone={x.tone ?? undefined}>
-          <b class="cp-value">{x.text}</b>
+          <b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>
           <span class="cp-col-track"><span class="cp-col-fill" style:height="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>
           <span class="cp-label">{x.label}</span>
         </span>

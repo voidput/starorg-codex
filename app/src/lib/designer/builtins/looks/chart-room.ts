@@ -11,7 +11,7 @@ export default themeLook('chart-room', 79, 'Chart Room', 'A light one: navy, tea
   ok: '#128153',
   warn: '#a36d00',
   danger: '#8a0012',
-}, { accents: ['#1d4f91', '#0c7470', '#84407f'], spread: 'parts', rows: 'on', keys: 'tint' }, {
+}, { accents: ['#1d4f91', '#065c58', '#84407f'], spread: 'parts', rows: 'on', keys: 'tint' }, {
   shape: { corner: 'round', radius: 4, edge_width: 2, pad: 10, gap: 8 },
   type: { face: 'inter', label_size: 12, value_size: 24, caps: false },
   effects: { glow: 0, glow_on: 'edges', scan: 0, backdrop: 'grid', motion: 'fade' },

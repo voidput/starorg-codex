@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, MAX_ACCENTS, THEME_IDS, checkLook, contrastRatio, lookToCssVars, parseLook, type Look, type LookPalette } from '../src/lib/designer/look.ts';
+import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, MAX_ACCENTS, THEME_IDS, checkLook, contrastRatio, lookToCssVars, mixColours, parseLook, type Look, type LookPalette } from '../src/lib/designer/look.ts';
 import { elementTurn, elementVars, keyGroup, rowVars, turnLook } from '../src/lib/designer/palette.ts';
 import { buildPreview, exportLook, packDocText, readShareText } from '../src/lib/designer/share.ts';
 
@@ -65,8 +65,24 @@ test('accents go by place, the same each time; the states never change', () => {
   assert.equal(Object.keys(rowVars(many, 0)).length, 6);
 });
 
+test('a track stays apart from its fill in every accent, also where the look has a solid one', () => {
+  const looks = [...THEME_IDS.map((id) => [id, BUILTIN_LOOKS[id]!] as const), ...['#304050', '#304050ff', '#304050e0'].map((track) => [track, { ...many, colour: { ...many.colour, track } }] as const)];
+  for (const [id, l] of looks)
+    l.palette!.accents.forEach((a, t) => {
+      const c = turnLook(l, t).colour;
+      assert.match(c.track, /^#[0-9a-f]{8}$/i);
+      assert.ok(elementVars(l, t).includes(`--look-track: ${c.track}`), 'the same track on one element as on the panel');
+      const ground = c.surface.slice(0, 7);
+      const drawn = mixColours(a, ground, parseInt(c.track.slice(7), 16) / 255);
+      assert.ok(contrastRatio(a, drawn) >= 2, `${id} ${a}: ${contrastRatio(a, drawn).toFixed(2)} on its track`);
+    });
+  assert.equal(turnLook(BUILTIN_LOOKS.pennant!, 1).colour.track, `${BUILTIN_LOOKS.pennant!.palette!.accents[1]}2e`, 'a see-through one keeps its strength');
+});
+
 test('keys: by what they work on, the same on every panel', () => {
   assert.deepEqual(['v_toggle_landing_system', 'v_weapon_cycle_missile_fwd', 'v_power_toggle', 'v_toggle_mining_mode', 'emote_wave'].map(keyGroup), [0, 1, 2, 3, 4]);
+  // Whole words: no "light" in "flight", no "stance" in "distance".
+  assert.deepEqual(['v_set_flight_mode', 'v_flight_advanced_hud_on', 'v_flightready', 'v_lights', 'v_light_amplification_on', 'toggle_flashlight', 'toggleEquipHelmet', 'v_enter_remote_turret_1', 'tractor_beam_vehicle_increase_distance'].map(keyGroup), [0, 0, 2, 3, 3, 4, 4, 0, 3]);
   const key = el({ kind: 'button', action: 'v_power_toggle' });
   assert.equal(elementTurn(many, 0, key), elementTurn(many, 2, key));
 });

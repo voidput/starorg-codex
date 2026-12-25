@@ -3,8 +3,9 @@
 // built-in themes themselves: every check, apart for the colour-blind too, and unlike each other.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { BUILTIN_LOOKS, THEME_IDS, checkLook, colourDistance, parseColour, parseLook, type Look } from '../src/lib/designer/look.ts';
-import { GALLERY_THEME_KEY, SAMPLE_MAKER, THEME_MAKER, VIEW_DESIGN_KEY, VIEW_THEME_KEY, inTheme, makerLook, pageLook, parseTheme } from '../src/lib/designer/viewer.ts';
+import { GALLERY_THEME_KEY, SAMPLE_MAKER, THEME_MAKER, VIEW_DESIGN_KEY, VIEW_THEME_KEY, inTheme, makerLook, pageLook, parseTheme, themeThere } from '../src/lib/designer/viewer.ts';
 import { readTheme, swatch, themeGroups, themeName, writeTheme } from '../src/lib/designer/themes.ts';
 import { duplicateDesign, newDesign, parseDesign } from '../src/lib/designer/designs.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
@@ -48,16 +49,39 @@ test('a copy takes the theme it was shown in, on every page; without one it is u
   d.hints.follow_maker = true;
   d.pages[0]!.look = 'phosphor';
   const before = JSON.stringify(d);
-  assert.equal(inTheme(d, null), d);
-  const c = inTheme(duplicateDesign(d, 'c', 'C'), 'conduit');
+  assert.equal(inTheme(d, null, {}), d);
+  const c = inTheme(duplicateDesign(d, 'c', 'C'), 'conduit', {});
   assert.deepEqual(c.hints, { shape: 'wide', look: 'conduit' });
   assert.ok(!('look' in c.pages[0]!));
   assert.equal(pageLook(c, 0, {}, 'drake'), L.conduit);
-  const m = inTheme(d, THEME_MAKER);
+  const m = inTheme(d, THEME_MAKER, {});
   assert.equal(pageLook(m, 0, {}, 'drake'), L['maker-drake']);
   assert.equal(pageLook(m, 0, {}, null), L.ops);
   assert.equal(JSON.stringify(d), before, 'the design itself never changes');
   assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(c)))!.design, c);
+});
+
+test('a copy made under a theme that is gone is what was shown: the design as it is', () => {
+  const d = newDesign('d', 'D', 'wide', 'ops');
+  d.pages[0]!.look = 'phosphor';
+  for (const gone of ['look-7', '__proto__', 'constructor']) {
+    assert.equal(themeThere(gone, {}), null);
+    assert.equal(inTheme(d, gone, {}), d, gone);
+  }
+  const mine = { ...L.conduit!, name: 'Mine' };
+  const c = inTheme(d, 'look-7', { 'look-7': mine });
+  assert.equal(c.hints.look, 'look-7');
+  assert.equal(pageLook(c, 0, { 'look-7': mine }), mine);
+});
+
+test('storage blocked: Cockpit view is still handed the theme, and a display says it kept its own', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(read('lib/designer/show.ts'), /app\.viewNext = \{ id, full, theme \};/);
+  assert.match(read('components/screens/CockpitViewScreen.svelte'), /let theme = \$state\(next \? next\.theme : readTheme\('main'\)\);/);
+  const store = read('lib/stores/displays.svelte.ts');
+  assert.match(store, /return this\.themes\[slot\] === theme;/);
+  assert.match(store, /if \(!ok\) toast\('error', `\$\{displayName\(slot\)\}: theme not changed`, THEME_NOT_KEPT\);/);
+  assert.match(read('components/telemetry/displays/OpenNow.svelte'), /displays\.pickTheme\(/);
 });
 
 test('the choice is kept beside the screen, a key for each place', () => {
@@ -125,6 +149,30 @@ test('the states of every theme stay apart for the colour-blind', () => {
       for (const [a, b] of [['ok', 'warn'], ['ok', 'danger'], ['warn', 'danger']] as const)
         assert.ok(colourDistance(seenAs(c[a], m), seenAs(c[b], m)) >= 18, `${id} ${kind}: ${a} and ${b}`);
   }
+});
+
+test('no accent of a theme passes for a state, for the colour-blind too', () => {
+  // Every accent holds. One that could not without spoiling its theme would be named here: beside
+  // the levels the mark (ToneMark.svelte) is what tells a state, whatever the colours do.
+  const CANNOT: readonly string[] = [];
+  for (const id of THEME_IDS) {
+    const c = L[id]!.colour;
+    for (const a of L[id]!.palette!.accents)
+      for (const [kind, m] of Object.entries(CVD))
+        for (const t of ['ok', 'warn', 'danger'] as const) {
+          const far = colourDistance(seenAs(a, m), seenAs(c[t], m));
+          assert.ok(far >= 12 || CANNOT.includes(`${id} ${a}`), `${id} ${kind}: ${a} and ${t}, ${Math.round(far)}`);
+        }
+  }
+});
+
+test('a level in caution or warning carries a mark, not its colour alone', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/components/designer/elements/${f}.svelte`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  // Rings with their names, the list beside or without them, and columns; rings side by side are gauges, which say the word.
+  assert.equal(read('LevelsElement').match(/<ToneMark tone=\{x\.tone\} \/>/g)?.length, 3);
+  assert.match(read('GaugeElement'), /cp-tone-word">\{TONE_WORD\[tone\]\}/);
+  assert.match(read('BarElement'), /\{:else if word\}<ToneMark \{tone\} \/>/);
+  assert.match(read('ProgressElement'), /<ToneMark tone=\{t\} \/>/);
 });
 
 test('no two themes share a shape and a palette', () => {

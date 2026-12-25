@@ -12,6 +12,7 @@
   import { TONE_WORD, formatNumber, isMissing, readSignal, readingText, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { Glide } from '@/lib/designer/glide';
+  import ToneMark from './ToneMark.svelte';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, values, now, labelPx = 14, valuePx = 18, wide = 1 }: { el: ProgressEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; values: TelemetrySignals | null; now: number; labelPx?: number; valuePx?: number; wide?: number } = $props();
@@ -45,7 +46,7 @@
 </script>
 
 {#snippet value(px: number)}
-  {#if lost}<MissingFace r={lost} wrong={wrong || lost.t === 'bad'} compact />{:else}<b class="cp-value" style:font-size="{px}px">{text}</b>{/if}
+  {#if lost}<MissingFace r={lost} wrong={wrong || lost.t === 'bad'} compact />{:else}<b class="cp-value" style:font-size="{px}px">{text}<ToneMark tone={t} /></b>{/if}
 {/snippet}
 
 <div class="cp-progress" style:--mid="{Math.min(labelPx, inner / 7.2)}px" data-tone={t ?? undefined} data-ring={ring || undefined} bind:clientWidth={w} bind:clientHeight={h} role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.share === null ? undefined : Math.round(p.share * 100)} aria-valuetext={lost ? 'not known' : `${text}${left ? `, ${left}` : ''}${t && t !== 'dim' && !p.done ? `, ${TONE_WORD[t]}` : ''}`}>
