@@ -18,6 +18,12 @@ stops, hide and show by a second launch, a page that is killed, another monitor,
     cargo build -p starorg-codex-app --example game-overlay-host-proof --features mock-backend
     python3 scripts/game-overlay-proof.py host --lib DIR
 
+`arrange` is Arrange on screen with the same program: the pointer and the keys go to the overlay
+and back to the game, by Esc, by --overlay, after a save, with a page that is killed, a page that
+hangs and a host that hangs.
+
+    python3 scripts/game-overlay-proof.py arrange --lib DIR
+
 `pictures` runs the app's own built pages in it (app/dist) with a design that holds the party
 panel, clicks through a part, kills the overlay's page beside the open app window, and saves
 PREFIX-settings-page.png and PREFIX-SIZE.png:
@@ -411,7 +417,7 @@ def inner(args):
                 stdout=kwin_log, stderr=kwin_log,
             )  # fmt: skip
             time.sleep(1)
-        {"host": prove_host, "pictures": prove_pictures}.get(args.route, prove)(args, runtime, started)
+        {"host": prove_host, "arrange": prove_arrange, "pictures": prove_pictures}.get(args.route, prove)(args, runtime, started)
     finally:
         for p in reversed(started):
             p.stop() if isinstance(p, Process) else p.terminate()
@@ -781,6 +787,174 @@ def prove_host(args, runtime, started):
     check("it ends by itself", code == 0, code)
 
 
+def prove_arrange(args, runtime, started):
+    kwin, fake = Kwin(), FakeInput(str(runtime / SOCKET))
+    under = Process([sys.executable, __file__, "--game"])
+    started.append(under)
+    time.sleep(2)
+    fake.click(800, 600)
+    env = {"WAYLAND_DEBUG": "client", **({"LD_LIBRARY_PATH": args.lib} if args.lib else {})}
+    log = runtime / "overlay.log"
+    app = Process([args.example], env, open(log, "w"))
+    started.append(app)
+
+    def ask(command):
+        got = app.tell(command, 60)
+        return json.loads(got[3:]) if got.startswith("ok ") else {"refused": got}
+
+    def page(script):
+        return ask(f"eval game-overlay {script}")
+
+    def overlay():
+        return next((w for w in kwin.windows() or [] if w["pid"] == app.p.pid), None)
+
+    def told():
+        """What the main window was told, in order."""
+        return [json.loads(line[5:]) for line in app.lines if line.startswith("main ")]
+
+    def until(what, test, wait=12):
+        start = time.time()
+        while time.time() < start + wait:
+            if test():
+                return check(what, True, f"{round(time.time() - start, 1)} s")
+            time.sleep(0.1)
+        return check(what, False, ask("status"))
+
+    def phase():
+        return (ask("status").get("arrange") or {}).get("phase")
+
+    def reaches_the_game(what, at=(900, 330)):
+        """A click and a key, and who has the focus: first as it is, before the click moves it."""
+        focus = kwin.active()
+        under.lines.clear()
+        fake.key(30)
+        fake.click(*at)
+        check(f"{what}: click, key and focus are the game's",
+              under.lines == ["key 30", f"click {at[0]} {at[1]}"] and focus == GAME, (focus, under.lines))  # fmt: skip
+
+    def begin(what=""):
+        st = ask("arrange")
+        check(f"arranging starts{what}", st.get("state") == "arrange", st.get("refused", ""))
+        until("... and is on once the page beats", lambda: phase() == "on" and overlay())
+        time.sleep(1)
+
+    def is_shown():
+        return ask("status").get("state") == "shown" and overlay()
+
+    def ended(why, draft):
+        until(f"it ends: {why}", lambda: phase() is None and told()
+              and told()[-1]["kind"] == "ended" and told()[-1]["data"]["why"] == why)  # fmt: skip
+        check("... kept" if draft else "... not kept", told()[-1]["data"]["draft"] == draft, told()[-1])
+
+    ask('set {"enabled": true, "design": "overlay-1"}')
+    if not args.lib:
+        check("the player's button adds the rule", ask("rule on").get("rule_installed") is True)
+    ask("game on")
+    until("the overlay shows", is_shown)
+    time.sleep(1)
+    reaches_the_game("before", (235, 100))
+    for cmd in ("game_overlay_arrange_beat", "game_overlay_arrange_save", "game_overlay_arrange_end",
+                "game_overlay_arrange", "game_overlay_arrange_stop"):  # fmt: skip
+        page(f"P.call('{cmd}', {{ session: 1, active: true, draft: null, slot: 'overlay-1', kit: {{}}, resume: false, why: 'esc' }}), 1")
+    time.sleep(1)
+    said = page("P.said")
+    check("the overlay's page can start and call nothing of it",
+          len(said) == 5 and all("window" in v for v in said.values()), said)  # fmt: skip
+
+    under.lines.clear()
+    begin()
+    seen = overlay()
+    print("      KWin: " + json.dumps(seen))
+    check("it covers the monitor", [seen[k] for k in "xywh"] == [0, 0, *SIZE], [seen[k] for k in "xywh"])
+    start = page("({ keys: P.on.keys, monitor: P.on.monitor, rects: P.on.rects })")
+    print("      told: " + json.dumps(start))
+    check("keys can come", start["keys"] is True)
+    # Nothing asks for it: KWin gives a new window that may have keys the focus. So Esc works at once.
+    print(f"      focus before the first click: the {'game' if kwin.active() == GAME else 'overlay'}")
+    under.lines.clear()
+    fake.click(900, 330)
+    fake.key(30)
+    got = page("({ clicks: P.clicks, keys: P.keys })")
+    check("a click and a key go to the overlay", got == {"clicks": [[900, 330]], "keys": ["a"]}, got)
+    check("... and not to the game", not [n for n in under.lines if n.startswith(("click", "key"))], under.lines)
+    time.sleep(1.5)
+    fake.key(1)
+    ended("esc", True)
+    until("the overlay is back as it was", is_shown)
+    if args.lib:
+        check("... as small as before", [overlay()[k] for k in "xywh"] == [196, 61, 1248, 224], overlay())
+    reaches_the_game("after Esc")
+    check("the arrangement is offered again", ask("status")["arrange_draft"] == "overlay-1")
+    said = page("(P.said = {}, P.call('game_overlay_arrange_beat', { session: 1, active: true, draft: null }), 1)")
+    time.sleep(0.5)
+    said = page("P.said")
+    check("its commands are shut again", "window" in said.get("game_overlay_arrange_beat", ""), said)
+
+    begin(" again")
+    fake.click(900, 330)
+    time.sleep(1.5)  # what changed goes out with the next beat
+    subprocess.run([args.example, "--overlay", "toggle"], env={**os.environ, **env}, timeout=20,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+    ended("flag", True)
+    reaches_the_game("after --overlay toggle")
+    subprocess.run([args.example, "--overlay", "show"], env={**os.environ, **env}, timeout=20,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+    until("shown again", is_shown)
+
+    begin(" to save")
+    fake.click(900, 330)
+    page("(P.call('game_overlay_arrange_save', { session: P.on.session, design: { w: 1 }, copy: false, force: false }), 1)")
+    until("the main window is asked to save", lambda: told()[-1]["kind"] == "save")
+    ask("saved " + json.dumps({"session": told()[-1]["data"]["session"], "outcome": {"ok": True, "slot": "overlay-1"}}))
+    ended("saved", False)
+    until("it shows again", is_shown)
+    reaches_the_game("after Save")
+
+    begin(", then its page is killed")
+    fake.click(900, 330)
+    time.sleep(1.5)
+    for pid, name in children(app.p.pid):
+        if name.startswith("WebKitWebProces"):
+            os.kill(pid, signal.SIGKILL)
+    ended("page-ended", True)
+    reaches_the_game("after a killed page")
+    check("the app lives", app.p.poll() is None)
+    until("and the overlay comes back", is_shown, 20)
+
+    begin(", then its page hangs")
+    fake.click(900, 330)
+    time.sleep(1.5)
+    page("(setTimeout(() => { for (;;); }, 100), 1)")
+    ended("page-quiet", True)
+    reaches_the_game("after a page that hangs")
+    until("and the overlay comes back after it", is_shown, 25)
+    ask("retry")
+
+    begin(", then the host hangs")
+    fake.click(900, 330)
+    ask("stall 14")
+    # It stands still at its next look at the game (3 s at most); the guard waits 5 s.
+    time.sleep(9.5)
+    reaches_the_game("while the host hangs")
+    ended("error", True)
+    until("and the overlay comes back when it goes on", is_shown, 25)
+
+    begin(", then the app ends")
+    fake.click(900, 330)
+    app.p.stdin.write("quit\n")
+    app.p.stdin.flush()
+    try:
+        code = app.p.wait(10)
+    except subprocess.TimeoutExpired:
+        code = "hangs"
+    check("it ends by itself", code == 0, code)
+    time.sleep(0.5)
+    reaches_the_game("after the app ended")
+    if args.lib:
+        modes = re.findall(r"set_keyboard_interactivity\((\d)\)", log.read_text(errors="replace"))
+        check("wire: keys on demand, and none otherwise", set(modes) == {"0", "2"}, sorted(set(modes)))
+
+
 def proof_design():
     """The party at the left, the ship below it and along the bottom, alerts at the upper right."""
     def part(name, panel, x, y, w, h):
@@ -988,7 +1162,7 @@ def main():
         return game()
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--inner", action="store_true", help=argparse.SUPPRESS)
-    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host", "pictures"])
+    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host", "arrange", "pictures"])
     p.add_argument("--lib", help="folder with libgtk-layer-shell.so.0")
     p.add_argument("--shot", help="save a picture of the nested screens here")
     p.add_argument("--cycles", type=int, default=10)
@@ -997,7 +1171,7 @@ def main():
     p.add_argument("--keep-logs", help="copy the logs to this folder")
     p.add_argument("--example", help="the built example, when it is not in target/debug/examples")
     args = p.parse_args()
-    name = "game-overlay-host-proof" if args.route in ("host", "pictures") else "game-overlay-proof"
+    name = "game-overlay-host-proof" if args.route in ("host", "arrange", "pictures") else "game-overlay-proof"
     args.example = args.example or str(REPO / "target/debug/examples" / name)
     global SIZE
     args.pixels = [round(n * args.scale) for n in SIZE]
